@@ -79,7 +79,8 @@ class TheWriterQueuesTheCheckTests(CheckerCase):
     def test_a_table_note_is_stored_with_one_check_job_queued_with_it(self):
         dictation, draft, check = self.written()
         self.assertEqual((check.state, check.params, check.requested_by_id),
-                         (dm.DictationJob.QUEUED, {'draft': draft.pk}, self.user.pk))
+                         (dm.DictationJob.QUEUED, {'draft': draft.pk, labels.CHECKER_WORST: str(  # lane B's B6n (R15-GATE-5)
+                             pricing.worst_case_usd(5_000, labels.CHECK_MAX_TOKENS, attempts=1))}, self.user.pk))
         self.assertEqual(self.state(dictation), (dm.Dictation.REVIEW, ''))
         self.assertEqual(self.check_items(dictation)[0]['kind'], checks.TABLE_CHECKING, 'Sign waits for it')
 

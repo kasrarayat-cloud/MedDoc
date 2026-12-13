@@ -450,16 +450,17 @@ class R14Gate5NoCountForADictationGoneTests(GateCase):
     def test_a_discard_after_the_first_read_fails_leaves_no_count_and_no_count_row(self):
         from unittest import mock
         dictation, draft, check = self.written()
-        real = labels.audit.record
+        # lane B's B6n (R15-IDEN-1): the re-send's row is written only once the re-send was sent, so the Discard is made
+        # where the re-send is decided - the per-draft count read - between the two sends, as it was
+        real = labels._reads_made
         said_ = []
 
-        def record(workspace, event, **data):
-            made = real(workspace, event, **data)
-            if event == 'dictation.table_check_resent' and not said_:
+        def reads_made(*args, **kwargs):
+            if not said_:
                 said_.append(self.client.post(f'/api/dictations/{dictation.pk}/discard').status_code)
-            return made
+            return real(*args, **kwargs)
         writer = FakeWriter(dictation, [DECLINED, self.agreeing(dictation)])
-        with mock.patch.object(labels.audit, 'record', side_effect=record):
+        with mock.patch.object(labels, '_reads_made', side_effect=reads_made):
             self.loop(writer, check)
         self.assertEqual(said_, [200])
         self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists())

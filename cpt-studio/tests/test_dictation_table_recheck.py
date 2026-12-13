@@ -173,7 +173,10 @@ class TheOneReCheckOfTheCheckersReadTests(ReSendCase):
         self.assertEqual((end, len(writer.sends)), (dm.DictationJob.FAILED, 1))
         [made] = self.records(draft)
         self.assertEqual((made['state'], made['kind']), (labels.NOT_CHECKED, labels.CEILING))
-        self.assertEqual(made['resent'][labels.TABLE_CHECK]['kind'], labels.UNREADABLE)
+        # lane B's B6n (R15-IDEN-1, R15-GATE-3): the re-send was refused, never sent - recorded as refused in its own key
+        # (B6l recorded it under `resent`, as if it had been sent)
+        self.assertEqual((made.get('resent'), made['resend_refused'][labels.TABLE_CHECK]['kind'],
+                          made['resend_refused'][labels.TABLE_CHECK]['refused']), (None, labels.UNREADABLE, labels.CEILING))
 
     def test_a_gate_that_refuses_the_first_send_is_never_tried_again(self):
         """An unknown outcome, the ceiling or a hold refusing the FIRST send is no read made: nothing is sent, nor tried

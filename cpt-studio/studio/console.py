@@ -219,13 +219,19 @@ EVENT_LABELS = {
     'dictation.lines_sending': 'Dictated note lines: check sent',
     'dictation.lines_finished': 'Dictated note lines: check ended',
     'dictation.lines_checked': 'Dictated note lines: checked',
-    'dictation.table_checked': 'Dictated note table rows: double-checked',
+    # lane B's B6n (the lead's D899, round 15's R15-GATE-4): true of every way a table check ends - checked, not checked
+    # with its kind, a bound's 'waited' (recorded) or LOST (not recorded): each row's kind, state and recorded say which
+    'dictation.table_checked': 'Dictated note table rows: double-check ended',
     # lane B's B6m (the lead's D896 Q3, round 14's R14-IDEN-1): the owner's one automatic re-check (D894, lane B's B6l) -
     # a read made that failed sent once more (its row says which read: RESENT_DETAIL_KEYS), a lost check queued once more
     'dictation.table_check_resent': 'Dictated note table rows: a read sent once more',
+    # lane B's B6n (R15-IDEN-1, R15-GATE-3): written only once the re-send WAS sent; one refused says so in its own row
+    'dictation.table_check_resend_refused': 'Dictated note table rows: a failed read not sent once more',
     'dictation.table_check_requeued': 'Dictated note table rows: a lost check queued once more',
     # and release 4.2's four that had no words (R14-IDEN-1's class): every dictation audit event in plain words
-    'dictation.lines_check_waited': 'Dictated note lines: check ended, not taken up in time',
+    # lane B's B6n (R15-IDEN-2, R15-GATE-4): written for both arms of linecheck.end_unclaimed - a check no thread took up
+    # in time, and one a thread took up and lost with its loop: words true of both, its state_was says which
+    'dictation.lines_check_waited': 'Dictated note lines: check ended unfinished at its time limit',
     'dictation.note_count_failed': 'Dictated note: token count failed',
     'dictation.note_drafted': 'Dictated note: draft stored',
     'dictation.reconciled': 'Dictation send of unknown outcome settled by an operator',
@@ -263,6 +269,16 @@ DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username',
 # Lane B's B6m (R14-IDEN-1): a table check's re-send row says which read was sent once more (the checker's or the
 # referee's) - for that event only, so no other event's data shows anything it did not before
 RESENT_DETAIL_KEYS = ('read',)
+# Lane B's B6n (the lead's D899, round 15's R15-IDEN-1/-2, R15-GATE-3/-4): an event written for more than one way a thing
+# ends says which by its own small value - a re-send's read, a refused one's read and what refused it, the line check's
+# bound whether its check had been taken up (state_was), the table check's bound whether it recorded its end - for those
+# events only, so no other event's data shows anything it did not before
+EVENT_DETAIL_KEYS = {
+    'dictation.table_check_resent': RESENT_DETAIL_KEYS,
+    'dictation.table_check_resend_refused': RESENT_DETAIL_KEYS + ('refused',),
+    'dictation.lines_check_waited': ('state_was',),
+    'dictation.table_checked': ('recorded',),
+}
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
 # only, so no other event's data shows anything it did not before.
@@ -1221,7 +1237,7 @@ def describe(event) -> dict:
         what = EVENT_LABELS.get(event.event, event.event)
     details = []
     keys = DETAIL_KEYS + BILLING_DETAIL_KEYS if event.event.startswith('billing.') \
-        else DETAIL_KEYS + RESENT_DETAIL_KEYS if event.event == 'dictation.table_check_resent' else DETAIL_KEYS
+        else DETAIL_KEYS + EVENT_DETAIL_KEYS.get(event.event, ())
     for key in keys:
         value = data.get(key)
         if value is None or value == '' or not isinstance(value, (str, int, float)):

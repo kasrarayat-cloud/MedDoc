@@ -356,7 +356,7 @@ def _settled_as(outcome) -> dictation_jobs.Outcome:
         error=outcome.error or '')
 
 
-def _store_draft(dictation, run, transcript, template, answer, now, labels_record=None, job=None):
+def _store_draft(dictation, run, transcript, template, answer, now, labels_record=None, job=None, checker=None):
     """The answer stored as the dictation's draft, any older one replaced, the dictation to `review`: one transaction
     under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note. With the PARKED
     check over each row on, a table template's draft is stored with its labels record (the lead's D828 (1): which read
@@ -376,9 +376,13 @@ def _store_draft(dictation, run, transcript, template, answer, now, labels_recor
         if note_labels.tables_of(template) and not checks.AUTOMATIC_ROW_CHECK:
             # lane B's B6k (the owner's D889): the table checker's job, queued with the draft it checks - claimed as the
             # line check is (the doctor waits at Sign), after this job ends (one job of a dictation at a time)
+            # lane B's B6n (the lead's D899, round 15's R15-GATE-5): with the checker read's worst case its send reserves
+            # (``checker``: counted at this writer's send and reserved with its own) - the lost check's re-queue gate
+            # reads it (labels._check_worst)
             DictationJob.objects.create(dictation=locked, kind=DictationJob.CHECK_TABLE,
                                         requested_by_id=job.requested_by_id if job is not None else None,
-                                        params={'draft': draft.pk})
+                                        params={'draft': draft.pk, **({note_labels.CHECKER_WORST: str(checker)}
+                                                                      if checker is not None else {})})
         locked.state, locked.failure_kind = Dictation.REVIEW, ''
         locked.save(update_fields=['state', 'failure_kind'])
     return draft
@@ -695,7 +699,7 @@ def write_note(job, *, now):
                                                   purpose=DictationRun.WRITE_NOTE,
                                                   still=lambda locked: locked.state == Dictation.WRITING)
         try:
-            draft = _store_draft(dictation, run, transcript, template, answer, now, labels_record, job)
+            draft = _store_draft(dictation, run, transcript, template, answer, now, labels_record, job, checker=checker)
         except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard
             log.error('dictation %s: the note draft of run %s could not be stored (%s)', dictation.pk, run.pk,
                       type(exc).__name__)
