@@ -134,7 +134,16 @@ class SignedCase(sign_path.TableSignPathTests):
             page = self.drawn(detail)
             place = next(button['dataset'] for button in page['buttons']
                          if button['dataset'] == {'action': 'edit-typed', 'field': 'place_of_service'})
-            refused = self.send(self.click(detail, place, 'Synthetic Early Center'))
+            # lane B's B6m (the lead's D896 Q2): the page draws the note read only while the check is out - his press
+            # sends nothing; a request made anyway (a page drawn before the check was queued) the route refuses
+            made = self.page(detail, {'kind': 'click', 'dataset': place, 'typed': 'Synthetic Early Center'})
+            self.assertEqual(made['requests'], [], 'the page waits: nothing is sent while the check is out')
+            early = {'url': f'/api/dictations/{dictation.pk}/note', 'method': 'POST',
+                     'headers': {'Accept': 'application/json', sign_path.client_contract.HEADER: sign_path.client_contract.VERSION,
+                                 'Content-Type': 'application/json'},
+                     'body': json.dumps({'draft': detail['review']['draft'], 'revision': detail['review']['revision'],
+                                         'op': {'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Early Center'}})}
+            refused = self.send(early)
             self.assertEqual((refused.status_code, refused.json().get('details', {}).get('refusal')), (409, 'checking'))
             self.refused = refused.json()['error']
         self.table_checked(dictation, template, transcript)
@@ -360,7 +369,7 @@ class R13Iden1HisActWaitsForTheCheckTests(SignedCase):
     def test_the_act_waits_the_record_stands_first_and_each_row_signs_on_its_own_copy(self):
         from dictation import views_note
         dictation = self.walked()
-        self.assertEqual(self.refused, views_note.TABLE_CHECKING)
+        self.assertEqual(self.refused, views_note.TABLE_CHECKING_ACT)  # lane B's B6m (R14-VIEW-2): its own words
         self.assertEqual(len(self.found), 2)
         self.assertEqual(sorted(self.repinned.values()), sorted([tuple(at(self.SEGMENTS, 'S2', 'no reflux')),
                                                                  tuple(at(self.SEGMENTS, 'S2', 'no reflux.'))]))

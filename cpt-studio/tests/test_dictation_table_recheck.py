@@ -85,7 +85,7 @@ class TheCheckComesFirstTests(RecheckCase):
                     response = self.act(dictation, op)
                     self.assertEqual(response.status_code, 409, response.content[:300])
                     self.assertEqual((response.json()['details']['refusal'], response.json()['error']),
-                                     ('checking', views_note.TABLE_CHECKING))
+                                     ('checking', views_note.TABLE_CHECKING_ACT))  # B6m (R14-VIEW-2): its own words
             self.assertEqual(self.counts(dictation), before, 'nothing appended')
         dm.DictationJob.objects.filter(pk=check.pk).update(state=dm.DictationJob.QUEUED)
         writer, end = self.checked(dictation, check, [said(cs.agreeing_answer(self.as_written(dictation)))])
@@ -106,7 +106,7 @@ class TheCheckComesFirstTests(RecheckCase):
         note = next(route for route in CONTRACT['routes'] if route['name'] == 'note')
         self.assertIn("or checking (lane B's B6l", note['refused'])
         from dictation import views_note
-        self.assertIn(views_note.TABLE_CHECKING, note['refused'])
+        self.assertIn(views_note.TABLE_CHECKING_ACT, note['refused'])  # B6m (R14-VIEW-2): the act's own words
 
 
 class ReSendCase(RecheckCase):

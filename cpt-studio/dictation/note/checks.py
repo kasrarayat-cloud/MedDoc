@@ -700,8 +700,10 @@ OTHER_MARKS = {'empty_note': 'Nothing in this note would print, so it cannot be 
                'template_text': 'This note type holds a character the note cannot print ({name}). Ask CPT Studio to '
                                 'correct it.',
                # lane B's B6k (the owner's D889): the table check still out - no answer is his to give, and Sign waits
-               TABLE_CHECKING: 'A second reading of your dictation checks the table rows before you sign, and Sign '
-                               'waits for it. Reload this page to see what it found.'}
+               # lane B's B6m (the lead's D896 Q2, R14-VIEW-2): every answer waits for it since B6l, and the page shows
+               # what it found when it ends (it polls) - no reload
+               TABLE_CHECKING: 'A second reading of your dictation checks the table rows: every answer waits for it, '
+                               'and so does Sign.'}
 
 
 class Unreadable(Exception):
@@ -2775,7 +2777,7 @@ class Evaluation:
     @property
     def table_checking(self) -> bool:
         """Lane B's B6k: whether the table check of this table note is still out - its job queued or running, no record
-        yet: Sign waits for it (dictation.views_note)."""
+        yet: Sign and every act of his wait for it (dictation.views_note; lane B's B6l, D893 P2)."""
         return self.by_eye and self.table_check is None and self.table_check_job == 'checking'
 
     def _table_check_items(self) -> list:

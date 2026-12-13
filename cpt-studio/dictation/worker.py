@@ -32,7 +32,7 @@ rest: its doctor waits at "Writing the note" for one short read.
 THE TABLE CHECK (lane B's B6k: the owner's D889). A `check_table` job - the table checker's note-blind read of a table
 note's dictation and, for the cells it disagrees with, the referee's (dictation.note.labels.check_table) - is queued by
 lane T's write_note with the draft it checks, and claimed with a check of a doctor's lines, ahead of the rest: the doctor
-reads the note meanwhile, and Sign waits for it. The dictation is in review throughout, so a check_table job that dies
+reads the note meanwhile, and every answer of his and Sign wait for it. The dictation is in review throughout, so a check_table job that dies
 leaves it in review; its runs are swept as a note run's, and the draft then reads its check as ended with no record -
 every row the doctor's to check (never a silent pass) - unless (lane B's B6l: the owner's D894 (ii)) the tick's
 lost_checks step, or a route's read, queues it ONCE more (dictation.note.labels.requeue_lost_check): only while no act of

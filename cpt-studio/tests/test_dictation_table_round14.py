@@ -453,3 +453,20 @@ class R14Iden1EveryDictationEventInPlainWordsTests(SimpleTestCase):
         counting = console.describe(row('dictation.lines_counting', dictation='d', read='table_check'))
         self.assertEqual(counting['details'], '', 'no other event shows a read it did not show before')
 
+
+class R14View2TheActsOwnSentenceTests(GateCase):
+    def test_an_act_while_the_check_is_out_says_it_was_not_made_and_sign_keeps_its_own(self):
+        from dictation import views_note
+        dictation, draft, check = self.written()
+        refused = self.act(dictation, {'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Vein Center'})
+        self.assertEqual((refused.status_code, refused.json()['details']['refusal']), (409, 'checking'))
+        said = refused.json()['error']
+        self.assertEqual(said, 'A second reading of your dictation checks the table rows, and every answer waits for it, '
+                               'so this answer was not made. Answer again when it ends.', 'its own words, never Sign\'s')
+        self.assertEqual(said, getattr(views_note, 'TABLE_CHECKING_ACT', None))
+        sign = self.client.post(f'/api/dictations/{dictation.pk}/sign', '{"shown_sha256": "' + '0' * 64 + '"}',
+                                content_type='application/json')
+        self.assertEqual((sign.status_code, sign.json()['error']), (409, views_note.TABLE_CHECKING))
+        [item] = [item for item in compose.review_payload(dictation)['items'] if item['kind'] == checks.TABLE_CHECKING]
+        self.assertEqual(item['label'], 'A second reading of your dictation checks the table rows: every answer waits '
+                                        'for it, and so does Sign.')

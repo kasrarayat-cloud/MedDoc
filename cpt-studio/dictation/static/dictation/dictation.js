@@ -2206,6 +2206,11 @@ function lineCheckOf(review) {
   return text(review?.line_check?.state) || 'none';
 }
 
+// lane B's B6m (the lead's D896 Q2, R14-VIEW-1): a table note's check out - its review item (kind table_check) - or null:
+// the note is then read only, says so at its top, and is polled; and whether a redraw took his focus (on <body>)
+const tableCheckOf = review => items(review?.items).find(item => item.kind === 'table_check') || null;
+const focusLost = () => !env.document()?.activeElement || env.document().activeElement === env.document().body;
+
 // D619 (5): whether the check is out and no dictation thread has taken it up yet (lane A's `processing.job`, the
 // dictation's newest job: the check his Sign queued) - then the server still accepts a Discard, and ends the check as
 // "could not be checked" at its bound
@@ -2265,9 +2270,11 @@ function noteView(shell, detail, page_) {
   if (review.readable === false) return unreadableView(detail);
   const count = openCount(review);
   const check = lineCheckOf(review);
+  const table = tableCheckOf(review);
   return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
     + '<button type="button" class="button" data-action="play-all">Play all</button></div>'
     + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
+    + (table ? `<p class="checking" id="tableCheck" role="status" tabindex="-1">${escapeHtml(text(table.label))}</p>` : '')
     + typeView(shell, detail, page_)
     + fitView(shell, detail, reviewFit(review))
     + askView(page_)
@@ -2279,9 +2286,9 @@ function noteView(shell, detail, page_) {
     + beforeSignView(review, count)
     + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(CHECKING_TEXT)}</p>` + checkWaitView(detail)
       : check === 'needed' && count.signable ? `<p class="note" id="lineCheck">${escapeHtml(CHECK_NOTE_TEXT)}</p>` : '')
-    + '<p class="form-error" id="noteError" role="alert" hidden></p>'
+    + '<p class="form-error" id="noteError" role="alert" tabindex="-1" hidden></p>'
     // D619 (5): while the check is out he may go to his dictations (as the status screens offer it), and nothing waits on him
-    + `<div class="actions">${check === 'checking' ? '<button type="button" class="button" data-action="list">Your dictations</button>' : ''}`
+    + `<div class="actions">${check === 'checking' || table ? '<button type="button" class="button" data-action="list">Your dictations</button>' : ''}`
     + '<button type="button" class="button" data-action="discard">Discard</button>'
     + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable && !page_.editing && !page_.acting
       && check !== 'checking' && !discardOut(detail.id) && (page_.drawnRead || 0) === (page_.reads || 0) ? '' : ' disabled'}>Sign</button></div></section>`;
@@ -2714,7 +2721,7 @@ async function openDictation(id, { poll = false } = {}) {
     draw(chooseView(detail));
     return;
   }
-  if (state === 'review') return showNote(detail);
+  if (state === 'review') return showNote(detail, poll);
   if (state === 'signed') {
     page.screen = 'signed';
     draw(signedView(detail));
@@ -3530,7 +3537,7 @@ async function confirmWords() {
 }
 
 // --- Review: the note ----------------------------------------------------------------------------------------------------
-function showNote(detail) {
+function showNote(detail, poll = false) {
   // R4B-PG-7 (round 4): what he has typed in the box drawn open is kept through any redraw of it - an act's answer, the
   // check's own read - never redrawn from the words the box started from
   const box = $('#lineEdit');
@@ -3549,7 +3556,11 @@ function showNote(detail) {
     page.player = new Player(detail.id, detail.audio?.parts);
   }
   page.words = machineWords(detail);
-  draw(noteView(page.shell, detail, page));
+  const html = noteView(page.shell, detail, page);
+  const table = tableCheckOf(detail.review);
+  // lane B's B6m (D896 Q2): while the table check is out, a poll finding the same drawing leaves it - and his focus - be
+  if (!(poll && table && html === page.tableCheckHtml)) draw(html);
+  page.tableCheckHtml = table ? html : null;
   page.editingDrawn = page.editing;
   if (page.noteActOut) noteBusy(true);  // B4: drawn while a note act is out - its other acts drawn busy
   if (signingNote(detail.id)) {
@@ -3559,21 +3570,30 @@ function showNote(detail) {
     return;
   }
   const check = lineCheckOf(detail.review);
-  if (check === 'checking') {
+  if (check === 'checking' || table) {
     // D609: the note is read only while the check is out (its answer redraws the review), polled until it ends. D619 (5):
-    // playing his dictation and leaving stay open, and Discard while no dictation thread has taken the check up
+    // playing his dictation and leaving stay open, and Discard while no dictation thread has taken the check up. Lane B's
+    // B6m (D896 Q2): a table note's table check too - every answer waits for it (lane N's 409 `checking`)
     for (const control of $$('#main button, #main textarea')) control.disabled = true;
     // (the attack's C-1: and while the service is silent - lane A takes a Discard unless the check's send is in flight,
     // and says so when it is)
-    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || serviceSilent(detail) ? ['discard'] : [])];
+    const job = detail?.processing?.job;
+    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || serviceSilent(detail)
+      || (table && job?.kind === 'check_table' && job?.state === 'queued') ? ['discard'] : [])];
     for (const control of $$(open.map(action => `#main [data-action="${action}"]`).join(', '))) control.disabled = false;
     // R4B-PG-5: a refusal said while this check is out (his Discard's) stays said through the poll's redraws
     if (page.checkSaid && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);
+    // B6m (D896 Q2, R14-VIEW-1): the sentence at the top takes the focus a redraw took from him - never <body>
+    if (table && focusLost()) $('#tableCheck')?.focus?.();
     const id = detail.id;
+    page.tableCheckWas = table ? id : null;
     stopPolling();
     page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'note') openDictation(id, { poll: true }); }, POLL_MS);
     return;
   }
+  // B6m (D896 Q2): the table check ended under his eyes - the screen takes the focus its redraw took, never <body>
+  if (page.tableCheckWas === detail.id && focusLost()) $('#main')?.focus?.();
+  page.tableCheckWas = null;
   // its check has ended: what it refused is no longer so - what stays true (the idle warning's cancelling) is said again
   if (page.checkSaid?.stays && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);
   page.checkSaid = null;
@@ -3600,7 +3620,8 @@ function noteBusy(on) {
   }
   // drawn read only meanwhile (a check out, D609; this note's Sign answering): nothing given back now - its own drawing
   // gives each control back
-  const readOnly = !on && (lineCheckOf(page.dictation?.review) === 'checking' || signingNote(page.dictationId));
+  const readOnly = !on && (lineCheckOf(page.dictation?.review) === 'checking' || tableCheckOf(page.dictation?.review)
+    || signingNote(page.dictationId));
   for (const control of $$('#main [data-action]')) {
     if (!NOTE_CLICKS.has(control?.dataset?.action)) continue;
     if (on && !control.disabled) {
@@ -3633,6 +3654,7 @@ async function noteAct(op, { fromBox = false } = {}) {
     showError('noteError', CHECKING_TEXT);
     return;
   }
+  if (tableCheckOf(page.dictation?.review)) return $('#tableCheck')?.focus?.();  // B6m (D896 Q2): drawn read only, said
   if (page.noteActOut) return;  // D800 (2): a note act in flight - from its press until its answer is drawn - no second
   const out = {};
   page.noteActOut = out;
@@ -3666,7 +3688,11 @@ async function noteAct(op, { fromBox = false } = {}) {
       offerSign();
     }
   }
-  if (refused && page.nav === nav) sayRefused(id, refused.message);
+  if (refused && page.nav === nav) {
+    sayRefused(id, refused.message);
+    // B6m (D896 Q2, R14-VIEW-1): an answer the table check made wait is said where he looks, the focus there
+    if (refused.data?.details?.refusal === 'checking' && focusLost()) ($('#tableCheck') || $('#noteError'))?.focus?.();
+  }
 }
 
 // R4B-PG-5, P5-PG-2 of round 5: an act's refusal said on the note screen stays said through the check of his lines, in

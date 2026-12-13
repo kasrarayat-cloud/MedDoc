@@ -84,6 +84,33 @@ async function newTake(tab) {
 }
 
 const scenarios = {
+  // lane B's B6m (the lead's D896 Q2, round 14's R14-VIEW-1): a table note opened while its check is queued - on a desktop
+  // and on a phone - read only, said at its top with the focus there, by keyboard and to a screen reader; a press sends
+  // nothing; the check landing draws the note again with no reload, the focus never on <body>
+  async tablewait(tab, log) { return tableWaitScenario(tab, log, false); },
+  async tablewait_phone(tab, log) { return tableWaitScenario(tab, log, true); },
+  // R14-VIEW-1, R14-VIEW-2: a note drawn with no check out (its check lost: every row his to check); a check queued then
+  // (the lost check's one re-check); his answer by keyboard - refused 409 `checking` in the act's own words, the note
+  // drawn read only, the sentence at its top in view with the focus on it
+  async tablequeued(tab, log) {
+    await tab.setViewportSize({ width: 1280, height: 900 });
+    await tab.goto(`${base}/dictation/#d/${INPUT.id}`);
+    await tab.waitForSelector('#main [data-action="answer"][data-choice="keep_row"]', { timeout: WAIT_MS });
+    const before = await tableView(tab);
+    await tab.focus('#main [data-action="answer"][data-choice="keep_row"]');
+    await ask({ ask: 'queue_table_check', id: INPUT.id });
+    const refused = tab.waitForResponse(response => response.url().endsWith('/note'), { timeout: WAIT_MS });
+    await tab.keyboard.press('Enter');
+    const status = (await refused).status();
+    await tab.waitForSelector('#tableCheck', { timeout: WAIT_MS });
+    await tab.waitForTimeout(500);
+    const waiting = await tableView(tab);
+    await ask({ ask: 'run_table_check', id: INPUT.id });
+    await tab.waitForSelector('#tableCheck', { state: 'detached', timeout: WAIT_MS });
+    await tab.waitForTimeout(500);
+    return { before, status, waiting, after: await tableView(tab), posts: postsSeen(log) };
+  },
+
   // SIGN3-1: Sign, then Back and the same note opened again while the Sign answers
   async sign3(tab, log) {
     const signing = gate();
@@ -619,6 +646,61 @@ const scenarios = {
       lines: await other.$$eval('#noteLines .line-text', spans => spans.map(span => span.textContent)) };
   },
 };
+
+// lane B's B6m (the lead's D896 Q2, round 14's R14-VIEW-1, R14-VIEW-2): a table note whose check is out, as the doctor
+// sees it - the sentence that says so (its words, role, whether it is in view), where the focus is, his answers and the
+// controls that are on, Sign, the refusal box, the main landmark's accessibility tree as a screen reader reads it, and
+// whether the page was ever reloaded (a marker set once survives every poll)
+async function tableView(tab) {
+  return tab.evaluate(() => {
+    const status = document.querySelector('#tableCheck');
+    const box = status?.getBoundingClientRect();
+    const error = document.querySelector('#noteError');
+    const errorBox = error?.getBoundingClientRect();
+    const answers = [...document.querySelectorAll('#main [data-action="answer"]')];
+    return { said: status?.textContent || '', role: status?.getAttribute('role') || '',
+      in_view: Boolean(box) && box.top >= 0 && box.bottom <= window.innerHeight,
+      focus: document.activeElement?.id || document.activeElement?.dataset?.action || document.activeElement?.tagName || '',
+      answers: answers.length, answers_on: answers.filter(button => !button.disabled).length,
+      on: [...new Set([...document.querySelectorAll('#main button')].filter(button => !button.disabled)
+        .map(button => button.dataset.action || button.id))].sort(),
+      sign_on: !document.querySelector('#signButton')?.disabled,
+      error: error && !error.hidden ? error.textContent : '',
+      error_in_view: Boolean(errorBox) && !error.hidden && errorBox.top >= 0 && errorBox.bottom <= window.innerHeight,
+      marker: window.__b6mDrawnOnce === true };
+  });
+}
+async function tabPath(tab, presses = 12) {
+  const path = [];
+  for (let at = 0; at < presses; at += 1) {
+    await tab.keyboard.press('Tab');
+    path.push(await tab.evaluate(() => {  // a stop outside the note screen (the page's own links, its end) said so
+      const at = document.activeElement;
+      const name = at?.dataset?.action || at?.id || at?.tagName || '';
+      return at?.closest?.('#main') ? name : `out:${name}`;
+    }));
+  }
+  return path;
+}
+async function tableWaitScenario(tab, log, phone) {
+  if (phone) await tab.setViewportSize({ width: 390, height: 844 });
+  else await tab.setViewportSize({ width: 1280, height: 900 });
+  await tab.goto(`${base}/dictation/#d/${INPUT.id}`);
+  await tab.waitForSelector('#tableCheck', { timeout: WAIT_MS });
+  await tab.evaluate(() => { window.__b6mDrawnOnce = true; });
+  const first = await tableView(tab);
+  const aria = await tab.locator('#main').ariaSnapshot();
+  const keyboard = phone ? [] : await tabPath(tab);
+  const answer = tab.locator('#main [data-action="answer"]').first();
+  if (phone) await answer.tap({ force: true });
+  else await answer.click({ force: true });
+  await tab.waitForTimeout(1500);
+  const pressed = { posts: postsSeen(log), view: await tableView(tab) };
+  await ask({ ask: 'run_table_check', id: INPUT.id });
+  await tab.waitForSelector('#tableCheck', { state: 'detached', timeout: WAIT_MS });
+  await tab.waitForTimeout(500);
+  return { first, aria, keyboard, pressed, after: await tableView(tab), posts: postsSeen(log) };
+}
 
 // D800 (2): every click the page receives, in the capture phase - its action, its detail, and when
 async function clicksSeen(tab) {

@@ -10,6 +10,7 @@ choice; an Auto note's "Written as", its Sign box naming the type, and its Chang
 call (every read and note replayed)."""
 import json
 import os
+import re
 import subprocess
 import threading
 from pathlib import Path
@@ -27,6 +28,9 @@ from tests import dictation_support as ds
 from tests import test_dictation_walk as walk
 
 DRIVER = walk.ROOT / 'tests' / 'frontend' / 'dictation_page_browser.cjs'
+# lane B's B6m (D896 Q2): what the page leaves on while a check is out - playing his dictation, leaving, Discard (dictation.js
+# OPEN_WHILE_CHECKING, and Discard while nothing has taken the check up)
+ON_WHILE_IT_CHECKS = ('play-all', 'play-entry', 'play-kept', 'list', 'discard')
 SCENARIO_SECONDS = 240
 
 
@@ -94,7 +98,55 @@ class PageBrowserTests(walk.DictationWalkTests):
                     'signatures': dm.NoteSignature.objects.filter(dictation_id=question.get('id')).count(),
                     'jobs': sorted(dm.DictationJob.objects.filter(dictation_id=question.get('id'), kind=dm.DictationJob.CHECK_LINES)
                                    .values_list('state', flat=True))}
+        elif question['ask'] == 'run_table_check':  # lane B's B6m: the dictation loop runs the queued table check (agreeing)
+            from dictation.note import compose as note_compose
+            dictation = rows.get()
+            self.table_checked(dictation, library.load('vein.duplex', 3), dm.TranscriptVersion.objects.filter(
+                dictation=dictation, kind=dm.TranscriptVersion.DOCTOR).latest('id'))
+            return {'jobs': sorted(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE)
+                                   .values_list('state', flat=True)),
+                    'items': len(note_compose.load(dictation).evaluation.open)}
+        elif question['ask'] == 'queue_table_check':  # lane B's B6m: a lost check queued once more (its one re-check)
+            from dictation.note import labels as note_labels
+            dictation = rows.get()
+            draft = compose.live_draft(dictation)
+            lost = dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE).latest('id')
+            dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE, requested_by_id=lost.requested_by_id,
+                                           params={'draft': draft.pk, note_labels.AGAIN: lost.pk})
         return {}
+
+    def table_waiting(self, *, lost=False):
+        """Lane B's B6m (the lead's D896 Q2): (user, dictation) - a vein practice's doctor's table note written by lane T's
+        stage from the made-up replayed labelled answer, its table check QUEUED as the stage queues it (every table note's
+        first view), or - ``lost`` - ended with no record (a switch-back's lost check: every printed row his to check)."""
+        from dictation.note import request as note_request
+        from tests import dictation_table_support as tables
+        template = library.load('vein.duplex', 3)
+        user, membership = ds.reviewer(ds.practice(slug=tables.CATEGORY), name_to_print=walk.NAME)
+        dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id=template.id,
+                                 template_version=template.version)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        dictation.refresh_from_db()
+        text = ' '.join(tables.TABLE_SEGMENTS)
+        transcript = dm.TranscriptVersion.objects.create(
+            dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=user,
+            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(tables.TABLE_SEGMENTS, 1)])
+        request = note_request.for_draft(dictation, transcript, template)
+        message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
+                   'model': note_request.NOTE_MODEL,
+                   'content': [{'type': 'text', 'text': json.dumps(tables.tag(tables.table_answer()), separators=(',', ':'))}],
+                   'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
+        (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                             state=dm.DictationJob.RUNNING, params={}, requested_by=user)
+        self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        [check] = dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE)
+        self.assertEqual(check.state, dm.DictationJob.QUEUED)
+        if lost:
+            dm.DictationJob.objects.filter(pk=check.pk).update(state=dm.DictationJob.FAILED,
+                                                               error='This job names no dictation stage.')
+        return user, dm.Dictation.objects.get(pk=dictation.pk)
 
     def doctor(self):
         practice = self.make_practice()
@@ -546,6 +598,60 @@ class PageBrowserTests(walk.DictationWalkTests):
         event = house_models.AuditEvent.objects.get(event='dictation.write_again', data__dictation=str(note.pk))
         self.assertEqual((event.data['auto'], event.data['same_template']), (True, False), 'a Change of Auto\'s pick')
         self.assertFalse(dm.NoteSignature.objects.filter(dictation__in=(waiting, note)).exists())
+
+    # --- lane B's B6m (the lead's D896 Q2, round 14's R14-VIEW-1, R14-VIEW-2): the page waits visibly for the table check
+    def assertWaitsVisibly(self, result, said):
+        first = result['first']
+        self.assertEqual((first['said'], first['role'], first['in_view']), (said, 'status', True), first)
+        self.assertEqual(first['focus'], 'tableCheck', 'the focus on the sentence that says why, never <body>')
+        self.assertEqual((first['answers_on'], first['sign_on']), (0, False), 'read only: no answer offered, Sign off')
+        self.assertGreater(first['answers'], 0)
+        self.assertTrue({'discard', 'list', 'play-all'} <= set(first['on']) <= set(ON_WHILE_IT_CHECKS), first['on'])
+        self.assertRegex(result['aria'], r'- status: "?' + re.escape(said) + '"?\n', 'a screen reader reads it as a status')
+        self.assertRegex(result['aria'], r'button "[^"]+" \[disabled\]', 'and each answer as off')
+        self.assertEqual([post for post in result['pressed']['posts'] if post.startswith('note ')], [],
+                         'a press sends nothing')
+        after = result['after']
+        self.assertEqual(after['said'], '')
+        self.assertGreater(after['answers_on'], 0, 'every answer offered again once it lands')
+        self.assertEqual(after['focus'], 'main', 'the screen (#main) takes the focus the redraw took - never <body>')
+        self.assertTrue(after['marker'], 'drawn again by its poll, with no reload')
+
+    def test_b6m_chromium_a_table_note_whose_check_is_out_waits_visibly_on_a_desktop_by_keyboard(self):
+        """R14-VIEW-1 on a desktop (1280x900): the note opened while its table check is queued is read only - its item's
+        sentence at the top, in view, role=status, the focus on it; Tab reaches only Play all, Discard and Your dictations;
+        a pointer press on an answer sends nothing; when the dictation loop runs the check the poll draws the note again
+        (no reload), every answer on, the focus on the screen."""
+        user, dictation = self.table_waiting()
+        said = checks.OTHER_MARKS[checks.TABLE_CHECKING]
+        result = self.scenario('tablewait', user, id=str(dictation.pk))
+        self.assertWaitsVisibly(result, said)
+        inside = [stop for stop in result['keyboard'] if not stop.startswith('out:')]
+        self.assertTrue(set(inside) <= set(ON_WHILE_IT_CHECKS) | {'main', 'tableCheck'}, result['keyboard'])
+        self.assertTrue({'discard', 'list'} <= set(inside), 'by keyboard he reaches Discard and his dictations - no answer')
+
+    def test_b6m_chromium_a_table_note_whose_check_is_out_waits_visibly_on_a_phone(self):
+        """R14-VIEW-1 on a phone (390x844, touch): the same - the sentence in view at the top, a tap on an answer sends
+        nothing, the check's end drawn by the poll."""
+        user, dictation = self.table_waiting()
+        result = self.scenario('tablewait_phone', user, id=str(dictation.pk), touch=True)
+        self.assertWaitsVisibly(result, checks.OTHER_MARKS[checks.TABLE_CHECKING])
+
+    def test_b6m_chromium_an_answer_made_before_a_check_was_queued_is_refused_where_he_looks(self):
+        """R14-VIEW-1, R14-VIEW-2: the note drawn with its check lost (every printed row his to check); the lost check's
+        one re-check queued then; his Keep the row by keyboard - refused 409 `checking` in the act's own words (never
+        Sign's), the note drawn read only, the sentence at its top in view with the focus on it; the check's end draws the
+        note again."""
+        from dictation import views_note
+        user, dictation = self.table_waiting(lost=True)
+        result = self.scenario('tablequeued', user, id=str(dictation.pk))
+        self.assertGreater(result['before']['answers_on'], 0)
+        self.assertEqual(result['status'], 409)
+        waiting = result['waiting']
+        self.assertEqual((waiting['in_view'], waiting['focus'], waiting['answers_on']), (True, 'tableCheck', 0), waiting)
+        self.assertEqual(waiting['error'], views_note.TABLE_CHECKING_ACT)
+        self.assertEqual(result['after']['said'], '')
+        self.assertGreater(result['after']['answers_on'], 0)
 
     def test_t8_chromium_draws_a_table_note_as_its_grid_and_signs_exactly_what_it_drew(self):
         user, dictation = self.table_signable()

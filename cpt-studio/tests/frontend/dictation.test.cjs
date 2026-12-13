@@ -251,7 +251,8 @@ function reset() {
     // repair 4's own fields, clean for every test (its attack's lens B: a press left over could open a box in the next one)
     lineCheck: null, editingDrawn: null, checkSaid: null, discardsOut: 0, reads: 0, drawnRead: 0, givenBack: new Set(),
     finishingKeys: new Set(), more: null,  // lane B's A7: what is open of a screen (a page before it ignores the key)
-    noteActOut: null });  // D800 (2): no note act left in flight by a test before (a page before it ignores the key)
+    noteActOut: null,  // D800 (2): no note act left in flight by a test before (a page before it ignores the key)
+    tableCheckWas: null, tableCheckHtml: null });  // lane B's B6m (D896 Q2): no table check drawn by a test before
   timers.list = [];
   requests.length = 0;
   held.length = 0;
@@ -7292,6 +7293,104 @@ test('D854 (3), R8-VIEW-2: each choice of a used-twice item is its own - its but
     click({ action: 'answer', item: 'n6:20:23', choice: 'place' });
     await settle(30);
     assert.deepEqual(posted(), [], 'nothing sent for an id two choices share');
+    D.endAll('test');
+  }
+});
+
+// --- lane B's B6m (the lead's D896 Q2, round 14's R14-VIEW-1 and R14-VIEW-2): the page waits visibly for the table check ----
+const TABLE_CHECK_SAYS = 'A second reading of your dictation checks the table rows: every answer waits for it, and so does Sign.';
+const TABLE_CHECK_ACT = 'A second reading of your dictation checks the table rows, and every answer waits for it, so this answer was not made. Answer again when it ends.';
+function tableCheckDetail(out, job = 'queued') {
+  const review = REVIEW();
+  if (out) {
+    review.items = [...review.items, { id: 'table_check', kind: 'table_check', label: TABLE_CHECK_SAYS, detail: '', decided: '',
+      sentence: '', sentences: [], choices: [] }];
+    review.open = [...review.open, { id: 'table_check', kind: 'table_check' }];
+    review.open_count += 1;
+  }
+  return { ...checkDetail(review), processing: { job: out ? { kind: 'check_table', state: job } : null, responding: true } };
+}
+// a document that keeps the focus as a browser does: focus() moves it to that element; a drawing of #main drops a focus
+// inside it to <body> (each named element stands for one drawn in #main); the draws counted
+function focusingDocument(names) {
+  const focused = [];
+  const extra = {};
+  for (const name of names) extra[`#${name}`] = element({ focus() { focused.push(name); screen.doc.activeElement = this; } });
+  const screen = liveDocument(extra);
+  screen.doc.body = { dataset: {} };
+  screen.doc.activeElement = screen.doc.body;
+  screen.main.focus = () => { focused.push('main'); screen.doc.activeElement = screen.main; };
+  const counted = { draws: 0 };
+  const own = Object.getOwnPropertyDescriptor(screen.main, 'innerHTML');
+  Object.defineProperty(screen.main, 'innerHTML', { get: own.get, set(value) {
+    counted.draws += 1;
+    own.set.call(this, value);
+    if (screen.doc.activeElement !== screen.doc.body) screen.doc.activeElement = screen.doc.body;
+  } });
+  return { screen, focused, counted, extra };
+}
+
+test('B6m Q2 (R14-VIEW-1): a table note whose check is out is drawn read only, says so at its top with the focus there, is polled, keeps its drawing and his focus through polls that find it the same, and its end draws the note again with the focus on the screen - never <body>', async () => {
+  reset();
+  const { screen, focused, counted } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let out = true;
+  respond = () => ({ status: 200, body: tableCheckDetail(out) });
+  await D.openDictation(DICTATION_ID);
+  const html = screen.main.innerHTML;
+  const said = `<p class="checking" id="tableCheck" role="status" tabindex="-1">${TABLE_CHECK_SAYS}</p>`;
+  assert.ok(html.includes(said), html);
+  assert.ok(html.indexOf(said) < html.indexOf('id="noteLines"'), 'at the top, where he looks - before the note');
+  const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+  assert.deepEqual([...new Set(on)].sort(), ['discard', 'list', 'play-all', 'play-entry', 'play-kept'],
+    'read only while the check is out: playing, leaving, and Discard while nothing has taken the check up');
+  assert.equal(screen.find('#signButton')[0].attr('disabled'), '', 'Sign is off');
+  assert.deepEqual(focused, ['tableCheck'], 'the focus on the sentence that says why, never <body>');
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(requests.filter(request => request.method === 'POST').length, 0, 'no answer is sent while the check is out');
+  const draws = counted.draws;
+  timers.advance(3000);  // the poll: the same drawing
+  await settle(20);
+  assert.ok(requests.filter(request => request.method !== 'POST').length >= 2, 'polled');
+  assert.equal(counted.draws, draws, 'a poll finding the same drawing leaves it as drawn');
+  assert.deepEqual(focused, ['tableCheck', 'tableCheck'], 'and his focus where it is (his press said it once more)');
+  out = false;  // the record lands
+  timers.advance(3000);
+  await settle(20);
+  assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), 'drawn again once it ends');
+  assert.equal(screen.find('[data-action="answer"]').filter(button => button.attr('disabled') !== null).length, 0,
+    'every answer offered again');
+  assert.equal(focused[focused.length - 1], 'main', 'the screen takes the focus its redraw took');
+  D.endAll('test');
+});
+
+test('B6m Q2 (R14-VIEW-1, R14-VIEW-2): an answer pressed on a drawing made before a check was queued is refused in its own words; the note is drawn read only and the focus goes where they are said - the top sentence, or the error box when the check has already ended', async () => {
+  for (const after of [true, false]) {
+    reset();
+    const { screen, focused, extra } = focusingDocument([after ? 'tableCheck' : 'noteError']);
+    const box = extra['#noteError'];
+    doc = screen.doc;
+    let out = false;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        out = after;
+        return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+      }
+      return { status: 200, body: tableCheckDetail(out) };
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+    await settle(20);
+    assert.equal(requests.filter(request => request.method === 'POST').length, 1);
+    if (after) {
+      assert.ok(screen.main.innerHTML.includes('id="tableCheck" role="status"'), 'drawn read only, said at the top');
+      assert.equal(screen.state.error.noteError, TABLE_CHECK_ACT, 'the act\'s own words, never Sign\'s');
+      assert.deepEqual(focused, ['tableCheck'], 'the focus on the sentence, never <body>');
+    } else {
+      assert.equal(box.textContent, TABLE_CHECK_ACT);
+      assert.deepEqual(focused, ['noteError'], 'the check already ended: the focus on where his answer was refused');
+    }
     D.endAll('test');
   }
 });

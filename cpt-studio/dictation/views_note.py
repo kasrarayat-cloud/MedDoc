@@ -11,7 +11,7 @@ counts and sha256 values only (DS-D-41).
   an act made against a draft whose log has changed since (his other act, another tab's, a check result the dictation
   loop appended) is refused 409 `changed`, appending nothing, so one act pressed twice lands once; and (lane B's B6l, the
   lead's D893 P2) while a table note's TABLE CHECK is out - its check_table job queued or running - every act is refused
-  409 `checking` with Sign's own sentence (TABLE_CHECKING), appending nothing, so the check's record always stands
+  409 `checking` with its own sentence (TABLE_CHECKING_ACT; lane B's B6m, R14-VIEW-2), appending nothing, so the check's record always stands
   before his acts (an older log where an act of his precedes it reads fail-closed: dictation.note.checks): an edit
   (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
   keep_row (PARKED with the check over each row; while a table note's rows are checked by eye, as it ships, offered by
@@ -107,6 +107,10 @@ CHECKING = 'The lines you chose are being checked against your dictation. Wait a
 # lane B's B6k (the owner's D889): the table check of a table note's rows - a second reading of his dictation - is out
 TABLE_CHECKING = ('A second reading of your dictation checks the table rows before you sign. Wait a moment, then '
                   'reload the page and sign.')
+# lane B's B6m (the lead's D896 Q2, round 14's R14-VIEW-2): an act of his refused while the table check is out says so in
+# its own words - that this answer was not made, and that it can be made once the check ends; never Sign's sentence
+TABLE_CHECKING_ACT = ('A second reading of your dictation checks the table rows, and every answer waits for it, so this '
+                      'answer was not made. Answer again when it ends.')
 TABLE_CHECKING_AGAIN = ('A second reading of your dictation checks the table rows first. Wait a moment, then write it '
                         'again.')
 NOTHING_TO_CHECK = 'This note holds no line to check.'
@@ -190,8 +194,10 @@ def note_edit(request, dictation_id):
             raise house_api.ApiError(409, CHANGED, refusal='draft')
         if loaded.evaluation.table_checking:
             # lane B's B6l (the lead's D893 P2): the table check comes first - every act of his waits while it is out, as
-            # Sign does, so its record always stands before them (R13-IDEN-1, R13-GATE-1, R13-VIEW-2)
-            raise house_api.ApiError(409, TABLE_CHECKING, refusal='checking')
+            # Sign does, so its record always stands before them (R13-IDEN-1, R13-GATE-1, R13-VIEW-2); since lane B's B6m
+            # (the lead's D896 Q2, R14-VIEW-2) in its own words (TABLE_CHECKING_ACT), and the page draws the note read
+            # only and polls while the check is out, so no answer is offered then
+            raise house_api.ApiError(409, TABLE_CHECKING_ACT, refusal='checking')
         if loaded.revision != data['revision']:  # D800 (2): made against a drawing the draft has moved past
             raise house_api.ApiError(409, CHANGED_SINCE, refusal='changed')
         try:
