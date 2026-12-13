@@ -52,7 +52,7 @@ WALK_TEXT = 'Typed by the walk.'
 FIELD_VALUES = {'patient': 'Walker Typed', 'date_of_birth': '1970-02-03', 'date_of_service': '2027-01-15',
                 'place_of_service': 'Typed Place', 'referring_clinician': 'Dr Typed'}
 HOLD_CODES = ('held', 'held_row')
-DECISION_KINDS = ('entry', 'used_twice', 'not_found')
+DECISION_KINDS = ('entry', 'used_twice', 'not_found', 'row')  # 'row': the table check's items (lane B's B6k)
 # the decisions a walk BRANCHES on by default: a card's and a used-twice item's answers, which act on each other; a not-found
 # item's answers change their own sentence only, so they are pressed and judged in every state as free acts are (branch
 # on them too with ``branch=DECISION_KINDS``: the exhaustive proof run outside CI)
@@ -73,9 +73,11 @@ class Draft:
     """One note's draft through the pure checks as the note route drives them (every act validated on the state it
     changes, stored through a JSON round trip, replayed in order)."""
 
-    def __init__(self, case, mode='text', seeded=None, raw=None, stored=None):
+    def __init__(self, case, mode='text', seeded=None, raw=None, stored=None, records=()):
         library._loaded.clear()
         self.case = case
+        # lane B's B6k: the dictation loop's own records (a table check's), first in the act log - the walk starts there
+        self.records = [['edit', number, op] for number, op in enumerate(records, 1)]
         self.template = library.load(*case['template'])
         others = library.other_templates(self.template, [case['specialty']])
         self.others = {other.id: other.print_title or other.title for other in others}
@@ -273,6 +275,12 @@ def offers(evaluation, edits=0):
                     op[choice['text']] = WALK_TEXT
                 out.append(Press(op, choice['label'], atoms, 'not_found' if kind == 'not_found' else 'mark',
                                  item['id'], None, problems))
+        elif kind == 'row':
+            # lane B's B6k: a table check's row item - its Keep the row and Delete the row name the row its label names
+            atoms, problems = places.read(item['label'])
+            for choice in item['choices']:
+                out.append(Press(dict(choice['op']), choice['label'], frozenset(atoms), 'row', item['id'], None,
+                                 problems))
         elif kind == 'flag':
             fact = item['id'].split(':')[1]
             slot = item['id'].split(':', 2)[2]
@@ -403,13 +411,13 @@ def walk(draft, *, cap=20000, depth=None, free=True, lenient=False, branch=BRANC
     pressed in every state reached (``free``); with ``depth``, every sequence of up to ``depth`` presses of ANY answer
     instead. ``cap`` states at most (truncation counted). Returns {tally, examples, ends: Counter of end bodies}."""
     tally, examples, ends = Counter(), {}, Counter()
-    first = draft.evaluate()
+    first = draft.evaluate(draft.records)
     if not first.readable:
         tally['DRAFT_UNREADABLE'] += 1
         examples['DRAFT_UNREADABLE'] = first.reason
         return {'tally': tally, 'examples': examples, 'ends': ends}
     seen = {state_key(first)}
-    stack = [([], first, 0)]
+    stack = [(list(draft.records), first, 0)]
     while stack:
         acts, evaluation, level = stack.pop()
         tally['states'] += 1
@@ -465,7 +473,8 @@ def walk(draft, *, cap=20000, depth=None, free=True, lenient=False, branch=BRANC
             tally['DEAD'] += 1
             examples.setdefault('DEAD', (len(acts), [press.label for press in decisions]))
         for item in evaluation.open:
-            if item['kind'] in ('not_found', 'used_twice') and not any(press.key == item['id'] for press in decisions):
+            if item['kind'] in ('not_found', 'used_twice', 'row') and not any(press.key == item['id']
+                                                                              for press in decisions):
                 tally['DEAD_ITEM'] += 1
                 examples.setdefault('DEAD_ITEM', (len(acts), item['id']))
     return {'tally': tally, 'examples': examples, 'ends': ends}
