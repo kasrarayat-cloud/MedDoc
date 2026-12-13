@@ -2030,6 +2030,15 @@ class Evaluation:
                         merged.append(sentence)
                         continue
                     first.writer_text = ' '.join(text for text in (first.writer_text, sentence.writer_text) if text)
+                    # lane B's B6n (the lead's D899, round 15's R15-WORDS-2 / R15-IDEN-3): a source the claim left NOT
+                    # PINNED because its only copy is another row's (crossed, keyed by its claim-time cell and index)
+                    # keeps that reading in the cell it joins, at its index there - so _unpinned reads the merged cell's
+                    # true words, never N2's 'not found' for words said once where another row's were said
+                    offset = len(first.raw_sources)
+                    for index in range(len(sentence.raw_sources)):
+                        if (sentence.id, index) in self.crossed:
+                            self.crossed.discard((sentence.id, index))
+                            self.crossed.add((first.id, offset + index))
                     first.raw_sources += sentence.raw_sources
                     first.sources += sentence.sources
                     first.positions |= sentence.positions
