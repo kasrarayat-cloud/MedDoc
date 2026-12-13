@@ -1,21 +1,15 @@
-"""A SET-ASIDE SAID ONCE NEVER PUSHES A ROW ONTO ANOTHER ROW'S COPY; TWO CHOICES OF ONE ITEM LABELLED APART; THE
-DOCUMENTS SAY WHAT SHIPS (lane B's B6g: the lead's D859 (W), (B), (L), after round 9 - R9-WORDS-2, R9-VIEW-1,
-R9-WORDS-3, R9-GATE-2).
+"""B6g's ONE ORDER AND B6h's PLACE OF A ROW'S NAME - THEIR TESTS RETIRED, THEIR INPUTS PINNED AS FIXED CASES (lane B's
+B6j: the lead's D885 (2) - the coded copy rules deleted, not repaired).
 
-(W) While a table note's rows are checked by eye, the sources citing the same words in one segment - each said more than
-    once, in no saying - whose FREE copies are fewer than they are, while copies only the writer's set-aside entries hold
-    read as cited too, take their copies together (ONE ORDER, checks._claim_by_surface): in their rows' spoken order
-    (each row placed by the first word its cells said once claim there), as many free copies as can be, then the
-    set-aside's copies they still need - so the writer's whole stutter set aside as one entry leaves its row on the
-    stutter, and the next row that says the same value keeps its own copy (R9-WORDS-2: row 1 took row 2's copy and
-    row 2 the set-aside's, whose Leave it out emptied row 2);
-(B) two choices of one used-twice item that would read alike are labelled apart by each sentence's own words;
-(L) the documents name the parked region's sentences parked, and say one saying claims only when one is wholly free.
-Since lane B's B6h (the lead's D862 (W), after round 10's R10-WORDS-1): ONE ORDER places each row at the copy of its name
-its own words follow before another row is said - never at an abandoned start of its name, nor by a word of the row said
-once but late; and the set-aside's exact surface decides only where it tells the set-aside apart from a
-cell citing the very same words (TABLE_CLAIM /5).
-Every writer here cites in the paid writer's style; made-up words only; nothing is sent anywhere."""
+This module held round 9's R9-WORDS-2 and its variants under B6g's one order and B6h's placing of each row at the saying
+of its name (round 10's R10-WORDS-1), and R10-VIEW-2's used card. The copy rules are gone
+(tests/test_dictation_tables_cited.py). What it holds now: the specs as their authors wrote them;
+TheRetiredTestsCasesTests - every spec its retired tests built an answer from, a fixed case of
+tests/dictation_coded_rule_cases.py ('one_order/<n>', its truth stated per cell); and the tests no copy rule decided,
+kept: the claim rule's name moves with what a cell claims, two sentences of a table note's section are labelled apart by
+their own words, and the list's and the acts' parked sentences say so.
+Each retired test and its replacement: B6j's step 5 commit message and BUILD-LOG. Made-up words only; nothing is sent
+anywhere."""
 from __future__ import annotations
 
 from django.test import SimpleTestCase
@@ -25,6 +19,7 @@ from dictation.note import checks
 from tests import dictation_table_support as tables
 from tests.test_dictation_tables_copies import X, sentence, src
 from tests.test_dictation_tables_sayings import STUDY_TEXT, Sayings, read_as, spec
+from tests import dictation_coded_rule_cases as coded
 
 
 def stutter(name='5 millimeters 5 millimeters,'):
@@ -121,56 +116,10 @@ class OneOrderTests(Sayings):
         item = [each for each in evaluation.sections[key] if each.row][number - 1]
         return next(cell for cell in item.sentences if cell.column == 'diameter')
 
-    def test_r9_words_2_each_row_prints_its_own_saying(self):
-        for name, case in self.cases():
-            with self.subTest(name):
-                evaluation = self.evaluate(case)
-                run = self.stutter_run(evaluation, case)
-                stuttering = STUTTERS[name]
-                for key in ('superficial', 'perforators'):
-                    for number, _ in enumerate(case['tables'].get(key, ()), 1):
-                        printed = self.diameter(evaluation, key, number).positions
-                        if (key, number) == stuttering:
-                            self.assertTrue(printed and printed <= run, (key, number, sorted(printed)))
-                        else:
-                            self.assertEqual(printed, self.truth(evaluation, case, key, number, 'diameter'),
-                                             (key, number))
-
     def diameters(self, evaluation, case):
         return {(key, number): checks.print_cell(evaluation.transcript.words[position].text for position in
                                                  sorted(self.diameter(evaluation, key, number).positions))
                 for key in ('superficial', 'perforators') for number, _ in enumerate(case['tables'].get(key, ()), 1)}
-
-    def test_r9_words_2_no_answer_empties_a_row_its_card_does_not_strike(self):
-        for name, case in self.cases():
-            with self.subTest(name):
-                stuttering = STUTTERS[name]
-                ends = []
-
-                def walk(acts, path, depth):
-                    evaluation = self.evaluate(case, acts)
-                    self.assertTrue(evaluation.readable, (evaluation.reason, path))
-                    choices = self.options(evaluation)
-                    if not choices or depth >= 6:
-                        ends.append((self.diameters(evaluation, case), path))
-                        return
-                    for label, op in choices:
-                        walk(self.act(case, acts, op), path + [label], depth + 1)
-                walk([], [], 0)
-                for diameters, path in ends:
-                    for place, printed in diameters.items():
-                        if place != stuttering:
-                            self.assertIn(read_as(printed), (('5', 'millimeters'), ('6', 'millimeters')),
-                                          (name, place, path))
-                evaluation = self.evaluate(case)
-                key, number = stuttering
-                title = 'Superficial veins' if key == 'superficial' else 'Perforator veins'
-                for entry in evaluation.review()['used_and_set_aside']:
-                    # since lane B's B6i (the lead's D879 (I2)): its Leave it out names the one place it takes the
-                    # words out of - the stuttering row's own diameter
-                    self.assertEqual([choice['label'] for choice in entry['choices']], [
-                        'Keep it in the note', f'Leave it out of {title}, row {number}, Diameter'])
-                    self.assertEqual((entry['kept_as'], entry['kept_as_words']), ([], ''))
 
     def test_the_claim_rule_is_bumped(self):
         """B6f's rule (3) and - since the lead's D862 (W), lane B's B6h - B6g's (4): an act recorded under either is not
@@ -245,100 +194,6 @@ LATE = spec((STUDY_TEXT, 'Mid calf 5 millimeters, below knee 5 millimeters 5 mil
 STUTTERING = {'neither row said once': 2, 'a late word of the row said once': 2}
 
 
-class TheRowIsPlacedWhereItWasSaidTests(OneOrderTests):
-    """R10-WORDS-1 (the lead's D862 (W), lane B's B6h): with an earlier, abandoned start of the stuttering row's name,
-    ONE ORDER placed that row at the abandoned start - before the row said between - and crossed the two rows' copies,
-    so the stutter card's Leave it out (striking the stutter's words) emptied ANOTHER row's diameter. Now each row is
-    placed at the copy of its name its own words follow before another row is said (never by another word of the row said
-    once, which can come late) and the set-aside's exact surface decides only where it tells the set-aside apart from a
-    cell citing the very same words: every row prints its own saying, and no answer empties another row."""
-
-    def cases(self):
-        return list(ABANDONED_CASES.items()) + [('neither row said once', NEITHER), ('a late word of the row said once', LATE)]
-
-    def stutter_run(self, evaluation, case):
-        stutter_ = next(each for each in case['set_aside'] if each['words'].startswith(('5 millimeters 5', '6 millimeters 6')))
-        found = checks.occurrences(evaluation.transcript, src('S2', stutter_['words']))
-        self.assertEqual(len(found), 1)
-        return set(found[0])
-
-    def test_r9_words_2_each_row_prints_its_own_saying(self):
-        for name, case in self.cases():
-            with self.subTest(name):
-                evaluation = self.evaluate(case)
-                run = self.stutter_run(evaluation, case)
-                stuttering = STUTTERING.get(name, 1)
-                for number, _ in enumerate(case['tables']['superficial'], 1):
-                    printed = self.diameter(evaluation, 'superficial', number).positions
-                    if number == stuttering:
-                        self.assertTrue(printed and printed <= run, (number, sorted(printed)))
-                    else:
-                        self.assertEqual(printed, self.truth(evaluation, case, 'superficial', number, 'diameter'),
-                                         (number, sorted(printed)))
-
-    def test_r9_words_2_no_answer_empties_a_row_its_card_does_not_strike(self):
-        for name, case in self.cases():
-            with self.subTest(name):
-                stuttering = ('superficial', STUTTERING.get(name, 1))
-                ends = []
-
-                def walk(acts, path, depth):
-                    evaluation = self.evaluate(case, acts)
-                    self.assertTrue(evaluation.readable, (evaluation.reason, path))
-                    choices = self.options(evaluation)
-                    if not choices or depth >= 6:
-                        ends.append((self.diameters(evaluation, case), path))
-                        return
-                    for label, op in choices:
-                        walk(self.act(case, acts, op), path + [label], depth + 1)
-                walk([], [], 0)
-                self.assertTrue(ends)
-                for diameters, path in ends:
-                    for place, printed in diameters.items():
-                        if place != stuttering:
-                            self.assertIn(read_as(printed), (('5', 'millimeters'), ('6', 'millimeters')),
-                                          (name, place, path))
-
-    def test_the_name_cell_prints_the_rows_own_saying_where_the_set_aside_cites_the_same_words(self):
-        """R10-WORDS-1's aside_lower: the writer cites the abandoned 'Mid calf,' as 'mid calf' - the very words the row's
-        name cell cites - so that surface tells the set-aside nothing: it takes the first copy (the abandoned start) and
-        the row's name prints its own 'mid calf' said with its values; cited exactly ('Mid calf,') it decides as before."""
-        for name in ('aside_lower', 'aside_exact', 'spoken_heading (p5)'):
-            with self.subTest(name):
-                case = ABANDONED_CASES[name]
-                evaluation = self.evaluate(case)
-                vein = next(cell for cell in self.rows(evaluation)[0].sentences if cell.column == 'vein')
-                self.assertEqual(vein.positions, self.truth(evaluation, case, 'superficial', 1, 'vein'))
-
-    def test_the_exact_surface_still_decides_where_it_tells_the_set_aside_apart(self):
-        """B6f's case (test_dictation_tables_copies' selfcorrection_and_repetition_inside_rows): 'reflux 2 seconds,' set
-        aside where 'reflux 2 seconds reflux 2 seconds,' was said, the rows citing 'reflux 2 seconds' and 'reflux 2
-        seconds.' - no cell cites the set-aside's surface, so it takes the copy it names exactly."""
-        from tests.test_dictation_tables_copies import CASES
-        case = CASES['selfcorrection_and_repetition_inside_rows']
-        evaluation = self.evaluate(case)
-        reflux = next(cell for cell in self.rows(evaluation)[0].sentences if cell.column == 'reflux')
-        self.assertEqual(reflux.positions, self.truth(evaluation, case, 'superficial', 1, 'reflux'))
-
-
-class AUsedCardNamesNoKeptCopyOnceDecidedTests(Sayings):
-    """R10-VIEW-2 (the lead's D862 (L), lane B's B6h): after the used card's Leave it out emptied the stuttering row, the
-    decided card read 'Kept: “5 millimeters,”' - another row's copy, with a Play of that row's audio - as if the row's
-    value still printed. A used entry's card names no copy as kept, undecided or decided."""
-
-    def test_r10_view_2_the_decided_used_card_names_no_kept_copy(self):
-        for name, case in (('three_rows', VARIANTS['three_rows']), ('SAME_TABLE', SAME_TABLE)):
-            with self.subTest(name):
-                evaluation = self.evaluate(case)
-                [used] = evaluation.review()['used_and_set_aside']
-                acts = self.act(case, [], {'op': 'decide', 'start': used['start'], 'end': used['end'],
-                                           'choice': 'leave_out'})
-                after = self.evaluate(case, acts)
-                [decided] = [entry for entry in after.review()['used_and_set_aside'] + after.review()['not_in_note']
-                             if entry['id'] == used['id']]
-                self.assertEqual((decided['decided'], decided['kept_as'], decided['kept_as_words']), (True, [], ''))
-
-
 class TheLabelsApartInATableNoteTests(Sayings):
     """R9-VIEW-1 in a table note: two Deep veins sentences sharing one dictated word - each button names its own
     sentence's words, and sends its own act."""
@@ -369,15 +224,6 @@ class TheDocumentsSayWhatShipsB6gTests(SimpleTestCase):
     chained row's Delete are named parked; an entry whose words a sentence prints offers Keep it in the note / Leave it
     out, never Keep both / Keep the printed one."""
 
-    def test_r9_words_3_one_saying_is_said_as_it_ships(self):
-        docs = ' '.join(checks.__doc__.split())
-        claim = ' '.join(checks.Evaluation._claim_by_surface.__doc__.split())
-        for text in (docs, claim):
-            self.assertNotIn('so a row never prints words from two different sayings', text)
-            self.assertNotIn('So a row never prints words from two different sayings', text)
-        self.assertIn('a row whose sayings are each partly taken can print words of two sayings - the same words', docs)
-        self.assertIn('a row whose sayings are each partly taken can print words of two sayings - the same words', claim)
-
     def test_r9_gate_2_the_parked_sentences_of_the_list_and_the_acts(self):
         docs = ' '.join(checks.__doc__.split())
         self.assertIn("with the parked check on, the words of a table's part are its row item's", docs)
@@ -386,3 +232,10 @@ class TheDocumentsSayWhatShipsB6gTests(SimpleTestCase):
                       'out', docs)
         self.assertNotIn("A self-correction's or a repetition's entry offers Keep both (Put it back, into release 4.2's "
                          "places) and Keep the printed one (Leave it out), and shows", docs)
+
+
+class TheRetiredTestsCasesTests(coded.FixedCasePins, SimpleTestCase):
+    """The specs this module's retired tests built their answers from, each a fixed case of
+    tests/dictation_coded_rule_cases.py named 'one_order/<n>' (its origin the retired tests, its truth stated per cell),
+    pinned as tests/test_dictation_tables_cited.py pins the rounds' cases (lane B's B6j: the lead's D885 (2))."""
+    MODULE = 'one_order'

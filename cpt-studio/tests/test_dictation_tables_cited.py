@@ -168,7 +168,10 @@ class TheStrictJudgeFiresWhereTheLenientOneCannotTests(SimpleTestCase):
     one (B6c's 'holding' reading: an answer naming nothing may change any sentence printing its words) stays at 0; and
     on the code as it is, neither fires on those notes. Scoped by a patch of this test alone."""
 
-    CASES = ('one_aside_two_rows', 'R11-WORDS-1', 'nfn_two', 'R12-VIEW-1-two-places-stutter')
+    # lane B's B6j step 5 (the lead's D885 (2)): R11-WORDS-1 left this list - its used entry printing in two rows was
+    # B6i's coded claim's (the stutter's copy the rows' own stretches chose); with no tags its repeated value is NOT
+    # PINNED and nothing it sets aside is used, so no Leave it out is there to unname
+    CASES = ('one_aside_two_rows', 'nfn_two', 'R12-VIEW-1-two-places-stutter')
 
     def unnamed_plain_leave_out(self):
         from unittest import mock
@@ -389,3 +392,217 @@ class TheLabelledAnswerTests(SimpleTestCase):
                     found.append(f'{path.relative_to(root)}:{number}')
         self.assertEqual([spot for spot in found if not spot.startswith('note/schema.py:')], [])
         self.assertEqual(len(found), 2, found)  # its definition, and the helper's one read of it (table_answer)
+
+
+# --- (5) NO TAG: the coded copy rules deleted (D885 (2); commit 5) -----------------------------------------------------
+
+def place_of(evaluation, sentence_id):
+    """Where the page names a sentence or a cell - this module's own reading of the review, never checks' naming: a cell
+    '<table title>, row N, <column title>' (N its row's place among its table's drawn row lines; its table and column
+    titles alone when its row prints nothing), any other sentence '<section title>, item K' (K the number the note
+    prints) or its section's title alone."""
+    review = evaluation.review()
+    rows, numbers = {}, {}
+    for line in review['lines']:
+        if line['kind'] == 'row':
+            rows.setdefault(line['section'], []).append(line['item'])
+    for section in evaluation.composition['sections']:
+        for block in section['blocks']:
+            if block['item'] and block['number']:
+                numbers[block['item']] = block['number']
+    for key in evaluation.template.section_keys:
+        section = evaluation.template.section[key]
+        for item in evaluation.sections[key]:
+            for sentence in item.sentences:
+                if sentence.id != sentence_id:
+                    continue
+                if item.row:
+                    column = dict(section['columns'])[sentence.column]
+                    if item.id in rows.get(key, []):
+                        return f"{section['title']}, row {rows[key].index(item.id) + 1}, {column}"
+                    return f"{section['title']}, {column}"
+                return f"{section['title']}, item {numbers[item.id]}" if item.id in numbers else section['title']
+    raise AssertionError(f'no sentence {sentence_id}')
+
+
+def not_pinned_words():
+    return checks.SENTENCE_MARKS.get('not_pinned')
+
+
+def repeated(evaluation, source) -> bool:
+    """Whether ``source``'s words are said more than once in the segment it names (this module's own count: rc.copies)."""
+    words = source.get('words') if isinstance(source.get('words'), str) else ''
+    return len(rc.copies(evaluation.transcript, source.get('segment', ''), words)) > 1
+
+
+def judge_not_pinned(test, evaluation, where=''):
+    """Every N2 item of ``evaluation`` says NOT PINNED exactly when every source of its sentence that prints nothing is
+    said more than once in the segment it names - and then names that sentence's place first; [the items so said]."""
+    words = not_pinned_words()
+    test.assertIsNotNone(words, "checks.SENTENCE_MARKS['not_pinned'] is missing")
+    said = []
+    for item in evaluation.review()['items']:
+        if item['kind'] != 'not_found':
+            continue
+        found = evaluation.find_sentence(item['sentence'])
+        test.assertIsNotNone(found, (where, item['id']))
+        sentence = found[2]
+        unlocated = [raw for raw, run in zip(sentence.raw_sources, sentence.sources) if run is None]
+        test.assertTrue(unlocated, (where, item['id'], 'an N2 item on a sentence printing every source'))
+        if all(repeated(evaluation, raw) for raw in unlocated):
+            test.assertEqual(item['label'], words.format(place=place_of(evaluation, sentence.id)), (where, item['id']))
+            said.append(item)
+        else:
+            test.assertEqual(item['label'], checks.SENTENCE_MARKS['not_found'], (where, item['id']))
+    return said
+
+
+# the N2 items saying NOT PINNED over every fixed case and every enumerated configuration, untagged (measured at step 5:
+# 3,128 N2 items, 3,127 of them NOT PINNED - 281 in the fixed cases, 2,846 generated - and the one other R8-VIEW-1's
+# name said nowhere; scratch/b6j/part2/probe/count-not-pinned-dev5.log)
+MEASURED_NOT_PINNED_ITEMS = 3127
+
+
+class TheNoTagStateTests(SimpleTestCase):
+    """D885 (2), the coded copy rules deleted: while a table note's rows are checked by eye, a source said ONCE in the
+    segment it names prints that copy; one said MORE THAN ONCE there is NOT PINNED - it prints nothing, its N2 item says
+    so with its place first (Keep as your own, Type it as it should read, Delete it; Sign held) - and a set-aside entry
+    said more than once claims nothing, its words listed where they were said. Read on every fixed case's UNTAGGED answer
+    (frozen as B6i's reader stored it: note-answer@2) and on every enumerated configuration."""
+    maxDiff = None
+
+    def test_the_not_pinned_words_name_their_place_first_and_say_nothing_false(self):
+        words = not_pinned_words()
+        self.assertIsNotNone(words, "checks.SENTENCE_MARKS['not_pinned'] is missing")
+        self.assertEqual(words, '{place}: said more than once in your dictation - which time belongs here is yours to '
+                                'say')
+        self.assertNotIn('not_placed', checks.SENTENCE_MARKS)
+        self.assertFalse([text for text in checks.SENTENCE_MARKS.values() if 'never where' in text])
+        self.assertEqual(checks.TABLE_CLAIM, 'by-eye/pinned/7')
+
+    def test_every_fixed_case_untagged_prints_only_a_copy_said_once_and_asks_every_other(self):
+        tally = {}
+        for name, case in rc.table_cases().items():
+            with self.subTest(case=name):
+                evaluation = draft_of(case).evaluate()
+                self.assertTrue(evaluation.readable, evaluation.reason)
+                scored = patterns.score(case, evaluation)
+                for (key, number, column, index), outcome in scored.items():
+                    tally[outcome] = tally.get(outcome, 0) + 1
+                for key, number, column, index, source in rc.cells_of(case):
+                    outcome = scored[(key, number, column, index)]
+                    if not source[2]:
+                        continue  # a writer's error: no true copy (judged below)
+                    found = rc.copies(evaluation.transcript, source[0], source[1])
+                    self.assertEqual(outcome, 'OWN' if len(found) == 1 else 'NOT_PINNED', (key, number, column, source[1]))
+                printed = {position for sentence in evaluation.dictated() for position in sentence.positions}
+                for sentence in evaluation.dictated():  # every sentence and cell: a copy said once, or nothing
+                    for raw, run in zip(sentence.raw_sources, sentence.sources):
+                        found = checks.occurrences(evaluation.transcript, raw)
+                        self.assertEqual(run, found[0] if len(found) == 1 else None, (sentence.id, raw))
+                ids = [entry['id'] for entry in evaluation.answer['set_aside']]
+                for entry, writer_id in zip(case['set_aside'], ids):  # said more than once: it claims nothing
+                    found = rc.copies(evaluation.transcript, entry[0], entry[1])
+                    if len(found) < 2:
+                        continue
+                    self.assertFalse([each.id for each in evaluation.entries if each.writer_id == writer_id], entry[1])
+                    for position in {p for run in found for p in run} - printed:  # listed where said, as no entry's
+                        owners = {each.writer_id or each.kind for each in evaluation.entries if position in each.positions}
+                        self.assertTrue(owners and writer_id not in owners, (entry[1], position, owners))
+                judge_not_pinned(self, evaluation, name)
+        self.assertNotIn('OTHER', tally)
+        self.assertNotIn('OTHER_SILENT', tally)
+        self.assertNotIn('EMPTY_SILENT', tally)
+        self.assertEqual(sorted(tally), ['NOT_PINNED', 'NO_TRUTH', 'OWN'])
+
+    def test_a_writers_error_cell_prints_nothing_silently(self):
+        """The cells with no true copy (WRITER_ERRORS): each prints nothing and is asked, or prints the only copy of
+        its words, which another place's item then names (used twice, used and set aside) - never silently."""
+        for name, spots in WRITER_ERRORS.items():
+            case = rc.CASES[name]
+            evaluation = draft_of(case).evaluate()
+            items = evaluation.open
+            n2 = {item['sentence'] for item in items if item['kind'] == 'not_found'}
+            twice = {p for item in items if item['kind'] == 'used_twice' for p in range(item['start'], item['end'])}
+            used = {p for entry in evaluation.entries if entry.used for p in entry.used}
+            cells = patterns.evaluation_cells(evaluation)
+            for spot in spots:
+                with self.subTest(case=name, cell=spot):
+                    sentence = cells[spot]
+                    self.assertTrue(sentence.id in n2 or (sentence.positions and sentence.positions <= (twice | used)),
+                                    (sentence.id, sorted(sentence.positions)))
+
+    def test_every_not_pinned_item_is_true_of_every_input_that_makes_it(self):
+        """The inputs that make the NOT PINNED words, enumerated: every fixed case (table and not) and every configuration
+        of the enumerating generator, untagged - each N2 item says NOT PINNED exactly when its sentence's every
+        unlocated source is said more than once in its segment, its place first; a note without a table never does."""
+        said = 0
+        for name, case in list(rc.CASES.items()) + [(spec['name'], spec) for spec in patterns.configurations()]:
+            with self.subTest(case=name):
+                evaluation = draft_of(case).evaluate()
+                self.assertTrue(evaluation.readable, evaluation.reason)
+                made = judge_not_pinned(self, evaluation, name)
+                if case['tables'] is None:
+                    self.assertEqual(made, [], 'a note without a table')
+                said += len(made)
+        self.assertEqual(said, MEASURED_NOT_PINNED_ITEMS)
+
+    def test_r12_words_1_untagged_asks_rows_2_to_4_by_their_place_and_prints_none_on_another_rows_copy(self):
+        # R12-WORDS-1's rows share 'no reflux'; its diameter variant's share '6 millimeters' too
+        for name, columns in (('R12-WORDS-1', ('reflux',)), ('R12-WORDS-1-diameter', ('diameter', 'reflux'))):
+            case = rc.CASES[name]
+            evaluation = draft_of(case).evaluate()
+            scored = patterns.score(case, evaluation)
+            with self.subTest(case=name):
+                for column in columns:
+                    self.assertEqual([scored[('superficial', row, column, 0)] for row in (2, 3, 4)], ['NOT_PINNED'] * 3)
+                self.assertNotIn('OTHER', scored.values())
+                labels = [item['label'] for item in evaluation.review()['items'] if item['kind'] == 'not_found']
+                self.assertEqual(labels, [not_pinned_words().format(place=f'Superficial veins, row {row}, '
+                                                                            f'{column.title()}')
+                                          for row in (2, 3, 4) for column in columns])
+                self.assertFalse(any(evaluation.find_sentence(item['sentence'])[2].positions
+                                     for item in evaluation.open if item['kind'] == 'not_found'))
+                self.assertFalse(evaluation.can_sign())
+
+    def test_r12_words_2_and_r12_view_3_say_nothing_false(self):
+        for name in ('R12-WORDS-2', 'R12-VIEW-3a', 'R12-VIEW-3b', 'R12-VIEW-3b-aside', 'R12-VIEW-3c',
+                     'R12-respectively', 'R12-stutter-second-row'):
+            case = rc.CASES[name]
+            evaluation = draft_of(case).evaluate()
+            with self.subTest(case=name):
+                said = judge_not_pinned(self, evaluation, name)
+                labels = [item['label'] for item in evaluation.review()['items']]
+                self.assertFalse([label for label in labels if 'never where' in label])
+                self.assertEqual(len(said), len({item['label'] for item in said}), 'two items read alike')
+                self.assertNotIn('OTHER', patterns.score(case, evaluation).values())
+
+    def test_an_act_made_under_b6is_claim_reads_replay_and_one_under_this_claim_is_read(self):
+        case = rc.CASES['R12-WORDS-1']
+        draft = draft_of(case)
+        first = patterns.evaluation_cells(draft.evaluate())[('superficial', 1, 'vein')]
+        for claim, readable in (('by-eye/set-asides-first-own-stretch/6', False),
+                                ('by-eye/set-asides-first-one-saying-one-order/5', False), (checks.TABLE_CLAIM, True)):
+            with self.subTest(claim=claim):
+                evaluation = draft.evaluate([['edit', 1, {'op': 'delete', 'sentence': first.id, 'claim': claim}]])
+                self.assertEqual((evaluation.readable, evaluation.reason), (readable, '' if readable else 'replay'))
+
+    def test_the_view_tags_a_row_on_the_copies_its_cells_print_and_nothing_else(self):
+        for name, case in rc.table_cases().items():
+            with self.subTest(case=name):
+                review = draft_of(case).evaluate().review()
+                cells = [sentence for section in review['sections'] for item in section['items']
+                         for sentence in item['sentences'] if 'same_words' in sentence]
+                self.assertTrue(cells)
+                self.assertEqual([sentence['same_words'] for sentence in cells], [[]] * len(cells))
+
+    def test_the_checks_module_says_no_code_chooses_among_copies(self):
+        """In place of test_dictation_tables_one_order's docs pin (B6g's 'one saying is said as it ships'): the module
+        says what ships since D885 (2), and none of the deleted rules."""
+        docs = ' '.join(checks.__doc__.split())
+        self.assertIn('NO CODE CHOOSES AMONG COPIES', docs)
+        self.assertIn('is NOT PINNED: it claims nothing', docs)
+        self.assertIn("A table note's claim, as it ships, chooses among no copies", docs)
+        for gone in ("WHICH COPY A TABLE CELL PRINTS is its row's OWN STRETCH's", 'NO GUESS: its words stay on the list',
+                     "is the writer's set-aside entries first, then the copy by surface"):
+            self.assertNotIn(gone, docs)

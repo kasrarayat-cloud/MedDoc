@@ -413,8 +413,11 @@ class TheDocumentsSayWhatShipsTests(SimpleTestCase):
         review = {route['name']: route for route in contract['routes']}['detail']['review']
         self.assertIn("each choice's `choice` is its own id within its item - a used-twice item's 'place:<the sentence "
                       "its act keeps the words in>'", review)
-        self.assertIn("read from the note as it stands since lane B's B6f, D854): every copy of the same words its claim "
-                      "chose among that still stands as those words", review)
+        # lane B's B6j (the lead's D885 (2)): the clause B6f's view wrote (every copy of the same words its claim chose
+        # among) went with the copy rules; a cell's same_words is [] and the view tags the copies its cells print
+        self.assertIn("carries `same_words` (lane B's B6e, D843 (A) (3)), [] since lane B's B6j (the lead's D885 (2): no "
+                      "copy is chosen among)", review)
+        self.assertNotIn('every copy of the same words its claim chose among', review)
         self.assertIn('(PARKED with the row items', clause)
         self.assertIn("refused 'shape' while rows are checked by eye, as it ships - a draft written before lane B's "
                       "B6b included", clause)

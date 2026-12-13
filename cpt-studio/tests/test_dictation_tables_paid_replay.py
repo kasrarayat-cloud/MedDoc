@@ -63,15 +63,23 @@ COUNTS = {
     'p05-short': (62, 57, 5, 0, 2), 'p05-realistic': (177, 155, 22, 0, 5),
     'p06-short': (79, 79, 0, 0, 0), 'p06-realistic': (208, 208, 0, 0, 0),
     'p07-short': (67, 67, 0, 0, 0), 'p07-realistic': (165, 165, 0, 0, 0),
-    'p08-short': (70, 68, 2, 0, 2), 'p08-realistic': (210, 202, 8, 0, 6),
-    'p09-short': (43, 40, 3, 0, 1), 'p09-realistic': (153, 151, 2, 0, 1),
+    # lane B's B6j (the lead's D885 (2)): p08's and p09's cell sources said more than once in their segment print
+    # nothing and their set-asides said more than once claim nothing - those words listed where they were said
+    'p08-short': (70, 64, 2, 4, 4), 'p08-realistic': (210, 184, 4, 22, 11),
+    'p09-short': (43, 37, 3, 3, 2), 'p09-realistic': (153, 139, 2, 12, 5),
     'p10-short': (57, 57, 0, 0, 0), 'p10-realistic': (175, 169, 6, 0, 4),
 }
 # the sentence marks release 4.2 holds for every sentence, a cell included (N2 not found, N6 used twice, N15 joined),
 # raised on these answers: one - p10-short's vein cell prints 'Small saphenous' and 'on the right', the diameter's
 # 'four millimeters' between them (the writer's layout of a side-by-side statement, D832 pair 10): a cell joined from
-# two places, his to Edit or Delete; no row mark
-SENTENCE_MARKS = {'p10-short': ['joined']}
+# two places, his to Edit or Delete; no row mark; and since lane B's B6j (the lead's D885 (2)) each cell of p08's
+# and p09's whose words are said more than once in the segment it names, NOT PINNED (N2: asked, its place named)
+SENTENCE_MARKS = {'p10-short': ['joined'], 'p08-short': ['not_found'] * 2, 'p08-realistic': ['not_found'] * 8,
+                  'p09-short': ['not_found'] * 2, 'p09-realistic': ['not_found'] * 8}
+# the lead's D885 brief, step 5's acceptance on these 20 (fable-check-d884/critic-synth/out/occ20.out, its 20 paid lines):
+# the cell sources NOT PINNED, the section sentences' sources unlocated by repetition, the set-aside entries said more
+# than once - each (affected, all)
+OCC20 = {'cell': (20, 475), 'sentence': (0, 126), 'set_aside': (4, 21)}
 # lane B's B6j: each of the 20 documents' (first send's, text form's) request sha256 AS PAID - the lab's request file's
 # canonical sha256, equal to its ledger's request_sha256 of the real send (built from 0ead2e3df) - never rebuilt;
 # and each of the 26 paid table documents' LABELLED request this head builds (first send's, text form's where the lab sent
@@ -247,7 +255,7 @@ class EveryWordIsPrintedOrAskedOnceTests(Fresh):
                             sum(len(e.listed) for e in unplaced), len(asked))
                 self.assertEqual(measured, COUNTS[document['doc']])
                 totals = [a + b for a, b in zip(totals, measured)]
-        self.assertEqual(totals, [2614, 2566, 48, 0, 21])
+        self.assertEqual(totals, [2614, 2529, 44, 41, 33])  # B6j: was [2614, 2566, 48, 0, 21]
 
     def test_nothing_is_printed_that_was_not_dictated(self):
         for document in DOCUMENTS:
@@ -264,7 +272,7 @@ class EveryWordIsPrintedOrAskedOnceTests(Fresh):
                             self.assertLessEqual(sentence.positions, located)
 
     def test_each_cell_prints_exactly_the_words_its_sources_cite(self):
-        cells = 0
+        cells = not_pinned = 0
         for document in DOCUMENTS:
             evaluation = self.evaluation(document)
             for key in evaluation.template.section_keys:
@@ -272,10 +280,44 @@ class EveryWordIsPrintedOrAskedOnceTests(Fresh):
                     for sentence in item.sentences if item.row else ():
                         cells += 1
                         with self.subTest(doc=document['doc'], cell=sentence.id):
-                            runs = [next(run for run in checks.occurrences(evaluation.transcript, source)
-                                         if set(run) <= sentence.positions) for source in sentence.raw_sources]
+                            # lane B's B6j (the lead's D885 (2)): each source its only copy in the segment it names, or
+                            # NOT PINNED - said more than once there, it prints nothing
+                            located = [checks.occurrences(evaluation.transcript, source) for source in sentence.raw_sources]
+                            for found, run in zip(located, sentence.sources):
+                                self.assertEqual(run, found[0] if len(found) == 1 else None)
+                                not_pinned += run is None
+                            runs = [run for run in sentence.sources if run is not None]
                             self.assertEqual(set().union(*runs), sentence.positions, 'every cited word, no other')
-        self.assertEqual(cells, 448)
+        self.assertEqual((cells, not_pinned), (448, 20))
+
+    def test_the_coded_copy_rules_are_out_occ20s_figures_for_these_20(self):
+        """Lane B's B6j (the lead's D885 (2), its brief's step 5 acceptance - it replaces test_dictation_tables_copies'
+        ThePaidAnswersDoNotChangeTests, which pinned B6e's copy by surface on these answers): a cell's source said more
+        than once in the segment it names is NOT PINNED and asked, its N2 item naming its place; no section sentence of
+        these answers cites words said more than once; a set-aside said more than once claims nothing. The figures are the
+        critic's own count of these answers' citations (occ20.out), reproduced by the code that reads them."""
+        tally = {key: [0, 0] for key in OCC20}
+        self.assertIn('not_pinned', checks.SENTENCE_MARKS)
+        words = checks.SENTENCE_MARKS['not_pinned'].split('{place}', 1)[1]
+        for document in DOCUMENTS:
+            evaluation = self.evaluation(document)
+            asked = {item['sentence']: item['label'] for item in evaluation.review()['items'] if item['kind'] == 'not_found'}
+            for key in evaluation.template.section_keys:
+                for item in evaluation.sections[key]:
+                    for sentence in item.sentences:
+                        kind = 'cell' if item.row else 'sentence'
+                        for source, run in zip(sentence.raw_sources, sentence.sources):
+                            tally[kind][1] += 1
+                            if len(checks.occurrences(evaluation.transcript, source)) > 1:
+                                self.assertIsNone(run, (document['doc'], sentence.id))
+                                self.assertTrue(asked[sentence.id].endswith(words), asked[sentence.id])
+                                tally[kind][0] += 1
+            for entry in evaluation.answer['set_aside']:
+                tally['set_aside'][1] += 1
+                if len(checks.occurrences(evaluation.transcript, entry)) > 1:
+                    tally['set_aside'][0] += 1
+                    self.assertFalse([each for each in evaluation.entries if each.writer_id == entry['id']])
+        self.assertEqual({key: tuple(value) for key, value in tally.items()}, OCC20)
 
     def test_no_row_is_marked_asked_about_or_said_checked(self):
         for document in DOCUMENTS:

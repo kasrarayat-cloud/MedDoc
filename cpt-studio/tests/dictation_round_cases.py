@@ -116,12 +116,17 @@ def true_run(read, source):
 
 
 def cells_of(case):
-    """[(table key, row number from 1, column, source index, source)] of every cell source, in the writer's order."""
+    """[(table key, row number from 1, column, source index, source)] of every cell source, in the writer's order - the
+    source index counted across its row's cells of that column (lane B's B6j: a row the writer gave one column twice,
+    side-by-side values, holds them as ONE cell, its sources in this order: dictation.note.checks' one cell a column)."""
     out = []
     for key, rows in (case['tables'] or {}).items():
         for number, row in enumerate(rows, start=1):
+            counted = {}
             for column, sources in row:
-                for index, source in enumerate(sources):
+                for source in sources:
+                    index = counted.get(column, 0)
+                    counted[column] = index + 1
                     out.append((key, number, column, index, source))
     return out
 

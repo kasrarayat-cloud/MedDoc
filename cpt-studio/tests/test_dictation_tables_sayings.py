@@ -1,22 +1,17 @@
-"""ONE ROW, ONE SAYING; THE WRITER'S SET-ASIDE CHOOSES FIRST; EVERY ANSWER DOES WHAT ITS LABEL SAYS (lane B's B6f: the
-lead's D854, after round 8 of the refutation - R8-WORDS-1, R8-WORDS-2, R8-VIEW-1, R8-VIEW-2, R8-VIEW-3, R8-GATE-1).
+"""B6f's ONE SAYING - ITS TESTS RETIRED, ITS INPUTS PINNED AS FIXED CASES (lane B's B6j: the lead's D885 (2) - the coded
+copy rules deleted, not repaired).
 
-While a table note's rows are checked by eye (D833 (B)):
-(W1) D843's rule (1), the exact tier, is GONE: among a source's free copies the LOOSE surface decides (case-folded,
-     each word's trailing sentence marks off, its leading marks and '%' kept) - and a row's sources said equally often
-     in one segment are ONE SAYING: they claim together the first saying (their copies of one rank in spoken order)
-     whose copies are all free - with none such each claims alone, so a row whose sayings are each partly taken can
-     print words of two sayings, the same words (the lead's D859 (L), round 9's R9-WORDS-3);
-(W2) the writer's set-aside entries said more than once choose their copy BEFORE the note's sentences and cells (as a
-     set-aside said once already does): so a set-aside never takes a copy a printed cell or sentence holds while
-     another copy is free, and a restart's first saying set aside leaves the row its own; and an entry whose words a
-     cell prints is never labelled 'Keep both' / 'Keep the printed one' - its Leave it out says what it does;
-(V1) a cell's `same_words` is read from the note AS IT STANDS after every act: a copy his own Edit, Delete or Delete
-     the row took out drops out of its group, and a cell is tagged on the group only while it prints a whole copy;
-(V2) every choice of a used-twice item has its own id - in notes WITH and WITHOUT a table - so each 'Keep it in ...'
-     button sends its own act.
-Every writer here is a correct writer cited in the paid writer's style (D832: a value's trailing mark dropped, a
-sentence's first word's case changed). Made-up words only; nothing is sent anywhere."""
+This module held B6f's rules after round 8 (R8-WORDS-1, R8-WORDS-2, R8-VIEW-1, -2 and -3): a restart's first saying set
+aside by the writer, the writer's set-aside entries choosing their copy first, a row's sources said equally often taking
+one saying, the view reading the note as it stands. The copy rules are gone (tests/test_dictation_tables_cited.py). What
+it holds now: the restarts as their authors wrote them (RESTARTS; _random_restart, the random restarts' generator, each
+its truth by construction) and the Sayings helpers the table modules use; TheRetiredTestsCasesTests - every spec its
+retired tests built an answer from (60 of them rng 'b6f-restarts''s random restarts), a fixed case of
+tests/dictation_coded_rule_cases.py ('sayings/<n>', its truth stated per cell); and the tests no copy rule decided,
+kept: a used repetition is labelled Leave it out, never Keep the printed one; each used-twice choice is its own id; an
+act recorded under B6e's rule reads 'replay'.
+Each retired test and its replacement: B6j's step 5 commit message and BUILD-LOG. Made-up words only; nothing is sent
+anywhere."""
 from __future__ import annotations
 
 import copy
@@ -33,6 +28,7 @@ from tests import dictation_note_support as ns
 from tests import dictation_table_support as tables
 from tests.test_dictation_tables_copies import X, raw_of, segments, sentence, src
 from tests.test_dictation_tables_paid_replay import SPECIALTY, TEMPLATE
+from tests import dictation_coded_rule_cases as coded
 
 MARKS = '.,;:?!…'
 STUDY_TEXT = 'Venous duplex of the right leg for reflux.'
@@ -211,197 +207,6 @@ class Sayings(SimpleTestCase):
                 for item in section['items'] for sentence_ in item['sentences']}
 
 
-class TheRestartSignsWholeTests(Sayings):
-    """R8-WORDS-1 and R8-WORDS-2: a restart's first saying set aside by a correct writer - the row prints its own
-    saying whole, the set-aside holds the other saying (never words a cell prints), one entry opens, and EVERY order of
-    every answer the page offers ends with each row printing its dictated values."""
-
-    def test_each_restart_prints_the_row_on_one_saying_and_the_set_aside_on_the_other(self):
-        for name, case in RESTARTS.items():
-            with self.subTest(case=name):
-                evaluation = self.evaluate(case)
-                self.assertTrue(evaluation.readable and evaluation.by_eye, evaluation.reason)
-                self.assertEqual(self.row_values(evaluation), self.dictated_values(evaluation, case))
-                printed = set(evaluation.printed)
-                for entry in evaluation.entries:
-                    if entry.kind == checks.SET_ASIDE:
-                        self.assertFalse(set(entry.positions) & printed,
-                                         f'{name}: the set-aside {self.words(evaluation, entry.positions)!r} holds '
-                                         'words a cell prints')
-                        self.assertEqual(entry.used, [])
-                self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] in MUST_ACT], [])
-                self.assertEqual(evaluation.review()['used_and_set_aside'], [])
-
-    def test_the_rows_print_the_second_saying_when_the_first_is_set_aside(self):
-        for name in ('v1_capital_first_dropped', 'v1_capital_first_exact', 'v2_paid_words', 'v7_mark_on_first_only',
-                     'c_same_surfaces', 'v9_identical_surfaces', 'v8_writers_capital'):
-            with self.subTest(case=name):
-                case = RESTARTS[name]
-                evaluation = self.evaluate(case)
-                for number, item in enumerate(self.rows(evaluation), 1):
-                    for cell in item.sentences:
-                        self.assertEqual(set(cell.positions), self.truth(evaluation, case, 'superficial', number,
-                                                                         cell.column), (name, number, cell.column))
-
-    def test_every_answer_order_signs_every_row_whole(self):
-        for name, case in RESTARTS.items():
-            with self.subTest(case=name):
-                evaluation = self.evaluate(case)
-                want = json.dumps(self.dictated_values(evaluation, case))
-                ends = self.every_answer_order(case)
-                self.assertEqual(list(ends), [want], f'{name}: {json.dumps(ends)[:900]}')
-
-    def test_keep_the_printed_one_keeps_the_printed_one(self):
-        """t8_labels: the repetition's 'Keep the printed one' leaves the row printing every value it printed."""
-        for name, case in RESTARTS.items():
-            with self.subTest(case=name):
-                evaluation = self.evaluate(case)
-                before = self.row_values(evaluation)
-                review = evaluation.review()
-                [repetition] = [entry for entry in review['not_in_note'] + review['used_and_set_aside']
-                                if entry['reason'] == 'repetition']
-                labels = {choice['choice']: choice['label'] for choice in repetition['choices']}
-                self.assertEqual(labels.get('leave_out'), 'Keep the printed one')
-                acts = self.act(case, [], {'op': 'decide', 'start': repetition['start'], 'end': repetition['end'],
-                                           'choice': 'leave_out'})
-                self.assertEqual(self.row_values(self.evaluate(case, acts)), before)
-
-    def test_the_set_aside_said_more_than_once_chooses_before_the_cells(self):
-        """The writer's set-aside chooses its copy first - by surface among the free copies - so the cells, choosing
-        after it, never take the copy the writer set aside while their own is free."""
-        case = RESTARTS['v9_identical_surfaces']
-        evaluation = self.evaluate(case)
-        repetition = next(entry for entry in evaluation.entries if entry.reason == 'repetition')
-        first = checks.occurrences(evaluation.transcript, src('S2', JUNCTION + ' 7.1 millimeters,'))[0]
-        self.assertEqual(repetition.positions, first)
-        self.assertEqual(repetition.listed, list(first))
-
-
-class OneRowOneSayingTests(Sayings):
-    """W1: the exact tier gone, a row's sources said equally often in a segment claim one saying together."""
-
-    def test_the_loose_surface_decides_among_free_copies_the_exact_tier_is_gone(self):
-        """A citation read exactly as the SECOND copy, loosely as both: no exact tier decides - and since lane B's B6i
-        (the lead's D879 (I1)) each row prints the copy said in its own stretch, the rows listed in the spoken order or
-        against it, and is tagged on that copy alone (no other row's copy of the same words)."""
-        case = spec((STUDY_TEXT, 'Junction 6 millimeters reflux 2 seconds, mid thigh 7 millimeters reflux 2 seconds.'),
-                    {'superficial': [[X('vein', ('S2', 'Junction')), X('diameter', ('S2', '6 millimeters')),
-                                      X('reflux', ('S2', 'reflux 2 seconds', 1))],
-                                     [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '7 millimeters')),
-                                      X('reflux', ('S2', 'reflux 2 seconds.', 2))]]})
-        evaluation = self.evaluate(case)
-        copies = checks.occurrences(evaluation.transcript, src('S2', 'reflux 2 seconds'))
-        junction, thigh = (next(cell for cell in item.sentences if cell.column == 'reflux')
-                           for item in self.rows(evaluation))
-        self.assertEqual([sorted(junction.positions), sorted(thigh.positions)], [list(copies[0]), list(copies[1])])
-        case['tables']['superficial'].reverse()  # rows listed against the spoken order, each cited as its own copy
-        evaluation = self.evaluate(case)
-        thigh, junction = (next(cell for cell in item.sentences if cell.column == 'reflux')
-                           for item in self.rows(evaluation))
-        self.assertEqual(sorted(thigh.positions), list(copies[1]), 'its own stretch: never the claim order across rows')
-        self.assertEqual(sorted(junction.positions), list(copies[0]))
-        self.assertEqual(read_as(evaluation.sentence_text(thigh)), read_as('reflux 2 seconds'))
-        shown = self.shown_cells(evaluation)
-        self.assertEqual([shown[cell.id]['same_words'] for cell in (thigh, junction)], [[], []])
-        self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] in MUST_ACT], [])
-
-    def test_a_rows_sources_said_equally_often_take_one_saying(self):
-        """The writer set aside only the first saying's diameter (any writer may): the vein's first free copy is the
-        first saying's, the diameter's the second's - two sayings; one saying puts the row on the second, whole."""
-        case = spec((STUDY_TEXT, 'Mid thigh 5 millimeters, mid thigh 5 millimeters, reflux 2 seconds.'),
-                    {'superficial': [[X('vein', ('S2', 'mid thigh', 2)), X('diameter', ('S2', '5 millimeters', 2)),
-                                      X('reflux', ('S2', 'reflux 2 seconds'))]]},
-                    set_aside=[{'segment': 'S2', 'words': '5 millimeters,', 'why': 'repetition',
-                                'kept_as': [src('S2', '5 millimeters,')]}])
-        evaluation = self.evaluate(case)
-        [row] = self.rows(evaluation)
-        for cell in row.sentences:
-            self.assertEqual(set(cell.positions), self.truth(evaluation, case, 'superficial', 1, cell.column), cell.column)
-        listed = [entry['words'] for entry in evaluation.review()['not_in_note']]
-        self.assertEqual(listed, ['Mid thigh', '5 millimeters,'])
-
-    def test_one_saying_never_changes_a_value_only_which_copy_of_the_same_words(self):
-        """Two rows whose values are said once each, beside a row whose name and diameter are said twice: one saying
-        moves nothing that reads otherwise."""
-        case = spec((STUDY_TEXT, 'Junction 6 millimeters, junction 6 millimeters, reflux 2 seconds, knee 4 millimeters, '
-                     'no reflux.'),
-                    {'superficial': [[X('vein', ('S2', 'junction', 2)), X('diameter', ('S2', '6 millimeters', 2)),
-                                      X('reflux', ('S2', 'reflux 2 seconds'))],
-                                     [X('vein', ('S2', 'knee')), X('diameter', ('S2', '4 millimeters')),
-                                      X('reflux', ('S2', 'no reflux.'))]]})
-        evaluation = self.evaluate(case)
-        self.assertEqual(self.row_values(evaluation), self.dictated_values(evaluation, case))
-        [first, _] = self.rows(evaluation)
-        vein, diameter = (next(cell for cell in first.sentences if cell.column == column) for column in ('vein', 'diameter'))
-        names = checks.occurrences(evaluation.transcript, src('S2', 'junction'))
-        sizes = checks.occurrences(evaluation.transcript, src('S2', '6 millimeters'))
-        self.assertIn((names.index(tuple(sorted(vein.positions))), sizes.index(tuple(sorted(diameter.positions)))),
-                      [(0, 0), (1, 1)], 'one saying')
-
-    def test_values_said_equally_often_only_by_chance_are_no_saying(self):
-        """B6f's own attack (round 7's identity generator, case 39): row 2's diameter is said twice because row 1 says the
-        same diameter, its reflux twice because the impression restates it - equal counts by chance, standing
-        interleaved (row 1's diameter, row 2's diameter, row 2's reflux, the impression's): no saying, so each claims
-        alone - row 2 its own diameter and reflux, the impression its own words."""
-        texts = ('Venous duplex of the left leg.', 'proximal calf two millimeters, reflux four seconds. distal thigh two '
-                 'millimeters, reflux 5 seconds impression reflux 5 seconds.')
-        case = spec(texts, {'superficial': [[X('vein', ('S2', 'proximal calf')), X('diameter', ('S2', 'two millimeters,', 1)),
-                                             X('reflux', ('S2', 'reflux four seconds.'))],
-                                            [X('vein', ('S2', 'distal thigh')), X('diameter', ('S2', 'two millimeters,', 2)),
-                                             X('reflux', ('S2', 'reflux 5 seconds', 1))]]},
-                    {'study': [[sentence(src('S1'))]], 'impression': [[sentence(src('S2', 'reflux 5 seconds.'))]]},
-                    set_aside=[{'segment': 'S2', 'words': 'impression', 'why': 'spoken_command', 'kept_as': []}])
-        evaluation = self.evaluate(case)
-        for number, item in enumerate(self.rows(evaluation), 1):
-            for cell in item.sentences:
-                self.assertEqual(set(cell.positions), self.truth(evaluation, case, 'superficial', number, cell.column),
-                                 (number, cell.column))
-        [impression] = evaluation.sections['impression'][0].sentences
-        copies = checks.occurrences(evaluation.transcript, src('S2', 'reflux 5 seconds'))
-        self.assertEqual(sorted(impression.positions), list(copies[1]), 'the impression its own copy')
-
-    def test_no_free_copy_takes_the_copy_its_surface_cites_exactly_rule_4_unchanged(self):
-        """The refuter's random walk r6_0288 (a careless writer cites row 2's reflux as '0.5 seconds', said for the
-        perforator and the junction): since lane B's B6i (the lead's D879 (I1)) row 2's own stretch holds no copy of the
-        two said, so it prints nothing - NO GUESS, its item says the words were said more than once, never where it was
-        said - and the junction and the perforator print their own copies (B6e's rule (4) gave row 2 the perforator's
-        copy, a word claimed twice)."""
-        texts = ('Venous duplex of the right leg for reflux.',
-                 'great saphenous vein at the junction 6 millimeters, reflux 0.5 seconds, mid thigh 6 millimeters, reflux '
-                 '1.5 seconds. thigh perforator 4.5 millimeters, reflux 0.5 seconds.')
-        case = spec(texts, {'superficial': [[X('vein', ('S2', JUNCTION)), X('diameter', ('S2', '6 millimeters,', 1)),
-                                             X('reflux', ('S2', 'reflux 0.5 seconds,', 1))],
-                                            [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '6 millimeters,', 2)),
-                                             X('reflux', ('S2', '0.5 seconds.', 2))]],
-                            'perforators': [[X('perforator', ('S2', 'thigh perforator')),
-                                             X('diameter', ('S2', '4.5 millimeters,')),
-                                             X('reflux', ('S2', 'reflux 0.5 seconds.', 2))]]})
-        evaluation = self.evaluate(case)
-        self.assertEqual([item for item in evaluation.open if item['kind'] == 'used_twice'], [])
-        perforator = next(cell for cell in self.rows(evaluation, 'perforators')[0].sentences if cell.column == 'reflux')
-        row2 = next(cell for cell in self.rows(evaluation)[1].sentences if cell.column == 'reflux')
-        junction = next(cell for cell in self.rows(evaluation)[0].sentences if cell.column == 'reflux')
-        self.assertEqual(row2.positions, set())
-        [item] = [each for each in evaluation.review()['items'] if each['sentence'] == row2.id]
-        self.assertEqual((item['kind'], item['label']), ('not_found', checks.SENTENCE_MARKS['not_placed']))
-        self.assertEqual(evaluation.sentence_text(perforator), 'reflux 0.5 seconds.')
-        self.assertEqual(evaluation.sentence_text(junction), 'reflux 0.5 seconds,')
-        self.assertFalse(set(junction.positions) & set(perforator.positions))
-
-    def test_citations_sharing_a_word_are_no_saying_and_the_saying_opens_no_used_twice(self):
-        """A careless writer's vein and diameter citations share a word ('mid thigh 5', '5 millimeters') in a restart
-        said twice: no saying gives one word to two cells, so the saying rule takes none - each claims alone among its
-        free copies - and the claim itself opens no used-twice item."""
-        case = spec((STUDY_TEXT, 'Mid thigh 5 millimeters, mid thigh 5 millimeters, reflux 2 seconds.'),
-                    {'superficial': [[X('vein', ('S2', 'mid thigh 5', 1)), X('diameter', ('S2', '5 millimeters', 2)),
-                                      X('reflux', ('S2', 'reflux 2 seconds'))]]})
-        evaluation = self.evaluate(case)
-        self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] == 'used_twice'], [])
-        [row] = self.rows(evaluation)
-        vein, diameter = (next(cell for cell in row.sentences if cell.column == column) for column in ('vein', 'diameter'))
-        self.assertFalse(vein.positions & diameter.positions)
-
-
 def _random_restart(rng):
     """t7_restart_random's shape, rebuilt here: a leg's rows in one sentence or one a row; one row's words said twice
     (a restart), the first saying set aside by a correct writer, the row cited from the second; marks dropped in the
@@ -478,31 +283,6 @@ def _random_restart(rng):
     return case
 
 
-class TheRandomRestartsTests(Sayings):
-    """t7_restart_random's property in CI (the refuter's own generator runs at 300, 300 and 400 notes in the build's
-    scratch): every row of a restart note, after the house's answers (every entry Leave it out, as
-    tests/test_dictation_sign_path's walk answers), prints its dictated values - the restarted row's and every other's."""
-
-    def test_no_row_is_signed_missing_a_dictated_value(self):
-        rng = random.Random('b6f-restarts')
-        lost = []
-        for number in range(60):
-            case = _random_restart(rng)
-            acts = []
-            for _ in range(20):
-                evaluation = self.evaluate(case, acts)
-                review = evaluation.review()
-                entry = next((each for each in review['not_in_note'] + review['used_and_set_aside']
-                              if not each['decided'] and each['choices']), None)
-                if entry is None:
-                    break
-                acts = self.act(case, acts, {'op': 'decide', 'start': entry['start'], 'end': entry['end'],
-                                             'choice': 'leave_out'})
-            if self.row_values(evaluation) != self.dictated_values(evaluation, case):
-                lost.append((number, case['texts'][1:], self.row_values(evaluation)))
-        self.assertEqual(lost, [])
-
-
 class EveryAnswerSaysWhatItDoesTests(Sayings):
     """W2: an entry whose words a cell prints is never labelled 'Keep both' / 'Keep the printed one' while rows are
     checked by eye - its Leave it out is labelled Leave it out, which is what it does."""
@@ -526,160 +306,6 @@ class EveryAnswerSaysWhatItDoesTests(Sayings):
         self.assertEqual(labels, ['Keep it in the note', 'Leave it out of Superficial veins, row 1, Vein and segment and '
                                                          'Superficial veins, row 1, Diameter'])
         self.assertEqual([choice['choice'] for choice in used['choices']], ['put_back', 'leave_out'])
-
-
-class TheViewReadsTheNoteAsItStandsTests(Sayings):
-    """V1 (R8-VIEW-1, R8-VIEW-3): a cell's same_words after every act - never a copy his own act took out, and only
-    while the cell prints a whole copy of the same words."""
-
-    def view_tags(self, evaluation, key='superficial'):
-        """{row number: every position the view tags with it} - its dictated cells' positions and same_words."""
-        shown = self.shown_cells(evaluation)
-        tags = {}
-        for number, item in enumerate(self.rows(evaluation, key), 1):
-            at = set()
-            for cell in item.sentences:
-                if cell.kind == checks.DICTATED:
-                    at |= set(shown[cell.id]['positions']) | set(shown[cell.id].get('same_words', []))
-            tags[number] = at
-        return tags
-
-    def assert_view_true(self, evaluation, key='superficial'):
-        """The oracle: each row is tagged on every word it prints, and on a word it does not print only when it prints
-        a whole copy of the same words (read as cited) of which that word is part - never on a copy his own act took
-        out of the note."""
-        words = evaluation.transcript.words
-        taken = {position for position, (kind, _) in evaluation.owner.items() if kind != 'entry'}
-        for number, item in enumerate(self.rows(evaluation, key), 1):
-            printed = set().union(*(cell.positions for cell in item.sentences if cell.kind == checks.DICTATED))
-            tagged = self.view_tags(evaluation, key)[number]
-            self.assertLessEqual(printed, tagged, f'row {number} prints words the view leaves unmarked')
-            runs = [tuple(cell.positions) for cell in item.sentences if cell.kind == checks.DICTATED and cell.positions]
-            for position in tagged - printed:
-                self.assertNotIn(position, taken, f'row {number} tagged on {words[position].text!r}@{position}, '
-                                                  'which his own act took out')
-                ok = False
-                for run in runs:
-                    run = sorted(run)
-                    for offset in range(len(run)):
-                        start = position - offset
-                        candidate = list(range(start, start + len(run)))
-                        if all(0 <= p < len(words) and words[p].segment == words[run[0]].segment for p in candidate) \
-                                and [read_as(words[p].text) for p in candidate] == [read_as(words[p].text) for p in run]:
-                            ok = True
-                self.assertTrue(ok, f'row {number} tagged on {words[position].text!r}@{position}: it neither prints '
-                                    'it nor prints the same words')
-
-    def test_r8_view_1_a_used_twice_answer_leaves_no_mark_on_words_the_row_no_longer_prints(self):
-        """defect_b.py / s13: row 2's slipped '2 seconds' (the proximal thigh, named nowhere in the dictation) - since
-        lane B's B6i (the lead's D879 (I1)) its stretch holds none of the three copies said, so it prints nothing (NO
-        GUESS: its item says the words were said more than once, never where it was said) and opens no used-twice item;
-        every other row prints its own copy and the view is true, and stays true after his Delete of row 2's cell."""
-        case = spec((STUDY_TEXT, 'Mid thigh reflux 2 seconds, below knee reflux 2 seconds, junction 2 seconds.',
-                     'Reflux in the great saphenous vein.'),
-                    {'superficial': [[X('vein', ('S2', 'junction')), X('reflux', ('S2', '2 seconds', 3))],
-                                     [X('vein', ('S2', 'proximal thigh')), X('reflux', ('S2', '2 seconds', 3))],
-                                     [X('vein', ('S2', 'Mid thigh')), X('reflux', ('S2', 'reflux 2 seconds', 1))],
-                                     [X('vein', ('S2', 'below knee')), X('reflux', ('S2', 'reflux 2 seconds', 2))]]},
-                    {'study': [[sentence(src('S1'))]], 'impression': [[sentence(src('S3'))]]})
-        evaluation = self.evaluate(case)
-        self.assert_view_true(evaluation)
-        self.assertEqual([item for item in evaluation.review()['items'] if item['kind'] == 'used_twice'], [])
-        for number in (1, 3, 4):
-            reflux = next(cell for cell in self.rows(evaluation)[number - 1].sentences if cell.column == 'reflux')
-            self.assertEqual(reflux.positions, self.truth(evaluation, case, 'superficial', number, 'reflux'), number)
-        row2 = next(cell for cell in self.rows(evaluation)[1].sentences if cell.column == 'reflux')
-        self.assertEqual(row2.positions, set())
-        n2 = next(item for item in evaluation.review()['items'] if item['kind'] == 'not_found'
-                  and item['sentence'] == row2.id)
-        self.assertEqual(n2['label'], checks.SENTENCE_MARKS['not_placed'])
-        acts = self.act(case, [], next(choice['op'] for choice in n2['choices'] if choice['op']['op'] == 'delete'))
-        self.assert_view_true(self.evaluate(case, acts))
-
-    def test_r8_view_3_a_copy_his_edit_delete_or_delete_the_row_took_out_leaves_the_group(self):
-        """The refuter's L1: identical diameters and refluxes in two rows; his Edit of row 2's diameter, Delete of row
-        1's reflux and Delete the row on row 1, one after another - after each, no row is tagged on a copy he took out,
-        and a group left with one copy tags nothing beyond it."""
-        case = spec((STUDY_TEXT, 'Great saphenous vein at the junction 6 millimeters, reflux 2 seconds, mid thigh 6 '
-                                 'millimeters, reflux 2 seconds, below knee 4 millimeters, no reflux.'),
-                    {'superficial': [[X('vein', ('S2', 'Great saphenous vein at the junction')),
-                                      X('diameter', ('S2', '6 millimeters', 1)), X('reflux', ('S2', 'reflux 2 seconds', 1))],
-                                     [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '6 millimeters', 2)),
-                                      X('reflux', ('S2', 'reflux 2 seconds', 2))],
-                                     [X('vein', ('S2', 'below knee')), X('diameter', ('S2', '4 millimeters')),
-                                      X('reflux', ('S2', 'no reflux.'))]]})
-        evaluation = self.evaluate(case)
-        self.assert_view_true(evaluation)
-        sizes = checks.occurrences(evaluation.transcript, src('S2', '6 millimeters'))
-        tags = self.view_tags(evaluation)
-        # since lane B's B6i (the lead's D879 (I1)): as written each row on its own copy alone - never the other row's
-        self.assertTrue(set(sizes[0]) <= tags[1] and not set(sizes[1]) & tags[1], 'as written: row 1 on its own copy')
-        self.assertTrue(set(sizes[1]) <= tags[2] and not set(sizes[0]) & tags[2], 'as written: row 2 on its own copy')
-        cell = lambda ev, number, column: next(each for each in self.rows(ev)[number - 1].sentences  # noqa: E731
-                                               if each.column == column)
-        acts = self.act(case, [], {'op': 'edit', 'sentence': cell(evaluation, 2, 'diameter').id, 'text': '7 millimeters'})
-        after = self.evaluate(case, acts)
-        self.assert_view_true(after)
-        self.assertFalse(set(sizes[1]) & self.view_tags(after)[1], 'the copy his edit took out is no row 1 words')
-        acts = self.act(case, acts, {'op': 'delete', 'sentence': cell(after, 1, 'reflux').id})
-        after = self.evaluate(case, acts)
-        self.assert_view_true(after)
-        refluxes = checks.occurrences(after.transcript, src('S2', 'reflux 2 seconds'))
-        self.assertFalse(set(refluxes[0]) & self.view_tags(after)[2], 'the reflux he deleted is no row 2 words')
-        acts = self.act(case, acts, {'op': 'delete_item', 'item': self.rows(after)[0].id})
-        after = self.evaluate(case, acts)
-        self.assert_view_true(after)
-        self.assertFalse(set(range(9, 19)) & self.view_tags(after)[1], 'the deleted row is no one\'s words')
-
-    def test_a_cell_his_edit_took_off_those_words_is_tagged_on_none_and_the_other_copy_leaves_the_group(self):
-        """B6e's own pin of this state, moved by R8-VIEW-3 - and, since lane B's B6i (the lead's D879 (I1)), on a row's
-        own stutter (a row is no longer tagged on another row's copy of the same words): row 1's diameter said twice back
-        to back is tagged on both copies; his Edit of it takes its copy out of the note, and the copy left is no group:
-        tagged on nothing. Row 2, saying another value, is tagged on its own copy alone throughout."""
-        case = spec((STUDY_TEXT, 'Junction 6 millimeters 6 millimeters, mid thigh 7 millimeters.'),
-                    {'superficial': [[X('vein', ('S2', 'Junction')), X('diameter', ('S2', '6 millimeters', 1))],
-                                     [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '7 millimeters', 1))]]})
-        evaluation = self.evaluate(case)
-        first, second = (next(cell for cell in item.sentences if cell.column == 'diameter')
-                         for item in self.rows(evaluation))
-        both = sorted(p for run in checks.occurrences(evaluation.transcript, src('S2', '6 millimeters')) for p in run)
-        shown = self.shown_cells(evaluation)
-        self.assertEqual((shown[first.id]['same_words'], shown[second.id]['same_words']), (both, []))
-        after = self.evaluate(case, self.act(case, [], {'op': 'edit', 'sentence': first.id, 'text': 'seven millimeters'}))
-        shown = self.shown_cells(after)
-        self.assertEqual((shown[first.id]['same_words'], shown[second.id]['same_words']), ([], []))
-
-    def test_a_cell_printing_part_of_a_copy_is_tagged_on_no_other(self):
-        """The rule itself, on a cell as the review reads one: of two live copies of the same words, a cell that prints
-        only PART of one is tagged on none of them - whatever the act that left it so; one printing a whole copy is
-        tagged on both."""
-        case = spec((STUDY_TEXT, 'Junction 6 millimeters 6 millimeters, mid thigh 7 millimeters.'),
-                    {'superficial': [[X('vein', ('S2', 'Junction')), X('diameter', ('S2', '6 millimeters', 1))],
-                                     [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '7 millimeters', 1))]]})
-        evaluation = self.evaluate(case)  # since B6i (D879 (I1)): the two live copies are row 1's own stutter
-        first = next(cell for cell in self.rows(evaluation)[0].sentences if cell.column == 'diameter')
-        copies = checks.occurrences(evaluation.transcript, src('S2', '6 millimeters'))
-        part = copy.copy(first)
-        part.positions = {copies[0][0]}
-        self.assertEqual(evaluation._same_words(part), [])
-        self.assertEqual(evaluation._same_words(first), sorted(copies[0] + copies[1]))
-
-    def test_a_left_over_copy_on_the_list_stays_tagged_with_the_rows_printing_the_same_words(self):
-        """A copy no act of his took out - the writer's left-over, on the list ('knee 6 millimeters', no row of his):
-        B6e Left (3) tagged it with every row printing the same words; since lane B's B6i (the lead's D879 (I1)) no row
-        is tagged on a copy it does not print but its own stutter, so it is tagged with none and stays on the list,
-        asked; each row prints its own copy."""
-        case = spec((STUDY_TEXT, 'Junction 6 millimeters, mid thigh 6 millimeters, knee 6 millimeters.'),
-                    {'superficial': [[X('vein', ('S2', 'Junction')), X('diameter', ('S2', '6 millimeters', 1))],
-                                     [X('vein', ('S2', 'mid thigh')), X('diameter', ('S2', '6 millimeters', 2))]]})
-        evaluation = self.evaluate(case)
-        sizes = checks.occurrences(evaluation.transcript, src('S2', '6 millimeters'))
-        tags = self.view_tags(evaluation)
-        self.assertFalse(set(sizes[2]) & (tags[1] | tags[2]))
-        self.assertTrue(set(sizes[0]) <= tags[1] and set(sizes[1]) <= tags[2])
-        listed = {p for entry in evaluation.review()['not_in_note'] if not entry['decided'] for p in entry['positions']}
-        self.assertLessEqual(set(sizes[2]), listed)
-        self.assert_view_true(evaluation)
 
 
 class EachChoiceHasItsOwnIdTests(Sayings):
@@ -785,3 +411,10 @@ class TheClaimRuleIsBumpedTests(SimpleTestCase):
         session.edits = 1
         after = session.evaluation()
         self.assertEqual((after.readable, after.reason), (False, 'replay'))
+
+
+class TheRetiredTestsCasesTests(coded.FixedCasePins, SimpleTestCase):
+    """The specs this module's retired tests built their answers from, each a fixed case of
+    tests/dictation_coded_rule_cases.py named 'sayings/<n>' (its origin the retired tests, its truth stated per cell),
+    pinned as tests/test_dictation_tables_cited.py pins the rounds' cases (lane B's B6j: the lead's D885 (2))."""
+    MODULE = 'sayings'

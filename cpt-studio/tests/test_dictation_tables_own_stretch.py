@@ -1,28 +1,27 @@
-"""A ROW PRINTS ITS OWN SAYING; AN ANSWER TOUCHES ONLY WHAT ITS CARD NAMES (lane B's B6i: the lead's D879, after round
-11 of the refutation - R11-WORDS-1, R11-WORDS-2 and R11-IDEN-1 - the fourth round in a row to find a table row printing
-another row's copy of repeated words; two invariants in place of the tiers that each answered the last counterexample).
+"""B6i's ROW'S OWN STRETCH - ITS TESTS RETIRED, ITS INPUTS PINNED AS FIXED CASES (lane B's B6j: the lead's D885 (2) -
+the coded copy rules deleted, not repaired; and (3) - one Leave it out naming every place).
 
-(I1) PLACEMENT BY THE ROW'S OWN STRETCH. While a table note's rows are checked by eye, the dictation is cut, in speech
-     order, at every saying of any row's name - printed, unplaced or set aside by the writer - and a row's cell prints a
-     copy of its cited words said inside that row's own stretch (the part its words are said in: after its name, or -
-     where a column's values are said before the names, 'five millimeters at the mid thigh' - before it; a row named
-     again later owns that later part too). When the row's own parts hold no copy: the copy the writer cited only when it
-     is the only copy that reads as cited; else NO GUESS - the cell prints nothing and its must-act item says why, and
-     its words stay on the list where they were said.
-(I2) AN ANSWER TOUCHES ONLY WHAT ITS CARD NAMES. A used entry's card names every place its words print in; its Leave it
-     out takes them out of that place alone, and when they print in more than one place it is offered once per place,
-     each answer naming its place - never as a plain Leave it out. I2 holds even where I1 does not decide (the writer's
-     own set-aside spanning two rows' values is built here so).
-
-Every input is a round-11 input or its variant, cited in the paid writer's styles; made-up words only; nothing is sent
+This module held B6i's two invariants after round 11 (R11-WORDS-1, R11-WORDS-2, R11-IDEN-1): (I1) each cell printed a
+copy said in its own row's stretch, else nothing (NO GUESS) - deleted with every coded copy rule
+(tests/test_dictation_tables_cited.py); (I2) an answer touches only what its card names - kept, since B6j's step 3 as
+ONE Leave it out naming every place. What it holds now: the specs as their authors wrote them;
+TheRetiredTestsCasesTests - every spec its retired tests built an answer from, a fixed case of
+tests/dictation_coded_rule_cases.py ('own_stretch/<n>', its truth stated per cell); and the tests no copy rule decided,
+kept: no row tagged on another row's words, every press naming every place it changes, a used entry printing in two rows
+answered by one Leave it out naming both, R11-WORDS-1 emptying a row only through its own card, an act recorded under
+B6h's rule reading 'replay'.
+Each retired test and its replacement: B6j's step 5 commit message and BUILD-LOG. Made-up words only; nothing is sent
 anywhere."""
 from __future__ import annotations
 
 import json
 
+from django.test import SimpleTestCase
+
 from dictation.note import checks
 from tests.test_dictation_tables_copies import X, sentence, src
 from tests.test_dictation_tables_sayings import STUDY_TEXT, Sayings, restart, spec
+from tests import dictation_coded_rule_cases as coded
 
 SPOKEN = ('great saphenous vein at the junction six point two millimeters six point two millimeters reflux two seconds '
           'proximal thigh six point two millimeters six point two millimeters no reflux')
@@ -284,98 +283,6 @@ class OwnStretch(Sayings):
         return own
 
 
-class EachRowPrintsItsOwnSayingTests(OwnStretch):
-    """I1: in every round-11 input and its variants every cell prints a copy said in its own row's part."""
-
-    def test_every_cell_prints_a_copy_of_its_own_rows_part(self):
-        for name, case in self.all_cases().items():
-            with self.subTest(name):
-                evaluation = self.evaluate(case)
-                self.assertTrue(evaluation.readable, evaluation.reason)
-                for key, rows in case['tables'].items():
-                    for number, cells in enumerate(rows, 1):
-                        own = self.own(evaluation, case, key, number)
-                        for column, _ in cells:
-                            printed = self.cell(evaluation, key, number, column).positions
-                            self.assertTrue(printed, (key, number, column))
-                            self.assertLessEqual(printed, own, (key, number, column, sorted(printed), sorted(own)))
-
-    def test_r11_iden_1_the_set_aside_holds_the_stutter_never_the_rows_own_copy(self):
-        for name in ('iden_diameter', 'iden_reflux', 'iden_comma_control', 'iden_case_70_across_tables'):
-            with self.subTest(name):
-                case = IDEN[name]
-                evaluation = self.evaluate(case)
-                key, number = ('perforators', 1) if name == 'iden_case_70_across_tables' else ('superficial', 2)
-                column = 'reflux' if name == 'iden_reflux' else 'diameter'
-                words = dict(case['tables'][key][number - 1])[column][0][1]
-                found = checks.occurrences(evaluation.transcript, src('S2', words))
-                stuttering = set(found[-1]) | set(found[-2])
-                listed = [entry for entry in evaluation.review()['not_in_note'] if entry['reason'] == 'repetition']
-                self.assertEqual(len(listed), 1)
-                self.assertLessEqual(set(listed[0]['positions']), stuttering, listed[0])
-
-    def test_r11_words_2_the_late_reflux_is_the_returning_rows_in_both_styles(self):
-        for name, case in GOING_BACK.items():
-            with self.subTest(name):
-                evaluation = self.evaluate(case)
-                late = self.truth(evaluation, case, 'superficial', 1, 'reflux')
-                self.assertEqual(self.cell(evaluation, 'superficial', 1, 'reflux').positions, late)
-
-    def test_values_said_before_their_rows_name_keep_working(self):
-        for name, case in VALUE_FIRST.items():
-            with self.subTest(name):
-                evaluation = self.evaluate(case)
-                for number, cells in enumerate(case['tables']['superficial'], 1):
-                    for column, _ in cells:
-                        if column == 'diameter' and name == 'a_stutter_before_the_name' and number == 1:
-                            continue  # the stuttering row prints a copy of its own stutter (the next test)
-                        self.assertEqual(self.cell(evaluation, 'superficial', number, column).positions,
-                                         self.truth(evaluation, case, 'superficial', number, column),
-                                         (number, column))
-        evaluation = self.evaluate(VALUE_FIRST['a_stutter_before_the_name'])
-        run = set(checks.occurrences(evaluation.transcript, src('S2', '5 millimeters 5 millimeters'))[0])
-        self.assertLessEqual(self.cell(evaluation, 'superficial', 1, 'diameter').positions, run)
-
-    def test_rows_named_alike_listed_out_of_spoken_order_each_print_their_own(self):
-        for name, case in ALIKE_OUT_OF_ORDER.items():
-            with self.subTest(name):
-                evaluation = self.evaluate(case)
-                self.assertTrue(evaluation.readable, evaluation.reason)
-                for number, cells in enumerate(case['tables']['superficial'], 1):
-                    for column, _ in cells:
-                        self.assertEqual(self.cell(evaluation, 'superficial', number, column).positions,
-                                         self.truth(evaluation, case, 'superficial', number, column), (number, column))
-
-    def test_a_value_both_rows_named_alike_cite_tells_them_nothing_apart(self):
-        evaluation = self.evaluate(SHARED_VALUE)
-        self.assertEqual(self.cell(evaluation, 'superficial', 1, 'diameter').positions, set())
-        for number, column in ((1, 'vein'), (1, 'reflux'), (2, 'vein'), (2, 'diameter'), (3, 'vein'), (3, 'diameter')):
-            self.assertEqual(self.cell(evaluation, 'superficial', number, column).positions,
-                             self.truth(evaluation, SHARED_VALUE, 'superficial', number, column), (number, column))
-
-    def test_a_set_aside_never_takes_the_one_copy_a_row_has_left(self):
-        evaluation = self.evaluate(TWO_ASIDES['restart_then_stutter'])
-        review = evaluation.review()
-        self.assertEqual(review['used_and_set_aside'], [], 'no set-aside holds a copy a cell prints')
-        self.assertEqual(self.cell(evaluation, 'superficial', 1, 'diameter').positions,
-                         self.truth(evaluation, TWO_ASIDES['restart_then_stutter'], 'superficial', 1, 'diameter'))
-
-    def test_no_guess_the_cell_prints_nothing_and_says_why(self):
-        evaluation = self.evaluate(NO_GUESS)
-        self.assertEqual(self.cell(evaluation, 'superficial', 3, 'diameter').positions, set())
-        for number in (1, 2):  # each row that said it keeps its own copy, printed once
-            self.assertEqual(self.cell(evaluation, 'superficial', number, 'diameter').positions,
-                             self.truth(evaluation, NO_GUESS, 'superficial', number, 'diameter'))
-        cell = self.cell(evaluation, 'superficial', 3, 'diameter')
-        item = next(each for each in evaluation.review()['items'] if each['sentence'] == cell.id)
-        self.assertEqual(item['kind'], 'not_found')
-        self.assertIn('more than once', item['label'])
-        self.assertNotIn('Not found in your dictation', item['label'])
-        self.assertEqual([choice['choice'] for choice in item['choices']], ['keep_own', 'edit', 'delete'])
-        self.assertFalse([each for each in evaluation.open if each['kind'] == 'used_twice'])
-        self.assertFalse(evaluation.can_sign())
-
-
 class TheViewMarksARowOnlyOnItsOwnWordsTests(OwnStretch):
     """I1 in the dictation view beside the table: a row is tagged only on words said in its own part."""
 
@@ -501,3 +408,10 @@ class TheClaimRuleIsBumpedTests(Sayings):
                                    'choice': entry['choices'][0]['choice']})
         self.assertEqual(json.loads(json.dumps(made))[0][5]['claim'], checks.TABLE_CLAIM)
         self.assertTrue(self.evaluate(case, made).readable)
+
+
+class TheRetiredTestsCasesTests(coded.FixedCasePins, SimpleTestCase):
+    """The specs this module's retired tests built their answers from, each a fixed case of
+    tests/dictation_coded_rule_cases.py named 'own_stretch/<n>' (its origin the retired tests, its truth stated per cell),
+    pinned as tests/test_dictation_tables_cited.py pins the rounds' cases (lane B's B6j: the lead's D885 (2))."""
+    MODULE = 'own_stretch'
