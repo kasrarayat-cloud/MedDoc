@@ -7440,3 +7440,161 @@ test('B6m Q2 (R14-VIEW-2): his typed answer refused because a check was queued k
   assert.deepEqual(JSON.parse(posts()[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
   D.endAll('test');
 });
+
+// --- lane B's B6n (the lead's D899; round 15's R15-VIEW-1 and R15-VIEW-2): the table check's wait through a failed poll ----
+const B6N_FAILURES = [
+  ['503', { status: 503, body: { error: 'The server could not do this just now. Try again in a moment.' } }],
+  ['dropped', 'offline'],
+  ['502 page', { status: 502, html: true }],
+  ['429', { status: 429, body: { error: 'Too many requests. Try again in a moment.' } }],
+  ['unreadable 200', { status: 200, html: true }],
+];
+const b6nReads = () => requests.filter(request => request.method === 'GET' && request.url === `/api/dictations/${DICTATION_ID}`).length;
+
+test('B6n N1 (R15-VIEW-1): a poll that cannot reach the server while the table check is out keeps the note drawn read only - never a dead end - reads again after the longer wait, and the check landing draws the note again', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const { screen, focused } = focusingDocument(['tableCheck']);
+    doc = screen.doc;
+    let out = true;
+    let fail = false;
+    respond = () => (fail ? failure : { status: 200, body: tableCheckDetail(out) });
+    await D.openDictation(DICTATION_ID);
+    assert.deepEqual(focused, ['tableCheck'], name);
+    fail = true;
+    timers.advance(3000);  // the poll that fails
+    await settle(20);
+    assert.equal(D.page.screen, 'note', `${name}: the note stays`);
+    assert.ok(screen.main.innerHTML.includes('id="tableCheck" role="status"'), `${name}: still read only, said at the top`);
+    assert.ok(!/id="messageTitle"/.test(screen.main.innerHTML), `${name}: never the message screen`);
+    assert.ok(D.page.poll, `${name}: it reads again`);
+    assert.deepEqual(focused, ['tableCheck'], `${name}: the failed poll moves no focus`);
+    const failedAt = b6nReads();
+    fail = false;
+    out = false;  // the record lands meanwhile
+    timers.advance(3000);
+    await settle(20);
+    assert.equal(b6nReads(), failedAt, `${name}: no read at the usual wait - the longer wait (PG2-10)`);
+    timers.advance(9000);
+    await settle(20);
+    assert.equal(b6nReads(), failedAt + 1, `${name}: read again after the longer wait`);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again once the check ended, no reload`);
+    assert.equal(screen.find('[data-action="answer"]').filter(button => button.attr('disabled') !== null).length, 0,
+      `${name}: every answer offered again`);
+    D.endAll('test');
+  }
+});
+
+test('B6n N1 (R15-VIEW-1, the variant R14-VIEW-2 names): his typed answer refused because a check was queued stays in its box under the sentence through a failed poll, and once the check ends his Save sends exactly his words', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const typed = 'Left calf swelling for three weeks, rule out reflux.';
+    const box = { value: '', focus() {} };
+    const screen = liveDocument({ '#lineEdit': box });
+    doc = screen.doc;
+    let state = 'none';
+    let fail = false;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        if (state === 'none') {
+          state = 'out';
+          return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+        }
+        return NOTE_ANSWER;
+      }
+      return fail ? failure : { status: 200, body: tableCheckDetail(state === 'out') };
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+    await settle(20);
+    box.value = typed;
+    click({ action: 'save-line' });
+    await settle(30);
+    assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name}: kept read only under the sentence`);
+    fail = true;
+    timers.advance(3000);  // one poll fails
+    await settle(30);
+    const kept = screen.find('textarea#lineEdit')[0];
+    assert.equal(D.page.screen, 'note', `${name}: the note stays`);
+    assert.ok(kept, `${name}: his box is still drawn`);
+    assert.equal(kept.text, typed, `${name}: with his words in it`);
+    assert.equal(kept.attr('disabled'), '', `${name}: read only while the check is out`);
+    fail = false;
+    state = 'ended';  // the record lands
+    timers.advance(12000);
+    await settle(30);
+    const again = screen.find('textarea#lineEdit')[0];
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again, no reload`);
+    assert.equal(again?.text, typed, `${name}: still holding his words`);
+    assert.equal(again?.attr('disabled'), null, `${name}: and his to save`);
+    click({ action: 'save-line' });
+    await settle(30);
+    const posts = requests.filter(request => request.method === 'POST');
+    assert.equal(posts.length, 2, `${name}: his Save acts`);
+    assert.deepEqual(JSON.parse(posts[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+    D.endAll('test');
+  }
+});
+
+test('B6n N1 (R15-VIEW-1): the controls - the line check keeps its note through a failed poll as before; a dictation gone (404) is not waited on', async () => {
+  reset();
+  let state = 'checking';
+  let fail = false;
+  const screen = liveDocument({ '#signDialog': dialogElement(), '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = () => (fail ? 'offline' : { status: 200, body: checkDetail(checkReview(state)) });
+  await D.openDictation(DICTATION_ID);
+  fail = true;
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(D.page.screen, 'note', 'the line check: the note stays');
+  fail = false;
+  state = 'done';
+  timers.advance(12000);
+  await settle(20);
+  assert.doesNotMatch(screen.main.innerHTML, /Checking the lines you chose/);
+  D.endAll('test');
+  reset();
+  const { screen: second } = focusingDocument(['tableCheck']);
+  doc = second.doc;
+  let gone = false;
+  respond = () => (gone ? { status: 404, body: { error: 'Not found.' } } : { status: 200, body: tableCheckDetail(true) });
+  await D.openDictation(DICTATION_ID);
+  gone = true;
+  timers.advance(3000);
+  await settle(20);
+  const reads = b6nReads();
+  timers.advance(60000);
+  await settle(20);
+  assert.equal(b6nReads(), reads, 'a 404 is not polled on: nothing is waited for');
+  D.endAll('test');
+});
+
+test('B6n N2 (R15-VIEW-2): a poll that finds the same drawing never moves the focus - not even from <body>, where his own click outside the note put it; only a drawing that changed puts it on the sentence', async () => {
+  reset();
+  const { screen, focused, counted } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let says = TABLE_CHECK_SAYS;
+  respond = () => {
+    const detail = tableCheckDetail(true);
+    detail.review.items = detail.review.items.map(item => (item.kind === 'table_check' ? { ...item, label: says } : item));
+    return { status: 200, body: detail };
+  };
+  await D.openDictation(DICTATION_ID);
+  assert.deepEqual(focused, ['tableCheck'], 'the first drawing: the focus on the sentence');
+  screen.doc.activeElement = screen.doc.body;  // his own click on the blank page beside the note
+  const draws = counted.draws;
+  for (let poll = 0; poll < 3; poll++) {
+    timers.advance(3000);  // polls finding the same drawing
+    await settle(20);
+  }
+  assert.equal(counted.draws, draws, 'nothing drawn');
+  assert.deepEqual(focused, ['tableCheck'], 'and the focus left where he put it - never pulled to the sentence');
+  assert.equal(screen.doc.activeElement, screen.doc.body);
+  says = 'A second reading of your dictation checks the table rows once more: every answer waits for it, and so does Sign.';
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(counted.draws, draws + 1, 'the drawing changed');
+  assert.deepEqual(focused, ['tableCheck', 'tableCheck'], 'a redraw took the focus: the sentence takes it');
+  D.endAll('test');
+});

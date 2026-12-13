@@ -2683,8 +2683,11 @@ async function openDictation(id, { poll = false } = {}) {
     detail = await api(`${API}/${id}`, { poll });
   } catch (error) {
     if (page.nav !== nav || read !== page.reads || error.status === 401 || error.status === 404) return;
-    // D609: the review polled while its line check is out is kept the same way
-    const polled = page.screen === 'status' || (page.screen === 'note' && lineCheckOf(page.dictation?.review) === 'checking');
+    // D609: the review polled while its line check is out is kept the same way - and (lane B's B6n, R15-VIEW-1) while its
+    // table check is out: the note drawn read only, his typed words in their box, read again after the longer wait
+    const review = page.dictation?.review;
+    const polled = page.screen === 'status'
+      || (page.screen === 'note' && (lineCheckOf(review) === 'checking' || Boolean(tableCheckOf(review))));
     if (poll && (retryable(error) || error.message === UNREADABLE_TEXT) && polled && page.dictationId === id) {
       // PG2-10: a poll that could not reach the server keeps the screen; the next read goes after a longer wait
       page.poll = env.setTimeout(() => {
@@ -3559,7 +3562,9 @@ function showNote(detail, poll = false) {
   const html = noteView(page.shell, detail, page);
   const table = tableCheckOf(detail.review);
   // lane B's B6m (D896 Q2): while the table check is out, a poll finding the same drawing leaves it - and his focus - be
-  if (!(poll && table && html === page.tableCheckHtml)) draw(html);
+  // (lane B's B6n, R15-VIEW-2: and the focus moves only when this drawing changed - a poll that drew nothing moves none)
+  const drew = !(poll && table && html === page.tableCheckHtml);
+  if (drew) draw(html);
   page.tableCheckHtml = table ? html : null;
   page.editingDrawn = page.editing;
   if (page.noteActOut) noteBusy(true);  // B4: drawn while a note act is out - its other acts drawn busy
@@ -3584,7 +3589,7 @@ function showNote(detail, poll = false) {
     // R4B-PG-5: a refusal said while this check is out (his Discard's) stays said through the poll's redraws
     if (page.checkSaid && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);
     // B6m (D896 Q2, R14-VIEW-1): the sentence at the top takes the focus a redraw took from him - never <body>
-    if (table && focusLost()) $('#tableCheck')?.focus?.();
+    if (table && drew && focusLost()) $('#tableCheck')?.focus?.();
     const id = detail.id;
     page.tableCheckWas = table ? id : null;
     stopPolling();

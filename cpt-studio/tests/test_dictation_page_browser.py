@@ -653,6 +653,76 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(result['after']['said'], '')
         self.assertGreater(result['after']['answers_on'], 0)
 
+    # --- lane B's B6n (the lead's D899, round 15's R15-VIEW-1 and R15-VIEW-2): the wait through a failed poll; his focus
+    def assertKeptThroughAFailedPoll(self, result, said):
+        self.assertEqual(result['failed'], 1, 'one poll failed at the route layer')
+        self.assertEqual((result['first']['said'], result['first']['focus']), (said, 'tableCheck'), result['first'])
+        kept = result['kept']
+        self.assertEqual((kept['said'], kept['message'], kept['answers_on'], kept['sign_on']), (said, '', 0, False), kept)
+        self.assertEqual(kept['focus'], 'tableCheck', 'the failed poll moved no focus - never <body>')
+        self.assertTrue(kept['marker'])
+        after = result['after']
+        self.assertEqual(after['said'], '')
+        self.assertGreater(after['answers_on'], 0, 'every answer offered again once it lands')
+        self.assertTrue(after['marker'], 'drawn again by its poll, with no reload')
+        reads = result['reads']
+        failed_at = next(index for index, status in enumerate(reads) if status != 200)
+        self.assertGreater(len(reads), failed_at + 1, 'read again after the failed poll')
+        self.assertEqual(reads[failed_at + 1:], [200] * (len(reads) - failed_at - 1), reads)
+        self.assertEqual([post for post in result['posts'] if post.startswith('note ')], [], 'nothing was sent')
+
+    def test_b6n_chromium_one_failed_poll_keeps_the_table_note_waiting_on_a_desktop(self):
+        """R15-VIEW-1 on a desktop (1280x900): the poll answered 503 (a restart) and, once more, dropped (a lost
+        connection) - each keeps the note read only, its sentence at the top with the focus on it, never the message
+        screen's dead end; the next read, after the longer wait, finds the check landed and draws the note again."""
+        said = checks.OTHER_MARKS[checks.TABLE_CHECKING]
+        for how in ('503', 'abort'):
+            with self.subTest(how=how):
+                user, dictation = self.table_waiting()
+                self.assertKeptThroughAFailedPoll(self.scenario('tablefail', user, id=str(dictation.pk), how=how), said)
+
+    def test_b6n_chromium_one_dropped_poll_keeps_the_table_note_waiting_on_a_phone(self):
+        """R15-VIEW-1 on a phone (390x844, touch): one dropped poll keeps the note waiting, as on a desktop."""
+        user, dictation = self.table_waiting()
+        result = self.scenario('tablefail_phone', user, id=str(dictation.pk), how='abort', touch=True)
+        self.assertKeptThroughAFailedPoll(result, checks.OTHER_MARKS[checks.TABLE_CHECKING])
+
+    def test_b6n_chromium_his_typed_answer_survives_a_dropped_poll_and_his_save_sends_exactly_it(self):
+        """R15-VIEW-1's variant (R14-VIEW-2's named one): a note drawn with its check lost; his Type it opened and typed;
+        the check queued then; his Save refused 409 - his words kept read only under the sentence; ONE poll dropped - his
+        box and words still there; the check lands - his box open again with his words, and his Save sends exactly them."""
+        words = 'Left calf swelling for three weeks, rule out reflux.'
+        user, dictation = self.table_waiting(lost=True)
+        result = self.scenario('tabletyped', user, id=str(dictation.pk), words=words)
+        self.assertEqual(result['status'], 409)
+        self.assertEqual(result['kept'], {'value': words, 'disabled': True})
+        self.assertEqual(result['failed'], 1)
+        after_fail = result['after_fail']
+        self.assertEqual((after_fail['box'], after_fail['said']),
+                         ({'value': words, 'disabled': True}, checks.OTHER_MARKS[checks.TABLE_CHECKING]), after_fail)
+        after = result['after']
+        self.assertEqual((after['said'], after['box']), ('', {'value': words, 'disabled': False}), after)
+        self.assertTrue(after['marker'], 'no reload')
+        self.assertEqual(result['saved_status'], 200)
+        self.assertIn(words, list((result['sent_op'] or {}).values()), 'his Save sends exactly his words')
+
+    def test_b6n_chromium_his_click_outside_the_note_keeps_his_focus_and_his_place_through_the_polls(self):
+        """R15-VIEW-2 (1280x900): his own click beside the note column, on the top bar and right of the column - each
+        puts the focus on <body>; the polls that follow find the same drawing (nothing drawn) and leave the focus where he
+        put it and the page where he scrolled it."""
+        user, dictation = self.table_waiting()
+        result = self.scenario('tablebody', user, id=str(dictation.pk))
+        self.assertEqual(result['said'], checks.OTHER_MARKS[checks.TABLE_CHECKING], 'waiting throughout')
+        self.assertEqual(len(result['steps']), 3)
+        for step in result['steps']:
+            with self.subTest(step=step['label']):
+                self.assertFalse(step['under']['in_main'] or step['under']['link'] or step['under']['button'], step)
+                self.assertEqual(step['clicked']['focus'], 'BODY', step)
+                after = step['after']
+                self.assertEqual((after['focus'], after['scrollY'], after['draws']),
+                                 ('BODY', step['clicked']['scrollY'], step['clicked']['draws']), step)
+        self.assertEqual(result['posts'], [])
+
     def test_t8_chromium_draws_a_table_note_as_its_grid_and_signs_exactly_what_it_drew(self):
         user, dictation = self.table_signable()
         review = compose.review_payload(dictation)
