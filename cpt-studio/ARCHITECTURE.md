@@ -75,7 +75,11 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    switch and the doctor, the holds, the live gate, the free count with its audit row first, the ceiling with ITS worst
    case - no re-send when it would not fit) and is never made over an unknown outcome (reconciled first); never a second
    re-send. Only when the one re-check also fails, or cannot be sent, is each row (or each disputed cell) left for the
-   doctor to check: fail-closed.
+   doctor to check: fail-closed. Lane B's B6n (round 15): a referee read is reused as the checker's read is - a valid
+   read of exactly the same disputes, from the model asked, is never sent again (a lost check's job queued once more
+   included); a read counts toward the one re-check only when it was sent; a re-send is recorded as sent only once it
+   was, and one a guard refused is recorded as refused (`resend_refused`, its own audit row); and the lost check's
+   re-queue reads, at the ceiling, the worst case its send will reserve (recorded on the job queued with the draft).
    PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d): a table note's rows are checked by the doctor's eye
    against his dictation drawn beside each table, and `dictation.note.checks.AUTOMATIC_ROW_CHECK` is False - so neither
    narrow read below is made, the AI reads of a table note are the note writer's and, since the owner's D889, the table
