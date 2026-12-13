@@ -395,7 +395,11 @@ class PageBrowserTests(walk.DictationWalkTests):
         table note the page can sign. Lane B's B6b (the lead's D828 (1)), while (A)'s automatic row check is on: the
         labelling read's answer replayed too - the true labels of its segments - so its left-out words are grouped by
         them; with ``labelled`` False none is, and the note is in D828 (5)'s failure mode. As it ships (lane B's B6c, the
-        lead's D833 (B): the gate off) no read is made: its rows are his to check by eye."""
+        lead's D833 (B): the gate off) no labelling read is made: its rows are his to check by eye. Lane B's B6j (the
+        lead's D885 (1)): the writer's answer is replayed LABELLED (tests/dictation_table_support.tag: note-answer@3 - the
+        reader refuses an untagged table answer); lane B's B6k (the owner's D889) and B6l (the lead's D893 P2): the table
+        check queued with the draft is run by the loop - an agreeing read - before the doctor answers anything, since
+        Sign and every act of his wait for it (table_checked)."""
         from dictation.note import request as note_request
         from tests import dictation_line_check as lc
         from tests import dictation_table_support as tables
@@ -413,7 +417,8 @@ class PageBrowserTests(walk.DictationWalkTests):
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
-                   'content': [{'type': 'text', 'text': json.dumps(raw or tables.table_answer(), separators=(',', ':'))}],
+                   'content': [{'type': 'text', 'text': json.dumps(tables.tag(raw or tables.table_answer()),
+                                                                   separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
         from tests import dictation_label_support as label_support
@@ -425,12 +430,36 @@ class PageBrowserTests(walk.DictationWalkTests):
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=user)
         self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.table_checked(dictation, template, transcript)
         evaluation = compose.load(dm.Dictation.objects.get(pk=dictation.pk)).evaluation
         self.assertEqual((evaluation.by_eye, evaluation.label_mode),
                          (False, 'labelled' if labelled else 'unlabelled') if checks.AUTOMATIC_ROW_CHECK else (True, None))
         self.answer_open_parts(dictation, user)
         self.assertEqual(lc.check_now(dictation, user), dm.DictationJob.SUCCEEDED)
         return user, dm.Dictation.objects.get(pk=dictation.pk)
+
+    def table_checked(self, dictation, template, transcript):
+        """Lane B's B6k (the owner's D889), as tests/test_dictation_sign_path.py's SignPathTests.table_checked: the stage
+        queued the table check with the draft, and Sign - since lane B's B6l (the lead's D893 P2) every act of his too -
+        waits for it; the dictation loop runs it, its read answered as agreeing with every cell (a fixture, recorded for the
+        replay writer by its request's sha256), before the doctor reads the note. With the parked check over each row on
+        (the gate patched on) no table check is queued, and nothing is run."""
+        from dictation import worker
+        from dictation.note import labels as note_labels
+        from tests import dictation_table_checker_support as checker_support
+        if not dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE).exists():
+            return
+        checker = note_labels.build_check(template, [row['text'] for row in transcript.segments])
+        agreeing = checker_support.agreeing_answer(compose.load(dictation).evaluation)
+        (Path(settings.NOTE_REPLAY_DIR) / f'{checker.sha256}.json').write_text(
+            json.dumps(checker_support.message(agreeing)), encoding='utf-8')
+        [check] = dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE,
+                                                 state=dm.DictationJob.QUEUED)
+        dm.DictationJob.objects.filter(pk=check.pk).update(state=dm.DictationJob.RUNNING)  # as the loop claims it
+        check.refresh_from_db()
+        self.assertEqual(worker.run_job(check, now=timezone.now()), dm.DictationJob.SUCCEEDED)
+        self.assertFalse([item for item in compose.load(dictation).evaluation.open if item.get('table_check')],
+                         'an agreeing check opens nothing')
 
     # --- lane B's B2, step A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): Auto in Chromium ---------------------------
     def auto_read(self, user, membership, answers):
@@ -685,7 +714,8 @@ class PageBrowserTests(walk.DictationWalkTests):
         """(user, dictation): a vein practice's table note in vein.duplex@3 written by lane T's stage from ``raw`` over
         D800_TEXTS (replayed), its list entries left out through lane N's route (its questions and gaps left open), and,
         when ``doubted`` names rows (their exact text), the check over its rows run with those rows doubted - each
-        quoting its own dictated segment."""
+        quoting its own dictated segment. Lane B's B6j: ``raw`` is replayed LABELLED over D800_TEXTS (the reader refuses
+        an untagged table answer); a table check the stage queued is run first (table_checked: none with the gate on)."""
         from dictation.note import request as note_request
         from tests import dictation_line_check as lc
         from tests import dictation_table_support as tables
@@ -702,13 +732,15 @@ class PageBrowserTests(walk.DictationWalkTests):
         request = note_request.for_draft(dictation, transcript, template)
         message = {'id': 'msg_synthetic_replay_d800', 'type': 'message', 'role': 'assistant',
                    'model': note_request.NOTE_MODEL,
-                   'content': [{'type': 'text', 'text': json.dumps(raw, separators=(',', ':'))}],
+                   'content': [{'type': 'text', 'text': json.dumps(tables.tag(raw, self.D800_TEXTS),
+                                                                   separators=(',', ':'))}],
                    'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
         (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
         job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
                                              state=dm.DictationJob.RUNNING, params={}, requested_by=user)
         self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.table_checked(dictation, template, transcript)
         client = Client()
         client.force_login(user)
         for entry in compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))['not_in_note']:
