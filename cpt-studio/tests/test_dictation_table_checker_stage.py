@@ -257,6 +257,23 @@ class TheJobTests(CheckerCase):
         [made] = self.records(draft2)
         self.assertTrue(made.get('reused'))
 
+    def test_a_hold_ends_the_check_before_a_stored_read_of_the_same_request_is_reused(self):
+        dictation, draft, check = self.written()
+        writer, _end = self.checked(dictation, check, [said(cs.agreeing_answer(self.as_written(dictation)))])
+        self.assertEqual(self.write_again(self.template.id, dictation).status_code, 200)
+        [job] = self.queued(dictation)
+        self.assertEqual(self.loop(FakeWriter(dictation, [written(ANSWER)]), job), dm.DictationJob.SUCCEEDED)
+        draft2 = compose.live_draft(dictation)
+        [check2] = dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE,
+                                                  state=dm.DictationJob.QUEUED)
+        run = dm.DictationRun.objects.filter(dictation=dictation).first()
+        dm.DictationHold.objects.create(account=dm.DictationRun.ANTHROPIC, reason='auth', run=run)
+        writer, _end = self.checked(dictation, check2, [])
+        self.assertEqual(writer.sends, [])
+        [made] = self.records(draft2)
+        self.assertEqual((made['state'], made['kind'], bool(made.get('reused'))), (labels.NOT_CHECKED, labels.HOLD, False))
+        self.assertEqual(len(self.runs(dictation)), 1, 'the stored read was not read again')
+
     def test_a_job_that_already_sent_is_never_sent_again(self):
         dictation, draft, check = self.written()
         dm.DictationRun.objects.create(dictation=dictation, job=check, purpose=dm.DictationRun.CHECK_TABLE,

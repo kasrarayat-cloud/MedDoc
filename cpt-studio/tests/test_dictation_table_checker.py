@@ -213,6 +213,22 @@ class TheCheckersReaderTests(Built):
                           for tag in target['tags']]
         twice = copy.deepcopy(self.truth)
         twice['tables']['superficial']['rows'][2]['cells'][2] = dict(self.truth['tables']['superficial']['rows'][1]['cells'][2])
+        # labels out of order (or one label twice) whose words echo them as given: the order rule alone refuses it
+        backwards = copy.deepcopy(self.truth)
+        turned = backwards['tables']['superficial']['rows'][1]['cells'][2]
+        self.assertGreater(len(turned['tags']), 1)
+        turned['tags'], turned['words'] = list(reversed(turned['tags'])), ' '.join(reversed(turned['words'].split()))
+        self.assertEqual(self.read(backwards).problem, 'label')
+        doubled = copy.deepcopy(self.truth)
+        again = doubled['tables']['superficial']['rows'][1]['cells'][2]
+        again['tags'], again['words'] = again['tags'][:1] * 2, ' '.join(again['words'].split()[:1] * 2)
+        self.assertEqual(self.read(doubled).problem, 'label')
+        # one column twice in a row, the second cell's words no other cell's: the column rule alone refuses it
+        column_twice = copy.deepcopy(self.truth)
+        moved = column_twice['tables']['superficial']['rows'][3]['cells'].pop(1)
+        self.assertEqual(moved['column'], 'diameter')
+        column_twice['tables']['superficial']['rows'][2]['cells'].append(moved)
+        self.assertEqual(self.read(column_twice).problem, 'column')
         cases = {
             'not JSON': 'the rows are fine',
             'prose before it': 'Here it is: ' + json.dumps(self.truth),
@@ -235,6 +251,9 @@ class TheCheckersReaderTests(Built):
             'words that do not echo the labels': shift,
             'fewer words than labels': changed(cell + ('words',), 'no'),
             'a word in two cells': twice,
+            'a column twice in a row, other words': column_twice,
+            'labels out of order, the words in that order': backwards,
+            'one label twice, its word twice': doubled,
             'a repeated key': '{"tables": {}, "tables": {}}',
             'NaN': '{"tables": NaN}',
         }
@@ -322,6 +341,49 @@ class TheComparisonTests(Built):
         found = labels.disputes(draft.evaluate(), heard(case, made(case)))
         self.assertEqual([dispute['column'] for dispute in found], ['vein'])
 
+    def test_a_name_heard_in_another_row_loses_to_its_own_rows_values(self):
+        """The checker gives row 1's name to its row 2 (in place of row 2's own): row 1's name votes for row 2 once,
+        its two values for row 1 - row 1 is compared with the checker's row 1, and only its name is disputed."""
+        case = next(case for case in patterns.configurations() if case['name'] == 'E-NN-same-plain')
+        draft = made(case)
+        evaluation = draft.evaluate()
+        data = json.loads(cs.checker_answer(case, draft.template))
+        rows = data['tables']['superficial']['rows']
+        name = rows[0]['cells'].pop(0)
+        self.assertEqual((name['column'], rows[1]['cells'][0]['column']), ('vein', 'vein'))
+        rows[1]['cells'][0] = name
+        read = labels.read_check(json.dumps(data), evaluation.transcript, draft.template)
+        self.assertTrue(read.valid, read.problem)
+        found = labels.disputes(evaluation, read)
+        first = evaluation.original_items['superficial'][0]
+        self.assertEqual([(dispute['column'], dispute['heard']) for dispute in found if dispute['item'] == first],
+                         [('vein', [])], 'its name alone: the values agree with its own row')
+
+    def test_a_copy_two_rows_print_is_no_vote_so_a_row_of_shared_values_keeps_its_own_name(self):
+        """One copy printed by two rows ('each') is no evidence of which row it is: the second row's name votes alone,
+        so its shared values - the checker gave them to the first row only - are its cells disputed, never its name."""
+        case = {'name': 'B6k-shared-both', 'origin': "lane B's B6k mutation pin k13", 'template': rc.VEIN,
+                'specialty': rc.SPECIALTY[rc.VEIN],
+                'texts': (rc.STUDY, 'proximal thigh and mid thigh measure 5 millimeters with reflux 2 seconds each.'),
+                'sections': {'study': [[[rc.src('S1')]]]},
+                'tables': {'superficial': [
+                    [rc.cell('vein', rc.src('S2', 'proximal thigh')), rc.cell('diameter', rc.src('S2', '5 millimeters')),
+                     rc.cell('reflux', rc.src('S2', 'reflux 2 seconds'))],
+                    [rc.cell('vein', rc.src('S2', 'mid thigh')), rc.cell('diameter', rc.src('S2', '5 millimeters')),
+                     rc.cell('reflux', rc.src('S2', 'reflux 2 seconds'))]]},
+                'set_aside': [], 'never': ()}
+        draft = made(case)
+        evaluation = draft.evaluate()
+        second = evaluation.original_items['superficial'][1]
+        shared = {position for position, printers in evaluation.printed_map().items() if len(printers) > 1}
+        self.assertEqual(len(shared), 5, "'5 millimeters' and 'reflux 2 seconds', printed by both rows")
+        read = heard(case, draft)
+        self.assertTrue(read.valid, read.problem)
+        found = labels.disputes(evaluation, read)
+        self.assertEqual(sorted((dispute['column'], tuple(dispute['heard'])) for dispute in found
+                                if dispute['item'] == second), [('diameter', ()), ('reflux', ())])
+        self.assertEqual([dispute for dispute in found if dispute['item'] != second], [])
+
     def test_boundary_words_are_never_a_disagreement(self):
         """A writer's cell that also prints words the checker gave no cell (an opener, a joining word) agrees; so does
         a checker's cell holding more words than the writer's."""
@@ -339,6 +401,15 @@ class TheComparisonTests(Built):
         data['tables']['superficial']['rows'][0]['cells'][0] = widened
         self.assertEqual(labels.disputes(evaluation, labels.read_check(json.dumps(data), evaluation.transcript,
                                                                        draft.template)), [])
+        # the writer's cell printing a word the checker gave NO cell (the checker's cell narrower): it agrees too
+        data = json.loads(cs.checker_answer(case, draft.template))
+        first = data['tables']['superficial']['rows'][0]['cells'][0]
+        self.assertGreater(len(first['tags']), 1)
+        narrowed = dict(first, tags=first['tags'][1:], words=' '.join(first['words'].split()[1:]))
+        data['tables']['superficial']['rows'][0]['cells'][0] = narrowed
+        read = labels.read_check(json.dumps(data), evaluation.transcript, draft.template)
+        self.assertTrue(read.valid, read.problem)
+        self.assertEqual(labels.disputes(evaluation, read), [])
 
     def test_a_value_heard_under_another_column_is_disputed(self):
         case = case_of('R12-WORDS-1')
@@ -546,6 +617,13 @@ class TheAnswerAppliedTests(Built):
                 'a second reading of your dictation could not check this row - check it against your dictation '
                 'yourself'))
         acts = [('edit', 1, record([], state=labels.NOT_CHECKED))]
+        # a row he types himself (Add a row) is his, not the writer's: no item asks him to check it
+        typed = draft.press(acts, {'op': 'add_row', 'section': 'superficial', 'cells': [
+            {'column': 'vein', 'text': 'typed vein'}, {'column': 'diameter', 'text': 'typed size'}]}, draft.evaluate(acts))
+        added = draft.evaluate(typed)
+        mine = [item.id for item in added.sections['superficial'] if item.row and item.origin == 'typed']
+        self.assertEqual(len(mine), 1)
+        self.assertEqual([item['row'] for item in items_of(added)], draft.evaluate().original_items['superficial'])
         for item in items:
             choice = shown[item['id']]['choices'][0]
             acts = draft.press(acts, choice['op'], draft.evaluate(acts))
