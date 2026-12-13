@@ -7394,3 +7394,49 @@ test('B6m Q2 (R14-VIEW-1, R14-VIEW-2): an answer pressed on a drawing made befor
     D.endAll('test');
   }
 });
+
+test('B6m Q2 (R14-VIEW-2): his typed answer refused because a check was queued keeps his words through the wait - drawn read only in its box under the check\'s sentence - and once the check ends his box holds them again and his Save sends exactly them, with no reload', async () => {
+  reset();
+  const typed = 'From 9:02 to 9:20, typed before the check was queued.';
+  const box = { value: '', focus() {} };
+  const screen = liveDocument({ '#lineEdit': box });
+  doc = screen.doc;
+  let state = 'none';  // no check out; then queued by the time his Save arrives; then ended
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      if (state === 'none') {
+        state = 'out';
+        return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+      }
+      return NOTE_ANSWER;
+    }
+    return { status: 200, body: tableCheckDetail(state === 'out') };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+  await settle(20);
+  box.value = typed;
+  click({ action: 'save-line' });
+  await settle(30);
+  const posts = () => requests.filter(request => request.method === 'POST');
+  assert.equal(posts().length, 1);
+  assert.equal(screen.state.error.noteError, TABLE_CHECK_ACT, 'the act\'s own words: it was not made, answer again when it ends');
+  assert.ok(screen.main.innerHTML.includes('id="tableCheck" role="status"'), 'drawn read only, said at the top');
+  const waiting = screen.find('textarea#lineEdit')[0];
+  assert.ok(waiting, 'his box is still drawn');
+  assert.equal(waiting.text, typed, 'with his words in it');
+  assert.equal(waiting.attr('disabled'), '', 'read only while the check is out');
+  state = 'ended';  // the record lands: the poll draws the note again
+  timers.advance(3000);
+  await settle(30);
+  assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), 'drawn again once it ends, no reload');
+  const again = screen.find('textarea#lineEdit')[0];
+  assert.ok(again, 'his box is open again');
+  assert.equal(again.text, typed, 'still holding his words');
+  assert.equal(again.attr('disabled'), null, 'and his to save');
+  click({ action: 'save-line' });
+  await settle(30);
+  assert.equal(posts().length, 2, 'his Save acts');
+  assert.deepEqual(JSON.parse(posts()[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+  D.endAll('test');
+});
