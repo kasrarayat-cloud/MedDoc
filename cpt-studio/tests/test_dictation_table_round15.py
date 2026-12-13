@@ -530,3 +530,89 @@ class N5TheLinesWaitedRowIsTrueOfBothArmsTests(LineCheckCase):
                 self.assertEqual(row.data['state_was'], arm)
                 said = console.describe(row)
                 self.assertEqual((said['what'], said['details']), (WAITED_SAYS, f'state_was {arm}'))
+
+
+# --- the rules' edges, each pinned (lane B's B6n: what a mutation of each rule must break) --------------------------------
+class N4AReSendTheWriterDidNotSendTests(RecheckGateCase):
+    def test_a_re_send_whose_outcome_says_nothing_was_sent_is_refused_never_said_sent(self):
+        """The re-send reserved and marked, but the writer answered that nothing was sent (a replay with no recorded
+        answer, a transport that refused before sending): its run settles not_sent - no read made - so it is recorded as
+        refused, never as sent."""
+        from studio.fable import client as fable_client
+        dictation, draft, check = self.written()
+        unsent = fable_client.Outcome(state=fable_client.NOT_SENT_STATE, sent=False, failure_kind=labels.UNAVAILABLE,
+                                      error='Synthetic: nothing was sent.')
+        writer, end = self.checked(dictation, check, [DECLINED, unsent])
+        runs = self.runs(dictation)
+        self.assertEqual([run.state for run in runs], [dm.DictationRun.FAILED, dm.DictationRun.NOT_SENT])
+        [made] = self.records(draft)
+        self.assertEqual((made['state'], made['kind'], made.get('resent')), (labels.NOT_CHECKED, labels.UNAVAILABLE, None))
+        self.assertEqual(made['resend_refused'], {labels.TABLE_CHECK: {'kind': 'declined', 'run': str(runs[0].pk),
+                                                                       'refused': labels.UNAVAILABLE}})
+        self.assertEqual(rows_of(dictation, RESENT), [])
+
+
+class N6aEdgesTests(RecheckGateCase):
+    def test_control_an_unknown_outcome_alone_is_a_read_made(self):
+        """The lost job's one read whose outcome is unknown (settled by an operator) may have been sent: it counts, so the
+        job queued once more makes its read and, that failing, sends no third."""
+        dictation, draft, check = self.lost(runs=[(dm.DictationRun.UNKNOWN, '')])
+        self.assertEqual(labels.requeue_lost_checks(now=NOW), 1)
+        writer, end = self.checked(dictation, self.check_jobs(dictation)[1], [DECLINED, self.agreeing(dictation)])
+        self.assertEqual(len(writer.sends), 1, 'the draft made its two reads: no re-send')
+
+
+class N6bEdgesTests(RecheckGateCase):
+    def lost_with_a_valid_referee_answer(self):
+        dictation, draft, check = self.written()
+        heard, found = self.disputed(dictation)
+        writer = HookWriter(dictation, [said(heard), DECLINED, said(cs.referee_answer(found, ['A']))],
+                            hooks={3: self.bound(dictation, check)})
+        self.loop(writer, check)
+        self.assertEqual(self.records(draft), [])
+        [answered] = dm.DictationRun.objects.filter(dictation=dictation, adapter_version=labels.REFEREE_VERSION,
+                                                    state=dm.DictationRun.SUCCEEDED)
+        return dictation, draft, found, answered
+
+    def the_job_queued_once_more(self, dictation, found):
+        self.assertEqual(labels.requeue_lost_checks(now=NOW), 1)
+        return self.checked(dictation, self.check_jobs(dictation)[1], [said(cs.referee_answer(found, ['A'])),
+                                                                       said('never asked')])
+
+    def test_control_a_referee_answer_of_another_request_is_never_reused(self):
+        dictation, draft, found, answered = self.lost_with_a_valid_referee_answer()
+        dm.DictationRun.objects.filter(pk=answered.pk).update(request_sha256='7' * 64)
+        writer, end = self.the_job_queued_once_more(dictation, found)
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 1), 'its own referee read, once')
+
+    def test_control_a_referee_answer_from_another_model_is_never_reused(self):
+        dictation, draft, found, answered = self.lost_with_a_valid_referee_answer()
+        dm.DictationRun.objects.filter(pk=answered.pk).update(returned_model='claude-another-model')
+        writer, end = self.the_job_queued_once_more(dictation, found)
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 1), 'its own referee read, once')
+
+    def test_control_a_referee_answer_that_is_no_full_read_is_never_reused(self):
+        """A referee run that succeeded but whose answer is no full read (unreadable) is no answer to reuse."""
+        dictation, draft, check = self.written()
+        heard, found = self.disputed(dictation)
+        writer = HookWriter(dictation, [said(heard), said('A'), said('A')], hooks={3: self.bound(dictation, check)})
+        self.loop(writer, check)
+        self.assertEqual(self.records(draft), [])
+        self.assertEqual(dm.DictationRun.objects.filter(dictation=dictation, adapter_version=labels.REFEREE_VERSION,
+                                                        state=dm.DictationRun.SUCCEEDED).count(), 2)
+        writer2, end = self.the_job_queued_once_more(dictation, found)
+        self.assertEqual((end, len(writer2.sends)), (dm.DictationJob.SUCCEEDED, 1), 'its own referee read, once')
+        [made] = self.records(draft)
+        self.assertEqual([d['answer'] for d in made['disputes']], ['writer'])
+
+
+class N6cEdgesTests(RecheckGateCase):
+    def test_a_recorded_worst_case_below_the_least_a_read_can_reserve_reads_the_least(self):
+        """A job whose recorded worst case is below the least a checker read can reserve (written in replay, which counts
+        nothing, and lost with the writer live now) reads the least - never less."""
+        dictation, draft, check = self.lost()
+        dm.DictationJob.objects.filter(pk=check.pk).update(params={'draft': draft.pk, CHECKER_WORST: '0'})
+        least = pricing.worst_case_usd(1, labels.CHECK_MAX_TOKENS, attempts=1)
+        N6cTheReQueuesCeilingGateReadsTheSendsWorstCaseTests.spend_to(self, dictation,
+                                                                     Decimal(3) - least + Decimal('0.00000001'))
+        self.assertEqual(labels.requeue_lost_checks(now=NOW), 0)
