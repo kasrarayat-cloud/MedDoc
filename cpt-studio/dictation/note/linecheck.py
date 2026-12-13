@@ -708,6 +708,9 @@ def end_unclaimed(dictation, *, now=None) -> int:
     from dictation import worker
     now = now or timezone.now()
     pk = getattr(dictation, 'pk', dictation)
+    # lane B's B6k (the owner's D889): a table check no dictation thread took up in time ends by the same bound, first -
+    # every route that calls this one ends it too, so no table check holds Sign without end
+    note_labels.end_unclaimed_checks(pk, now=now)
     checks_of = DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES)
     if not checks_of.filter(state__in=(DictationJob.QUEUED, DictationJob.RUNNING)).exists():
         return 0  # the usual answer, read without a lock
@@ -757,7 +760,8 @@ def end_unclaimed_all(*, now=None) -> int:
     """end_unclaimed for every dictation with a check queued past the shorter bound (the dictation loop's tick, D622;
     end_unclaimed decides by the loop's beat which bound applies, D624); answers how many jobs it ended."""
     now = now or timezone.now()
-    pks = set(DictationJob.objects.filter(kind=DictationJob.CHECK_LINES, state=DictationJob.QUEUED,
+    pks = set(DictationJob.objects.filter(kind__in=(DictationJob.CHECK_LINES, DictationJob.CHECK_TABLE),
+                                          state=DictationJob.QUEUED,
                                           created_at__lt=now - timedelta(seconds=CHECK_WAIT_SILENT_SECONDS))
               .values_list('dictation_id', flat=True))
     return sum(end_unclaimed(pk, now=now) for pk in sorted(pks, key=str))

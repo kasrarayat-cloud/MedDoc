@@ -3,7 +3,15 @@
 write_note(job, *, now) is called by lane W's dictation loop for a claimed `write_note` DictationJob. One call sends at
 most once, and nothing is ever sent again automatically (SPEC 3.6; the house rule, ARCHITECTURE.md section 2, Truth rule
 2) - with one narrow exception, D700's, which that rule names (step 10): an EMPTY answer for words the doctor dictated
-is written again once, by a write_note job the stage queues itself, never a second time. In order:
+is written again once, by a write_note job the stage queues itself, never a second time. AND TWO NAMED EXCEPTIONS BY THE
+OWNER'S D889 (lane B's B6k: "then add it" - his standing D568, independent reads that must agree and a Fable referee for
+their disagreements), each a read of its own beside the writer's one send, never a resend of it: a TABLE note's draft is
+stored with ONE check_table job queued in the same transaction (dictation.note.labels.check_table), which sends the
+TABLE CHECKER's note-blind read of the doctor's labelled dictation once and - only for the cells it disagrees with -
+the REFEREE's read once; neither is ever sent again automatically (a valid checker read of the same words and note type
+is reused by a Write it again, sending nothing). A table note's writer send reserves the checker's worst case WITH its
+own (steps 7-8: both counted, both inside DICTATION_CEILING_USD), so a note is never written that its check could not
+afford. In order:
 
 1. The dictation still waits for its note (state `writing`), the job is its own doctor's, and Dictation is on for him
    (dictation.access.on_for, read now). Otherwise nothing is written or sent.
@@ -19,16 +27,20 @@ is written again once, by a write_note job the stage queues itself, never a seco
 7. The request (dictation.note.request.for_draft; the automatic write again's in its text form, D734, below), then,
    live only, its free token count, the audit row `dictation.note_counting` written BEFORE it is asked (the count hands
    the whole request to the vendor's endpoint, as the coder's provider.counting row records: studio/jobs.py); no count,
-   nothing sent (`busy`).
+   nothing sent (`busy`). For a template with a table section (lane B's B6k, the owner's D889) the table checker's
+   request too (dictation.note.labels.build_check: the same labelled dictation, never the note), counted the same way -
+   its own `dictation.note_counting` row first, `read` table_check - and no count of it is the same `busy`.
 8. Under the dictation's lock (select_for_update, the lock Discard and lane W's mark_sending take): still `writing`, no
    other send in flight, no unknown run; the dictation's spend so far (speech and notes: dictation.jobs.spent_usd) plus
-   this send's worst case within DICTATION_CEILING_USD; then the run reserved (dictation.jobs.reserve_run) and given its
-   request, BEFORE any network traffic.
+   this send's worst case - and, for a table note, the checker's worst case with it (B6k) - within
+   DICTATION_CEILING_USD; then the run reserved (dictation.jobs.reserve_run) at its own worst case and given its request,
+   BEFORE any network traffic.
 9. Marked `sending` (dictation.jobs.mark_sending, under the lock), sent once, settled once (dictation.jobs.settle; when
    that cannot be recorded, the run is set `unknown` here, as the house's _settle_unrecorded does).
 10. A succeeded answer read by lane N's dictation.note.schema.read_answer (the automatic write again's after one
     surrounding code fence is stripped, at most, D734) and stored as the dictation's NoteDraft (any older draft
-    replaced), the dictation to `review`, in one transaction. An unreadable answer (N1), a refusal, a
+    replaced), the dictation to `review`, in one transaction - a table note's with its check_table job queued in it (B6k:
+    the doctor reads the note while the check runs; Sign waits for it). An unreadable answer (N1), a refusal, a
     max_tokens stop, the ceiling and every definite failure end the dictation `failed` with the kind V1-D-9's Try again
     or Discard reads; an unknown outcome waits for an operator.
     D700, the house rule's one exception: a succeeded answer that is EMPTY (empty_answer: an answer whose review would
@@ -281,6 +293,11 @@ def _retired(job, dictation, transcript, writer) -> bool:
                          job=str(job.pk))
             return False
         worst = note_request.worst_case_usd(counted)
+        # lane B's B6k: Try again's table note reserves its checker's worst case with its own (step 8)
+        checker = _checker_worst(dictation, dictation.workspace, job, writer, template, transcript)
+        if checker is None:
+            return False
+        worst += checker
     return dictation_jobs.spent_usd(dictation) + worst <= Decimal(settings.DICTATION_CEILING_USD)
 
 
@@ -336,7 +353,7 @@ def _settled_as(outcome) -> dictation_jobs.Outcome:
         error=outcome.error or '')
 
 
-def _store_draft(dictation, run, transcript, template, answer, now, labels_record=None):
+def _store_draft(dictation, run, transcript, template, answer, now, labels_record=None, job=None):
     """The answer stored as the dictation's draft, any older one replaced, the dictation to `review`: one transaction
     under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note. With the PARKED
     check over each row on, a table template's draft is stored with its labels record (the lead's D828 (1): which read
@@ -353,9 +370,37 @@ def _store_draft(dictation, run, transcript, template, answer, now, labels_recor
             answer_sha256=_sha256(note_request.canonical(answer)))
         if labels_record is not None:
             NoteEdit.objects.create(draft=draft, created_by=None, op=labels_record)
+        if note_labels.tables_of(template) and not checks.AUTOMATIC_ROW_CHECK:
+            # lane B's B6k (the owner's D889): the table checker's job, queued with the draft it checks - claimed as the
+            # line check is (the doctor waits at Sign), after this job ends (one job of a dictation at a time)
+            DictationJob.objects.create(dictation=locked, kind=DictationJob.CHECK_TABLE,
+                                        requested_by_id=job.requested_by_id if job is not None else None,
+                                        params={'draft': draft.pk})
         locked.state, locked.failure_kind = Dictation.REVIEW, ''
         locked.save(update_fields=['state', 'failure_kind'])
     return draft
+
+
+def _checker_worst(dictation, workspace, job, writer, template, transcript) -> Optional[Decimal]:
+    """Lane B's B6k (the owner's D889): the table checker's worst case, reserved with the writer's (steps 7-8): Decimal(0)
+    for a template with no table section, a checker request that cannot be built (the check then ends not made: every
+    row is the doctor's to check) or a writer with no endpoint (replay); live, its free count, the audit row
+    `dictation.note_counting` (read table_check) written BEFORE it is asked - None when no count comes back (then
+    `dictation.note_count_failed`, read table_check): nothing is sent."""
+    if not note_labels.tables_of(template) or checks.AUTOMATIC_ROW_CHECK or not writer.endpoint:
+        return Decimal(0)  # as it ships the check runs while rows are checked by eye (the parked check's own tests: none)
+    try:
+        request = note_labels.build_check(template, transcript.segments)
+    except note_request.RequestRefused:
+        return Decimal(0)
+    audit.record(workspace, 'dictation.note_counting', dictation=str(dictation.pk), job=str(job.pk),
+                 request_sha256=request.sha256, read=note_labels.TABLE_CHECK)
+    counted = writer.count_input_tokens(request)
+    if type(counted) is not int or counted < 1:
+        audit.record(workspace, 'dictation.note_count_failed', dictation=str(dictation.pk), job=str(job.pk),
+                     read=note_labels.TABLE_CHECK)
+        return None
+    return pricing.worst_case_usd(counted, note_labels.CHECK_MAX_TOKENS, attempts=1)
 
 
 def empty_answer(answer, segments) -> bool:
@@ -425,7 +470,7 @@ def _text_form_worst(dictation, workspace, job, writer, request) -> Optional[Dec
 
 
 def _write_again(dictation, workspace, job, run, template, answer, words, *, writer, request,
-                 ceiling) -> Optional[NoteOutcome]:
+                 ceiling, checker=Decimal(0)) -> Optional[NoteOutcome]:
     """D700 (step 10): the one write again of ``run``'s EMPTY answer, in one transaction under the dictation's lock
     while it still waits for its note: ONE write_note job queued as the doctor's Write it again queues one (his, in
     the template ``run`` was written in), its params naming ``run`` (EMPTY_RETRY_OF), and its audit row (ids, counts
@@ -442,6 +487,7 @@ def _write_again(dictation, workspace, job, run, template, answer, words, *, wri
         worst = _text_form_worst(dictation, workspace, job, writer, request)
         if worst is None:
             return None
+        worst += checker  # lane B's B6k: a table note's write again reserves its checker's worst case with its own
         with transaction.atomic():
             locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
             if locked is None or locked.state != Dictation.WRITING:
@@ -532,6 +578,11 @@ def write_note(job, *, now):
             audit.record(workspace, 'dictation.note_count_failed', dictation=str(dictation.pk), job=str(job.pk))
             return _failed(dictation, BUSY)
         worst = note_request.worst_case_usd(counted)
+    # lane B's B6k (the owner's D889): a table note's checker - its worst case reserved with the writer's
+    checker = _checker_worst(dictation, workspace, job, writer, template, transcript)
+    if checker is None:
+        log.warning('dictation %s: the table check request could not be counted; nothing was sent', dictation.pk)
+        return _failed(dictation, BUSY)
     units = note_request.usd_units(worst)
     ceiling = Decimal(settings.DICTATION_CEILING_USD)
     # 8. reserved under the dictation's lock, before any network traffic
@@ -545,9 +596,9 @@ def write_note(job, *, now):
         if send_in_flight(locked):
             return NoteOutcome(state=DictationJob.CANCELLED, error=IN_FLIGHT)
         spent = dictation_jobs.spent_usd(locked)
-        if spent + worst > ceiling:
-            log.info('dictation %s: the note send was refused at the ceiling (spent %s, worst case %s)', locked.pk,
-                     spent, worst)
+        if spent + worst + checker > ceiling:
+            log.info('dictation %s: the note send was refused at the ceiling (spent %s, worst case %s, the table '
+                     'checker\'s %s)', locked.pk, spent, worst, checker)
             return _failed(locked, CEILING)
         try:
             with transaction.atomic():
@@ -628,7 +679,7 @@ def write_note(job, *, now):
             words = _words(transcript)
             if words:
                 again = _write_again(dictation, workspace, job, run, template, answer, words, writer=writer,
-                                     request=request, ceiling=ceiling)
+                                     request=request, ceiling=ceiling, checker=checker)
                 if again is not None:
                     return again
         # the lead's D828 (1): a table template's draft is labelled before it is stored - one read of his whole
@@ -641,7 +692,7 @@ def write_note(job, *, now):
                                                   purpose=DictationRun.WRITE_NOTE,
                                                   still=lambda locked: locked.state == Dictation.WRITING)
         try:
-            draft = _store_draft(dictation, run, transcript, template, answer, now, labels_record)
+            draft = _store_draft(dictation, run, transcript, template, answer, now, labels_record, job)
         except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard
             log.error('dictation %s: the note draft of run %s could not be stored (%s)', dictation.pk, run.pk,
                       type(exc).__name__)

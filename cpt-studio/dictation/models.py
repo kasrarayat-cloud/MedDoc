@@ -130,12 +130,16 @@ class AudioSegment(models.Model):
 class DictationJob(models.Model):
     """A unit of the dictation loop's work (lane W; SPEC 3.4): `transcribe` (join, send, parse) or `write_note` (lane
     T's stage) or `check_lines` (D609: the check of the fixed lines the doctor chose, before Sign; dictation.note.linecheck)
-    or `pick_type` (Auto, B2: one Fable read of the note type of an Auto dictation; dictation.note.pick).
+    or `pick_type` (Auto, B2: one Fable read of the note type of an Auto dictation; dictation.note.pick) or `check_table`
+    (lane B's B6k, the owner's D889: the table checker's note-blind read of a table note's dictation and, for the cells it
+    disagrees with, the referee's - dictation.note.labels; queued with the draft it checks).
     Claimed only by the dictation loop; the coder's claim never sees this table. `params` holds what the job needs beyond
-    the dictation (a write_note job's template id and version, for "Write it again"; a check_lines job's draft; a
-    pick_type job's read, 1 or 2); `error` holds fixed words only; `result` a pick's record (ids, kinds, booleans)."""
+    the dictation (a write_note job's template id and version, for "Write it again"; a check_lines or check_table job's
+    draft; a pick_type job's read, 1 or 2); `error` holds fixed words only; `result` a pick's record (ids, kinds,
+    booleans)."""
     TRANSCRIBE, WRITE_NOTE, CHECK_LINES = 'transcribe', 'write_note', 'check_lines'
     PICK_TYPE = 'pick_type'  # Auto (B2; the lead's D777): within the kind's 12 characters
+    CHECK_TABLE = 'check_table'  # lane B's B6k (the owner's D889): within the kind's 12 characters
     QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED = (
         'queued', 'running', 'succeeded', 'failed', 'unknown', 'cancelled')
     TERMINAL = {SUCCEEDED, FAILED, UNKNOWN, CANCELLED}
@@ -165,9 +169,11 @@ class DictationRun(models.Model):
     received. Money is whole units of $0.00000001 (DS-D-43): `worst_case_units` reserved, `cost_units` once priced. An
     `unknown` run blocks every new send of its dictation until `dictation_reconcile` settles it (`reconciled_*`; `by` a
     label, as the installer's --by names a person). `purpose` `check_lines`: the check of the fixed lines before Sign (D609),
-    a note send of the same account and discipline; `pick_type`: a read of an Auto dictation's note type (B2), the same."""
+    a note send of the same account and discipline; `pick_type`: a read of an Auto dictation's note type (B2), the same;
+    `check_table`: the table checker's or the referee's read of a table note (lane B's B6k, the owner's D889), the same."""
     TRANSCRIBE, WRITE_NOTE, CHECK_LINES = 'transcribe', 'write_note', 'check_lines'
     PICK_TYPE = 'pick_type'  # Auto (B2; the lead's D777): within the purpose's 12 characters
+    CHECK_TABLE = 'check_table'  # lane B's B6k (the owner's D889): within the purpose's 12 characters
     ELEVENLABS, ANTHROPIC = 'elevenlabs', 'anthropic'
     RESERVED, SENDING, SUCCEEDED, FAILED, UNKNOWN, NOT_SENT, CANCELLED = (
         'reserved', 'sending', 'succeeded', 'failed', 'unknown', 'not_sent', 'cancelled')

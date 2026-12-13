@@ -140,7 +140,32 @@ class SignPathTests(TestCase):
         self.assertEqual(outcome.state, dm.DictationJob.SUCCEEDED, outcome)
         dictation.refresh_from_db()
         self.assertEqual(dictation.state, dm.Dictation.REVIEW)
+        if dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE).exists():
+            self.table_checked(dictation, template, dm.TranscriptVersion.objects.get(
+                dictation=dictation, kind=dm.TranscriptVersion.DOCTOR))  # lane B's B6k: a table note's check first
         return dictation, template
+
+    def table_checked(self, dictation, template, transcript):
+        """Lane B's B6k (the owner's D889): the stage queued the table check with the draft, and Sign waits for it - the
+        dictation loop runs it, its read answered as agreeing with every cell (a fixture, recorded for the replay writer
+        by its request's sha256), before the doctor reads the note."""
+        from dictation import worker
+        from dictation.note import compose
+        from dictation.note import labels as note_labels
+        from tests import dictation_table_checker_support as checker_support
+        if not dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE).exists():
+            return  # the parked check over each row on (AutomaticRowCheck): no table check is queued
+        checker = note_labels.build_check(template, [row['text'] for row in transcript.segments])
+        agreeing = checker_support.agreeing_answer(compose.load(dictation).evaluation)
+        (Path(settings.NOTE_REPLAY_DIR) / f'{checker.sha256}.json').write_text(
+            json.dumps(checker_support.message(agreeing)), encoding='utf-8')
+        [check] = dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE,
+                                                 state=dm.DictationJob.QUEUED)
+        dm.DictationJob.objects.filter(pk=check.pk).update(state=dm.DictationJob.RUNNING)  # as the loop claims it
+        check.refresh_from_db()
+        self.assertEqual(worker.run_job(check, now=NOW), dm.DictationJob.SUCCEEDED)
+        self.assertFalse([item for item in compose.load(dictation).evaluation.open if item.get('table_check')],
+                         'an agreeing check opens nothing')
 
     def page(self, detail, action):
         """The page's own code over ``detail`` (the driver): what it draws, or the requests one click sends."""
@@ -567,6 +592,7 @@ class TableSignPathTests(SignPathTests):
         self.assertEqual(outcome.state, dm.DictationJob.SUCCEEDED, outcome)
         dictation.refresh_from_db()
         self.assertEqual(dictation.state, dm.Dictation.REVIEW)
+        self.table_checked(dictation, template, transcript)
         return dictation, template
 
     def test_a_replayed_table_note_is_signed_shown_coded_and_printed_byte_for_byte(self):

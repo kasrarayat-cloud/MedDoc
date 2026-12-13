@@ -219,6 +219,7 @@ EVENT_LABELS = {
     'dictation.lines_sending': 'Dictated note lines: check sent',
     'dictation.lines_finished': 'Dictated note lines: check ended',
     'dictation.lines_checked': 'Dictated note lines: checked',
+    'dictation.table_checked': 'Dictated note table rows: double-checked',
     # lane B's B2 (Auto mode, D777): the reads of an Auto dictation's note type (dictation.note.pick), ids only
     'dictation.type_counting': 'Dictation note type: token count requested',
     'dictation.type_count_failed': 'Dictation note type: token count failed',

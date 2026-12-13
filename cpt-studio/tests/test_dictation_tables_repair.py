@@ -351,6 +351,7 @@ class ReplayedTableWalk(sign_path.TableSignPathTests):
         self.assertEqual(stage.write_note(job, now=sign_path.NOW).state, dm.DictationJob.SUCCEEDED)
         dictation.refresh_from_db()
         self.assertEqual(dictation.state, dm.Dictation.REVIEW)
+        self.table_checked(dictation, template, transcript)  # lane B's B6k: the loop runs the table check first
         return dictation, template
 
     def row_lines_of(self, review, section='superficial'):

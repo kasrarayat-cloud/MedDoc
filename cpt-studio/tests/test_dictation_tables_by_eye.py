@@ -346,7 +346,10 @@ class TheDocumentsSayWhatShipsTests(SimpleTestCase):
         from django.conf import settings
         text = ' '.join((settings.BASE_DIR / 'ARCHITECTURE.md').read_text(encoding='utf-8').split())
         self.assertIn("PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d)", text)
-        self.assertIn("so neither narrow read below is made, the only AI read of a table note is the note writer's", text)
+        # MOVED by lane B's B6k (the owner's D889 reverses D833 (B-3)): the table checker and its referee are AI reads of
+        # a table note too - named, and still no narrow read of (A)'s
+        self.assertIn("so neither narrow read below is made, the AI reads of a table note are the note writer's and, since "
+                      "the owner's D889, the table checker's and its referee's above", text)
 
     def test_the_contract_says_no_table_row_is_counted_checked_or_holds_sign_by_eye(self):
         from django.conf import settings
@@ -614,6 +617,15 @@ class TheWriterIsAskedOnceTests(TableAnswerCase):
         dictation, _transcript, job = self.table_dictation()
         self.run_stage(FakeWriter(dictation, [written(tables.tag(tables.table_answer()))]), job)
         dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        # MOVED by lane B's B6k (the owner's D889): the stage queued the table check with the draft, and Write it again
+        # waits for it - the loop runs it (its read answered as agreeing) first; it is its own job, never the writer's
+        from studio.fable import client as fable_client
+        from tests import dictation_table_checker_support as checker_support
+        from tests.test_dictation_stage import message
+        [check] = dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.CHECK_TABLE)
+        agreeing = checker_support.agreeing_answer(compose.load(dictation).evaluation)
+        checked = FakeWriter(dictation, [fable_client.message_outcome(message(agreeing), sent=True)])
+        self.assertEqual(self.loop(checked, check), dm.DictationJob.SUCCEEDED)
         response = self.write_again(self.template.id, dictation)
         self.assertEqual(response.status_code, 200, response.content[:300])
         [again] = self.queued(dictation)

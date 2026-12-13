@@ -57,10 +57,21 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    types listed reversed, an odd list's middle type two places on, so no type stands where it stood and no two neighbours stay neighbours in the same order) - queued by the first read's job only after that read succeeded, was settled and
    named one type with its quote found in the dictation; never after an unknown, failed or unread first read, and
    never a third. Each read meets every guard of a send, sends once and counts in the dictation's spend.
+   TWO NAMED EXCEPTIONS BY THE OWNER'S D889 (lane B's B6k: "then add it", by his standing D568 - independent reads that
+   must agree, a Fable referee for their disagreements, a person only where the referee is unsure): a TABLE note's draft
+   is stored with one `check_table` job queued in the same transaction (`dictation/note/labels.py`), which sends the TABLE
+   CHECKER's read - note-blind: the template's table definitions and the same letter-labelled dictation the writer read,
+   never the note - ONCE, and, only for the cells whose printed copy it disagrees with, ONE REFEREE read; each its own
+   request, never a resend of another, each meeting every guard of a send (the switch and the doctor, the holds, the
+   live gate, an unknown run, a send in flight, the free count with its audit row first, the ceiling), sent once and
+   counted in the dictation's spend - the writer's send reserving the checker's worst case with its own - and neither
+   ever sent again automatically (a read that fails leaves each row, or each disputed cell, for the doctor to check:
+   fail-closed); a Write it again in the same note type reuses a valid checker read of the same words, sending nothing.
    PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d): a table note's rows are checked by the doctor's eye
    against his dictation drawn beside each table, and `dictation.note.checks.AUTOMATIC_ROW_CHECK` is False - so neither
-   narrow read below is made, the only AI read of a table note is the note writer's, and the check before Sign reads the
-   note's fixed lines alone (release 4.2's request). With that gate on (only the parked check's own tests), ordered by the
+   narrow read below is made, the AI reads of a table note are the note writer's and, since the owner's D889, the table
+   checker's and its referee's above, and the check before Sign reads the note's fixed lines alone (release 4.2's
+   request). With that gate on (only the parked check's own tests), ordered by the
    lead and named here so the rule says what the code does (R5-READS-5): a table note's narrow read that was not made (not
    sent, refused, declined, or an answer that is not a full read) is sent ONCE more at once - D818 (D)'s row-start read,
    made by Sign's check, and the lead's D828 labelling read of a table note's dictation (`dictation/note/labels.py`), made

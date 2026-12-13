@@ -379,6 +379,10 @@ class TheLabelledRequestsAreBuiltNotYetSentTests(TableAnswerCase):
                 answers = [labelled] if document['form'] == 'first' else [document['empty_first_answer_text'], labelled]
                 writer = FakeWriter(dictation, [self.outcome(text) for text in answers])
                 self.assertEqual(self.loop(writer, job), dm.DictationJob.SUCCEEDED)
+                # lane B's B6k: each table draft is stored with its table check queued, which the loop claims first (the
+                # doctor waits at Sign); not this test's subject (test_dictation_table_checker_*): set aside, never sent
+                dm.DictationJob.objects.filter(kind=dm.DictationJob.CHECK_TABLE,
+                                               state=dm.DictationJob.QUEUED).update(state=dm.DictationJob.CANCELLED)
                 if document['form'] == 'text':  # the EMPTY first answer: the stage queued its write again (D700, D734)
                     again = self.claimed(writer, dictation)
                     self.assertEqual(self.loop(writer, again), dm.DictationJob.SUCCEEDED)

@@ -118,6 +118,9 @@ SENTENCES = {
                                  'that send ends.',
     # lane B's B2 (D777): a read of an Auto dictation's note type in flight (dictation.sweeps.PICKING)
     'discard_while_picking': 'The note type is being chosen from what you said. You can discard it when this ends.',
+    # lane B's B6k (the owner's D889): the table checker's or the referee's read in flight
+    'discard_while_table_checks': 'A second reading of your dictation is checking the table rows. You can discard it '
+                                  'when this ends.',
     # D784 (the lead's, in B1's repair): the same two for a note whose template has a table, PARKED with the check over
     # each row: with it on its rows are checked too; as it ships compose.table_note is false and neither is sent
     'discard_while_checking_rows': 'The table rows and any lines you chose are being checked. You can discard it when '
@@ -1103,7 +1106,8 @@ def discard(request, dictation_id):
                 raise Http404() from None
             name = {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
                     sweeps.CHECKING: 'discard_while_checking', sweeps.CHECK_SENDING: 'discard_while_check_sends',
-                    sweeps.PICKING: 'discard_while_picking'}.get(refused.reason, 'discard_while_sending')
+                    sweeps.PICKING: 'discard_while_picking',
+                    sweeps.TABLE_CHECKING: 'discard_while_table_checks'}.get(refused.reason, 'discard_while_sending')
             if refused.reason in (sweeps.CHECKING, sweeps.CHECK_SENDING) and compose.table_note(locked):
                 # D784, PARKED with the check over each row: with it on, a table note's check reads its rows too, and says
                 # so (compose.table_note is false as it ships)

@@ -11,8 +11,9 @@ counts and sha256 values only (DS-D-41).
   an act made against a draft whose log has changed since (his other act, another tab's, a check result the dictation
   loop appended) is refused 409 `changed`, appending nothing, so one act pressed twice lands once: an edit
   (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
-  keep_row (PARKED with the check over each row - never offered while a table note's rows are checked by eye, as it
-  ships: no row is checked or doubted), his Keep the row of the check's finding of that row's exact text - Delete the row
+  keep_row (PARKED with the check over each row; while a table note's rows are checked by eye, as it ships, offered by
+  the TABLE CHECK's row items alone - lane B's B6k, the owner's D889: dictation.note.checks.TABLE_CHECK), his Keep the
+  row of the check's finding of that row - Delete the row
   is delete_item, and an Edit or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty
   cell of a row; D796's add_row, a row of his typed words at a table's end; D805's keep_stretch (PARKED with the anchored
   row rule), his Keep the row of a row the anchored row rule breaks - its exact line, its cells' words claimed where they
@@ -99,6 +100,11 @@ IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of b
 # D609: Sign's first step is the check of the fixed lines the doctor chose against his dictation (dictation.note.linecheck)
 CHECK_FIRST = 'The lines you chose are checked against your dictation before you sign. Press Sign to check them.'
 CHECKING = 'The lines you chose are being checked against your dictation. Wait a moment, then sign.'
+# lane B's B6k (the owner's D889): the table check of a table note's rows - a second reading of his dictation - is out
+TABLE_CHECKING = ('A second reading of your dictation checks the table rows before you sign. Wait a moment, then '
+                  'reload the page and sign.')
+TABLE_CHECKING_AGAIN = ('A second reading of your dictation checks the table rows first. Wait a moment, then write it '
+                        'again.')
 NOTHING_TO_CHECK = 'This note holds no line to check.'
 # LOSS-2 of B1's refutation: lane R's 30-page cap met at Sign (a table note's is a must-act item before it: compose) is
 # said as what it is, never "Try again"
@@ -251,10 +257,16 @@ def write_again(request, dictation_id):
                                           state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
             # D609: a check of the lines is out
             raise house_api.ApiError(409, _check_words(CHECKING, compose.table_note(dictation)), refusal='checking')
+        if dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_TABLE,
+                                          state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
+            # lane B's B6k: the table check is out - its own words, never "The note is already being written."
+            raise house_api.ApiError(409, TABLE_CHECKING_AGAIN, refusal='checking')
         jobs_out = dm.DictationJob.objects.filter(dictation_id=dictation.pk,
                                                   state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
         sends_out = set(dm.DictationRun.objects.filter(dictation_id=dictation.pk, state__in=(
             dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).values_list('purpose', flat=True))
+        if not jobs_out and sends_out == {dm.DictationRun.CHECK_TABLE}:  # lane B's B6k: the table check's send outlived
+            raise house_api.ApiError(409, TABLE_CHECKING_AGAIN, refusal='checking')  # its job - never "being written"
         if not jobs_out and sends_out == {dm.DictationRun.CHECK_LINES}:  # no check job out: its send outlived it
             raise house_api.ApiError(409, _check_words(CHECK_SENDS, compose.table_note(dictation)),
                                      refusal='check_sending')
@@ -429,6 +441,8 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     if loaded.print_name is None or checks.name_to_print_problem(loaded.print_name.name,
                                                                  request.user.get_username()):
         raise house_api.ApiError(409, NAME_TO_PRINT, refusal='name_to_print')
+    if evaluation.table_checking:  # lane B's B6k (the owner's D889): Sign waits for the table check, said as it is
+        raise house_api.ApiError(409, TABLE_CHECKING, refusal='checking')
     if evaluation.open:
         raise house_api.ApiError(409, OPEN_ITEMS, refusal='open', open=len(evaluation.open))
     if evaluation.line_check['state'] == 'checking':

@@ -29,6 +29,13 @@ and leaves the dictation as the end left it; the sweep settles a pick run as a n
 copy). A queued pick is claimed after a queued check of a doctor's lines and ahead of the
 rest: its doctor waits at "Writing the note" for one short read.
 
+THE TABLE CHECK (lane B's B6k: the owner's D889). A `check_table` job - the table checker's note-blind read of a table
+note's dictation and, for the cells it disagrees with, the referee's (dictation.note.labels.check_table) - is queued by
+lane T's write_note with the draft it checks, and claimed with a check of a doctor's lines, ahead of the rest: the doctor
+reads the note meanwhile, and Sign waits for it. The dictation is in review throughout, so a check_table job that dies
+leaves it in review; its runs are swept as a note run's, and the draft then reads its check as ended with no record -
+every row the doctor's to check (never a silent pass).
+
 THE TRANSCRIPTION JOB (SPEC 3.4's send discipline, step by step): the dictation read; the live gate (a live engine
 only: dictation.speech.client.live_gate); the WAV built from the stored segments in index order, each opened by its
 own format through dictation.audio_store (never by the switch), and its length re-measured from its samples against
@@ -89,6 +96,7 @@ from studio import models as house
 
 from . import access, audio_store, handoff, jobs, sweeps
 from . import models as dm
+from .note import labels
 from .note import linecheck
 from .note import pick
 from .note import stage as note_stage
@@ -240,7 +248,7 @@ def claim_next(now=None):
         switch = Subquery(access.switch_rows(OuterRef('dictation__workspace_id')).values('on')[:1])
         candidates = list(Job.objects.select_for_update(skip_locked=True, of=('self',)).filter(state=Job.QUEUED)
                           .annotate(switch_on=switch).filter(switch_on=True)
-                          .order_by(Case(When(kind=Job.CHECK_LINES, then=Value(0)),
+                          .order_by(Case(When(kind__in=(Job.CHECK_LINES, Job.CHECK_TABLE), then=Value(0)),
                                          When(kind=Job.PICK_TYPE, then=Value(1)), default=Value(2)),
                                     'created_at', 'id')
                           [:CLAIM_BATCH])
@@ -297,6 +305,8 @@ def run_job(job, *, now=None):
             outcome = linecheck.check_lines(job, now=now)
         elif job.kind == Job.PICK_TYPE:  # B2 (D777): a read of an Auto dictation's note type; its end moves it on
             outcome = pick.pick_type(job, now=now)
+        elif job.kind == Job.CHECK_TABLE:  # lane B's B6k (D889): the table check; the dictation stays in review
+            outcome = labels.check_table(job, now=now)
         else:
             raise jobs.StageFailure(jobs.FAILED_KIND, 'This job names no dictation stage.')
         state, error, result = _job_end(outcome)

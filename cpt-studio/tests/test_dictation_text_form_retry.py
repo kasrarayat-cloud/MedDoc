@@ -629,9 +629,10 @@ class TheRetiredVersionWaitsForTryAgainTests(TableAnswerCase):
         self.assertEqual(self.state(dictation), (dm.Dictation.FAILED, stage.RETIRED))
         self.assertEqual(job_error(job), stage.ERRORS[stage.RETIRED])
         # CHECK-1 (the lead's D792 (4)): Try again's own request - version 3's - counted (free) to judge the ceiling now;
-        # nothing reserved or sent
+        # nothing reserved or sent. MOVED by lane B's B6k (the owner's D889): version 3 is a table note, whose writer send
+        # reserves its table checker's worst case with its own - so its checker's request is counted too (1 -> 2)
         self.assertEqual((len(writer.counts), writer.sends, self.note_runs(dictation), self.drafts(dictation)),
-                         (1, [], [], []))
+                         (2, [], [], []))
         request = self.try_again(dictation, writer)
         self.assertEqual((request.template_ref, request.sha256), ('vein.duplex@3', writer.counts[0]),
                          'the request counted is the one Try again sends')
@@ -740,7 +741,10 @@ class RetiredIsSaidOnlyWhereTryAgainWritesNowTests(TheRetiredVersionWaitsForTryA
                 super().count_input_tokens(request)
                 return None
         cases = (  # (what holds now, the spend, the settings then, the patch then, the writer, words, then Try again)
-            ('one more send fits the ceiling only at the least worst case: its count says it does not', '1.69', {}, None,
+            # MOVED by lane B's B6k (the owner's D889): Try again's table note reserves its writer's AND its table
+            # checker's worst cases together, so the spends that leave room for one and not the other move with them
+            # (1.69 -> 1.00 and 1.60 -> 0.90: at counts of 5,000 the two worst cases are $1.336 and $0.696)
+            ('one more send fits the ceiling only at the least worst case: its count says it does not', '1.00', {}, None,
              FakeWriter, stage.UNAVAILABLE, stage.CEILING),
             ('the live gate refuses (no owner\'s go named)', '0', {'NOTE_AUTHORIZATION_REF': ''}, None, FakeWriter,
              stage.UNAVAILABLE, stage.UNAVAILABLE),
@@ -748,7 +752,7 @@ class RetiredIsSaidOnlyWhereTryAgainWritesNowTests(TheRetiredVersionWaitsForTryA
              lambda: mock.patch.object(note_request, 'for_draft', side_effect=refuse_three), FakeWriter,
              stage.UNAVAILABLE, stage.UNAVAILABLE),
             ('its count does not come back', '0', {}, None, NoCount, stage.UNAVAILABLE, stage.BUSY),
-            ('the control: room under the ceiling', '1.60', {}, None, FakeWriter, stage.RETIRED, ''),
+            ('the control: room under the ceiling', '0.90', {}, None, FakeWriter, stage.RETIRED, ''),
         )
         for name, usd, overrides, patched, made, said, then in cases:
             with self.subTest(name):

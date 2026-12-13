@@ -96,16 +96,25 @@ Every word the note leaves out is on the list in release 4.2's
 entries - a run of one segment, asked by itself in spoken order, shown in its line of the dictation - whose Put it back
 offers the sentences printing the nearest printed word before and after it but never a table cell (that would name a
 row for it), else Leave it out alone; his Edit or Delete of a cell and his Delete the row decide the words the row
-printed, as a sentence's do, and no word it did not print. No row is marked, asked about, or said checked or not
-checked; the check before Sign reads the note's fixed lines alone (dictation.note.linecheck: release 4.2's request); no
-labelling read or row-start read is made; a labels record and a check's rows, content answers and row starts read as
-nothing. And a table draft is read only under the claim rule its acts were made under (the lead's D838 (C), after round
+printed, as a sentence's do, and no word it did not print. No code marks a row or judges where a word belongs; the
+check before Sign reads the note's fixed lines alone (dictation.note.linecheck: release 4.2's request); no labelling
+read or row-start read is made; a labels record and a check's rows, content answers and row starts read as nothing.
+SINCE THE OWNER'S D889 (lane B's B6k) a SECOND READING checks the rows: the TABLE CHECK (TABLE_CHECK, below;
+dictation.note.labels) - a note-blind Fable read of his labelled dictation compared cell by cell with what the draft
+prints, a Fable referee for the cells they disagree on - and a row is asked about, or said not checked, only by its items:
+a dispute the referee did not settle for the note's copy whose other copy would change what prints (a row item showing
+both), a check not made (each row of the writer's, to check against his dictation), and the check still out (Sign
+waits); a dispute the referee gave the checker's copy of the same words pins that copy, only the marks moving. And a
+table draft is read only under the claim rule its acts were made under (the lead's D838 (C), after round
 6's GATE-R6-1 and R6-WORDS-3): validate_op records the rule (TABLE_CLAIM) with every act of his while rows are checked by
 eye, and an act of his recorded under another - none, as every act before B6d (0ead2e3df's anchored rule, B6b's labels,
 B6c's first free copy), or this one read with the parked check on - makes the draft unreadable ('replay'): nothing is
 re-read under a rule it was not acted under, and the page offers the server's sentence with Try again or Discard. The
-dictation loop's own records (a line check's result, current only for the note text it read; a labels record) are no
-act of his. Everything from "The row is one stretch" to "The
+dictation loop's own records (a line check's result, current only for the note text it read; a labels record; a table
+check's record) are no act of his. TABLE_CLAIM does not move for the table check: a draft whose record pins a cell is
+read under that pin only while the record stands before every act of his, so each act is replayed under the claim it
+was made under, and a draft with no record (every draft before B6k) claims exactly as under 'by-eye/pinned/7' before
+it. Everything from "The row is one stretch" to "The
 grouping by labels" below is that check, PARKED behind the one gate: unreachable while it is off, kept and tested with
 it on (tests/dictation_table_support.AutomaticRowCheck).
 
@@ -415,6 +424,33 @@ TYPE_CELL = 'type_cell'
 ADD_ROW = 'add_row'
 DELETE_ROW = 'delete_item'  # Delete the row: the item's own act (validate_op's delete_item)
 ROW_CHOICE_LABELS = {KEEP_ROW: 'Keep the row', DELETE_ROW: 'Delete the row'}
+# THE TABLE CHECKER (lane B's B6k: the owner's D889, by his standing D568 - dictation.note.labels): one note-blind Fable
+# read of a table note's labelled dictation, compared with the cells the writer's draft prints (labels.disputes), a Fable
+# referee for the cells they disagree on, and its RECORD appended to the draft's act log by the dictation loop (never his
+# act): {op: TABLE_CHECK, state, kind, job, run, request, document, disputes: [{sentence, table, item, column, printed,
+# heard, answer}], referee}. Applied here exactly: a dispute the referee gave the checker with the SAME words pins its cell
+# to the checker's copy (_repins: only the marks move); one whose copy would change what prints (other words, or none),
+# that the referee was unsure of, or that no referee answer settled is a must-act ROW item showing both (kind 'row', as
+# BP-10's, its answers Keep the row - KEEP_ROW on this record - and Delete the row; his Edit or Delete of the cell, or of
+# the row, answers it too); a check not made, or whose job ended with no record, leaves every row of the writer's to check
+# against his dictation (the same item, its own words) - never a silent pass; and while the check is out Sign waits (its
+# own item, TABLE_CHECKING)
+TABLE_CHECK = 'table_check'  # the record's op (dictation.note.labels.TABLE_CHECK)
+TABLE_CHECKING = 'table_check'  # the review item of a check still out (no answer: Sign waits; dictation.views_note)
+TABLE_CHECKED, TABLE_NOT_CHECKED = 'checked', 'not_checked'
+WRITER_COPY, CHECKER_COPY = 'writer', 'checker'
+CHECK_ANSWERS = (WRITER_COPY, CHECKER_COPY, 'unsure', 'none')
+DISPUTED = 'disputed'
+CHECK_ROW_LABELS = {
+    DISPUTED: '{place}: a second reading of your dictation heard this row differently',
+    TABLE_NOT_CHECKED: '{place}: a second reading of your dictation could not check this row - check it against your '
+                       'dictation yourself',
+}
+CHECK_ROW_WORDS = {
+    'heard': "{column}: this row prints '{printed}'; the second reading heard '{heard}'.",
+    'none': "{column}: this row prints '{printed}'; the second reading did not hear that as this row's {column}.",
+    'row': "This row says: '{row}'.",
+}
 # The anchored row rule (the lead's D805, list-free per D807; D803 (1), THE ROW IS ONE STRETCH): a table row whose
 # values are not one stretch of his dictation is ONE must-act item (a swap's two rows one item), answered Keep the row
 # (KEEP_STRETCH: his override for the row's exact content, its cells' words claimed where they were said), Type (a cell,
@@ -644,7 +680,10 @@ OTHER_MARKS = {'empty_note': 'Nothing in this note would print, so it cannot be 
                'name_to_print': 'Set the name to print on your notes, then reload this page.',
                'practice_name': "This practice's name cannot print on a note. Ask CPT Studio to correct it.",
                'template_text': 'This note type holds a character the note cannot print ({name}). Ask CPT Studio to '
-                                'correct it.'}
+                                'correct it.',
+               # lane B's B6k (the owner's D889): the table check still out - no answer is his to give, and Sign waits
+               TABLE_CHECKING: 'A second reading of your dictation checks the table rows before you sign, and Sign '
+                               'waits for it. Reload this page to see what it found.'}
 
 
 class Unreadable(Exception):
@@ -1138,7 +1177,8 @@ class Entry:
 def _his_act(act) -> bool:
     """The lead's D838 (C): whether a replayed act is the doctor's - every decision, and every edit but the dictation
     loop's own records (a line check's result, a labels record), which validate_op never takes from him."""
-    return act[0] == 'decision' or not (isinstance(act[2], Mapping) and act[2].get('op') in (LINE_CHECK, LABELS))
+    return act[0] == 'decision' or not (isinstance(act[2], Mapping)
+                                        and act[2].get('op') in (LINE_CHECK, LABELS, TABLE_CHECK))
 
 
 def _claim_of(act):
@@ -1166,7 +1206,7 @@ def _unclaimed(op):
     itself are never wrapped, and the wrapped edit names no rule of its own."""
     act = op.get('act')
     if set(op) != {'op', 'claim', 'act'} or op.get('claim') != NOTE_CLAIM or not isinstance(act, Mapping) \
-            or act.get('op') in (CLAIMED, FIELD_EDIT, LINE_CHECK, LABELS) or 'claim' in act:
+            or act.get('op') in (CLAIMED, FIELD_EDIT, LINE_CHECK, LABELS, TABLE_CHECK) or 'claim' in act:
         raise Unreadable('replay')
     return act
 
@@ -1247,6 +1287,14 @@ class Evaluation:
         # NOTE_CLAIM in a shape this release never stores)
         self.claims_differ, self.note_rule, self._marks, self._his_acts = False, None, set(), False
         self._unwrapped_rule = False
+        # lane B's B6k (the owner's D889): the table check of a table note checked by eye - its latest record (`table_check`,
+        # by its act's id `table_check_edit`), whether it stands before every act of his (`table_check_first`: only then do
+        # its pins apply - every act he made is replayed under the claim he made it under), where its job stands
+        # (`table_check_job`: 'checking' while it is queued or running, 'ended', or None - no check of this draft: written
+        # before B6k), his Keep the row of its items by (row, record), the cells it pinned ({sentence id: positions}) and
+        # how many of its records change nothing the page draws (`silent_checks`: compose.load's revision)
+        self.table_check, self.table_check_edit, self.table_check_first, self.table_check_job = None, 0, False, None
+        self.kept_check_rows, self.repinned, self.silent_checks = {}, {}, 0
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1293,8 +1341,9 @@ class Evaluation:
 
     # --- building
     def build(self, template, answer, segments, acts, typed, name_to_print, username, other_templates, practice_name,
-              checking=False, labels=None):
+              checking=False, labels=None, table_check=None):
         self.checking = bool(checking)
+        self.table_check_job = table_check if table_check in ('checking', 'ended') else None
         self.template = TemplateView(template)
         # D833 (B): the one gate, read once for the whole of this evaluation - a table note's rows checked by eye
         self.by_eye = not AUTOMATIC_ROW_CHECK and any(section['shape'] == TABLE for section in self.template.sections)
@@ -1315,6 +1364,7 @@ class Evaluation:
         self._marks = {_claim_of(act) for act in acts if _rule_act(act)}
         self._his_acts = any(_rule_act(act) for act in acts)
         self._unwrapped_rule = any(_claim_of(act) == NOTE_CLAIM and not _claimed(act) for act in acts if _his_act(act))
+        self._read_table_check(acts)
         self._claim()
         self._one_cell_a_column()
         self._locate_links_and_facts()
@@ -1387,10 +1437,14 @@ class Evaluation:
         # the lead's D885 (1) (lane B's B6j): a labelled table answer's VALID tags pin their run first (_tagged_runs);
         # every other source - and every source of any other answer - claims as before: its only copy, said once
         tagged = self._tagged_runs([source for (_, _, _, source) in order])
+        # lane B's B6k (the owner's D889): a cell the table check's referee gave the checker's copy of the SAME words pins
+        # that copy (_repins) - the referee's answer applied exactly; nothing else here reads the check
+        repinned = self._repins(order, found_all, tagged)
         claims = defaultdict(list)
         chosen = [None] * len(order)
         for number, found in enumerate(found_all):
-            run = tagged[number] if tagged[number] is not None else found[0] if len(found) == 1 else None
+            run = repinned[number] if number in repinned else tagged[number] if tagged[number] is not None \
+                else found[0] if len(found) == 1 else None
             if run is not None:
                 chosen[number] = run
                 for position in run:
@@ -1489,6 +1543,90 @@ class Evaluation:
                     self.entry_by_key[made.key] = made
                     run = []
         self._split_entries()
+
+    def _read_table_check(self, acts):
+        """Lane B's B6k (the owner's D889): the latest table check record of a table note checked by eye
+        (_table_check_result: one not of its shape is passed over), whether it stands before every act of his - a
+        decision made before it recorded an earlier last edit (after_edit) - and how many records change nothing the page
+        draws (silent_checks, read by compose.load's revision: an act made on the drawing before such a record is made on
+        the drawing as it still is). A note without a table, or one read with the parked check on, reads none."""
+        if not (self.by_eye and any(section['shape'] == TABLE for section in self.template.sections)):
+            return
+        latest, size = None, len(self.transcript.words)
+        for act in acts:
+            if act[0] == 'edit' and isinstance(act[2], Mapping) and act[2].get('op') == TABLE_CHECK:
+                result = _table_check_result(act[2], size)
+                if result is None:
+                    continue
+                if self._silent_check(result):
+                    self.silent_checks += 1
+                if latest is None or act[1] > latest[0]:
+                    latest = (act[1], result)
+        if latest is None:
+            return
+        self.table_check_edit, self.table_check = latest
+
+        def before(act):
+            if act[0] == 'edit':
+                return act[1] < latest[0]
+            data = act[5] if isinstance(act[5], Mapping) else {}
+            after = data.get('after_edit', 0)
+            return (after if type(after) is int else 0) < latest[0]
+        self.table_check_first = not any(_his_act(act) and before(act) for act in acts)
+
+    def _same_words(self, dispute) -> bool:
+        """Whether a dispute's two copies say the same words (word_key by word) - its answer then changes no printed
+        value, whichever copy pins."""
+        words = self.transcript.words
+        return bool(dispute['heard']) and len(dispute['heard']) == len(dispute['printed']) \
+            and [words[at].key for at in dispute['heard']] == [words[at].key for at in dispute['printed']]
+
+    def _silent_check(self, result) -> bool:
+        """Whether a table check record changes nothing the page draws: checked, and each dispute the writer's copy, or
+        the same words not given to the checker (no pin, no item)."""
+        return result['state'] == TABLE_CHECKED and all(
+            dispute['answer'] == WRITER_COPY or (self._same_words(dispute) and dispute['answer'] != CHECKER_COPY)
+            for dispute in result['disputes'])
+
+    def _repins(self, order, found_all, tagged) -> dict:
+        """Lane B's B6k (the owner's D889): {order number: the checker's copy} for each cell the table check's referee
+        gave the checker's copy of the SAME words (the referee's answer B: only the marks move) - only while its record
+        stands before every act of his (each act is replayed under the claim he made it under), and only where the pin is
+        the record's own: the cell its row's one sentence of its column with one source, printing exactly the copy the
+        record names (`printed`, the writer's), the checker's copy one run of the same words in the segment that source
+        names. Anything else pins nothing (its printed value is the same either way)."""
+        check = self.table_check
+        if not (check is not None and check['state'] == TABLE_CHECKED and self.table_check_first):
+            return {}
+        columns = defaultdict(int)
+        for key in self.template.section_keys:
+            for item in self.sections[key]:
+                if item.row:
+                    for sentence in item.sentences:
+                        columns[(item.id, sentence.column)] += 1
+        owner = {sentence.id: item.id for key in self.template.section_keys for item in self.sections[key]
+                 for sentence in item.sentences}
+        out = {}
+        for dispute in check['disputes']:
+            if dispute['answer'] != CHECKER_COPY or not self._same_words(dispute) \
+                    or dispute['heard'] == dispute['printed']:
+                continue
+            numbers = [number for number, (kind, held, _, _) in enumerate(order)
+                       if kind == 's' and held.id == dispute['sentence']]
+            if len(numbers) != 1 or columns[(owner.get(dispute['sentence']), order[numbers[0]][1].column)] != 1:
+                continue
+            number = numbers[0]
+            found = found_all[number]
+            run = tagged[number] if tagged[number] is not None else found[0] if len(found) == 1 else None
+            heard = tuple(dispute['heard'])
+            segment = self.transcript.segment_of(order[number][3].get('segment'))
+            if run is None or list(run) != dispute['printed'] or segment is None \
+                    or any(self.transcript.words[at].segment != segment for at in heard) \
+                    or list(heard) != list(range(heard[0], heard[0] + len(heard))):
+                continue
+            out[number] = heard
+            self.repinned[dispute['sentence']] = heard
+        return out
 
     def _tagged_runs(self, sources) -> list:
         """The lead's D885 (1) (lane B's B6j, brief 6a): the run each source's `tags` pin - None for every source of an
@@ -1944,6 +2082,10 @@ class Evaluation:
             self.kept_lines[(op.get('line'), op.get('text'), op.get('check'))] = edit_id
         elif kind == KEEP_ROW:  # BP-10: his Keep of that check's finding of that row's exact text
             self.kept_rows[(op.get('row'), op.get('text'), op.get('check'))] = edit_id
+            # lane B's B6k: his Keep the row of a table check's item answers that record's item of that row
+            self.kept_check_rows[(op.get('row'), op.get('check'))] = edit_id
+        elif kind == TABLE_CHECK:  # lane B's B6k: the dictation loop's record, read before the claim (_read_table_check)
+            pass
         elif kind == TYPE_CELL:  # D792: his typed words into an empty cell of a row (validate_op's TYPE_CELL)
             found = self.find_item(op.get('item'))
             column = op.get('column')
@@ -2525,7 +2667,50 @@ class Evaluation:
                                'fact': slot['fact']['key'], 'item': slot['item'], 'reason': slot['reason']})
         self.line_check = self._line_check()
         opened += self.line_check['open']
+        opened += self._table_check_items()
         self.open = opened
+
+    @property
+    def table_checking(self) -> bool:
+        """Lane B's B6k: whether the table check of this table note is still out - its job queued or running, no record
+        yet: Sign waits for it (dictation.views_note)."""
+        return self.by_eye and self.table_check is None and self.table_check_job == 'checking'
+
+    def _table_check_items(self) -> list:
+        """Lane B's B6k (the owner's D889): the table check's must-act items (see TABLE_CHECK) - the check still out (one
+        item, no answer: Sign waits); a check not made, or whose job ended with no record (`table_check_job` 'ended'):
+        one row item for each row of the writer's the note prints, until his Keep the row of it; a check made: one row item
+        for each row holding a cell whose dispute would change what prints (other words, or none) and that no referee
+        answer gave the writer's copy, while that cell prints exactly the disputed copy - until his Keep the row, his Edit
+        or Delete of it, or Delete the row. A draft with no check (written before B6k) has none."""
+        if not self.by_eye or not any(section['shape'] == TABLE for section in self.template.sections):
+            return []
+        check = self.table_check
+        if check is None and self.table_check_job == 'checking':
+            return [{'id': TABLE_CHECKING, 'kind': TABLE_CHECKING}]
+        if check is None and self.table_check_job != 'ended':
+            return []
+        edit = self.table_check_edit if check is not None else 0
+        writers = {item_id for ids in self.original_items.values() for item_id in ids}
+        rows = [row for row in self.table_rows if row['id'] in writers]
+        out = []
+
+        def item(row, state, disputes):
+            return {'id': f"row:{row['id']}", 'kind': 'row', 'row': row['id'], 'text': row['text'],
+                    'section': row['section'], 'check': edit, 'table_check': state, 'disputes': disputes,
+                    'verdict': UNCHECKED, 'quote': '', 'source': '', 'quote_in_note': True}
+        if check is None or check['state'] == TABLE_NOT_CHECKED:
+            return [item(row, TABLE_NOT_CHECKED, []) for row in rows if (row['id'], edit) not in self.kept_check_rows]
+        by_row = defaultdict(list)
+        for dispute in check['disputes']:
+            if dispute['answer'] == WRITER_COPY or self._same_words(dispute):
+                continue  # the writer's copy, or a copy of the same words: nothing printed would change
+            found = self.find_sentence(dispute['sentence'])
+            if found is None or found[2].kind != DICTATED or found[2].positions != set(dispute['printed']):
+                continue  # his Edit or Delete of the cell, or of its row, answered it
+            by_row[found[0].id].append(dispute)
+        return [item(row, DISPUTED, by_row[row['id']]) for row in rows
+                if by_row.get(row['id']) and (row['id'], edit) not in self.kept_check_rows]
 
     def _line_check(self) -> dict:
         """D609: where the check of the fixed lines stands. `none`: the note holds no fixed line. `done`: the latest
@@ -3509,6 +3694,28 @@ class Evaluation:
                     choice(KEEP_LINE, LINE_CHOICE_LABELS[KEEP_LINE], {'op': KEEP_LINE, 'line': opened['line'],
                                                                       'text': opened['text'], 'check': opened['check']}),
                     choice(REMOVE_LINE, LINE_CHOICE_LABELS[REMOVE_LINE], {'op': REMOVE_LINE, 'line': opened['line']})]
+            elif kind == 'row' and opened.get('table_check'):
+                # lane B's B6k (the owner's D889): the table check's item of a row - its place first ('Before you sign'
+                # lists labels alone), what the second reading heard against what the row prints (each disputed cell),
+                # or the row as it prints when the check was not made; answered Keep the row (this record's) or Delete
+                # the row - his Edit or Delete of a cell on the row's line answers a disputed cell too
+                place = self._where(opened['section'], opened['row'], numbering)
+                shown['label'] = CHECK_ROW_LABELS[opened['table_check']].format(place=place)
+                said = []
+                for dispute in opened['disputes']:
+                    found = self.find_sentence(dispute['sentence'])
+                    column = dict(self.template.section[opened['section']]['columns']).get(dispute['column'], '')
+                    printed = self.sentence_text(found[2]) if found is not None else ''
+                    heard = print_cell(self.transcript.words[at].text for at in dispute['heard'])
+                    said.append(CHECK_ROW_WORDS['heard' if heard else 'none'].format(column=column, printed=printed,
+                                                                                    heard=heard))
+                said.append(CHECK_ROW_WORDS['row'].format(row=opened['text']))
+                shown['detail'] = ' '.join(said)
+                shown['sentences'] = [dispute['sentence'] for dispute in opened['disputes']]
+                shown['choices'] = [
+                    choice(KEEP_ROW, ROW_CHOICE_LABELS[KEEP_ROW], {'op': KEEP_ROW, 'row': opened['row'],
+                                                                   'text': opened['text'], 'check': opened['check']}),
+                    choice(DELETE_ROW, ROW_CHOICE_LABELS[DELETE_ROW], {'op': 'delete_item', 'item': opened['row']})]
             elif kind == 'row':
                 # BP-10 (PARKED with the check over each row: no row is checked or doubted while rows are checked by
                 # eye, as it ships, so no such item opens): the check's finding on a table row, quoting the dictated
@@ -4280,6 +4487,29 @@ def _line_result(op):
             'parts': parts, 'starts': starts}
 
 
+def _table_check_result(op, size):
+    """Lane B's B6k: one table check record as the dictation loop appends it (dictation.note.labels.check_record) -
+    {state, disputes: [{sentence, table, item, column, printed, heard, answer}]}, positions within the transcript's
+    ``size`` words, `printed` never empty, an answer of CHECK_ANSWERS - or None when it is not of that shape (passed over:
+    the draft then reads as one whose check ended with no record)."""
+    disputes = op.get('disputes')
+    if op.get('state') not in (TABLE_CHECKED, TABLE_NOT_CHECKED) or not isinstance(disputes, list):
+        return None
+    read = []
+    for dispute in disputes:
+        if not isinstance(dispute, Mapping) or any(not isinstance(dispute.get(key), str)
+                                                   for key in ('sentence', 'table', 'item', 'column')) \
+                or dispute.get('answer') not in CHECK_ANSWERS:
+            return None
+        printed, heard = dispute.get('printed'), dispute.get('heard')
+        if not isinstance(printed, list) or not isinstance(heard, list) or not printed \
+                or any(type(at) is not int or not 0 <= at < size for at in printed + heard):
+            return None
+        read.append({key: dispute[key] for key in ('sentence', 'table', 'item', 'column', 'answer')}
+                    | {'printed': list(printed), 'heard': list(heard)})
+    return {'state': op['state'], 'kind': op.get('kind') or '', 'disputes': read}
+
+
 def _judgement(text, asked) -> str:
     """The lead's D818 (A): a content judgement's content - the row line and the words it was given for - as the 16 hex
     digits that name its mark (`content:<them>`), never the id of the check that gave it."""
@@ -4288,7 +4518,7 @@ def _judgement(text, asked) -> str:
 
 
 def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='', username='', other_templates=None,
-             practice_name='', checking=False, labels=None) -> Evaluation:
+             practice_name='', checking=False, labels=None, table_check=None) -> Evaluation:
     """One draft checked from scratch: ``template`` (lane T's record of the draft's own version), ``answer`` (the stored
     answer, schema.read_answer's), ``segments`` (the confirmed transcript's), ``acts`` (('edit', id, op) and
     ('decision', id, start, end, choice, data), any order), ``typed`` (the six fields as started), the name to print
@@ -4297,7 +4527,7 @@ def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='
     evaluation = Evaluation()
     try:
         evaluation.build(template, answer, segments, acts, typed, name_to_print, username, other_templates,
-                         practice_name, checking=checking, labels=labels)
+                         practice_name, checking=checking, labels=labels, table_check=table_check)
     except Unreadable as refused:
         evaluation.readable, evaluation.reason = False, refused.reason
         evaluation.open = [{'id': 'unreadable', 'kind': 'unreadable', 'reason': refused.reason}]

@@ -80,12 +80,14 @@ WRITING = 'writing'  # a note run in flight (ACC-3: never answered "Transcribing
 CHECKING = 'checking'  # repair 3's attack, LC5-A: a check of the chosen lines in flight (D609), never "Transcribing"
 CHECK_SENDING = 'check_sending'  # D5FAIL-1 of round 5 (D627): its check already ended for this Sign, its send still out
 PICKING = 'picking'  # lane B's B2 (D777): a read of an Auto dictation's note type in flight, never "Transcribing"
+TABLE_CHECKING = 'table_checking'  # lane B's B6k (D889): the table checker's or referee's read in flight, never "Transcribing"
 DISCARD_REFUSALS = {
     SENDING: 'Transcribing. You can discard it when this ends.',
     WRITING: 'Writing the note. You can discard it when this ends.',
     CHECKING: 'The lines you chose are being checked. You can discard it when this ends.',
     CHECK_SENDING: 'The check of your lines ended, but its send has not finished. You can discard it when that send ends.',
     PICKING: 'The note type is being chosen from what you said. You can discard it when this ends.',
+    TABLE_CHECKING: 'A second reading of your dictation is checking the table rows. You can discard it when this ends.',
     HELD: 'This dictation cannot be discarded until the speech service is available again.',
     SIGNED: 'A signed note cannot be discarded.',
     NOT_AUTHOR: 'Not found.',
@@ -216,7 +218,8 @@ def discard(dictation, by):
                            .values_list('purpose', flat=True))
             raise DiscardRefused(WRITING if dm.DictationRun.WRITE_NOTE in purposes
                                  else check_refusal(locked.pk) if dm.DictationRun.CHECK_LINES in purposes
-                                 else PICKING if dm.DictationRun.PICK_TYPE in purposes else SENDING)
+                                 else PICKING if dm.DictationRun.PICK_TYPE in purposes
+                                 else TABLE_CHECKING if dm.DictationRun.CHECK_TABLE in purposes else SENDING)
         if locked.state == HELD_ANCHOR:
             raise DiscardRefused(GONE)
         cancelled = dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.QUEUED).count()

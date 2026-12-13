@@ -145,6 +145,14 @@ def load(dictation, *, draft=None):
                                               state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING),
                                               params__draft=draft.pk).exists()
     acts = acts_of(draft)
+    # lane B's B6k (the owner's D889): where this draft's table check stands - 'checking' while its job is queued or
+    # running (Sign waits), 'ended' once it ended (its record read from the acts; none - the rows are not double-checked),
+    # None for a draft no check was queued for (written before B6k)
+    checked_by = (dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_TABLE,
+                                                 params__draft=draft.pk).order_by('-id').values_list('state', flat=True)
+                  .first())
+    table_check = None if checked_by is None else 'checking' if checked_by in (dm.DictationJob.QUEUED,
+                                                                                dm.DictationJob.RUNNING) else 'ended'
     # the lead's D828 (1): the labels of a table draft - its latest labels record's run, read again now (labels); the
     # lead's D833 (B): none while rows are checked by eye (the gate off: a labels record is never read)
     given = labels.for_evaluation(dictation, acts, transcript.segments) if checks.AUTOMATIC_ROW_CHECK else None
@@ -153,12 +161,16 @@ def load(dictation, *, draft=None):
         acts=acts, typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
         other_templates=other_templates(draft.template_id, access.specialties(workspace)), practice_name=workspace.name,
-        checking=checking, labels=given)
+        checking=checking, labels=given, table_check=table_check)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
     elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author):
         evaluation.note_too_long()  # LOSS-2: told before Sign, never a refusal at it
-    return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership, revision=len(acts))
+    # D800 (2)'s revision counts every act and record that changes what the page draws: a table check record that
+    # changes nothing (lane B's B6k: Evaluation.silent_checks) leaves an act made on the drawing before it made on the
+    # drawing as it still is
+    return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership,
+                  revision=len(acts) - (evaluation.silent_checks if evaluation.readable else 0))
 
 
 def _over_cap(dictation, draft, evaluation, name_row, author) -> bool:
