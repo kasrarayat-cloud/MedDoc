@@ -28,7 +28,22 @@ the review's 'holding' set or the product's answer_names:
   W3 no offered answer is refused - but by the hold rule (V1-D-20 point 4: 'held', 'held_row', whose sentence tells him
      to decide the holding words first), counted apart as HELD;
   W4 no DEAD state: an open must-act item with no answer that applies, nor a holding entry he can answer first;
-  W5 truncation counted per case (the cap a caller states).
+  W5 (lane B's B6m, the lead's D896 Q1: "an item closes only by an act that names it") no must-act item a doctor answers
+     - an entry, a not-found or used-twice item, a table check's row item, a line's, a flag, a gap or a typed field -
+     disappears after a press unless the press NAMES it: its own card's answer (an entry's Put it back or Leave it out,
+     the item's own choices), or a line's Edit, Delete, Type it or Delete the row on a place its card names (its
+     sentence, its sentences, its row, the row holding them; a field's [Edit] its field) - or its SUBJECT has left the
+     note, read here from the state after the press: a table check row item's row prints nothing; a line's line - its id
+     and exact text, D619 (2) - is not in the note; a used-twice item's words no longer print in two places (its span's positions, from each sentence's
+     own positions - one still printed twice is another used-twice item's now); a gap's section prints something; a
+     finding's flag's item prints nothing, or a flag asking where its fact's words print sees them all printed in its
+     scope now; a line's 'could not be checked' once the latest check no longer covers the note as it stands (Sign then
+     asks for a check again, D619). An entry and a not-found item have no such clause: only their own card or a
+     line act on their own sentence closes them. Never another card's answer that changed a place they name (a used
+     entry's Leave it out, a used-twice item's Keep it in, a Keep as your own): the walk counts that as 'W5'. The marks
+     with no answer of their own (joined, unprintable, too wide, the note's own) are conditions of the printed text,
+     judged by W1 through the place the press changed;
+  truncation counted per case (the cap a caller states).
   GUARD (the lead's D885 (4)) every accepted press is judged by the note route's own guard too (checks.answer_guard: the
      places named read structurally, never from the label) - 'GUARD:<code>' when it would refuse it.
 Ends (no decision left) are recorded by what their note body prints."""
@@ -401,6 +416,89 @@ def judge(press, before, after, before_snap, after_snap, edit_id, lenient=False)
     return out
 
 
+W5_KINDS = ('entry', 'not_found', 'used_twice', 'row', 'line', 'flag', 'gap', 'typed_field')
+
+
+def names_item(press, before, item) -> bool:
+    """W5: whether ``press`` names the open item ``item`` of ``before``: its own card's answer, or a line act on a place
+    its own card names (its sentence or sentences, its row or the row holding them; a typed field's [Edit] its field)."""
+    if press.kind == 'entry':
+        return item['id'] == f'entry:{press.key}'
+    if press.kind != 'free':
+        return press.key == item['id']
+    op, kind = press.op, press.op.get('op')
+    sentences = set(item.get('sentences') or ()) | ({item['sentence']} if item.get('sentence') else set())
+    sentences |= {dispute['sentence'] for dispute in item.get('disputes') or ()}  # a table check row item's disputed cells
+    rows = {item['row']} if item.get('row') else set()
+    rows |= {found[0].id for found in (before.find_sentence(each) for each in sentences) if found is not None}
+    if kind in ('edit', 'delete'):
+        return op.get('sentence') in sentences
+    if kind == 'delete_item':
+        return op.get('item') in rows
+    if kind == checks.TYPE_CELL:
+        found = before.find_item(op.get('item'))
+        return found is not None and any(each.id in sentences for each in found[2].sentences
+                                         if each.column == op.get('column'))
+    if kind == 'field':
+        return item['id'] == f"field:{op.get('field')}"
+    return False
+
+
+def subject_gone(item, before, after, after_snap) -> bool:
+    """W5: whether ``item``'s subject has left the note in ``after`` (see the module), read from that state's own
+    printing: rows, lines, each sentence's positions and text."""
+    kind = item['kind']
+    if kind == 'row':
+        return item.get('row') not in {line['item'] for line in after.review()['lines'] if line['kind'] == 'row'}
+    if kind == 'line':  # D619 (2): a finding belongs to the line, its id and exact text
+        if after_snap.get(('line', item.get('line')), ((None,),))[0] != (item.get('text'),):
+            return True
+        # D619 (1): a check's 'could not be checked' stands only while that check covers the note as it stands - once it
+        # does not, Sign asks for a check again (the line check 'needed'), which judges the line again
+        return item.get('verdict') == checks.UNCHECKED and after.line_check.get('state') != 'done'
+    if kind == 'used_twice':
+        holders = {}
+        for sentence in after.dictated():
+            for position in sentence.positions:
+                holders[position] = holders.get(position, 0) + 1
+        twice = [position for position in range(item['start'], item['end']) if holders.get(position, 0) > 1]
+        covered = {position for each in after.open if each['kind'] == 'used_twice'
+                   for position in range(each['start'], each['end'])}
+        return all(position in covered for position in twice)
+    if kind == 'gap':
+        section = item['section']
+        return any(atom[0] == 's' and spot[0] == section and value[1] for atom, (value, spot) in after_snap.items()) or any(
+            atom[0] == 'line' and spot[0] == section and atom[1] != f'gap:{section}' for atom, (_v, spot) in after_snap.items())
+    if kind == 'flag' and item.get('item') and not any(atom[0] == 's' and spot[1] == item['item'] and value[1]
+                                                        for atom, (value, spot) in after_snap.items()):
+        return True  # a finding's question, its finding no longer printed
+    if kind == 'flag' and item.get('reason') in ('fact_not_in_note', 'found_elsewhere'):
+        # the question where its fact's dictated words print: each of them now printed by a sentence of its scope (its
+        # item, or its section for a note's fact), read from each sentence's own positions
+        before_slot = next((slot for slot in before.slots if slot['slot'] == (item['fact'], item['item'])), None)
+        words = set().union(*(set(run) for answer in (before_slot or {}).get('answers', ()) for run in answer['runs'] if run))
+        fact = after.template.fact.get(item['fact']) or {}
+        scope = [sentence for key in after.template.section_keys for each in after.sections[key]
+                 if (each.id == item['item'] if item['item'] else key == fact.get('section'))
+                 for sentence in each.sentences if sentence.kind == checks.DICTATED]
+        return bool(words) and all(any(position in sentence.positions for sentence in scope) for position in words)
+    return False
+
+
+def closes(press, before, after, after_snap) -> list:
+    """W5 for one press: [('W5', detail)] - each must-act item of W5_KINDS open before it and gone after it that it
+    does not name and whose subject is still in the note."""
+    out = []
+    still = {item['id'] for item in after.open}
+    for item in before.open:
+        if item['id'] in still or item['kind'] not in W5_KINDS:
+            continue
+        if names_item(press, before, item) or subject_gone(item, before, after, after_snap):
+            continue
+        out.append(('W5', (press.label, press.op.get('op') or press.op.get('choice'), item['id'])))
+    return out
+
+
 def guard_of(before, after, acts) -> str:
     """checks.answer_guard of the last act of ``acts`` (as the note route stores it) made on ``before``: '' when it
     passes; 'ABSENT' on a code without the guard (before the lead's D885 (4))."""
@@ -456,7 +554,12 @@ def walk(draft, *, cap=20000, depth=None, free=True, lenient=False, branch=BRANC
                 tally['UNREAD'] += 1
                 examples.setdefault('UNREAD', (len(acts), press.label, after.reason))
                 continue
-            for code, detail in judge(press, evaluation, after, snap, snapshot(after), edits + 1, lenient):
+            after_snap = snapshot(after)
+            for code, detail in judge(press, evaluation, after, snap, after_snap, edits + 1, lenient):
+                tally[code] += 1
+                examples.setdefault(code, (len(acts), detail))
+            # lane B's B6m (the lead's D896 Q1): no item disappears unless the press names it, or its subject left the note
+            for code, detail in closes(press, evaluation, after, after_snap):
                 tally[code] += 1
                 examples.setdefault(code, (len(acts), detail))
             # the lead's D885 (4): the note route's answer guard judges the same press - a second, structured reading of

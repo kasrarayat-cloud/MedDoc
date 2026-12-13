@@ -362,3 +362,35 @@ class R14Words1SignedTests(SignedCase):
 class R14Words1UsedTwiceSignedTests(R14Words1SignedTests):
     """The used-twice variant signed end to end: his 'Keep it in Other findings' leaves row 2's item open."""
     OTHER = True
+
+def round14_drafts():
+    """Round 14's drafts for the strict walk, each with its table check's record first (as the route makes it): the
+    refuter's input and its variants (the stutter heard whole, unsure, no referee answer, a kept copy), the used-twice
+    variant, a disputed cell another card's act can empty, and a not-double-checked record over the same note."""
+    base = Stutter()
+    kept = [aside(STUTTER, [base.j[0]], kept_as=[labelled(STUTTER, 'S2', [base.j[1]])]),
+            aside(STUTTER, [base.p[0]], kept_as=[labelled(STUTTER, 'S2', [base.p[1]])])]
+    variants = {'R14-WORDS-1': {}, 'whole': {'whole': True}, 'unsure': {'copies': ('unsure', 'unsure')},
+                'none': {'copies': None}, 'kept_as': {'asides': kept}, 'used_twice': {'asides': [], 'other': [base.j[0]]},
+                'emptied': {'asides': [aside(STUTTER, base.p, why='self_correction')]}}
+    for name, kwargs in variants.items():
+        note = Stutter(**kwargs)
+        yield name, aw.Draft(note.draft.case, raw=note.draft.raw, records=[note.acts[0][2]])
+    note = Stutter(asides=[aside(STUTTER, [base.j[0]])], other=[base.p[0]])
+    yield 'not_checked', aw.Draft(note.draft.case, raw=note.draft.raw, records=[record([], state=labels.NOT_CHECKED)])
+
+
+class TheStrictWalkJudgesEveryClosureTests(SimpleTestCase):
+    """W5 (tests/dictation_answer_walk.py, lane B's B6m): the strict walk over round 14's drafts - every answer the page
+    offers, in every order, every free act in every state reached - judges every item that disappears after a press: named
+    by it (its own card, or a line act on its card's place) or its subject gone from the note. No W5 - and W1-W4,
+    LABEL_AMBIGUOUS and the answer guard none (the walk's own codes)."""
+
+    def test_no_item_of_round_14s_drafts_disappears_but_by_an_act_that_names_it(self):
+        from tests.test_dictation_answers_change_only_what_they_name import CAP, failures
+        for name, draft in round14_drafts():
+            with self.subTest(name):
+                result = aw.walk(draft, cap=CAP)
+                self.assertEqual(failures(result), {}, {code: result['examples'].get(code) for code in failures(result)})
+                self.assertGreater(result['tally']['presses'], 20)
+                self.assertEqual(result['tally']['TRUNCATED'], 0)
