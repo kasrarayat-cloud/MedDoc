@@ -190,13 +190,18 @@ class P1TheSameWordsAreTheExactEnoughWordsTests(SimpleTestCase):
                 self.assertEqual(len(same), 2)
                 self.assertEqual(set(same), {(junction, proximal) in ALIKE})
 
-    def test_r13_words_2_tags_on_another_surface_are_not_valid_and_each_cell_prints_its_own_quote(self):
+    def test_r13_words_2_tags_on_another_surface_are_not_valid_and_a_quote_another_rows_labels_cite_is_asked(self):
+        """Lane B's B6m (the lead's D896 Q3, R14-WORDS-2): each cell's quote right, its labels the other row's copy - the
+        code cannot tell this from labels right and quotes exchanged (R14-WORDS-2 (b): each quote's only copy the other
+        row's value), so neither falls back to its quote's copy where another row cites: both NOT PINNED, each asked in
+        true words; never a value the writer did not quote (R13-WORDS-2), never another row's (R14-WORDS-2)."""
         for junction, proximal in APART:
             with self.subTest(pair=(junction, proximal)):
                 note = Grouped(junction, proximal, writer='quoted')
-                self.assertEqual(cell_texts(note.written, 'reflux'), [note.junction_reflux, note.proximal_reflux])
-                self.assertEqual(note.found, [], 'the checker agrees with what prints')
-                self.assertEqual([item for item in note.written.open if item['kind'] == 'not_found'], [])
+                self.assertEqual(cell_texts(note.written, 'reflux'), ['', ''])
+                self.assertEqual(note.found, [], 'nothing printed, nothing to dispute')
+                self.assertEqual([item.get('other_row') for item in note.written.open if item['kind'] == 'not_found'],
+                                 [True, True], 'each asked')
 
     def test_r13_words_5_a_source_said_once_by_its_surface_pins_that_copy_and_nothing_false_is_asked(self):
         for junction, proximal in APART:

@@ -676,6 +676,12 @@ SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined 
                   # the segment it names, nothing saying which time; its place first ('Before you sign' lists labels)
                   'not_pinned': '{place}: said more than once in your dictation - which time belongs here is yours '
                                 'to say',
+                  # lane B's B6m (the lead's D896 Q3, R14-WORDS-2): a source whose labels are not the words it quotes,
+                  # whose words were said only where another row's were said - never pinned there
+                  'other_row': "{place}: its words were said where another row's words were said - which words belong "
+                               "here is yours to say",
+                  'not_pinned_or_other_row': "{place}: its words were said more than once, or where another row's words "
+                                             "were said - which words belong here is yours to say",
                   'unprintable': 'A character the note cannot print: {name}',
                   # LOSS-3 of B1's refutation: a cell's word wider than its column at every size down to lane R's least
                   # (note_pdf.too_wide) - never split in the PDF, so his to shorten or space before Sign
@@ -1334,6 +1340,9 @@ class Evaluation:
         # each by its own kind and address - his Edit, Delete or Type it of a cell ({sentence id: the act's id}) and his
         # Delete of a row ({row id: the act's id}); nothing else answers a dispute (_table_check_items)
         self.named_cells, self.deleted_rows = {}, {}
+        # lane B's B6m (the lead's D896 Q3, R14-WORDS-2): the cell sources the claim left NOT PINNED because their only
+        # copy is another row's ({(sentence id, source index)}: Evaluation._crossed)
+        self.crossed = set()
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1479,11 +1488,16 @@ class Evaluation:
         # lane B's B6k (the owner's D889): a cell the table check's referee gave the checker's copy of the SAME words pins
         # that copy (_repins) - the referee's answer applied exactly; nothing else here reads the check
         repinned = self._repins(order, found_all, tagged)
+        # lane B's B6m (the lead's D896 Q3, round 14's R14-WORDS-2): a cell source whose tags are NOT valid never falls back
+        # to its quoted words' only copy when that copy holds a word ANOTHER row's cell cites - it is NOT PINNED, asked by
+        # its N2 item (SENTENCE_MARKS['other_row']), never pinned by surface on another row's copy
+        crossed = self._crossed(order, found_all, tagged)
+        self.crossed = {(order[number][1].id, order[number][2]) for number in crossed}
         claims = defaultdict(list)
         chosen = [None] * len(order)
         for number, found in enumerate(found_all):
             run = repinned[number] if number in repinned else tagged[number] if tagged[number] is not None \
-                else found[0] if len(found) == 1 else None
+                else found[0] if len(found) == 1 and number not in crossed else None
             if run is not None:
                 chosen[number] = run
                 for position in run:
@@ -1671,6 +1685,35 @@ class Evaluation:
                 continue
             out[number] = heard
             self.repinned[dispute['sentence']] = heard
+        return out
+
+    def _crossed(self, order, found_all, tagged) -> set:
+        """Lane B's B6m (the lead's D896 Q3, round 14's R14-WORDS-2): the order numbers of the CELL sources of a labelled
+        table answer (note-answer@3) read while its rows are checked by eye whose tags are not valid (_tagged_run: None)
+        and whose quoted words' only copy in their segment - the said-once rule's run - holds a word that a cell of
+        ANOTHER row cites: one of that cell's sources' tags labels it, valid or not (the writer pointed there for that
+        row). The code cannot tell a right quote with wrong labels from right labels with a slipped quote, and the copy
+        is another row's: such a source claims nothing (NOT PINNED) - never a value pinned by its surface on another
+        row's copy. Every other source claims as before."""
+        if not (self.by_eye and labelled_answer(self.answer)):
+            return set()
+        from .request import word_label  # the document's labeller: the labels exactly as the writer read them
+        labels = {word_label(word.position): word.position for word in self.transcript.words}
+        row_of = {sentence.id: item.id for key in self.template.section_keys for item in self.sections[key] if item.row
+                  for sentence in item.sentences if sentence.column}
+        cited = defaultdict(set)
+        for kind, held, _, source in order:
+            if kind == 's' and held.id in row_of and isinstance(source.get(TAGS), list):
+                for tag in source[TAGS]:
+                    if isinstance(tag, str) and tag in labels:
+                        cited[labels[tag]].add(row_of[held.id])
+        out = set()
+        for number, (kind, held, _, source) in enumerate(order):
+            found = found_all[number]
+            if kind != 's' or held.id not in row_of or tagged[number] is not None or len(found) != 1:
+                continue
+            if any(cited[position] - {row_of[held.id]} for position in found[0]):
+                out.add(number)
         return out
 
     def _occurrences(self, source) -> list:
@@ -2651,8 +2694,10 @@ class Evaluation:
                     if sentence.kind == DICTATED:
                         if any(run is None for run in sentence.sources):
                             # the lead's D885 (2): a sentence whose every unlocated source is NOT PINNED says so
+                            # lane B's B6m (D896 Q3, R14-WORDS-2): one whose words were said where another row's were
+                            mark = self._unpinned(sentence)
                             opened.append({'id': f'n2:{sentence.id}', 'kind': 'not_found', 'sentence': sentence.id,
-                                           **({'not_pinned': True} if self._not_pinned(sentence) else {})})
+                                           **({mark: True} if mark else {})})
                         if self._joined(sentence):
                             opened.append({'id': f'n15:{sentence.id}', 'kind': 'joined', 'sentence': sentence.id})
                     name = unprintable(text) if text else ''
@@ -2868,6 +2913,24 @@ class Evaluation:
                            'source': verdict['source'], 'quote_in_note': in_note, 'check': check['edit']})
         state = 'done' if checked == total else 'checking' if self.checking else 'needed'
         return {'state': state, 'lines': total, 'checked': checked, 'open': opened}
+
+    def _unpinned(self, sentence) -> str:
+        """The N2 item's true words for a sentence a source of which prints nothing (lane B's B6m, the lead's D896 Q3,
+        R14-WORDS-2): 'not_pinned' - every such source said more than once (_not_pinned); 'other_row' - every such
+        source left NOT PINNED because its only copy is another row's (Evaluation._crossed); 'not_pinned_or_other_row'
+        - each one or the other; else '' (N2's own words: a source said nowhere among them)."""
+        if self._not_pinned(sentence):
+            return 'not_pinned'
+        if not self.by_eye:
+            return ''
+        unlocated = [index for index, run in enumerate(sentence.sources) if run is None]
+        crossed = [index for index in unlocated if (sentence.id, index) in self.crossed]
+        if not crossed:
+            return ''
+        if len(crossed) == len(unlocated):
+            return 'other_row'
+        rest = [sentence.raw_sources[index] for index in unlocated if index not in crossed]
+        return 'not_pinned_or_other_row' if all(len(self._occurrences(source)) > 1 for source in rest) else ''
 
     def _not_pinned(self, sentence) -> bool:
         """The lead's D885 (2) (lane B's B6j): whether every source of ``sentence`` that prints nothing is NOT PINNED -
@@ -3711,8 +3774,10 @@ class Evaluation:
                 place = self._cell_where(found[0], found[2], numbering) if found is not None and found[0].row else ''
                 # the lead's D885 (2): a NOT PINNED item's label names its place first - 'Before you sign' lists labels
                 # alone, and its rows are told apart there (round 12's R12-VIEW-3)
-                shown['label'] = SENTENCE_MARKS['not_pinned'].format(
-                    place=place or self._where(found[0].section, found[0].id, numbering)) if opened.get('not_pinned') \
+                pinned = next((mark for mark in ('not_pinned', 'other_row', 'not_pinned_or_other_row') if opened.get(mark)),
+                              '')
+                shown['label'] = SENTENCE_MARKS[pinned].format(
+                    place=place or self._where(found[0].section, found[0].id, numbering)) if pinned \
                     else SENTENCE_MARKS[kind].format(name=opened.get('character', ''), word=opened.get('word', ''))
                 if kind == 'not_found':
                     if found is not None:

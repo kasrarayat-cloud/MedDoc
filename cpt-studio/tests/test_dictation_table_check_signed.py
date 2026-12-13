@@ -257,20 +257,34 @@ class R13Words1CCheckerSwapRefereeBTests(SignedCase):
 
 class R13Words2AQuotedSlipTests(SignedCase):
     """R13-WORDS-2: each reflux cell quotes its own words with the other's labels - tags on another SURFACE are not
-    valid since B6l, so each cell prints its own quote (said once by its surface) and nothing is disputed."""
+    valid since B6l. Since lane B's B6m (the lead's D896 Q3, R14-WORDS-2) a quote whose only copy another row's labels
+    cite is NOT PINNED - the code cannot tell this from labels right and quotes exchanged - so each cell is asked, the
+    doctor types its value, and it is signed exactly: never a value its writer did not quote, nothing silent."""
     def writer_answer(self):
         return grouped_answer('quoted')
 
     checker_cells = R13Words1AWriterSwapRefereeUnsureTests.checker_cells
     REFEREE = ['unsure', 'unsure']
+    TYPED = {'Superficial veins, row 1, Reflux': '.5 seconds', 'Superficial veins, row 2, Reflux': '5 seconds'}
 
-    def test_each_cell_prints_the_words_its_writer_quoted(self):
+    def next_click(self, review, buttons, chosen):
+        answer = [button['dataset'] for button in buttons if button['dataset'].get('action') == 'answer']
+        for item in review['items']:
+            place = item['label'].split(':')[0]
+            if item['kind'] == 'not_found' and place in self.TYPED:
+                self.asked.append(place)
+                return next(d for d in answer if d.get('item') == item['id'] and d.get('choice') == 'edit'), self.TYPED[place]
+        return super().next_click(review, buttons, chosen)
+
+    def test_each_cell_is_asked_and_signs_what_he_typed(self):
+        self.asked = []
         dictation = self.walked()
-        self.assertEqual([row[2] for row in self.printed_before], ['.5 seconds,', '5 seconds.'])
+        self.assertEqual([row[2] for row in self.printed_before], ['', ''])
         self.assertEqual((self.found, self.items), ([], []))
-        rows = self.signed_rows(dictation)
-        self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 '
-                      'seconds,', rows)
+        self.assertEqual(sorted(self.asked), sorted(self.TYPED))
+        rows = '\n'.join(self.signed_rows(dictation))
+        self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 seconds', rows)
+        self.assertIn('proximal thigh; Diameter: 5 millimeters.; Reflux: 5 seconds', rows)
 
 
 class R13Words3ValuesShiftedTests(SignedCase):

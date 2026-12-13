@@ -220,6 +220,15 @@ EVENT_LABELS = {
     'dictation.lines_finished': 'Dictated note lines: check ended',
     'dictation.lines_checked': 'Dictated note lines: checked',
     'dictation.table_checked': 'Dictated note table rows: double-checked',
+    # lane B's B6m (the lead's D896 Q3, round 14's R14-IDEN-1): the owner's one automatic re-check (D894, lane B's B6l) -
+    # a read made that failed sent once more (its row says which read: RESENT_DETAIL_KEYS), a lost check queued once more
+    'dictation.table_check_resent': 'Dictated note table rows: a read sent once more',
+    'dictation.table_check_requeued': 'Dictated note table rows: a lost check queued once more',
+    # and release 4.2's four that had no words (R14-IDEN-1's class): every dictation audit event in plain words
+    'dictation.lines_check_waited': 'Dictated note lines: check ended, not taken up in time',
+    'dictation.note_count_failed': 'Dictated note: token count failed',
+    'dictation.note_drafted': 'Dictated note: draft stored',
+    'dictation.reconciled': 'Dictation send of unknown outcome settled by an operator',
     # lane B's B2 (Auto mode, D777): the reads of an Auto dictation's note type (dictation.note.pick), ids only
     'dictation.type_counting': 'Dictation note type: token count requested',
     'dictation.type_count_failed': 'Dictation note type: token count failed',
@@ -251,6 +260,9 @@ DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.
 # (studio.operator, C2), and this list is every practice's, read with no reason.
 DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username', 'role', 'from', 'to', 'name', 'category',
                'view', 'scope', 'sessions_ended', 'requested_by', 'by')
+# Lane B's B6m (R14-IDEN-1): a table check's re-send row says which read was sent once more (the checker's or the
+# referee's) - for that event only, so no other event's data shows anything it did not before
+RESENT_DETAIL_KEYS = ('read',)
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
 # only, so no other event's data shows anything it did not before.
@@ -1208,7 +1220,8 @@ def describe(event) -> dict:
     else:
         what = EVENT_LABELS.get(event.event, event.event)
     details = []
-    keys = DETAIL_KEYS + BILLING_DETAIL_KEYS if event.event.startswith('billing.') else DETAIL_KEYS
+    keys = DETAIL_KEYS + BILLING_DETAIL_KEYS if event.event.startswith('billing.') \
+        else DETAIL_KEYS + RESENT_DETAIL_KEYS if event.event == 'dictation.table_check_resent' else DETAIL_KEYS
     for key in keys:
         value = data.get(key)
         if value is None or value == '' or not isinstance(value, (str, int, float)):

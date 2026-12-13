@@ -29,6 +29,12 @@ from tests import dictation_table_checker_support as cs
 from tests.test_dictation_stage import NOW, FakeWriter
 from tests.test_dictation_table_checker_stage import ANSWER, CheckerCase, said
 
+def pricing_units(usd):
+    """Lane B's B6m: a reserve of ``usd`` dollars in the run's own units."""
+    from dictation.note import request as note_request
+    return note_request.usd_units(Decimal(usd))
+
+
 FAILED_SEND = fable_client.Outcome(state='failed', sent=True, failure_kind='failed', http_status=500,
                                    error='synthetic server error')
 # each way a read that was made can fail: (name, its outcome, the kind its record says)
@@ -292,8 +298,17 @@ class TheLostCheckIsQueuedOnceMoreTests(ReSendCase):
         self.assertTrue(AuditEvent.objects.filter(event='dictation.table_check_requeued',
                                                   data__dictation=str(dictation.pk)).exists())
 
+    def loop_beats(self):
+        """Lane B's B6m (the lead's D896 Q3, R14-GATE-1): the dictation loop there to run it - its beat fresh; a route's
+        read queues a lost check only then (the loop's own tick always)."""
+        from django.utils import timezone
+
+        from studio import jobs as house_jobs
+        house_jobs.beat(name=worker.LOOP_BEAT, now=timezone.now())
+
     def test_the_pages_read_queues_it_too_before_he_can_act(self):
         dictation, draft, check = self.lost()
+        self.loop_beats()
         self.assertEqual(self.client.get(f'/api/dictations/{dictation.pk}').status_code, 200)
         self.assertEqual(len(self.check_jobs(dictation)), 2)
         response = self.act(dictation, {'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Vein Center'})
@@ -301,6 +316,7 @@ class TheLostCheckIsQueuedOnceMoreTests(ReSendCase):
 
     def test_his_act_route_queues_it_before_it_reads_the_note(self):
         dictation, draft, check = self.lost()
+        self.loop_beats()
         response = self.act(dictation, {'op': 'field', 'field': 'place_of_service', 'value': 'Synthetic Vein Center'})
         self.assertEqual((response.status_code, response.json()['details']['refusal']), (409, 'checking'))
         self.assertEqual(len(self.check_jobs(dictation)), 2)
@@ -326,9 +342,11 @@ class TheLostCheckIsQueuedOnceMoreTests(ReSendCase):
 
     def test_no_re_queue_over_an_unknown_outcome_until_it_is_settled(self):
         dictation, draft, check = self.lost(state=dm.DictationJob.UNKNOWN, error='The worker stopped while this stage was sending.')
+        # lane B's B6m (R14-GATE-2): an unknown send counts at the reserve it was sent at - a run with none counts as the
+        # whole ceiling (dictation.jobs.held_units), which the re-queue's ceiling gate now reads as a re-check it cannot send
         run = dm.DictationRun.objects.create(dictation=dictation, job=check, purpose=dm.DictationRun.CHECK_TABLE,
                                              account=dm.DictationRun.ANTHROPIC, state=dm.DictationRun.UNKNOWN, sent=True,
-                                             request_sha256='0' * 64)
+                                             request_sha256='0' * 64, worst_case_units=pricing_units('0.70'))
         self.assertEqual(labels.requeue_lost_checks(now=NOW), 0)
         dm.DictationRun.objects.filter(pk=run.pk).update(reconciled_at=NOW)
         self.assertEqual(labels.requeue_lost_checks(now=NOW), 1)
