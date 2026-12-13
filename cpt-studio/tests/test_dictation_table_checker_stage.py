@@ -189,15 +189,19 @@ class TheJobTests(CheckerCase):
         self.assertEqual(compose.load(dictation).revision, 1)
 
     def test_a_checker_answer_not_read_or_not_made_leaves_every_row_to_check(self):
+        """Lane B's B6l (the owner's D894): a read that was made and failed is sent ONCE more - here it fails again, so
+        every row is the doctor's to check (B6k: sent once, never again)."""
         for name, outcome, kind in (('unreadable', said('the rows are fine'), labels.UNREADABLE),
                                     ('declined', said('{}', stop='refusal'), 'declined'),
                                     ('cut', said('{"tables":', stop='max_tokens'), 'too_long')):
             with self.subTest(name=name):
                 dictation, draft, check = self.written()
-                writer, end = self.checked(dictation, check, [outcome])
+                writer, end = self.checked(dictation, check, [outcome, outcome])
                 self.assertEqual(end, dm.DictationJob.FAILED)
+                self.assertEqual(len(writer.sends), 2, 'sent once more, never a third time')
                 [made] = self.records(draft)
                 self.assertEqual((made['state'], made['kind']), (labels.NOT_CHECKED, kind))
+                self.assertEqual(made['resent'][labels.TABLE_CHECK]['kind'], kind)
                 items = self.check_items(dictation)
                 self.assertEqual({item['table_check'] for item in items}, {checks.TABLE_NOT_CHECKED})
                 self.assertEqual(len(items), 3, 'every row of the writer: two superficial, one perforator')
@@ -206,8 +210,8 @@ class TheJobTests(CheckerCase):
         dictation, draft, check = self.written()
         evaluation = self.as_written(dictation)
         heard = cs.agreeing_answer(evaluation, drop={('superficial', 0, 'diameter')})
-        writer, end = self.checked(dictation, check, [said(heard), said('A')])
-        self.assertEqual(end, dm.DictationJob.SUCCEEDED)
+        writer, end = self.checked(dictation, check, [said(heard), said('A'), said('A')])  # B6l (D894): once more
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 3))
         [made] = self.records(draft)
         self.assertEqual(([dispute['answer'] for dispute in made['disputes']], made['referee']['state'],
                           made['referee']['kind']), ([labels.NO_ANSWER], labels.NOT_CHECKED, labels.UNREADABLE))

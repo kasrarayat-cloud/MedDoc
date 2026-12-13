@@ -9,7 +9,10 @@ counts and sha256 values only (DS-D-41).
 - note_edit: POST /api/dictations/<id>/note {draft, revision, op}. One act of the doctor's on the draft the page loaded,
   as the page drew it - the review's `revision` (the lead's D800 (2), after lane B's combined refutation, ACTS-R3-1):
   an act made against a draft whose log has changed since (his other act, another tab's, a check result the dictation
-  loop appended) is refused 409 `changed`, appending nothing, so one act pressed twice lands once: an edit
+  loop appended) is refused 409 `changed`, appending nothing, so one act pressed twice lands once; and (lane B's B6l, the
+  lead's D893 P2) while a table note's TABLE CHECK is out - its check_table job queued or running - every act is refused
+  409 `checking` with Sign's own sentence (TABLE_CHECKING), appending nothing, so the check's record always stands
+  before his acts (an older log where an act of his precedes it reads fail-closed: dictation.note.checks): an edit
   (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
   keep_row (PARKED with the check over each row; while a table note's rows are checked by eye, as it ships, offered by
   the TABLE CHECK's row items alone - lane B's B6k, the owner's D889: dictation.note.checks.TABLE_CHECK), his Keep the
@@ -72,6 +75,7 @@ from studio.fable.document import canonical_text
 from . import access, audio_store, handoff, library, printzone, reads
 from . import models as dm
 from .note import checks, compose, linecheck
+from .note import labels as note_labels
 from .note.schema import UNSTORABLE, field
 from .render import note_document, note_docx, note_pdf, note_text
 
@@ -168,7 +172,10 @@ def _waits_ended(dictation):
 @require_POST
 def note_edit(request, dictation_id):
     """The doctor's edits and resolutions of the current draft, appended; answers ids and counts only."""
-    _probe_recorded(request, dictation_id, 'note')
+    # lane B's B6l (the owner's D894 (ii)): a table check lost with its job (a switch-back, a crash) is queued once more
+    # before his act reads the note - in its own transaction, outside the act's - so his act then waits for it (a note
+    # without a table: nothing to queue, one read)
+    note_labels.requeue_lost_check(_probe_recorded(request, dictation_id, 'note'))
     data = house_api._payload(request)
     if set(data) != {'draft', 'revision', 'op'} or type(data['draft']) is not int or type(data['revision']) is not int \
             or not isinstance(data['op'], dict):
@@ -181,6 +188,10 @@ def note_edit(request, dictation_id):
         loaded = compose.load(dictation)
         if loaded is None or loaded.draft.pk != data['draft']:
             raise house_api.ApiError(409, CHANGED, refusal='draft')
+        if loaded.evaluation.table_checking:
+            # lane B's B6l (the lead's D893 P2): the table check comes first - every act of his waits while it is out, as
+            # Sign does, so its record always stands before them (R13-IDEN-1, R13-GATE-1, R13-VIEW-2)
+            raise house_api.ApiError(409, TABLE_CHECKING, refusal='checking')
         if loaded.revision != data['revision']:  # D800 (2): made against a drawing the draft has moved past
             raise house_api.ApiError(409, CHANGED_SINCE, refusal='changed')
         try:

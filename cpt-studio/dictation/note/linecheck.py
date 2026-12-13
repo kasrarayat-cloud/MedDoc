@@ -711,6 +711,9 @@ def end_unclaimed(dictation, *, now=None) -> int:
     # lane B's B6k (the owner's D889): a table check no dictation thread took up in time ends by the same bound, first -
     # every route that calls this one ends it too, so no table check holds Sign without end
     note_labels.end_unclaimed_checks(pk, now=now)
+    # lane B's B6l (the owner's D894 (ii)): a table check lost with its job is queued once more, here too - so the page's
+    # first read after a switch-back finds it out, and his acts wait for it
+    note_labels.requeue_lost_check(pk, now=now)
     checks_of = DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_LINES)
     if not checks_of.filter(state__in=(DictationJob.QUEUED, DictationJob.RUNNING)).exists():
         return 0  # the usual answer, read without a lock

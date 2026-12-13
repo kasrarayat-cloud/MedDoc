@@ -8,8 +8,11 @@ OWNER'S D889 (lane B's B6k: "then add it" - his standing D568, independent reads
 their disagreements), each a read of its own beside the writer's one send, never a resend of it: a TABLE note's draft is
 stored with ONE check_table job queued in the same transaction (dictation.note.labels.check_table), which sends the
 TABLE CHECKER's note-blind read of the doctor's labelled dictation once and - only for the cells it disagrees with -
-the REFEREE's read once; neither is ever sent again automatically (a valid checker read of the same words and note type
-is reused by a Write it again, sending nothing). A table note's writer send reserves the checker's worst case WITH its
+the REFEREE's read once; neither is sent again automatically but by the owner's D894 (lane B's B6l: "do your
+recommend" - a checker or referee read that was made and failed is sent ONCE more in the same job, and a table draft whose
+check was lost with its job is queued ONCE more; every re-send through every gate a first send passes, never over an
+unknown outcome, never a second re-send: dictation.note.labels) (a valid checker read of the same words and note type is
+reused by a Write it again, sending nothing). A table note's writer send reserves the checker's worst case WITH its
 own (steps 7-8: both counted, both inside DICTATION_CEILING_USD), so a note is never written that its check could not
 afford. In order:
 

@@ -34,7 +34,9 @@ note's dictation and, for the cells it disagrees with, the referee's (dictation.
 lane T's write_note with the draft it checks, and claimed with a check of a doctor's lines, ahead of the rest: the doctor
 reads the note meanwhile, and Sign waits for it. The dictation is in review throughout, so a check_table job that dies
 leaves it in review; its runs are swept as a note run's, and the draft then reads its check as ended with no record -
-every row the doctor's to check (never a silent pass).
+every row the doctor's to check (never a silent pass) - unless (lane B's B6l: the owner's D894 (ii)) the tick's
+lost_checks step, or a route's read, queues it ONCE more (dictation.note.labels.requeue_lost_check): only while no act of
+the doctor's stands on the draft and no send of the dictation has an unknown outcome; never twice for one draft.
 
 THE TRANSCRIPTION JOB (SPEC 3.4's send discipline, step by step): the dictation read; the live gate (a live engine
 only: dictation.speech.client.live_gate); the WAV built from the stored segments in index order, each opened by its
@@ -718,6 +720,9 @@ def tick(now, *, claims=True, startup=False, should_stop=None, engine=None, betw
              # D622: a check no thread took up within its bound ends - so one nobody can claim (its practice switched off
              # meanwhile) never sits at the head of the claim for ever; the page's reads end the rest in an outage
              ('checks', lambda: linecheck.end_unclaimed_all(now=now)),
+             # lane B's B6l (the owner's D894 (ii)): a table check lost with its job (a switch-back, a crash) queued once
+             # more - after the stale sweep above has ended what a dead thread left
+             ('lost_checks', lambda: labels.requeue_lost_checks(now=now)),
              ('drain', lambda: drain_vendor_copies(engine if engine is not None else client.engine(), now=now,
                                                    between=between)))
     for name, step in steps:

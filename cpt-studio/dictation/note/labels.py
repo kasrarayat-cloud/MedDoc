@@ -90,9 +90,21 @@ D884: ask the doctor only when the choice changes what prints).
 FAILURES are never a silent pass: a checker read that is not made or not read (refused, truncated, unreadable, over the
 ceiling, a hold, an unknown outcome, ...) leaves the tables NOT double-checked - a must-act item for each row, asking him
 to check it against his dictation; a referee read not made or read leaves each value-changing dispute a must-act item.
-Neither is sent again automatically: a refusal, a truncation, a hold or the ceiling would meet the same end, an unknown
-outcome is never resent, and each end is the doctor's to check - fail-closed - so a retry would only add a third paid
-send to ARCHITECTURE's rule (Truth rule 2) for nothing it can promise.
+
+ONE AUTOMATIC RE-CHECK (lane B's B6l: the OWNER's D894 - "do your recommend" to the lead's "run the checker again once
+automatically, about $0.06-0.12 per note" - a NAMED exception to the send-once rule, stage.py's and ARCHITECTURE's): (i)
+a checker read that was made and FAILED - refused (declined), truncated (too_long), unreadable (not a full read) or failed
+- is sent ONCE more at once, in the same job, and so is a failed referee read (the same class: the lead's reading of the
+owner's choice, recorded in D894); (ii) a table draft whose check was LOST - its job ended with no record (a switch-back
+to release 4.3 and back, a crash of the dictation loop) - gets its check queued ONCE more (requeue_lost_check), never
+more than once per draft, and only while no act of his stands on it (an act before the record reads fail-closed, so a
+check after it could not be applied) and no send of the dictation has an unknown outcome. Every re-send passes every gate
+the first send passed, read again (_send_one: the switch and the doctor, a hold, the live gate; its free count with the
+audit row first; under the lock no unknown run, no send in flight, the spend so far plus ITS worst case within
+DICTATION_CEILING_USD - when it would not fit, no re-send); an unknown outcome, a hold, the ceiling or a closed gate is
+never re-sent (the same gate would meet the same end, and an unknown outcome is reconciled first, as the house rule says).
+Never a second re-send. Only when the one re-check also fails, or cannot be sent, does the fail-closed path hand every
+printed row (or each value-changing dispute) to the doctor, as before. The record says what was re-sent (`resent`).
 """
 from __future__ import annotations
 
@@ -874,7 +886,7 @@ def read_referee(raw, found) -> tuple | None:
 
 
 def check_record(*, state, kind='', job=None, run=None, request=None, found=(), answers=None, referee=None,
-                 reused=False) -> dict:
+                 reused=False, resent=None) -> dict:
     """The check's record, appended to the draft's act log by nobody (dictation.note.checks.TABLE_CHECK): its state
     (CHECKED, or NOT_CHECKED with the kind of its end), the job, the checker's run and request, each dispute with its
     answer (the referee's, or NO_ANSWER when none stands), and the referee's own {state, kind, run, request}. Ids, kinds,
@@ -887,6 +899,8 @@ def check_record(*, state, kind='', job=None, run=None, request=None, found=(), 
             'referee': dict(referee) if referee else {'state': '', 'kind': '', 'run': '', 'request': ''}}
     if reused:
         made['reused'] = True
+    if resent:  # lane B's B6l (the owner's D894): what was sent ONCE more, and how its first send ended
+        made['resent'] = {read: dict(first) for read, first in resent.items()}
     return made
 
 
@@ -912,6 +926,10 @@ WAITED = 'The table rows were not double-checked: the check waited too long for 
 LOST = ('The table rows were not double-checked: the dictation service stopped while it checked them; the doctor checks '
         'each row.')
 WAITED_KIND = 'waited'
+# lane B's B6l (the owner's D894 (i)): the ends of a read that was made and failed, each sent ONCE more - never an unknown
+# outcome, a hold, the ceiling or a closed gate (the same gate meets the same end; an unknown outcome is reconciled first)
+RESEND_KINDS = (DECLINED, TOO_LONG, UNREADABLE, FAILED)
+AGAIN = 'again'  # (D894 (ii)) the params key of a lost check's one re-queued job: the lost job's id
 
 
 def table_check_of(dictation, draft):
@@ -973,8 +991,10 @@ def check_table(job, *, now):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=NOT_IN_REVIEW)
     workspace = dictation.workspace
 
+    resent = {}  # lane B's B6l (the owner's D894 (i)): each read sent ONCE more - {read: its first send's {kind, run}}
+
     def ended(kind, *, run=None, request=None, job_state=DictationJob.FAILED, error=''):
-        made = check_record(state=NOT_CHECKED, kind=kind, job=job.pk, run=run, request=request)
+        made = check_record(state=NOT_CHECKED, kind=kind, job=job.pk, run=run, request=request, resent=resent)
         if not _record_check(dictation, draft, job, made):
             return note_stage.NoteOutcome(state=DictationJob.CANCELLED, error=ANSWERED_LATE)
         audit.record(workspace, 'dictation.table_checked', dictation=str(dictation.pk), job=str(job.pk),
@@ -1028,22 +1048,31 @@ def check_table(job, *, now):
     run, read = _reusable_check(dictation, request, lines, template)
     reused = run is not None
     if run is None:
-        sent = _send_one(dictation, job, writer, request, read=TABLE_CHECK, adapter=CHECK_VERSION,
-                         max_tokens=CHECK_MAX_TOKENS, purpose=DictationRun.CHECK_TABLE, still=still)
-        if sent.kind:
-            return ended(sent.kind, run=sent.run, request=request,
-                         job_state=DictationJob.UNKNOWN if sent.kind == UNKNOWN and sent.run is not None
+        for attempt in (1, 2):  # lane B's B6l (the owner's D894 (i)): a read made that failed is sent ONCE more
+            sent = _send_one(dictation, job, writer, request, read=TABLE_CHECK, adapter=CHECK_VERSION,
+                             max_tokens=CHECK_MAX_TOKENS, purpose=DictationRun.CHECK_TABLE, still=still)
+            kind = sent.kind
+            if not kind:
+                raw = note_request.answer_text(sent.outcome.message)
+                read = read_check(raw, lines, template) if raw is not None else TableRead(False, 'shape')
+                if read.valid:
+                    run = sent.run
+                    break
+                log.info('dictation %s: the table check answer was not a full read (%s)', dictation.pk, read.problem)
+                kind = UNREADABLE
+            if attempt == 1 and kind in RESEND_KINDS:
+                resent[TABLE_CHECK] = {'kind': kind, 'run': str(sent.run.pk) if sent.run is not None else ''}
+                audit.record(workspace, 'dictation.table_check_resent', dictation=str(dictation.pk), job=str(job.pk),
+                             read=TABLE_CHECK, kind=kind)
+                continue
+            return ended(kind, run=sent.run, request=request,
+                         job_state=DictationJob.UNKNOWN if kind == UNKNOWN and sent.run is not None
                          else DictationJob.FAILED)
-        run = sent.run
-        raw = note_request.answer_text(sent.outcome.message)
-        read = read_check(raw, lines, template) if raw is not None else TableRead(False, 'shape')
-        if not read.valid:
-            log.info('dictation %s: the table check answer was not a full read (%s)', dictation.pk, read.problem)
-            return ended(UNREADABLE, run=run, request=request)
     found = disputes(written, read)
     answers, referee = None, None
     if found:
-        # the referee: ONE read for every disputed cell together, sent once by the same discipline
+        # the referee: ONE read for every disputed cell together, sent by the same discipline - and, when that read was
+        # made and failed, ONCE more (lane B's B6l: the owner's D894 (i), the same class)
         try:
             asked = build_referee(template, transcript.segments, written, found)
         except note_request.RequestRefused:
@@ -1051,18 +1080,25 @@ def check_table(job, *, now):
         if asked is None:
             referee = {'state': NOT_CHECKED, 'kind': UNAVAILABLE, 'run': '', 'request': ''}
         else:
-            settled = _send_one(dictation, job, writer, asked, read=REFEREE_READ, adapter=REFEREE_VERSION,
-                                max_tokens=REFEREE_MAX_TOKENS, purpose=DictationRun.CHECK_TABLE, still=still)
-            given = None
-            if not settled.kind:
-                raw = note_request.answer_text(settled.outcome.message)
-                given = read_referee(raw, found) if raw is not None else None
-            kind = settled.kind or ('' if given is not None else UNREADABLE)
+            for attempt in (1, 2):
+                settled = _send_one(dictation, job, writer, asked, read=REFEREE_READ, adapter=REFEREE_VERSION,
+                                    max_tokens=REFEREE_MAX_TOKENS, purpose=DictationRun.CHECK_TABLE, still=still)
+                given = None
+                if not settled.kind:
+                    raw = note_request.answer_text(settled.outcome.message)
+                    given = read_referee(raw, found) if raw is not None else None
+                kind = settled.kind or ('' if given is not None else UNREADABLE)
+                if attempt == 1 and kind in RESEND_KINDS:
+                    resent[REFEREE_READ] = {'kind': kind, 'run': str(settled.run.pk) if settled.run is not None else ''}
+                    audit.record(workspace, 'dictation.table_check_resent', dictation=str(dictation.pk),
+                                 job=str(job.pk), read=REFEREE_READ, kind=kind)
+                    continue
+                break
             referee = {'state': CHECKED if given is not None else NOT_CHECKED, 'kind': kind,
                        'run': str(settled.run.pk) if settled.run is not None else '', 'request': asked.sha256}
             answers = given
     made = check_record(state=CHECKED, job=job.pk, run=run, request=request, found=found, answers=answers,
-                        referee=referee, reused=reused)
+                        referee=referee, reused=reused, resent=resent)
     if not _record_check(dictation, draft, job, made):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=ANSWERED_LATE)
     loaded = compose.load(dictation)
@@ -1072,6 +1108,69 @@ def check_table(job, *, now):
                  open=sum(1 for item in (loaded.evaluation.open if loaded is not None else ())
                           if item.get('table_check')), reused=reused)
     return note_stage.NoteOutcome(state=DictationJob.SUCCEEDED, run_id=str(run.pk))
+
+
+def requeue_lost_check(dictation, *, now=None) -> int:
+    """Lane B's B6l (the owner's D894 (ii)): a table draft whose check was LOST - the newest check_table job of the live
+    draft of a dictation in review ended (failed, unknown, cancelled) and the draft holds no check record: a switch-back to
+    release 4.3 and back (its loop fails a check_table job it cannot run; its stale sweep ends a running one unknown) or a
+    crash of the dictation loop - gets its check queued ONCE more, under the dictation's lock: never more than once per
+    draft (its first job the only one), never while any job of the dictation is out, never while a send of the dictation
+    has an unknown outcome an operator has not settled (never re-sent over an unknown run: the next read after the
+    reconcile queues it), and never once an act of his stands on the draft (a record after his act reads fail-closed -
+    every printed row his to check - so a check then could not be applied: the draft stays not double-checked, each row
+    his to check, as before). The job is his (the lost job's requester), its params the draft and the lost job (AGAIN); it
+    passes every gate of a first check when it runs (check_table). Called with the bounds (linecheck.end_unclaimed: every
+    route that reads or acts on the review, and the dictation loop's tick through requeue_lost_checks). Answers 1 when it
+    queued one, else 0. Ids and states only."""
+    from dictation.models import NoteDecision
+    from dictation.note import compose
+    from dictation.note import stage as note_stage
+
+    pk = getattr(dictation, 'pk', dictation)
+    if checks.AUTOMATIC_ROW_CHECK:
+        return 0  # the parked check over each row on: no table check is queued (stage._store_draft)
+    ended_jobs = DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_TABLE).exclude(
+        state__in=(DictationJob.QUEUED, DictationJob.RUNNING))
+    if not ended_jobs.exists():
+        return 0  # the usual answer, read without a lock
+    with transaction.atomic():
+        locked = Dictation.objects.select_for_update().select_related('workspace').filter(pk=pk).first()
+        if locked is None or locked.state != Dictation.REVIEW:
+            return 0
+        draft = compose.live_draft(locked)
+        if draft is None:
+            return 0
+        mine = list(DictationJob.objects.filter(dictation_id=pk, kind=DictationJob.CHECK_TABLE, params__draft=draft.pk)
+                    .order_by('id'))
+        if len(mine) != 1 or mine[0].state in (DictationJob.QUEUED, DictationJob.RUNNING):
+            return 0  # none, already queued once more, or still out
+        if DictationJob.objects.filter(dictation_id=pk, state__in=(DictationJob.QUEUED, DictationJob.RUNNING)).exists():
+            return 0
+        template = compose.template_record(draft.template_id, draft.template_version)
+        if template is None or not tables_of(template):
+            return 0
+        if NoteEdit.objects.filter(draft=draft, op__op=TABLE_CHECK).exists():
+            return 0  # its check recorded an end: not lost
+        if NoteDecision.objects.filter(draft=draft).exists() \
+                or NoteEdit.objects.filter(draft=draft, created_by__isnull=False).exists():
+            return 0  # an act of his stands: a record after it reads fail-closed
+        if note_stage.unknown_run_stands(locked):
+            return 0  # reconciled first, as the house rule says: never re-sent over an unknown outcome
+        lost = mine[0]
+        made = DictationJob.objects.create(dictation=locked, kind=DictationJob.CHECK_TABLE,
+                                           requested_by_id=lost.requested_by_id, params={'draft': draft.pk, AGAIN: lost.pk})
+        audit.record(locked.workspace, 'dictation.table_check_requeued', dictation=str(locked.pk), job=str(made.pk),
+                     lost=str(lost.pk), lost_state=lost.state)
+    return 1
+
+
+def requeue_lost_checks(*, now=None) -> int:
+    """requeue_lost_check for every dictation in review with an ended check_table job (the dictation loop's tick: a lost
+    check is queued once more even when no route reads the note); answers how many it queued."""
+    pks = set(DictationJob.objects.filter(kind=DictationJob.CHECK_TABLE, dictation__state=Dictation.REVIEW).exclude(
+        state__in=(DictationJob.QUEUED, DictationJob.RUNNING)).values_list('dictation_id', flat=True))
+    return sum(requeue_lost_check(pk, now=now) for pk in sorted(pks, key=str))
 
 
 def end_unclaimed_checks(dictation, *, now=None) -> int:

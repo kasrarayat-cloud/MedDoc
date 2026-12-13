@@ -738,10 +738,11 @@ class TickTests(WorkerCase):
                 mock.patch.object(worker, 'drain_vendor_copies', return_value={'mode': 'hold'}) as drain:
             counts = self.tick(fake.FakeTransport(), claims=False)
         # the waiting hand-offs (FAIL-1 of the review repair: none here) run between the stale sweep and the drain; then
-        # (D622) the end of every check no thread took up within its bound (none here)
+        # (D622) the end of every check no thread took up within its bound (none here); then (lane B's B6l, the owner's
+        # D894 (ii)) a table check lost with its job queued once more (none here)
         self.assertEqual(counts, {'sweeps': {}, 'stale': {'jobs': 0, 'orphans': 0},
                                   'handoffs': {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0},
-                                  'checks': 0, 'drain': {'mode': 'hold'}})
+                                  'checks': 0, 'lost_checks': 0, 'drain': {'mode': 'hold'}})
         stale.assert_called_once()
         drain.assert_called_once()
 

@@ -65,8 +65,17 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    request, never a resend of another, each meeting every guard of a send (the switch and the doctor, the holds, the
    live gate, an unknown run, a send in flight, the free count with its audit row first, the ceiling), sent once and
    counted in the dictation's spend - the writer's send reserving the checker's worst case with its own - and neither
-   ever sent again automatically (a read that fails leaves each row, or each disputed cell, for the doctor to check:
-   fail-closed); a Write it again in the same note type reuses a valid checker read of the same words, sending nothing.
+   sent again automatically but by the owner's D894 below; a Write it again in the same note type reuses a valid checker
+   read of the same words, sending nothing. AND ONE NAMED RE-SEND BY THE OWNER'S D894 (lane B's B6l: "do your
+   recommend" - the checker run again once automatically, about $0.06-0.12 a note, over the doctor confirming every row
+   by eye): a checker read that was made and failed (declined, too long, unreadable, failed) is sent ONCE more in the same
+   job, and so is a failed referee read; and a table draft whose check was LOST (its job ended with no record: a
+   switch-back to release 4.3 and back, a crash of the dictation loop) gets its check queued ONCE more, never twice for
+   one draft and never once an act of the doctor's stands on it. Each re-send meets every guard of a send again (the
+   switch and the doctor, the holds, the live gate, the free count with its audit row first, the ceiling with ITS worst
+   case - no re-send when it would not fit) and is never made over an unknown outcome (reconciled first); never a second
+   re-send. Only when the one re-check also fails, or cannot be sent, is each row (or each disputed cell) left for the
+   doctor to check: fail-closed.
    PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d): a table note's rows are checked by the doctor's eye
    against his dictation drawn beside each table, and `dictation.note.checks.AUTOMATIC_ROW_CHECK` is False - so neither
    narrow read below is made, the AI reads of a table note are the note writer's and, since the owner's D889, the table
