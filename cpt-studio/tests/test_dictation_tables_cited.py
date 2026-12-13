@@ -362,6 +362,12 @@ class TheLabelledAnswerTests(SimpleTestCase):
         tagged = patterns.raw_answer(case, procedure, 'labelled')
         with self.assertRaises(schema.AnswerUnreadable):
             schema.read_answer(json.dumps(tagged))
+        # B6j step 7 (mutant m6 survived the lines above: the set-aside entry's own keys refused it) - tags on a
+        # sentence's source alone
+        raw['sections'][0]['items'][0]['sentences'][0]['sources'][0]['tags'] = []
+        with self.assertRaises(schema.AnswerUnreadable) as caught:
+            schema.read_answer(json.dumps(raw))
+        self.assertEqual(caught.exception.reason, 'sources')
 
     def test_the_review_reads_a_note_answer_3_into_its_rows(self):
         draft = draft_of(rc.CASES['R12-WORDS-1'], mode='labelled')
@@ -561,6 +567,11 @@ class TheNoTagStateTests(SimpleTestCase):
                 self.assertEqual(labels, [not_pinned_words().format(place=f'Superficial veins, row {row}, '
                                                                             f'{column.title()}')
                                           for row in (2, 3, 4) for column in columns])
+                # B6j step 7 (mutant m17b survived: the expectation above reads the product's own words) - the place
+                # first, written here
+                self.assertEqual([label.split(': said more than once', 1)[0] for label in labels],
+                                 [f'Superficial veins, row {row}, {column.title()}' for row in (2, 3, 4)
+                                  for column in columns])
                 self.assertFalse(any(evaluation.find_sentence(item['sentence'])[2].positions
                                      for item in evaluation.open if item['kind'] == 'not_found'))
                 self.assertFalse(evaluation.can_sign())
@@ -681,6 +692,10 @@ class TheTagsPinTests(SimpleTestCase):
                 ('not a label at all', {'segment': 'S3', 'words': 'no reflux', 'tags': ['AU', 'AV']}),
                 ('out of order', {'segment': 'S3', 'words': 'no reflux', 'tags': [tags[1], tags[0]]}),
                 ('not consecutive', {'segment': 'S3', 'words': 'no reflux', 'tags': [tags[0], word_label(26)]}),
+                # B6j step 7 (mutant m12 survived the line above: its words broke the key check too) - keys alike,
+                # positions apart: 'no' of row 2 and 'reflux,' of row 3
+                ('not consecutive, the words alike', {'segment': 'S3', 'words': 'no reflux', 'tags': [tags[0],
+                                                                                                      word_label(27)]}),
                 ('fewer than the words', {'segment': 'S3', 'words': 'no reflux', 'tags': tags[:1]}),
                 ('more than the words', {'segment': 'S3', 'words': 'no reflux', 'tags': tags + [word_label(22)]}),
                 ('another segment', {'segment': 'S2', 'words': 'no reflux', 'tags': tags}),

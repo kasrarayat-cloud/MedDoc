@@ -102,6 +102,9 @@ class TheNeverEventsTests(SimpleTestCase):
             labels = checks.apart_labels(places, verb)
             with self.subTest(labels=labels):
                 self.assertEqual(len(set(labels)), len(labels))
+                # B6j step 7 (mutant m24 survived distinctness alone): every choice of an alike set quotes its own
+                # sentence's words - none left plain beside a quoted one
+                self.assertTrue(all('“' in label for label in labels), labels)
                 for index, label in enumerate(labels):
                     if '“' not in label:
                         continue

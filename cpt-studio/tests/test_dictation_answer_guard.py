@@ -125,6 +125,22 @@ class ThePureGuardTests(SimpleTestCase):
         self.assertEqual(guard(before, after, 'edit', {'op': 'field', 'field': 'patient', 'value': 'X'}),
                          'G1')  # an act naming nothing in the section may not take its line away
 
+    def test_a_change_of_positions_alone_is_a_changed_place(self):
+        """B6j step 7 (mutant m27 survived: no test changed a place's positions alone): the same words printed from
+        another copy are a changed place (checks.changed_places reads a sentence's kind, text AND positions)."""
+        from tests import dictation_answer_walk as aw
+        from tests import dictation_round_cases as rc
+        from tests import dictation_table_patterns as patterns
+        case = rc.CASES['R12-WORDS-1']
+        before = aw.Draft(case, mode='labelled').evaluate()
+        spot = next(spot for kind, spot in patterns.seed_spots(case) if kind == 'other_copy')
+        after = aw.Draft(case, mode='labelled', seeded=('other_copy', spot)).evaluate()
+        cell = patterns.evaluation_cells(before)[('superficial', 2, 'reflux')]
+        moved = patterns.evaluation_cells(after)[('superficial', 2, 'reflux')]
+        self.assertEqual((before.sentence_text(cell), cell.id), (after.sentence_text(moved), moved.id))
+        self.assertNotEqual(cell.positions, moved.positions)
+        self.assertIn(('s', cell.id), checks.changed_places(before, after))
+
     def test_deleting_one_of_two_used_twice_places_is_not_refused(self):
         # NEGATIVE CONTROL: the used-twice item then resolves (its other place prints the words alone) - only the deleted
         # sentence changed, and the Delete named it
