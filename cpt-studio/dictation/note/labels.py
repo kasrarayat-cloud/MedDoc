@@ -68,7 +68,11 @@ THE COMPARISON (disputes), code, mechanical, flags only, CELLS only: each cell t
 the checker's cells. A checker row is matched to the writer's row by the row's cells (_home_row): each printed cell votes
 for the one checker row its words fall in, and the row its NAME votes for is the match unless another checker row holds
 strictly more of its cells (a name printed on another row's copy is then the cell disputed, never its row's values);
-with no name vote, the one row with the most. A cell AGREES
+with no name vote, the one row with the most. A copy two of the table's CELLS print votes for no row (one copy given to
+two rows is no evidence of which row it is; a sentence of the note printing a row's words is no other row, so its cell
+still votes). When the name's row only TIES another row (a row of a name and one value, each on another row's copy of
+the same words), the name's row is the match and the NAME is disputed too, against the other row's name - so whichever
+of the two is on another row's copy reaches the referee (flags only: more cells reach it, never fewer). A cell AGREES
 when every printed word the checker gave to some cell is in the checker's cell of the same row and column, and at least
 one is: words the checker gave to no cell (an opener, a joining word, a naming word) are no evidence either way, so a
 boundary is never a disagreement. Any other cell - the checker heard it in another row or column, or heard none of it -
@@ -761,40 +765,52 @@ def disputes(evaluation, read) -> list:
     of the checker's cell of the same row and column ([] when the checker gave that row no such cell, or no row of its
     own matched the writer's). Positions only; nothing here reads what a word means."""
     assigned, heard_cells = {}, {}
-    shared = {position for position, printers in evaluation.printed_map().items() if len(printers) > 1}
     for key, number, column, positions in read.cells:
         heard_cells[(key, number, column)] = positions
         for position in positions:
             assigned[position] = (key, number, column)
-    found = []
+    rows = []
     for key in evaluation.template.section_keys:
         section = evaluation.template.section[key]
         if section['shape'] != checks.TABLE:
             continue
-        first = section['columns'][0][0]
         for item in evaluation.sections[key]:
-            if not item.row:
+            if item.row:
+                rows.append((key, section['columns'][0][0], item, [
+                    sentence for sentence in item.sentences
+                    if sentence.kind == checks.DICTATED and sentence.column and sentence.positions]))
+    # a copy two CELLS print is no evidence of which row it is; a sentence printing a row's words is no other row
+    printers = defaultdict(int)
+    for _key, _first, _item, cells in rows:
+        for sentence in cells:
+            for position in sentence.positions:
+                printers[position] += 1
+    shared = {position for position, count in printers.items() if count > 1}
+    found = []
+    for key, first, item, cells in rows:
+        home, rivals = _home_row(key, first, cells, assigned, shared)
+        for sentence in cells:
+            hits = {assigned[position] for position in sentence.positions if position in assigned}
+            agrees = home is not None and bool(hits) and hits == {(home[0], home[1], sentence.column)}
+            if agrees and not (rivals and sentence.column == first):
                 continue
-            cells = [sentence for sentence in item.sentences
-                     if sentence.kind == checks.DICTATED and sentence.column and sentence.positions]
-            home = _home_row(key, first, cells, assigned, shared)
-            for sentence in cells:
-                hits = {assigned[position] for position in sentence.positions if position in assigned}
-                if home is not None and hits and hits == {(home[0], home[1], sentence.column)}:
-                    continue
+            if agrees:  # the name only tied another row: disputed too, against that row's name (none for two rows)
+                heard = heard_cells.get((rivals[0][0], rivals[0][1], first), ()) if len(rivals) == 1 else ()
+            else:
                 heard = heard_cells.get((home[0], home[1], sentence.column), ()) if home is not None else ()
-                found.append({'sentence': sentence.id, 'table': key, 'item': item.id, 'column': sentence.column,
-                              'printed': sorted(sentence.positions), 'heard': sorted(heard)})
+            found.append({'sentence': sentence.id, 'table': key, 'item': item.id, 'column': sentence.column,
+                          'printed': sorted(sentence.positions), 'heard': sorted(heard)})
     return found
 
 
 def _home_row(key, first, cells, assigned, shared=frozenset()):
-    """The checker row a writer's row of table ``key`` is compared with: each of its printed ``cells`` votes for the ONE
-    checker row of that table its words the checker gave a cell fall in (a cell whose words fall in none, or in two,
-    votes for none - nor one printing a word another cell prints too, ``shared``: one copy given to two rows is no
-    evidence of which row it is); the row its NAME (``first`` column) votes for, unless another row has strictly more
-    votes - so a name printed on another row's copy is the one cell disputed, never its row's values; with no name vote,
-    the one row with the most votes. None when no row is so found (a tie, or no vote at all)."""
+    """(the checker row a writer's row of table ``key`` is compared with, the rows its name's row only ties): each of its
+    printed ``cells`` votes for the ONE checker row of that table its words the checker gave a cell fall in (a cell whose
+    words fall in none, or in two, votes for none - nor one printing a word another CELL prints too, ``shared``: one copy
+    given to two rows is no evidence of which row it is); the row its NAME (``first`` column) votes for, unless another
+    row has strictly more votes - so a name printed on another row's copy is the one cell disputed, never its row's
+    values - with the rows that tie it (its name is then disputed too); with no name vote, the one row with the most
+    votes. (None, []) when no row is so found (a tie, or no vote at all)."""
     votes, named = defaultdict(int), None
     for sentence in cells:
         if shared.intersection(sentence.positions):
@@ -806,12 +822,12 @@ def _home_row(key, first, cells, assigned, shared=frozenset()):
             if sentence.column == first:
                 named = row
     if not votes:
-        return None
+        return None, []
     most = max(votes.values())
     leaders = [row for row, count in votes.items() if count == most]
     if named is not None and votes[named] == most:
-        return named
-    return leaders[0] if len(leaders) == 1 else None
+        return named, [row for row in leaders if row != named]
+    return (leaders[0] if len(leaders) == 1 else None), []
 
 
 def _labelled_words(transcript, positions) -> str:

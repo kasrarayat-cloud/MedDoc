@@ -384,6 +384,38 @@ class TheComparisonTests(Built):
                                 if dispute['item'] == second), [('diameter', ()), ('reflux', ())])
         self.assertEqual([dispute for dispute in found if dispute['item'] != second], [])
 
+    def swap_settled(self, name):
+        """The named residual of round case ``name`` (two rows swapping identical words, valid tags) compared with the
+        true checker, and the disputes settled by a referee reading the truth: (disputes, scores after)."""
+        case = case_of(name)
+        true = made(case)
+        swapped = made(case, raw=patterns.swap_answer(case, true.template)[0])
+        evaluation = swapped.evaluate()
+        found = labels.disputes(evaluation, heard(case, true))
+        after = with_record(swapped, record(found, cs.truth_referee(case, evaluation, found)))
+        return case, evaluation, found, patterns.score(case, after)
+
+    def test_a_sentence_printing_a_rows_words_leaves_the_rows_cells_voting(self):
+        """The impression repeats the rows' names on the rows' own copies: those copies are printed twice - by a cell and
+        by a sentence - yet a sentence is no other row, so the names still vote: the two swapped diameters are the cells
+        disputed, each against its own row's copy, and the truth's referee pins both back."""
+        case, evaluation, found, scored = self.swap_settled('r12w-c1-c1_impression_after_rows_separate_sources')
+        self.assertTrue({8, 9, 15, 16} <= {position for position, printers in evaluation.printed_map().items()
+                                          if len(printers) > 1}, 'the names, printed by a cell and a sentence')
+        self.assertEqual(sorted((dispute['column'], tuple(dispute['printed']), tuple(dispute['heard'])) for dispute in found),
+                         [('diameter', (10, 11), (17, 18)), ('diameter', (17, 18), (10, 11))])
+        self.assertEqual(set(scored.values()) - {'OWN', 'NO_TRUTH'}, set(), scored)
+
+    def test_a_name_that_only_ties_another_row_is_disputed_too(self):
+        """A junction row is its name and one value: the right leg's junction row printing the left leg's 'junction'
+        votes for the left row by its name and for its own by its value - a tie the name breaks, so the name is disputed
+        too, against the tied row's name, and the truth's referee pins each name back."""
+        case, evaluation, found, scored = self.swap_settled('r12w-c6-l1_two_legs_alike_value_first_junctions')
+        names = sorted((tuple(dispute['printed']), tuple(dispute['heard'])) for dispute in found
+                       if dispute['column'] == 'vein')
+        self.assertEqual(names, [((13,), (32,)), ((32,), (13,))])
+        self.assertEqual(set(scored.values()) - {'OWN', 'NO_TRUTH'}, set(), scored)
+
     def test_boundary_words_are_never_a_disagreement(self):
         """A writer's cell that also prints words the checker gave no cell (an opener, a joining word) agrees; so does
         a checker's cell holding more words than the writer's."""
