@@ -91,6 +91,23 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
         draft = aw.Draft(case_of('B6m-R14-WORDS-2-own', texts), raw=raw_of(texts, rows))
         self.assertEqual(cell_texts(draft.evaluate(), 'reflux'), ['.5 seconds,', '5 seconds.'])
 
+    def test_control_an_invalid_tag_whose_only_copy_its_own_row_cites_is_no_other_rows_value(self):
+        """The junction's reflux cell quoting its OWN row's diameter words ('6 millimeters,', said once) on labels that
+        are not valid: that copy is its own row's, so no other row's value can print - it is pinned by surface as before
+        (two cells of one row print the same words: used twice, that item asks) and never said to be another row's."""
+        texts = grouped('.5', '5')
+        own_row = dict(source(texts, 'S3', '6 millimeters,'),
+                       tags=[tables.label(p) for p in at(texts, 'S4', '.5 seconds,')])
+        rows = [[cell('vein', source(texts, 'S3', 'great saphenous vein at the junction')),
+                 cell('diameter', source(texts, 'S3', '6 millimeters,')), cell('reflux', own_row)],
+                [cell('vein', source(texts, 'S3', 'proximal thigh')), cell('diameter', source(texts, 'S3', '5 millimeters.')),
+                 cell('reflux', source(texts, 'S4', '5 seconds.'))]]
+        written = aw.Draft(case_of('B6m-R14-WORDS-2-own-row', texts), raw=raw_of(texts, rows)).evaluate()
+        self.assertEqual(cell_texts(written, 'reflux'), ['6 millimeters,', '5 seconds.'])
+        self.assertEqual(written.crossed, set())
+        self.assertFalse([label for label in n2(written) if OTHER_ROW in label])
+        self.assertTrue([item for item in written.open if item['kind'] == 'used_twice'], 'two cells, one copy: asked')
+
     def test_the_n2_items_words_are_true_of_every_input_that_makes_them(self):
         """Every cell the claim leaves NOT PINNED for this reason has an only copy holding a word another row's cell
         cites, and its labels are not valid - over the punctuation set both ways."""
@@ -252,6 +269,7 @@ class R14Gate1ASilentLoopLosesTheCheckItNeverRefusesItTests(GateCase):
         check.refresh_from_db()
         self.assertEqual((check.state, check.error), (dm.DictationJob.FAILED, labels.WAITED))
         self.assertEqual(self.records(draft), [], 'lost, not refused: no record')
+        self.assertEqual(len(self.check_jobs(dictation)), 1, 'the read queued nothing into the silent loop')
         rows = {item['table_check'] for item in self.check_items(dictation)}
         self.assertEqual(rows, {checks.TABLE_NOT_CHECKED}, 'meanwhile every printed row his to check, Sign never waits')
         self.assertEqual(self.client.get(f'/api/dictations/{dictation.pk}').status_code, 200)
@@ -328,6 +346,17 @@ class R14Gate2EveryGateOfAFirstCheckTests(GateCase):
         dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.FAILED, http_status=500)
         self.assertEqual(labels.requeue_lost_checks(now=NOW), 1)
 
+    def test_the_live_gate_holds_the_re_queue_until_it_opens(self):
+        """The live gate (V1-D-23): no recorded go of the owner (NOTE_AUTHORIZATION_REF empty) - a first check would send
+        nothing, so the one re-check is not spent on it: it waits, and is queued once the go stands."""
+        from dictation.note import request as note_request
+        dictation, draft, check = self.lost()
+        self.assertEqual(note_request.writer().mode, note_request.LIVE, 'the live writer: its gate is read')
+        with override_settings(NOTE_AUTHORIZATION_REF=''):
+            self.assertEqual(labels.requeue_lost_checks(now=NOW), 0)
+        self.assertEqual((len(self.check_jobs(dictation)), self.records(draft)), (1, []))
+        self.assertEqual(labels.requeue_lost_checks(now=NOW), 1)
+
     def test_no_room_under_the_ceiling_never_queues_a_check_it_cannot_send(self):
         dictation, draft, check = self.lost()
         dm.DictationRun.objects.create(dictation=dictation, purpose=dm.DictationRun.CHECK_TABLE,
@@ -376,6 +405,33 @@ class R14Gate4OneReCheckADraftTests(GateCase):
         [made] = self.records(draft)
         self.assertEqual((made['state'], made['kind'], made.get('resent')), (labels.NOT_CHECKED, labels.UNREADABLE, None))
         reads = dm.DictationRun.objects.filter(adapter_version=labels.CHECK_VERSION, dictation=dictation).count()
+        self.assertEqual(reads, 3, 'two of the lost job, one of the job queued once more')
+
+    def test_a_lost_referee_re_send_queued_once_more_sends_the_referee_once_and_never_again(self):
+        """The referee's read is counted the same way: the lost job made its checker read and its referee's read twice
+        (failed, then the re-send lost at the switch-back, its unknown outcome settled) - the job queued once more makes
+        its checker read and ONE referee read: failing, it is not sent again, and the dispute is the doctor's."""
+        dictation, draft, check = self.lost(runs=[(dm.DictationRun.SUCCEEDED, '')])
+        for state in (dm.DictationRun.FAILED, dm.DictationRun.UNKNOWN):
+            dm.DictationRun.objects.create(dictation=dictation, job=check, purpose=dm.DictationRun.CHECK_TABLE,
+                                           account=dm.DictationRun.ANTHROPIC, state=state, sent=True,
+                                           adapter_version=labels.REFEREE_VERSION, request_sha256='4' * 64,
+                                           worst_case_units=pricing_units('0.10'),
+                                           reconciled_at=NOW if state == dm.DictationRun.UNKNOWN else None)
+        self.assertEqual(labels.requeue_lost_checks(now=NOW), 1)
+        evaluation = self.as_written(dictation)
+        heard = cs.agreeing_answer(evaluation, drop={('superficial', 1, 'reflux')})
+        found = labels.disputes(evaluation, labels.read_check(heard, evaluation.transcript, self.template))
+        self.assertEqual(len(found), 1)
+        writer, end = self.checked(dictation, self.check_jobs(dictation)[1],
+                                   [said(heard), said('A'), said(cs.referee_answer(found, ['A']))])
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 2), 'no referee re-send: the draft had its')
+        [made] = self.records(draft)
+        self.assertEqual((made['referee']['state'], made['referee']['kind'], labels.REFEREE_READ in made.get('resent', {})),
+                         (labels.NOT_CHECKED, labels.UNREADABLE, False))
+        [item] = self.check_items(dictation)
+        self.assertEqual(item['table_check'], checks.DISPUTED)
+        reads = dm.DictationRun.objects.filter(adapter_version=labels.REFEREE_VERSION, dictation=dictation).count()
         self.assertEqual(reads, 3, 'two of the lost job, one of the job queued once more')
 
     def test_a_check_lost_before_any_send_still_gets_its_one_re_send(self):
