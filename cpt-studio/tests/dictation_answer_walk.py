@@ -20,13 +20,17 @@ OWN rendering of each place's name - '<section title>', '<title>, item N' (the n
 sentence of its place that ENDS with those words) or “words” (the one that IS them) - never choice_labels, _used_places,
 the review's 'holding' set or the product's answer_names:
   W1 every sentence, cell, item, fixed line, typed field, fact answer or gap answer that changes (kind, text or positions;
-     positions alone count) is a place the pressed answer names; a label naming a place that is not there, or a quote
-     fitting no sentence or two, is LABEL_AMBIGUOUS;
+     positions alone count) is a place the pressed answer names - a finding's fixed line with its sentence, and (B6j
+     step 4) a section's 'Not documented.' line with any place the press names in that section or adds to it: that line
+     prints only while the section prints nothing else; a label naming a place that is not there, or a quote fitting no
+     sentence or two, is LABEL_AMBIGUOUS;
   W2 a used entry's Leave it out leaves the entry's printed words in none of the places its label named;
   W3 no offered answer is refused - but by the hold rule (V1-D-20 point 4: 'held', 'held_row', whose sentence tells him
      to decide the holding words first), counted apart as HELD;
   W4 no DEAD state: an open must-act item with no answer that applies, nor a holding entry he can answer first;
   W5 truncation counted per case (the cap a caller states).
+  GUARD (the lead's D885 (4)) every accepted press is judged by the note route's own guard too (checks.answer_guard: the
+     places named read structurally, never from the label) - 'GUARD:<code>' when it would refuse it.
 Ends (no decision left) are recorded by what their note body prints."""
 from __future__ import annotations
 
@@ -330,6 +334,19 @@ def body(evaluation):
     return [line.text for line in evaluation.shown_lines if line.kind not in ('identity', 'title', 'header')]
 
 
+def op_sections(op, before, before_snap) -> set:
+    """The sections an op adds to by its own fields: a fact's answer its fact's section, a gap's answer and Add a row
+    theirs, Type it its row's."""
+    kind = op.get('op')
+    if kind == 'fact':
+        return {(before.template.fact.get(op.get('fact')) or {}).get('section', '')}
+    if kind in ('gap', checks.ADD_ROW):
+        return {op.get('section')}
+    if kind == checks.TYPE_CELL and ('item', op.get('item')) in before_snap:
+        return {before_snap[('item', op['item'])][1][0]}
+    return set()
+
+
 def judge(press, before, after, before_snap, after_snap, edit_id, lenient=False):
     """W1 and W2 for one press: [(code, detail)]. ``lenient``: the judge the strict one replaces, for its positive control -
     an entry's answer naming no place may change any sentence printing its words (B6c's 'holding' reading)."""
@@ -340,6 +357,10 @@ def judge(press, before, after, before_snap, after_snap, edit_id, lenient=False)
         names |= {('s', sentence.id) for sentence in before.dictated() if words & sentence.positions}
     # the items whose sentences the press names: a finding's fixed line prints with its item, so it is theirs too
     items = {before_snap[atom][1][1] for atom in names if atom[0] == 's' and atom in before_snap}
+    # the sections the press names a place in or adds to: a section's 'Not documented.' line prints only while the section
+    # prints nothing else, so it is theirs too (the lead's D885 (4) guard reads the same rule: checks.answer_guard)
+    sections = {before_snap[atom][1][0] for atom in names if atom in before_snap} | op_sections(press.op, before,
+                                                                                              before_snap)
     made = (f'n{edit_id}', f't{edit_id}')  # what a typed answer, Type it or Add a row makes takes the act's own id
     for atom, spot in changed(before_snap, after_snap).items():
         if covered(names, atom, spot):
@@ -348,6 +369,8 @@ def judge(press, before, after, before_snap, after_snap, edit_id, lenient=False)
                 and str(atom[1]).split('.')[0] in made:
             continue
         if atom[0] == 'line' and spot[1] in items:
+            continue
+        if atom[0] == 'line' and atom[1] == f'gap:{spot[0]}' and spot[0] in sections:
             continue
         out.append(('W1', (press.label, press.op.get('op'), atom)))
     choice = str(press.op.get('choice', ''))
@@ -361,6 +384,18 @@ def judge(press, before, after, before_snap, after_snap, edit_id, lenient=False)
     if press.problems:
         out.append(('LABEL_AMBIGUOUS', (press.label, press.problems)))
     return out
+
+
+def guard_of(before, after, acts) -> str:
+    """checks.answer_guard of the last act of ``acts`` (as the note route stores it) made on ``before``: '' when it
+    passes; 'ABSENT' on a code without the guard (before the lead's D885 (4))."""
+    guard = getattr(checks, 'answer_guard', None)
+    if guard is None:
+        return 'ABSENT'
+    last = acts[-1]
+    if last[0] == 'edit':
+        return guard(before, after, 'edit', last[2])
+    return guard(before, after, 'decision', {'start': last[2], 'end': last[3], 'choice': last[4], **last[5]})
 
 
 def walk(draft, *, cap=20000, depth=None, free=True, lenient=False, branch=BRANCH):
@@ -409,6 +444,12 @@ def walk(draft, *, cap=20000, depth=None, free=True, lenient=False, branch=BRANC
             for code, detail in judge(press, evaluation, after, snap, snapshot(after), edits + 1, lenient):
                 tally[code] += 1
                 examples.setdefault(code, (len(acts), detail))
+            # the lead's D885 (4): the note route's answer guard judges the same press - a second, structured reading of
+            # what it names (checks.answer_names) that must refuse no offered answer; counted 'GUARD:<code>'
+            guarded = guard_of(evaluation, after, after_acts)
+            if guarded:
+                tally[f'GUARD:{guarded}'] += 1
+                examples.setdefault(f'GUARD:{guarded}', (len(acts), press.label, press.op))
             if not expands:
                 continue
             key = state_key(after)

@@ -194,6 +194,13 @@ def note_edit(request, dictation_id):
         edits = dm.NoteEdit.objects.filter(draft_id=loaded.draft.pk).count()
         decisions = dm.NoteDecision.objects.filter(draft_id=loaded.draft.pk).count()
         after = compose.load(dictation, draft=loaded.draft)
+        # the lead's D885 (4) (lane B's B6j): the answer guard - an act that changed a place its answer does not name,
+        # left a Leave it out's words where it named, or left the note unreadable is refused; the raise rolls the act and
+        # last_change_at back (this transaction). Admission only: never at replay, and no offer is filtered
+        guarded = checks.answer_guard(loaded.evaluation, after.evaluation if after is not None else None, kind, stored)
+        if guarded:
+            log.warning('a note act was refused by the answer guard (%s)', guarded)
+            raise house_api.ApiError(409, checks.REFUSALS['unnamed'], refusal='unnamed')
         audit.record(membership.workspace, 'dictation.note_edited', actor=request.user, dictation=str(dictation.pk),
                      draft=loaded.draft.pk, act=checks.act_name(kind, stored), edits=edits,
                      decisions=decisions, open=len(after.evaluation.open))

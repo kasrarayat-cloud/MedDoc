@@ -10,7 +10,8 @@ code's own choice labels, used places or holds. And it tightens tests/test_dicta
 
 - THE WALK, over every fixed case (tests/dictation_round_cases.py: 109) and the enumerated patterns: W1 an answer changes
   only what it names; W2 a used entry's Leave it out leaves its words in none of the places it named; W3 no offered answer
-  refused but by the hold rule; W4 no dead state; LABEL_AMBIGUOUS none; W5 truncation only where named below.
+  refused but by the hold rule; W4 no dead state; LABEL_AMBIGUOUS none; W5 truncation only where named below; and (D885
+  (4)) the note route's answer guard refuses none of the presses (GUARD).
 - THE NEVER-EVENTS: R12-VIEW-1 (an order of the answers ends with the patient's identity out of the note body - three
   ends, as B6h and release 4.2 had); nfn_two (one Leave it out takes every printed copy out); R12-VIEW-2 (no quote equals
   or ends another alike choice's sentence).
@@ -35,7 +36,7 @@ STRICT = ('W1', 'W2', 'DEAD', 'DEAD_ITEM', 'LABEL_AMBIGUOUS', 'UNREAD', 'DRAFT_U
 
 def failures(result):
     tally = result['tally']
-    out = {code: count for code, count in tally.items() if code in STRICT or code.startswith('W3:')}
+    out = {code: count for code, count in tally.items() if code in STRICT or code.startswith(('W3:', 'GUARD:'))}
     return out
 
 

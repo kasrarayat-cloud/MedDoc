@@ -384,6 +384,9 @@ REFUSALS = {
     # the lead's D818 (E): a Delete the row other than its row item's own, while that item asks words (code 'held')
     'held_row': 'First answer the words this row leaves out, in its item under Questions and gaps: its own Delete the '
                 'row says every word it leaves out.',
+    # the lead's D885 (4) (lane B's B6j): the answer guard - the act would change a place its answer does not name, leave
+    # a Leave it out's words in a place it named, or leave the note unreadable (answer_guard); nothing is appended
+    'unnamed': 'This answer would change a part of the note it does not name, so it was not made. Reload the page.',
 }
 
 # The review payload's `items` (DICT-R-4): the page's words for each must-act item and its choices. Fixed words only.
@@ -4835,6 +4838,148 @@ def decision_data(evaluation: Evaluation, stored) -> dict:
         if key in stored:
             data[key] = stored[key]
     return data
+
+
+# --- the answer guard: an answer changes only what it names (the lead's D885 (4), lane B's B6j) --------------------------
+# Admission only: the note route (dictation.views_note.note_edit) reads the state the act makes and refuses it, 409
+# 'unnamed', when it changed a place the pressed answer does not name (G1), when a used entry's Leave it out left its words
+# in a place it named (G2), or when the note is unreadable after it (G3). Never at replay; nothing filters the offers.
+
+def _unwrapped(kind, stored) -> tuple:
+    """(the act's own op or choice, its own fields): an act stored under CLAIMED (the lead's D862 (R)) read as the one it
+    records."""
+    if kind == 'edit':
+        act = stored['act'] if stored.get('op') == CLAIMED and isinstance(stored.get('act'), Mapping) else stored
+        return act.get('op'), act
+    return (stored['act'] if stored.get('choice') == CLAIMED else stored.get('choice')), stored
+
+
+def answer_names(evaluation: Evaluation, kind, stored) -> frozenset:
+    """The places the PRESSED answer names, read from the state it was pressed on - the state its label was drawn from:
+    each an atom - ('s', id) a sentence or cell; ('item', id) an item or row with all it holds; ('slot', item, column) a
+    row's cell, printed or not; ('line', id) a fixed line; ('field', name) a typed field; ('fact', key, item) a fact's
+    slot; ('gap', section) a section's gap answer; ('new', section) what the act itself adds to that section. Edit, Delete
+    and Keep as your own: its sentence; Delete the row: its row; a used-twice item's Keep it in: every place the item
+    shows; Put it back: the sentence it names (a used entry's Keep it in the note: nothing printed); a used entry's Leave
+    it out: every place printing its words now - the places its label names (Evaluation._used_places, as choice_labels
+    reads them); Keep the line, Remove it: its line and the answer it prints (a gap's or a fact's); a gap's answer: its
+    section's line; a fact's answer: its slot and line; a field's [Edit]: the field; Type it: its cell; Add a row: its table's new row; the parked acts (as it ships no
+    item offers one): their own row, or the sentence they put words back into."""
+    act, fields = _unwrapped(kind, stored)
+    names = set()
+    if kind == 'decision':
+        if act == PUT_BACK and fields.get('sentence'):
+            names.add(('s', fields['sentence']))
+        elif act == LEAVE_OUT:
+            entry = evaluation.entry_by_key.get((fields.get('start'), fields.get('end')))
+            if entry is not None and entry.used:
+                names.update(('s', sentence_id) for sentence_id in evaluation._used_places(entry))
+        return frozenset(names)
+    if act in ('edit', 'delete', 'keep_own'):
+        names.add(('s', fields.get('sentence')))
+    elif act == 'delete_item':
+        names.add(('item', fields.get('item')))
+    elif act == 'place':
+        twice = next((item for item in evaluation.open if item['kind'] == 'used_twice'
+                      and (item['start'], item['end']) == (fields.get('start'), fields.get('end'))), None)
+        names.update(('s', sentence_id) for sentence_id in (twice['sentences'] if twice else [fields.get('sentence')]))
+    elif act == 'fact':
+        section = (evaluation.template.fact.get(fields.get('fact')) or {}).get('section', '')
+        names.update({('fact', fields.get('fact'), fields.get('item')),
+                      ('line', f"fact:{fields.get('fact')}:{fields.get('item')}"), ('new', section)})
+    elif act == 'gap':
+        names.update({('gap', fields.get('section')), ('line', f"gap:{fields.get('section')}"),
+                      ('new', fields.get('section'))})
+    elif act == 'field':
+        names.add(('field', fields.get('field')))
+    elif act in (KEEP_LINE, REMOVE_LINE):
+        line = fields.get('line') or ''
+        names.add(('line', line))
+        if line.startswith('gap:'):  # a fixed line is an answer's printed form: Remove it takes that answer out with it
+            names.add(('gap', line[len('gap:'):]))
+        elif line.startswith('fact:'):
+            fact, _, item = line[len('fact:'):].partition(':')
+            names.add(('fact', fact, item))
+    elif act == TYPE_CELL:
+        names.add(('slot', fields.get('item'), fields.get('column')))
+    elif act == ADD_ROW:
+        names.add(('new', fields.get('section')))
+    elif act in (KEEP_STRETCH, KEEP_ROW):
+        names.add(('item', fields.get('row')))
+    elif act == KEEP_PRINTED:
+        names.add(('item', (evaluation.parts.get(fields.get('part')) or {}).get('row')))
+    elif act == ANSWER:
+        if fields.get('sentence'):
+            names.add(('s', fields['sentence']))
+        asked = next((item for item in evaluation.open if item['id'] == fields.get('question')), None) or {}
+        names.update(('item', row) for row in asked.get('rows') or ())
+    return frozenset(names)
+
+
+def _places_of(evaluation: Evaluation) -> dict:
+    """{atom: (its value, (section, item, column))} of every place an act can change (answer_names' atoms)."""
+    out = {}
+    for key in evaluation.template.section_keys:
+        for item in evaluation.sections[key]:
+            out[('item', item.id)] = (True, (key, item.id, ''))
+            for sentence in item.sentences:
+                out[('s', sentence.id)] = ((sentence.kind, evaluation.sentence_text(sentence),
+                                            tuple(sorted(sentence.positions))),
+                                           (key, item.id, sentence.column if item.row else ''))
+    for line in evaluation.fixed_lines:
+        out[('line', line['id'])] = ((line['text'],), (line['section'], line['item'], ''))
+    for name, value in evaluation.typed.items():
+        out[('field', name)] = (value, ('', '', ''))
+    for (fact, item), (_act, answer) in evaluation.doctor_answers.items():
+        out[('fact', fact, item)] = (answer, ((evaluation.template.fact.get(fact) or {}).get('section', ''), item, ''))
+    for key, (_act, answer) in evaluation.gap_answers.items():
+        out[('gap', key)] = (answer, (key, '', ''))
+    return out
+
+
+def changed_places(before: Evaluation, after: Evaluation) -> dict:
+    """{atom: (section, item, column)} of every place whose value changed, appeared or vanished from ``before`` to
+    ``after``: a sentence or cell by its kind, text and positions (positions alone count), an item or row added or
+    removed, a fixed line's text, a typed field, a fact's or a gap's answer."""
+    old, new = _places_of(before), _places_of(after)
+    return {atom: (new.get(atom) or old.get(atom))[1] for atom in set(old) | set(new)
+            if old.get(atom, (None,))[0] != new.get(atom, (None,))[0]}
+
+
+def answer_guard(before: Evaluation, after, kind, stored) -> str:
+    """'' when the act ``stored`` (validate_op's, made on ``before``) changed only what its answer names in ``after``,
+    the state it makes; else the first code found - 'G3' the note unreadable after it, 'G1' a changed place it does not
+    name (a place covered by its item's, its section's or its cell's name; a fixed line by its finding's sentence named;
+    a sentence or item the act itself adds by its section's ('new', section); a section's 'Not documented.' line - which
+    prints only while the section prints nothing else - by any place the act names in that section or adds to it), 'G2'
+    a used entry's Leave it out leaving its words in a place it named."""
+    if after is None or not after.readable:
+        return 'G3'
+    names = answer_names(before, kind, stored)
+    act, fields = _unwrapped(kind, stored)
+    old = _places_of(before)
+    named_items = {old[atom][1][1] for atom in names if atom[0] == 's' and atom in old}
+    named_sections = ({old[atom][1][0] for atom in names if atom in old}
+                      | {atom[1] for atom in names if atom[0] in ('new', 'gap', 'section')}
+                      | {old[('item', atom[1])][1][0] for atom in names if atom[0] == 'slot' and ('item', atom[1]) in old})
+    for atom, (section, item, column) in changed_places(before, after).items():
+        if atom in names or ('section', section) in names or (item and ('item', item) in names) \
+                or (column and ('slot', item, column) in names):
+            continue
+        if atom[0] == 'line' and item and item in named_items:  # a finding's fixed line prints with its item
+            continue
+        if atom[0] == 'line' and atom[1] == f'gap:{section}' and section in named_sections:
+            continue  # a section's 'Not documented.' line: the section's emptiness, changed by what changes the section
+        if atom not in old and ('new', section) in names:  # what the act itself adds to its section
+            continue
+        return 'G1'
+    if kind == 'decision' and act == LEAVE_OUT:
+        entry = before.entry_by_key.get((fields.get('start'), fields.get('end')))
+        if entry is not None and entry.used:
+            for sentence in after.dictated():
+                if ('s', sentence.id) in names and set(entry.used) & sentence.positions:
+                    return 'G2'
+    return ''
 
 
 def act_name(kind, stored) -> str:
