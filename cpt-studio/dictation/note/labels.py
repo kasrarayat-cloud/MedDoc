@@ -125,7 +125,7 @@ from studio.fable import pricing
 
 from dictation import access
 from dictation import jobs as dictation_jobs
-from dictation.models import Dictation, DictationJob, DictationRun, NoteEdit
+from dictation.models import Dictation, DictationJob, DictationRun, NoteDraft, NoteEdit
 from dictation.note import checks
 from dictation.note import request as note_request
 
@@ -1110,6 +1110,12 @@ def check_table(job, *, now):
     return note_stage.NoteOutcome(state=DictationJob.SUCCEEDED, run_id=str(run.pk))
 
 
+def _check_recorded(draft_id) -> bool:
+    """Lane B's B6l: whether a check record stands in the draft's act log - its check ended WITH its record (checked, or
+    not checked with the kind of its end): such a check is not lost."""
+    return NoteEdit.objects.filter(draft_id=draft_id, op__op=TABLE_CHECK).exists()
+
+
 def requeue_lost_check(dictation, *, now=None) -> int:
     """Lane B's B6l (the owner's D894 (ii)): a table draft whose check was LOST - the newest check_table job of the live
     draft of a dictation in review ended (failed, unknown, cancelled) and the draft holds no check record: a switch-back to
@@ -1134,6 +1140,12 @@ def requeue_lost_check(dictation, *, now=None) -> int:
         state__in=(DictationJob.QUEUED, DictationJob.RUNNING))
     if not ended_jobs.exists():
         return 0  # the usual answer, read without a lock
+    # the usual answer for a table note whose check ended WITH its record (every checked note in review): read without a
+    # lock too - so the page's reads and the loop's tick take no dictation lock for it
+    live = NoteDraft.objects.filter(dictation_id=pk, replaced_at__isnull=True).order_by('-id').values_list(
+        'pk', flat=True).first()
+    if live is None or _check_recorded(live):
+        return 0
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().select_related('workspace').filter(pk=pk).first()
         if locked is None or locked.state != Dictation.REVIEW:
@@ -1150,7 +1162,7 @@ def requeue_lost_check(dictation, *, now=None) -> int:
         template = compose.template_record(draft.template_id, draft.template_version)
         if template is None or not tables_of(template):
             return 0
-        if NoteEdit.objects.filter(draft=draft, op__op=TABLE_CHECK).exists():
+        if _check_recorded(draft.pk):
             return 0  # its check recorded an end: not lost
         if NoteDecision.objects.filter(draft=draft).exists() \
                 or NoteEdit.objects.filter(draft=draft, created_by__isnull=False).exists():
