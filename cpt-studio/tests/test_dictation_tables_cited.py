@@ -606,3 +606,150 @@ class TheNoTagStateTests(SimpleTestCase):
         for gone in ("WHICH COPY A TABLE CELL PRINTS is its row's OWN STRETCH's", 'NO GUESS: its words stay on the list',
                      "is the writer's set-aside entries first, then the copy by surface"):
             self.assertNotIn(gone, docs)
+
+
+# --- (6) TAGS: the writer's tags pin (D885 (1); commit 6) ----------------------------------------------------------------
+
+# measured at step 6 (scratch/b6j/part2/probe): the seeded-wrong answers built over the table cases, by kind, and the
+# cases whose two rows cite identical words in one column (the named residual's swap)
+MEASURED_SEEDED = {'across_segments': 551, 'aside_on_cited': 11, 'fewer': 551, 'labels_in_words': 551, 'malformed': 551,
+                   'more': 551, 'non_consecutive': 551, 'not_in_segment': 551, 'other_copy': 127, 'out_of_range': 551,
+                   'shift': 551, 'two_rows_one_copy': 127}
+MEASURED_SWAPS = {'cases': 63, 'both silent': 51, 'one named': 8, 'both named': 4}
+R12_WORDS_1_VARIANTS = ('R12-WORDS-1', 'R12-WORDS-1-diameter', 'r12w-c2-s2_perforator_value_first_flips_superficial',
+                        'r12w-c2-s2b_perforator_value_first_flips_superficial_no_reflux',
+                        'r12w-c6-l1_two_legs_alike_value_first_junctions', 'r12w-c3-iden1_with_value_first_junction',
+                        'r12w-c3-words1_digits_with_value_first_junction',
+                        'r12w-c3-words2_going_back_with_value_first_reflux')
+
+
+def writer_error_ids(case, evaluation):
+    """The ids of the cells with no true copy (the writer's errors, nth 0) as the note holds them."""
+    cells = patterns.evaluation_cells(evaluation)
+    return {cells[(key, number, column)].id for key, number, column, _index, source in rc.cells_of(case)
+            if not source[2] and (key, number, column) in cells}
+
+
+class TheTagsPinTests(SimpleTestCase):
+    """D885 (1), brief 6a-6b: in a labelled table answer (note-answer@3) a source's VALID tags - not empty, each a label of
+    this draft's document, consecutive and in order, inside the segment it names, as many as its words, each position's
+    word_key its word's; words '' with tags [] the whole segment - pin the run they label; anything else claims as a
+    source with no tags does (its only copy, or NOT PINNED). No code chooses among copies anywhere in a table note."""
+    maxDiff = None
+
+    def test_r12_words_1_truth_tagged_prints_each_rows_own_copy_and_so_do_its_variants(self):
+        evaluation = draft_of(rc.CASES['R12-WORDS-1'], mode='labelled').evaluate()
+        cells = patterns.evaluation_cells(evaluation)
+        self.assertEqual([sorted(cells[('superficial', row, 'reflux')].positions) for row in (2, 3, 4)],
+                         [[20, 21], [26, 27], [32, 33]])
+        for name in R12_WORDS_1_VARIANTS:
+            case = rc.CASES[name]
+            with self.subTest(case=name):
+                evaluation = draft_of(case, mode='labelled').evaluate()
+                self.assertTrue(evaluation.readable, evaluation.reason)
+                self.assertEqual(set(patterns.score(case, evaluation).values()), {'OWN'})
+                self.assertEqual([item['kind'] for item in evaluation.open if item['kind'] in ('not_found', 'used_twice')],
+                                 [])
+
+    def test_every_fixed_case_truth_tagged_prints_every_cell_own_and_asks_nothing(self):
+        for name, case in rc.table_cases().items():
+            with self.subTest(case=name):
+                evaluation = draft_of(case, mode='labelled').evaluate()
+                self.assertTrue(evaluation.readable, evaluation.reason)
+                scored = patterns.score(case, evaluation)
+                self.assertEqual({outcome for outcome in scored.values()} - {'NO_TRUTH'}, {'OWN'}, scored)
+                errors = writer_error_ids(case, evaluation)
+                asked = {item['sentence'] for item in evaluation.open if item['kind'] == 'not_found'}
+                self.assertLessEqual(asked, errors, 'only a writer\'s error is asked')
+                for sentence in evaluation.dictated():  # no sentence prints anything but its sources' tagged runs
+                    if sentence.id not in errors:
+                        self.assertNotIn(None, sentence.sources, sentence.id)
+
+    def test_valid_tags_are_exactly_the_brief_s(self):
+        from dictation.note.request import word_label
+        case = rc.CASES['R12-WORDS-1']
+        evaluation = draft_of(case, mode='labelled').evaluate()
+        labels = {word_label(word.position): word.position for word in evaluation.transcript.words}
+        self.assertTrue(hasattr(evaluation, '_tagged_run'), 'the tags are read')
+        run = lambda source: evaluation._tagged_run(source, labels)  # noqa: E731
+        tags = [word_label(position) for position in (20, 21)]
+        self.assertEqual(run({'segment': 'S3', 'words': 'no reflux,', 'tags': tags}), (20, 21))
+        self.assertEqual(run({'segment': 'S3', 'words': 'No REFLUX', 'tags': tags}), (20, 21))  # keys, not surface
+        for why, source in (
+                ('empty', {'segment': 'S3', 'words': 'no reflux', 'tags': []}),
+                ('no label of this document', {'segment': 'S3', 'words': 'no reflux', 'tags': ['au', 'zzz']}),
+                ('not a label at all', {'segment': 'S3', 'words': 'no reflux', 'tags': ['AU', 'AV']}),
+                ('out of order', {'segment': 'S3', 'words': 'no reflux', 'tags': [tags[1], tags[0]]}),
+                ('not consecutive', {'segment': 'S3', 'words': 'no reflux', 'tags': [tags[0], word_label(26)]}),
+                ('fewer than the words', {'segment': 'S3', 'words': 'no reflux', 'tags': tags[:1]}),
+                ('more than the words', {'segment': 'S3', 'words': 'no reflux', 'tags': tags + [word_label(22)]}),
+                ('another segment', {'segment': 'S2', 'words': 'no reflux', 'tags': tags}),
+                ('across segments', {'segment': 'S1', 'words': 'reflux. Reflux', 'tags': [word_label(7), word_label(8)]}),
+                ('words not those', {'segment': 'S3', 'words': 'mid thigh', 'tags': tags}),
+                ('a label in the words', {'segment': 'S3', 'words': f'[{tags[0]}]no [{tags[1]}]reflux', 'tags': tags})):
+            with self.subTest(why):
+                self.assertIsNone(run(source))
+        whole = tuple(word.position for word in evaluation.transcript.segment_words[1])
+        self.assertEqual(run({'segment': 'S2', 'words': '', 'tags': []}), whole)
+        self.assertIsNone(run({'segment': 'S2', 'words': '', 'tags': [word_label(whole[0])]}))
+
+    def test_seeded_wrong_tags_end_asked_named_or_listed_never_silent(self):
+        tally = {}
+        for name, case in rc.table_cases().items():
+            for kind, spot in patterns.seed_spots(case):
+                with self.subTest(case=name, kind=kind, spot=spot[:2]):
+                    evaluation = draft_of(case, mode='labelled', seeded=(kind, spot)).evaluate()
+                    self.assertTrue(evaluation.readable, evaluation.reason)
+                    scored = patterns.score(case, evaluation)
+                    self.assertEqual([spot_ for spot_, outcome in scored.items()
+                                      if outcome in ('OTHER_SILENT', 'EMPTY_SILENT', 'GONE')], [])
+                    tally[kind] = tally.get(kind, 0) + 1
+        self.assertEqual(tally, MEASURED_SEEDED)
+
+    def test_the_named_residual_two_rows_swapping_identical_words_is_counted_as_other_never_accepted(self):
+        """Two rows citing identical words in one column, their valid tags swapped: each prints the other's copy - the
+        same words, so nothing the code reads can tell. Counted and reported as OTHER (the scorer reads the truth), never
+        accepted as its own; most go unnamed by any item, some meet an item naming their words."""
+        swaps = {'cases': 0, 'both silent': 0, 'one named': 0, 'both named': 0}
+        for name, case in rc.table_cases().items():
+            made = patterns.swap_answer(case, template_of(case))
+            if made is None:
+                continue
+            raw, _pair = made
+            evaluation = draft_of(case, raw=raw).evaluate()
+            scored = patterns.score(case, evaluation)
+            others = sorted(outcome for outcome in scored.values() if outcome.startswith('OTHER'))
+            with self.subTest(case=name):
+                self.assertEqual(len(others), 2, 'the swap is reported, never read as its own')
+                self.assertEqual(sum(outcome == 'OWN' for outcome in scored.values()) + 2 + list(scored.values()).count(
+                    'NO_TRUTH'), len(scored))
+            swaps['cases'] += 1
+            swaps[{2: 'both silent', 1: 'one named', 0: 'both named'}[others.count('OTHER_SILENT')]] += 1
+        self.assertEqual(swaps, MEASURED_SWAPS)
+
+    def test_a_kept_copy_and_a_fact_use_their_valid_tags_else_todays_location(self):
+        from dictation.note.request import word_label
+        case = rc.CASES['R8-WORDS-1']  # the restart: 'Mid thigh 5 millimeters,' set aside, kept as its second saying
+        read = rc.transcript(case)
+        kept = rc.true_run(read, case['set_aside'][0][4][0])
+        draft = draft_of(case, mode='labelled')
+        evaluation = draft.evaluate()
+        self.assertEqual([each.kept_as for each in evaluation.entries if each.kind == checks.SET_ASIDE], [kept])
+        raw = json.loads(json.dumps(draft.raw))
+        raw['set_aside'][0]['kept_as'][0]['tags'] = [word_label(position + 1) for position in kept]  # not its words
+        evaluation = draft_of(case, raw=raw).evaluate()
+        self.assertEqual([each.kept_as for each in evaluation.entries if each.kind == checks.SET_ASIDE], [kept],
+                         "invalid tags: today's location - the copy a sentence prints")
+        case = rc.CASES['R12-WORDS-1']
+        draft = draft_of(case, mode='labelled')
+        last = rc.copies(rc.transcript(case), 'S3', 'no reflux')[2]
+        raw = json.loads(json.dumps(draft.raw))
+        fact = next(each for each in raw['facts'] if each['fact'] == 'reflux_times')
+        fact.update(status='dictated', missing='', sources=[{'segment': 'S3', 'tags': [word_label(p) for p in last],
+                                                             'words': 'no reflux'}])
+        evaluation = draft_of(case, raw=raw).evaluate()
+        self.assertEqual([each['runs'] for each in evaluation.writer_facts if each['fact'] == 'reflux_times'], [[last]])
+        fact['sources'][0]['tags'] = []
+        evaluation = draft_of(case, raw=raw).evaluate()
+        first = rc.copies(rc.transcript(case), 'S3', 'no reflux')[0]
+        self.assertEqual([each['runs'] for each in evaluation.writer_facts if each['fact'] == 'reflux_times'], [[first]])

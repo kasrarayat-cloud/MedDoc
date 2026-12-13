@@ -58,6 +58,20 @@ class TheStrictWalkOverTheFixedCasesTests(SimpleTestCase):
         self.assertEqual(truncated, TRUNCATED_AT_CAP)
         self.assertGreater(presses, 50000)
 
+    def test_every_answer_of_every_labelled_table_case_changes_only_what_its_label_names(self):
+        """B6j step 6 (the lead's D885 (1)): the same walk over every table case's LABELLED answer, built from its
+        truth (note-answer@3: its valid tags pin every cell's own copy) - W1-W4, LABEL_AMBIGUOUS and GUARD none."""
+        bad, truncated = {}, {}
+        for name, case in rc.table_cases().items():
+            result = aw.walk(aw.Draft(case, mode='labelled'), cap=CAP)
+            found = failures(result)
+            if found:
+                bad[name] = (found, {code: result['examples'].get(code) for code in found})
+            if result['tally']['TRUNCATED']:
+                truncated[name] = result['tally']['states']
+        self.assertEqual(bad, {})
+        self.assertEqual(truncated, {})
+
 
 class TheNeverEventsTests(SimpleTestCase):
     def test_r12_view_1_an_order_of_the_answers_ends_with_the_identity_out_of_the_note_body(self):

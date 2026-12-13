@@ -74,14 +74,20 @@ with every sentence (a cell is a sentence: located in the segment its source nam
 above), and NO CODE CHOOSES AMONG COPIES (the lead's D885 (2), lane B's B6j, after round 12 and the owner's Fable
 answer D884: five rounds in a row had found a coded copy rule printing a row on another row's copy of words said more
 than once - B6e's copy by surface, B6f's one saying, B6g's one order, B6h's place of a row's name, B6i's row's own
-stretch, each the repair of the last counterexample - and every one of them is deleted, not repaired). A source of a
-cell, of a section's sentence or of a set-aside entry whose words are said ONCE in the segment it names claims that
-copy (release 4.2's "said once first"); one whose words are said MORE THAN ONCE there is NOT PINNED: it claims
-nothing. A cell or a sentence then prints nothing of it, and its must-act item (N2: Keep as your own, Type it as it
+stretch, each the repair of the last counterexample - and every one of them is deleted, not repaired). THE WRITER
+SAYS WHICH COPY: in a labelled table answer (note-answer@3, dictation.note.schema - the writer read every word of the
+dictation with its letter label, dictation.note.request.labelled_document) a source whose `tags` are VALID pins the run
+they label - valid when they are not empty, each a label of this draft's document (label k the word at Transcript
+position k, rebuilt from the transcript exactly as the request printed it: request.word_label), their positions
+consecutive and in order, all inside the segment the source names, as many as the words it quotes, and each position's
+key (word_key) the quoted word's; words '' with tags [] is the whole segment. Else a source of a cell, of a section's
+sentence or of a set-aside entry whose words are said ONCE in the segment it names claims that copy (release 4.2's
+"said once first"); one whose words are said MORE THAN ONCE there is NOT PINNED: it claims nothing. No code chooses among
+copies anywhere in a table note: valid tags, the only copy, or nothing. A cell or a sentence then prints nothing of it, and its must-act item (N2: Keep as your own, Type it as it
 should read, Delete it; Sign held) says so, naming its place first (SENTENCE_MARKS['not_pinned'] - true of every input
 that makes it: its words are said at least twice in the segment the writer named, and nothing says which time); a
 set-aside entry's words stay on the list where they were said, as no entry's (N6's "not placed in the note"). The
-writer's facts and kept copies are located as before, and print nothing. A word two sources claim is used twice (N6),
+writer's facts and kept copies are located by their valid tags, else as before, and print nothing. A word two sources claim is used twice (N6),
 and an entry whose words a cell prints is used and set aside, as before - labelled Keep it in the note / Leave it out,
 never Keep the printed one (since the lead's D859 (N3) in every note), its ONE Leave it out naming every place it takes
 them out of ("The list", below); the dictation view beside the table tags a row on the copies its cells print and
@@ -1375,14 +1381,19 @@ class Evaluation:
                     for index, source in enumerate(sentence.raw_sources):
                         order.append(('s', sentence, index, source))
         for entry in self.answer['set_aside']:
-            order.append(('a', entry, 0, {'segment': entry['segment'], 'words': entry['words']}))
+            order.append(('a', entry, 0, {'segment': entry['segment'], 'words': entry['words'],
+                                          **({TAGS: entry[TAGS]} if TAGS in entry else {})}))
         found_all = [occurrences(self.transcript, source) for (_, _, _, source) in order]
+        # the lead's D885 (1) (lane B's B6j): a labelled table answer's VALID tags pin their run first (_tagged_runs);
+        # every other source - and every source of any other answer - claims as before: its only copy, said once
+        tagged = self._tagged_runs([source for (_, _, _, source) in order])
         claims = defaultdict(list)
         chosen = [None] * len(order)
         for number, found in enumerate(found_all):
-            if len(found) == 1:
-                chosen[number] = found[0]
-                for position in found[0]:
+            run = tagged[number] if tagged[number] is not None else found[0] if len(found) == 1 else None
+            if run is not None:
+                chosen[number] = run
+                for position in run:
                     claims[position].append(order[number][0])
 
         def first_free(numbers, chosen, claims):
@@ -1398,8 +1409,8 @@ class Evaluation:
                     claims[position].append(order[number][0])
         if self.by_eye:
             # the lead's D885 (2) (lane B's B6j, after round 12 and the owner's Fable answer D884): NO CODE CHOOSES AMONG
-            # COPIES - a source said once in the segment it names claimed that copy above; one said more than once there
-            # is NOT PINNED and claims nothing (its sentence's N2 item says so: _not_pinned; a set-aside entry's words
+            # COPIES - a source's valid tags (a labelled answer's) or the one copy said in the segment it names claimed
+            # above; any other source said more than once there is NOT PINNED and claims nothing (its sentence's N2 item says so: _not_pinned; a set-aside entry's words
             # are listed where they were said, as no entry's). B6e-B6i's copy rules are deleted, not repaired
             pass
         elif not any(section['shape'] == TABLE for section in self.template.sections):
@@ -1478,6 +1489,41 @@ class Evaluation:
                     self.entry_by_key[made.key] = made
                     run = []
         self._split_entries()
+
+    def _tagged_runs(self, sources) -> list:
+        """The lead's D885 (1) (lane B's B6j, brief 6a): the run each source's `tags` pin - None for every source of an
+        answer that is no labelled table answer (note-answer@3) read while its rows are checked by eye, and for every
+        source whose tags are not VALID (_tagged_run). The label table is the draft's document's own: label k the word
+        at Transcript position k, rebuilt with the request's own labeller (dictation.note.request.word_label)."""
+        if not (self.by_eye and labelled_answer(self.answer)):
+            return [None] * len(sources)
+        from .request import word_label  # the document's labeller: the labels exactly as the writer read them
+        labels = {word_label(word.position): word.position for word in self.transcript.words}
+        return [self._tagged_run(source, labels) for source in sources]
+
+    def _tagged_run(self, source, labels):
+        """The positions a source's tags label, when they are VALID (the lead's D885 brief 6a): not empty; each a label
+        of this draft's document (``labels``); consecutive and in order; all inside the segment the source names; as
+        many as the words it quotes; each position's word_key the quoted word's. Words '' with tags [] is the whole
+        segment. Else None - the source then claims as a source with no tags does."""
+        tags, words = source.get(TAGS), source.get('words')
+        number = self.transcript.segment_of(source.get('segment'))
+        if number is None or not isinstance(words, str) or not isinstance(tags, list):
+            return None
+        own = self.transcript.segment_words[number]
+        if not words.strip():
+            return tuple(word.position for word in own) if not tags and own else None
+        tokens = words.split()
+        positions = [labels.get(tag) if isinstance(tag, str) else None for tag in tags]
+        if not positions or len(positions) != len(tokens) or None in positions:
+            return None
+        if positions != list(range(positions[0], positions[0] + len(positions))):
+            return None
+        if any(self.transcript.words[position].segment != number for position in positions):
+            return None
+        if [self.transcript.words[position].key for position in positions] != [word_key(token) for token in tokens]:
+            return None
+        return tuple(positions)
 
     def _claim_set_asides(self, order, found_all, chosen, claims, numbers):
         """The lead's D859 (N1) (lane B's B6g, after round 9's R9-IDEN-1 and R9-VIEW-2 - live since release 4.2): in a
@@ -1766,24 +1812,28 @@ class Evaluation:
             if entry.kind != SET_ASIDE or entry.reason not in CORRECTIONS or not entry.raw_kept_as:
                 continue
             own = set(entry.positions)
+            # the lead's D885 (1) (lane B's B6j): a kept copy's valid tags say which copy (never the entry's own words)
+            tagged = [None if run is not None and own.intersection(run) else run
+                      for run in self._tagged_runs(entry.raw_kept_as)]
             if entry.reason == SELF_CORRECTION:
                 # D792 (3), the lead's, after B1's second refutation (MERGE-2, on release 4.2 too): the words that
                 # replaced a self-correction are the occurrence that FOLLOWS the corrected words in their own segment -
                 # positions only, never meaning; none follows, the entry links nothing. Since D800 (1) the link only
                 # labels the entry's choices and shows the kept words as words: no act replaces them
                 segment = self.transcript.words[entry.positions[0]].segment
-                runs = [next((run for run in occurrences(self.transcript, source)
-                              if run[0] >= entry.key[1] and self.transcript.words[run[0]].segment == segment), None)
-                        for source in entry.raw_kept_as]
+                runs = [tagged[index] or next((run for run in occurrences(self.transcript, source)
+                                               if run[0] >= entry.key[1] and self.transcript.words[run[0]].segment
+                                               == segment), None)
+                        for index, source in enumerate(entry.raw_kept_as)]
             else:
                 # the lead's D859 (N2) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-GATE-1 - live since release
                 # 4.2): a repetition's kept copy is located as release 4.2 locates it - the first copy a sentence claims
                 # whole, none of whose words is the entry's, else its first occurrence - but NEVER the entry's own words:
                 # where that first occurrence shares a word with the entry, none (release 4.2 fell back to it, often the
                 # entry's own printed words, and the page drew 'Kept: "..."' over the very words its answer took out)
-                runs = [_ranked(occurrences(self.transcript, source),
-                                [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
-                        for source in entry.raw_kept_as]
+                runs = [tagged[index] or _ranked(occurrences(self.transcript, source),
+                                                 [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
+                        for index, source in enumerate(entry.raw_kept_as)]
                 runs = [None if run is not None and own.intersection(run) else run for run in runs]
             if runs and all(run is not None for run in runs):
                 entry.kept_as = tuple(sorted(set().union(*runs)))
@@ -1798,8 +1848,10 @@ class Evaluation:
                 if scope == 'note':
                     return all(any(owner[0] == section for owner in sentence_claims[p]) for p in run)
                 return all(any(owner[1] == item_id for owner in sentence_claims[p]) for p in run)
-            runs = [_ranked(occurrences(self.transcript, source), [in_scope, lambda run: all(p in claimed for p in run)])
-                    for source in answer['sources']]
+            tagged = self._tagged_runs(answer['sources'])  # the lead's D885 (1): a fact's valid tags say which copy
+            runs = [tagged[index] or _ranked(occurrences(self.transcript, source),
+                                             [in_scope, lambda run: all(p in claimed for p in run)])
+                    for index, source in enumerate(answer['sources'])]
             self.writer_facts.append({'fact': answer['fact'], 'item': item_id, 'number': answer['item_number'],
                                       'status': answer['status'], 'runs': runs, 'missing': answer['missing']})
 

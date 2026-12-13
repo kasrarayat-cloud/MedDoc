@@ -119,3 +119,18 @@ class FixedCasePins:
                     if len(rc.copies(evaluation.transcript, entry[0], entry[1])) > 1:
                         self.assertFalse([each.id for each in evaluation.entries if each.writer_id == writer_id], entry)
                 judge_not_pinned(self, evaluation, name)
+
+    def test_each_case_truth_tagged_prints_every_cell_with_a_truth_on_its_own_copy(self):
+        """Step 6 (the lead's D885 (1)): each case's labelled answer, built from its truth (tests/
+        dictation_table_patterns.raw_answer's 'labelled'), prints every cell that has a true copy on that copy; a writer's
+        error (nth 0) is never silent."""
+        from tests import dictation_answer_walk as aw
+        from tests import dictation_table_patterns as patterns
+        for name, case in self.cases().items():
+            if case['tables'] is None:
+                continue
+            with self.subTest(case=name):
+                evaluation = aw.Draft(case, mode='labelled').evaluate()
+                self.assertTrue(evaluation.readable, evaluation.reason)
+                scored = patterns.score(case, evaluation)
+                self.assertEqual(set(scored.values()) - {'NO_TRUTH'}, {'OWN'}, scored)
