@@ -187,6 +187,12 @@ def said_as(dictation, event):
 
 
 class RecheckGateCase(GateCase):
+    def the_record(self, draft):
+        """The draft's one check record - asserted to be exactly one first."""
+        made = self.records(draft)
+        self.assertEqual(len(made), 1, f'one check record: {made}')
+        return made[0]
+
     def bound(self, dictation, check):
         """A hook: the server's bound ends ``check`` (the loop silent 600 s, the job started 1000 s ago) - R14-GATE-3."""
         def hook():
@@ -240,8 +246,9 @@ class N6aOnlyAReadSentIsAReadMadeTests(RecheckGateCase):
         again = self.check_jobs(dictation)[1]
         writer, end = self.checked(dictation, again, [DECLINED, self.agreeing(dictation)])
         self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 2), 'its one re-send was made')
-        [made] = self.records(draft)
-        self.assertEqual((made['state'], made['resent'][labels.TABLE_CHECK]['kind']), (labels.CHECKED, 'declined'))
+        made = self.the_record(draft)
+        self.assertEqual((made['state'], (made.get('resent') or {}).get(labels.TABLE_CHECK, {}).get('kind')),
+                         (labels.CHECKED, 'declined'))
         self.assertEqual(self.check_items(dictation), [])
 
     def test_r15_gate_1_the_referees_read_counts_the_same_way(self):
@@ -254,7 +261,7 @@ class N6aOnlyAReadSentIsAReadMadeTests(RecheckGateCase):
         again = self.check_jobs(dictation)[1]
         writer, end = self.checked(dictation, again, [DECLINED, said(cs.referee_answer(found, ['A']))])
         self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 2), 'the referee read sent once more')
-        [made] = self.records(draft)
+        made = self.the_record(draft)
         self.assertEqual((made['state'], made.get('reused'), made['referee']['state']),
                          (labels.CHECKED, True, labels.CHECKED))
         self.assertEqual(self.check_items(dictation), [], "the referee's answer: the writer's copy, nothing asked")
@@ -283,7 +290,7 @@ class N6bTheRefereeIsReusedAsTheCheckerIsTests(RecheckGateCase):
         self.assertEqual(labels.requeue_lost_checks(now=NOW), 1)
         writer2, end = self.checked(dictation, self.check_jobs(dictation)[1], [DECLINED, said('never asked')])
         self.assertEqual((end, len(writer2.sends)), (dm.DictationJob.SUCCEEDED, 0), 'checker and referee reused')
-        [made] = self.records(draft)
+        made = self.the_record(draft)
         self.assertEqual((made['state'], made['referee']['state'], [d['answer'] for d in made['disputes']]),
                          (labels.CHECKED, labels.CHECKED, ['writer']))
         self.assertIs(made['referee'].get('reused'), True)
@@ -379,7 +386,9 @@ class N4ARecordSaysOnlyWhatHappenedTests(RecheckGateCase):
 
     def assert_refused(self, dictation, read, kind, refused):
         self.assertEqual(rows_of(dictation, RESENT), [], 'no row says a read was sent once more')
-        [(_, data)] = rows_of(dictation, REFUSED)
+        refused_rows = rows_of(dictation, REFUSED)
+        self.assertEqual(len(refused_rows), 1, f'one row says the re-send was refused: {refused_rows}')
+        [(_, data)] = refused_rows
         self.assertEqual((data['read'], data['kind'], data['refused']), (read, kind, refused))
         self.assertEqual(said_as(dictation, REFUSED), [(REFUSED_SAYS, f'kind {kind} · read {read} · refused {refused}')])
 
@@ -399,8 +408,10 @@ class N4ARecordSaysOnlyWhatHappenedTests(RecheckGateCase):
         with override_settings(DICTATION_CEILING_USD=str(ceiling)):
             writer, end = self.checked(dictation, check, [said('the rows are fine'), said('never asked for')])
         self.assertEqual(len(writer.sends), 1)
-        [made] = self.records(draft)
-        [first] = self.runs(dictation)
+        made = self.the_record(draft)
+        runs = self.runs(dictation)
+        self.assertEqual(len(runs), 1, 'the first read alone was made')
+        first = runs[0]
         self.assertEqual((made['state'], made['kind'], made.get('resent')), (labels.NOT_CHECKED, labels.CEILING, None))
         self.assertEqual(made.get('resend_refused'), {labels.TABLE_CHECK: {'kind': labels.UNREADABLE, 'run': str(first.pk),
                                                                           'refused': labels.CEILING}})
@@ -411,7 +422,7 @@ class N4ARecordSaysOnlyWhatHappenedTests(RecheckGateCase):
         writer = HookWriter(dictation, [DECLINED, self.agreeing(dictation)], hooks={1: lambda: self.hold(dictation)})
         self.loop(writer, check)
         self.assertEqual(len(writer.sends), 1)
-        [made] = self.records(draft)
+        made = self.the_record(draft)
         self.assertEqual((made['state'], made['kind'], made.get('resent')), (labels.NOT_CHECKED, labels.HOLD, None))
         self.assert_refused(dictation, labels.TABLE_CHECK, 'declined', labels.HOLD)
 
@@ -422,7 +433,7 @@ class N4ARecordSaysOnlyWhatHappenedTests(RecheckGateCase):
                             hooks={2: lambda: self.hold(dictation)})
         self.loop(writer, check)
         self.assertEqual(len(writer.sends), 2, 'the checker and the referee once')
-        [made] = self.records(draft)
+        made = self.the_record(draft)
         self.assertEqual((made['state'], made['referee']['state'], made['referee']['kind'], made.get('resent')),
                          (labels.CHECKED, labels.NOT_CHECKED, labels.HOLD, None))
         self.assertEqual(set(made.get('resend_refused') or {}), {labels.REFEREE_READ})
@@ -437,7 +448,7 @@ class N4ARecordSaysOnlyWhatHappenedTests(RecheckGateCase):
         writer = CountFails(dictation, [DECLINED, self.agreeing(dictation)])
         self.loop(writer, check)
         self.assertEqual((len(writer.sends), len(writer.counts)), (1, 2))
-        [made] = self.records(draft)
+        made = self.the_record(draft)
         self.assertEqual((made['state'], made['kind']), (labels.NOT_CHECKED, labels.BUSY))
         self.assert_refused(dictation, labels.TABLE_CHECK, 'declined', labels.BUSY)
 
@@ -464,8 +475,8 @@ class N4ARecordSaysOnlyWhatHappenedTests(RecheckGateCase):
         events = [event for event, _ in rows_of(dictation, RESENT, REFUSED, 'dictation.lines_sending')]
         self.assertEqual(events, ['dictation.lines_sending', 'dictation.lines_sending', RESENT],
                          'the row comes once the re-send went out, never before')
-        [made] = self.records(draft)
-        self.assertEqual(set(made['resent']), {labels.TABLE_CHECK})
+        made = self.the_record(draft)
+        self.assertEqual(set(made.get('resent') or {}), {labels.TABLE_CHECK})
         self.assertNotIn('resend_refused', made)
         self.assertEqual(said_as(dictation, RESENT),
                          [('Dictated note table rows: a read sent once more', 'kind declined · read table_check')])
@@ -545,9 +556,9 @@ class N4AReSendTheWriterDidNotSendTests(RecheckGateCase):
         writer, end = self.checked(dictation, check, [DECLINED, unsent])
         runs = self.runs(dictation)
         self.assertEqual([run.state for run in runs], [dm.DictationRun.FAILED, dm.DictationRun.NOT_SENT])
-        [made] = self.records(draft)
+        made = self.the_record(draft)
         self.assertEqual((made['state'], made['kind'], made.get('resent')), (labels.NOT_CHECKED, labels.UNAVAILABLE, None))
-        self.assertEqual(made['resend_refused'], {labels.TABLE_CHECK: {'kind': 'declined', 'run': str(runs[0].pk),
+        self.assertEqual(made.get('resend_refused'), {labels.TABLE_CHECK: {'kind': 'declined', 'run': str(runs[0].pk),
                                                                        'refused': labels.UNAVAILABLE}})
         self.assertEqual(rows_of(dictation, RESENT), [])
 
@@ -602,7 +613,7 @@ class N6bEdgesTests(RecheckGateCase):
                                                         state=dm.DictationRun.SUCCEEDED).count(), 2)
         writer2, end = self.the_job_queued_once_more(dictation, found)
         self.assertEqual((end, len(writer2.sends)), (dm.DictationJob.SUCCEEDED, 1), 'its own referee read, once')
-        [made] = self.records(draft)
+        made = self.the_record(draft)
         self.assertEqual([d['answer'] for d in made['disputes']], ['writer'])
 
 
