@@ -65,18 +65,18 @@ the template lacks, a column twice in a row, a label this dictation does not hav
 echo the labelled words, a word given to two cells - is NO read, never a partial one.
 
 THE COMPARISON (disputes), code, mechanical, flags only, CELLS only: each cell the writer's draft prints is compared with
-the checker's cells. A checker row is matched to the writer's row by the row's cells (_home_row): each printed cell votes
-for the one checker row its words fall in, and the row its NAME votes for is the match unless another checker row holds
-strictly more of its cells (a name printed on another row's copy is then the cell disputed, never its row's values);
-with no name vote, the one row with the most. A copy two of the table's CELLS print votes for no row (one copy given to
-two rows is no evidence of which row it is; a sentence of the note printing a row's words is no other row, so its cell
-still votes). When the name's row only TIES another row (a row of a name and one value, each on another row's copy of
-the same words), the name's row is the match and the NAME is disputed too, against the other row's name - so whichever
-of the two is on another row's copy reaches the referee (flags only: more cells reach it, never fewer). A cell AGREES
-when every printed word the checker gave to some cell is in the checker's cell of the same row and column, and at least
-one is: words the checker gave to no cell (an opener, a joining word, a naming word) are no evidence either way, so a
-boundary is never a disagreement. Any other cell - the checker heard it in another row or column, or heard none of it -
-is a DISPUTE: the writer's printed copy and the checker's copy of the same row and column (none when it heard none).
+the checker's cells. ROWS ARE MATCHED BY THEIR EXACT NAME LABELS, NEVER BY VOTES (lane B's B6l: the lead's D893 P3, after
+round 13's R13-WORDS-3 - B6k's vote matching let a row's two displaced values outvote its own name, so an off-by-one
+pairing or two rows swapping values disputed only the names and the referee was asked a circular question): a writer row
+is compared with the ONE checker row whose name cell (its first column) holds a word of the copy the writer row's name
+prints - the same spoken copy of the name; when no checker row's name does, or two do (or the writer row's name prints
+nothing), no row is guessed and EVERY cell of that writer row is disputed, with no copy of the checker's. A cell AGREES
+when every printed word the checker gave to some cell is in its matched checker row's cell of the same column, and at
+least one is: words the checker gave to no cell (an opener, a joining word, a naming word) are no evidence either way, so
+a boundary is never a disagreement. Any other cell - the checker heard it in another row or column, or heard none of it
+- is a DISPUTE: the writer's printed copy and the matched checker row's copy of the same column (none when it heard
+none), so every value displaced onto another row's copy is a dispute of its own cell, and the referee is asked which
+spoken copy holds THAT row's value (the row named by its name copy, which both readings share).
 
 THE REFEREE (build_referee), only when there are disputes, ONE Fable read per note (adapter REFEREE_VERSION): the same
 labelled transcript and definitions, and for each disputed cell its table, its row (by the labelled words that name it),
@@ -101,7 +101,6 @@ import hashlib
 import json
 import logging
 import re
-from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -718,7 +717,8 @@ def read_check(raw, transcript, template) -> TableRead:
     """The checker's answer text ``raw`` (its one text block) read STRICTLY against ``transcript`` under ``template``:
     one surrounding code fence stripped at most (the text form), then exactly the schema's shape, every table of the
     template and no other, each cell's column its own table's and at most once in its row, its tags labels of this
-    dictation in strictly increasing order, its words echoing the labelled words (word_key), and no word in two cells.
+    dictation in strictly increasing order, its words echoing the labelled words (checks.loose_surface: lane B's B6l, the
+    lead's D893 P1 - a quoted '.5' never echoes a '5'), and no word in two cells.
     Anything else is NO read (``valid`` False), never a partial one. Never raises for the answer's own shape."""
     data = _strict(note_request.text_form_answer(raw))
     tables = {section.key: [column.key for column in section.table_columns] for section in tables_of(template)}
@@ -748,8 +748,8 @@ def read_check(raw, transcript, template) -> TableRead:
                 if None in positions or any(later <= earlier for earlier, later in zip(positions, positions[1:])):
                     return TableRead(False, 'label')
                 tokens = cell['words'].split()
-                if len(tokens) != len(positions) \
-                        or [checks.word_key(token) for token in tokens] != [words[at].key for at in positions]:
+                if len(tokens) != len(positions) or [checks.loose_surface(token) for token in tokens] \
+                        != [checks.loose_surface(words[at].text) for at in positions]:
                     return TableRead(False, 'echo')
                 if taken.intersection(positions):
                     return TableRead(False, 'twice')
@@ -762,72 +762,44 @@ def disputes(evaluation, read) -> list:
     """THE COMPARISON (see the module): each cell the writer's draft prints (``evaluation``: the draft as stored, no act of
     his) that does not agree with the checker's ``read`` (a valid TableRead), in the note's order - {sentence, table,
     item, column, printed, heard}: the cell's id, its table and row, its column, the positions it prints and the positions
-    of the checker's cell of the same row and column ([] when the checker gave that row no such cell, or no row of its
-    own matched the writer's). Positions only; nothing here reads what a word means."""
+    of its matched checker row's cell of the same column ([] when that row gave no such cell, or no checker row's name
+    shares the writer row's name copy: _named_row). Positions only; nothing here reads what a word means."""
     assigned, heard_cells = {}, {}
     for key, number, column, positions in read.cells:
         heard_cells[(key, number, column)] = positions
         for position in positions:
             assigned[position] = (key, number, column)
-    rows = []
+    found = []
     for key in evaluation.template.section_keys:
         section = evaluation.template.section[key]
         if section['shape'] != checks.TABLE:
             continue
+        first = section['columns'][0][0]
         for item in evaluation.sections[key]:
-            if item.row:
-                rows.append((key, section['columns'][0][0], item, [
-                    sentence for sentence in item.sentences
-                    if sentence.kind == checks.DICTATED and sentence.column and sentence.positions]))
-    # a copy two CELLS print is no evidence of which row it is; a sentence printing a row's words is no other row
-    printers = defaultdict(int)
-    for _key, _first, _item, cells in rows:
-        for sentence in cells:
-            for position in sentence.positions:
-                printers[position] += 1
-    shared = {position for position, count in printers.items() if count > 1}
-    found = []
-    for key, first, item, cells in rows:
-        home, rivals = _home_row(key, first, cells, assigned, shared)
-        for sentence in cells:
-            hits = {assigned[position] for position in sentence.positions if position in assigned}
-            agrees = home is not None and bool(hits) and hits == {(home[0], home[1], sentence.column)}
-            if agrees and not (rivals and sentence.column == first):
+            if not item.row:
                 continue
-            if agrees:  # the name only tied another row: disputed too, against that row's name (none for two rows)
-                heard = heard_cells.get((rivals[0][0], rivals[0][1], first), ()) if len(rivals) == 1 else ()
-            else:
+            home = _named_row(key, first, item, assigned)
+            for sentence in item.sentences:
+                if sentence.kind != checks.DICTATED or not sentence.column or not sentence.positions:
+                    continue
+                hits = {assigned[position] for position in sentence.positions if position in assigned}
+                if home is not None and hits == {(home[0], home[1], sentence.column)}:
+                    continue  # it agrees: what the checker heard of it is its matched row's cell of its column
                 heard = heard_cells.get((home[0], home[1], sentence.column), ()) if home is not None else ()
-            found.append({'sentence': sentence.id, 'table': key, 'item': item.id, 'column': sentence.column,
-                          'printed': sorted(sentence.positions), 'heard': sorted(heard)})
+                found.append({'sentence': sentence.id, 'table': key, 'item': item.id, 'column': sentence.column,
+                              'printed': sorted(sentence.positions), 'heard': sorted(heard)})
     return found
 
 
-def _home_row(key, first, cells, assigned, shared=frozenset()):
-    """(the checker row a writer's row of table ``key`` is compared with, the rows its name's row only ties): each of its
-    printed ``cells`` votes for the ONE checker row of that table its words the checker gave a cell fall in (a cell whose
-    words fall in none, or in two, votes for none - nor one printing a word another CELL prints too, ``shared``: one copy
-    given to two rows is no evidence of which row it is); the row its NAME (``first`` column) votes for, unless another
-    row has strictly more votes - so a name printed on another row's copy is the one cell disputed, never its row's
-    values - with the rows that tie it (its name is then disputed too); with no name vote, the one row with the most
-    votes. (None, []) when no row is so found (a tie, or no vote at all)."""
-    votes, named = defaultdict(int), None
-    for sentence in cells:
-        if shared.intersection(sentence.positions):
-            continue
-        rows = {assigned[position][:2] for position in sentence.positions if position in assigned}
-        if len(rows) == 1 and next(iter(rows))[0] == key:
-            row = next(iter(rows))
-            votes[row] += 1
-            if sentence.column == first:
-                named = row
-    if not votes:
-        return None, []
-    most = max(votes.values())
-    leaders = [row for row, count in votes.items() if count == most]
-    if named is not None and votes[named] == most:
-        return named, [row for row in leaders if row != named]
-    return (leaders[0] if len(leaders) == 1 else None), []
+def _named_row(key, first, item, assigned):
+    """(table key, row index) of the ONE checker row of table ``key`` whose NAME cell (its ``first`` column) holds a word
+    the writer row ``item``'s name cell prints - the same spoken copy of the name (lane B's B6l: the lead's D893 P3, never
+    a vote of its values) - or None: its name prints nothing, or no checker row's name holds such a word, or two do."""
+    name = set().union(*(sentence.positions for sentence in item.sentences
+                         if sentence.kind == checks.DICTATED and sentence.column == first))
+    named = {assigned[position][:2] for position in name
+             if position in assigned and assigned[position][0] == key and assigned[position][2] == first}
+    return next(iter(named)) if len(named) == 1 else None
 
 
 def _labelled_words(transcript, positions) -> str:

@@ -108,6 +108,29 @@ def copies(read, segment, words) -> list:
             if all(own[start + at].key == keys[at] for at in range(len(keys)))]
 
 
+def surface(word) -> str:
+    """This module's own reading of the house's exact-enough rule (the lead's D843 (A) (2); lane B's B6l, the lead's D893
+    P1): NFC, case-folded, NFC, then only its trailing sentence marks taken off - every other mark kept, so '.5' is never
+    '5', nor '5%', '-5', '#5', "5'" or '5"' a '5'. Written out here, never the product's (checks.loose_surface)."""
+    import unicodedata
+    return unicodedata.normalize('NFC', unicodedata.normalize('NFC', word).casefold()).rstrip('.,;:?!\u2026')
+
+
+def surface_copies(read, segment, words) -> list:
+    """Every run of ``words``' SURFACES (surface(), above) in ``segment``, in transcript order; words '' the whole
+    segment - how many times a source's words are said, as a table note checked by eye counts them since lane B's B6l
+    (copies() counts word keys: the truth's nth)."""
+    number = read.segment_of(segment)
+    if number is None:
+        return []
+    own = read.segment_words[number]
+    if not words.strip():
+        return [tuple(word.position for word in own)] if own else []
+    wanted = [surface(token) for token in words.split()]
+    return [tuple(own[start + at].position for at in range(len(wanted))) for start in range(len(own) - len(wanted) + 1)
+            if all(surface(own[start + at].text) == wanted[at] for at in range(len(wanted)))]
+
+
 def true_run(read, source):
     """The source's true copy (a tuple of positions), or None (nth 0: no true copy)."""
     found = copies(read, source[0], source[1])

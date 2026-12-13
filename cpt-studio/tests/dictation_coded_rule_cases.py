@@ -106,17 +106,17 @@ class FixedCasePins:
                     continue
                 scored = patterns.score(case, evaluation)
                 for key, number, column, index, source in rc.cells_of(case):
-                    if source[2]:
-                        found = rc.copies(evaluation.transcript, source[0], source[1])
+                    if source[2]:  # lane B's B6l (D893 P1): said once BY ITS SURFACE
+                        found = rc.surface_copies(evaluation.transcript, source[0], source[1])
                         self.assertEqual(scored[(key, number, column, index)], 'OWN' if len(found) == 1 else 'NOT_PINNED',
                                          (key, number, column, source[1]))
                 for sentence in evaluation.dictated():
                     for raw, run in zip(sentence.raw_sources, sentence.sources):
-                        found = rc.copies(evaluation.transcript, raw['segment'], raw['words'])
+                        found = rc.surface_copies(evaluation.transcript, raw['segment'], raw['words'])
                         self.assertEqual(run, found[0] if len(found) == 1 else None, (sentence.id, raw))
                 ids = [entry['id'] for entry in evaluation.answer['set_aside']]
                 for entry, writer_id in zip(case['set_aside'], ids):
-                    if len(rc.copies(evaluation.transcript, entry[0], entry[1])) > 1:
+                    if len(rc.surface_copies(evaluation.transcript, entry[0], entry[1])) > 1:
                         self.assertFalse([each.id for each in evaluation.entries if each.writer_id == writer_id], entry)
                 judge_not_pinned(self, evaluation, name)
 

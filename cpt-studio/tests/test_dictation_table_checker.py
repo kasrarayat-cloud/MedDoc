@@ -324,26 +324,40 @@ class TheComparisonTests(Built):
         self.assertGreater(found_any, 50)
 
     def test_a_value_the_checker_did_not_hear_is_disputed_with_no_copy(self):
+        """A value the checker did not hear: that cell alone, with no copy. Lane B's B6l (the lead's D893 P3): a NAME it did
+        not hear leaves its writer row matched to no checker row - every cell of that row is disputed, with no copy."""
         case = case_of('R12-WORDS-1')
         draft = made(case)
-        for spot, (key, number, column, positions) in enumerate(cs.checker_cells(case)):
+        cells = cs.checker_cells(case)
+        for spot, (key, number, column, positions) in enumerate(cells):
             with self.subTest(spot=spot):
                 read = heard(case, draft, cs.checker_answer(case, draft.template, ('drop', spot)))
                 found = labels.disputes(draft.evaluate(), read)
-                self.assertEqual([(dispute['column'], dispute['printed'], dispute['heard']) for dispute in found],
-                                 [(column, list(positions), [])])
+                if column == 'vein':
+                    row = [(each[2], list(each[3]), []) for each in cells if each[:2] == (key, number)]
+                    self.assertEqual([(dispute['column'], dispute['printed'], dispute['heard']) for dispute in found], row)
+                else:
+                    self.assertEqual([(dispute['column'], dispute['printed'], dispute['heard']) for dispute in found],
+                                     [(column, list(positions), [])])
 
-    def test_a_name_printed_on_another_rows_copy_is_the_cell_disputed_never_its_rows_values(self):
+    def test_a_name_printed_on_another_rows_copy_matches_that_row_and_its_values_are_disputed(self):
+        """Lane B's B6l (the lead's D893 P3, R13-WORDS-3): rows are matched by their exact name labels, never by votes - a
+        name on another row's copy matches THAT checker row, so the row's own values are the cells disputed (each against
+        that row's copy), and the referee is asked which copy holds the named row's value: never the circular question
+        of whether a name is its own row's. (B6k's vote matching disputed the name alone.)"""
         case = next(case for case in patterns.configurations() if case['name'] == 'E-NN-same-plain')
         spots = [spot for kind, spot in patterns.seed_spots(case) if kind == 'other_copy' and spot[1] == 0]
         self.assertTrue(spots)
         draft = made(case, seeded=('other_copy', spots[0]))
         found = labels.disputes(draft.evaluate(), heard(case, made(case)))
-        self.assertEqual([dispute['column'] for dispute in found], ['vein'])
+        self.assertEqual(sorted(dispute['column'] for dispute in found), ['diameter', 'reflux'])
+        self.assertTrue(all(dispute['heard'] and dispute['heard'] != dispute['printed'] for dispute in found), found)
 
-    def test_a_name_heard_in_another_row_loses_to_its_own_rows_values(self):
-        """The checker gives row 1's name to its row 2 (in place of row 2's own): row 1's name votes for row 2 once,
-        its two values for row 1 - row 1 is compared with the checker's row 1, and only its name is disputed."""
+    def test_a_name_heard_in_another_checker_row_matches_that_row(self):
+        """The checker gives row 1's name to its row 2 (in place of row 2's own). Lane B's B6l (the lead's D893 P3): row 1
+        is matched to the checker row naming its name copy - the checker's row 2 - so its two values are disputed against
+        that row's (B6k's votes kept it on the checker's row 1 and disputed its name alone); row 2, whose name copy no
+        checker row names, has every cell disputed with no copy."""
         case = next(case for case in patterns.configurations() if case['name'] == 'E-NN-same-plain')
         draft = made(case)
         evaluation = draft.evaluate()
@@ -355,9 +369,13 @@ class TheComparisonTests(Built):
         read = labels.read_check(json.dumps(data), evaluation.transcript, draft.template)
         self.assertTrue(read.valid, read.problem)
         found = labels.disputes(evaluation, read)
-        first = evaluation.original_items['superficial'][0]
+        first, second = evaluation.original_items['superficial'][:2]
+        theirs = {column: list(positions) for key, number, column, positions in cs.checker_cells(case)
+                  if (key, number) == ('superficial', 1)}
         self.assertEqual([(dispute['column'], dispute['heard']) for dispute in found if dispute['item'] == first],
-                         [('vein', [])], 'its name alone: the values agree with its own row')
+                         [('diameter', theirs['diameter']), ('reflux', theirs['reflux'])], "matched to the checker's row 2")
+        self.assertEqual(sorted({(dispute['column'], tuple(dispute['heard'])) for dispute in found
+                                 if dispute['item'] == second}), [('diameter', ()), ('reflux', ()), ('vein', ())])
 
     def test_a_copy_two_rows_print_is_no_vote_so_a_row_of_shared_values_keeps_its_own_name(self):
         """One copy printed by two rows ('each') is no evidence of which row it is: the second row's name votes alone,
@@ -406,15 +424,24 @@ class TheComparisonTests(Built):
                          [('diameter', (10, 11), (17, 18)), ('diameter', (17, 18), (10, 11))])
         self.assertEqual(set(scored.values()) - {'OWN', 'NO_TRUTH'}, set(), scored)
 
-    def test_a_name_that_only_ties_another_row_is_disputed_too(self):
-        """A junction row is its name and one value: the right leg's junction row printing the left leg's 'junction'
-        votes for the left row by its name and for its own by its value - a tie the name breaks, so the name is disputed
-        too, against the tied row's name, and the truth's referee pins each name back."""
-        case, evaluation, found, scored = self.swap_settled('r12w-c6-l1_two_legs_alike_value_first_junctions')
-        names = sorted((tuple(dispute['printed']), tuple(dispute['heard'])) for dispute in found
-                       if dispute['column'] == 'vein')
-        self.assertEqual(names, [((13,), (32,)), ((32,), (13,))])
-        self.assertEqual(set(scored.values()) - {'OWN', 'NO_TRUTH'}, set(), scored)
+    def test_two_junction_rows_on_each_others_name_copy_are_disputed_by_their_values(self):
+        """A junction row is its name and one value: the right leg's junction row printing the left leg's 'junction'.
+        Lane B's B6l (the lead's D893 P3): matched by its name copy, it is compared with the checker's LEFT junction row -
+        its diameter (its own, '7 millimeters') disputed against that row's ('8 millimeters'), and the left row's the
+        other way: other words, so the referee's answer is a must-act item for each, showing both - never silent. (B6k's
+        tie rule disputed the names against each other - the circular question round 13 refuted.)"""
+        case = case_of('r12w-c6-l1_two_legs_alike_value_first_junctions')
+        true = made(case)
+        swapped = made(case, raw=patterns.swap_answer(case, true.template)[0])
+        evaluation = swapped.evaluate()
+        found = labels.disputes(evaluation, heard(case, true))
+        words = evaluation.transcript.words
+        self.assertEqual(sorted((dispute['column'], ' '.join(words[at].text for at in dispute['printed']),
+                                 ' '.join(words[at].text for at in dispute['heard'])) for dispute in found),
+                         [('diameter', '7 millimeters', '8 millimeters'), ('diameter', '8 millimeters', '7 millimeters')])
+        after = with_record(swapped, record(found, ['B', 'B']))  # a referee reading the row its name copy names
+        self.assertEqual(sorted(item['table_check'] for item in items_of(after)), [checks.DISPUTED] * 2)
+        self.assertEqual(after.text, evaluation.text, 'nothing printed changes until he answers')
 
     def test_boundary_words_are_never_a_disagreement(self):
         """A writer's cell that also prints words the checker gave no cell (an opener, a joining word) agrees; so does
@@ -588,12 +615,18 @@ class TheAnswerAppliedTests(Built):
         self.assertNotEqual(after.printed_map(), before.printed_map(), 'the marks moved')
         self.assertEqual(after.silent_checks, 0)
 
-    def test_the_pin_waits_for_no_act_of_his_made_before_the_record(self):
+    def test_a_record_after_an_act_of_his_reads_fail_closed_every_printed_row_his_to_check(self):
+        """Lane B's B6l (the lead's D893 P2, R13-IDEN-1): his acts wait for the check (dictation.views_note), so a record
+        an act of his precedes is an older or hand-written log - read FAIL-CLOSED: no pin applied, every printed row of
+        the writer's a must-act 'not double-checked' item, never a silent skip (B6k dropped the referee's answer here)."""
         field = ('edit', 1, {'op': 'field', 'field': 'patient', 'value': 'Walker Typed', 'claim': checks.TABLE_CLAIM})
         after = self.draft.evaluate([field, ('edit', 2, record(self.found, ['B', 'B']))])
         self.assertFalse(after.table_check_first)
         self.assertEqual(after.repinned, {})
-        self.assertEqual(items_of(after), [], 'the same words: nothing printed would change, nothing asked')
+        rows = [row['id'] for row in after.table_rows]
+        self.assertEqual(sorted((item['row'], item['table_check']) for item in items_of(after)),
+                         sorted((row, checks.TABLE_NOT_CHECKED) for row in rows), 'every printed row his to check')
+        self.assertEqual(after.silent_checks, 0)
         later = self.draft.evaluate([('edit', 1, record(self.found, ['B', 'B'])), ('edit', 2, field[2])])
         self.assertTrue(later.table_check_first)
         self.assertEqual(set(later.repinned), {dispute['sentence'] for dispute in self.found})

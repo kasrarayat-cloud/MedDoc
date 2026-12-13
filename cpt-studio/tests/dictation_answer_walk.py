@@ -135,6 +135,13 @@ class Places:
                     self.names[f'{title}, row {number}'] = frozenset({('item', item.id)})
                     for column, column_title in columns.items():
                         self.names[f'{title}, row {number}, {column_title}'] = frozenset({('slot', item.id, column)})
+            # lane B's B6l (the lead's D893 P5, R13-VIEW-3): a row that prints nothing, by its place among its table's
+            # rows that print nothing, in the note's order
+            unprinted = [item for item in evaluation.sections[key] if item.row and item.id not in rows.get(key, [])]
+            for number, item in enumerate(unprinted, 1):
+                self.names[f'{title}, unprinted row {number}'] = frozenset({('item', item.id)})
+                for column, column_title in columns.items():
+                    self.names[f'{title}, unprinted row {number}, {column_title}'] = frozenset({('slot', item.id, column)})
 
     def texts_in(self, place):
         """[(sentence id, its printed text)] of the dictated or typed sentences a place holds, in the note's order."""

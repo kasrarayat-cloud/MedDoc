@@ -730,12 +730,16 @@ class ACellsItemNamesItsRowAndColumnTests(SimpleTestCase):
         self.assertEqual(character['detail'], 'Superficial veins, row 2, Vein and segment')
 
     def test_a_cell_of_a_row_that_prints_nothing_is_named_by_its_column(self):
+        """... and, since lane B's B6l (the lead's D893 P5, round 13's R13-VIEW-3), by its row's place among its
+        table's rows that print nothing - 'Before you sign' lists labels alone, and two such rows read alike without
+        it."""
         raw = tables.table_answer()
         raw['tables']['perforators']['rows'][0]['cells'] = [{'column': 'diameter', 'text': 'four millimeters',
                                                              'sources': [src('S6', 'four millimeters')]}]
         evaluation = tables.TableSession(raw).evaluation()
         [missing] = self.items_of(evaluation, 'not_found')
-        self.assertEqual(missing['detail'], 'Perforator veins, Diameter - The writer wrote: four millimeters')
+        self.assertEqual(missing['detail'],
+                         'Perforator veins, unprinted row 1, Diameter - The writer wrote: four millimeters')
 
     def test_a_sentence_that_is_no_cell_keeps_its_detail(self):
         raw = tables.table_answer()

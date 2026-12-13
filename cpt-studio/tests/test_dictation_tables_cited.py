@@ -405,8 +405,9 @@ class TheLabelledAnswerTests(SimpleTestCase):
 def place_of(evaluation, sentence_id):
     """Where the page names a sentence or a cell - this module's own reading of the review, never checks' naming: a cell
     '<table title>, row N, <column title>' (N its row's place among its table's drawn row lines; its table and column
-    titles alone when its row prints nothing), any other sentence '<section title>, item K' (K the number the note
-    prints) or its section's title alone."""
+    titles alone when its row prints nothing - since lane B's B6l, the lead's D893 P5 (R13-VIEW-3), '<table title>,
+    unprinted row M, <column title>', M its row's place among its table's rows that print nothing, in the note's order),
+    any other sentence '<section title>, item K' (K the number the note prints) or its section's title alone."""
     review = evaluation.review()
     rows, numbers = {}, {}
     for line in review['lines']:
@@ -426,7 +427,9 @@ def place_of(evaluation, sentence_id):
                     column = dict(section['columns'])[sentence.column]
                     if item.id in rows.get(key, []):
                         return f"{section['title']}, row {rows[key].index(item.id) + 1}, {column}"
-                    return f"{section['title']}, {column}"
+                    unprinted = [each.id for each in evaluation.sections[key]
+                                 if each.row and each.id not in rows.get(key, [])]
+                    return f"{section['title']}, unprinted row {unprinted.index(item.id) + 1}, {column}"
                 return f"{section['title']}, item {numbers[item.id]}" if item.id in numbers else section['title']
     raise AssertionError(f'no sentence {sentence_id}')
 
@@ -436,9 +439,10 @@ def not_pinned_words():
 
 
 def repeated(evaluation, source) -> bool:
-    """Whether ``source``'s words are said more than once in the segment it names (this module's own count: rc.copies)."""
+    """Whether ``source``'s words are said more than once in the segment it names (this module's own count - since lane
+    B's B6l, the lead's D893 P1, by their SURFACE: rc.surface_copies)."""
     words = source.get('words') if isinstance(source.get('words'), str) else ''
-    return len(rc.copies(evaluation.transcript, source.get('segment', ''), words)) > 1
+    return len(rc.surface_copies(evaluation.transcript, source.get('segment', ''), words)) > 1
 
 
 def judge_not_pinned(test, evaluation, where=''):
@@ -499,16 +503,16 @@ class TheNoTagStateTests(SimpleTestCase):
                     outcome = scored[(key, number, column, index)]
                     if not source[2]:
                         continue  # a writer's error: no true copy (judged below)
-                    found = rc.copies(evaluation.transcript, source[0], source[1])
+                    found = rc.surface_copies(evaluation.transcript, source[0], source[1])  # B6l (D893 P1)
                     self.assertEqual(outcome, 'OWN' if len(found) == 1 else 'NOT_PINNED', (key, number, column, source[1]))
                 printed = {position for sentence in evaluation.dictated() for position in sentence.positions}
                 for sentence in evaluation.dictated():  # every sentence and cell: a copy said once, or nothing
                     for raw, run in zip(sentence.raw_sources, sentence.sources):
-                        found = checks.occurrences(evaluation.transcript, raw)
+                        found = rc.surface_copies(evaluation.transcript, raw['segment'], raw['words'])
                         self.assertEqual(run, found[0] if len(found) == 1 else None, (sentence.id, raw))
                 ids = [entry['id'] for entry in evaluation.answer['set_aside']]
                 for entry, writer_id in zip(case['set_aside'], ids):  # said more than once: it claims nothing
-                    found = rc.copies(evaluation.transcript, entry[0], entry[1])
+                    found = rc.surface_copies(evaluation.transcript, entry[0], entry[1])
                     if len(found) < 2:
                         continue
                     self.assertFalse([each.id for each in evaluation.entries if each.writer_id == writer_id], entry[1])

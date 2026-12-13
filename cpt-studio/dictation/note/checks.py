@@ -80,9 +80,12 @@ dictation with its letter label, dictation.note.request.labelled_document) a sou
 they label - valid when they are not empty, each a label of this draft's document (label k the word at Transcript
 position k, rebuilt from the transcript exactly as the request printed it: request.word_label), their positions
 consecutive and in order, all inside the segment the source names, as many as the words it quotes, and each position's
-key (word_key) the quoted word's; words '' with tags [] is the whole segment. Else a source of a cell, of a section's
-sentence or of a set-aside entry whose words are said ONCE in the segment it names claims that copy (release 4.2's
-"said once first"); one whose words are said MORE THAN ONCE there is NOT PINNED: it claims nothing. No code chooses among
+SURFACE the quoted word's (loose_surface, the lead's D843 - lane B's B6l, the lead's D893 P1: never word_key, so a quoted
+'.5' never validates a tag on a '5', nor '5%' or '-5' one on a '5'); words '' with tags [] is the whole segment. Else a
+source of a cell, of a section's sentence or of a set-aside entry whose words are said ONCE in the segment it names - by
+their surface (occurrences_by_surface: case and trailing sentence marks aside, a leading decimal mark, %, a sign, # and a
+foot or inch mark kept) - claims that copy (release 4.2's "said once first"); one whose words are said MORE THAN ONCE
+there is NOT PINNED: it claims nothing. No code chooses among
 copies anywhere in a table note: valid tags, the only copy, or nothing. A cell or a sentence then prints nothing of it, and its must-act item (N2: Keep as your own, Type it as it
 should read, Delete it; Sign held) says so, naming its place first (SENTENCE_MARKS['not_pinned'] - true of every input
 that makes it: its words are said at least twice in the segment the writer named, and nothing says which time); a
@@ -114,7 +117,13 @@ dictation loop's own records (a line check's result, current only for the note t
 check's record) are no act of his. TABLE_CLAIM does not move for the table check: a draft whose record pins a cell is
 read under that pin only while the record stands before every act of his, so each act is replayed under the claim it
 was made under, and a draft with no record (every draft before B6k) claims exactly as under 'by-eye/pinned/7' before
-it. Everything from "The row is one stretch" to "The
+it. SINCE LANE B'S B6l (the lead's D893 P2) THE RECORD ALWAYS STANDS FIRST: while the check is out every act of his
+waits (dictation.views_note.note_edit: 409 'checking', as Sign), and a stored act log in which an act of his precedes the
+record (an older log, or one written by hand) reads FAIL-CLOSED - every row of the writer's the note prints a must-act
+'not double-checked' item, no pin applied - never a silent skip; a dispute the referee gave the checker's copy of the same
+words that the pin cannot take is a must-act item too, never dropped. 'The same words' are loose_surface's, never
+word_key's (the lead's D893 P1, D843: '.5 seconds' and '5 seconds' are other words). Everything from "The row is one
+stretch" to "The
 grouping by labels" below is that check, PARKED behind the one gate: unreachable while it is off, kept and tested with
 it on (tests/dictation_table_support.AutomaticRowCheck).
 
@@ -1100,6 +1109,29 @@ def occurrences(transcript: Transcript, source) -> list:
             if all(words[start + offset].key == keys[offset] for offset in range(size))]
 
 
+def occurrences_by_surface(transcript: Transcript, source) -> list:
+    """Lane B's B6l (the lead's D893 P1; D843 (A) (2)): every run of positions where ``source`` is located by its words'
+    SURFACE - loose_surface word by word: case and trailing sentence marks aside, every other mark kept (a leading decimal
+    mark, %, a sign, #, a foot or an inch mark), so a cited '.5' is never a '5' - in order; a source naming no words is
+    its own segment's whole run, as `occurrences`. A table note whose rows are checked by eye locates by it
+    (Evaluation._occurrences): what pins, prints and is asked there is decided by the exact-enough words, never by
+    word_key; every other note locates by `occurrences`, as it always did."""
+    number = transcript.segment_of(source.get('segment'))
+    if number is None:
+        return []
+    words = transcript.segment_words[number]
+    wanted = source.get('words')
+    if not isinstance(wanted, str):
+        return []
+    if not wanted.strip():
+        return [tuple(word.position for word in words)] if words else []
+    surfaces = [loose_surface(token) for token in wanted.split()]
+    size = len(surfaces)
+    return [tuple(words[start + offset].position for offset in range(size))
+            for start in range(len(words) - size + 1)
+            if all(loose_surface(words[start + offset].text) == surfaces[offset] for offset in range(size))]
+
+
 def said_anywhere(transcript: Transcript, source) -> list:
     """D805: every run of ``source``'s word keys in the whole transcript - the segment it names first, then every other
     segment's, each in transcript order - as the anchored row rule locates a table's cells and anchors by position (a
@@ -1433,7 +1465,7 @@ class Evaluation:
         for entry in self.answer['set_aside']:
             order.append(('a', entry, 0, {'segment': entry['segment'], 'words': entry['words'],
                                           **({TAGS: entry[TAGS]} if TAGS in entry else {})}))
-        found_all = [occurrences(self.transcript, source) for (_, _, _, source) in order]
+        found_all = [self._occurrences(source) for (_, _, _, source) in order]  # B6l (D893 P1): by surface, by eye
         # the lead's D885 (1) (lane B's B6j): a labelled table answer's VALID tags pin their run first (_tagged_runs);
         # every other source - and every source of any other answer - claims as before: its only copy, said once
         tagged = self._tagged_runs([source for (_, _, _, source) in order])
@@ -1552,14 +1584,13 @@ class Evaluation:
         the drawing as it still is). A note without a table, or one read with the parked check on, reads none."""
         if not (self.by_eye and any(section['shape'] == TABLE for section in self.template.sections)):
             return
-        latest, size = None, len(self.transcript.words)
+        latest, size, records = None, len(self.transcript.words), []
         for act in acts:
             if act[0] == 'edit' and isinstance(act[2], Mapping) and act[2].get('op') == TABLE_CHECK:
                 result = _table_check_result(act[2], size)
                 if result is None:
                     continue
-                if self._silent_check(result):
-                    self.silent_checks += 1
+                records.append((act[1], result))
                 if latest is None or act[1] > latest[0]:
                     latest = (act[1], result)
         if latest is None:
@@ -1573,13 +1604,20 @@ class Evaluation:
             after = data.get('after_edit', 0)
             return (after if type(after) is int else 0) < latest[0]
         self.table_check_first = not any(_his_act(act) and before(act) for act in acts)
+        # lane B's B6l (the lead's D893 P2): the latest record read after an act of his opens every printed row - it is
+        # never silent; an earlier record (superseded) is counted by its own content, as before
+        self.silent_checks = sum(1 for edit, result in records if self._silent_check(result)
+                                 and (edit != latest[0] or self.table_check_first))
 
     def _same_words(self, dispute) -> bool:
-        """Whether a dispute's two copies say the same words (word_key by word) - its answer then changes no printed
-        value, whichever copy pins."""
+        """Whether a dispute's two copies say the same words - its answer then changes no printed value, whichever copy
+        pins, but a trailing sentence mark or a capital. Lane B's B6l (the lead's D893 P1, after round 13's R13-WORDS-1
+        and R13-VIEW-1): word by word by loose_surface (D843: '.5' never equals '5', nor '5%', '-5', '#5', "5'" or '5"'
+        a '5'), never word_key, which strips leading marks."""
         words = self.transcript.words
         return bool(dispute['heard']) and len(dispute['heard']) == len(dispute['printed']) \
-            and [words[at].key for at in dispute['heard']] == [words[at].key for at in dispute['printed']]
+            and [loose_surface(words[at].text) for at in dispute['heard']] \
+            == [loose_surface(words[at].text) for at in dispute['printed']]
 
     def _silent_check(self, result) -> bool:
         """Whether a table check record changes nothing the page draws: checked, and each dispute the writer's copy, or
@@ -1628,6 +1666,12 @@ class Evaluation:
             self.repinned[dispute['sentence']] = heard
         return out
 
+    def _occurrences(self, source) -> list:
+        """Lane B's B6l (the lead's D893 P1): a source's copies as this note locates them - by their SURFACE
+        (occurrences_by_surface) in a table note whose rows are checked by eye, where they decide what pins, prints and is
+        asked; by word_key (occurrences) in every other note, exactly as before."""
+        return occurrences_by_surface(self.transcript, source) if self.by_eye else occurrences(self.transcript, source)
+
     def _tagged_runs(self, sources) -> list:
         """The lead's D885 (1) (lane B's B6j, brief 6a): the run each source's `tags` pin - None for every source of an
         answer that is no labelled table answer (note-answer@3) read while its rows are checked by eye, and for every
@@ -1659,8 +1703,9 @@ class Evaluation:
             return None
         if any(self.transcript.words[position].segment != number for position in positions):
             return None
-        if [self.transcript.words[position].key for position in positions] != [word_key(token) for token in tokens]:
-            return None
+        if [loose_surface(self.transcript.words[position].text) for position in positions] \
+                != [loose_surface(token) for token in tokens]:
+            return None  # lane B's B6l (the lead's D893 P1, R13-WORDS-2): the SURFACE, never word_key - '.5' is no '5'
         return tuple(positions)
 
     def _claim_set_asides(self, order, found_all, chosen, claims, numbers):
@@ -1959,7 +2004,7 @@ class Evaluation:
                 # positions only, never meaning; none follows, the entry links nothing. Since D800 (1) the link only
                 # labels the entry's choices and shows the kept words as words: no act replaces them
                 segment = self.transcript.words[entry.positions[0]].segment
-                runs = [tagged[index] or next((run for run in occurrences(self.transcript, source)
+                runs = [tagged[index] or next((run for run in self._occurrences(source)
                                                if run[0] >= entry.key[1] and self.transcript.words[run[0]].segment
                                                == segment), None)
                         for index, source in enumerate(entry.raw_kept_as)]
@@ -1969,7 +2014,7 @@ class Evaluation:
                 # whole, none of whose words is the entry's, else its first occurrence - but NEVER the entry's own words:
                 # where that first occurrence shares a word with the entry, none (release 4.2 fell back to it, often the
                 # entry's own printed words, and the page drew 'Kept: "..."' over the very words its answer took out)
-                runs = [tagged[index] or _ranked(occurrences(self.transcript, source),
+                runs = [tagged[index] or _ranked(self._occurrences(source),
                                                  [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
                         for index, source in enumerate(entry.raw_kept_as)]
                 runs = [None if run is not None and own.intersection(run) else run for run in runs]
@@ -1987,7 +2032,7 @@ class Evaluation:
                     return all(any(owner[0] == section for owner in sentence_claims[p]) for p in run)
                 return all(any(owner[1] == item_id for owner in sentence_claims[p]) for p in run)
             tagged = self._tagged_runs(answer['sources'])  # the lead's D885 (1): a fact's valid tags say which copy
-            runs = [tagged[index] or _ranked(occurrences(self.transcript, source),
+            runs = [tagged[index] or _ranked(self._occurrences(source),
                                              [in_scope, lambda run: all(p in claimed for p in run)])
                     for index, source in enumerate(answer['sources'])]
             self.writer_facts.append({'fact': answer['fact'], 'item': item_id, 'number': answer['item_number'],
@@ -2699,12 +2744,18 @@ class Evaluation:
             return {'id': f"row:{row['id']}", 'kind': 'row', 'row': row['id'], 'text': row['text'],
                     'section': row['section'], 'check': edit, 'table_check': state, 'disputes': disputes,
                     'verdict': UNCHECKED, 'quote': '', 'source': '', 'quote_in_note': True}
-        if check is None or check['state'] == TABLE_NOT_CHECKED:
+        if check is None or check['state'] == TABLE_NOT_CHECKED or not self.table_check_first:
+            # lane B's B6l (the lead's D893 P2): a record an act of his precedes (an older log, or one written by hand:
+            # his acts wait for the check since B6l) is read FAIL-CLOSED - every printed row his to check, no pin applied
             return [item(row, TABLE_NOT_CHECKED, []) for row in rows if (row['id'], edit) not in self.kept_check_rows]
         by_row = defaultdict(list)
         for dispute in check['disputes']:
-            if dispute['answer'] == WRITER_COPY or self._same_words(dispute):
-                continue  # the writer's copy, or a copy of the same words: nothing printed would change
+            if dispute['answer'] == WRITER_COPY:
+                continue  # the writer's copy: nothing changes
+            if self._same_words(dispute) and (dispute['answer'] != CHECKER_COPY
+                                              or self.repinned.get(dispute['sentence']) == tuple(dispute['heard'])):
+                continue  # the same words (loose_surface): unsure or no answer changes nothing printed; the checker's
+                #           copy pinned - only the marks move. One the pin could not take is asked (B6l, D893 P2)
             found = self.find_sentence(dispute['sentence'])
             if found is None or found[2].kind != DICTATED or found[2].positions != set(dispute['printed']):
                 continue  # his Edit or Delete of the cell, or of its row, answered it
@@ -2808,8 +2859,8 @@ class Evaluation:
         item then says so (SENTENCE_MARKS['not_pinned']), which is true of every input that makes it. A source said
         nowhere keeps N2's own words."""
         unlocated = [source for source, run in zip(sentence.raw_sources, sentence.sources) if run is None]
-        return self.by_eye and bool(unlocated) and all(len(occurrences(self.transcript, source)) > 1
-                                                        for source in unlocated)
+        # lane B's B6l (the lead's D893 P1, R13-WORDS-5): counted by the surface, as the claim located them
+        return self.by_eye and bool(unlocated) and all(len(self._occurrences(source)) > 1 for source in unlocated)
 
     def _joined(self, sentence) -> bool:
         """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
@@ -3570,13 +3621,17 @@ class Evaluation:
         return said, choices
 
     def _cell_where(self, item, sentence, numbering) -> str:
-        """Where a cell prints (CELL-3): its row's place and its column's title, as _where names a cell; its section's and
-        its column's titles when its row prints nothing."""
+        """Where a cell prints (CELL-3): its row's place and its column's title, as _where names a cell. Lane B's B6l (the
+        lead's D893 P5, round 13's R13-VIEW-3): a row that prints nothing is named too - "Superficial veins, unprinted row
+        2, Diameter", its place among its table's rows that print nothing, in the note's order - so 'Before you sign',
+        which lists labels alone, tells two such rows apart."""
         if item.id in self.row_number:
             return self._where(item.section, item.id, numbering, sentence.column)
         section = self.template.section.get(item.section) or {}
-        return ', '.join(part for part in (section.get('title', ''), dict(section.get('columns', ())).get(sentence.column, ''))
-                         if part)
+        unprinted = [each.id for each in self.sections.get(item.section, ()) if each.row and each.id not in self.row_number]
+        row = f'unprinted row {unprinted.index(item.id) + 1}' if item.row and item.id in unprinted else ''
+        return ', '.join(part for part in (section.get('title', ''), row,
+                                           dict(section.get('columns', ())).get(sentence.column, '')) if part)
 
     def _where(self, section_key, item_id, numbering, column='') -> str:
         """"Findings, item 2" (or the section's title alone) for the page's labels; a table's cell "Superficial veins,

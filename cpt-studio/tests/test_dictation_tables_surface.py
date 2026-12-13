@@ -37,6 +37,7 @@ from tests.test_dictation_sign_path import NOW, TableSignPathTests
 from tests.test_dictation_tables_copies import X, raw_of, segments, sentence, src
 from tests.test_dictation_tables_paid_replay import DOCUMENTS, SPECIALTY, TEMPLATE, segments_of
 from tests import dictation_coded_rule_cases as coded
+from tests import dictation_round_cases as rc
 
 STUDY = {'study': [[sentence(src('S1'))]]}
 MUST_ACT = ('used_twice', 'not_found', 'joined')
@@ -225,14 +226,20 @@ class TheRulesTests(Surface):
     """D843 (A)'s five rules, each on its own input."""
 
     def test_a_source_said_once_claims_first_whatever_its_surface(self):
+        """Lane B's B6l (the lead's D893 P1, D843: '.5' never equals '5'): a source is said once BY ITS SURFACE - a cited
+        'reflux 5 seconds' where only 'reflux .5 seconds,' was said is said nowhere: the cell prints nothing and its N2
+        item asks (Not found in your dictation), never the '.5' copy (word_key read the two alike, and the cell printed
+        a value its writer did not quote: round 13's R13-WORDS-2 class)."""
         CASES['_once'] = spec(
             ('Venous duplex of the right leg for reflux.', 'Junction reflux .5 seconds, mid thigh no reflux.'),
             {'superficial': [[X('vein', ('S2', 'Junction')), X('reflux', ('S2', 'reflux 5 seconds'))],
                              [X('vein', ('S2', 'mid thigh')), X('reflux', ('S2', 'no reflux'))]]})
         self.addCleanup(CASES.pop, '_once')
-        evaluation = self.each_cell_its_own('_once')
-        self.assertEqual(evaluation.sentence_text(self.cell(evaluation, 'superficial', 1, 'reflux')), 'reflux .5 seconds,')
-        self.assertEqual(self.must_act(evaluation), [])
+        evaluation = self.evaluate(CASES['_once'])
+        cell = self.cell(evaluation, 'superficial', 1, 'reflux')
+        self.assertEqual(evaluation.sentence_text(cell), '')
+        self.assertEqual([(item['kind'], item['sentence']) for item in evaluation.open if item['kind'] == 'not_found'],
+                         [('not_found', cell.id)])
 
     def test_a_note_without_a_table_keeps_release_4_2s_claim_byte_for_byte(self):
         """Release 4.2's rule for a note without a table, unchanged: a sentence's source said twice takes its first free
@@ -385,8 +392,11 @@ class TheRetiredTestsCasesTests(coded.FixedCasePins, SimpleTestCase):
     MODULE = 'surface'
 
 
-# measured at step 5, the cells and impressions of the 360 generated notes untagged (scratch/b6j/part2)
-MEASURED_GENERATED = {'own': 2695, 'not_pinned': 1302, 'items': 1302}
+# measured at step 5, the cells and impressions of the 360 generated notes untagged (scratch/b6j/part2): {'own': 2695,
+# 'not_pinned': 1302, 'items': 1302}; since lane B's B6l (the lead's D893 P1) a source is said once BY ITS SURFACE, so 86
+# cited copies the word keys counted twice ('.5' and '5', '5%' and '5', ...) are each said once and print their own copy
+# (measured: scratch/b6l/logs/surface-dev9.log) - never another (each asserted above)
+MEASURED_GENERATED = {'own': 2781, 'not_pinned': 1216, 'items': 1216}
 
 
 class TheGeneratedNotesTests(Surface):
@@ -424,8 +434,8 @@ class TheGeneratedNotesTests(Surface):
                     if ('impression', 'reflux') in truth:
                         [impression] = evaluation.sections['impression'][0].sentences
                         printed[('impression', 'reflux')] = tuple(sorted(impression.positions))
-                    for tag, (segment, words) in cited.items():
-                        found = checks.occurrences(evaluation.transcript, src(segment, words))
+                    for tag, (segment, words) in cited.items():  # lane B's B6l (D893 P1): said once BY ITS SURFACE
+                        found = rc.surface_copies(evaluation.transcript, segment, words)
                         if len(found) == 1:
                             self.assertEqual(printed[tag], own[tag], (tag, words))
                             tally['own'] += 1
