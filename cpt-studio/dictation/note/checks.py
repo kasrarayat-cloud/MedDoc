@@ -458,6 +458,9 @@ CHECK_ROW_LABELS = {
 CHECK_ROW_WORDS = {
     'heard': "{column}: this row prints '{printed}'; the second reading heard '{heard}'.",
     'none': "{column}: this row prints '{printed}'; the second reading did not hear that as this row's {column}.",
+    # lane B's B6m (D896 Q1): a disputed cell another card's act emptied stays asked, saying what it prints now
+    'heard_nothing': "{column}: this row prints nothing there now; the second reading heard '{heard}'.",
+    'none_nothing': "{column}: this row prints nothing there now, and the second reading heard no {column} for this row.",
     'row': "This row says: '{row}'.",
 }
 # The anchored row rule (the lead's D805, list-free per D807; D803 (1), THE ROW IS ONE STRETCH): a table row whose
@@ -1327,6 +1330,10 @@ class Evaluation:
         # how many of its records change nothing the page draws (`silent_checks`: compose.load's revision)
         self.table_check, self.table_check_edit, self.table_check_first, self.table_check_job = None, 0, False, None
         self.kept_check_rows, self.repinned, self.silent_checks = {}, {}, 0
+        # lane B's B6m (the lead's D896 Q1, round 14's R14-WORDS-1): the acts of his that NAME a table check's dispute,
+        # each by its own kind and address - his Edit, Delete or Type it of a cell ({sentence id: the act's id}) and his
+        # Delete of a row ({row id: the act's id}); nothing else answers a dispute (_table_check_items)
+        self.named_cells, self.deleted_rows = {}, {}
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -2053,6 +2060,8 @@ class Evaluation:
         kind = op.get('op')
         if kind in ('edit', 'keep_own'):
             owner_item, _, sentence = self._sentence_or_fail(op.get('sentence'))
+            if kind == 'edit':  # B6m (D896 Q1): his Edit names THAT sentence; Keep as your own is its N2 item's answer
+                self.named_cells[sentence.id] = edit_id
             if sentence.kind == DICTATED:
                 self.removed[edit_id] = set(sentence.positions)
                 self.removed_row[edit_id] = owner_item.id if owner_item.row else ''
@@ -2061,6 +2070,7 @@ class Evaluation:
             sentence.kind, sentence.text, sentence.origin = TYPED, op.get('text', ''), 'typed'
         elif kind == 'delete':
             item, index, sentence = self._sentence_or_fail(op.get('sentence'))
+            self.named_cells[sentence.id] = edit_id  # B6m (D896 Q1): his Delete names THAT sentence
             if sentence.kind == DICTATED:
                 self.edit_decides[edit_id] = self._edit_decides(item, sentence.positions)
             item.sentences.pop(index)
@@ -2072,6 +2082,7 @@ class Evaluation:
             if found is None:
                 raise Unreadable('replay')
             key, index, item = found
+            self.deleted_rows[item.id] = edit_id  # B6m (D896 Q1): his Delete of THAT item or row names it
             removed = set().union(*[s.positions for s in item.sentences if s.kind == DICTATED])
             self.edit_decides[edit_id] = self._edit_decides(item, removed)
             self.sections[key].pop(index)
@@ -2148,6 +2159,7 @@ class Evaluation:
                 self.edit_decides[edit_id] = self._edit_decides(found[2], cell.positions)
                 cell.positions, cell.kept = set(), set()
             cell.kind, cell.text, cell.origin = TYPED, op.get('text', ''), 'typed'
+            self.named_cells[cell.id] = edit_id  # B6m (D896 Q1): his Type it names THAT cell (D792: an Edit's words)
         elif kind == ADD_ROW:  # D796 (1): his typed row at the END of its table (validate_op's ADD_ROW)
             section = self.template.section.get(op.get('section'))
             cells = op.get('cells')
@@ -2726,8 +2738,13 @@ class Evaluation:
         item, no answer: Sign waits); a check not made, or whose job ended with no record (`table_check_job` 'ended'):
         one row item for each row of the writer's the note prints, until his Keep the row of it; a check made: one row item
         for each row holding a cell whose dispute would change what prints (other words, or none) and that no referee
-        answer gave the writer's copy, while that cell prints exactly the disputed copy - until his Keep the row, his Edit
-        or Delete of it, or Delete the row. A draft with no check (written before B6k) has none."""
+        answer gave the writer's copy - until his Keep the row of it, his Edit, Delete or Type it of THAT cell, or his
+        Delete of THAT row. Lane B's B6m (the lead's D896 Q1, round 14's R14-WORDS-1): an item is answered ONLY by an act
+        that names it, read by the act's own kind and address (named_cells, deleted_rows, kept_check_rows) - never
+        inferred from a cell's words changing: a used entry's Leave it out, a used-twice item's Keep it in another place,
+        a Keep as your own of the cell's not-found item change them too, each answering its own card's item. A row the
+        note does not print (every word of it taken out) has no item - none of it can be signed; nothing answered it, so
+        it is asked again the moment the row prints. A draft with no check (written before B6k) has none."""
         if not self.by_eye or not any(section['shape'] == TABLE for section in self.template.sections):
             return []
         check = self.table_check
@@ -2756,10 +2773,9 @@ class Evaluation:
                                               or self.repinned.get(dispute['sentence']) == tuple(dispute['heard'])):
                 continue  # the same words (loose_surface): unsure or no answer changes nothing printed; the checker's
                 #           copy pinned - only the marks move. One the pin could not take is asked (B6l, D893 P2)
-            found = self.find_sentence(dispute['sentence'])
-            if found is None or found[2].kind != DICTATED or found[2].positions != set(dispute['printed']):
-                continue  # his Edit or Delete of the cell, or of its row, answered it
-            by_row[found[0].id].append(dispute)
+            if self.named_cells.get(dispute['sentence'], 0) > edit or self.deleted_rows.get(dispute['item'], 0) > edit:
+                continue  # B6m (D896 Q1): his Edit, Delete or Type it of THAT cell, or his Delete of THAT row, answered it
+            by_row[dispute['item']].append(dispute)
         return [item(row, DISPUTED, by_row[row['id']]) for row in rows
                 if by_row.get(row['id']) and (row['id'], edit) not in self.kept_check_rows]
 
@@ -3762,8 +3778,8 @@ class Evaluation:
                     column = dict(self.template.section[opened['section']]['columns']).get(dispute['column'], '')
                     printed = self.sentence_text(found[2]) if found is not None else ''
                     heard = print_cell(self.transcript.words[at].text for at in dispute['heard'])
-                    said.append(CHECK_ROW_WORDS['heard' if heard else 'none'].format(column=column, printed=printed,
-                                                                                    heard=heard))
+                    said.append(CHECK_ROW_WORDS[('heard' if heard else 'none') + ('' if printed else '_nothing')].format(
+                        column=column, printed=printed, heard=heard))
                 said.append(CHECK_ROW_WORDS['row'].format(row=opened['text']))
                 shown['detail'] = ' '.join(said)
                 shown['sentences'] = [dispute['sentence'] for dispute in opened['disputes']]
