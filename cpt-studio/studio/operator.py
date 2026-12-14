@@ -60,7 +60,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (audit, billing, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
+from . import (audit, billing, bulk, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
                security_events, sessions, specialty, spend, state)
 from .fable import pricing
 from .fable import result as fable_result
@@ -72,6 +72,14 @@ MAX_NOTE_CHARS = 2000
 LIST_LIMIT = 200
 ANSWER_TEXT_CHARS = 400_000  # a run's stored answer shown at most this long
 UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
+# What the console calls each run it shows: the coder's four sends (jobs.PURPOSE_LABELS, D-X-68), the bulk upload's
+# three date reads (studio.dates: A, B and the referee C) and, from D572, the specialty check's three
+# (studio.fable.specialty.RUN_LABELS), kept apart so jobs.PURPOSE_LABELS stays the coder's own (tests/test_answer_holds.py
+# pins it to studio_run_round3's four purposes). One map: the merge of main's release 4.2 into the bulk upload met two
+# definitions of it, the later of which would have dropped the date reads' labels.
+RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read (the text)',
+              bulk.DATE_VIEWER: 'Date of service read (the pages as printed)',
+              bulk.DATE_REFEREE: 'Date of service referee', **fable_specialty.RUN_LABELS}
 DONE = {'reconciled': 'The reconciliation was recorded.', 'retried': 'A new coding round was queued.',
         'released': 'The standing holds were released.'}
 
@@ -364,12 +372,6 @@ def _tokens(usage) -> dict:
     return {**{key: usage.get(key) for key in keys}, 'iterations': len(iterations)}
 
 
-# What the console calls each run it shows: the coder's four sends (jobs.PURPOSE_LABELS, D-X-68) and, from D572, the
-# specialty check's three (studio.fable.specialty.RUN_LABELS), kept apart so jobs.PURPOSE_LABELS stays the coder's own
-# (tests/test_answer_holds.py pins it to studio_run_round3's four purposes)
-RUN_LABELS = {**jobs.PURPOSE_LABELS, **fable_specialty.RUN_LABELS}
-
-
 def run_view(run, *, content=False) -> dict:
     """A run's card. Its cost is studio.spend's reading, its round's and the Spending page's own (refutation r3, r3-1):
     the known cost, or none yet; beside it, what its stored usage prices at whenever that differs (a run in flight or of
@@ -425,6 +427,9 @@ def round_view(round_, *, content=False) -> dict:
     done = round_.state == models.CodingRound.DONE
     return {**view, 'service_date': context.get('service_date'),
             'service_date_corrected': context.get(jobs.CORRECTED_DATE_KEY), 'insurance': context.get('insurance'),
+            # where that first date came from: entered at upload, or a batch file's read from the note or entered by
+            # a person - as the page and the reports say it (bulk.first_words; REFUTE-13's R13-MERGE-2)
+            'first_how': bulk.first_words(round_.encounter) or 'entered at upload',
             'answers': answers,
             # modifiers the coding review did not give stay None (shown "not given", FIX-SPEC 2), never read as none
             'codes': [{**code, 'modifiers': code.get('modifiers') if isinstance(code.get('modifiers'), list) else None}
@@ -475,6 +480,13 @@ def diagnosis_view(round_) -> list:
     return out
 
 
+def no_round_label(encounter) -> str:
+    """The console's label of a document with no coding round: a bulk upload's own state (studio.bulk: only its
+    documents take those states), read from the stored state alone - the list defers the document's values and reads
+    no content - else an earlier review."""
+    return bulk.LABELS.get(encounter.state, 'Earlier review')
+
+
 def holds_view():
     # release 3 (D-X-68): each hold's run is named by its purpose's label (RUN_LABELS; ops_index.html)
     return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose)}
@@ -514,7 +526,11 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
     return {'error': None, 'done': None,  # the notice slots, named so the page never looks a missing one up (r2, figures-4)
             'total': total, 'ceiling_text': total['ceiling_text'],
             'encounter': encounter, 'reference': short_reference(encounter.pk),
-            'state_label': state.label(encounter.state) if latest else 'Earlier review',
+            'state_label': state.label(encounter.state) if latest else no_round_label(encounter),
+            # the bulk upload (studio.bulk): the reads of the document's date of service, before its round 1
+            'date_runs': [run_view(run, content=content) for run in models.ProviderRun.objects.filter(
+                encounter_id=encounter.pk, purpose__in=bulk.DATE_PURPOSES).select_related('reconciled_by')
+                .order_by('created_at', 'pk')],
             'source': source, 'revision': revision,
             'pasted_chars': len(revision.pasted_text or '') if revision is not None and source is None else None,
             'rounds': [round_view(round_, content=content) for round_ in rounds],
@@ -794,7 +810,7 @@ def index(request):
         cost, unpriced = runs_cost(round_runs(latest)) if latest is not None else (None, 0)
         rows.append({'encounter': encounter, 'reference': short_reference(encounter.pk), 'latest': latest, 'cost': cost,
                      'unpriced': unpriced, 'total': document_total(spent.get(encounter.current_revision_id)),
-                     'state_label': state.label(encounter.state) if latest is not None else 'Earlier review'})
+                     'state_label': state.label(encounter.state) if latest is not None else no_round_label(encounter)})
     read_audit.record(request, view=read_audit.OPS_LIST, encounter_ids=[row['encounter'].pk for row in rows],
                       count=len(rows), filters=list_filters(choices, before) or None)
     query = '&'.join(part for part in (

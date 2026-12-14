@@ -80,7 +80,10 @@ RESTART_HOMES = {'studio/jobs.py', 'studio/decisions.py'}
 GUARDED_RESTARTS = {('studio/api.py', 'answers', 'decisions.record_answers'),
                     ('studio/api.py', 'answers', 'decisions.record_changes'),
                     ('studio/api.py', 'resume', 'jobs.resume'), ('studio/api.py', 'retry', 'decisions.retry'),
-                    ('studio/operator.py', 'retry', 'jobs.retry')}
+                    ('studio/operator.py', 'retry', 'jobs.retry'),
+                    # the bulk upload (studio.bulk): a document's round 1, once its date of service is read or a
+                    # person gives it - after its upload's own admission, so inside the one hook every start passes
+                    ('studio/bulk.py', 'settle', 'jobs.start_round')}
 UPLOAD_ROUND = ('studio/intake.py', '_create', 'jobs.start_round')
 
 

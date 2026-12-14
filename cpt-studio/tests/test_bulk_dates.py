@@ -1,0 +1,347 @@
+"""The bulk upload's date of service (studio.dates; the owner's D566, D567 and D568): three reads by Fable - A the text
+read, B the page read (the PDF as a person sees it printed), C the referee - each the coder's own request (its model,
+its output limit, its effort, its fallbacks) with its own question; the small mechanical guards on each read's output
+(the quote really is the document's text, or the read says where on which page it read it; a real calendar date, not in
+the future); and what becomes of a document (agreed, refereed, offer: equality and the window, nothing else). The PDF's
+text is read by pypdf in a bounded child, for read A's guard alone. No list of labels, words or date forms reads,
+settles, holds or flags a date (D568: the strict labelled reader and its grammar are gone). Synthetic PDFs drawn with
+reportlab; nothing is sent."""
+import datetime as dt
+from unittest import mock
+
+from django.conf import settings
+from django.test import SimpleTestCase, override_settings
+
+from studio import bounded, dates
+from studio.fable import client as fable_client
+from tests.support import bulk as b
+
+TODAY = dt.date(2026, 12, 3)
+
+
+def texts_of(*pages):
+    return {'ok': True, 'pages': len(pages), 'layout': list(pages), 'plain': list(pages)}
+
+
+def checked(answer, page='', *, cite=None, texts=None):
+    """Read A's guard over ``answer`` and a one-page note ``page``."""
+    message = b.answer_message(answer, cite=cite)
+    return dates.verify(dates.read_answer(message), message, texts or texts_of(page), today=TODAY)
+
+
+def viewed(answer, page='', *, texts=None):
+    message = b.answer_message(answer)
+    return dates.check_view(dates.read_view(message), texts or texts_of(page), today=TODAY)
+
+
+def refereed_check(answer, page='', *, texts=None):
+    message = b.answer_message(answer)
+    return dates.check_referee(dates.read_referee(message), texts or texts_of(page), today=TODAY)
+
+
+def view_answer(date, words, *, page=1, where='the header', event='the visit', this_encounter=True):
+    return {'date': date, 'words': words, 'page': page, 'where': where, 'event': event, 'this_encounter': this_encounter}
+
+
+class TextReadTests(SimpleTestCase):
+    """The PDF's text, for read A's guard: pypdf in a bounded child, one at a time, never raising."""
+
+    def test_not_a_pdf_a_blank_page_and_an_unreadable_file(self):
+        self.assertEqual(dates.pdf_texts(b'not a pdf at all'), {'ok': False, 'error': 'not_a_pdf'})
+        blank = dates.pdf_texts(b.blank_pdf())
+        self.assertEqual((blank['ok'], blank['pages'], blank['plain']), (True, 1, ['']))
+        # a file pypdf cannot read is answered by its error's class alone: no traceback quoting its bytes reaches a log
+        with self.assertNoLogs('studio.bounded', level='ERROR'), self.assertNoLogs('studio.dates', level='WARNING'):
+            broken = dates.pdf_texts(b'%PDF-1.7\n this is not a PDF body\n%%EOF\n')
+        self.assertEqual(broken, {'ok': False, 'error': 'unreadable', 'kind': 'PdfReadError'})
+
+    def test_the_read_runs_in_a_bounded_child_with_its_limits(self):
+        seen = {}
+
+        def fake(fn, data, *, seconds, memory_bytes):
+            seen.update(fn=fn, seconds=seconds, memory=memory_bytes)
+            return fn(data)  # the same function, here in-process
+        with mock.patch.object(bounded, 'run_bounded', side_effect=fake):
+            texts = dates.pdf_texts(b.note('DOS: 09/14/2026'))
+        self.assertEqual((seen['fn'], seen['seconds'], seen['memory']),
+                         (dates._read_pdf, dates.PDF_TEXT_SECONDS, dates.PDF_TEXT_MEMORY_BYTES))
+        self.assertIn('DOS: 09/14/2026', texts['plain'][0])
+
+    def test_an_overrun_or_a_failed_child_answers_its_reason(self):
+        for raised, error in ((bounded.Overrun('time'), 'time'), (bounded.Overrun('memory'), 'memory'),
+                              (RuntimeError('crash'), 'failed')):
+            with self.subTest(error=error), mock.patch.object(bounded, 'run_bounded', side_effect=raised):
+                self.assertEqual(dates.pdf_texts(b.note('DOS: 09/14/2026')), {'ok': False, 'error': error})
+
+    def test_a_pdf_of_more_pages_than_the_bound_is_never_read(self):
+        rows = []
+        for number in range(dates.PDF_PAGES + 1):
+            rows += b.lines(f'Page {number}.', 'DOS: 09/14/2026') + ['\f']
+        texts = dates.pdf_texts(b.draw(rows[:-1]))
+        self.assertEqual((texts['ok'], texts['error'], texts['pages']), (False, 'too_many_pages', dates.PDF_PAGES + 1))
+
+    def test_an_encrypted_pdf_that_needs_a_password_is_not_read(self):
+        from pypdf import PdfReader, PdfWriter
+        import io
+        writer = PdfWriter(clone_from=PdfReader(io.BytesIO(b.note('DOS: 09/14/2026'))))
+        writer.encrypt(user_password='synthetic-secret', owner_password='synthetic-owner')
+        out = io.BytesIO()
+        writer.write(out)
+        self.assertEqual(dates.pdf_texts(out.getvalue()), {'ok': False, 'error': 'encrypted'})
+
+    def test_the_web_never_imports_pypdf_or_the_sdk_at_import(self):
+        source = open(dates.__file__, encoding='utf-8').read()
+        head = source.split('\ndef ', 1)[0]
+        self.assertNotIn('import pypdf', head)
+        self.assertNotIn('from pypdf', head)
+        self.assertNotIn('fable import client', head)
+
+
+class RequestTests(SimpleTestCase):
+    """D567: every read is Fable, the coder's own model, sent as the coder's own request - its model, its output limit,
+    its effort (settings.CODING_EFFORT), its server-side fallbacks - with the read's own system and question. Pinned on
+    each request's model field."""
+
+    def document(self):
+        from studio.fable import document as fable_document
+        return fable_document._pdf_document('pdf', 'note.pdf', b.note('Operative report.'), 'a' * 64)
+
+    def requests(self):
+        document = self.document()
+        a = {'answered': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026'}
+        bb = {'answered': '2026-10-14', 'words': 'Encounter Date: 10/14/2026', 'event': 'the post-operative visit',
+              'this_encounter': True}
+        return document, {'a': dates.build_read_request(document), 'b': dates.build_view_request(document),
+                          'c': dates.build_referee_request(document, a, bb)}
+
+    def test_each_read_is_the_coders_own_request_to_fable(self):
+        document, requests = self.requests()
+        for name, request in requests.items():
+            with self.subTest(read=name):
+                params = request.params
+                self.assertEqual(params['model'], 'claude-fable-5-2')  # D567: never another model or vendor
+                self.assertEqual(params['model'], fable_client.MODEL)
+                self.assertEqual((params['max_tokens'], params['output_config'], params['betas'], params['fallbacks']),
+                                 (fable_client.MAX_TOKENS, {'effort': settings.CODING_EFFORT}, list(fable_client.BETAS),
+                                  fable_client.FALLBACKS))
+                self.assertEqual(request.attempts, 1 + fable_client.fallback_attempts(fable_client.FALLBACKS))
+                self.assertEqual(request.stored['model'], 'claude-fable-5-2')
+                block = params['messages'][0]['content'][0]
+                self.assertEqual((block['type'], block['source']['type'], block['source']['media_type']),
+                                 ('document', 'base64', 'application/pdf'))  # the PDF itself, inline: no Files API
+                self.assertEqual(block['source']['data'], document.block['source']['data'])
+                self.assertNotIn('data', str(request.stored['messages'][0]['content'][0]['source']['data']))
+        self.assertEqual(len({request.sha256 for request in requests.values()}), 3)
+
+    def test_the_effort_is_the_coders_setting(self):
+        with override_settings(CODING_EFFORT='medium'):
+            _, requests = self.requests()
+        self.assertEqual({request.params['output_config']['effort'] for request in requests.values()}, {'medium'})
+
+    def test_read_a_asks_for_citations_and_b_and_c_read_the_pages_as_printed(self):
+        _, requests = self.requests()
+        blocks = {name: request.params['messages'][0]['content'][0] for name, request in requests.items()}
+        self.assertEqual(blocks['a'].get('citations'), {'enabled': True})
+        self.assertNotIn('citations', blocks['b'])
+        self.assertNotIn('citations', blocks['c'])
+        systems = {name: request.params['system'] for name, request in requests.items()}
+        self.assertEqual(systems, {'a': dates.SYSTEM, 'b': dates.VIEWER_SYSTEM, 'c': dates.REFEREE_SYSTEM})
+        questions = {name: request.params['messages'][0]['content'][1]['text'] for name, request in requests.items()}
+        self.assertEqual((questions['a'], questions['b']), (dates.INSTRUCTION, dates.VIEWER_INSTRUCTION))
+        for said in ('2026-09-16, from the words "Date of surgery: 09/16/2026"',
+                     '2026-10-14, from the words "Encounter Date: 10/14/2026"', 'the post-operative visit'):
+            self.assertIn(said, questions['c'])
+
+    def test_the_referee_is_told_what_each_read_said_or_that_it_found_none(self):
+        text = dates.referee_instruction({'answered': None}, {'answered': '2026-10-14', 'words': 'Seen 10/14/2026',
+                                                              'event': 'a surgery', 'this_encounter': False})
+        self.assertIn('Reading 1, from the note\'s text: found no date of service.', text)
+        self.assertIn('It said that date belongs to: "a surgery", and that this is not the encounter the note documents.',
+                      text)
+
+
+class VerifyTests(SimpleTestCase):
+    """Read A's guard (dates.verify): a real date, not in the future; the quote really is the document's text, as whole
+    words; nothing else - no date form is read out of the quote (D568)."""
+
+    def test_a_date_with_its_quote_in_the_api_s_citation_is_checked(self):
+        got = checked({'date': '2026-09-14', 'quote': 'performed on 09/14/2026', 'page': 1},
+                      cite='Operative report. Procedure performed on 09/14/2026.')
+        self.assertEqual((got['checked'], got['date'], got['where'], got['page']), (True, '2026-09-14', 'citation', 1))
+
+    def test_a_date_with_its_quote_in_the_pdf_s_own_text_is_checked(self):
+        got = checked({'date': '2026-09-14', 'quote': 'Procedure  performed\non 09/14/2026', 'page': 3},
+                      texts=texts_of('Cover page', 'Operative report. Procedure performed on 09/14/2026.'))
+        self.assertEqual((got['checked'], got['where'], got['page'], got['answered']), (True, 'text', 2, '2026-09-14'))
+
+    def test_each_refusal(self):
+        page = 'Operative report. Procedure performed on 09/14/2026. DOB 01/02/1960.'
+        for name, answer, reason in (
+                ('no final JSON', 'the date is in the note', 'no_answer'),
+                ('no date', {'date': None, 'quote': None, 'page': None}, 'no_date'),
+                ('not a date', {'date': '2026-02-30', 'quote': 'performed on 09/14/2026'}, 'not_a_date'),
+                ('another form', {'date': '09/14/2026', 'quote': 'performed on 09/14/2026'}, 'not_a_date'),
+                ('the future', {'date': '2026-12-10', 'quote': 'performed on 09/14/2026'}, 'outside_window'),
+                ('before 2000', {'date': '1999-12-31', 'quote': 'performed on 09/14/2026'}, 'outside_window'),
+                ('no quote', {'date': '2026-09-14', 'quote': '  '}, 'no_quote'),
+                ('a quote not in the note', {'date': '2026-09-14', 'quote': 'Procedure done 09/14/2026'},
+                 'quote_not_found'),
+                ('a quote too short to place', {'date': '2026-09-14', 'quote': '2026'}, 'quote_not_found'),
+                ('a quote cut out of a longer date (F7)', {'date': '2020-09-14', 'quote': 'performed on 09/14/20'},
+                 'quote_cut'),
+                ('a quote cut out of a word', {'date': '2026-09-14', 'quote': 'rformed on 09/14/2026'}, 'quote_cut')):
+            with self.subTest(name=name):
+                got = checked(answer, page)
+                self.assertEqual((got['checked'], got['reason'], got['date']), (False, reason, None))
+        self.assertEqual(checked({'date': '2026-12-04', 'quote': 'performed on 12/04/2026'},
+                                 'Procedure performed on 12/04/2026.')['checked'], True)  # tomorrow UTC: a day ahead
+
+    def test_a_citation_never_makes_whole_what_the_note_s_own_text_shows_cut(self):
+        page = 'Seen in clinic 09/14/2026 for knee pain.'
+        got = checked({'date': '2020-09-14', 'quote': 'Seen in clinic 09/14/20'}, page, cite='Seen in clinic 09/14/20')
+        self.assertEqual((got['checked'], got['reason']), (False, 'quote_cut'))
+        # the same words found whole elsewhere in the note are whole there
+        got = checked({'date': '2026-09-14', 'quote': 'clinic 09/14/2026'}, page)
+        self.assertTrue(got['checked'], got)
+
+    def test_a_citation_counts_only_as_the_api_s_passage_never_the_model_s_words(self):
+        message = b.answer_message({'date': '2026-09-14', 'quote': 'performed on 09/14/2026'},
+                                   before='The note says it was performed on 09/14/2026.')
+        self.assertEqual(dates.cited_passages(message), [])
+        got = dates.verify(dates.read_answer(message), message, texts_of('nothing like it'), today=TODAY)
+        self.assertEqual(got['reason'], 'quote_not_found')
+
+    def test_a_quote_in_any_written_form_is_checked_by_its_words_alone(self):
+        # REFUTE-2's OC9 and WD-5: a right read in a form a date grammar never read was refused; no grammar now
+        for form in ('14-Oct-2026', '14-OCT-2026', 'Oct-14-2026', '14OCT2026', '10.14.2026', '2026/10/14',
+                     '14th October 2026', '14/10/2026', 'OCT 14,2026'):
+            with self.subTest(form=form):
+                got = checked({'date': '2026-10-14', 'quote': f'Date of Service: {form}'},
+                              f'COLONOSCOPY REPORT\nDate of Service: {form}\nFindings: Normal colon.')
+                self.assertEqual((got['checked'], got['date']), (True, '2026-10-14'))
+
+
+class ViewTests(SimpleTestCase):
+    """Read B's guard (dates.check_view): a real date, not in the future; its words found in the document's text, or
+    the page it names - one of the document's - and where on it (D568)."""
+
+    def test_words_found_in_the_text_place_it_there(self):
+        got = viewed(view_answer('2026-10-14', 'Encounter Date: 10/14/2026', page=2, where='the header'),
+                     'Encounter Date: 10/14/2026\nBody text.')
+        self.assertEqual((got['checked'], got['date'], got['page'], got['where'], got['this_encounter']),
+                         (True, '2026-10-14', 1, 'text', True))
+
+    def test_words_the_text_does_not_hold_are_placed_by_the_page_and_where_on_it(self):
+        # a scanned page, a Form XObject the layout text drops, a filled form field: what a person sees
+        got = viewed(view_answer('2026-10-14', 'Seen 10/14/2026', page=1, where='the scanned visit note'), '')
+        self.assertEqual((got['checked'], got['page'], got['where']), (True, 1, 'the scanned visit note'))
+        for name, answer, reason in (
+                ('no page', view_answer('2026-10-14', 'Seen 10/14/2026', page=None), 'no_place'),
+                ('no where', view_answer('2026-10-14', 'Seen 10/14/2026', where=' '), 'no_place'),
+                ('a page the document does not have', view_answer('2026-10-14', 'Seen 10/14/2026', page=3), 'no_place'),
+                ('no words', view_answer('2026-10-14', ''), 'no_words'),
+                ('no date', view_answer(None, None), 'no_date'),
+                ('not a date', view_answer('2026-14-10', 'Seen 14/10/2026'), 'not_a_date'),
+                ('the future', view_answer('2027-01-02', 'Seen 01/02/2027'), 'outside_window'),
+                ('no JSON', 'it is the fourteenth', 'no_answer')):
+            with self.subTest(name=name):
+                got = viewed(answer, 'Body text only.')
+                self.assertEqual((got['checked'], got['reason'], got['date']), (False, reason, None))
+
+    def test_what_it_says_of_the_event_is_kept(self):
+        got = viewed(view_answer('2026-09-16', 'Date of surgery: 09/16/2026', event='the right knee replacement',
+                                 this_encounter=False), 'Date of surgery: 09/16/2026')
+        self.assertEqual((got['checked'], got['event'], got['this_encounter']),
+                         (True, 'the right knee replacement', False))
+        got = viewed({**view_answer('2026-09-16', 'Date of surgery: 09/16/2026'), 'this_encounter': 'yes'},
+                     'Date of surgery: 09/16/2026')
+        self.assertIsNone(got['this_encounter'])  # only true or false is read as an answer
+
+
+class RefereeTests(SimpleTestCase):
+    def test_the_referees_answer_its_place_whether_it_is_sure_and_why(self):
+        got = refereed_check({'date': '2026-10-14', 'words': 'Encounter Date: 10/14/2026', 'page': 1,
+                              'where': 'the header', 'sure': True, 'reason': 'The header names the visit.'})
+        self.assertEqual((got['checked'], got['date'], got['sure'], got['why']),
+                         (True, '2026-10-14', True, 'The header names the visit.'))
+        unsure = refereed_check({'date': '2026-10-14', 'words': 'Seen 10/14', 'page': 1, 'where': 'the body',
+                                 'sure': 'probably', 'reason': ' ' * 3})
+        self.assertEqual((unsure['checked'], unsure['sure'], unsure['why']), (True, False, None))
+        none = refereed_check({'date': None, 'words': None, 'page': None, 'where': None, 'sure': False,
+                               'reason': 'Two dates could each be it. ' * 40})
+        self.assertEqual((none['checked'], none['reason'], len(none['why'])), (False, 'no_date', dates.WHY_CHARS))
+
+
+def read_a(date, *, checked_=True, quote='DOS: x'):
+    return {'checked': checked_, 'date': date if checked_ else None, 'answered': date, 'quote': quote, 'page': 1}
+
+
+def read_b(date, *, checked_=True, this_encounter=True, words='Seen x'):
+    return {'checked': checked_, 'date': date if checked_ else None, 'answered': date, 'words': words, 'page': 1,
+            'this_encounter': this_encounter}
+
+
+def read_c(date, *, sure=True, checked_=True):
+    return {'checked': checked_, 'date': date if checked_ else None, 'answered': date, 'words': 'Seen y', 'page': 1,
+            'sure': sure, 'why': 'Because.'}
+
+
+class DecideTests(SimpleTestCase):
+    """What becomes of a document: equality and the window, nothing else (D568)."""
+
+    def test_a_and_b_agreeing_on_a_plausible_date_b_names_this_encounters_settle_it(self):
+        self.assertEqual(dates.agreed(read_a('2026-10-14'), read_b('2026-10-14'), today=TODAY), '2026-10-14')
+        for name, a, bb in (('different dates', read_a('2026-09-16'), read_b('2026-10-14')),
+                            ('B names another event', read_a('2026-09-16'), read_b('2026-09-16', this_encounter=False)),
+                            ('B says nothing of the event', read_a('2026-09-16'), read_b('2026-09-16', this_encounter=None)),
+                            ('A not checked', read_a('2026-10-14', checked_=False), read_b('2026-10-14')),
+                            ('B not checked', read_a('2026-10-14'), read_b('2026-10-14', checked_=False)),
+                            ('older than the window', read_a('2024-11-26'), read_b('2024-11-26'))):
+            with self.subTest(name=name):
+                self.assertIsNone(dates.agreed(a, bb, today=TODAY))
+        self.assertEqual(dates.plausible_window(TODAY), (dt.date(2024, 12, 3), dt.date(2026, 12, 4)))
+        self.assertEqual(dates.agreed(read_a('2024-11-26'), read_b('2024-11-26'), today=TODAY,
+                                      uploaded=dt.date(2025, 1, 2)), '2024-11-26')  # counted back from the upload
+
+    def test_the_referee_settles_a_date_one_of_the_reads_gave_when_it_is_sure(self):
+        a, bb = read_a('2026-09-16'), read_b('2026-10-14')
+        self.assertEqual(dates.refereed(read_c('2026-10-14'), a, bb, today=TODAY), '2026-10-14')
+        self.assertEqual(dates.refereed(read_c('2026-09-16'), a, bb, today=TODAY), '2026-09-16')
+        unchecked_a = read_a('2026-10-14', checked_=False)
+        self.assertEqual(dates.refereed(read_c('2026-10-14'), unchecked_a, read_b(None, checked_=False), today=TODAY),
+                         '2026-10-14')  # a date A gave, its quote not found: the referee and A name it
+        for name, c in (('unsure', read_c('2026-10-14', sure=False)), ('a third date', read_c('2026-10-15')),
+                        ('its own guard failed', read_c('2026-10-14', checked_=False))):
+            with self.subTest(name=name):
+                self.assertIsNone(dates.refereed(c, a, bb, today=TODAY))
+        self.assertIsNone(dates.refereed(read_c('2024-11-26'), read_a('2024-12-10'), read_b('2024-11-26'),
+                                         today=TODAY))  # sure, but older than the window: a person, prefilled
+
+    def test_what_a_person_is_offered(self):
+        a, bb = read_a('2026-09-16', quote='Date of surgery: 09/16/2026'), read_b('2026-10-14', words='Seen 10/14/2026')
+        offered = dates.offer(a, bb, read_c('2026-10-14', sure=False))
+        self.assertEqual((offered['reason'], offered['suggested']['date'], offered['suggested']['read']),
+                         ('unsure', '2026-10-14', 'c'))
+        self.assertEqual(offered['found'], [{'date': '2026-09-16', 'quote': 'Date of surgery: 09/16/2026', 'read': 'a'}])
+        offered = dates.offer(read_a('2024-11-26', quote='Seen: 11/26/2024'), read_b('2024-11-26', words='Seen: 11/26/2024'))
+        self.assertEqual((offered['suggested']['date'], offered['suggested']['read'], offered['found']),
+                         ('2024-11-26', 'ab', []))
+        nothing = dates.offer({'checked': False, 'answered': None}, {'checked': False, 'answered': None})
+        self.assertEqual(nothing, {'suggested': None, 'found': [], 'reason': 'no_date'})
+        self.assertFalse(dates.any_date({'answered': None}, {'answered': None, 'not_made': 'busy'}))
+
+
+class NoListTests(SimpleTestCase):
+    """D568: no list of labels, words or date forms reads, settles, holds or flags a date - the strict labelled reader,
+    its label lists and its date grammar are gone; the guards compare text and dates, nothing else."""
+
+    def test_no_label_list_or_date_grammar_remains(self):
+        for name in ('DOS_LABEL', 'OTHER_LABEL', 'DATE_AT', 'MONTHS', 'LOOSE_NUMERIC', 'YEARLESS', 'IN_WORDS',
+                     'NUMERIC_DATE', 'EVIDENCE', 'service_date', 'strict_read', 'note_order', 'dates_in', 'decide',
+                     'offers', 'another_event', 'loose_mentions'):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(dates, name))
+        source = open(dates.__file__, encoding='utf-8').read()
+        self.assertNotIn('re.compile', source)
+        from studio import bulk
+        self.assertNotIn('re.compile', open(bulk.__file__, encoding='utf-8').read())

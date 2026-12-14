@@ -6,6 +6,7 @@
 # generator and its test only (the service image no longer installs them).
 # 2026-11-21 (the physician PDF report): reportlab, pillow and charset-normalizer moved to requirements.txt, so they
 # are no longer pinned here (the same versions).
+# 2026-12-03 (the bulk upload): pypdf moved to requirements.txt (the same version).
 -r requirements.txt
 boolean.py==5.0
 CacheControl==0.14.4
@@ -25,7 +26,6 @@ pip-requirements-parser==32.0.1
 platformdirs==4.11.9
 Pygments==2.21.0
 pyparsing==3.3.2
-pypdf==6.21.4
 py-serializable==2.1.0
 python-docx==1.2.0
 requests==2.34.2

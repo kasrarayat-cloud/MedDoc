@@ -75,7 +75,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
-from . import billing, billing_api, console, customer, jobs, models, read_audit, spend
+from . import billing, billing_api, bulk, console, customer, jobs, models, read_audit, spend
 from .operator import _methods, _see_other, clean_reference, operator_view, short_reference
 from .second_factor import requires_recent_second_factor
 
@@ -95,6 +95,11 @@ NOT_CHARGED_LINE = {'failed': 'Not charged: the coding review could not finish',
                     'interrupted': 'Not charged: the coding review was interrupted',
                     None: 'Not charged: the coding review did not finish'}
 NOT_CHARGED_YET = 'Not charged yet'
+# a document of a batch before its round 1 (studio.bulk: REFUTE-3's MONEY-2): its price held - prepaid - while its date
+# of service is read or waits for a person, as billing's own hold reads it (_held_documents); never charged left out
+WAITING_FOR_DATE = '{price} held until its date of service is known and its coding review finishes'
+WAITING_FOR_DATE_MONTHLY = '{price}, charged when its coding review finishes, once its date of service is known'
+LEFT_OUT_LINE = 'Not charged: left out when its date of service was asked for'
 # Lane BC's backstop against a typed amount far beyond any real one: it refuses a payment, or an own credit limit,
 # above it as 'amount' (its PAYMENT_MAX_CENTS = CREDIT_LIMIT_MAX_CENTS; lane BC's NEEDS item 8 leaves it the lead's to
 # keep or drop). S0's stub names no such figure, so it is repeated here for the two sentences an operator reads, and
@@ -902,6 +907,11 @@ def encounter_line(encounter):
         text = (f'{price} held until the coding review finishes' if prepaid
                 else f'{price}, charged when the coding review finishes')
         return {'text': text, 'url': url}
+    waiting = bulk.pending_state(encounter) if latest is None else None  # the stored state alone: no statement
+    if waiting == bulk.LEFT_OUT:
+        return {'text': LEFT_OUT_LINE, 'url': url}
+    if waiting in bulk.WAITING:
+        return {'text': (WAITING_FOR_DATE if prepaid else WAITING_FOR_DATE_MONTHLY).format(price=price), 'url': url}
     newest = next((entry for entry in entries if entry.kind == billing.NOT_CHARGED), None)
     if newest is None:
         return {'text': NOT_CHARGED_YET if latest is None else NOT_CHARGED_LINE[None], 'url': url}

@@ -14,7 +14,9 @@ FROM python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3
 
 # Word documents only: LibreOffice Writer converts an uploaded DOCX to PDF in a bounded child
 # (`soffice --headless --convert-to pdf`), and the PDF is what the coding step sends; DejaVu is the one font
-# family it renders with. No OCR and no local PDF reading: the original file is read by the coding service.
+# family it renders with. No OCR, and no local PDF reading but one: the bulk upload's date of service, read from an
+# uploaded PDF's text by pypdf (requirements.txt) in a bounded child of the worker (studio/dates.py). The original
+# file itself is read by the coding service.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libreoffice-writer-nogui fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*

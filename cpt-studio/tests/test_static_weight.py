@@ -4,13 +4,55 @@
 The instrument is WhiteNoise's own compression (whitenoise.compress.Compressor.compress_gzip: gzip at level 9 with no
 name and no time, the .gz collectstatic writes beside each hashed file), release 2's section 8 instrument. Release 2's
 bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this test carries the gate for release 4:
-app.js may grow by 9,200 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000 B
-moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes, to 9,100 B by D572's specialty
-check, before its page changes (a measured prototype: +568 B by node's gzip-9, rounded up to 600 B), and to 9,200 B by
-that check's REPAIR-1, before its two page repairs (measured: +92 B by node's gzip-9, rounded up to 100 B). The early
-warning is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json),
-so the two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release
-3's own file has been measured (from its blob, never from a later tree).
+app.js may grow by 10,800 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000
+B moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes. On main: to 9,100 B by D572's
+specialty check, before its page changes (a measured prototype: +568 B by node's gzip-9, rounded up to 600 B), and to
+9,200 B by that check's REPAIR-1, before its two page repairs (measured: +92 B by node's gzip-9, rounded up to 100 B).
+On the bulk upload: to 8,600 B by its one app.js change (the registry's api takes bulk.js's FormData: +43 B by both
+instruments), and to 8,800 B by its redesign (the lead's D630: the document page's part bulk.js draws, its read again,
+the Need your date status: +194 B by both instruments, as its commit 963da52dd measures - first recorded as +123 B and
++124 B, measured before it was finished), and to 9,000 B by repair 8's own attack (R8A-1: the review column keeps an
+element marked data-keep as it is when drawn again, and draws another script's parts first: +137 B by WhiteNoise, +139 B
+by node's gzip-9), and to 9,200 B by repair 9 (REFUTE-9's R9-CARD-1: the review column is drawn again around that
+element, which never leaves the page, on every path that draws the column, and the focus is never given again to the
+element that has it - a date field taken out and put back began again at its month; R9-CARD-6: a bulk document's first
+date named in the date panel by where it came from: +266 B by WhiteNoise, +257 B by node's gzip-9 over the file at
+d461c7949, which sat 103 B under the early gate), and to 9,400 B by repair 11 (REFUTE-11's R11-CARD-1, the lead's D652
+(1): no Stop, Resume or Retry drawn beside the "Needs your date" card, and an answer of one that lands once a card is
+shown read as a poll reads: +118 B by WhiteNoise, +120 B by node's gzip-9 over the file at b9a5c8c50, which sat 4 B
+under the early gate). The merge of main's release 4.2 into the bulk upload (2026-12-08) set both budgets in the open on
+the merged files, by the lead's rule for it - no binding gate above the measured size plus its early warning's margin:
+app.js 93,818 B by WhiteNoise and 94,045 B by node's gzip-9, so 10,002 B (binding 94,245 B, early 94,045 B); styles.css
+(main's file) 9,650 B and 9,664 B, so -6,333 B (binding 9,762 B, early 9,664 B: release 4's new look is that much
+smaller than release 3's file). The lead's D782 moved both again, in the open, before any CI run (CI's node is
+unpinned, and that zero headroom would fail the early gate on a node gzipping 1 B more than v22.22.0): app.js to
+10,066 B (binding 94,309 B, early 94,109 B: node's measure plus 64 B, the headroom each side kept before the merge,
+43-59 B, rounded up), and styles.css back to 4,000 B, the budget both sides kept. Repair 13 of the bulk upload moved
+app.js to 10,400 B in the open, before its page change (REFUTE-13's R13-CARD-1: the lead's D637 enforced where the page
+applies its reads; R13-PAGE-2): +228 B by WhiteNoise and +223 B by node's gzip-9 over f07b41dc8's file, which sat 16 B
+under the early gate (binding 94,643 B, early 94,443 B: node's measure plus D782's 64 B, rounded up). Repair 14 moved
+app.js to 12,400 B in the open, before its page change (REFUTE-14's R14-CARD-1..3 and the lead's D794: the page's press
+guard, at one place - a press is a choice only on a control the person could see where it is): +1,990 B by WhiteNoise and
+by node's gzip-9 over 15569d6ec's file, which sat 127 B under the early gate (binding 96,643 B, early 96,443 B: node's
+measure plus D782's 64 B, rounded up); and to 12,500 B by its own attack on that guard, before its change (one scan reads
+each ancestor once, for every control under it, not once a control: +171 B by WhiteNoise, +173 B by node's gzip-9 over
+1e4953c5c's file, which sat 137 B under the early gate - binding 96,743 B, early 96,543 B: node's measure plus D782's
+64 B). Repair 15 (the lead's D799: the card's box empty on every draw closes by design the harm the guard chased, and the
+guard is removed) moved app.js back to 10,400 B in the open, by the measured removal: -2,161 B by WhiteNoise (94,093 B
+from 96,254 B) and -2,163 B by node's gzip-9 (94,316 B from 96,479 B) - 15569d6ec's file again, byte for byte (binding
+94,643 B, early 94,443 B). Repair 16b of the bulk upload (the lead's D813 (1): after a redraw the page puts no focus
+back into the date card drawn anew, and a focus the draw lost lands on its note or heading) moved app.js to 10,700 B in
+the open, before its page change: +227 B by WhiteNoise (94,379 B from 94,152 B) and +225 B by node's gzip-9 (94,600 B
+from 94,375 B) over dcad71d61's file, which sat 68 B under the early gate (binding 94,943 B, early 94,743 B: node's
+measure plus D782's 64 B and the rest of a round hundred). Repair 17 of the bulk upload (the lead's D817 (A): a route to
+a document asks the page's parts what stood before anything is written, and a read's draw computes the review column -
+its parts measuring the page - before it writes the heading) moved app.js to 10,800 B in the open, before its page
+change: +140 B by WhiteNoise (94,519 B from 94,379 B) and +136 B by node's gzip-9 (94,736 B from 94,600 B, v22.22.0)
+over 0a1f80fc2's file, which then sat 7 B under the early gate (binding 95,043 B, early 94,843 B: node's measure plus
+D782's 64 B and the rest of a round hundred). The early warning
+is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
+two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
+own file has been measured (from its blob, never from a later tree).
 """
 import json
 import re
@@ -29,8 +71,11 @@ RECORD = ROOT / 'tests' / 'frontend' / 'static-weight.json'
 WEIGHTS = json.loads(RECORD.read_text(encoding='utf-8'))
 BASE = '04cce3303c025dc825cf7d06dbf56389241164dd'  # release 3 as installed (PR #1542's merge): release 4's baseline
 BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c777211963b0526e684f7c355df30980e5ff6872'}
-# release 4, lane CU's first commit; app.js's round 2 repair; D572's specialty check and its REPAIR-1 (D-X-71's method)
-BUDGETS = {'app.js': 9200, 'styles.css': 4000}
+# release 4, lane CU's first commit; app.js's round 2 repair; main's D572 specialty check and its REPAIR-1; the bulk
+# upload's registry change, its D630 redesign, repair 8's attack, repair 9 and repair 11 (D-X-71's method: each moved in
+# the open, before the change it pays for); then the merge of main's release 4.2 into the bulk upload, both measured
+# there (the module's docstring)
+BUDGETS = {'app.js': 10800, 'styles.css': 4000}
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)

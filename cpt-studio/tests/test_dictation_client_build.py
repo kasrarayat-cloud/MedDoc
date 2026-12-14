@@ -7,7 +7,10 @@ release 4.2's page sends, so a Dictation tab of release 4.2 kept open across thi
 an Auto pick with no "Written as" banner and a Sign box naming no type, and signed it. B2 now moves the build to its own,
 customer-2026-12-09 (every copy in one commit), so that page - the build before this one, RELEASE_1_BUILD - is told to
 reload on every dictation call it makes, reads and writes nothing, and never signs an Auto pick it cannot name. Fails on
-958452fe6, where release 4.2's build is this release's: its detail answers 200 and its Sign signs. Synthetic data only.
+958452fe6, where release 4.2's build is this release's: its detail answers 200 and its Sign signs. Since the merge of
+release 4.3 into lane B (merge44; D795: the release that lands second keeps its own build), the build before this one
+is release 4.3's - the build of 2026-12-10, whose Dictation page is release 4.2's with that build - and it is refused
+the same way. Synthetic data only.
 """
 import json
 
@@ -15,7 +18,7 @@ from dictation import models as dm
 from dictation.note import pick
 from studio import client_contract
 from tests import dictation_note_support as ns
-from tests.test_cux_client_contract import RELEASE_1_BUILD  # the build before this one: release 4.2's page's
+from tests.test_cux_client_contract import RELEASE_1_BUILD  # the build before this one: release 4.3's page's
 
 NoteRouteCase = ns.make_route_case()
 
@@ -67,7 +70,7 @@ class AStalePageOfTheBuildBeforeIsToldToReloadTests(NoteRouteCase):
         self.assertFalse(dm.NoteEdit.objects.filter(draft=draft).exists(), 'nothing edited')
         self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)
         self.assertEqual(dm.DictationJob.objects.filter(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE).count(), 1)
-        self.assertNotEqual(RELEASE_1_BUILD, client_contract.VERSION, "release 4.2's page names another build")
+        self.assertNotEqual(RELEASE_1_BUILD, client_contract.VERSION, "release 4.3's page names another build")
         # the control: this release's own page is served, and its Sign signs the note it drew
         response = self.client.get(f'/api/dictations/{dictation.pk}')
         self.assertEqual(response.status_code, 200, response.content[:300])
