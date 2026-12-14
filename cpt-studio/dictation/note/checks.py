@@ -100,7 +100,8 @@ set-aside entry's words stay on the list where they were said, as no entry's (N6
 lane B's B6p (the lead's D912 P1, round 17's R17-WORDS-1) the entry is ASKED, never dropped: one must-act item naming the
 writer's reason and both readings, its one answer keeping the note as it prints (ASIDE, KEEP_ASIDE). The card is true of
 what its cell or sentence prints NOW - his put-back words said as his - and two readings that are the same words are
-told apart by WHERE (LABEL_READINGS' 'same_' kinds). The
+told apart by WHERE (LABEL_READINGS' 'same_' kinds; since lane B's B6q, labels whose words lie in more than one line
+say so). The
 writer's facts and kept copies are located by their valid tags alone (an untagged draft's, as before), and print
 nothing: a fact located nowhere is asked by its flag, a kept copy is no link. A word two sources claim is used twice (N6),
 and an entry whose words a cell prints is used and set aside, as before - labelled Keep it in the note / Leave it out,
@@ -730,6 +731,11 @@ LABEL_READINGS = {
                   "did not say together",
     'same_other_line': "the writer's labels and its words name the same words, '{quoted}', but its labels point at them "
                        "in another line of your dictation than the one it names",
+    # lane B's B6q (the lead's D918; round 18's R18-WORDS-2): its labels point at the words in MORE THAN ONE line - they
+    # straddle a line break, whatever line it names - of which 'same_other_line' (all of them in another line than the
+    # one it names) is not true
+    'same_lines': "the writer's labels and its words name the same words, '{quoted}', but its labels point at them in "
+                  "more than one line of your dictation, and it names only one",
     'same_quote_order': "the writer's labels and its words name the same words, '{quoted}', but its words are not in the "
                         "order you said them",
 }
@@ -1846,7 +1852,11 @@ class Evaluation:
         for word by loose_surface (D843), in any order - the LABEL_READINGS kind saying WHERE they disagree: the first of
         _tagged_run's tests it fails, in that test's order (the line it names; every label one of this dictation; one
         word each; one run in the order said; inside the line it names; the words in that order); None when they are
-        other words (``at``: the positions of its tags that are labels of this dictation, in the writer's order)."""
+        other words (``at``: the positions of its tags that are labels of this dictation, in the writer's order). Lane
+        B's B6q (the lead's D918; round 18's R18-WORDS-2): a run that fails 'inside the line it names' is told by where
+        its words lie - in more than one line ('same_lines': they straddle a line break, whatever line it names), else
+        in one other line ('same_other_line') - never 'in another line' of words that lie in more than one line, some
+        of them perhaps in the very line it names."""
         words = self.transcript.words
         if sorted(loose_surface(words[position].text) for position in at) \
                 != sorted(loose_surface(token) for token in quoted.split()):
@@ -1860,8 +1870,9 @@ class Evaluation:
             return 'same_twice'
         if at != list(range(at[0], at[0] + len(at))):
             return 'same_order' if sorted(at) == list(range(min(at), min(at) + len(at))) else 'same_apart'
-        if any(words[position].segment != number for position in at):
-            return 'same_other_line'
+        lines = {words[position].segment for position in at}
+        if lines != {number}:  # lane B's B6q (R18-WORDS-2): in more than one line, whatever it names; else in one other
+            return 'same_lines' if len(lines) > 1 else 'same_other_line'
         return 'same_quote_order'
 
     def _writer_entry(self, entry_id):
