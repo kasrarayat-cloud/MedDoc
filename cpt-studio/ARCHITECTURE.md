@@ -80,6 +80,10 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    included); a read counts toward the one re-check only when it was sent; a re-send is recorded as sent only once it
    was, and one a guard refused is recorded as refused (`resend_refused`, its own audit row); and the lost check's
    re-queue reads, at the ceiling, the worst case its send will reserve (recorded on the job queued with the draft).
+   Lane B's B6o (round 16): an attempt that sent nothing (its reservation or its mark failed) is neither a failed read
+   nor the one re-send - it is tried once more, unsaid; a re-send is said sent or refused from what its own send
+   returned; and the lost check's re-queue asks room only for what its job will send (a valid read it reuses, the
+   checker's or the referee's, reserves nothing).
    PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d): a table note's rows are checked by the doctor's eye
    against his dictation drawn beside each table, and `dictation.note.checks.AUTOMATIC_ROW_CHECK` is False - so neither
    narrow read below is made, the AI reads of a table note are the note writer's and, since the owner's D889, the table
