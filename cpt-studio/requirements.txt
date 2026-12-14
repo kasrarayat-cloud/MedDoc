@@ -5,6 +5,7 @@
 # 2026-11-21 (the physician PDF report): frozen with -c of the previous requirements.txt and requirements-dev.txt, so only
 # reportlab and its two dependencies land, at the versions the dev pins already carried.
 # 2026-11-24 (release 1, Lane 1): frozen with -c of the previous requirements.txt, so only webauthn, cryptography and their dependencies land (cbor2 held at 6.2.1, the newest release at least 14 days old).
+# 2026-12-03 (the bulk upload): pypdf added at the version requirements-dev.txt and the rebuild already pin (no dependencies).
 annotated-types==0.8.0
 anthropic==2.11.0
 anyio==4.16.0
@@ -34,6 +35,7 @@ pycparser==3.0
 pydantic==2.14.4
 pydantic_core==2.50.5
 pyOpenSSL==26.4.0
+pypdf==6.21.4
 reportlab==4.5.1
 sniffio==1.3.1
 sqlparse==0.6.0

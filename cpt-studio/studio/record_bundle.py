@@ -53,6 +53,10 @@ Release 4 (lane SV; CONTRACT J7): record.json's document is the app's payload, s
 folder of a practice export its round block carries J7's two keys, icd10 and date_correction (the formats stay @1, as
 U-Q4 rules for a key added). They cost no document its bundle either (lane SV's refutation round 1, SV-r1-0-0): the cap
 sets them aside with the line (_without_line, RELEASE_4_ROUND_KEYS).
+
+The bulk upload (the lead's D630): the document block carries date_read - where a batch's document's date of service came
+from, or why it waits for a person's (null for any other document). It costs no document its bundle: the cap sets it
+aside with the line and J7's keys (_without_line, LATER_DOCUMENT_KEYS).
 """
 from __future__ import annotations
 
@@ -241,14 +245,16 @@ def _zipped(entries, now) -> bytes:
 
 
 RELEASE_4_ROUND_KEYS = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: release 4's keys in the round block
+LATER_DOCUMENT_KEYS = ('date_read',)  # the bulk upload (the lead's D630): a key the document block took after release 3
 
 
 def _without_line(files, record) -> list:
     """A bundle's ``files`` (record.json drawn from ``record``, then NOTICE.txt) as release 3 built them, without the
     AMA's line: no NOTICE.txt, and record.json without its "notice" - and without release 4's keys in its document's
     round block (RELEASE_4_ROUND_KEYS: CONTRACT J7 adds them to the app's payload, which record.json's document is;
-    lane SV's refutation round 1, SV-r1-0-0); every other file the very same bytes."""
-    document = record['document']
+    lane SV's refutation round 1, SV-r1-0-0) and the bulk upload's in the document block (LATER_DOCUMENT_KEYS); every
+    other file the very same bytes."""
+    document = {key: value for key, value in record['document'].items() if key not in LATER_DOCUMENT_KEYS}
     if isinstance(document.get('round'), dict):
         document = {**document, 'round': {key: value for key, value in document['round'].items()
                                           if key not in RELEASE_4_ROUND_KEYS}}
@@ -277,7 +283,8 @@ def bundle(encounter, membership, *, now=None, max_bytes=None) -> bytes:
     cap is served with the line, past the cap by the line's own bytes (a few hundred), which the edge relays without a
     temporary file (deploy/nginx, A3). Release 3's figures are computed only for a bundle the line takes past a bound.
     Release 4 (lane SV's refutation round 1, SV-r1-0-0): CONTRACT J7's two round keys are set aside with the line, so
-    they cost no document its bundle either (a dozen bytes more past the cap)."""
+    they cost no document its bundle either (a dozen bytes more past the cap) - as is the bulk upload's date_read (the
+    lead's D630)."""
     now = now or timezone.now()
     limit = settings.BUNDLE_MAX_BYTES if max_bytes is None else max_bytes
     files = document_files(encounter)

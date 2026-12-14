@@ -24,13 +24,15 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.db.models import Q
 from django.utils import timezone
 
-from . import jobs, models
+from . import dates, jobs, models
 from .fable import specialty as fable_specialty
 
 Run = models.ProviderRun
-# The runs the Spending page and the average document cost read: the coder's sends (jobs.PURPOSES) and, from D572, the
-# specialty check's reads - CPT Studio's AI cost, never the practice's, though they count against no coding ceiling
-SPENDING_PURPOSES = jobs.PURPOSES + fable_specialty.PURPOSES
+# The runs the Spending page and every figure here read, the average document cost among them: the coder's sends
+# (jobs.PURPOSES); the bulk upload's three reads of a document's date of service (dates.PURPOSES: studio.bulk sends
+# them through the same provider path); and, from D572, the specialty check's reads - CPT Studio's AI cost, never the
+# practice's, though they count against no coding ceiling
+SPENDING_PURPOSES = jobs.PURPOSES + dates.PURPOSES + fable_specialty.PURPOSES
 SETTLED = (Run.SUCCEEDED, Run.FAILED)
 MILLIONTH = Decimal('0.000001')
 
@@ -78,7 +80,7 @@ def run_day(run):
 
 
 def window_runs(days, now=None):
-    """The coding runs (SPENDING_PURPOSES) that were sent, are being sent or have an unknown outcome - the runs the Spending
+    """The runs (SPENDING_PURPOSES) that were sent, are being sent or have an unknown outcome - the runs the Spending
     page reads - whose day (run_day) falls in the window of ``days`` days ending today (UTC; None: every run). One
     statement when iterated; the document is read by its id alone, never its title."""
     first = window_start(days, now)
@@ -88,22 +90,31 @@ def window_runs(days, now=None):
         start = datetime.combine(first, dt_time.min, tzinfo=dt_timezone.utc)
         runs = runs.filter(Q(started_at__gte=start) | Q(started_at__isnull=True, created_at__gte=start))
     return runs.only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at',
-                     'encounter').order_by('created_at', 'pk')
+                     'encounter', 'purpose').order_by('created_at', 'pk')
 
 
 def document_costs(days, now=None) -> list:
     """The AI cost of each document with a coding run in the window of ``days`` days ending today (UTC; None: every run),
-    from recorded runs only: the sum of the known costs of its runs in the window (run_spend), for the documents every one
-    of whose runs there has a known cost - a document with a run of unknown cost is left out, never counted as less
-    than it may cost. A list of Decimals, in no order."""
-    known, unknown = {}, set()
+    from recorded runs only: the sum of the known costs of its runs in the window (run_spend) - its date reads (the bulk
+    upload's) with its coding runs - for the documents every one of whose runs there has a known cost - a document with a
+    run of unknown cost is left out, never counted as less than it may cost. A document with date reads and no coding
+    run there (one left out, or waiting for its date) is no document coded: never counted (REFUTE-3's R3-DATE-8 - it
+    halved the average beside the price). A list of Decimals, in no order.
+
+    The merge with main's release 4.2: a document is counted once it has a run in the window that is not a date read -
+    a coder's send, or one of D572's specialty check reads - so a document the check stopped counts its reads as main
+    counts them (every SPENDING_PURPOSES run of a document, D572), and only a document with date reads alone is left
+    out, as R3-DATE-8 leaves it."""
+    known, unknown, coded = {}, set(), set()
     for run in window_runs(days, now).iterator(chunk_size=500):
+        if run.purpose not in dates.PURPOSES:
+            coded.add(run.encounter_id)
         cost, _worst = run_spend(run)
         if cost is None:
             unknown.add(run.encounter_id)
         else:
             known[run.encounter_id] = known.get(run.encounter_id, Decimal(0)) + cost
-    return [cost for key, cost in known.items() if key not in unknown]
+    return [cost for key, cost in known.items() if key in coded and key not in unknown]
 
 
 def average_document_cost(days, now=None):

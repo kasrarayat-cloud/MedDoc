@@ -54,8 +54,14 @@ jobs:
     # the Fable coding build removed them, and the Fable-era lanes have since grown the suites back. Measured
     # 2026-12-04: run 47220960120 (PR #1557) ran the Django suite's 3,231 tests in 2,088 s and the whole job in 44.9
     # minutes, and main's push run 47162943308 (the Excel merge) was cancelled at the old 45-minute limit. 90 minutes
-    # is about twice the measured job, room for the lanes still to merge (specialty check, bulk upload, Dictation).
-    timeout-minutes: 90
+    # was about twice the measured job, room for the lanes still to merge (specialty check, bulk upload, Dictation).
+    # Measured again 2026-12-09 on the bulk upload's branch (REFUTE-16's R16-PAGEMERGE-7), each run's job from its
+    # start to its end: run 48011272225 (170cbfaf8) 80.6 minutes, 48211103497 (63a1e1730) 79.4, 48264904108
+    # (46087c798) 79.1 - Django's 4,548 tests in 4,060 s - on the slower of two runner kinds; 48137555256 (15569d6ec)
+    # 52.5 on the faster, its suites about 1.5 times quicker. 90 minutes left 9-11 minutes, so a runner 12-14% slower
+    # would end the merge's own run. 160 minutes is twice the longest measured job again - the same rule as before -
+    # room for Dictation's lane still to merge.
+    timeout-minutes: 160
     services:
       postgres:
         image: postgres:17

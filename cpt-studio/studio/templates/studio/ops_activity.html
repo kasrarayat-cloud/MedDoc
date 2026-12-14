@@ -22,6 +22,8 @@
   </label>
   <button type="submit" class="secondary">Show</button>
 </form>
+{# D813 (4): the dates a card sent that its press's record could not show as chosen there, counted #}
+{% if refused_sends is not None %}<p class="muted">{{ refused_sends }} date send{{ refused_sends|pluralize }} refused{% if chosen_workspace or typed %} for this choice{% endif %}: the card could not show the date as chosen on it when Code it was pressed.</p>{% endif %}
 <div class="table-card scroll">
 <table>
   <thead><tr><th>When (UTC)</th><th>Workspace</th><th>Who</th><th>What</th><th>Document</th><th>Details</th></tr></thead>

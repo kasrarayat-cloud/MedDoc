@@ -204,8 +204,10 @@ class ShellTemplateTests(SimpleTestCase):
         self.assertEqual(audit.unsafe_urls, [])
         self.assertEqual(audit.external, [], 'no external fonts, scripts or requests')
         # release 4 (CONTRACT D; CORE-UX-DESIGN.md rule 4 as amended): the page's script, then lane CB's billing script
-        self.assertEqual(audit.script_sources, ['/static/studio/app.js', '/static/studio/billing.js'],
-                         'exactly the two same-origin scripts, in that order')
+        # the bulk upload: its view's script, after them (it draws through the same registry)
+        self.assertEqual(audit.script_sources, ['/static/studio/app.js', '/static/studio/billing.js',
+                                                '/static/studio/bulk.js'],
+                         'exactly the three same-origin scripts, in that order')
 
     def test_index_carries_the_live_labels_not_the_design_preview_ones(self):
         html = self.render_index()
@@ -457,8 +459,11 @@ class CustomerFixtureTests(SimpleTestCase):
                 self.assertTrue(doc['title'].startswith('Synthetic '))
                 for code in doc['codes']:
                     self.assertEqual(set(code), CODE_KEYS)
-        # D572's two states have no hand-made fixture: the page's own tests build their documents (app.test.cjs)
-        self.assertEqual({doc['state'] for doc in docs.values()}, STATES - {'stopped', 'other_specialty', 'not_coded'})
+        # every state but stopped - and but D572's two (no hand-made fixture: the page's own tests build their documents,
+        # app.test.cjs) and the bulk upload's three (a batch's document before its round 1: its page is a no-round
+        # document's, held by tests/test_bulk_flow.CustomerTests and ContractTests, and its list bulk.js's)
+        self.assertEqual({doc['state'] for doc in docs.values()},
+                         STATES - {'stopped', 'other_specialty', 'not_coded'} - set(CONTRACT['vocabulary']['bulk_states']))
         # a Word document viewed as the PDF it was converted to, and the earlier review of one never converted
         self.assertEqual([(doc['document']['view_media_type'], doc['document']['converted'])
                           for doc in (docs['encounter-word.json'], docs['encounter-earlier.json'])],

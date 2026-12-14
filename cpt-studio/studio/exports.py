@@ -81,7 +81,7 @@ from datetime import timezone as dt_timezone
 from django.db import transaction
 from django.utils import timezone
 
-from . import audit, customer, decisions, jobs, models, physician_report, physician_xlsx, state
+from . import audit, bulk, customer, decisions, jobs, models, physician_report, physician_xlsx, state
 
 Round, Export = models.CodingRound, models.ExportArtifact
 DRAFT, APPROVED = Export.DRAFT, Export.APPROVED
@@ -186,7 +186,8 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
                     chosen between passages affects it
         found       the draft: the answers found in the document as the page shows them, and who acted on which
         used        the approved report: the answers the round was coded with - found, typed and chosen
-        corrected   the corrected date of service the round was coded with ({date, typed, by, at}), or None
+        corrected   the corrected date of service the round was coded with ({date, typed, by, at}, and a batch file's
+                    how: where its first date came from), or None
         shown       whether any of it is printed: false, and the report is release 2's (U-Q4), with release 3.1's line
                     and marks alone besides (R4-7)
         offers      whether what the report prints follows the answer step, and which way: the draft, whether it lists
@@ -273,7 +274,11 @@ def _answers_before(encounter, round_) -> list:
 def _corrected(encounter, round_):
     """The corrected date of service the round was coded with ({date, typed, by, at}) - its context's (lane A's, only
     with ICD-10 on, D-X-65), shown by the round's own mode (U-Q1) - or None. Who and when: the newest
-    encounter.service_date_corrected audit row at or before the round was made (its actor and time; never its data)."""
+    encounter.service_date_corrected audit row at or before the round was made (its actor and time; never its data).
+    A batch file's first date was never entered at upload (it carries none: studio.api's BATCH_DATE): ``how`` names
+    where it came from in the page's own words (app.js datePanel) - entered by a person on its card, else read from
+    the note (REFUTE-12's R12-MERGE-3: the reports said "entered at upload"); a one-file upload's record is as
+    before."""
     context = round_.context if isinstance(round_.context, dict) else {}
     date = customer.context_corrected_date(context) if customer.round_icd10_mode(round_) is not None else None
     if date is None:
@@ -282,9 +287,13 @@ def _corrected(encounter, round_):
              .select_related('actor').order_by('-created_at', '-pk').first())
     members = customer.workspace_members(encounter) if event is not None else set()
     typed = context.get('service_date')
-    return {'date': date, 'typed': typed if isinstance(typed, str) and typed.strip() else None,
-            'by': customer.act_by(event, members) if event is not None else customer.OPERATOR,
-            'at': event.created_at if event is not None else None}
+    out = {'date': date, 'typed': typed if isinstance(typed, str) and typed.strip() else None,
+           'by': customer.act_by(event, members) if event is not None else customer.OPERATOR,
+           'at': event.created_at if event is not None else None}
+    how = bulk.first_words(encounter)  # a batch file's (the console's reader too: REFUTE-13's R13-MERGE-2)
+    if how:
+        out['how'] = how
+    return out
 
 
 def _acts(history, members) -> list:
