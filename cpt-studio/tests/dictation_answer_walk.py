@@ -29,7 +29,8 @@ the review's 'holding' set or the product's answer_names:
      to decide the holding words first), counted apart as HELD;
   W4 no DEAD state: an open must-act item with no answer that applies, nor a holding entry he can answer first;
   W5 (lane B's B6m, the lead's D896 Q1: "an item closes only by an act that names it") no must-act item a doctor answers
-     - an entry, a not-found or used-twice item, a table check's row item, a line's, a flag, a gap or a typed field -
+     - an entry, a not-found or used-twice item, a table check's row item, a line's, a flag, a gap, a typed field or
+     (lane B's B6p) a set-aside entry's card whose labels fail -
      disappears after a press unless the press NAMES it: its own card's answer (an entry's Put it back or Leave it out,
      the item's own choices), or a line's Edit, Delete, Type it or Delete the row on a place its card names (its
      sentence, its sentences, its row, the row holding them; a field's [Edit] its field) - or its SUBJECT has left the
@@ -67,7 +68,8 @@ WALK_TEXT = 'Typed by the walk.'
 FIELD_VALUES = {'patient': 'Walker Typed', 'date_of_birth': '1970-02-03', 'date_of_service': '2027-01-15',
                 'place_of_service': 'Typed Place', 'referring_clinician': 'Dr Typed'}
 HOLD_CODES = ('held', 'held_row')
-DECISION_KINDS = ('entry', 'used_twice', 'not_found', 'row')  # 'row': the table check's items (lane B's B6k)
+DECISION_KINDS = ('entry', 'used_twice', 'not_found', 'row', 'aside')  # 'row': the table check's items (lane B's B6k);
+# 'aside': a set-aside entry's card whose labels fail (lane B's B6p, the lead's D912 P1)
 # the decisions a walk BRANCHES on by default: a card's and a used-twice item's answers, which act on each other; a not-found
 # item's answers change their own sentence only, so they are pressed and judged in every state as free acts are (branch
 # on them too with ``branch=DECISION_KINDS``: the exhaustive proof run outside CI)
@@ -320,6 +322,11 @@ def offers(evaluation, edits=0):
                 if choice['text']:
                     op[choice['text']] = WALK_TEXT
                 out.append(Press(op, choice['label'], frozenset(names), 'gap', item['id'], None, []))
+        elif kind == 'aside':
+            # lane B's B6p (the lead's D912 P1): a set-aside entry's card whose labels fail - its one answer names no place
+            # of the note (it changes none) and closes its own card alone
+            for choice in item['choices']:
+                out.append(Press(dict(choice['op']), choice['label'], frozenset(), 'aside', item['id'], None, []))
     held = {sentence for sentence, holders in evaluation.holds.items() if holders}
     for line in review['lines']:
         if line['kind'] in ('identity', 'header') and line.get('field') in FIELD_VALUES:
@@ -416,7 +423,7 @@ def judge(press, before, after, before_snap, after_snap, edit_id, lenient=False)
     return out
 
 
-W5_KINDS = ('entry', 'not_found', 'used_twice', 'row', 'line', 'flag', 'gap', 'typed_field')
+W5_KINDS = ('entry', 'not_found', 'used_twice', 'row', 'line', 'flag', 'gap', 'typed_field', 'aside')
 
 
 def names_item(press, before, item) -> bool:
@@ -583,8 +590,8 @@ def walk(draft, *, cap=20000, depth=None, free=True, lenient=False, branch=BRANC
             tally['DEAD'] += 1
             examples.setdefault('DEAD', (len(acts), [press.label for press in decisions]))
         for item in evaluation.open:
-            if item['kind'] in ('not_found', 'used_twice', 'row') and not any(press.key == item['id']
-                                                                              for press in decisions):
+            if item['kind'] in ('not_found', 'used_twice', 'row', 'aside') and not any(press.key == item['id']
+                                                                                       for press in decisions):
                 tally['DEAD_ITEM'] += 1
                 examples.setdefault('DEAD_ITEM', (len(acts), item['id']))
     return {'tally': tally, 'examples': examples, 'ends': ends}

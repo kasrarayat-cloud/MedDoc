@@ -96,7 +96,11 @@ nothing of it, and its must-act item (N2: Keep as your own, Type it as it
 should read, Delete it; Sign held) says so, naming its place first (SENTENCE_MARKS['labels'] - true of every input that
 makes it: its labels and its words disagree, and the card says both; an untagged draft's SENTENCE_MARKS['not_pinned'] -
 its words are said at least twice in the segment the writer named, and nothing says which time); a
-set-aside entry's words stay on the list where they were said, as no entry's (N6's "not placed in the note"). The
+set-aside entry's words stay on the list where they were said, as no entry's (N6's "not placed in the note"), and since
+lane B's B6p (the lead's D912 P1, round 17's R17-WORDS-1) the entry is ASKED, never dropped: one must-act item naming the
+writer's reason and both readings, its one answer keeping the note as it prints (ASIDE, KEEP_ASIDE). The card is true of
+what its cell or sentence prints NOW - his put-back words said as his - and two readings that are the same words are
+told apart by WHERE (LABEL_READINGS' 'same_' kinds). The
 writer's facts and kept copies are located by their valid tags alone (an untagged draft's, as before), and print
 nothing: a fact located nowhere is asked by its flag, a kept copy is no link. A word two sources claim is used twice (N6),
 and an entry whose words a cell prints is used and set aside, as before - labelled Keep it in the note / Leave it out,
@@ -693,6 +697,12 @@ SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined 
                   # source's two readings (_readings), the dictated words before the writer's, nothing pre-selected
                   'labels': '{place}: {readings}. Nothing prints here until you answer.',
                   'labels_rest': '{place}: {readings}. Only its other words print here until you answer.',
+                  # lane B's B6p (the lead's D912 P2 (i), R17-WORDS-2): words he put back himself print there too -
+                  # said as his, and that an answer here takes them out too (each replaces or deletes the whole sentence)
+                  'labels_yours': "{place}: {readings}. Only the words you put back print here, '{yours}', and an "
+                                  "answer here takes them out too.",
+                  'labels_rest_yours': "{place}: {readings}. Only its other words and the words you put back, "
+                                       "'{yours}', print here, and an answer here takes them out too.",
                   'unprintable': 'A character the note cannot print: {name}',
                   # LOSS-3 of B1's refutation: a cell's word wider than its column at every size down to lane R's least
                   # (note_pdf.too_wide) - never split in the PDF, so his to shorten or space before Sign
@@ -705,9 +715,39 @@ LABEL_READINGS = {
     'no_labels': "the writer's words say '{quoted}', but its labels point at no word of your dictation",
     'no_words': "the writer's labels point at '{pointed}' in your dictation, but it quoted no words",
     'neither': "the writer's labels point at no word of your dictation, and it quoted no words",
+    # lane B's B6p (the lead's D912 P2 (ii); B6o's Left (e)): the two readings are the SAME words (loose_surface, D843 - in
+    # any order): the card says WHERE they disagree, as _tagged_run tests it, in its order (_same_kind) - never 'X ... but
+    # its words say X', true and no difference he can see
+    'same_no_line': "the writer's labels and its words name the same words, '{quoted}', but it names a line your "
+                    "dictation does not have",
+    'same_not_labels': "the writer's labels and its words name the same words, '{quoted}', but some of its labels are "
+                       "not labels of your dictation",
+    'same_twice': "the writer's labels and its words name the same words, '{quoted}', but its labels point at one word "
+                  "of your dictation more than once",
+    'same_order': "the writer's labels and its words name the same words, '{quoted}', but its labels name them out of "
+                  "the order you said them",
+    'same_apart': "the writer's labels and its words name the same words, '{quoted}', but its labels point at words you "
+                  "did not say together",
+    'same_other_line': "the writer's labels and its words name the same words, '{quoted}', but its labels point at them "
+                       "in another line of your dictation than the one it names",
+    'same_quote_order': "the writer's labels and its words name the same words, '{quoted}', but its words are not in the "
+                        "order you said them",
 }
 # what N2's 'Keep as your own' keeps for such a source (D906 (2)): the writer's text, its detail's "The writer wrote: ..."
 KEEP_WRITERS_TEXT = "Keep the writer's text as your own"
+# lane B's B6p (the lead's D912 P1; round 17's R17-WORDS-1): a writer's SET-ASIDE entry of a labelled table answer whose
+# labels fail is NOT PINNED (it claims nothing: _claim) and ASKED, never dropped - one must-act item (ASIDE, its id
+# 'aside:<the entry's id>') naming the writer's reason and both readings (_readings), and a correction's words kept
+# instead (_kept_said); its one answer KEEP_ASIDE keeps the note as it prints. Nothing is located, set aside or taken out
+# for it - a set-aside never prints a word - so its words print where the note's other parts print them and are listed
+# otherwise, and he changes a line himself; release 4.2's and 4.3's replay refuse the act (an unknown op: 'replay')
+ASIDE = 'aside'
+KEEP_ASIDE = 'keep_aside'
+ASIDE_LABEL = '{reason}, set aside by the writer: {readings}. Nothing is set aside for it.'
+ASIDE_DETAIL = ('Its words print wherever another part of the note prints them, and any that do not are listed under Not '
+                'in the note. Change a line yourself if they should not print.')
+ASIDE_KEPT = 'The words it kept instead: {kept}.'
+KEEP_ASIDE_LABEL = 'Keep the note as it prints'
 FIELD_LABELS = dict(IDENTITY_FIELDS + HEADER_FIELDS + (REFERRING_FIELD, ('insurance', 'Insurance')))
 FIELD_REASONS = {'empty': 'not set', 'date': 'not a date (type it as year-month-day, for example 1970-01-31)',
                  'unprintable': 'cannot print as typed',
@@ -1404,6 +1444,9 @@ class Evaluation:
         # draft's document, made once (_label_table)
         self.labelled = False
         self._labels = None
+        # lane B's B6p (the lead's D912 P1): set by the claim - the writer's set-aside entries of a labelled answer whose
+        # labels fail, in the answer's order (each asked: ASIDE); by the acts - his KEEP_ASIDE of each (entry id: act id)
+        self.aside_failed, self.kept_asides = [], {}
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1561,6 +1604,10 @@ class Evaluation:
         for number, found in enumerate(found_all):
             run = repinned[number] if number in repinned else tagged[number] if tagged[number] is not None \
                 else None if self.labelled else found[0] if len(found) == 1 else None
+            if run is None and self.labelled and order[number][0] == 'a':
+                # lane B's B6p (the lead's D912 P1, R17-WORDS-1): a set-aside entry whose labels fail claims nothing, and
+                # is ASKED - never dropped (its reason and both readings: ASIDE)
+                self.aside_failed.append(order[number][1])
             if run is not None:
                 chosen[number] = run
                 for position in run:
@@ -1784,13 +1831,66 @@ class Evaluation:
         out = []
         for source in sources:
             tags = source.get(TAGS) if isinstance(source.get(TAGS), list) else []
-            pointed = ' '.join(self.transcript.words[labels[tag]].text for tag in tags
-                               if isinstance(tag, str) and tag in labels)
+            at = [labels[tag] for tag in tags if isinstance(tag, str) and tag in labels]
+            pointed = ' '.join(self.transcript.words[position].text for position in at)
             words = source.get('words') if isinstance(source.get('words'), str) else ''
             quoted = ' '.join(canonical_text(words).split())
             kind = 'both' if pointed and quoted else 'no_labels' if quoted else 'no_words' if pointed else 'neither'
+            if kind == 'both':  # lane B's B6p (the lead's D912 P2 (ii)): the same words - the card says where
+                kind = self._same_kind(source, tags, at, quoted) or kind
             out.append(LABEL_READINGS[kind].format(pointed=pointed, quoted=quoted))
         return '; '.join(out)
+
+    def _same_kind(self, source, tags, at, quoted):
+        """Lane B's B6p (the lead's D912 P2 (ii); B6o's Left (e)): when a source's two readings are the SAME words - word
+        for word by loose_surface (D843), in any order - the LABEL_READINGS kind saying WHERE they disagree: the first of
+        _tagged_run's tests it fails, in that test's order (the line it names; every label one of this dictation; one
+        word each; one run in the order said; inside the line it names; the words in that order); None when they are
+        other words (``at``: the positions of its tags that are labels of this dictation, in the writer's order)."""
+        words = self.transcript.words
+        if sorted(loose_surface(words[position].text) for position in at) \
+                != sorted(loose_surface(token) for token in quoted.split()):
+            return None
+        number = self.transcript.segment_of(source.get('segment'))
+        if number is None:
+            return 'same_no_line'
+        if len(at) != len(tags):
+            return 'same_not_labels'
+        if len(set(at)) != len(at):
+            return 'same_twice'
+        if at != list(range(at[0], at[0] + len(at))):
+            return 'same_order' if sorted(at) == list(range(min(at), min(at) + len(at))) else 'same_apart'
+        if any(words[position].segment != number for position in at):
+            return 'same_other_line'
+        return 'same_quote_order'
+
+    def _writer_entry(self, entry_id):
+        """The stored answer's set-aside entry ``entry_id`` (the writer's own, with its tags and kept copies)."""
+        return next(each for each in self.answer['set_aside'] if each['id'] == entry_id)
+
+    def _kept_said(self, writer) -> str:
+        """Lane B's B6p (the lead's D912 P1): a correction's words kept instead, as an ASIDE card names them - a copy its
+        valid labels pin by its words ('...'), one whose labels fail by its two readings (_readings); '' for an entry of
+        any other reason, or with no kept copy."""
+        if writer.get('why') not in CORRECTIONS:
+            return ''
+        labels = self._label_table()
+        said = []
+        for source in writer.get('kept_as') or ():
+            run = self._tagged_run(source, labels)
+            said.append(f"'{self.words_of(run)}'" if run is not None else self._readings([source]))
+        return '; '.join(said)
+
+    def _kept_readings(self, entry) -> str:
+        """Lane B's B6p (the lead's D912 P1; B6o's Left (a)): on the card of a VALID correction of a labelled answer, the
+        two readings of each of its kept copies whose labels fail (it then links nothing: _locate_links_and_facts), as
+        ASIDE_KEPT says them; '' for any other entry."""
+        if not self.labelled or entry.kind != SET_ASIDE or entry.reason not in CORRECTIONS or not entry.writer_id:
+            return ''
+        labels = self._label_table()
+        failing = [source for source in self._writer_entry(entry.writer_id).get('kept_as') or ()
+                   if self._tagged_run(source, labels) is None]
+        return ASIDE_KEPT.format(kept=self._readings(failing)) if failing else ''
 
     def _tagged_run(self, source, labels):
         """The positions a source's tags label, when they are VALID (the lead's D885 brief 6a): not empty; each a label
@@ -2340,6 +2440,11 @@ class Evaluation:
                 raise Unreadable('replay')
             self.kept_parts[part] = (edit_id, text, tuple(asked), tuple(carried), frozenset(marks))
             self.kept_marks.setdefault(part, set()).update(marks)
+        elif kind == KEEP_ASIDE:  # lane B's B6p (the lead's D912 P1): his answer to a set-aside entry's card - nothing changes
+            entry = op.get('entry')
+            if not isinstance(entry, str) or entry not in {each['id'] for each in self.aside_failed}:
+                raise Unreadable('replay')  # only an entry asked so (its labels fail, as its stored answer says for good)
+            self.kept_asides[entry] = edit_id
         elif kind == REMOVE_LINE:
             # Remove it: the one-click answer that made the line is taken back - its question is asked again, or its
             # section's gap is open again - and nothing else changes
@@ -2835,6 +2940,12 @@ class Evaluation:
             if entry.decision is None and (entry.listed or entry.used) and entry.key not in self.absorbed:
                 opened.append({'id': f'entry:{entry.id}', 'kind': 'entry', 'entry': entry.id,
                                'used': bool(entry.used)})
+                kept = self._kept_readings(entry)  # lane B's B6p (the lead's D912 P1, B6o's Left (a)): its card names them
+                if kept:
+                    opened[-1]['kept_readings'] = kept
+        for writer in self.aside_failed:  # lane B's B6p (the lead's D912 P1): each asked until his answer to it
+            if writer['id'] not in self.kept_asides:
+                opened.append({'id': f"{ASIDE}:{writer['id']}", 'kind': ASIDE, 'entry': writer['id']})
         for slot in self.slots:
             if slot['state'] == 'open':
                 opened.append({'id': f"fact:{slot['fact']['key']}:{slot['item']}", 'kind': 'flag',
@@ -3846,13 +3957,17 @@ class Evaluation:
                 # alone, and its rows are told apart there (round 12's R12-VIEW-3)
                 pinned = next((mark for mark in ('not_pinned', 'labels') if opened.get(mark)), '')
                 if pinned == 'labels':
-                    # lane B's B6o (the lead's D906 (2)): both readings of each source printing nothing, and whether the
-                    # cell or sentence prints anything else meanwhile - dictated words passed as values, never as format
+                    # lane B's B6o (the lead's D906 (2)): both readings of each source printing nothing, and what the cell
+                    # or sentence prints meanwhile - dictated words passed as values, never as format. Lane B's B6p (the
+                    # lead's D912 P2 (i), R17-WORDS-2): read from what it prints NOW - its own other sources' words, and
+                    # the words he put back himself (`kept`), said as his, with what an answer here does to them
                     sentence = found[2]
-                    shown['label'] = SENTENCE_MARKS['labels_rest' if self.sentence_text(sentence) else 'labels'].format(
+                    yours = sentence.positions & sentence.kept
+                    tail = ('labels_rest' if sentence.positions - sentence.kept else 'labels') + ('_yours' if yours else '')
+                    shown['label'] = SENTENCE_MARKS[tail].format(
                         place=place or self._where(found[0].section, found[0].id, numbering),
                         readings=self._readings([raw for raw, run in zip(sentence.raw_sources, sentence.sources)
-                                                 if run is None]))
+                                                 if run is None]), yours=self.words_of(yours))
                 else:
                     shown['label'] = SENTENCE_MARKS[pinned].format(
                         place=place or self._where(found[0].section, found[0].id, numbering)) if pinned \
@@ -3983,6 +4098,15 @@ class Evaluation:
                                  f"{FIELD_REASONS.get(opened['reason'], 'cannot be used')}"
                 shown['choices'] = [choice(ANSWER_TYPED, 'Type it', {'op': 'field', 'field': opened['field']},
                                            'value')]
+            elif kind == ASIDE:
+                # lane B's B6p (the lead's D912 P1, R17-WORDS-1): a set-aside entry whose labels fail - the writer's reason
+                # and its two readings (a correction's words kept instead), its one answer keeping the note as it prints
+                writer = self._writer_entry(opened['entry'])
+                shown['label'] = ASIDE_LABEL.format(reason=REASON_LABELS.get(writer['why'], REASON_LABELS['other']),
+                                                    readings=self._readings([writer]))
+                kept = self._kept_said(writer)
+                shown['detail'] = ASIDE_DETAIL + (' ' + ASIDE_KEPT.format(kept=kept) if kept else '')
+                shown['choices'] = [choice(KEEP_ASIDE, KEEP_ASIDE_LABEL, {'op': KEEP_ASIDE, 'entry': writer['id']})]
             else:  # name_to_print, practice_name, template_text: not the note's to change here
                 shown['label'] = OTHER_MARKS.get(kind, 'This note cannot be signed yet.').format(
                     name=opened.get('character', ''))
@@ -4969,7 +5093,7 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
     if not isinstance(raw, Mapping):
         raise OpRefused('shape')
     kind = raw.get('op')
-    if kind in (KEEP_PRINTED, KEEP_STRETCH, KEEP_ROW, TYPE_CELL, ADD_ROW, ANSWER) \
+    if kind in (KEEP_PRINTED, KEEP_STRETCH, KEEP_ROW, TYPE_CELL, ADD_ROW, ANSWER, KEEP_ASIDE) \
             and not any(section['shape'] == TABLE for section in evaluation.template.sections):
         raise OpRefused('shape')  # IDEN-R5-1: an act of a table, on a note without one: release 4.2's answer
     if kind == 'edit':
@@ -5183,6 +5307,14 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
         return 'edit', {'op': KEEP_PRINTED, 'part': opened['part'], 'text': opened['text'],
                         'asked': list(opened['positions']), 'carried': list(opened['carried']),
                         'marks': list(opened['marks'])}
+    if kind == KEEP_ASIDE:
+        # lane B's B6p (the lead's D912 P1): a set-aside entry's card's one answer, while its item is open - it changes
+        # nothing in the note (answer_names: nothing named), and closes that item alone
+        _exact(raw, ('op', 'entry'))
+        opened = next((item for item in evaluation.open if item['kind'] == ASIDE and item['entry'] == raw['entry']), None)
+        if opened is None:
+            raise OpRefused('missing')
+        return 'edit', {'op': KEEP_ASIDE, 'entry': opened['entry']}
     if kind == KEEP_ROW:
         # BP-10 (PARKED with the check over each row - no row item opens while rows are checked by eye, as it ships): a
         # row item's Keep the row, on that very check's finding of that row's exact text (as Keep the line); Delete the
