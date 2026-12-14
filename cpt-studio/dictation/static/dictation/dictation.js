@@ -2431,6 +2431,9 @@ function announce(words) {
 function draw(html) {
   const main = $('#main');
   if (main) main.innerHTML = html;
+  // lane B's B6o (the lead's D908, R16-VIEW-3): anything drawn over the note clears the table check's drawing a poll
+  // compares with (showNote sets it again after its own) - a note read from another screen is always drawn
+  page.tableCheckHtml = null;
   page.drawnNav = page.nav;  // the screen now drawn takes acts; one being left does not (PA-1)
   // R3PG-3: a loss of a screen he left is said again by every drawing - a poll's included - until he leaves this one
   const box = page.notice ? ERROR_BOXES[page.screen] : '';
@@ -2674,7 +2677,7 @@ async function refreshList() {
   }
 }
 
-async function openDictation(id, { poll = false } = {}) {
+async function openDictation(id, { poll = false, checking = false } = {}) {
   const nav = page.nav;
   page.dictationId = id;
   const read = page.reads = (page.reads || 0) + 1;  // R3AP-2: a later read of the page's makes this one draw nothing
@@ -2688,7 +2691,11 @@ async function openDictation(id, { poll = false } = {}) {
     const review = page.dictation?.review;
     const polled = page.screen === 'status'
       || (page.screen === 'note' && (lineCheckOf(review) === 'checking' || Boolean(tableCheckOf(review))));
-    if (poll && (retryable(error) || error.message === UNREADABLE_TEXT) && polled && page.dictationId === id) {
+    // lane B's B6o (the lead's D908, R16-VIEW-2): and EVERY read made while the table check is out - its drawing's, or
+    // the read right after his act was refused because it is (`checking`: the act's own route queued it) - keeps the
+    // note as drawn on failure, his typed words in their box, as a poll does
+    const tableOut = page.screen === 'note' && (Boolean(tableCheckOf(review)) || checking);
+    if ((poll ? polled : tableOut) && (retryable(error) || error.message === UNREADABLE_TEXT) && page.dictationId === id) {
       // PG2-10: a poll that could not reach the server keeps the screen; the next read goes after a longer wait
       page.poll = env.setTimeout(() => {
         if (page.dictationId === id && (page.screen === 'status' || page.screen === 'note')) openDictation(id, { poll: true });
@@ -3579,17 +3586,36 @@ function showNote(detail, poll = false) {
     // D609: the note is read only while the check is out (its answer redraws the review), polled until it ends. D619 (5):
     // playing his dictation and leaving stay open, and Discard while no dictation thread has taken the check up. Lane B's
     // B6m (D896 Q2): a table note's table check too - every answer waits for it (lane N's 409 `checking`)
-    for (const control of $$('#main button, #main textarea')) control.disabled = true;
     // (the attack's C-1: and while the service is silent - lane A takes a Discard unless the check's send is in flight,
     // and says so when it is)
     const job = detail?.processing?.job;
     const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || serviceSilent(detail)
       || (table && job?.kind === 'check_table' && job?.state === 'queued') ? ['discard'] : [])];
-    for (const control of $$(open.map(action => `#main [data-action="${action}"]`).join(', '))) control.disabled = false;
+    const was = page.checkOpen || [];
+    const had = env.document()?.activeElement;
+    let took = false;
+    if (drew) {
+      for (const control of $$('#main button, #main textarea')) control.disabled = true;
+      for (const control of $$(open.map(action => `#main [data-action="${action}"]`).join(', '))) control.disabled = false;
+    } else {
+      // lane B's B6o (the lead's D908, R16-VIEW-1): a poll that drew nothing touches nothing - never every control off and
+      // the open ones on again (Chromium sends the focus of a control it turns off to <body>, and turning it on does not
+      // bring it back): only a control whose state changed is set, once (Discard, once the check is taken up)
+      for (const action of was.filter(each => !open.includes(each))) {
+        if (had?.dataset?.action === action) took = true;  // the control he is on: Chromium sends its focus to <body>
+        for (const control of $$(`#main [data-action="${action}"]`)) control.disabled = true;
+      }
+      for (const action of open.filter(each => !was.includes(each))) {
+        for (const control of $$(`#main [data-action="${action}"]`)) control.disabled = false;
+      }
+    }
+    page.checkOpen = open;
     // R4B-PG-5: a refusal said while this check is out (his Discard's) stays said through the poll's redraws
     if (page.checkSaid && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);
-    // B6m (D896 Q2, R14-VIEW-1): the sentence at the top takes the focus a redraw took from him - never <body>
-    if (table && drew && focusLost()) $('#tableCheck')?.focus?.();
+    // B6m (D896 Q2, R14-VIEW-1): the sentence at the top takes the focus a redraw took from him - never <body> (lane B's
+    // B6o, R16-VIEW-1: and the focus of the control he was on that this poll turned off, e.g. Discard once the check is
+    // taken up; a poll that turned off nothing he was on moves no focus)
+    if (table && ((drew && focusLost()) || took)) $('#tableCheck')?.focus?.();
     const id = detail.id;
     page.tableCheckWas = table ? id : null;
     stopPolling();
@@ -3682,7 +3708,7 @@ async function noteAct(op, { fromBox = false } = {}) {
     // took it - a box opened while the act was out, or his Save refused, stays open with what he typed
     if (fromBox && !refused && page.editing === box) page.editing = null;
     page.ask = null;
-    await openDictation(id);
+    await openDictation(id, { checking: refused?.data?.details?.refusal === 'checking' });  // B6o (R16-VIEW-2)
   } finally {
     if (page.noteActOut === out) {
       page.noteActOut = null;
@@ -3961,7 +3987,7 @@ async function signGo() {
   }
   if (refused && (refused.status === 401 || refused.status === 404)) return;
   if (!refused) dropPlayer();
-  await openDictation(id);
+  await openDictation(id, { checking: refused?.data?.details?.refusal === 'checking' });  // B6o (R16-VIEW-2)
   // SIGN2-3: said in the box of the screen now drawn - the signed one too, when another tab signed meanwhile
   if (refused && page.nav === nav) sayRefused(id, refused.message);
 }

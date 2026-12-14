@@ -723,6 +723,89 @@ class PageBrowserTests(walk.DictationWalkTests):
                                  ('BODY', step['clicked']['scrollY'], step['clicked']['draws']), step)
         self.assertEqual(result['posts'], [])
 
+    # --- lane B's B6o (the lead's D906 (2), D908): the card of a cell whose labels fail; the wait touches only what it drew
+    def table_slipped(self):
+        """(user, dictation): the made-up table note with its first row's Reflux cell SLIPPED - its labels the dictated
+        'with reflux of two seconds.', its words 'with reflux of 2 seconds.' - written by lane T's stage (replay) and its
+        table check run (agreeing), so the note is drawn with every answer on and that cell's card open."""
+        from dictation.note import request as note_request
+        from tests import dictation_table_support as tables
+        template = library.load('vein.duplex', 3)
+        user, membership = ds.reviewer(ds.practice(slug=tables.CATEGORY), name_to_print=walk.NAME)
+        dictation = ds.dictation(membership, state=dm.Dictation.WRITING, template_id=template.id,
+                                 template_version=template.version)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(template_sha256=template.sha256)
+        dictation.refresh_from_db()
+        text = ' '.join(tables.TABLE_SEGMENTS)
+        transcript = dm.TranscriptVersion.objects.create(
+            dictation=dictation, kind=dm.TranscriptVersion.DOCTOR, text=text, sha256=ds.sha(text), created_by=user,
+            segments=[{'label': f'S{index}', 'text': each} for index, each in enumerate(tables.TABLE_SEGMENTS, 1)])
+        raw = tables.tag(tables.table_answer())
+        reflux = raw['tables']['superficial']['rows'][0]['cells'][2]
+        self.assertEqual(reflux['sources'][0]['words'], 'with reflux of two seconds.')
+        reflux['sources'][0]['words'] = reflux['text'] = 'with reflux of 2 seconds.'  # the labels kept: the slip
+        request = note_request.for_draft(dictation, transcript, template)
+        message = {'id': 'msg_synthetic_replay_table', 'type': 'message', 'role': 'assistant',
+                   'model': note_request.NOTE_MODEL, 'content': [{'type': 'text', 'text': json.dumps(raw, separators=(',', ':'))}],
+                   'stop_reason': 'end_turn', 'stop_sequence': None, 'usage': {'input_tokens': 0, 'output_tokens': 0}}
+        (Path(settings.NOTE_REPLAY_DIR) / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
+        job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.WRITE_NOTE,
+                                             state=dm.DictationJob.RUNNING, params={}, requested_by=user)
+        self.assertEqual(stage.write_note(job, now=timezone.now()).state, dm.DictationJob.SUCCEEDED)
+        dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        self.table_checked(dictation, template, transcript)
+        return user, dm.Dictation.objects.get(pk=dictation.pk)
+
+    def test_b6o_chromium_a_cell_whose_labels_fail_prints_nothing_and_its_card_names_both_readings(self):
+        """O2 read in Chromium: the card of the slipped cell names the dictated words its labels point at and the words the
+        writer quoted, its place first (so 'Before you sign' lists it), nothing pre-selected, the keep saying what it
+        keeps; the slipped words print nowhere."""
+        user, dictation = self.table_slipped()
+        result = self.scenario('tablecard', user, id=str(dictation.pk))
+        said = ("Superficial veins, row 1, Reflux: the writer's labels point at 'with reflux of two seconds.' in your "
+                "dictation, but its words say 'with reflux of 2 seconds.'. Nothing prints here until you answer.")
+        self.assertEqual([card['label'] for card in result['cards']], [said])
+        [card] = result['cards']
+        self.assertIn('The writer wrote: with reflux of 2 seconds.', card['detail'])
+        self.assertEqual(card['choices'], ["Keep the writer's text as your own", 'Type it as it should read', 'Delete it'])
+        self.assertEqual(card['pressed'], 0, 'no answer pre-selected')
+        self.assertIn(said, result['before'], "'Before you sign' lists it")
+        self.assertFalse([line for line in result['lines'] if '2 seconds' in line], result['lines'])
+        self.assertEqual(result['posts'], [])
+
+    def test_b6o_chromium_a_poll_that_draws_nothing_keeps_his_focus_on_the_control_he_is_on(self):
+        """R16-VIEW-1 (1280x900): his focus on Play all, then on Your dictations, while the table check is out - two polls
+        each, nothing drawn, the focus still on that control (B6n: <body> after the first poll); his Enter on Your
+        dictations then leaves for the list."""
+        user, dictation = self.table_waiting()
+        result = self.scenario('tablefocus', user, id=str(dictation.pk))
+        for step in result['steps']:
+            with self.subTest(action=step['action']):
+                self.assertEqual(step['focused']['focus'], step['action'], step)
+                self.assertEqual((step['after']['focus'], step['after']['draws']), (step['action'], 0), step)
+        self.assertEqual(result['left']['hash'], '', 'his Enter opened his dictations')
+        self.assertEqual(result['left']['title'], 'Your dictations')
+        self.assertEqual(result['posts'], [])
+
+    def test_b6o_chromium_the_read_after_his_refused_save_dropped_keeps_his_words_and_his_save_sends_them(self):
+        """R16-VIEW-2 (1280x900): a note drawn with its check lost; his Type it opened and typed; the check queued then; his
+        Save refused 409; the read right after it DROPPED - the note kept (never the message screen), his words in their
+        box; the read after the longer wait draws it read only with his words; the check lands; his Save sends them."""
+        words = 'Left calf swelling for three weeks, rule out reflux.'
+        user, dictation = self.table_waiting(lost=True)
+        result = self.scenario('tabletyped_dropped', user, id=str(dictation.pk), words=words)
+        self.assertEqual((result['status'], result['dropped']), (409, 1))
+        kept = result['kept']
+        self.assertEqual((kept['message'], kept['box']['value'], kept['marker']), ('', words, True), kept)
+        waiting = result['waiting']
+        self.assertEqual((waiting['said'], waiting['box']), (checks.OTHER_MARKS[checks.TABLE_CHECKING],
+                                                             {'value': words, 'disabled': True}), waiting)
+        after = result['after']
+        self.assertEqual((after['said'], after['box']), ('', {'value': words, 'disabled': False}), after)
+        self.assertTrue(after['marker'], 'no reload')
+        self.assertEqual(result['saved_status'], 200)
+        self.assertIn(words, list((result['sent_op'] or {}).values()), 'his Save sends exactly his words')
+
     def test_t8_chromium_draws_a_table_note_as_its_grid_and_signs_exactly_what_it_drew(self):
         user, dictation = self.table_signable()
         review = compose.review_payload(dictation)

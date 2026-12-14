@@ -7598,3 +7598,163 @@ test('B6n N2 (R15-VIEW-2): a poll that finds the same drawing never moves the fo
   assert.deepEqual(focused, ['tableCheck', 'tableCheck'], 'a redraw took the focus: the sentence takes it');
   D.endAll('test');
 });
+
+// --- lane B's B6o (the lead's D908; round 16's R16-VIEW-1, -2, -3): the table check's wait touches only what it drew ------
+// every `disabled` write the page makes on the controls it reads (Chromium sends the focus of a control it turns off to
+// <body>, and turning it on again does not bring it back): the writes counted, in order
+function b6oWrites(screen) {
+  const writes = [];
+  const real = screen.doc.querySelectorAll;
+  screen.doc.querySelectorAll = selector => real(selector).map(control => (control ? new Proxy(control, {
+    set(target, key, value) {
+      if (key === 'disabled') writes.push(Boolean(value));
+      target[key] = value;
+      return true;
+    },
+  }) : control));
+  return writes;
+}
+
+test('B6o R16-VIEW-1: a poll that finds the same drawing turns no control off or on - so the one he is on keeps his focus - and a control whose state changed is the only one set, once', async () => {
+  reset();
+  const { screen, counted } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let job = 'queued';
+  respond = () => ({ status: 200, body: tableCheckDetail(true, job) });
+  await D.openDictation(DICTATION_ID);
+  const writes = b6oWrites(screen);
+  const draws = counted.draws;
+  for (let poll = 0; poll < 2; poll++) {
+    timers.advance(3000);  // polls finding the same drawing and the same open controls
+    await settle(20);
+  }
+  assert.equal(counted.draws, draws, 'nothing drawn');
+  assert.deepEqual(writes, [], 'no control written by a poll that drew nothing');
+  job = 'running';  // the dictation loop took the check up: Discard waits now (lane A refuses it while its send is out)
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(counted.draws, draws, 'still nothing drawn');
+  assert.deepEqual(writes, [true], 'Discard alone turned off, once - no control turned off and on again');
+  assert.equal(screen.find('[data-action="discard"]').filter(button => button.attr('disabled') === null).length, 0);
+  const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+  assert.deepEqual([...new Set(on)].sort(), ['list', 'play-all', 'play-entry', 'play-kept'], 'playing and leaving stay on');
+  timers.advance(3000);
+  await settle(20);
+  assert.deepEqual(writes, [true], 'and nothing after');
+  D.endAll('test');
+});
+
+test('B6o R16-VIEW-2: the read right after his answer is refused because the table check is out keeps the note on failure, as a poll does - his typed words in their box - and his Save sends exactly them once the check ends', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const typed = 'Left calf swelling for three weeks, rule out reflux.';
+    const box = { value: '', focus() {} };
+    const screen = liveDocument({ '#lineEdit': box });
+    doc = screen.doc;
+    let state = 'lost';  // drawn with its check lost: every answer on
+    let fail = false;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        if (state === 'lost') {
+          state = 'out';  // his act's own route queued the lost check once more
+          fail = true;  // and the read right after the refusal is dropped
+          return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+        }
+        return NOTE_ANSWER;
+      }
+      return fail ? failure : { status: 200, body: tableCheckDetail(state === 'out') };
+    };
+    await D.openDictation(DICTATION_ID);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn with no check out`);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+    await settle(20);
+    box.value = typed;
+    click({ action: 'save-line' });
+    await settle(30);
+    assert.equal(D.page.screen, 'note', `${name}: the note stays`);
+    assert.ok(!/id="messageTitle"/.test(screen.main.innerHTML), `${name}: never the message screen's dead end`);
+    assert.ok(screen.find('textarea#lineEdit')[0], `${name}: his box is still drawn`);
+    assert.equal(box.value, typed, `${name}: with his words in it`);
+    assert.ok(D.page.poll, `${name}: it reads again`);
+    fail = false;
+    timers.advance(12000);  // the longer wait (PG2-10): the check is out - drawn read only, his words carried in
+    await settle(30);
+    assert.ok(screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn read only, said at the top`);
+    assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name}: his words in the drawing`);
+    state = 'ended';  // the record lands
+    timers.advance(3000);
+    await settle(30);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again once it ended, no reload`);
+    click({ action: 'save-line' });
+    await settle(30);
+    const posts = requests.filter(request => request.method === 'POST');
+    assert.equal(posts.length, 2, `${name}: his Save acts`);
+    assert.deepEqual(JSON.parse(posts[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+    D.endAll('test');
+  }
+});
+
+test('B6o R16-VIEW-2: the control - a read after a refusal that is not the table check\'s still ends on the message screen when it fails, as before', async () => {
+  reset();
+  const screen = liveDocument();
+  doc = screen.doc;
+  let fail = false;
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      fail = true;
+      return { status: 409, body: { error: 'This note changed since you opened it. Reload the page.', details: { refusal: 'changed' } } };
+    }
+    return fail ? 'offline' : { status: 200, body: tableCheckDetail(false) };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle(30);
+  assert.equal(D.page.screen, 'message', 'no table check out: the read\'s own message screen (DR2AP-7)');
+  D.endAll('test');
+});
+
+test('B6o R16-VIEW-3: anything drawn over the note clears the table check drawing a poll compares with - a note read again from the status screen is drawn, even when it reads byte for byte as the one before', async () => {
+  reset();
+  const { screen } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let state = 'review';
+  respond = () => ({ status: 200, body: { ...tableCheckDetail(true), state } });
+  await D.openDictation(DICTATION_ID);
+  const note = screen.main.innerHTML;
+  assert.ok(note.includes('id="tableCheck"'), 'drawn read only, its check out');
+  state = 'writing';  // Write it again from another tab: the status screen drawn over the note
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(D.page.screen, 'status');
+  assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'));
+  state = 'review';  // the new draft, its check out, drawn byte for byte as the first
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(D.page.screen, 'note');
+  assert.equal(screen.main.innerHTML, note, 'the note drawn - never "Writing the note" kept over a note in review');
+  D.endAll('test');
+});
+
+test('B6o R16-VIEW-1 (b): a poll that turns off the control he is on (Discard, once the dictation loop has taken the check up) puts his focus on the sentence - never <body>; a poll that turns off nothing he is on moves none, not even from <body>', async () => {
+  for (const on of ['discard', 'body']) {
+    reset();
+    const { screen, focused } = focusingDocument(['tableCheck']);
+    doc = screen.doc;
+    let job = 'queued';
+    respond = () => ({ status: 200, body: tableCheckDetail(true, job) });
+    await D.openDictation(DICTATION_ID);
+    assert.deepEqual(focused, ['tableCheck'], `${on}: the first drawing - the focus on the sentence`);
+    // his focus on Discard (pressed by keyboard), or on <body> where his own click beside the note put it
+    screen.doc.activeElement = on === 'discard' ? { dataset: { action: 'discard' } } : screen.doc.body;
+    job = 'running';  // the loop took the check up: the next poll turns Discard off
+    timers.advance(3000);
+    await settle(20);
+    if (on === 'discard') {
+      assert.deepEqual(focused, ['tableCheck', 'tableCheck'], 'the control he was on turned off: the sentence takes his focus');
+    } else {
+      assert.deepEqual(focused, ['tableCheck'], 'nothing he was on turned off: his focus left where he put it');
+      assert.equal(screen.doc.activeElement, screen.doc.body);
+    }
+    D.endAll('test');
+  }
+});
