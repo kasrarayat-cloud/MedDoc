@@ -526,7 +526,12 @@ class R14Iden1EveryDictationEventInPlainWordsTests(SimpleTestCase):
                                         lost_state='failed'))
         self.assertEqual(requeued['what'], 'Dictated note table rows: a lost check queued once more')
         counting = console.describe(row('dictation.lines_counting', dictation='d', read='table_check'))
-        self.assertEqual(counting['details'], '', 'no other event shows a read it did not show before')
+        # MOVED BY LANE B'S B6o (the lead's D903 (3)): a check's narrow read row says which read it is - its words are
+        # true of the line check's read and the table reads alike; no other event shows a read
+        self.assertEqual((counting['what'], counting['details']),
+                         ('Dictated note check: token count requested', 'read table_check'))
+        drafted = console.describe(row('dictation.note_drafted', dictation='d', read='table_check'))
+        self.assertEqual(drafted['details'], '', 'no other event shows a read it did not show before')
 
 
 class R14View2TheActsOwnSentenceTests(GateCase):

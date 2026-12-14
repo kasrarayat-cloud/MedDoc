@@ -516,3 +516,297 @@ class SignedR16Words1RefereeATests(SignedShape, SignedCase):
                      sentences=[('impression', src(texts, 'S4', 'Reflux, junction .5 seconds, proximal thigh'))])
         return signed_answer(texts, raw)
 
+
+# --- O3: the disagreements counted, an audit row of counts only (the owner's Fable answer: "log every disagreement") ------
+import datetime  # noqa: E402
+from decimal import Decimal  # noqa: E402
+from unittest import mock  # noqa: E402
+
+from django.db import OperationalError  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from dictation import jobs as dictation_jobs  # noqa: E402
+from dictation import worker  # noqa: E402
+from dictation.note import labels as note_labels  # noqa: E402
+from studio import console  # noqa: E402
+from studio.fable import pricing  # noqa: E402
+from studio.models import AuditEvent  # noqa: E402
+from tests import dictation_table_checker_support as cs  # noqa: E402
+from tests.test_dictation_stage import NOW, FakeWriter, StageCase  # noqa: E402
+from tests.test_dictation_table_checker_stage import ANSWER, said  # noqa: E402
+from tests.test_dictation_table_round14 import DECLINED, HookWriter, pricing_units  # noqa: E402
+from tests.test_dictation_table_round15 import RecheckGateCase, rows_of, said_as  # noqa: E402
+
+COUNTED = 'dictation.note_labels_counted'
+COUNT_KEYS = ('cells', 'cells_failed', 'sentences', 'sentences_failed', 'set_aside', 'set_aside_failed', 'kept_copies',
+              'kept_copies_failed', 'facts', 'facts_failed')
+
+
+class O3TheDisagreementsAreCountedTests(RecheckGateCase):
+    """When a labelled table draft is stored, ONE audit row with COUNTS ONLY: the sources of the answer by kind and those
+    whose tags failed by kind (cell, sentence, set-aside entry, kept copy, fact) - no word, no position, no label; never a
+    record in the draft's act log; no row for any other note."""
+
+    def counted(self, dictation):
+        made = rows_of(dictation, COUNTED)
+        self.assertEqual(len(made), 1, f'one counts row: {made}')
+        return made[0][1]
+
+    def test_a_labelled_table_draft_stored_writes_its_counts_and_nothing_else(self):
+        dictation, draft, check = self.written()
+        data = self.counted(dictation)
+        self.assertEqual(set(data), {'dictation', 'run', 'draft', *COUNT_KEYS}, 'ids and counts only')
+        self.assertEqual({key: data[key] for key in COUNT_KEYS},
+                         {'cells': 9, 'cells_failed': 0, 'sentences': 4, 'sentences_failed': 0, 'set_aside': 1,
+                          'set_aside_failed': 0, 'kept_copies': 0, 'kept_copies_failed': 0, 'facts': 3, 'facts_failed': 0})
+        self.assertEqual((data['draft'], data['dictation']), (draft.pk, str(dictation.pk)))
+        self.assertTrue(all(type(data[key]) is int for key in COUNT_KEYS))
+        self.assertFalse([op for op in dm.NoteEdit.objects.filter(draft=draft).values_list('op', flat=True)
+                          if COUNTED in str(op) or 'cells_failed' in str(op)], 'never a record in the act log')
+        self.assertEqual(said_as(dictation, COUNTED), [(
+            "Dictated note: the writer's sources counted, and those whose labels failed",
+            'cells 9 · cells_failed 0 · sentences 4 · sentences_failed 0 · set_aside 1 · set_aside_failed 0 · '
+            'kept_copies 0 · kept_copies_failed 0 · facts 3 · facts_failed 0')])
+
+    def test_each_kind_whose_tags_fail_is_counted_as_failed(self):
+        import copy as copy_
+        raw = copy_.deepcopy(ANSWER)
+        rows = raw['tables']['superficial']['rows']
+        rows[1]['cells'][2]['sources'][0]['words'] = 'reflux.'  # the labels on 'no reflux.', the quote dropping its 'no'
+        raw['set_aside'][0]['tags'] = []  # a set-aside entry's words with no labels
+        [legs] = [fact for fact in raw['facts'] if fact['fact'] == 'legs']
+        legs['sources'][0]['tags'] = legs['sources'][0]['tags'][::-1]  # out of order
+        raw['sections'][0]['items'][0]['sentences'][0]['sources'][0]['tags'] = ['zz']  # words '' with a tag: no whole segment
+        dictation, draft, check = self.written(raw)
+        data = self.counted(dictation)
+        self.assertEqual({key: data[key] for key in COUNT_KEYS},
+                         {'cells': 9, 'cells_failed': 1, 'sentences': 4, 'sentences_failed': 1, 'set_aside': 1,
+                          'set_aside_failed': 1, 'kept_copies': 0, 'kept_copies_failed': 0, 'facts': 3, 'facts_failed': 1})
+
+    def test_the_contract_and_the_console_name_it(self):
+        from tests.test_dictation_sign_path import CONTRACT
+        self.assertEqual(CONTRACT['audit_events'].get(COUNTED), {'writer': 'T', 'data': ['dictation', 'run', 'draft',
+                                                                                          *COUNT_KEYS]})
+        self.assertEqual(console.EVENT_DETAIL_KEYS.get(COUNTED), COUNT_KEYS)
+
+
+class O3NoOtherNoteIsCountedTests(StageCase):
+    def test_a_note_without_a_table_writes_no_counts_row(self):
+        from tests.test_dictation_stage import answered
+        writer = FakeWriter(self.dictation, [answered()])
+        self.assertEqual(self.run_stage(writer, self.job).state, dm.DictationJob.SUCCEEDED)
+        self.assertEqual(AuditEvent.objects.filter(event=COUNTED).count(), 0)
+        self.assertEqual(AuditEvent.objects.filter(event='dictation.note_drafted').count(), 1)
+
+
+# --- O4: the narrow reads' rows in true words (the lead's D903 (3)) --------------------------------------------------------
+class O4TheChecksReadRowsSayWhichReadTests(SimpleTestCase):
+    """'dictation.lines_counting', '..._count_failed', '..._sending' and '..._finished' are written for the line check AND
+    for the table checker's and the referee's reads (labels._send_one, read table_check / table_referee): their words
+    are true of every read that writes them, and the row's own `read` says which (moving B6m's R14-IDEN-1 pin: that a
+    read's row showed no detail is what made it say 'lines' of a table read)."""
+
+    def test_each_row_says_a_checks_read_and_which(self):
+        from types import SimpleNamespace
+
+        def row(event, **data):
+            return console.describe(SimpleNamespace(event=event, data={'dictation': 'd', **data}, encounter_id=None))
+        words = {'dictation.lines_counting': 'Dictated note check: token count requested',
+                 'dictation.lines_count_failed': 'Dictated note check: token count failed',
+                 'dictation.lines_sending': 'Dictated note check: read sent',
+                 'dictation.lines_finished': 'Dictated note check: read ended'}
+        for event, what in words.items():
+            for read in ('table_check', 'table_referee'):
+                with self.subTest(event=event, read=read):
+                    said_ = row(event, read=read, job='1', run='2', request_sha256='0' * 64)
+                    self.assertEqual((said_['what'], said_['details']), (what, f'read {read}'))
+            with self.subTest(event=event, read='the line check'):
+                said_ = row(event, job='1', run='2', request_sha256='0' * 64)
+                self.assertEqual((said_['what'], said_['details']), (what, ''))
+                self.assertNotIn('lines', said_['what'], 'never "lines" of a table read')
+        self.assertEqual(row('dictation.note_drafted', run='1', draft=2)['details'], '', 'no other event shows a read')
+
+
+# --- O6 (ii) THE READS (the lead's D908): a read is an attempt that was SENT -----------------------------------------------
+class FailsOnce:
+    """dictation.jobs.mark_sending raising a database error on its ``nth`` call only (the code's own handled path: the run
+    settled not_sent, 'nothing was sent'), else the real one."""
+
+    def __init__(self, nth=1, then=None):
+        self.nth, self.calls, self.then, self.real = nth, 0, then, dictation_jobs.mark_sending
+
+    def __call__(self, run, **kwargs):
+        self.calls += 1
+        if self.calls == self.nth:
+            if self.then is not None:
+                self.then()
+            raise OperationalError('synthetic: the row lock could not be taken')
+        return self.real(run, **kwargs)
+
+
+class R16Gate2AnAttemptThatSentNothingIsNoReadTests(RecheckGateCase):
+    """R16-GATE-2, R16-IDEN-2: an attempt that sent nothing (labels._send_one: the reservation or the mark raised, the run
+    settled not_sent) is neither a failed read nor the one re-send - its own end is never recorded as a read sent once
+    more, and the first read actually SENT that fails still gets its one re-send (the owner's D894 (i))."""
+
+    def run_with(self, dictation, check, outcomes, failing):
+        writer = FakeWriter(dictation, outcomes)
+        with mock.patch.object(dictation_jobs, 'mark_sending', side_effect=failing):
+            end = self.loop(writer, check)
+        return writer, end
+
+    def test_a_then_a_valid_read_is_checked_with_no_re_send_said(self):
+        dictation, draft, check = self.written()
+        writer, end = self.run_with(dictation, check, [self.agreeing(dictation)], FailsOnce())
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 1))
+        made = self.the_record(draft)
+        self.assertEqual((made['state'], made.get('resent'), made.get('resend_refused')), (note_labels.CHECKED, None, None))
+        self.assertEqual(rows_of(dictation, 'dictation.table_check_resent', 'dictation.table_check_resend_refused'), [])
+
+    def test_b_then_a_hold_no_read_was_made_and_none_is_said_refused(self):
+        dictation, draft, check = self.written()
+        writer, end = self.run_with(dictation, check, [self.agreeing(dictation)], FailsOnce(then=lambda: self.hold(dictation)))
+        self.assertEqual(len(writer.sends), 0)
+        made = self.the_record(draft)
+        self.assertEqual((made['state'], made['kind'], made.get('resent'), made.get('resend_refused')),
+                         (note_labels.NOT_CHECKED, note_labels.HOLD, None, None))
+        self.assertEqual(rows_of(dictation, 'dictation.table_check_resent', 'dictation.table_check_resend_refused'), [])
+
+    def test_c4b_the_first_read_sent_and_declined_gets_its_one_re_send(self):
+        dictation, draft, check = self.written()
+        writer, end = self.run_with(dictation, check, [DECLINED, self.agreeing(dictation)], FailsOnce())
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 2), 'the declined read sent once more')
+        made = self.the_record(draft)
+        self.assertEqual(made['state'], note_labels.CHECKED)
+        sent_first = [run for run in self.runs(dictation) if run.state != dm.DictationRun.NOT_SENT][0]
+        self.assertEqual(made.get('resent'), {note_labels.TABLE_CHECK: {'kind': 'declined', 'run': str(sent_first.pk)}},
+                         'the read sent once more is the one that was sent and failed')
+        self.assertEqual(said_as(dictation, 'dictation.table_check_resent'),
+                         [('Dictated note table rows: a read sent once more', 'kind declined · read table_check')])
+
+    def test_the_referee_arm_the_same(self):
+        dictation, draft, check = self.written()
+        heard, found = self.disputed(dictation)
+        writer, end = self.run_with(dictation, check, [said(heard), DECLINED, said(cs.referee_answer(found, ['A']))],
+                                    FailsOnce(nth=2))
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 3), 'checker, referee, its re-send')
+        made = self.the_record(draft)
+        self.assertEqual((made['referee']['state'], set(made.get('resent') or {})),
+                         (note_labels.CHECKED, {note_labels.REFEREE_READ}))
+
+    def test_an_attempt_that_sent_nothing_is_tried_once_more_never_twice(self):
+        dictation, draft, check = self.written()
+        failing = FailsOnce()
+        failing.nth = None  # every mark fails
+
+        def always(run, **kwargs):
+            failing.calls += 1
+            raise OperationalError('synthetic: the row lock could not be taken')
+        writer, end = self.run_with(dictation, check, [self.agreeing(dictation)], always)
+        self.assertEqual((len(writer.sends), failing.calls), (0, 2), 'tried once more, then ended')
+        made = self.the_record(draft)
+        self.assertEqual((made['state'], made['kind'], made.get('resent'), made.get('resend_refused')),
+                         (note_labels.NOT_CHECKED, note_labels.FAILED, None, None))
+
+
+class R16Gate3TheRecordSaysWhatTheSendReturnedTests(RecheckGateCase):
+    """R16-GATE-3: the re-send's end is said from what its send returned, never from a later re-read of its run - a
+    Discard landing after the re-send settled (deleting the dictation's runs) never turns a sent read into a refused one."""
+
+    def test_a_discard_after_the_re_sends_settle_never_says_it_was_refused(self):
+        dictation, draft, check = self.written()
+        real = dictation_jobs.settle
+        settles = []
+
+        def settle(run, outcome, **kwargs):
+            settled = real(run, outcome, **kwargs)
+            settles.append(run.pk)
+            if len(settles) == 2:
+                self.assertEqual(self.client.post(f'/api/dictations/{dictation.pk}/discard').status_code, 200)
+            return settled
+        writer = FakeWriter(dictation, [DECLINED, DECLINED])
+        with mock.patch.object(dictation_jobs, 'settle', side_effect=settle):
+            self.loop(writer, check)
+        self.assertEqual(len(writer.sends), 2)
+        self.assertFalse(dm.Dictation.objects.filter(pk=dictation.pk).exists(), 'discarded')
+        self.assertEqual([event for event, _ in rows_of(dictation, 'dictation.table_check_resent',
+                                                        'dictation.table_check_resend_refused')],
+                         ['dictation.table_check_resent'], 'a read sent once more - as its send returned')
+
+
+class R16Gate1TheReQueueAsksRoomOnlyForWhatItWillSendTests(RecheckGateCase):
+    """R16-GATE-1: the lost check's re-queue gate asks room only for what the queued job will send - a valid read it
+    reuses (the checker's, the referee's) reserves nothing; inside the band where B6n's gate demanded a checker read's
+    worst case for a job that sends nothing, it is queued, sends nothing and records the check."""
+    LEAST = pricing.worst_case_usd(1, note_labels.CHECK_MAX_TOKENS, attempts=1)
+    REAL = pricing.worst_case_usd(5_000, note_labels.CHECK_MAX_TOKENS, attempts=1)
+
+    def spend_to(self, dictation, target):
+        spent = dictation_jobs.spent_usd(dictation)
+        dm.DictationRun.objects.create(dictation=dictation, purpose=dm.DictationRun.CHECK_TABLE,
+                                       account=dm.DictationRun.ANTHROPIC, state=dm.DictationRun.SUCCEEDED, sent=True,
+                                       request_sha256='5' * 64, cost_units=pricing_units(str(target - spent)))
+        self.assertEqual(dictation_jobs.spent_usd(dictation), target)
+
+    def lost_with_a_valid_read(self):
+        """The server's bound ends the check while its valid checker read is out (R14-GATE-3's shape): lost, no record."""
+        dictation, draft, check = self.written()
+        writer = HookWriter(dictation, [self.agreeing(dictation)], hooks={1: self.bound(dictation, check)})
+        self.loop(writer, check)
+        self.assertEqual(self.records(draft), [])
+        self.beat(0)
+        return dictation, draft, check
+
+    def test_r16_gate_1_a_reusable_read_inside_the_band_is_queued_sends_nothing_and_is_checked(self):
+        dictation, draft, check = self.lost_with_a_valid_read()
+        self.spend_to(dictation, Decimal(3) - (self.LEAST + self.REAL) / 2)
+        self.assertEqual(note_labels.requeue_lost_checks(now=NOW), 1, 'room for what it sends: nothing')
+        writer, end = self.checked(dictation, self.check_jobs(dictation)[1], [said('never asked')])
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 0))
+        made = self.the_record(draft)
+        self.assertEqual((made['state'], made.get('reused')), (note_labels.CHECKED, True))
+        self.assertEqual(self.check_items(dictation), [])
+
+    def test_the_referees_reusable_answer_reserves_nothing_either(self):
+        dictation, draft, check = self.written()
+        heard, found = self.disputed(dictation)
+        writer = HookWriter(dictation, [said(heard), DECLINED, said(cs.referee_answer(found, ['A']))],
+                            hooks={3: self.bound(dictation, check)})
+        self.loop(writer, check)
+        self.assertEqual(self.records(draft), [])
+        self.beat(0)
+        self.spend_to(dictation, Decimal(3) - (self.LEAST + self.REAL) / 2)
+        self.assertEqual(note_labels.requeue_lost_checks(now=NOW), 1)
+        writer, end = self.checked(dictation, self.check_jobs(dictation)[1], [said('never asked')])
+        self.assertEqual((end, len(writer.sends)), (dm.DictationJob.SUCCEEDED, 0), 'the checker and the referee reused')
+        made = self.the_record(draft)
+        self.assertEqual((made['state'], made['referee'].get('reused')), (note_labels.CHECKED, True))
+        self.assertEqual(self.check_items(dictation), [])
+
+    def test_control_with_no_reusable_read_the_gate_still_asks_room_for_the_checkers_send(self):
+        dictation, draft, check = self.lost(runs=[(dm.DictationRun.FAILED, 'declined')])
+        self.spend_to(dictation, Decimal(3) - (self.LEAST + self.REAL) / 2)
+        self.assertEqual(note_labels.requeue_lost_checks(now=NOW), 0, 'its send could not fit: it waits')
+
+
+class R16Iden1TheWaitedRowTellsItsArmsApartTests(RecheckGateCase):
+    """R16-IDEN-1: the table check's bound writes 'dictation.table_checked' for a check no thread took up and for one a
+    thread took up and lost with its loop - the row says which, as the line check's own (state_was)."""
+
+    def test_both_arms(self):
+        for arm in ('queued', 'running'):
+            with self.subTest(arm=arm):
+                dictation, draft, check = self.written()
+                self.beat(600)
+                if arm == 'running':
+                    claimed = worker.claim_next(timezone.now() - datetime.timedelta(seconds=worker.STALE_JOB_SECONDS + 60))
+                    self.assertEqual(claimed.pk, check.pk)
+                else:
+                    dm.DictationJob.objects.filter(pk=check.pk).update(
+                        created_at=timezone.now() - datetime.timedelta(hours=1))
+                self.assertEqual(note_labels.end_unclaimed_checks(dictation.pk), 1)
+                [(_, data)] = rows_of(dictation, 'dictation.table_checked')
+                self.assertEqual(data.get('state_was'), arm)
+                self.assertEqual(said_as(dictation, 'dictation.table_checked'), [(
+                    'Dictated note table rows: double-check ended',
+                    f'kind waited · state not_checked · recorded False · state_was {arm}')])

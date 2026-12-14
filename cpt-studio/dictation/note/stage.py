@@ -388,6 +388,26 @@ def _store_draft(dictation, run, transcript, template, answer, now, labels_recor
     return draft
 
 
+LABELS_COUNTED = 'dictation.note_labels_counted'
+
+
+def _count_labels(workspace, dictation, run, draft, template, answer, transcript):
+    """Lane B's B6o (the lead's D906 (3); the owner's Fable answer D905: "log every disagreement so you learn the real
+    rate"): a LABELLED table draft just stored gets ONE audit row of counts only - `dictation.note_labels_counted`: the
+    sources of its answer by kind and those whose tags failed by kind (checks.label_counts) - no word, no position, no
+    label; never a record in the draft's act log (an op the replay does not know makes a draft unreadable). Every other
+    note writes none. A count that cannot be made writes nothing, and the stored draft is never touched by it."""
+    if not (note_labels.tables_of(template) and not checks.AUTOMATIC_ROW_CHECK and note_schema.labelled_answer(answer)):
+        return
+    try:
+        counts = checks.label_counts(answer, transcript.segments)
+    except Exception as exc:  # noqa: BLE001 - the draft is stored; the count is the operator's, never the doctor's
+        log.error('dictation %s: the labels of draft %s could not be counted (%s)', dictation.pk, draft.pk,
+                  type(exc).__name__)
+        return
+    audit.record(workspace, LABELS_COUNTED, dictation=str(dictation.pk), run=str(run.pk), draft=draft.pk, **counts)
+
+
 def _checker_worst(dictation, workspace, job, writer, template, transcript) -> Optional[Decimal]:
     """Lane B's B6k (the owner's D889): the table checker's worst case, reserved with the writer's (steps 7-8): Decimal(0)
     for a template with no table section, a checker request that cannot be built (the check then ends not made: every
@@ -708,6 +728,7 @@ def write_note(job, *, now):
             return NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=NOT_WAITING)
         audit.record(workspace, 'dictation.note_drafted', dictation=str(dictation.pk), run=str(run.pk),
                      draft=draft.pk)
+        _count_labels(workspace, dictation, run, draft, template, answer, transcript)
         return NoteOutcome(state=DictationJob.SUCCEEDED, run_id=str(run.pk), draft_id=draft.pk)
     if outcome.state == 'unknown':
         return _failed(dictation, UNKNOWN, run=run, job_state=DictationJob.UNKNOWN)

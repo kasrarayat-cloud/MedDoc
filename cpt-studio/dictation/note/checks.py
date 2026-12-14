@@ -1182,6 +1182,41 @@ def said_anywhere(transcript: Transcript, source) -> list:
     return named + [run for run in others if run not in named]
 
 
+# lane B's B6o (the lead's D906 (3)): the kinds of a labelled answer's sources the counts row counts (label_counts)
+LABEL_KINDS = ('cells', 'sentences', 'set_aside', 'kept_copies', 'facts')
+
+
+def label_counts(answer, segments) -> dict:
+    """Lane B's B6o (the lead's D906 (3), the owner's Fable answer D905): of a stored labelled table ``answer`` for
+    ``segments``, {kind: how many sources, kind_failed: how many of them have tags that are not VALID} for each of
+    LABEL_KINDS - a cell's sources, a section's sentence's, each set-aside entry, each kept copy, each fact's - judged by
+    the claim's own rule (Evaluation._tagged_run against the labels of the segments' own document). Counts only."""
+    shell = Evaluation()
+    shell.transcript = Transcript.read(segments)
+    labels = shell._label_table()
+    counts = {}
+    for kind in LABEL_KINDS:
+        counts[kind], counts[f'{kind}_failed'] = 0, 0
+
+    def count(kind, source):
+        counts[kind] += 1
+        if shell._tagged_run(source, labels) is None:
+            counts[f'{kind}_failed'] += 1
+    for section in answer['sections']:
+        for item in section['items']:
+            for sentence in item['sentences']:
+                for source in sentence['sources']:
+                    count('cells' if sentence.get('column') else 'sentences', source)
+    for entry in answer['set_aside']:
+        count('set_aside', entry)
+        for source in entry['kept_as']:
+            count('kept_copies', source)
+    for fact in answer['facts']:
+        for source in fact['sources']:
+            count('facts', source)
+    return counts
+
+
 def _ranked(found: list, ranks) -> tuple | None:
     """The first occurrence meeting the first rank any occurrence meets; else the first occurrence; None if none."""
     for rank in ranks:

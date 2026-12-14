@@ -517,7 +517,7 @@ class N5TheTableCheckedRowIsTrueOfEveryArmTests(RecheckGateCase):
                     created_at=timezone.now() - datetime.timedelta(seconds=waited + 5))
                 self.assertEqual(labels.end_unclaimed_checks(dictation.pk), 1)
                 self.assertEqual(said_as(dictation, 'dictation.table_checked'),
-                                 [(CHECKED_SAYS, f'kind waited · state not_checked · recorded {recorded}')])
+                                 [(CHECKED_SAYS, f'kind waited · state not_checked · recorded {recorded} · state_was queued')])
 
 
 from tests.test_dictation_line_check_stage import LineCheckCase  # noqa: E402

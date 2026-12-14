@@ -214,10 +214,12 @@ EVENT_LABELS = {
     'dictation.note_edited': 'Dictated note edited',
     # D609: the check of the fixed lines the doctor chose, before Sign (dictation.note.linecheck), ids and counts only
     'dictation.lines_check_requested': 'Dictated note: check of the chosen lines requested',
-    'dictation.lines_counting': 'Dictated note lines: token count requested',
-    'dictation.lines_count_failed': 'Dictated note lines: token count failed',
-    'dictation.lines_sending': 'Dictated note lines: check sent',
-    'dictation.lines_finished': 'Dictated note lines: check ended',
+    # lane B's B6o (the lead's D903 (3), D908): written for the line check's read AND the table checker's and the
+    # referee's (dictation.note.labels._send_one) - words true of every read that writes them, its `read` saying which
+    'dictation.lines_counting': 'Dictated note check: token count requested',
+    'dictation.lines_count_failed': 'Dictated note check: token count failed',
+    'dictation.lines_sending': 'Dictated note check: read sent',
+    'dictation.lines_finished': 'Dictated note check: read ended',
     'dictation.lines_checked': 'Dictated note lines: checked',
     # lane B's B6n (the lead's D899, round 15's R15-GATE-4): true of every way a table check ends - checked, not checked
     # with its kind, a bound's 'waited' (recorded) or LOST (not recorded): each row's kind, state and recorded say which
@@ -234,6 +236,8 @@ EVENT_LABELS = {
     'dictation.lines_check_waited': 'Dictated note lines: check ended unfinished at its time limit',
     'dictation.note_count_failed': 'Dictated note: token count failed',
     'dictation.note_drafted': 'Dictated note: draft stored',
+    # lane B's B6o (the lead's D906 (3)): a labelled table draft's sources counted by kind, and those whose labels failed
+    'dictation.note_labels_counted': "Dictated note: the writer's sources counted, and those whose labels failed",
     'dictation.reconciled': 'Dictation send of unknown outcome settled by an operator',
     # lane B's B2 (Auto mode, D777): the reads of an Auto dictation's note type (dictation.note.pick), ids only
     'dictation.type_counting': 'Dictation note type: token count requested',
@@ -277,7 +281,17 @@ EVENT_DETAIL_KEYS = {
     'dictation.table_check_resent': RESENT_DETAIL_KEYS,
     'dictation.table_check_resend_refused': RESENT_DETAIL_KEYS + ('refused',),
     'dictation.lines_check_waited': ('state_was',),
-    'dictation.table_checked': ('recorded',),
+    # lane B's B6o (the lead's D908, R16-IDEN-1): and whether the bound's check had been taken up, as the line check's
+    'dictation.table_checked': ('recorded', 'state_was'),
+    # lane B's B6o (the lead's D903 (3)): which read a check's narrow read row is - table_check, table_referee (none: the
+    # line check's own)
+    'dictation.lines_counting': RESENT_DETAIL_KEYS,
+    'dictation.lines_count_failed': RESENT_DETAIL_KEYS,
+    'dictation.lines_sending': RESENT_DETAIL_KEYS,
+    'dictation.lines_finished': RESENT_DETAIL_KEYS,
+    # lane B's B6o (the lead's D906 (3)): the counts of a labelled table draft's sources, every one by kind
+    'dictation.note_labels_counted': ('cells', 'cells_failed', 'sentences', 'sentences_failed', 'set_aside',
+                                      'set_aside_failed', 'kept_copies', 'kept_copies_failed', 'facts', 'facts_failed'),
 }
 # Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
