@@ -2,7 +2,7 @@
 # requirements.txt is the full pinned set generated from this file in a clean
 # Python 3.12 venv; versions match the rebuild's audited pins wherever the same
 # library is used, except where a published advisory required a newer release.
-Django==5.2.17
+Django==5.2.20
 psycopg==3.3.5
 psycopg-binary==3.3.5
 gunicorn==23.0.0
