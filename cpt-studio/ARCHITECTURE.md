@@ -52,6 +52,50 @@ of another specialty has exactly (ops/INSTALL.md, provision).
    answer as the minimal valid JSON, an EMPTY note (in about 20-40% of sends, at every effort and with every
    instruction tried; without the format 16 of 16 sends wrote the full note). The first send is unchanged; the ceiling
    the write again must fit at its queueing is its own text-form request's, counted as any send's.
+   Not a resend either (the lead's D777): Auto mode's second read of a dictation's note type
+   (`dictation/note/pick.py`) is a read planned before any send - its own `pick_type` job and its own request (the
+   types listed reversed, an odd list's middle type two places on, so no type stands where it stood and no two neighbours stay neighbours in the same order) - queued by the first read's job only after that read succeeded, was settled and
+   named one type with its quote found in the dictation; never after an unknown, failed or unread first read, and
+   never a third. Each read meets every guard of a send, sends once and counts in the dictation's spend.
+   TWO NAMED EXCEPTIONS BY THE OWNER'S D889 (lane B's B6k: "then add it", by his standing D568 - independent reads that
+   must agree, a Fable referee for their disagreements, a person only where the referee is unsure): a TABLE note's draft
+   is stored with one `check_table` job queued in the same transaction (`dictation/note/labels.py`), which sends the TABLE
+   CHECKER's read - note-blind: the template's table definitions and the same letter-labelled dictation the writer read,
+   never the note - ONCE, and, only for the cells whose printed copy it disagrees with, ONE REFEREE read; each its own
+   request, never a resend of another, each meeting every guard of a send (the switch and the doctor, the holds, the
+   live gate, an unknown run, a send in flight, the free count with its audit row first, the ceiling), sent once and
+   counted in the dictation's spend - the writer's send reserving the checker's worst case with its own - and neither
+   sent again automatically but by the owner's D894 below; a Write it again in the same note type reuses a valid checker
+   read of the same words, sending nothing. AND ONE NAMED RE-SEND BY THE OWNER'S D894 (lane B's B6l: "do your
+   recommend" - the checker run again once automatically, about $0.06-0.12 a note, over the doctor confirming every row
+   by eye): a checker read that was made and failed (declined, too long, unreadable, failed) is sent ONCE more in the same
+   job, and so is a failed referee read; and a table draft whose check was LOST (its job ended with no record: a
+   switch-back to release 4.3 and back, a crash of the dictation loop) gets its check queued ONCE more, never twice for
+   one draft and never once an act of the doctor's stands on it. Each re-send meets every guard of a send again (the
+   switch and the doctor, the holds, the live gate, the free count with its audit row first, the ceiling with ITS worst
+   case - no re-send when it would not fit) and is never made over an unknown outcome (reconciled first); never a second
+   re-send. Only when the one re-check also fails, or cannot be sent, is each row (or each disputed cell) left for the
+   doctor to check: fail-closed. Lane B's B6n (round 15): a referee read is reused as the checker's read is - a valid
+   read of exactly the same disputes, from the model asked, is never sent again (a lost check's job queued once more
+   included); a read counts toward the one re-check only when it was sent; a re-send is recorded as sent only once it
+   was, and one a guard refused is recorded as refused (`resend_refused`, its own audit row); and the lost check's
+   re-queue reads, at the ceiling, the worst case its send will reserve (recorded on the job queued with the draft).
+   Lane B's B6o (round 16): an attempt that sent nothing (its reservation or its mark failed) is neither a failed read
+   nor the one re-send - it is tried once more, unsaid; a re-send is said sent or refused from what its own send
+   returned; and the lost check's re-queue asks room only for what its job will send (a valid read it reuses, the
+   checker's or the referee's, reserves nothing).
+   PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d): a table note's rows are checked by the doctor's eye
+   against his dictation drawn beside each table, and `dictation.note.checks.AUTOMATIC_ROW_CHECK` is False - so neither
+   narrow read below is made, the AI reads of a table note are the note writer's and, since the owner's D889, the table
+   checker's and its referee's above, and the check before Sign reads the note's fixed lines alone (release 4.2's
+   request). With that gate on (only the parked check's own tests), ordered by the
+   lead and named here so the rule says what the code does (R5-READS-5): a table note's narrow read that was not made (not
+   sent, refused, declined, or an answer that is not a full read) is sent ONCE more at once - D818 (D)'s row-start read,
+   made by Sign's check, and the lead's D828 labelling read of a table note's dictation (`dictation/note/labels.py`), made
+   when the draft is written and once more at Sign. The second send is the same request; it meets every guard again first
+   (the switch and the doctor, the holds, the live gate, an unknown run, a send in flight, the ceiling - so a refused read
+   is not sent twice), it is never made after an unknown outcome, and never a third time in that job; each send counts in
+   the dictation's spend.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
 4. **Credentials are read from the file settings names, by path**, at send time; never printed, logged, stored in a row
@@ -916,7 +960,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-10` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-09` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

@@ -6,21 +6,43 @@ api_view answers errors as JSON sentences. Each view names only the doctor's own
 viewer's or another practice's id answers the same 404 as a missing one: DS-D-36), locks it, and answers ids, states,
 counts and sha256 values only (DS-D-41).
 
-- note_edit: POST /api/dictations/<id>/note {draft, op}. One act of the doctor's on the draft the page loaded: an edit
-  (NoteEdit: edit, delete, keep_own, move, delete_item, place, fact, gap, field) or a decision on an entry of the list
-  (NoteDecision, by the entry's positions: put_back, leave_out, keep_this_one), validated on the current state by
-  dictation.note.checks.validate_op - an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused
-  (409, nothing appended; V1-D-20 point 4). Audit dictation.note_edited (counts).
+- note_edit: POST /api/dictations/<id>/note {draft, revision, op}. One act of the doctor's on the draft the page loaded,
+  as the page drew it - the review's `revision` (the lead's D800 (2), after lane B's combined refutation, ACTS-R3-1):
+  an act made against a draft whose log has changed since (his other act, another tab's, a check result the dictation
+  loop appended) is refused 409 `changed`, appending nothing, so one act pressed twice lands once; and (lane B's B6l, the
+  lead's D893 P2) while a table note's TABLE CHECK is out - its check_table job queued or running - every act is refused
+  409 `checking` with its own sentence (TABLE_CHECKING_ACT; lane B's B6m, R14-VIEW-2) and - lane B's B6p, the lead's
+  D912 P3 - its details' additive key `table_check` (TABLE_WAIT: the line check's refusal never carries it), appending
+  nothing, so the check's record always stands
+  before his acts (an older log where an act of his precedes it reads fail-closed: dictation.note.checks): an edit
+  (NoteEdit: edit, delete, keep_own, delete_item, place, fact, gap, field; D609's line_keep and line_remove; and BP-10's
+  keep_row (PARKED with the check over each row; while a table note's rows are checked by eye, as it ships, offered by
+  the TABLE CHECK's row items alone - lane B's B6k, the owner's D889: dictation.note.checks.TABLE_CHECK), his Keep the
+  row of the check's finding of that row - Delete the row
+  is delete_item, and an Edit or Delete of a table's cell is a sentence's; D792's type_cell, his typed words into an empty
+  cell of a row; D796's add_row, a row of his typed words at a table's end; D805's keep_stretch (PARKED with the anchored
+  row rule), his Keep the row of a row the anchored row rule breaks - its exact line, its cells' words claimed where they
+  were said; D811's keep_printed (PARKED with the row items), his Keep the row as printed of a row item - its exact line,
+  the words its part leaves out, which stay out, and the marks it showed) or a
+  decision on an entry of the list (NoteDecision, by the entry's
+  positions: put_back, leave_out - the lead's D800 (1) removed keep_this_one, and one stored before it is read as not
+  made), validated on the current state by dictation.note.checks.validate_op -
+  an edit, a delete or a keep-as-own of a sentence an undecided entry holds is refused (409, nothing appended; V1-D-20
+  point 4). Audit dictation.note_edited (counts).
 - write_again: POST /api/dictations/<id>/write-again {template}. "Write it again" (V1-D-21) and "Try again" (V1-D-9): the
   live draft and every decision on it are replaced; one write_note job is queued in the same or the other enabled
   template, which lane T's stage sends once, inside the ceiling; nothing is ever sent again automatically but the one
   write again lane T's stage queues itself after an EMPTY answer (D700: dictation.note.stage, step 10). Refused while
   a job is queued or running, a run is reserved or sending, or a run's outcome is unknown and not reconciled. Audit
-  dictation.write_again.
+  dictation.write_again; an Auto dictation's (lane B's B2, BUILD-PLAN 4.5) also says whether the type it replaces
+  was the one Auto's reads agreed on (`auto`: so a Change of Auto's pick is counted apart, REP:76).
 - sign: POST /api/dictations/<id>/sign {shown_sha256} (DICT-R-5: the sha256 the page showed, under the name the review
   payload gives it and the signature row stores it by). One transaction under the dictation's lock: N16 recomputes
   every check from the stored draft, the edit log, the decisions and the draft's template version; refused (409,
-  nothing written) while anything is open, the name to print is unset or fails a rule, the print zone cannot load
+  nothing written) while anything is open (with the PARKED check over each row on, a table row it doubted or could not
+  judge, until his answer: DS-D-38 - never while a table note's rows are checked by eye, as it ships), while the fixed
+  lines he chose are not checked against his dictation (D609; with the PARKED check over each row on, the table rows the
+  note prints too: BP-10), the name to print is unset or fails a rule, the print zone cannot load
   (V1-D-3) or the page's sha256 is not the sha256 of what the server composes now (N12: the identity lines, the header
   lines and the body, laid out by lane R's own function: DICT-R-2, DICT-R-3); then, from lane R's note document of
   that composition and the NoteSignature being signed (its id, the PrintName row it prints, the signer, the server's
@@ -55,6 +77,7 @@ from studio.fable.document import canonical_text
 from . import access, audio_store, handoff, library, printzone, reads
 from . import models as dm
 from .note import checks, compose, linecheck
+from .note import labels as note_labels
 from .note.schema import UNSTORABLE, field
 from .render import note_document, note_docx, note_pdf, note_text
 
@@ -64,6 +87,10 @@ _SHA256 = re.compile(r'[0-9a-f]{64}')
 NOTE_NOT_WRITTEN = checks.REFUSALS['unreadable']  # V1-D-9, verbatim
 NOT_NOW = 'This note cannot be changed now. Reload the page.'
 CHANGED = 'The note changed since this page loaded. Reload the page and check it again.'
+# D800 (2): an act made against the note as it was drawn before another act or a check result changed it - the page then
+# draws the note as it now stands (it reads it again after every act) and says this
+CHANGED_SINCE = ('The note changed after this page drew it, so this change was not made. Check the note as it is drawn '
+                 'now, then make the change again.')
 OPEN_ITEMS = 'Something in the note still needs your choice before you sign. Reload the page to see it.'
 NAME_TO_PRINT = 'Set the name to print on your notes before you sign.'
 ATTESTATION = 'This dictation has no synthetic-data confirmation of yours, so it cannot be signed.'
@@ -79,7 +106,42 @@ IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of b
 # D609: Sign's first step is the check of the fixed lines the doctor chose against his dictation (dictation.note.linecheck)
 CHECK_FIRST = 'The lines you chose are checked against your dictation before you sign. Press Sign to check them.'
 CHECKING = 'The lines you chose are being checked against your dictation. Wait a moment, then sign.'
+# lane B's B6k (the owner's D889): the table check of a table note's rows - a second reading of his dictation - is out
+TABLE_CHECKING = ('A second reading of your dictation checks the table rows before you sign. Wait a moment, then '
+                  'reload the page and sign.')
+# lane B's B6m (the lead's D896 Q2, round 14's R14-VIEW-2): an act of his refused while the table check is out says so in
+# its own words - that this answer was not made, and that it can be made once the check ends; never Sign's sentence
+TABLE_CHECKING_ACT = ('A second reading of your dictation checks the table rows, and every answer waits for it, so this '
+                      'answer was not made. Answer again when it ends.')
+TABLE_CHECKING_AGAIN = ('A second reading of your dictation checks the table rows first. Wait a moment, then write it '
+                        'again.')
+# lane B's B6p (the lead's D912 P3, round 17's R17-IDEN-1): every 409 `checking` the TABLE check makes carries an additive
+# key in its details, `table_check` - the sentence the page draws at the top of the note while it waits (the review item's
+# own words) - so the page tells the table check's refusal from the LINE check's (release 4.2's own, which never carries
+# it) by this key, never by the words of a message
+TABLE_WAIT = checks.OTHER_MARKS[checks.TABLE_CHECKING]
 NOTHING_TO_CHECK = 'This note holds no line to check.'
+# LOSS-2 of B1's refutation: lane R's 30-page cap met at Sign (a table note's is a must-act item before it: compose) is
+# said as what it is, never "Try again"
+TOO_LONG = ('This note would print on more than 30 pages, the most one note can print, so nothing was signed. Make it '
+            'shorter, or discard it and dictate it as two notes.')
+# D784 (the lead's, in B1's repair): the check reads a table note's rows too (BP-10), and its sentences say so - for a
+# note whose template has a table (compose.table_note), worded as the page's and the contract's; every other note's as
+# before
+CHECK_ROWS = {
+    CHECK_FIRST: 'The table rows and any lines you chose are checked against your dictation before you sign. Press Sign '
+                 'to check them.',
+    CHECKING: 'The table rows and any lines you chose are being checked against your dictation. Wait a moment, then '
+              'sign.',
+    NOTHING_TO_CHECK: 'This note holds no table row or line to check.',
+    CHECK_SENDS: 'The check of your table rows and lines ended, but its send has not finished. Try again when that send '
+                 'ends.',
+}
+
+
+def _check_words(words, rows) -> str:
+    """D784: ``words``, or their table note's wording when ``rows`` (the note's template has a table)."""
+    return CHECK_ROWS.get(words, words) if rows else words
 
 
 class _SignFailed(Exception):
@@ -121,9 +183,13 @@ def _waits_ended(dictation):
 @require_POST
 def note_edit(request, dictation_id):
     """The doctor's edits and resolutions of the current draft, appended; answers ids and counts only."""
-    _probe_recorded(request, dictation_id, 'note')
+    # lane B's B6l (the owner's D894 (ii)): a table check lost with its job (a switch-back, a crash) is queued once more
+    # before his act reads the note - in its own transaction, outside the act's - so his act then waits for it (a note
+    # without a table: nothing to queue, one read)
+    note_labels.requeue_lost_check(_probe_recorded(request, dictation_id, 'note'))
     data = house_api._payload(request)
-    if set(data) != {'draft', 'op'} or type(data['draft']) is not int or not isinstance(data['op'], dict):
+    if set(data) != {'draft', 'revision', 'op'} or type(data['draft']) is not int or type(data['revision']) is not int \
+            or not isinstance(data['op'], dict):
         raise _shape_error()
     membership = request.dictation_membership
     with transaction.atomic():
@@ -133,15 +199,23 @@ def note_edit(request, dictation_id):
         loaded = compose.load(dictation)
         if loaded is None or loaded.draft.pk != data['draft']:
             raise house_api.ApiError(409, CHANGED, refusal='draft')
+        if loaded.evaluation.table_checking:
+            # lane B's B6l (the lead's D893 P2): the table check comes first - every act of his waits while it is out, as
+            # Sign does, so its record always stands before them (R13-IDEN-1, R13-GATE-1, R13-VIEW-2); since lane B's B6m
+            # (the lead's D896 Q2, R14-VIEW-2) in its own words (TABLE_CHECKING_ACT), and the page draws the note read
+            # only and polls while the check is out, so no answer is offered then
+            raise house_api.ApiError(409, TABLE_CHECKING_ACT, refusal='checking', table_check=TABLE_WAIT)
+        if loaded.revision != data['revision']:  # D800 (2): made against a drawing the draft has moved past
+            raise house_api.ApiError(409, CHANGED_SINCE, refusal='changed')
         try:
             kind, stored = checks.validate_op(loaded.evaluation, data['op'])
         except checks.OpRefused as refused:
             raise house_api.ApiError(409, refused.message, refusal=refused.code) from None
         now = timezone.now()
         if kind == 'decision':
-            decided = {'after_edit': loaded.evaluation.last_edit}
-            if 'sentence' in stored:
-                decided['sentence'] = stored['sentence']
+            # D838 (C): with its claim rule on a table note; the lead's D862 (R): under CLAIMED (its choice in the data)
+            # on a note without a table read under NOTE_CLAIM, which release 4.2's and 4.3's replay refuses
+            decided = checks.decision_data(loaded.evaluation, stored)
             dm.NoteDecision.objects.create(draft=loaded.draft, start=stored['start'], end=stored['end'],
                                            choice=stored['choice'], data=decided, decided_by=request.user)
         else:
@@ -150,8 +224,15 @@ def note_edit(request, dictation_id):
         edits = dm.NoteEdit.objects.filter(draft_id=loaded.draft.pk).count()
         decisions = dm.NoteDecision.objects.filter(draft_id=loaded.draft.pk).count()
         after = compose.load(dictation, draft=loaded.draft)
+        # the lead's D885 (4) (lane B's B6j): the answer guard - an act that changed a place its answer does not name,
+        # left a Leave it out's words where it named, or left the note unreadable is refused; the raise rolls the act and
+        # last_change_at back (this transaction). Admission only: never at replay, and no offer is filtered
+        guarded = checks.answer_guard(loaded.evaluation, after.evaluation if after is not None else None, kind, stored)
+        if guarded:
+            log.warning('a note act was refused by the answer guard (%s)', guarded)
+            raise house_api.ApiError(409, checks.REFUSALS['unnamed'], refusal='unnamed')
         audit.record(membership.workspace, 'dictation.note_edited', actor=request.user, dictation=str(dictation.pk),
-                     draft=loaded.draft.pk, act=stored['op'] if kind == 'edit' else stored['choice'], edits=edits,
+                     draft=loaded.draft.pk, act=checks.act_name(kind, stored), edits=edits,
                      decisions=decisions, open=len(after.evaluation.open))
     return JsonResponse({'dictation': str(dictation.pk), 'draft': loaded.draft.pk, 'edits': edits,
                          'decisions': decisions, 'open': len(after.evaluation.open)})
@@ -198,18 +279,30 @@ def write_again(request, dictation_id):
             raise house_api.ApiError(409, NO_TRANSCRIPT, refusal='transcript')
         if dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
                                           state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
-            raise house_api.ApiError(409, CHECKING, refusal='checking')  # D609: a check of the lines is out
+            # D609: a check of the lines is out
+            raise house_api.ApiError(409, _check_words(CHECKING, compose.table_note(dictation)), refusal='checking')
+        if dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_TABLE,
+                                          state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists():
+            # lane B's B6k: the table check is out - its own words, never "The note is already being written."
+            raise house_api.ApiError(409, TABLE_CHECKING_AGAIN, refusal='checking', table_check=TABLE_WAIT)
         jobs_out = dm.DictationJob.objects.filter(dictation_id=dictation.pk,
                                                   state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
         sends_out = set(dm.DictationRun.objects.filter(dictation_id=dictation.pk, state__in=(
             dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).values_list('purpose', flat=True))
+        if not jobs_out and sends_out == {dm.DictationRun.CHECK_TABLE}:  # lane B's B6k: the table check's send outlived
+            # its job - never "being written"
+            raise house_api.ApiError(409, TABLE_CHECKING_AGAIN, refusal='checking', table_check=TABLE_WAIT)
         if not jobs_out and sends_out == {dm.DictationRun.CHECK_LINES}:  # no check job out: its send outlived it
-            raise house_api.ApiError(409, CHECK_SENDS, refusal='check_sending')
+            raise house_api.ApiError(409, _check_words(CHECK_SENDS, compose.table_note(dictation)),
+                                     refusal='check_sending')
         if jobs_out or sends_out:
             raise house_api.ApiError(409, WRITING, refusal='writing')
         if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
                                           reconciled_at__isnull=True).exists():
             raise house_api.ApiError(409, OPERATOR, refusal='unknown_run')
+        # B2: whether the type this replaces was Auto's pick, read before anything of this act is written
+        auto = ({'auto': compose.chosen_by(dictation, dictation.template_id) == checks.CHOSEN_BY_AUTO}
+                if dictation.choose_mode == dm.Dictation.AUTO else {})
         now = timezone.now()
         replaced = dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(
             replaced_at=now)
@@ -223,7 +316,7 @@ def write_again(request, dictation_id):
             params={'template_id': data['template'], 'template_version': version})
         audit.record(membership.workspace, 'dictation.write_again', actor=request.user, dictation=str(dictation.pk),
                      job=job.pk, template=data['template'], version=version, same_template=same,
-                     drafts_replaced=replaced)
+                     drafts_replaced=replaced, **auto)
     return JsonResponse({'dictation': str(dictation.pk), 'job': job.pk, 'state': dm.Dictation.WRITING})
 
 
@@ -232,8 +325,10 @@ def write_again(request, dictation_id):
 @require_POST
 def check_lines(request, dictation_id):
     """Sign's first step (D609): one check_lines job for the live draft, which the dictation loop sends once through the
-    note writer's path (dictation.note.linecheck); answers the check's state. Nothing is queued while the lines are
-    already checked or a check is out, and nothing is ever sent from here."""
+    note writer's path (dictation.note.linecheck) - the check of the fixed lines he chose (D609) - with the PARKED check
+    over each row on, of each table row the note prints too (BP-10); never a row while rows are checked by eye, as it
+    ships; answers the check's state. Nothing is queued while they are already checked or a check is out, or when the
+    note holds nothing to check, and nothing is ever sent from here."""
     _waits_ended(_probe_recorded(request, dictation_id, 'check-lines'))
     data = house_api._payload(request)
     if set(data) != {'draft'} or type(data['draft']) is not int:
@@ -250,7 +345,8 @@ def check_lines(request, dictation_id):
             raise house_api.ApiError(409, NOTE_NOT_WRITTEN, refusal='unreadable')
         state = loaded.evaluation.line_check['state']
         if state == 'none':
-            raise house_api.ApiError(409, NOTHING_TO_CHECK, refusal='nothing_to_check')
+            raise house_api.ApiError(409, _check_words(NOTHING_TO_CHECK, compose.table_note(dictation)),
+                                     refusal='nothing_to_check')
         job = None
         if state == 'needed':
             job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.CHECK_LINES,
@@ -370,12 +466,14 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     if loaded.print_name is None or checks.name_to_print_problem(loaded.print_name.name,
                                                                  request.user.get_username()):
         raise house_api.ApiError(409, NAME_TO_PRINT, refusal='name_to_print')
+    if evaluation.table_checking:  # lane B's B6k (the owner's D889): Sign waits for the table check, said as it is
+        raise house_api.ApiError(409, TABLE_CHECKING, refusal='checking', table_check=TABLE_WAIT)
     if evaluation.open:
         raise house_api.ApiError(409, OPEN_ITEMS, refusal='open', open=len(evaluation.open))
     if evaluation.line_check['state'] == 'checking':
-        raise house_api.ApiError(409, CHECKING, refusal='checking')
+        raise house_api.ApiError(409, _check_words(CHECKING, compose.table_note(dictation)), refusal='checking')
     if evaluation.line_check['state'] == 'needed':  # D609: every fixed line is checked first (the page's Sign asks)
-        raise house_api.ApiError(409, CHECK_FIRST, refusal='check_lines')
+        raise house_api.ApiError(409, _check_words(CHECK_FIRST, compose.table_note(dictation)), refusal='check_lines')
     if evaluation.sha256 != shown:
         raise house_api.ApiError(409, CHANGED, refusal='changed')
     signed_at = timezone.now()
@@ -402,7 +500,11 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
                                  print_name=loaded.print_name, signed_by=request.user, signed_at=signed_at,
                                  shown_sha256=shown)
     document = note_document.build(evaluation.composition, signature)
-    rendered = {dm.NoteFile.PDF: note_pdf.render(document), dm.NoteFile.DOCX: note_docx.render(document)}
+    try:
+        pdf = note_pdf.render(document)
+    except note_pdf.TooManyPages:
+        raise house_api.ApiError(409, TOO_LONG, refusal='too_long') from None
+    rendered = {dm.NoteFile.PDF: pdf, dm.NoteFile.DOCX: note_docx.render(document)}
     text = note_text.render(document)
     problem = _signed_text_problem(text, evaluation, document, loaded.print_name.name)
     if problem:

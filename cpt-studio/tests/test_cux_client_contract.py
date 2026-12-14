@@ -40,7 +40,26 @@ of the bulk upload (the lead's D820 Q2 (8): a new act, Bring it back, and a new 
 customer-2026-12-10, every copy in one change - the copy list git grep -l of the build of 2026-12-04 in the tree: the
 22 files of VERSION_COPIES and this module. That build was never installed (the bulk upload's draft PR), so the
 build a switch-back returns to stays release 4.2's (RELEASE_1_BUILD, BUILDS_BEFORE's last), and the build of
-2026-12-04 joins the builds named nowhere but here (BULK_FIRST_BUILD)."""
+2026-12-04 joins the builds named nowhere but here (BULK_FIRST_BUILD). Dictation's release of table sections and Auto mode (lane
+B; the lead's D795, after B2's refutation: WT-1 and IDEN-B2-1) makes it customer-2026-12-09, every copy in one commit,
+the copy list git grep -l of the Excel release's value at lane B's merge of the tables' repairs (f73154ba0): the 22
+files of VERSION_COPIES and this module. A page of release 4.2 - the Excel release's build, customer-2026-12-03, the
+installed one - left open across its install is told to reload, never drawing an Auto pick without the banner and
+the Sign box that name its type, and after a switch-back a page of it meets release 4.2's 409 and reloads into
+release 4.2's page; release 4.2's build joins the builds named nowhere but here. The bulk upload's release has a
+build of its own (customer-2026-12-04, D790), so each release's pages reload: whichever of the two merges second
+resolves to the later build, with the earlier one as RELEASE_1_BUILD (D795). The merge of release 4.3 into
+lane B (merge44, the lead's D913) - release 4.3 is the bulk upload with its repair 17b, customer-2026-12-10,
+installed 2026-12-12 (the lead's D868) - applies D795 in the one reading that keeps its purpose: the release
+that lands second keeps its own build, so every copy still names lane B's customer-2026-12-09, and release 4.3's
+build, the installed one, becomes RELEASE_1_BUILD, BUILDS_BEFORE's last - what a page left open across this
+install sends, and the build a switch-back returns to. Read by date, the later build would be release 4.3's
+own: a Dictation page of release 4.3 left open across this install would be served, drawing an Auto pick with
+no banner and a Sign box naming no type (tests/test_dictation_client_build.py), and RELEASE_1_BUILD would name
+a build never installed (D-X-43). Every copy in the merge commit - the copy list git grep -l of release 4.3's
+value in the merged tree: the 22 files of VERSION_COPIES (each moved by both sides, so each a conflict
+resolved to this build), this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - and release 4.3's
+build joins release 4.2's and the bulk upload's first among the builds named nowhere but here."""
 from __future__ import annotations
 
 import importlib.util
@@ -61,27 +80,28 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# the bulk upload merged with release 4.2 (REFUTE-9's R9S-2, the lead's D637; release 4.2's was the release after
-# release 4's, D544: the Excel download, EXCEL-SPEC D-X-20; release 4's was lane S0's build date, release 3's
-# FEATURES-SPEC section 7 and R3-1, D-X-43): the build every copy names
-CURRENT_BUILD = 'customer-2026-12-10'
+# Dictation's release of table sections and Auto mode (lane B; the lead's D795; the Excel release's was the build of
+# 2026-12-03, D544), kept by the merge of release 4.3 into lane B (D795: the release that lands second keeps its
+# own build): the build every copy names
+CURRENT_BUILD = 'customer-2026-12-09'
 # the bulk upload's first build (REFUTE-9's R9S-2, the lead's D637), named by every copy until repair 17b moved it (the
 # lead's D820 Q2 (8)): never installed, named nowhere but here now
 BULK_FIRST_BUILD = 'customer-2026-12-04'
-# The build before this one: release 4.2's (the release after release 4's, kept by 4.1 and 4.2), the installed build,
-# what a page left open across the bulk upload's install sends, and the build a switch-back from it returns to
-# (tests/test_bulk_contract.py). The name is release 2's, when the build before was release 1's, and is kept so that
+# The build before this one: release 4.3's - the bulk upload with its repair 17b (the lead's D820 Q2 (8)), installed
+# 2026-12-12 (the lead's D868) - the installed build, what a page left open across this release's install sends,
+# and the build a switch-back returns to (tests/test_bulk_contract.py, tests/test_dictation_client_build.py). The name is release 2's, when the build before was release 1's, and is kept so that
 # its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
 # build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-12-03'
+RELEASE_1_BUILD = 'customer-2026-12-10'
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
-# release 2's, release 3's, release 4's and release 4.2's, the build before this one
-# (the bulk upload's first build, never installed, before release 4.2's: the build a switch-back returns to stays last)
+# release 2's, release 3's, release 4's, release 4.2's (the Excel release's) and release 4.3's, the build before this
+# one (the bulk upload's first build, never installed, between release 4.2's and release 4.3's: the build a
+# switch-back returns to stays last)
 BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
-                 BULK_FIRST_BUILD, RELEASE_1_BUILD)
+                 'customer-2026-12-03', BULK_FIRST_BUILD, RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

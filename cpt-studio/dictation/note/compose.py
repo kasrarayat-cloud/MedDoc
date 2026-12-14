@@ -19,19 +19,27 @@ V1-D-20, V1-D-21, V1-D-26).
   Sign request carries back as {shown_sha256}: DICT-R-5), with the ids the page's acts name; `items`, every must-act
   item but the list's entries and the fit, each choice with the exact act it sends; the list unfolded, each entry with
   its positions, reason, choices and the sentences its Put it back offers; the held sentences; every flag and gap; the
-  fit mark and its sentence; the identity and header lines as they print; the Sign box's three values.
+  fit mark and its sentence; the identity and header lines as they print; the Sign box's three values; and the
+  review's `revision` (the lead's D800 (2), after lane B's combined refutation, ACTS-R3-1): the number of acts its
+  draft's log holds - his edits and decisions and the dictation loop's check results, each row append-only - which every
+  act the page sends carries back, so the note route refuses an act made against a draft that has changed since. Lane B's B2
+  (Auto mode, the lead's D777; BUILD-PLAN 4.4): the note type it is written in and how it was chosen (`note_type`:
+  title - the picker's - print_title, choose_mode, chosen_by - chosen_by(), read from the records), and the Sign box's
+  fourth and fifth, the type of an Auto pick by its picker title and its printed title when that differs (B2's repair
+  WT-2, D795; each '' for a type the doctor chose).
 
 Nothing here writes a row, a log line with text, or a file; a log line names a fixed code only.
 """
 import logging
+import uuid
 from dataclasses import dataclass
 
 from studio import models as house_models
 
 from .. import access, library
 from .. import models as dm
-from . import checks
-from .schema import field
+from . import checks, labels, pick
+from .schema import field, table_answer
 
 log = logging.getLogger(__name__)
 REVIEW_SCHEMA = 'dictation-review@1'
@@ -51,11 +59,24 @@ class Loaded:
     evaluation: checks.Evaluation
     print_name: object      # the PrintName row in force, or None
     membership: object
+    revision: int = 0       # D800 (2): the acts the draft's log held when it was read (acts_of: edits and decisions)
 
 
 def live_draft(dictation):
     """The dictation's live draft: the newest not replaced by "Write it again", or None."""
     return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id').first()
+
+
+def table_note(dictation) -> bool:
+    """Whether the dictation's live draft is a table template's (note-answer@2 or @3), whose check reads its rows too: the
+    check's sentences say so (D784, the lead's, in B1's repair); every other note's read as before. The lead's D833
+    (B): never while a table note's rows are checked by eye (checks.AUTOMATIC_ROW_CHECK off, as it ships) - its check
+    then reads no row, and its sentences are release 4.2's."""
+    if not checks.AUTOMATIC_ROW_CHECK:
+        return False
+    stored_as = (dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id')
+                 .values_list('answer__schema', flat=True).first())
+    return table_answer(stored_as)
 
 
 def template_record(template_id, version):
@@ -123,15 +144,52 @@ def load(dictation, *, draft=None):
     checking = dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_LINES,
                                               state__in=(dm.DictationJob.QUEUED, dm.DictationJob.RUNNING),
                                               params__draft=draft.pk).exists()
+    acts = acts_of(draft)
+    # lane B's B6k (the owner's D889): where this draft's table check stands - 'checking' while its job is queued or
+    # running (Sign waits), 'ended' once it ended (its record read from the acts; none - the rows are not double-checked),
+    # None for a draft no check was queued for (written before B6k)
+    checked_by = (dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.CHECK_TABLE,
+                                                 params__draft=draft.pk).order_by('-id').values_list('state', flat=True)
+                  .first())
+    table_check = None if checked_by is None else 'checking' if checked_by in (dm.DictationJob.QUEUED,
+                                                                                dm.DictationJob.RUNNING) else 'ended'
+    # the lead's D828 (1): the labels of a table draft - its latest labels record's run, read again now (labels); the
+    # lead's D833 (B): none while rows are checked by eye (the gate off: a labels record is never read)
+    given = labels.for_evaluation(dictation, acts, transcript.segments) if checks.AUTOMATIC_ROW_CHECK else None
     evaluation = checks.evaluate(
         template_record(draft.template_id, draft.template_version), draft.answer, transcript.segments,
-        acts=acts_of(draft), typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
+        acts=acts, typed=dictation.typed, name_to_print=name_row.name if name_row is not None else '',
         username=author.get_username() if author is not None else '',
         other_templates=other_templates(draft.template_id, access.specialties(workspace)), practice_name=workspace.name,
-        checking=checking)
+        checking=checking, labels=given, table_check=table_check)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
-    return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership)
+    elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author):
+        evaluation.note_too_long()  # LOSS-2: told before Sign, never a refusal at it
+    # D800 (2)'s revision counts every act and record that changes what the page draws: a table check record that
+    # changes nothing (lane B's B6k: Evaluation.silent_checks) leaves an act made on the drawing before it made on the
+    # drawing as it still is
+    return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership,
+                  revision=len(acts) - (evaluation.silent_checks if evaluation.readable else 0))
+
+
+def _over_cap(dictation, draft, evaluation, name_row, author) -> bool:
+    """LOSS-2 of B1's refutation: whether a table note, as it stands, would print on more than lane R's 30 pages - its
+    note document built as the Sign's (the name to print in force, the signer, now) and lane R's counting pass run on it
+    alone (note_pdf.over_cap, stopped at the page past the cap). A table prints at least a line a row, so a table note
+    reaches the cap far sooner than the same words as sentences; counted for a note with a table row only, so every
+    other note's review is as it was. False when the document cannot be built (its other must-act items stand, and
+    Sign refuses as before)."""
+    from django.utils import timezone
+
+    from ..render import note_document, note_pdf
+    signature = dm.NoteSignature(id=uuid.UUID(int=0), dictation=dictation, draft=draft, print_name=name_row,
+                                 signed_by=author, signed_at=timezone.now(), shown_sha256='')
+    try:
+        return note_pdf.over_cap(note_document.build(evaluation.composition, signature))
+    except Exception as refused:  # noqa: BLE001 - not printable, no zone, no name: Sign's own refusals stand
+        log.info('a table note\'s pages were not counted (%s)', type(refused).__name__)
+        return False
 
 
 def compose(dictation) -> dict:
@@ -145,6 +203,28 @@ def compose(dictation) -> dict:
     return dict(loaded.evaluation.composition, open=len(loaded.evaluation.open))
 
 
+def chosen_by(dictation, template_id) -> str:
+    """Who chose ``template_id`` as ``dictation``'s note type (lane B's B2: the lead's D777; BUILD-PLAN 4.4, 4.5):
+    checks.CHOSEN_BY_AUTO when it is an Auto dictation, a read of its type ended PICKED naming ``template_id``
+    (dictation.note.pick's record: the two reads agreed on it), and every write_note job of it names that type (a job
+    naming none writes in the dictation's own: dictation.note.stage) - his Change to another type queues one that
+    does not, so the type is his from then on, even back to the one Auto picked, while writing it again in its own
+    type keeps it Auto's; else checks.CHOSEN_BY_DOCTOR: chosen at the Dictate screen, at "Choose the note type" or by
+    a Change. Ids only, from the records."""
+    if dictation.choose_mode != dm.Dictation.AUTO or not template_id:
+        return checks.CHOSEN_BY_DOCTOR
+    records = dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.PICK_TYPE).values_list(
+        'result', flat=True)
+    if not any(isinstance(record, dict) and record.get(pick.OUTCOME) == pick.PICKED
+               and record.get(pick.FIRST) == template_id for record in records):
+        return checks.CHOSEN_BY_DOCTOR
+    for params in dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.WRITE_NOTE) \
+            .values_list('params', flat=True):
+        if (params.get(pick.TEMPLATE_ID, template_id) if isinstance(params, dict) else template_id) != template_id:
+            return checks.CHOSEN_BY_DOCTOR
+    return checks.CHOSEN_BY_AUTO
+
+
 def review_payload(dictation):
     """The detail read's review part (see the module): None before a draft exists; for a signed dictation its ids
     only (the files are lane A's reads)."""
@@ -155,7 +235,8 @@ def review_payload(dictation):
     loaded = load(dictation)
     if loaded is None:
         return None
-    payload = loaded.evaluation.review()
+    payload = loaded.evaluation.review(choose_mode=dictation.choose_mode,
+                                       chosen_by=chosen_by(dictation, loaded.draft.template_id))
     payload.update({'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'draft': loaded.draft.pk,
-                    'signed': False})
+                    'revision': loaded.revision, 'signed': False})
     return payload

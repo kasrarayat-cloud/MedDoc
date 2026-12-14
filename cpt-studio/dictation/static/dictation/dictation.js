@@ -17,7 +17,7 @@
 // Server text is escaped wherever it is drawn; nothing builds code from a string.
 
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-10';
+const CLIENT_VERSION = 'customer-2026-12-09';
 const POLL_HEADER = 'X-CPT-Poll';
 const ACTIVITY_URL = '/session/activity';
 const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute
@@ -58,6 +58,12 @@ const BROWSER_TEXT = 'Dictation Studio works in desktop Chrome and Edge only.';
 const SYNTHETIC_TEXT = 'This dictation is synthetic. It contains no real patient information.';
 const REFUSAL_TEXT = 'The note could not be written from this dictation. Try again, or discard it.';
 const DRAFT_TEXT = 'Draft written by the AI assistant from your dictation. Check it before you sign.';
+// Lane B's B2, A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): Auto - the note type read from what he says - is the
+// picker's first choice and the Dictate screen's when it opens (Q1); its value is never a template id (each holds a dot)
+const AUTO = 'auto';
+const AUTO_TITLE = 'Auto: chosen from what you say';
+const CHOOSE_TEXT = 'The note type could not be chosen for certain from what you said. Choose the type to write the note in.';
+const AGAIN_TEXT = 'Writing it again is a new note: your changes to this one are lost.';
 const CAP_TEXT = 'Recording stopped at 15:00, the most one dictation can hold. Finish it, or discard it; the rest is a new dictation.';
 // PAGE-6 (the review repair): the pieces run out before 15:00 when pauses each sealed a short one (lane A takes 60)
 const FULL_TEXT = 'Recording stopped: this dictation holds the most pieces one dictation can. Finish it, or discard it; the rest is a new dictation.';
@@ -85,6 +91,15 @@ const CHECK_LOST_LIMIT_TEXT = 'If the check has not ended within 15 minutes, you
 // it stands (a restart's sweep, a check that could not run, the note changed elsewhere meanwhile) is told so
 const SERVICE_WAIT_TEXT = 'Waiting for the dictation service.';
 const CHECK_ENDED_TEXT = 'The lines you chose were not checked against the note as it stands, so nothing was signed. Press Sign to check them again.';
+// Lane B's B6c (the lead's D833 (B)): no check reads a table's rows - the doctor checks them by eye against his
+// dictation, drawn beside each table - so the check's sentences above are every note's, a table note's too (D784's row
+// wording went with the row check it named)
+// D833 (B-4): beside each table, the lines of his dictation its rows print words of, each row's words marked with the
+// row's number (lane N's own located words: each cell is a sentence of the review's sections, its `positions` the
+// dictated words it prints)
+const TABLE_DICTATION_TEXT = 'Your dictation for this table, each row\'s words marked with its row number:';
+// D833 (B-5): the Sign box of a note that prints a table says he has checked each table's rows against his dictation
+const TABLES_CHECKED_TEXT = 'By signing, you confirm you have checked each table\'s rows against your dictation.';
 const CHOSEN_TEXT = 'Your one-click line';
 // SIGN3-1: a note whose Sign is answering is drawn read only wherever it is opened, and an act on it says why
 const SIGNING_TEXT = 'This note is being signed. Wait for the signature to finish.';
@@ -138,6 +153,9 @@ const NOTE_FAILURES = {
   hold: 'Writing the note is paused on this installation. Try again later, or discard it.',
   busy: 'Writing the note is busy. Try again in a few minutes, or discard it.',
   unavailable: 'Writing the note is not available right now. Try again later, or discard it.',
+  // IDEN-4 of B1's refutation: a write in a version of its note type the library has retired - Try again writes it in
+  // the current version at once
+  retired: 'This note type was updated after this dictation started. Press Try again to write the note in the new version now, or discard it.',
   unknown: 'Writing the note was interrupted, and whether it finished is not known. It can be tried again once it has been checked.',
   reconcile: 'Writing the note was interrupted, and whether it finished is not known. It can be tried again once it has been checked.',
   too_long: 'The note could not be finished. Try again.',
@@ -145,11 +163,29 @@ const NOTE_FAILURES = {
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
   writing: 'Writing the note', review: 'Note ready to review', signed: 'Signed', failed: 'Needs your action',
+  choosing: 'Choose the note type',
 };
 const REASON_LABELS = {
   filler: 'Filler', spoken_command: 'Spoken command', not_for_the_note: 'Not for the note',
   self_correction: 'Self-correction', repetition: 'Repetition', identifier: 'The patient\'s identity', other: 'Other',
 };
+// The lead's B4 brief (repair 3's left item, after D800 (1) removed Keep this one): a self-correction's or a
+// repetition's entry says, in fixed words, how to keep the first version
+const FIRST_VERSION_TEXT = 'To keep the first version instead, edit that value.';
+// D859 (N3): an entry whose words a sentence or a cell prints (used_and_set_aside) is drawn under 'Not in the note',
+// its card saying they print now; D885 (3): its one Leave it out names every place, and this line no button (R11-VIEW-3)
+const USED_ENTRY_TEXT = 'These words print in the note now: an answer takes them out only of the places it names.';
+// The lead's D811 (2): words inside a table row's part (or before a table's first row) are that row's item's - one item,
+// no one-by-one answer: their entry (the review's `within`, the item's id) says so; the item shows the part beside the
+// row it prints, and is marked only when the server marks it (D811 (3): the reads only add marks)
+const IN_ITEM_TEXT = 'These words are answered with their row\'s item, under Questions and gaps.';
+// the lead's D818 (F) (ROWS-R4-7): an entry inside the words before a table's first row - there is no row: its item is
+// the one of those words
+const BEFORE_ITEM_TEXT = 'These words are answered with the item of the words said before the table\'s first row, under Questions and gaps.';
+// D818 (E): while a row's row item asks words, the row's other Deletes - the grid's, a marked item's, the row check's - are
+// held (lane N refuses them 'held'); its own Delete the row names its part and says every word it leaves out
+const ROW_ITEM_HELD_TEXT = 'Held until you answer the words this row leaves out, under Questions and gaps';
+const PART_ROW_TEXT = 'It prints:';
 const MACHINE_WORD = /^[a-z][a-z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OFFSETS = /^[0-9]+(?:,[0-9]+)*$/;
@@ -1482,30 +1518,32 @@ function cuesView(template) {
     + '</ol></div>';
 }
 
-// The Dictate screen's two lines (V1-D-21, V1-D-26) are the chosen template's own; before one is chosen, only the lines
-// every offered template shares: once a practice is offered more than one kind of note (D562), their lines differ, and
-// an operation's would contradict a procedure's.
-function dictateLines(shell, template = null) {
+// The Dictate screen's two lines (V1-D-21, V1-D-26) are the chosen template's own; in Auto (A7) the shell's own two;
+// with no choice, only the lines every offered template shares: once a practice is offered more than one kind of note
+// (D562), their lines differ, and an operation's would contradict a procedure's.
+function dictateLines(shell, template = null, auto = false) {
   if (template) return strings(template.lines);
+  if (auto) return strings(shell?.autoLines);
   const all = templatesOf(shell).map(each => strings(each.lines));
   return all.length ? all[0].filter(line => all.every(lines => lines.includes(line))) : [];
 }
 
-function dictateLinesView(shell, template = null) {
-  return dictateLines(shell, template).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('');
+function dictateLinesView(shell, template = null, auto = false) {
+  return dictateLines(shell, template, auto).map(line => `<p class="dictate-line">${escapeHtml(line)}</p>`).join('');
 }
 
-function dictateView(shell, { resume = null, name = '', editingName = false, chosen = '' } = {}) {
+function dictateView(shell, { resume = null, name = '', editingName = false, chosen = AUTO } = {}) {
   const templates = templatesOf(shell);
   const chosenTemplate = templates.find(t => t.id === chosen) || null;
   const head = resume
     ? `<h1 id="dictateTitle">${escapeHtml(dictationTitle(shell, resume))}</h1><p class="note">The recording continues where it stopped.</p>`
     : '<h1 id="dictateTitle">New dictation</h1>';
   const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>`
-    + '<div class="field"><label for="template">Template</label><select id="template"><option value="" selected>Choose a template</option>'
+    + '<div class="field"><label for="template">Template</label><select id="template">'
+    + `<option value="${AUTO}"${chosen === AUTO ? ' selected' : ''}>${AUTO_TITLE}</option>`
     + templates.map(t => `<option value="${escapeHtml(t.id)}"${t.id === chosen ? ' selected' : ''}>${escapeHtml(text(t.title))}</option>`).join('')
     + '</select></div>'
-    + `<div id="dictateLines">${dictateLinesView(shell, chosenTemplate)}</div>`
+    + `<div id="dictateLines">${dictateLinesView(shell, chosenTemplate, chosen === AUTO)}</div>`
     + '<fieldset class="typed"><legend>Typed, never spoken</legend>'
     + TYPED_FIELDS.map(([key, label, kind]) => {
       if (kind === 'select') {
@@ -1571,6 +1609,44 @@ function shownText(review) {
   return noteLines(review).map(line => line.text).join('\n');
 }
 
+// Lane B's B1 (BUILD-PLAN 3.7; BP-11): a table section's rows are lines of kind 'row', one a row, each carrying its cells
+// (lane N's review `cells`: one a column, in column order, each {column, title, text, sentences}); one run of row lines
+// of one section is one table, drawn as one (tableView) and read back as one (drawnLines).
+const ROW_SEPARATOR = '; ';
+const LABEL_SEPARATOR = ': ';
+
+function sameTable(before, line) {
+  return Boolean(before) && before.kind === 'row' && line.kind === 'row' && before.section === line.section;
+}
+
+// BP-11's row line, the page's one copy of lane R's rule (dictation/render/note_document.printed_row): each cell that
+// holds words, after its column's title and ': ', in column order, joined by '; '. The page reads a row line back by it
+// from the cells and titles it drew (drawnLines), never from the payload's text: the server signs only when the digest
+// of the text so read is the text it composes (N12).
+function rowText(titles, cells) {
+  return cells.map((cell, at) => (cell ? `${titles[at]}${LABEL_SEPARATOR}${cell}` : '')).filter(Boolean).join(ROW_SEPARATOR);
+}
+
+// The sentences a line holds: a line's own, and on a row line each cell's (a cell is a sentence, acted on by its id).
+function lineSentences(line) {
+  return items(line?.sentences).concat(...items(line?.cells).map(cell => items(cell.sentences)));
+}
+
+// Where a cell stands, for the words of Put it back (BUILD-PLAN 3.5: "Superficial veins, row 2, Diameter", as lane N's
+// own _where names it): the row's place among its table's rows and its column's title; null for a sentence that is no
+// cell.
+function cellPlace(review, sentenceId) {
+  const lines = noteLines(review);
+  let row = 0;
+  for (let at = 0; at < lines.length; at += 1) {
+    if (lines[at].kind !== 'row') continue;
+    row = sameTable(lines[at - 1], lines[at]) ? row + 1 : 1;
+    const cell = items(lines[at].cells).find(each => items(each.sentences).some(sentence => sentence.id === sentenceId));
+    if (cell) return { row, title: text(cell.title) };
+  }
+  return null;
+}
+
 function undecided(value) {
   return value === null || value === undefined || value === '';
 }
@@ -1612,17 +1688,25 @@ function reviewEntries(review) {
     .filter(entry => typeof entry.id === 'string')
     .map(entry => {
       const positions = (Array.isArray(entry.positions) ? entry.positions : []).filter(Number.isSafeInteger).sort((a, b) => a - b);
-      const byEdit = entry.reason === 'edit' || entry.reason === 'not_kept';
+      const byEdit = entry.reason === 'edit';
+      const kept = (Array.isArray(entry.kept_as) ? entry.kept_as : []).filter(Number.isSafeInteger).sort((a, b) => a - b);
       return {
         id: entry.id, start: entry.start, end: entry.end, reason: text(entry.reason), reason_label: text(entry.reason_label),
         words: text(entry.words), positions, ...aroundEntry(words, positions), by_edit: byEdit,
         decided: byEdit ? (text(entry.decision) || text(entry.reason)) : text(entry.decision),
         put_back: items(entry.offers).filter(offer => typeof offer.sentence === 'string').map(offer => ({
-          sentence: offer.sentence, section: text(offer.section_title), item: offer.item_number, words: text(offer.text) })),
+          sentence: offer.sentence, section: text(offer.section_title), item: offer.item_number, words: text(offer.text),
+          cell: cellPlace(review, offer.sentence) })),
         choices: items(entry.choices),
-        // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them
-        kept: (Array.isArray(entry.kept_as) ? entry.kept_as : []).filter(Number.isSafeInteger).sort((a, b) => a - b),
-        kept_words: text(entry.kept_as_words),
+        // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them - shown as words,
+        // naming no place (D800 (1): the link may have chosen another copy of the same words)
+        kept, kept_words: text(entry.kept_as_words),
+        // lane B's B6p (the lead's D912 P1, B6o's Left (a)): a kept copy whose labels fail - its two readings, as the
+        // review's open entry item says them ('' for every other entry)
+        kept_readings: text(items(review?.open).find(open => open?.id === `entry:${entry.id}`)?.kept_readings),
+        // D859 (N3): words a sentence or a cell prints now (the server's used_positions)
+        used: (Array.isArray(entry.used_positions) ? entry.used_positions : []).some(Number.isSafeInteger),
+        within: text(entry.within),  // D811 (2): the row item that answers it, by the server's positions ('' none)
       };
     });
 }
@@ -1630,7 +1714,7 @@ function reviewEntries(review) {
 // The sentences of the shown lines, by id: each one's own text and the entries that hold it (V1-D-20 point 4).
 function lineSentence(review, sentenceId) {
   for (const line of noteLines(review)) {
-    for (const sentence of items(line.sentences)) if (sentence.id === sentenceId) return sentence;
+    for (const sentence of lineSentences(line)) if (sentence.id === sentenceId) return sentence;
   }
   return null;
 }
@@ -1647,7 +1731,8 @@ function reviewFit(review) {
 }
 
 function openCount(review) {
-  const entries = reviewEntries(review).filter(entry => !entry.by_edit && undecided(entry.decided)).length;
+  // D811 (2): words a row item answers are counted once, as that item
+  const entries = reviewEntries(review).filter(entry => !entry.by_edit && !entry.within && undecided(entry.decided)).length;
   const others = items(review?.items).filter(item => undecided(item.decided)).length;
   const fit = reviewFit(review) ? 1 : 0;
   const pageCount = entries + others + fit;
@@ -1660,12 +1745,12 @@ function entryChoiceLabel(choice, reason) {
   const pair = reason === 'self_correction' || reason === 'repetition';
   if (choice === 'put_back') return reason === 'identifier' ? 'This is not the patient\'s identity: keep it' : pair ? 'Keep both' : 'Put it back';
   if (choice === 'leave_out') return pair ? 'Keep the printed one' : reason === 'identifier' ? 'Leave out' : 'Leave it out';
-  if (choice === 'keep_this_one') return 'Keep this one';
   return '';
 }
 
 function targetWords(target) {
-  const where = [text(target.section), Number.isSafeInteger(target.item) && target.item > 0 ? `item ${target.item}` : '']
+  const where = [text(target.section), target.cell ? `row ${target.cell.row}`
+    : Number.isSafeInteger(target.item) && target.item > 0 ? `item ${target.item}` : '', target.cell ? target.cell.title : '']
     .filter(Boolean).join(', ');
   return `${where}${where ? ': ' : ''}“${text(target.words)}”`;
 }
@@ -1679,7 +1764,7 @@ function entryChoices(entry) {
   for (const choice of items(entry.choices)) {
     const id = text(choice.choice);
     const label = text(choice.label) || entryChoiceLabel(id, entry.reason);
-    if (!id || !label) continue;
+    if (!decision(id) || !label) continue;  // D800 (1): never a choice the page does not know
     const targets = items(entry.put_back).filter(target => typeof target.sentence === 'string');
     if (id === 'put_back' && targets.length) {
       for (const target of targets) {
@@ -1700,20 +1785,29 @@ function entryView(entry) {
   const decided = !undecided(entry.decided);
   const reason = entry.by_edit ? (text(entry.reason_label) || 'Removed by your edit')
     : REASON_LABELS[entry.reason] || text(entry.reason_label) || 'Set aside';
-  const state = entry.by_edit ? '' : decided ? '<span class="entry-done">Decided</span>' : '<span class="entry-open">Needs your choice</span>';
+  const inItem = text(entry.within) && !decided;  // D811 (2): its row item answers it
+  const state = entry.by_edit || inItem ? '' : decided ? '<span class="entry-done">Decided</span>' : '<span class="entry-open">Needs your choice</span>';
   // a self-correction or a repetition: the kept words and the set-aside words side by side, each with play, so Keep
-  // this one is chosen seeing both copies (N7; V1-D-20 point 2; FID-3)
+  // both or Keep the printed one is chosen seeing both (N7; V1-D-20 point 2; FID-3) - the kept words as words (D800 (1))
   const pair = (entry.reason === 'self_correction' || entry.reason === 'repetition') && text(entry.kept_words);
   const kept = pair ? `<p class="entry-kept"><span class="entry-copy">Kept: “${escapeHtml(text(entry.kept_words))}”</span> `
     + `<button type="button" class="link" data-action="play-kept" data-entry="${escapeHtml(entry.id)}">Play</button> `
     + `<span class="entry-copy">Set aside: “${escapeHtml(text(entry.words))}”</span></p>` : '';
+  // B4: an undecided self-correction or repetition says how to keep the first version - his Edit of that value; D862 (L),
+  // R10-VIEW-4: never a used entry's, whose words print (Keep it in the note keeps them)
+  const first = (entry.reason === 'self_correction' || entry.reason === 'repetition') && !entry.by_edit && !decided
+    && !entry.used ? `<p class="entry-first">${escapeHtml(FIRST_VERSION_TEXT)}</p>` : '';
+  // D859 (N3): a used entry's card says its words print now and what its Leave it out does
+  const used = entry.used && !entry.by_edit && !decided ? `<p class="entry-used">${escapeHtml(USED_ENTRY_TEXT)}</p>` : '';
+  const readings = text(entry.kept_readings) && !decided ? `<p class="entry-kept">${escapeHtml(entry.kept_readings)}</p>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
     + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
     + `${text(entry.after) ? ' ' : ''}${escapeHtml(text(entry.after))}</p>`
-    + kept
+    + kept + readings + first + used + (inItem ? `<p class="entry-in-item">${escapeHtml(text(entry.within).startsWith('left_out:before:')
+      ? BEFORE_ITEM_TEXT : IN_ITEM_TEXT)}</p>` : '')
     + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span> ${state} `
     + `<button type="button" class="link" data-action="play-entry" data-entry="${escapeHtml(entry.id)}">Play</button></p>`
-    + (entry.by_edit || decided ? '' : `<div class="choices">${entryChoices(entry)}</div>`)
+    + (entry.by_edit || decided || inItem ? '' : `<div class="choices">${entryChoices(entry)}</div>`)
     + '</li>';
 }
 
@@ -1725,17 +1819,49 @@ function notInNoteView(review) {
     + '</section>';
 }
 
-function itemView(item, editing = null, again = '') {
+// D828 (2): the items drawn with their words of the dictation and MARKED: a row item (D811), a segment question (B6b)
+const PART_KINDS = new Set(['left_out', 'question']);
+// D811 (2): a row item's part of the dictation (the review's `open` names its positions), each run of words the note
+// leaves out marked, then the row as it prints; nothing drawn for another item, or a payload without the part
+function partView(item, review) {
+  const part = items(review?.open).find(entry => entry.id === item.id);
+  if (!PART_KINDS.has(item.kind) || !part || !Number.isSafeInteger(part.start) || !Number.isSafeInteger(part.end)) return '';
+  const out = new Set((Array.isArray(part.left_out) ? part.left_out : []).filter(Number.isSafeInteger));
+  const words = [...transcriptWords(review)].filter(([at]) => at >= part.start && at < part.end).sort((a, b) => a[0] - b[0]);
+  const runs = [];
+  for (const [at, word] of words) {
+    const left = out.has(at);
+    if (runs.length && runs[runs.length - 1].left === left) runs[runs.length - 1].words.push(word.text);
+    else runs.push({ left, words: [word.text] });
+  }
+  const drawn = runs.map(run => (run.left ? `<mark class="left-out">${escapeHtml(run.words.join(' '))}</mark>` : escapeHtml(run.words.join(' '))));
+  return `<p class="part-words">${drawn.join(' ')}</p>`
+    + (text(part.text) ? `<p class="part-row">${escapeHtml(PART_ROW_TEXT)} <span class="part-row-text">${escapeHtml(part.text)}</span></p>` : '');
+}
+
+function itemView(item, editing = null, again = '', review = null) {
   const decided = !undecided(item.decided);
   const choices = items(item.choices).filter(choice => text(choice.choice) && text(choice.label));
   const typing = editing && editing.target && editing.target.kind === 'item' && editing.target.item === item.id;
   // an item whose sentence says "Write it again" offers it here (FID-1: every must-act item has its own way out)
   const writeAgainHere = item.kind === 'empty_note' ? again : '';
-  return `<li class="item${decided ? ' done' : ''}" id="item-${escapeHtml(item.id)}"><p><strong>${escapeHtml(text(item.label))}</strong>`
-    + (text(item.detail) ? ` <span class="detail">${escapeHtml(item.detail)}</span>` : '') + '</p>'
-    + (decided ? '<p class="entry-done">Answered</p>' : `<div class="choices">${choices.map(choice => `<button type="button" class="button" `
-      + `data-action="answer" data-item="${escapeHtml(item.id)}" data-choice="${escapeHtml(choice.choice)}"`
-      + `${choice.text ? ' data-text="1"' : ''}>${escapeHtml(choice.label)}</button>`).join('')}${writeAgainHere}</div>`)
+  const opened = PART_KINDS.has(item.kind) ? items(review?.open).find(entry => entry.id === item.id) : null;
+  const marked = strings(opened?.marks).length;
+  // D818 (E): the row item's own Delete the row (its op names its part) is described by what it leaves out, the server's
+  // words beside it
+  const says = text(opened?.delete_says);
+  const described = choice => Boolean(says) && choice.op?.op === 'delete_item' && text(choice.op?.part) === item.id;
+  // D811 (2): a row item's Add a row is the table's own Add a row (its box of one text box a column), never a bare act
+  const button = choice => (choice.op?.op === 'add_row' ? `<button type="button" class="button" data-action="add-row" `
+    + `data-section="${escapeHtml(text(choice.op.section))}">${escapeHtml(choice.label)}</button>`
+    : `<button type="button" class="button" data-action="answer" data-item="${escapeHtml(item.id)}" data-choice="${escapeHtml(choice.choice)}"`
+      + `${choice.text ? ' data-text="1"' : ''}${described(choice) ? ` aria-describedby="delete-says-${escapeHtml(item.id)}"` : ''}>`
+      + `${escapeHtml(choice.label)}</button>`);
+  return `<li class="item${decided ? ' done' : ''}" id="item-${escapeHtml(item.id)}"><p>${marked ? '<strong class="marked">Marked</strong> ' : ''}`
+    + `<strong>${escapeHtml(text(item.label))}</strong>`
+    + (text(item.detail) ? ` <span class="detail">${escapeHtml(item.detail)}</span>` : '') + '</p>' + partView(item, review)
+    + (decided ? '<p class="entry-done">Answered</p>' : `<div class="choices">${choices.map(button).join('')}${writeAgainHere}</div>`)
+    + (!decided && choices.some(described) ? `<p class="delete-says" id="delete-says-${escapeHtml(item.id)}">${escapeHtml(says)}</p>` : '')
     + (typing ? `<div class="type-answer"><label for="lineEdit">Type it</label><textarea id="lineEdit" rows="2" ${inputAttrs()}>${escapeHtml(editing.value || '')}</textarea>`
       + '<button type="button" class="button primary" data-action="save-line">Save</button>'
       + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>' : '')
@@ -1772,9 +1898,51 @@ function fitView(shell, detail, fit) {
   const again = template => (template ? `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(template.id)}">`
     + `Write it again as ${escapeHtml(text(template.title))}</button>` : '');
   return `<div class="fit" role="status"><p>${escapeHtml(text(fit.sentence))}</p>`
-    + '<p class="note">Writing it again is a new note: your changes to this one are lost.</p>'
+    + `<p class="note">${AGAIN_TEXT}</p>`
     + `<div class="choices">${others.map(again).join('')}${again(same)}`
     + '<button type="button" class="button" data-action="discard">Discard</button></div></div>';
+}
+
+// B2's repair WT-2 (D795): a type named as his picker names it - its picker title, then its printed title when that
+// differs: "Colonoscopy (printed as Colonoscopy Report)" (a payload without the picker title names the printed one);
+// compared without case (D800 (3), WT2-CASE-1), as lane N compares them for the Sign box's printed_as
+function typeName(title, printed) {
+  const named = text(title) || text(printed);
+  return text(printed) && text(printed).toLowerCase() !== named.toLowerCase() ? `${named} (printed as ${text(printed)})` : named;
+}
+
+// A7 (BUILD-PLAN 2.2, 4.4): an Auto dictation's note names the type it is written in - "Written as <picker title>
+// (printed as <printed title>) - Change" (lane N's review.note_type; WT-2) - and Change opens his other types, each
+// today's Write it again
+function typeView(shell, detail, page_) {
+  const type = detail?.review?.note_type;
+  if (type?.choose_mode !== AUTO) return '';
+  const noteId = noteTemplateId(detail);
+  return `<div class="note-type" id="noteType"><p>Written as <strong>${escapeHtml(typeName(type.title, type.print_title))}</strong> - `
+    + '<button type="button" class="link" data-action="change-type">Change</button></p>'
+    + (page_.more === detail.review.draft ? `<p class="note">${AGAIN_TEXT}</p><div class="choices">`
+      + templatesOf(shell).filter(t => t.id !== noteId).map(t => '<button type="button" class="button" data-action="write-again" '
+        + `data-template="${escapeHtml(t.id)}">Write it again as ${escapeHtml(text(t.title))}</button>`).join('')
+      + '<button type="button" class="button" data-action="cancel-change">Cancel</button></div>' : '')
+    + '</div>';
+}
+
+// A7 (BUILD-PLAN 2.2): "Choose the note type" - Auto's two reads did not agree on one type (two, none, a read not made):
+// one fixed sentence, a button for each type they named that his list holds (lane A's offered_types, in their order),
+// Another type for the rest of his list (all of it at once when they named none), and Discard. It waits on his list.
+function chooseView(detail, shell = page.shell) {
+  const offered = templatesOf(shell);
+  const named = strings(detail?.offered_types).map(id => offered.find(t => t.id === id)).filter(Boolean);
+  const button = t => `<button type="button" class="button" data-action="choose-type" data-template="${escapeHtml(t.id)}">`
+    + `${escapeHtml(text(t.title))}</button>`;
+  return '<section class="screen" aria-labelledby="chooseTitle"><h1 id="chooseTitle">Choose the note type</h1>'
+    + `<p class="subtitle">${escapeHtml([dictationTitle(shell, detail), text(timesOf(detail).started)].filter(Boolean).join(' - '))}</p>`
+    + `<p id="chooseText">${CHOOSE_TEXT}</p><div class="choices">${named.map(button).join('')}`
+    + (named.length && page.more !== detail?.id ? '<button type="button" class="button" data-action="other-types">Another type</button>'
+      : offered.filter(t => !named.includes(t)).map(button).join(''))
+    + '</div><p class="form-error" id="chooseError" role="alert" hidden></p>'
+    + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button>'
+    + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
 }
 
 // Write it again in this note's template and in each other one the practice is offered (the fit mark's buttons when the
@@ -1860,15 +2028,159 @@ function lineView(line, index, review, editing) {
     }).join('') + (sentences.some(sentence => holders(review, sentence.id).length)
       ? '<span class="held">Held until you decide the words beside it</span>' : '');
   }
-  if (editing && editing.line === index) {
-    return `<div class="note-line editing" data-line="${index}"><label for="lineEdit">Change this line</label>`
-      + `<textarea id="lineEdit" rows="3" ${inputAttrs()}>${escapeHtml(editing.value)}</textarea>`
-      + '<button type="button" class="button primary" data-action="save-line">Save</button>'
-      + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>';
-  }
+  if (editing && editing.line === index) return `<div class="note-line editing" data-line="${index}">${editBox('line', editing)}</div>`;
   // D609: a fixed line he chose by one click is marked as his, beside its text and never inside it
   const chosen = text(line.fixed) ? ` <span class="chosen">${escapeHtml(CHOSEN_TEXT)}</span>` : '';
   return `<p class="note-line ${escapeHtml(kind || 'body')}" data-line="${index}">${lineText}${chosen}${actions ? ` <span class="line-actions">${actions}</span>` : ''}</p>`;
+}
+
+// The box an Edit opens, in place of what it changes (a line, or a table's cell): drawn open, the drawing is not the note
+function editBox(what, editing, verb = 'Change') {
+  return `<label for="lineEdit">${verb} this ${what}</label><textarea id="lineEdit" rows="3" ${inputAttrs()}>${escapeHtml(editing.value)}</textarea>`
+    + '<button type="button" class="button primary" data-action="save-line">Save</button>'
+    + '<button type="button" class="button" data-action="cancel-line">Cancel</button>';
+}
+
+// A table section's row lines, lines[start] to lines[end - 1] (BP-11; BUILD-PLAN 2.1 and 3.7): one table - its column
+// titles, those of its first row's cells, as its header (<th scope="col">), then a table row a row line: each cell's
+// words in their own .line-text span (a piece of the note's text the Sign reads back: drawnLines) with the cell's Edit
+// and Delete beside them, never inside (a cell is a sentence: its acts are a sentence's, by id), and the row's Delete
+// at its end. D792 (B1's second repair): a cell that prints nothing offers Type it - his own words typed into it (lane
+// N's type_cell), in a box drawn in that cell. A cell a box is open over is drawn as the box alone, so the drawing is then
+// not the note (ID-1). D843 (C), R7-VIEW-L1: each row opens with its number as the dictation view beside it says it -
+// "Row 1" its table's first row - in a row header (<th scope="row">) a screen reader names the row by; no .line-text, so
+// the note the page reads back, and its digest, are unchanged.
+function tableView(lines, start, end, review, editing) {
+  const head = items(lines[start].cells).map(cell => `<th scope="col"><span class="line-text col-title">${escapeHtml(text(cell.title))}</span></th>`);
+  const rows = [];
+  for (let index = start; index < end; index += 1) {
+    const item = text(lines[index].item);
+    const cells = items(lines[index].cells).map(cell => {
+      const sentences = items(cell.sentences).filter(sentence => typeof sentence.id === 'string');
+      const target = editing && editing.line === index ? editing.target : null;
+      if (target && sentences.some(sentence => sentence.id === target.sentence)) return `<td>${editBox('cell', editing)}</td>`;
+      if (target?.kind === 'cell' && target.item === item && target.column === cell.column && !text(cell.text)) {
+        return `<td>${editBox('cell', editing, 'Type')}</td>`;
+      }
+      const which = at => (sentences.length > 1 ? ` sentence ${at + 1}` : '');
+      const acts = sentences.map((sentence, at) => `<button type="button" class="link" data-action="edit-sentence" data-sentence="${escapeHtml(sentence.id)}">Edit${which(at)}</button>`
+        + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${escapeHtml(sentence.id)}">Delete${which(at)}</button>`).join('')
+        + (sentences.some(sentence => holders(review, sentence.id).length) ? '<span class="held">Held until you decide the words beside it</span>' : '')
+        + (text(cell.text) ? '' : `<button type="button" class="link" data-action="type-cell" data-item="${escapeHtml(item)}" data-column="${escapeHtml(text(cell.column))}">Type it</button>`);
+      return `<td><span class="line-text cell-text">${escapeHtml(text(cell.text))}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
+    });
+    // R5-ACTS-3: a held Delete is said held to a screen reader too - aria-disabled, described by its held words
+    const held = rowItemAsks(review, item);
+    rows.push(`<tr data-line="${index}"><th scope="row"><span class="row-tag">Row ${index - start + 1}</span></th>${cells.join('')}`
+      + '<td><button type="button" class="link" data-action="delete-row" '
+      + `data-item="${escapeHtml(item)}"${held ? ` aria-disabled="true" aria-describedby="row-held-${escapeHtml(item)}"` : ''}>`
+      + `Delete the row</button>${held ? `<span class="held" id="row-held-${escapeHtml(item)}">${escapeHtml(ROW_ITEM_HELD_TEXT)}</span>` : ''}</td></tr>`);
+  }
+  return `<table class="note-table"><thead><tr><td></td>${head.join('')}<td></td></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
+// D833 (B-4): beside a table - lines[start] to lines[end - 1] - the lines of his dictation from the first its rows print a
+// word of to the last, each run of a row's words marked with the row's number (row 1 its table's first row, as the
+// grid draws them); plain text and marks only, nothing to press, nothing shown on hover, so a keyboard and a screen
+// reader meet it as it is drawn; none for a table whose rows print no dictated word (his typed rows). D838 (B),
+// R6-VIEW-1: a word several rows print (N6's used twice, open until he answers it) carries EVERY row that prints it -
+// "Rows 1 and 2" - each run the words printed by the same rows. D843 (A) (3): the same words said more than once, which
+// the server cannot tell apart by where they stand, are tagged so too - every copy (a cell's same_words) with every row
+// printing one of them
+function rowsTag(rows) {
+  return rows.length === 1 ? `Row ${rows[0]}` : `Rows ${rows.slice(0, -1).join(', ')} and ${rows[rows.length - 1]}`;
+}
+
+function tableDictationView(review, lines, start, end) {
+  const section = items(review?.sections).find(each => each.key === lines[start].section);
+  const rowsOf = new Map();
+  for (let index = start; index < end; index += 1) {
+    const item = items(section?.items).find(each => each.id === lines[index].item);
+    for (const sentence of items(item?.sentences)) {
+      const positions = [sentence.positions, sentence.same_words].flatMap(each => (Array.isArray(each) ? each : []));
+      for (const at of positions) {
+        if (!Number.isSafeInteger(at)) continue;
+        const rows = rowsOf.get(at) || [];
+        if (!rows.includes(index - start + 1)) rows.push(index - start + 1);
+        rowsOf.set(at, rows);
+      }
+    }
+  }
+  const words = transcriptWords(review);
+  const touched = [...rowsOf.keys()].filter(at => words.has(at)).map(at => words.get(at).segment);
+  if (!touched.length) return '';
+  const first = Math.min(...touched);
+  const last = Math.max(...touched);
+  const drawn = [];
+  items(review?.transcript).forEach((segment, at) => {
+    if (at < first || at > last) return;
+    const runs = [];
+    for (const word of items(segment.words)) {
+      if (typeof word.text !== 'string') continue;
+      const rows = rowsOf.get(word.position) || [];
+      const key = rows.join(',');
+      if (runs.length && runs[runs.length - 1].key === key) runs[runs.length - 1].words.push(word.text);
+      else runs.push({ key, rows, words: [word.text] });
+    }
+    drawn.push(`<p class="dictation-line">${runs.map(run => (run.rows.length ? `<mark class="row-words"><span class="row-tag">${rowsTag(run.rows)}</span> `
+      + `${escapeHtml(run.words.join(' '))}</mark>` : escapeHtml(run.words.join(' ')))).join(' ')}</p>`);
+  });
+  return `<div class="table-dictation"><p class="table-dictation-title">${escapeHtml(TABLE_DICTATION_TEXT)}</p>${drawn.join('')}</div>`;
+}
+
+// D833 (B-5): whether the note prints a table row (its Sign box then says he has checked each table's rows)
+function noteTables(review) {
+  return noteLines(review).some(line => line.kind === 'row');
+}
+
+// D796 (1), the lead's: "Add a row" - a table of the note offers a row of his own typed words at its end (lane N's
+// add_row; the row check then reads it; nothing dictated moves): the table sections lane N names with their columns
+const ROW_EMPTY_TEXT = 'Type the words of at least one cell of the row.';
+function tableSections(review) {
+  return items(review?.sections).filter(section => section?.shape === 'table' && items(section.columns).length);
+}
+
+// Its button, or - while his Add a row of that table is open - its box in the button's place: one labelled text box a
+// column, holding what he typed (page.editing.cells, kept through any redraw), Save and Cancel
+function addRowView(section, editing) {
+  const key = text(section.key);
+  if (editing?.target?.kind !== 'row' || editing.target.section !== key) {
+    return `<p class="table-add"><button type="button" class="link" data-action="add-row" data-section="${escapeHtml(key)}">`
+      + `Add a row to ${escapeHtml(text(section.title))}</button></p>`;
+  }
+  const typed = editing.cells && typeof editing.cells === 'object' ? editing.cells : {};
+  return `<div class="add-row" id="addRow"><p>Add a row to ${escapeHtml(text(section.title))}</p>`
+    + items(section.columns).map((column, at) => `<label for="rowCell${at}">${escapeHtml(text(column.title))}</label>`
+      + `<input type="text" id="rowCell${at}" data-column="${escapeHtml(text(column.key))}" ${inputAttrs()} `
+      + `value="${escapeHtml(text(typed[text(column.key)]))}">`).join('')
+    + '<button type="button" class="button primary" data-action="save-row">Save</button>'
+    + '<button type="button" class="button" data-action="cancel-line">Cancel</button></div>';
+}
+
+// The note's lines as drawn: each by lineView, and each run of a table section's row lines as its one table (tableView),
+// each table's Add a row after it - and after the lines, that of each table that prints no row (D796 (1))
+function noteLinesView(review, editing) {
+  const lines = noteLines(review);
+  const tables = tableSections(review);
+  const offered = new Set();
+  let html = '';
+  for (let at = 0; at < lines.length; at += 1) {
+    if (lines[at].kind !== 'row') {
+      html += lineView(lines[at], at, review, editing);
+      continue;
+    }
+    let end = at + 1;
+    while (end < lines.length && sameTable(lines[end - 1], lines[end])) end += 1;
+    html += tableView(lines, at, end, review, editing) + tableDictationView(review, lines, at, end);
+    const section = tables.find(each => each.key === lines[at].section && !offered.has(each.key));
+    if (section) {
+      offered.add(section.key);
+      html += addRowView(section, editing);
+    }
+    at = end - 1;
+  }
+  for (const section of tables) if (!offered.has(section.key)) html += addRowView(section, editing);
+  return html;
 }
 
 function askView(page_) {
@@ -1881,7 +2193,9 @@ function askView(page_) {
 
 function beforeSignView(review, count) {
   const open = [];
-  for (const entry of reviewEntries(review)) if (!entry.by_edit && undecided(entry.decided)) open.push(`Not in the note: “${text(entry.words)}”`);
+  // ACTS-R4-4 (D818 (F)): words a row item answers are listed once, as that item - as openCount counts them; D862 (L),
+  // R10-VIEW-3: a used entry's words print, and are listed so
+  for (const entry of reviewEntries(review)) if (!entry.by_edit && !entry.within && undecided(entry.decided)) open.push(`${entry.used ? 'In the note and set aside' : 'Not in the note'}: “${text(entry.words)}”`);
   for (const item of items(review?.items)) if (undecided(item.decided)) open.push(text(item.label));
   if (reviewFit(review)) open.push('The note type does not fit this dictation');
   return '<section class="before-sign" aria-labelledby="beforeSignTitle">'
@@ -1895,6 +2209,22 @@ function beforeSignView(review, count) {
 function lineCheckOf(review) {
   return text(review?.line_check?.state) || 'none';
 }
+
+// lane B's B6m (the lead's D896 Q2, R14-VIEW-1): a table note's check out - its review item (kind table_check) - or null:
+// the note is then read only, says so at its top, and is polled; and whether a redraw took his focus (on <body>)
+const tableCheckOf = review => items(review?.items).find(item => item.kind === 'table_check') || null;
+// lane B's B6p (the lead's D912 P3, round 17's R17-IDEN-1 and R17-VIEW-1): the table check's wait is the PAGE's state -
+// set once an act or a Sign of his is refused because the TABLE check is out (its 409 carries the additive key
+// `table_check`, the sentence drawn at the top while it waits; the line check's - release 4.2's - never does, and no
+// message's words are read), kept through every later read that fails, ended by the first read that succeeds
+const tableWaitOf = id => (page.tableWait && page.tableWait.id === id && page.tableWait.nav === page.nav ? page.tableWait : null);
+const tableCheckShown = detail => tableCheckOf(detail?.review)
+  || (tableWaitOf(detail?.id) ? { kind: 'table_check', label: tableWaitOf(detail.id).sentence } : null);
+function waitFor(id, refused) {
+  const sentence = refused?.data?.details?.table_check;
+  if (typeof sentence === 'string' && sentence) page.tableWait = { id, nav: page.nav, sentence };
+}
+const focusLost = () => !env.document()?.activeElement || env.document().activeElement === env.document().body;
 
 // D619 (5): whether the check is out and no dictation thread has taken it up yet (lane A's `processing.job`, the
 // dictation's newest job: the check his Sign queued) - then the server still accepts a Discard, and ends the check as
@@ -1937,37 +2267,58 @@ function finishingOf(form) {
     && (page.finishingKeys.has(form.key) || (Boolean(form.dictationId) && page.finishingKeys.has(form.dictationId)));
 }
 
+// D838 (C), GATE-R6-2: a draft the server cannot read (lane N's review: readable false - an old table draft whose acts
+// were made under an earlier claim rule, a template that cannot be loaded) is drawn as the server's own refusal sentence
+// and V1-D-9's way out: Try again (lane N's write-again, in its own note type, which the server allows in review) or
+// Discard - never the note screen's empty list, counts, mismatch or Sign
+function unreadableView(detail) {
+  return '<section class="screen note" aria-labelledby="noteTitle"><h1 id="noteTitle">Review: the note</h1>'
+    + `<p class="refusal" role="status">${escapeHtml(text(detail?.review?.refusal) || REFUSAL_TEXT)}</p>`
+    + `<p class="note">${escapeHtml(AGAIN_TEXT)}</p>`
+    + '<p class="form-error" id="noteError" role="alert" hidden></p>'
+    + '<div class="actions"><button type="button" class="button primary" data-action="try-again">Try again</button>'
+    + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
+}
+
 function noteView(shell, detail, page_) {
   const review = detail?.review || {};
+  if (review.readable === false) return unreadableView(detail);
   const count = openCount(review);
   const check = lineCheckOf(review);
+  const table = tableCheckShown(detail);
   return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
     + '<button type="button" class="button" data-action="play-all">Play all</button></div>'
     + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
+    + (table ? `<p class="checking" id="tableCheck" role="status" tabindex="-1">${escapeHtml(text(table.label))}</p>` : '')
+    + typeView(shell, detail, page_)
     + fitView(shell, detail, reviewFit(review))
     + askView(page_)
-    + `<div class="note-lines" id="noteLines">${noteLines(review).map((line, i) => lineView(line, i, review, page_.editing)).join('')}</div>`
+    + `<div class="note-lines" id="noteLines">${noteLinesView(review, page_.editing)}</div>`
     + notInNoteView(review)
     + (items(review.items).length ? `<section class="items" aria-labelledby="itemsTitle"><h2 id="itemsTitle">Questions and gaps</h2>`
-      + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail))).join('')}</ul></section>` : '')
+      + `<ul>${items(review.items).map(item => itemView(item, page_.editing, writeAgainButtons(shell, detail), review)).join('')}</ul></section>` : '')
     + factsView(review, page_.editing)
     + beforeSignView(review, count)
     + (check === 'checking' ? `<p class="checking" id="lineCheck" role="status">${escapeHtml(CHECKING_TEXT)}</p>` + checkWaitView(detail)
       : check === 'needed' && count.signable ? `<p class="note" id="lineCheck">${escapeHtml(CHECK_NOTE_TEXT)}</p>` : '')
-    + '<p class="form-error" id="noteError" role="alert" hidden></p>'
+    + '<p class="form-error" id="noteError" role="alert" tabindex="-1" hidden></p>'
     // D619 (5): while the check is out he may go to his dictations (as the status screens offer it), and nothing waits on him
-    + `<div class="actions">${check === 'checking' ? '<button type="button" class="button" data-action="list">Your dictations</button>' : ''}`
+    + `<div class="actions">${check === 'checking' || table ? '<button type="button" class="button" data-action="list">Your dictations</button>' : ''}`
     + '<button type="button" class="button" data-action="discard">Discard</button>'
     + `<button type="button" class="button primary" data-action="sign" id="signButton"${count.signable && !page_.editing && !page_.acting
       && check !== 'checking' && !discardOut(detail.id) && (page_.drawnRead || 0) === (page_.reads || 0) ? '' : ' disabled'}>Sign</button></div></section>`;
 }
 
-// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them; a
-// note whose template is not coded (a letter: the shell's `coded` false, SPEC 3.7) is printed and never sent for coding.
+// The Sign box (V1-D-19): the identity lines' values and the name to print, as lane N's `sign_box` gives them, and the
+// note type Auto's reads agreed on (A7: its `note_type`, '' for a type he chose) by its picker title, the printed title
+// after it when they differ (WT-2: `printed_as`); a note whose template is not coded (a letter: the shell's `coded`
+// false, SPEC 3.7) is printed and never sent for coding.
 function signBoxText(review, coded = true) {
   const box = review?.sign_box && typeof review.sign_box === 'object' ? review.sign_box : {};
-  return `Sign this note for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
-    + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.');
+  const named = text(box.note_type) && `, written as ${text(box.note_type)}${text(box.printed_as) ? ` (printed as ${text(box.printed_as)})` : ''},`;
+  return `Sign this note${named || ''} for ${text(box.patient)}, born ${text(box.date_of_birth)}, as ${text(box.name_to_print)}? `
+    + (coded ? 'It will be printed as PDF and Word and sent for coding.' : 'It will be printed as PDF and Word. A letter is not sent for coding.')
+    + (noteTables(review) ? ` ${TABLES_CHECKED_TEXT}` : '');
 }
 
 // Whether the note of ``detail`` is sent for coding: false only when the shell names its template not coded (a letter).
@@ -1981,8 +2332,10 @@ function noteCoded(shell, detail) {
 function refusalView(detail, shell = page.shell) {
   const noteFailed = Boolean(detail?.transcript && typeof detail.transcript === 'object' && detail.transcript.doctor);
   const kind = text(detail?.failure_kind);
+  // A7: a note never written in any type (an Auto dictation whose read failed) is tried again in the one he picks
+  const types = noteFailed && !noteTemplateId(detail) ? templatesOf(shell) : [];
   let sentence = REFUSAL_TEXT;
-  let again = noteFailed ? 'try-again' : '';
+  let again = noteFailed && !types.length ? 'try-again' : '';
   if (noteFailed) {
     sentence = NOTE_FAILURES[kind] || REFUSAL_TEXT;
   } else {
@@ -1995,6 +2348,8 @@ function refusalView(detail, shell = page.shell) {
     + '<p class="form-error" id="failedError" role="alert" hidden></p>'
     + '<div class="actions">'
     + (again ? `<button type="button" class="button primary" data-action="${again}">Try again</button>` : '')
+    + types.map(t => `<button type="button" class="button" data-action="write-again" data-template="${escapeHtml(t.id)}">`
+      + `Try again as ${escapeHtml(text(t.title))}</button>`).join('')
     + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
 }
 
@@ -2041,6 +2396,7 @@ const page = {
   leaving: false, outdated: false, poll: 0, editing: null, ask: null, startKey: '', starting: null, editingName: false,
   printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
   acting: 0, late: [], drawnNav: 0, signing: null, discarding: null,
+  noteActOut: null,  // D800 (2): the one note act in flight, from its press until its answer is drawn (noteAct)
   signingNow: new Set(), notice: '', refused: new Map(),  // the notes whose Sign answers; a loss to say; refused ones
   reads: 0, finishingKeys: new Set(),  // R3AP-2: the latest detail read; R3AP-5: the dictations whose Finish is out
   lineCheck: null,  // D609: the check his Sign asked for ({nav, id, draft, pressed}): its end opens the Sign box
@@ -2048,6 +2404,7 @@ const page = {
   // whose answer is out (D619 (3): no Sign box opens meanwhile)
   editingDrawn: null, checkSaid: null, discardsOut: 0,
   drawnRead: 0, givenBack: new Set(),  // the attack's S1: the read drawn; C-4: forms a refused Discard gave back
+  more: null,  // A7: the dictation whose other types are shown, or the draft whose Change is open
 };
 
 function newForm(detail = null) {
@@ -2057,17 +2414,19 @@ function newForm(detail = null) {
 
 function readShell(dataset) {
   const data = dataset || {};
-  let templates = [];
-  try {
-    templates = JSON.parse(data.templatesJson || '[]');
-  } catch {
-    templates = [];
-  }
+  const parsed = value => {
+    try {
+      return JSON.parse(value || '[]');
+    } catch {
+      return [];
+    }
+  };
   const ms = (value, fallback) => {
     const number = Number(value);
     return Number.isInteger(number) && number >= 300 && number <= 500 ? number : fallback;
   };
-  return { templates, printName: typeof data.printName === 'string' ? data.printName : '',
+  return { templates: parsed(data.templatesJson), autoLines: strings(parsed(data.autoLinesJson)),
+    printName: typeof data.printName === 'string' ? data.printName : '',
     prerollMs: ms(data.prerollMs, 400), postrollMs: ms(data.postrollMs, 300),
     workletUrl: typeof data.worklet === 'string' ? data.worklet : '' };
 }
@@ -2087,6 +2446,9 @@ function announce(words) {
 function draw(html) {
   const main = $('#main');
   if (main) main.innerHTML = html;
+  // lane B's B6o (the lead's D908, R16-VIEW-3): anything drawn over the note clears the table check's drawing a poll
+  // compares with (showNote sets it again after its own) - a note read from another screen is always drawn
+  page.tableCheckHtml = null;
   page.drawnNav = page.nav;  // the screen now drawn takes acts; one being left does not (PA-1)
   // R3PG-3: a loss of a screen he left is said again by every drawing - a poll's included - until he leaves this one
   const box = page.notice ? ERROR_BOXES[page.screen] : '';
@@ -2134,6 +2496,7 @@ function endAll(reason, { pauses = true } = {}) {
   }
   page.form = null;
   page.acting = 0;
+  page.noteActOut = null;
   page.signing = null;
   page.discarding = null;
   dropPlayer();
@@ -2263,12 +2626,14 @@ function leaveScreen() {
   page.lineCheck = null;  // D609: a check asked on the screen left opens no Sign box elsewhere
   page.checkSaid = null;  // R4B-PG-5: said on the screen left, never on the next
   page.editingDrawn = null;
+  page.more = null;
   page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3), and the screen takes no act (PA-1)
   stopPolling();
   dropPlayer();
   page.editing = null;
   page.ask = null;
   page.acting = 0;  // an act of the screen left holds no Sign of the next one
+  page.noteActOut = null;  // nor any act of it (D800 (2): the server refuses one made on a drawing it moved past)
   // a box asked on the screen being left closes: its Sign or its Discard would act on whatever is drawn next (PA-8)
   closeActs();
   quietRecorder('left-screen');
@@ -2336,9 +2701,22 @@ async function openDictation(id, { poll = false } = {}) {
     detail = await api(`${API}/${id}`, { poll });
   } catch (error) {
     if (page.nav !== nav || read !== page.reads || error.status === 401 || error.status === 404) return;
-    // D609: the review polled while its line check is out is kept the same way
-    const polled = page.screen === 'status' || (page.screen === 'note' && lineCheckOf(page.dictation?.review) === 'checking');
-    if (poll && (retryable(error) || error.message === UNREADABLE_TEXT) && polled && page.dictationId === id) {
+    // D609: the review polled while its line check is out is kept the same way - and (lane B's B6n, R15-VIEW-1) while its
+    // table check is out: the note drawn read only, his typed words in their box, read again after the longer wait
+    const review = page.dictation?.review;
+    // lane B's B6p (the lead's D912 P3): the page's own wait - an act or a Sign of his refused by the table check - read by
+    // EVERY read, a poll's and an act's alike, until one succeeds (R17-VIEW-1: never one call's argument)
+    const waiting = page.screen === 'note' && page.dictation?.id === id && Boolean(tableWaitOf(id));
+    const polled = page.screen === 'status' || waiting
+      || (page.screen === 'note' && (lineCheckOf(review) === 'checking' || Boolean(tableCheckOf(review))));
+    // lane B's B6o (the lead's D908, R16-VIEW-2): and EVERY read made while the table check is out - its drawing's, or
+    // (B6p) the page's own wait - keeps the note on failure, his typed words in their box, as a poll does
+    const tableOut = waiting || (page.screen === 'note' && Boolean(tableCheckOf(review)));
+    if ((poll ? polled : tableOut) && (retryable(error) || error.message === UNREADABLE_TEXT) && page.dictationId === id) {
+      // B6p: the page's own wait not yet drawn (the read right after the refusal failed) - the note drawn read only with
+      // the check's sentence at its top, as when a poll finds the check out, his typed words carried in their box
+      if (waiting && !tableCheckOf(review) && !$('#tableCheck')) showNote(page.dictation);
+      stopPolling();
       // PG2-10: a poll that could not reach the server keeps the screen; the next read goes after a longer wait
       page.poll = env.setTimeout(() => {
         if (page.dictationId === id && (page.screen === 'status' || page.screen === 'note')) openDictation(id, { poll: true });
@@ -2351,6 +2729,7 @@ async function openDictation(id, { poll = false } = {}) {
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
   page.drawnRead = read;  // the attack's S1: the latest read is the one drawn
+  if (page.tableWait?.id === id) page.tableWait = null;  // B6p (D912 P3): a read that succeeds ends the page's own wait
   page.dictation = detail;
   const state = detail.state;
   if (state === 'recording') return showDictate(detail);
@@ -2369,7 +2748,12 @@ async function openDictation(id, { poll = false } = {}) {
     return;
   }
   if (state === 'transcribed') return showWords(detail);
-  if (state === 'review') return showNote(detail);
+  if (state === 'choosing') {
+    page.screen = 'choose';
+    draw(chooseView(detail));
+    return;
+  }
+  if (state === 'review') return showNote(detail, poll);
   if (state === 'signed') {
     page.screen = 'signed';
     draw(signedView(detail));
@@ -2415,7 +2799,7 @@ function showDictate(detail) {
   page.dictationId = detail ? detail.id : '';
   page.form = newForm(detail);  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
   if (detail) adoptPaused(page.form);
-  page.chosen = detail ? text(detail.template?.id) : '';
+  page.chosen = detail ? text(detail.template?.id) : AUTO;
   draw(dictateView(page.shell, { resume: detail, name: page.printName, editingName: page.editingName, chosen: page.chosen }));
   lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
   sayPauses(page.form);
@@ -2428,7 +2812,12 @@ function canArm() {
   // inside the session cap's warning the page sends what it has and lets the sign-out come; the cap never moves
   if (capFirst() && idle.capEnd - env.wall() <= idle.warningMs) return false;
   if (page.dictation) return true;
-  return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
+  return Boolean($('#attest')?.checked) && typeChosen() && Boolean(page.printName);
+}
+
+// A7: the Dictate screen names a type to start in - a template chosen by hand, or Auto (its type read from his words)
+function typeChosen() {
+  return page.chosen === AUTO || Boolean(chosenTemplate());
 }
 
 function setTalk(on) {
@@ -2589,8 +2978,11 @@ function ensureStarted(recorder) {
   }
   if (form.starting) return form.starting;
   const template = chosenTemplate();
-  form.startBody = { client_key: form.key, template_id: template.id, template_version: template.version, typed: typedValues(),
-    synthetic_attestation: true, mic_settings: recorder.settings };
+  // A7: nothing chosen starts nothing (never a mode he did not choose); Auto's start names no type (lane A's request_auto)
+  if (!template && page.chosen !== AUTO) return Promise.reject(new ApiError(NOT_KEPT_TEXT));
+  form.startBody = template ? { client_key: form.key, template_id: template.id, template_version: template.version,
+    typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings }
+    : { client_key: form.key, auto: true, typed: typedValues(), synthetic_attestation: true, mic_settings: recorder.settings };
   form.refusal = null;
   lockForm(form, true);  // PG2-7: what the start names is locked once it is sent, never only when it answers
   form.starting = (async () => {
@@ -2745,7 +3137,7 @@ async function discardLate(form, known) {
 }
 
 function startable() {
-  return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
+  return Boolean($('#attest')?.checked) && typeChosen() && Boolean(page.printName);
 }
 
 function talkDown() {
@@ -2874,7 +3266,7 @@ function sendFinish(id, stored, capture, startKey = '') {
 
 // Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
 const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError',
-  signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError' };
+  signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError', choose: 'chooseError' };
 
 // Whether a Discard here would delete anything: any screen of a dictation, or a Dictate screen whose dictation was
 // started, is starting, or holds recorded audio.
@@ -3177,11 +3569,18 @@ async function confirmWords() {
 }
 
 // --- Review: the note ----------------------------------------------------------------------------------------------------
-function showNote(detail) {
+function showNote(detail, poll = false) {
   // R4B-PG-7 (round 4): what he has typed in the box drawn open is kept through any redraw of it - an act's answer, the
   // check's own read - never redrawn from the words the box started from
   const box = $('#lineEdit');
   if (page.editing && page.editing === page.editingDrawn && box && typeof box.value === 'string') page.editing.value = box.value;
+  if (page.editing && page.editing === page.editingDrawn && page.editing.target?.kind === 'row') {  // D796 (1): box by box
+    const section = tableSections(detail.review).find(each => each.key === page.editing.target.section);
+    items(section?.columns).forEach((column, at) => {
+      const cell = $(`#rowCell${at}`);
+      if (cell && typeof cell.value === 'string') page.editing.cells[text(column.key)] = cell.value;
+    });
+  }
   if (page.editing) page.editing = editingStill(page.editing, detail.review);
   page.screen = 'note';
   if (!page.player || page.player.dictationId !== detail.id) {
@@ -3189,8 +3588,15 @@ function showNote(detail) {
     page.player = new Player(detail.id, detail.audio?.parts);
   }
   page.words = machineWords(detail);
-  draw(noteView(page.shell, detail, page));
+  const html = noteView(page.shell, detail, page);
+  const table = tableCheckShown(detail);
+  // lane B's B6m (D896 Q2): while the table check is out, a poll finding the same drawing leaves it - and his focus - be
+  // (lane B's B6n, R15-VIEW-2: and the focus moves only when this drawing changed - a poll that drew nothing moves none)
+  const drew = !(poll && table && html === page.tableCheckHtml);
+  if (drew) draw(html);
+  page.tableCheckHtml = table ? html : null;
   page.editingDrawn = page.editing;
+  if (page.noteActOut) noteBusy(true);  // B4: drawn while a note act is out - its other acts drawn busy
   if (signingNote(detail.id)) {
     // SIGN3-1: this note's Sign is answering (asked on an earlier screen of it): drawn read only, its answer redraws it
     for (const control of $$('#main button, #main textarea')) control.disabled = true;
@@ -3198,21 +3604,51 @@ function showNote(detail) {
     return;
   }
   const check = lineCheckOf(detail.review);
-  if (check === 'checking') {
+  if (check === 'checking' || table) {
     // D609: the note is read only while the check is out (its answer redraws the review), polled until it ends. D619 (5):
-    // playing his dictation and leaving stay open, and Discard while no dictation thread has taken the check up
-    for (const control of $$('#main button, #main textarea')) control.disabled = true;
+    // playing his dictation and leaving stay open, and Discard while no dictation thread has taken the check up. Lane B's
+    // B6m (D896 Q2): a table note's table check too - every answer waits for it (lane N's 409 `checking`)
     // (the attack's C-1: and while the service is silent - lane A takes a Discard unless the check's send is in flight,
     // and says so when it is)
-    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || serviceSilent(detail) ? ['discard'] : [])];
-    for (const control of $$(open.map(action => `#main [data-action="${action}"]`).join(', '))) control.disabled = false;
+    const job = detail?.processing?.job;
+    // B6p (D912 P3): in the page's own wait (no drawn item: the read after his refused act failed) no act is on
+    const own = table && !tableCheckOf(detail.review);
+    const open = [...OPEN_WHILE_CHECKING, ...(!own && (checkWaits(detail) || serviceSilent(detail)
+      || (table && job?.kind === 'check_table' && job?.state === 'queued')) ? ['discard'] : [])];
+    const was = page.checkOpen || [];
+    const had = env.document()?.activeElement;
+    let took = false;
+    if (drew) {
+      for (const control of $$('#main button, #main textarea')) control.disabled = true;
+      for (const control of $$(open.map(action => `#main [data-action="${action}"]`).join(', '))) control.disabled = false;
+    } else {
+      // lane B's B6o (the lead's D908, R16-VIEW-1): a poll that drew nothing touches nothing - never every control off and
+      // the open ones on again (Chromium sends the focus of a control it turns off to <body>, and turning it on does not
+      // bring it back): only a control whose state changed is set, once (Discard, once the check is taken up)
+      for (const action of was.filter(each => !open.includes(each))) {
+        if (had?.dataset?.action === action) took = true;  // the control he is on: Chromium sends its focus to <body>
+        for (const control of $$(`#main [data-action="${action}"]`)) control.disabled = true;
+      }
+      for (const action of open.filter(each => !was.includes(each))) {
+        for (const control of $$(`#main [data-action="${action}"]`)) control.disabled = false;
+      }
+    }
+    page.checkOpen = open;
     // R4B-PG-5: a refusal said while this check is out (his Discard's) stays said through the poll's redraws
     if (page.checkSaid && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);
+    // B6m (D896 Q2, R14-VIEW-1): the sentence at the top takes the focus a redraw took from him - never <body> (lane B's
+    // B6o, R16-VIEW-1: and the focus of the control he was on that this poll turned off, e.g. Discard once the check is
+    // taken up; a poll that turned off nothing he was on moves no focus)
+    if (table && ((drew && focusLost()) || took)) $('#tableCheck')?.focus?.();
     const id = detail.id;
+    page.tableCheckWas = table ? id : null;
     stopPolling();
     page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'note') openDictation(id, { poll: true }); }, POLL_MS);
     return;
   }
+  // B6m (D896 Q2): the table check ended under his eyes - the screen takes the focus its redraw took, never <body>
+  if (page.tableCheckWas === detail.id && focusLost()) $('#main')?.focus?.();
+  page.tableCheckWas = null;
   // its check has ended: what it refused is no longer so - what stays true (the idle warning's cancelling) is said again
   if (page.checkSaid?.stays && page.checkSaid.id === detail.id) showError('noteError', page.checkSaid.words);
   page.checkSaid = null;
@@ -3228,14 +3664,43 @@ function showNote(detail) {
     && !discardOut(detail.id) && textDigest(drawnNote(detail.review) ?? '') === asked.pressed) signNote();
 }
 
-// One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, op} (the draft's id
-// from the review payload, so an act on a draft replaced in another tab is refused rather than applied to the new one).
+// The lead's B4 brief (repair 3's left item): while one note act is out (D800 (2) sends no other), the note's other acts
+// are drawn busy - each control of a note act out of use, the screen marked aria-busy - so a press is never dropped
+// unseen; its answer's drawing (or the act's end) draws them back. Only the controls it took out of use are given back.
+function noteBusy(on) {
+  const main = $('#main');
+  if (main?.setAttribute) {
+    if (on) main.setAttribute('aria-busy', 'true');
+    else main.removeAttribute?.('aria-busy');
+  }
+  // drawn read only meanwhile (a check out, D609; this note's Sign answering): nothing given back now - its own drawing
+  // gives each control back
+  const readOnly = !on && (lineCheckOf(page.dictation?.review) === 'checking' || tableCheckShown(page.dictation)
+    || signingNote(page.dictationId));
+  for (const control of $$('#main [data-action]')) {
+    if (!NOTE_CLICKS.has(control?.dataset?.action)) continue;
+    if (on && !control.disabled) {
+      control.disabled = true;
+      control.dataset.busy = '1';
+    } else if (!on && control.dataset.busy) {
+      delete control.dataset.busy;
+      if (!readOnly) control.disabled = false;
+    }
+  }
+}
+
+// One act of the doctor's on the draft the page drew, as lane N's note route takes it: {draft, revision, op} (the draft's
+// id from the review payload, so an act on a draft replaced in another tab is refused rather than applied to the new
+// one; and the review's revision, so one made against a drawing the draft has since moved past is refused too - the
+// lead's D800 (2): one act pressed twice lands once). The page sends no act while one is in flight - from its press until
+// its answer is drawn (`acting`) - and none on the second click of a gesture (onClick).
 async function noteAct(op, { fromBox = false } = {}) {
   const id = page.dictationId;
   const box = page.editing;  // the box open when this act was sent
   const draft = page.dictation?.review?.draft;
+  const revision = page.dictation?.review?.revision;
   const nav = page.nav;
-  if (!id || !Number.isSafeInteger(draft)) return;
+  if (!id || !Number.isSafeInteger(draft) || !Number.isSafeInteger(revision)) return;
   if (signingNote(id)) {  // SIGN2-2, SIGN3-1: nothing of this note is sent while its Sign answers, and that is said
     showError(ERROR_BOXES[page.screen] || 'noteError', SIGNING_TEXT);
     return;
@@ -3244,6 +3709,11 @@ async function noteAct(op, { fromBox = false } = {}) {
     showError('noteError', CHECKING_TEXT);
     return;
   }
+  if (tableCheckShown(page.dictation)) return $('#tableCheck')?.focus?.();  // B6m (D896 Q2): drawn read only, said
+  if (page.noteActOut) return;  // D800 (2): a note act in flight - from its press until its answer is drawn - no second
+  const out = {};
+  page.noteActOut = out;
+  noteBusy(true);  // B4: the other acts drawn busy meanwhile, never a press dropped unseen
   // an act in flight: Sign waits for its answer AND its redraw (ID-1, PAGE-2; SG-1: a box still drawn meanwhile - its
   // Cancel redraws the note as it was - never offers Sign over a note the server has already changed)
   page.acting += 1;
@@ -3252,7 +3722,7 @@ async function noteAct(op, { fromBox = false } = {}) {
   let refused = null;
   try {
     try {
-      await api(`${API}/${id}/note`, { method: 'POST', json: { draft, op } });
+      await api(`${API}/${id}/note`, { method: 'POST', json: { draft, revision, op } });
     } catch (error) {
       refused = error;
     }
@@ -3262,14 +3732,23 @@ async function noteAct(op, { fromBox = false } = {}) {
     // took it - a box opened while the act was out, or his Save refused, stays open with what he typed
     if (fromBox && !refused && page.editing === box) page.editing = null;
     page.ask = null;
+    if (refused) waitFor(id, refused);  // B6p (D912 P3): refused by the TABLE check - its own key - the page waits
     await openDictation(id);
   } finally {
+    if (page.noteActOut === out) {
+      page.noteActOut = null;
+      noteBusy(false);
+    }
     if (page.nav === nav) {
       page.acting = Math.max(0, page.acting - 1);
       offerSign();
     }
   }
-  if (refused && page.nav === nav) sayRefused(id, refused.message);
+  if (refused && page.nav === nav) {
+    sayRefused(id, refused.message);
+    // B6m (D896 Q2, R14-VIEW-1): an answer the table check made wait is said where he looks, the focus there
+    if (refused.data?.details?.refusal === 'checking' && focusLost()) ($('#tableCheck') || $('#noteError'))?.focus?.();
+  }
 }
 
 // R4B-PG-5, P5-PG-2 of round 5: an act's refusal said on the note screen stays said through the check of his lines, in
@@ -3293,10 +3772,13 @@ function entryById(review, id) {
   return reviewEntries(review).find(entry => entry.id === id) || null;
 }
 
-// A decision on an entry, by its positions [start, end) (lane N's decide act); Put it back names its sentence.
+// A decision on an entry, by its positions [start, end) (lane N's decide act); Put it back names its sentence. The two
+// choices an entry has (D800 (1): no Keep this one) and a used entry's Leave it out of each place (D879 (I2)) - no other.
+const DECISION_CHOICES = new Set(['put_back', 'leave_out']);
+const decision = id => DECISION_CHOICES.has(id) || /^leave_out_of:./.test(id);
 function decide(entryId, choice, sentence) {
   const entry = entryById(page.dictation?.review, entryId);
-  if (!entry) return;
+  if (!entry || !decision(choice)) return;
   const op = { op: 'decide', start: entry.start, end: entry.end, choice };
   if (sentence) op.sentence = sentence;
   noteAct(op);
@@ -3317,10 +3799,16 @@ function editingStill(editing, review) {
   const target = editing.target || {};
   if (target.kind === 'sentence' || target.kind === 'typed') {
     const line = lineIndexOf(review, entry => (target.kind === 'sentence'
-      ? items(entry.sentences).some(sentence => sentence.id === target.sentence) : text(entry.field) && entry.field === target.field));
+      ? lineSentences(entry).some(sentence => sentence.id === target.sentence) : text(entry.field) && entry.field === target.field));
+    return line >= 0 ? Object.assign(editing, { line }) : null;
+  }
+  if (target.kind === 'cell') {  // D792's Type it: its row still drawn, the cell still empty
+    const line = lineIndexOf(review, entry => entry.kind === 'row' && entry.item === target.item
+      && items(entry.cells).some(cell => cell.column === target.column && !text(cell.text)));
     return line >= 0 ? Object.assign(editing, { line }) : null;
   }
   if (target.kind === 'item') return items(review?.items).some(item => item.id === target.item) ? editing : null;
+  if (target.kind === 'row') return tableSections(review).some(section => section.key === target.section) ? editing : null;
   if (target.kind === 'fact') return items(review?.facts).some(fact => fact.id === target.id) ? editing : null;
   return editing;
 }
@@ -3336,13 +3824,32 @@ function lineIndexOf(review, predicate) {
 }
 
 // The act a must-act item's choice sends: exactly the server's `op` for it (lane N's review `items`), with the text
-// the doctor typed under the key the choice names (`text`), when it takes one.
+// the doctor typed under the key the choice names (`text`), when it takes one. D854 (R8-VIEW-2): a button names its choice
+// by id alone, so an id two choices share names neither - nothing is sent, never the first one's act
 function itemAct(item, choiceId, typed) {
-  const choice = items(item?.choices).find(entry => entry.choice === choiceId);
+  const named = items(item?.choices).filter(entry => entry.choice === choiceId);
+  const choice = named.length === 1 ? named[0] : null;
   if (!choice || !choice.op || typeof choice.op !== 'object' || Array.isArray(choice.op)) return null;
   const op = { ...choice.op };
   if (typeof choice.text === 'string' && choice.text) op[choice.text] = String(typed ?? '');
   return op;
+}
+
+// A row's Delete (lane N's delete_item of the row's item; BUILD-PLAN 3.6): whether a cell of the row is held - its
+// holders then offered first, as for each held sentence's acts (lane N refuses a held row's delete_item)
+function rowCellsHeld(review, itemId) {
+  const line = noteLines(review).find(entry => entry.kind === 'row' && entry.item === itemId);
+  return Boolean(line) && lineSentences(line).some(sentence => offerHolders(sentence.id));
+}
+
+// D818 (E): whether the row's row item asks words now (an open left_out item of that row, in lane N's `open`)
+function rowItemAsks(review, itemId) {
+  return items(review?.open).some(entry => entry?.kind === 'left_out' && entry.row === itemId);
+}
+
+// whether a Delete of the row, other than its row item's own, is held: its row item asks words, or a cell of it is held
+function rowHeld(review, itemId) {
+  return rowItemAsks(review, itemId) || rowCellsHeld(review, itemId);
 }
 
 // A gap's or a flag's answer: a fixed choice is sent at once; Type it opens a box in the item, sent by Save.
@@ -3352,6 +3859,14 @@ function answerItem(itemId, choice, needsText) {
   // a mark on a sentence an undecided entry holds (its Edit, Delete or keep as your own, or where a word used twice is
   // kept): the entries' choices first
   if ([item.sentence, ...strings(item.sentences)].some(sentence => text(sentence) && offerHolders(sentence))) return;
+  // a doubted row's Delete the row: its held cells' entries first, as the grid's own Delete (Keep the row changes no word);
+  // D818 (E): and while its row item asks words, any Delete the row but that item's own (which names its part) is held
+  const chosen = itemAct(item, choice, '');
+  if (chosen?.op === 'delete_item' && !chosen.part && rowItemAsks(page.dictation?.review, chosen.item)) {
+    showError('noteError', ROW_ITEM_HELD_TEXT);
+    return;
+  }
+  if (chosen?.op === 'delete_item' && rowCellsHeld(page.dictation?.review, chosen.item)) return;
   if (needsText) {
     page.editing = { line: -1, value: '', target: { kind: 'item', item: item.id, choice } };
     showNote(page.dictation);
@@ -3362,13 +3877,42 @@ function answerItem(itemId, choice, needsText) {
   if (op) noteAct(op);
 }
 
-// The note exactly as it is on the screen now (ID-1, PAGE-2): each drawn line's text, read from the document, joined by
-// line breaks - or null when what is drawn is not every line of the note (a line an open box hides, a line missing),
-// which nothing may sign. N12's digest is of this text; the server composes its own and refuses any other.
+// What is drawn, read back from the document as the note's lines (ID-1, PAGE-2; N12): every piece of the note's text
+// drawn is a .line-text span, read in the drawing's order - a line's whole text, and in a table (BP-11) its column
+// titles once, then each row's cells. A line is its piece; a row line is rebuilt from its own drawn cells under its
+// table's drawn titles (rowText). null when the pieces drawn are not as many as the lines need (one missing - a line or
+// a cell an open box hides - or one more).
+function drawnLines(review) {
+  const pieces = $$('#noteLines .line-text').map(span => String(span.textContent ?? ''));
+  const lines = noteLines(review);
+  const out = [];
+  let at = 0;
+  let titles = [];
+  lines.forEach((line, index) => {
+    if (line.kind !== 'row') {
+      out.push(pieces[at]);
+      at += 1;
+      return;
+    }
+    const width = items(line.cells).length;
+    if (!sameTable(lines[index - 1], line)) {
+      titles = pieces.slice(at, at + width);
+      at += width;
+    }
+    out.push(rowText(titles, pieces.slice(at, at + width)));
+    at += width;
+  });
+  return at === pieces.length ? out : null;
+}
+
+// The note exactly as it is on the screen now (ID-1, PAGE-2): the drawn lines (drawnLines) joined by line breaks - or
+// null when what is drawn is not every line of the note, each as the server composed it (a line an open box hides, a
+// line missing, a cell drawn under another title), which nothing may sign. N12's digest is of this text; the server
+// composes its own and refuses any other.
 function drawnNote(review) {
-  const drawn = $$('#noteLines .line-text').map(span => String(span.textContent ?? ''));
+  const drawn = drawnLines(review);
   const lines = noteLines(review).map(line => line.text);
-  if (!lines.length || drawn.length !== lines.length || drawn.some((line, at) => line !== lines[at])) return null;
+  if (!lines.length || !drawn || drawn.length !== lines.length || drawn.some((line, at) => line !== lines[at])) return null;
   return drawn.join('\n');
 }
 
@@ -3468,6 +4012,7 @@ async function signGo() {
   }
   if (refused && (refused.status === 401 || refused.status === 404)) return;
   if (!refused) dropPlayer();
+  if (refused) waitFor(id, refused);  // B6p (D912 P3): refused by the TABLE check - its own key - the page waits
   await openDictation(id);
   // SIGN2-3: said in the box of the screen now drawn - the signed one too, when another tab signed meanwhile
   if (refused && page.nav === nav) sayRefused(id, refused.message);
@@ -3526,6 +4071,28 @@ async function writeAgain(templateId) {
     if (page.nav === nav && error.status !== 401 && error.status !== 404) {
       showError(page.screen === 'failed' ? 'failedError' : 'noteError', error.message);
     }
+  }
+}
+
+// A7: his choice at "Choose the note type" - lane A's choose-type, {template}, a type his list holds; one at a time (every
+// button off while it is out), then the dictation read again; refused, said in the screen's own box, its buttons back
+async function chooseType(templateId) {
+  const id = page.dictationId;
+  const nav = page.nav;
+  const chosen = templatesOf(page.shell).find(t => t.id === templateId);
+  if (!id || !chosen || page.acting) return;
+  page.acting += 1;
+  for (const control of $$('#main button')) control.disabled = true;
+  try {
+    await api(`${API}/${id}/choose-type`, { method: 'POST', json: { template: chosen.id } });
+    if (page.nav === nav) await openDictation(id);
+  } catch (error) {
+    if (page.nav === nav && error.status !== 401 && error.status !== 404) {
+      for (const control of $$('#main button')) control.disabled = false;
+      showError('chooseError', error.message);
+    }
+  } finally {
+    if (page.nav === nav) page.acting = Math.max(0, page.acting - 1);
   }
 }
 
@@ -3622,6 +4189,11 @@ const ANY_TIME_ACTS = new Set(['new', 'list', 'open', 'discard-go', 'discard-can
 // listening to his dictation, and the idle warning's own buttons. Every other click cancels the pending Sign.
 const KEEPS_SIGN = new Set(['sign', 'sign-go', 'sign-cancel', 'play-all', 'hear', 'play-entry', 'play-kept',
   'stay-signed-in', 'idle-close']);
+// D800 (2): the clicks of the note's acts and their boxes - each sends lane N's act, or opens or closes the box whose Save
+// sends one; the second (or third) click of one gesture - a double click - is no choice of its own on any of them (as
+// app.js's exports and billing.js hold it), so it acts on nothing and opens or closes nothing
+const NOTE_CLICKS = new Set(['decide', 'answer', 'answer-fact', 'edit-sentence', 'delete-sentence', 'type-cell', 'add-row',
+  'save-row', 'delete-row', 'edit-typed', 'save-line', 'cancel-line', 'cancel-ask']);
 
 function onClick(event) {
   const button = event.target?.closest?.('[data-action]');
@@ -3637,6 +4209,7 @@ function onClick(event) {
     return;
   }
   if (!ANY_TIME_ACTS.has(action) && page.drawnNav !== page.nav) return;  // a screen being left acts on nothing (PA-1)
+  if ((event.detail || 0) > 1 && NOTE_CLICKS.has(action)) return;  // D800 (2): a gesture's second click is no act
   // D619 (3), the lead's decision after round 4 (R4B-PG-1, R4B-PG-2, R4B-PG-8): any act of his after his Sign press -
   // Discard pressed (answered or refused, or its box kept), an edit, an answer, leaving - cancels that press: the
   // check's end then opens no Sign box (Sign is pressed again). Listening, and the Sign box's own buttons, do not.
@@ -3680,10 +4253,37 @@ function onClick(event) {
   } else if (action === 'edit-sentence' || action === 'delete-sentence') {
     const sentence = data.sentence;
     if (offerHolders(sentence)) return;
-    const index = lineIndexOf(review, line => items(line.sentences).some(entry => entry.id === sentence));
+    const index = lineIndexOf(review, line => lineSentences(line).some(entry => entry.id === sentence));
     if (action === 'delete-sentence') noteAct({ op: 'delete', sentence });
     // the box starts from the sentence's own words, never its line's (a number, or the line's other sentences)
     else if (index >= 0) startLineEdit(index, text(lineSentence(review, sentence)?.text), { kind: 'sentence', sentence });
+  } else if (action === 'type-cell') {
+    // D792 (B1's second repair): Type it in an empty cell of a row - a box in that cell, sent by Save as lane N's type_cell
+    const item = text(data.item);
+    const column = text(data.column);
+    const index = lineIndexOf(review, line => line.kind === 'row' && line.item === item
+      && items(line.cells).some(cell => cell.column === column && !text(cell.text)));
+    if (index >= 0) startLineEdit(index, '', { kind: 'cell', item, column });
+  } else if (action === 'add-row') {
+    // D796 (1): Add a row - its box drawn in the button's place, the focus on its first text box (PG2-12)
+    const section = tableSections(review).find(each => each.key === data.section);
+    if (!section) return;
+    page.editing = { line: -1, value: '', target: { kind: 'row', section: section.key }, cells: {} };
+    showNote(page.dictation);
+    $('#rowCell0')?.focus?.();
+  } else if (action === 'save-row') {
+    const target = page.editing?.target;
+    const section = target?.kind === 'row' ? tableSections(review).find(each => each.key === target.section) : null;
+    if (!section) return;
+    const cells = items(section.columns).map((column, at) => ({ column: text(column.key), text: String($(`#rowCell${at}`)?.value ?? '') }))
+      .filter(cell => cell.text.trim());
+    if (!cells.length) showError('noteError', ROW_EMPTY_TEXT);
+    else noteAct({ op: 'add_row', section: section.key, cells }, { fromBox: true });
+  } else if (action === 'delete-row') {
+    if (rowItemAsks(review, data.item)) showError('noteError', ROW_ITEM_HELD_TEXT);  // D818 (E): its item answers first
+    else if (!rowCellsHeld(review, data.item) && noteLines(review).some(line => line.kind === 'row' && line.item === data.item)) {
+      noteAct({ op: 'delete_item', item: data.item });
+    }
   } else if (action === 'edit-typed') {
     const index = lineIndexOf(review, line => text(line.field) && line.field === data.field);
     if (index >= 0) startLineEdit(index, text(noteLines(review)[index].value) || '', { kind: 'typed', field: data.field });
@@ -3692,6 +4292,7 @@ function onClick(event) {
     const target = page.editing?.target;
     if (!box || !target) return;
     if (target.kind === 'sentence') noteAct({ op: 'edit', sentence: target.sentence, text: box.value }, { fromBox: true });
+    else if (target.kind === 'cell') noteAct({ op: 'type_cell', item: target.item, column: target.column, text: box.value }, { fromBox: true });
     else if (target.kind === 'typed') noteAct({ op: 'field', field: target.field, value: box.value }, { fromBox: true });
     else if (target.kind === 'item') {
       const op = itemAct(items(review?.items).find(entry => entry.id === target.item), target.choice, box.value);
@@ -3705,6 +4306,14 @@ function onClick(event) {
     showNote(page.dictation);
   } else if (action === 'answer') answerItem(data.item, data.choice, data.text === '1');
   else if (action === 'write-again') writeAgain(data.template);
+  else if (action === 'choose-type') chooseType(data.template);
+  else if (action === 'other-types') {
+    page.more = page.dictationId;
+    draw(chooseView(page.dictation));
+  } else if (action === 'change-type' || action === 'cancel-change') {
+    page.more = action === 'change-type' ? review?.draft : null;
+    showNote(page.dictation);
+  }
   else if (action === 'try-again') writeAgain(noteTemplateId(page.dictation));
   else if (action === 'sign') signNote();
   else if (action === 'sign-go') signGo();
@@ -3730,7 +4339,7 @@ function onChange(event) {
     const holder = $('#cues');
     if (holder) holder.innerHTML = cuesView(chosenTemplate());
     const lines = $('#dictateLines');
-    if (lines) lines.innerHTML = dictateLinesView(page.shell, chosenTemplate());
+    if (lines) lines.innerHTML = dictateLinesView(page.shell, chosenTemplate(), page.chosen === AUTO);
   }
   if (target.id === 'template' || target.id === 'attest') {
     const recorder = page.recorder;
@@ -3852,6 +4461,22 @@ if (typeof module === 'object' && module.exports) {
     // repair 3 (laneINT2/REVIEW-REPAIR-3.md; D609)
     CHECKING_TEXT, CHECK_NOTE_TEXT, CHOSEN_TEXT, lineCheckOf, checkLines, SIGNING_TEXT, DISCARD_LOST_TEXT, signingNote,
     finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, ownType,
+    // lane B's B1, step T8 (BUILD-PLAN 3.7): a table section's rows drawn as one table, and read back from it
+    rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
+    // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4): Auto on the page
+    AUTO, STATE_LABELS, typeChosen, typeView, chooseView, chooseType,
+    // lane B's B6c (the lead's D833 (B)): the dictation beside each table, its rows' words marked; the Sign box's sentence
+    TABLE_DICTATION_TEXT, TABLES_CHECKED_TEXT, tableDictationView, noteTables,
+    // D796 (1): Add a row
+    ROW_EMPTY_TEXT, tableSections, addRowView,
+    // B4: a correction's first version, the row an entry sits in (D805 (d)), the note's acts busy while one is out
+    FIRST_VERSION_TEXT, noteBusy,
+    // D859 (N3) (lane B's B6g): a used entry's card says its words print now and what its Leave it out does
+    USED_ENTRY_TEXT,
+    // D811 (2): the row item - its part beside the row it prints; an entry it answers
+    IN_ITEM_TEXT, PART_ROW_TEXT, partView,
+    // D818 (lane B's B6): a read not made said where he signs; the row's other Deletes held while its item asks words
+    BEFORE_ITEM_TEXT, ROW_ITEM_HELD_TEXT, rowItemAsks, rowCellsHeld, beforeSignView,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

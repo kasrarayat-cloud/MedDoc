@@ -135,9 +135,7 @@ class Session:
             self.acts.append(('edit', self.edits, made))
         else:
             self.decisions += 1
-            data = {'after_edit': current.last_edit}
-            if 'sentence' in made:
-                data['sentence'] = made['sentence']
+            data = checks.decision_data(current, made)  # as the note route stores it (D838 (C): a table note's rule)
             self.acts.append(('decision', self.decisions, made['start'], made['end'], made['choice'], data))
         return self.evaluation()
 
@@ -323,9 +321,13 @@ def make_route_case():
         def payload(self, dictation):
             return compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
 
+        def revision(self, dictation):
+            """The review's revision, as the page reads it and sends it back with each act (the lead's D800 (2))."""
+            return self.payload(dictation)['revision']
+
         def act(self, dictation, op, *, status=200):
-            draft = self.payload(dictation)['draft']
-            response = self.post(dictation, 'note', {'draft': draft, 'op': op})
+            payload = self.payload(dictation)
+            response = self.post(dictation, 'note', {'draft': payload['draft'], 'revision': payload['revision'], 'op': op})
             self.assertEqual(response.status_code, status, response.content)
             return response.json()
 

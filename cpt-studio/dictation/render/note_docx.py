@@ -1,5 +1,5 @@
-"""The Word file of a signed note, note-docx@1 (lane R; SPEC 3.8 and DS-D-24; DS-25 as revision 5 shrinks it; V1-D-3,
-V1-D-19, V1-D-26).
+"""The Word file of a signed note, note-docx@2 (lane R; SPEC 3.8 and DS-D-24; DS-25 as revision 5 shrinks it; V1-D-3,
+V1-D-19, V1-D-26; lane B's table sections, BUILD-PLAN 3.8 and T5).
 
 render(document) gives the .docx bytes, drawn from the note document alone (note_document.verified first: with the
 print zone unavailable no bytes are returned), written with the standard library only (zipfile and
@@ -15,15 +15,24 @@ xml.sax.saxutils.escape), so the image gains no dependency: python-docx stays a 
   the identity lines, then the title and the date of service. The footer of every page: "Copy of note DS-7Q2K9 version
   1, signed 14 Jan 2027. Changes to this file are not part of the signed note.", the synthetic line while the practice
   is synthetic-only, and "QuillMD Dictation Studio \u00b7 Page n of N".
+- A table section (version 2): its heading, then a w:tbl (_table) - as wide as the text (TABLE_PERCENT fiftieths of a
+  percent), fixed layout, its columns by note_document.column_widths over TABLE_TWIPS; the column titles its header row,
+  marked to repeat at the top of each page; each row's cells in column order, each one paragraph holding exactly the
+  cell's words, an empty cell an empty paragraph; rules above and below it and between its rows and its columns
+  (RULE_EIGHTHS), none at its sides, no fill; no row kept from breaking across pages, so a row taller than a page runs
+  on. Its two paragraph styles (NoteColumn, NoteCell) are written into styles.xml only for a file that draws a table -
+  no new part - so a note without a table gives version 1's bytes. A section holding no row draws no table.
 - The file is not protected: doctors edit and paste. Its own gate, problems(content), runs on every file render makes,
   before a byte is returned: this writer's parts, in its order, stored, dated, well-formed, no DTD, no field but PAGE and
-  NUMPAGES, and the house Word package gate (studio.fable.docx_package.safe_package) giving the same bytes back - it
-  removes nothing and refuses nothing (SPEC 3.8's proof). A file with a problem is never returned.
+  NUMPAGES - read from each part's XML STRUCTURE, its elements and attributes (_fields; the lead's D800 (3), after lane
+  B's combined refutation, ACTS-R3-2: a scan of the raw bytes read the note's own words as fields, so a typed "instrText"
+  made every Sign fail), never from character data, which the note's words are - and the house Word package gate
+  (studio.fable.docx_package.safe_package) giving the same bytes back - it removes nothing and refuses nothing (SPEC
+  3.8's proof). A file with a problem is never returned.
 """
 from __future__ import annotations
 
 import io
-import re
 import zipfile
 import zlib
 from xml.parsers import expat
@@ -33,7 +42,7 @@ from studio.fable import docx_package
 
 from . import note_document
 
-VERSION = 'note-docx@1'
+VERSION = 'note-docx@2'
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -43,7 +52,17 @@ PART_NAMES = ('[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/_
               'word/styles.xml', 'word/settings.xml', 'word/header1.xml', 'word/header2.xml', 'word/footer1.xml',
               'word/footer2.xml')
 ALLOWED_FIELDS = (' PAGE ', ' NUMPAGES ')
-_INSTRUCTION = re.compile(rb'w:instr="([^"]*)"')
+# A table (version 2), in Word's own units, each a named scalar (DS-27's scan reads no number in a collection): its width
+# TABLE_PERCENT fiftieths of a percent of the text's (all of it); its columns sharing TABLE_TWIPS, the page's width less
+# its two margins (the section's w:pgSz and w:pgMar, _document); its rules RULE_EIGHTHS eighths of a point; a cell's
+# text CELL_SIDE_TWIPS from its sides and CELL_EDGE_TWIPS from its rules
+TABLE_PERCENT = 5000
+TABLE_TWIPS = 12240 - 2 * 1080
+RULE_EIGHTHS = 4
+CELL_SIDE_TWIPS = 80
+CELL_EDGE_TWIPS = 40
+# ACTS-R3-2 (D800 (3)): a complex field's parts, elements of any namespace - never character data
+COMPLEX_FIELD_PARTS = ('fldChar', 'instrText', 'delInstrText')
 
 
 class WordRefused(Exception):
@@ -83,7 +102,8 @@ def _relationships(rows) -> str:
             + '</Relationships>')
 
 
-def _styles() -> str:
+def _styles(tables: bool = False) -> str:
+    """The style part; a file that draws a table (``tables``) also holds its two paragraph styles."""
     def style(ident, name, ppr='', rpr=''):
         return (f'<w:style w:type="paragraph" w:customStyle="1" w:styleId="{ident}"><w:name w:val="{name}"/>'
                 f'<w:basedOn w:val="Normal"/><w:pPr>{ppr}</w:pPr><w:rPr>{rpr}</w:rPr></w:style>')
@@ -107,6 +127,8 @@ def _styles() -> str:
             + style('NoteItemMore', 'Note item continued', '<w:ind w:left="400"/>')
             + style('NoteSignature', 'Note signature', '<w:spacing w:before="320"/>')
             + style('NoteSmall', 'Note small', '<w:spacing w:after="0"/>', '<w:sz w:val="16"/><w:szCs w:val="16"/>')
+            + (style('NoteColumn', 'Note column title', '<w:spacing w:after="0"/>', '<w:b/><w:bCs/>')
+               + style('NoteCell', 'Note cell', '<w:spacing w:after="0"/>') if tables else '')
             + '</w:styles>')
 
 
@@ -116,12 +138,44 @@ def _settings() -> str:
             'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>')
 
 
+def _drawn(section) -> bool:
+    """Whether ``section`` draws a table: a table section holding a row."""
+    return isinstance(section, note_document.TableSection) and bool(section.rows)
+
+
+def _cell(width, style, text) -> str:
+    """One cell ``width`` twips wide: one paragraph of ``style`` holding ``text`` - an empty cell an empty paragraph (a
+    cell holds at least one)."""
+    return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>'
+            + _paragraph(style, _t(text) if text else '') + '</w:tc>')
+
+
+def _table(section) -> str:
+    """A table section's table (the module): its properties in the schema's order (CT_TblPr), its grid, its header row
+    of column titles, then each row's cells."""
+    widths = note_document.column_widths(TABLE_TWIPS, len(section.columns))
+    rule = f'w:val="single" w:sz="{RULE_EIGHTHS}" w:space="0" w:color="000000"'
+    head = ('<w:tr><w:trPr><w:tblHeader/></w:trPr>'
+            + ''.join(_cell(width, 'NoteColumn', title) for width, title in zip(widths, section.columns)) + '</w:tr>')
+    rows = ''.join('<w:tr>' + ''.join(_cell(width, 'NoteCell', text) for width, text in zip(widths, row.cells))
+                   + '</w:tr>' for row in section.rows)
+    return (f'<w:tbl><w:tblPr><w:tblW w:w="{TABLE_PERCENT}" w:type="pct"/>'
+            f'<w:tblBorders><w:top {rule}/><w:left w:val="nil"/><w:bottom {rule}/><w:right w:val="nil"/>'
+            f'<w:insideH {rule}/><w:insideV {rule}/></w:tblBorders><w:tblLayout w:type="fixed"/>'
+            f'<w:tblCellMar><w:top w:w="{CELL_EDGE_TWIPS}" w:type="dxa"/><w:left w:w="{CELL_SIDE_TWIPS}" w:type="dxa"/>'
+            f'<w:bottom w:w="{CELL_EDGE_TWIPS}" w:type="dxa"/><w:right w:w="{CELL_SIDE_TWIPS}" w:type="dxa"/>'
+            '</w:tblCellMar></w:tblPr><w:tblGrid>' + ''.join(f'<w:gridCol w:w="{width}"/>' for width in widths)
+            + '</w:tblGrid>' + head + rows + '</w:tbl>')
+
+
 def _document(document) -> str:
     body = [_paragraph('NoteLetterhead', _t(document.letterhead)), _paragraph('NoteTitle', _t(document.title))]
     body += [_paragraph('NoteLine', _t(line.printed)) for line in document.identity]
     body += [_paragraph('NoteLine', _t(line.printed)) for line in document.header]
     for section in document.sections:
         body.append(_paragraph('NoteHeading', _t(section.heading)))
+        if _drawn(section):
+            body.append(_table(section))
         for item in section.items:
             for index, paragraph in enumerate(item.paragraphs):
                 if not item.number:
@@ -164,7 +218,7 @@ def _parts(document) -> dict:
         'word/_rels/document.xml.rels': _relationships([
             ('rId1', 'styles', 'styles.xml'), ('rId2', 'settings', 'settings.xml'), ('rId3', 'header', 'header1.xml'),
             ('rId4', 'header', 'header2.xml'), ('rId5', 'footer', 'footer1.xml'), ('rId6', 'footer', 'footer2.xml')]),
-        'word/styles.xml': _styles(),
+        'word/styles.xml': _styles(any(_drawn(section) for section in document.sections)),
         'word/settings.xml': _settings(),
         'word/header1.xml': _header([]),  # the first page's: empty (page 1 prints the identity lines in the body)
         'word/header2.xml': _header(running),
@@ -198,6 +252,30 @@ def _well_formed(data: bytes) -> bool:
     return True
 
 
+def _fields(data: bytes) -> list | None:
+    """The fields one part's XML STRUCTURE holds (ACTS-R3-2, the lead's D800 (3)): each field instruction - an attribute
+    named `instr` (Word's w:instr) on any element, and every w:fldSimple's, '' when it names none - and, for a complex
+    field, the name of each of its parts (COMPLEX_FIELD_PARTS, in any namespace); read by expat from elements and
+    attributes alone, so the note's own words, which are character data, are never a field. None when the part does not
+    parse (the well-formedness check names that)."""
+    found = []
+    parser = expat.ParserCreate(namespace_separator=' ')
+
+    def start(name, attributes):
+        local = name.rsplit(' ', 1)[-1]
+        if local in COMPLEX_FIELD_PARTS:
+            found.append(local)
+        instruction = next((value for key, value in attributes.items() if key.rsplit(' ', 1)[-1] == 'instr'), None)
+        if instruction is not None or local == 'fldSimple':
+            found.append(instruction if instruction is not None else '')
+    parser.StartElementHandler = start
+    try:
+        parser.Parse(data, True)
+    except expat.ExpatError:
+        return None
+    return found
+
+
 def problems(content) -> list:
     """Why ``content`` is not a Word file this writer makes, as fixed phrases (never a word of the note); [] when it
     is one (the module says what is checked)."""
@@ -222,9 +300,8 @@ def problems(content) -> list:
                 continue
             if not _well_formed(data):
                 found.append('a part is not well-formed XML')
-            instructions = [match.decode('utf-8', 'replace') for match in _INSTRUCTION.findall(data)]
-            if any(field not in ALLOWED_FIELDS for field in instructions) or b'instrText' in data \
-                    or b'fldChar' in data:
+            fields = _fields(data)  # its structure (ACTS-R3-2): a part that does not parse is refused just above
+            if fields and any(field not in ALLOWED_FIELDS for field in fields):
                 found.append('a field other than PAGE and NUMPAGES')
     try:
         if docx_package.safe_package(content) != content:

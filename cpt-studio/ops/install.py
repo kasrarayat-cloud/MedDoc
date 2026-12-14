@@ -1485,7 +1485,9 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                # repair 3 (laneINT2/REVIEW-REPAIR-3.md, D609): Sign's first step, the check of the chosen lines
                'check-lines',
                # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)
-               'bulk', 'dates')
+               'bulk', 'dates',
+               # lane B's B2 (Auto mode, the lead's D777): the doctor's choice of an Auto dictation's note type
+               'choose-type')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
             r'|[a-z0-9_-]{1,64}\.[0-9a-f]{12}\.(?:css|js|mjs|svg|png|ico|woff2?|ttf|txt|map|json)(?:\.gz|\.br)?)')
 _PATH = rf'/(?:{_SEGMENT}(?:/{_SEGMENT})*/?)?'

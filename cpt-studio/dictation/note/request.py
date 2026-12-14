@@ -21,7 +21,15 @@ else is the unreadable answer it always was. The first send is unchanged: build'
 The input, in order (SPEC 3.6, less revision 5's cuts): the system text (dictation.note.prompt.NOTE_SYSTEM); the
 template as plain text with the other enabled template's id, title and printed title; the confirmed transcript as one
 text document titled "Dictation", one segment per line as ``S12 | words`` (labels S1..Sn in order, SPEC 3.5); and the
-instruction. **Never sent** (SPEC 3.6): audio, the machine transcript, the typed fields (the patient, the date of birth,
+instruction. For a template with a table section ONLY (lane B's B6j, the lead's D885 (1), after the owner's Fable answer
+D884: which spoken copy a table value came from is the writer's to say, not code's to guess) every word of that document
+carries a letter label just before it, ``S12 | [aa]Reflux [ab]of ...`` (labelled_document): one label per word as
+str.split cuts the segment (as dictation.note.checks.Transcript counts words), numbered across the WHOLE dictation in
+segment order, so label k is the word at Transcript position k - two lower-case letters for the first 676 words ('aa' to
+'zz'), three after, never a digit (a digit beside a number would invite a mix-up); the writer copies each quoted word's
+label into the source's `tags` (dictation.note.prompt.LABEL_RULES; dictation.note.schema) and the checks only check them.
+Every other note's document is transcript_document's, byte for byte, and so is what the pick read and the line check send
+(they call transcript_document). **Never sent** (SPEC 3.6): audio, the machine transcript, the typed fields (the patient, the date of birth,
 the date of service, the place of service, insurance, the referring clinician), the name to print, the practice's name,
 settings, wordings, vendor names. The stored request keeps the text in full and its identity is the sha256 of its
 canonical JSON (the coder's form); NOTE_MODE=replay reads the recorded final message by that sha256 and calls nothing.
@@ -57,6 +65,7 @@ from studio.fable import UNAVAILABLE
 from studio.fable import pricing
 
 from . import prompt
+from .schema import table_sections
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +87,8 @@ BASE_URL = 'https://api.anthropic.com'
 ENDPOINT = f'{BASE_URL}/v1/messages'
 UNITS_PER_USD = Decimal(100_000_000)  # DS-D-43: money is whole units of $0.00000001, rounded up
 SEGMENT_LABEL = 'S{}'
+# lane B's B6j (the lead's D885 (1)): a table template's transcript document labels each word - letters only
+LABEL_LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 # Characters that would end a line of the transcript document (str.splitlines' set) or that the database cannot hold.
 LINE_ENDS = frozenset('\n\r\x0b\x0c\x1c\x1d\x1e\x85  \x00')
 # D734: the form of the stage's automatic write again (text_form): no output_config.format, the schema in the system
@@ -152,6 +163,38 @@ def transcript_document(texts) -> str:
     return '\n'.join(f'{SEGMENT_LABEL.format(index)} | {text}' for index, text in enumerate(texts, 1))
 
 
+def word_label(position: int) -> str:
+    """The letter label of the word at transcript ``position`` (lane B's B6j, the lead's D885 (1)): two lower-case
+    letters for the first 676 words ('aa' to 'zz'), three for the next 17,576, and so on - letters only, never a digit,
+    and no label the start of another's run of the same length (each length a block of its own)."""
+    if type(position) is not int or position < 0:
+        raise ValueError('a word position is a whole number from 0')
+    size, base = 2, 0
+    while position >= base + len(LABEL_LETTERS) ** size:
+        base += len(LABEL_LETTERS) ** size
+        size += 1
+    rest, letters = position - base, []
+    for _ in range(size):
+        rest, letter = divmod(rest, len(LABEL_LETTERS))
+        letters.append(LABEL_LETTERS[letter])
+    return ''.join(reversed(letters))
+
+
+def labelled_document(texts) -> str:
+    """A table template's transcript as the writer reads it (lane B's B6j, the lead's D885 (1)): one segment per line,
+    ``S12 | [aa]Reflux [ab]of ...`` - each word as str.split cuts its segment (dictation.note.checks.Transcript's words)
+    with its label just before it (word_label), the labels numbering the WHOLE dictation in segment order, so label k is
+    the word at Transcript position k."""
+    lines, position = [], 0
+    for index, text in enumerate(texts, 1):
+        words = []
+        for word in text.split():
+            words.append(f'[{word_label(position)}]{word}')
+            position += 1
+        lines.append(f"{SEGMENT_LABEL.format(index)} | {' '.join(words)}")
+    return '\n'.join(lines)
+
+
 def build(template, others, segments, schema) -> NoteRequest:
     """The request for ``segments`` (the confirmed transcript's) under ``template`` (a dictation.library.Template),
     telling the writer of ``others`` (the other enabled templates), with ``schema`` (lane N's answer schema) as the
@@ -162,7 +205,8 @@ def build(template, others, segments, schema) -> NoteRequest:
     if any(other.id == template.id for other in others):
         raise RequestRefused('the chosen template is among the others')
     texts = segment_texts(segments)
-    document = transcript_document(texts)
+    # lane B's B6j (the lead's D885 (1)): a template with a table section is sent its transcript labelled, word by word
+    document = labelled_document(texts) if table_sections(template) else transcript_document(texts)
     params = {
         'model': NOTE_MODEL,
         'max_tokens': NOTE_MAX_TOKENS,

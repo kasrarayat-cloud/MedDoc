@@ -4,7 +4,8 @@ criteria file this module writes itself. Nothing is sent: the writer is a fake, 
 Each test names the bad shape it fails on: the driver running without its criteria file or with another one; pair k+1
 before pair k's read is recorded as passed, or after a failed read; a step past the cap; a note whose worst case is over
 its reserve; a script text other than the criteria's; a send repeated; a measure that miscounts; a key in a record; and
-a product module importing the harness.
+a product module importing the harness. Lane B's B2, A8 (the checkout's half): an Auto script - its type read by the
+product's own two reads (dictation.note.pick), its note written only in the type they agree on - and its money.
 """
 from __future__ import annotations
 
@@ -170,7 +171,10 @@ class TheCriteriaFileTests(DriverCase):
             'a script in no step': criteria_data(singles=[]),
             'a script used twice': criteria_data(singles=['misfit-1', 'misfit-1']),
             'no pairs': criteria_data(pairs=[]),
-            'another schema': criteria_data(schema='dictation-note-criteria@2'),
+            'another schema': criteria_data(schema='dictation-note-criteria@3'),
+            # lane B's A8: format @2 is @1 and the reserve of one read of an Auto script's type - never without it
+            '@2 without its read reserve': criteria_data(schema='dictation-note-criteria@2'),
+            '@1 with a read reserve': criteria_data(pick_reserve_usd='0.70'),
         }
         broken_script = criteria_data()
         broken_script['scripts']['colo-short-1']['fit'] = {'fits': 'yes', 'better_template': ''}
@@ -343,6 +347,302 @@ class WhatIsRecordedTests(DriverCase):
         self.assertEqual(driver.segments_of('One. Two? Three! Four.\nFive.  Six'),
                          ['One.', 'Two?', 'Three!', 'Four.', 'Five.', 'Six'])
         self.assertEqual(driver.segments_of('A 6.5 mm polyp.'), ['A 6.5 mm polyp.'])
+
+
+# lane B's B1, T12: a table template's answer (vein.duplex@3, format @4) - its rows in `tables`, each cell one run of a
+# segment with its sources, every word of a row in one of its cells (BP-5) - on a synthetic text of four segments
+TABLE_TEXT = ('Venous duplex of the right leg. Great saphenous vein at the junction six millimeters with reflux. '
+              'Um, mid thigh five millimeters no reflux. Perforator at the mid calf three millimeters.')
+
+
+def cell(column, segment, words):
+    return {'column': column, 'text': words, 'sources': [{'segment': segment, 'words': words}]}
+
+
+def table_answer_for(**changes):
+    """The synthetic table answer for TABLE_TEXT: S1 a sentence of Study, S2 and S3 two Superficial veins rows (S3's
+    filler set aside), S4 a Perforator veins row of two cells; ``changes`` replacing its keys."""
+    answer = {'template_fit': {'fits': True, 'better_template': '', 'why': ''},
+              'sections': [{'section': 'study', 'items': [{'sentences': [
+                  {'text': 'Venous duplex of the right leg.', 'sources': [{'segment': 'S1', 'words': ''}]}]}]}],
+              'facts': [{'fact': 'legs', 'item': 0, 'status': 'dictated',
+                         'sources': [{'segment': 'S1', 'words': 'right leg.'}], 'missing': ''},
+                        {'fact': 'extent', 'item': 0, 'status': 'not_dictated', 'sources': [], 'missing': 'not said'}],
+              'set_aside': [{'segment': 'S3', 'words': 'Um,', 'why': 'filler', 'kept_as': []}],
+              'tables': {
+                  'superficial': {'rows': [
+                      {'cells': [cell('vein', 'S2', 'Great saphenous vein at the junction'),
+                                 cell('diameter', 'S2', 'six millimeters'), cell('reflux', 'S2', 'with reflux.')]},
+                      {'cells': [cell('vein', 'S3', 'mid thigh'), cell('diameter', 'S3', 'five millimeters'),
+                                 cell('reflux', 'S3', 'no reflux.')]}]},
+                  'perforators': {'rows': [
+                      {'cells': [cell('perforator', 'S4', 'Perforator at the mid calf'),
+                                 cell('diameter', 'S4', 'three millimeters.')]}]}}}
+    answer.update(changes)
+    return answer
+
+
+class TheCellsAreCountedTests(unittest.TestCase):
+    """Lane B's B1, T12 (BUILD-PLAN 5.1): a table template's answer is measured with its cells - each cell's sources
+    claimed as a sentence's are (so a word in a cell is neither unclaimed nor, once, claimed twice), a table holding a
+    row fills its section (no gap), and its rows and cells counted - counts only, never a word."""
+
+    def setUp(self):
+        library, _, _, _ = driver._product()
+        self.template = library.load('vein.duplex', 3)
+        self.segments = driver.segments_of(TABLE_TEXT)
+        self.script = {'length': 'short', 'fit': {'fits': True, 'better_template': ''}}
+
+    def measured(self, answer):
+        return driver.measures(answer, self.segments, self.template, self.script, {'short': 4, 'realistic': 12})
+
+    def test_a_table_answers_cells_are_claimed_counted_and_fill_their_sections(self):
+        self.assertEqual(len(self.segments), 4)
+        row = self.measured(table_answer_for())
+        self.assertEqual(row['accounting'], {'unlocated_sources': 0, 'unclaimed_words': 0, 'claimed_twice': 0})
+        self.assertEqual(row['tables'], {'rows': 3, 'cells': 8})
+        # of the six required sections, Study (a sentence) and Superficial veins (two rows) are filled
+        self.assertEqual(row['gaps'], 4)
+        self.assertEqual(row['words'], 30)
+        self.assertEqual(row['must_act']['total'], 1)  # the filler
+        for text in ('saphenous', 'millimeters', 'junction'):
+            self.assertNotIn(text, json.dumps(row))  # counts and ids only
+
+    def test_each_rule_reads_the_cells(self):
+        # a cell whose words its segment does not hold is unlocated; a word in no cell is unclaimed; a word in two
+        # cells is claimed twice; a table with no row fills nothing
+        unlocated = table_answer_for()
+        unlocated['tables']['superficial']['rows'][0]['cells'][1] = cell('diameter', 'S2', 'seven millimeters')
+        self.assertEqual(self.measured(unlocated)['accounting'], {'unlocated_sources': 1, 'unclaimed_words': 2,
+                                                                   'claimed_twice': 0})
+        dropped = table_answer_for()
+        del dropped['tables']['perforators']['rows'][0]['cells'][1]  # "three millimeters." in no cell
+        self.assertEqual(self.measured(dropped)['accounting']['unclaimed_words'], 2)
+        self.assertEqual(self.measured(dropped)['tables'], {'rows': 3, 'cells': 7})
+        twice = table_answer_for()  # "six millimeters" in a second cell too, of another row
+        twice['tables']['perforators']['rows'][0]['cells'].append(cell('reflux', 'S2', 'six millimeters'))
+        self.assertEqual(self.measured(twice)['accounting']['claimed_twice'], 2)
+        empty = table_answer_for(tables={'superficial': {'rows': []}, 'perforators': {'rows': []}})
+        measured = self.measured(empty)
+        self.assertEqual((measured['gaps'], measured['tables']), (5, {'rows': 0, 'cells': 0}))
+
+    def test_an_answer_without_tables_is_measured_as_before(self):
+        # the control: a four-key answer's measures name no `tables` (every ledger row of a note without a table keeps
+        # its keys), and its table sections' words are simply unclaimed
+        plain = table_answer_for()
+        del plain['tables']
+        measured = self.measured(plain)
+        self.assertNotIn('tables', measured)
+        self.assertEqual(measured['accounting']['unclaimed_words'], 23)  # S2 and S4 whole, S3 but its filler
+        self.assertEqual(measured['gaps'], 5)
+
+
+# --- lane B's B2, A8 (the checkout's half; BUILD-PLAN 5.2): an Auto script -------------------------------------------
+# A script that names no type ('auto'): the product's own two reads of its type (dictation.note.pick) over the types its
+# category is offered (D777's Q3), read 2 only after a clean read 1, and its note written - the product's own request -
+# only in the type the two agree on. Made-up words; the fake writer answers each send in turn.
+AUTO_SCRIPTS = {
+    'auto-short-1': ('short', SCRIPTS['colo-short-1'][2], 'gi.colonoscopy', 'Procedure was a colonoscopy.'),
+    'auto-real-1': ('realistic', SCRIPTS['egd-real-1'][2], 'gi.egd', 'Procedure was an upper endoscopy.'),
+}
+CATEGORY = 'gastroenterology'
+
+
+def pick_answer(first, second='', quote=''):
+    return {'first': first, 'second': second, 'quote': quote}
+
+
+def auto_criteria(**changes):
+    scripts = {}
+    for script_id, (length, text, expected, _quote) in AUTO_SCRIPTS.items():
+        scripts[script_id] = {
+            'template': 'auto', 'category': CATEGORY, 'length': length,
+            'transcript_sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'left_out_words': ['um', 'uh'],
+            'plants': [], 'fit': {'fits': True, 'better_template': ''}, 'pick': {'first': expected}}
+    data = criteria_data(schema='dictation-note-criteria@2', pick_reserve_usd='0.70', scripts=scripts,
+                         pairs=[['auto-short-1', 'auto-real-1']], singles=[])
+    data.update(changes)
+    return data
+
+
+class EventWriter(FakeWriter):
+    """FakeWriter whose counts and sends are one record in order; ``counted`` a function of the request when given."""
+
+    def __init__(self, answers=(), counted=5_000):
+        super().__init__(answers, counted=counted if isinstance(counted, int) else 0)
+        self.counter = None if isinstance(counted, int) else counted
+        self.events = []
+
+    def count_input_tokens(self, request):
+        self.events.append(('count', request.sha256))
+        self.counts.append(request.sha256)
+        return self.counted if self.counter is None else self.counter(request)
+
+    def send(self, request):
+        self.events.append(('send', request.sha256))
+        return super().send(request)
+
+
+class AutoScriptTests(DriverCase):
+    def setUp(self):
+        super().setUp()
+        for script_id, (_length, text, _expected, _quote) in AUTO_SCRIPTS.items():
+            (self.scripts / f'{script_id}.txt').write_text(text, encoding='utf-8')
+        self.use(auto_criteria())
+
+    def use(self, data, name='auto.json'):
+        path, sha = self.write_criteria(data, name)
+        self.criteria = driver.load_criteria(path, sha)
+        self.criteria_sha = sha
+
+    def agreeing(self, script_id):
+        _length, text, expected, quote = AUTO_SCRIPTS[script_id]
+        return [pick_answer(expected, quote=quote), pick_answer(expected, quote=quote), answer_for(text)]
+
+    def test_two_reads_that_agree_write_the_note_in_that_type_each_send_the_products_own_request(self):
+        library, note_request, note_schema, _ = driver._product()
+        from dictation.note import pick
+        writer = EventWriter(self.agreeing('auto-short-1') + self.agreeing('auto-real-1'))
+        rows = self.step(writer)
+        self.assertEqual([(row['role'], row.get('pick_read'), row['template']) for row in rows], [
+            ('short', 1, 'auto'), ('short', 2, 'auto'), ('short', None, 'gi.colonoscopy@2'),
+            ('realistic', 1, 'auto'), ('realistic', 2, 'auto'), ('realistic', None, 'gi.egd@2')])
+        types = library.enabled_templates(CATEGORY)
+        for at, script_id in ((0, 'auto-short-1'), (3, 'auto-real-1')):
+            _length, text, expected, _quote = AUTO_SCRIPTS[script_id]
+            segments = driver.segments_of(text)
+            with self.subTest(script=script_id):
+                # the reads: the product's own requests (read 2 in pick.ordered's order), in the text form
+                self.assertEqual([writer.sends[at].sha256, writer.sends[at + 1].sha256],
+                                 [pick.build(pick.ordered(types, read), segments).sha256 for read in (1, 2)])
+                self.assertNotIn('format', writer.sends[at].params['output_config'])
+                # the note: the product's own request in the type the reads agreed on, told of its category's others
+                template = library.load(expected, 2)
+                others = library.other_templates(template, CATEGORY)
+                schema = note_schema.answer_schema(template, tuple(other.id for other in others))
+                self.assertEqual(writer.sends[at + 2].sha256,
+                                 note_request.build(template, others, segments, schema).sha256)
+                self.assertEqual(rows[at]['pick'],
+                                 {'readable': True, 'first': expected, 'second': '', 'quote_found': True})
+                self.assertEqual(rows[at + 1]['pick'], rows[at]['pick'])
+                self.assertEqual(rows[at + 2]['auto'], {'outcome': 'picked', 'first': expected, 'expected': expected,
+                                                        'matches': True})
+                self.assertEqual(rows[at + 2]['fit_matches'], True)  # the note measured as every note is
+                for row in rows[at:at + 2]:
+                    stored = json.loads((self.run_dir / row['answer_file']).read_text(encoding='utf-8'))
+                    self.assertEqual(stored['content'][0]['type'], 'text')  # each read kept for free replay
+        # every read and every type's note of the step counted before the first send (a refusal sends nothing), and
+        # every send in the money
+        first_send = next(index for index, (kind, _sha) in enumerate(writer.events) if kind == 'send')
+        self.assertEqual(first_send, 2 * (2 + len(types)))
+        self.assertEqual(driver.spent_usd(driver.ledger_rows(self.run_dir), self.criteria), Decimal('1.920000'))
+        ledger = (self.run_dir / driver.LEDGER).read_text(encoding='utf-8')
+        for text in ('Procedure was a colonoscopy', 'Procedure was an upper endoscopy', 'cecum'):
+            self.assertNotIn(text, ledger)  # ids and booleans: no quote, no transcript word
+
+    def test_reads_that_name_two_types_disagree_quote_nothing_found_or_cannot_be_read_write_no_note(self):
+        short_text = AUTO_SCRIPTS['auto-short-1'][1]
+        quote = AUTO_SCRIPTS['auto-short-1'][3]
+        cases = {
+            'read 1 names two': ([pick_answer('gi.colonoscopy', 'gi.egd', quote)], 1),
+            'read 2 names another': ([pick_answer('gi.colonoscopy', quote=quote),
+                                      pick_answer('gi.egd', quote=quote)], 2),
+            'read 2 names a second': ([pick_answer('gi.colonoscopy', quote=quote),
+                                       pick_answer('gi.colonoscopy', 'gi.egd', quote)], 2),
+            'read 1 quotes words not dictated': ([pick_answer('gi.colonoscopy', quote='a sigmoidoscopy')], 1),
+            'read 1 unreadable': ([{'first': 'gi.colonoscopy', 'quote': quote}], 1),
+            'read 1 names a type not offered': ([pick_answer('ortho.arthroscopy', quote=quote)], 1),
+            'read 1 names none': ([pick_answer('')], 1),
+        }
+        for number, (name, (answers, sent)) in enumerate(cases.items()):
+            with self.subTest(case=name):
+                self.run_dir = self.root / f'run-{number}'
+                # the short script's reads as the case gives them; the realistic one's agree (the pair runs whole)
+                writer = EventWriter(answers + self.agreeing('auto-real-1'))
+                rows = self.step(writer)
+                self.assertEqual(len(writer.sends), sent + 3, 'the short script: no third read, and no note')
+                short = [row for row in rows if row['script'] == 'auto-short-1']
+                self.assertEqual([row.get('pick_read') for row in short], list(range(1, sent + 1)))
+                self.assertEqual(short[-1]['auto'], {'outcome': 'choosing', 'first': '', 'expected': 'gi.colonoscopy',
+                                                     'matches': False})
+                self.assertEqual(rows[-1]['auto']['outcome'], 'picked', 'the control: the realistic script agreed')
+                self.assertNotIn(short_text, (self.run_dir / driver.LEDGER).read_text(encoding='utf-8'))
+        # the control: a script whose expected pick is none (the doctor chooses) matches a read naming none
+        expected_none = auto_criteria()
+        expected_none['scripts']['auto-short-1']['pick'] = {'first': ''}
+        self.run_dir = self.root / 'run-none'
+        self.use(expected_none, 'none.json')
+        row = self.step(EventWriter([pick_answer('')] + self.agreeing('auto-real-1')))[0]
+        self.assertEqual(row['auto'], {'outcome': 'choosing', 'first': '', 'expected': '', 'matches': True})
+        self.assertEqual(row['pick'], {'readable': True, 'first': '', 'second': '', 'quote_found': False})
+
+    def test_the_cap_holds_both_reads_of_each_auto_script_and_a_read_or_note_over_its_reserve_is_never_sent(self):
+        # the step's reserve: the pair's two notes and two reads a script
+        self.use(auto_criteria(cap_usd='5.47'), 'tight.json')  # 2.68 + 4 x 0.70 = 5.48
+        writer = EventWriter(self.agreeing('auto-short-1') + self.agreeing('auto-real-1'))
+        with self.assertRaises(driver.Refused) as caught:
+            self.step(writer)
+        self.assertIn('would pass the cap', str(caught.exception))
+        self.assertEqual(writer.events, [], 'refused before anything is counted')
+        self.use(auto_criteria(cap_usd='5.48'), 'enough.json')  # the control: it fits
+        self.assertEqual(len(self.step(writer)), 6)
+        # a read whose worst case is over the read reserve (6,000 tokens in: $0.704 > $0.70): nothing sent
+        self.run_dir = self.root / 'run-read'
+        self.use(auto_criteria(), 'read.json')
+        writer = EventWriter(self.agreeing('auto-short-1'), counted=6_000)
+        with self.assertRaises(driver.Refused) as caught:
+            self.step(writer)
+        self.assertIn('over the read reserve', str(caught.exception))
+        self.assertEqual((writer.sends, driver.ledger_rows(self.run_dir)), ([], []))
+        # one type's note over the note reserve: nothing sent, the reads neither
+        from dictation.note import pick
+        self.run_dir = self.root / 'run-note'
+        def counted(request):  # the reads 5,000 tokens in (inside their reserve), every note 6,000 ($1.344 > $1.34)
+            return 5_000 if request.params['max_tokens'] == pick.PICK_MAX_TOKENS else 6_000
+        writer = EventWriter(self.agreeing('auto-short-1'), counted=counted)
+        with self.assertRaises(driver.Refused) as caught:
+            self.step(writer)
+        self.assertIn('over the note reserve', str(caught.exception))
+        self.assertEqual((writer.sends, driver.ledger_rows(self.run_dir)), ([], []))
+
+    def test_an_auto_script_needs_format_2_its_category_and_its_expected_pick(self):
+        def broken(change):
+            data = auto_criteria()
+            change(data['scripts']['auto-short-1'])
+            return data
+        bad = {
+            'an auto script in an @1 file': {key: value for key, value in auto_criteria(
+                schema='dictation-note-criteria@1').items() if key != 'pick_reserve_usd'},
+            'no read reserve': {key: value for key, value in auto_criteria().items() if key != 'pick_reserve_usd'},
+            'no category': broken(lambda script: script.pop('category')),
+            'a category not a slug': broken(lambda script: script.update(category='Gastroenterology!')),
+            'no expected pick': broken(lambda script: script.pop('pick')),
+            'an expected pick in other keys': broken(lambda script: script.update(pick={'type': 'gi.egd'})),
+            'an expected pick not text': broken(lambda script: script.update(pick={'first': 7})),
+            'a category on a script by hand': criteria_data(schema='dictation-note-criteria@2', pick_reserve_usd='0.70',
+                                                            scripts={**criteria_data()['scripts']}),
+        }
+        bad['a category on a script by hand']['scripts']['colo-short-1']['category'] = CATEGORY
+        for name, data in bad.items():
+            with self.subTest(case=name):
+                path, sha = self.write_criteria(data, f'bad-{len(name)}.json')
+                with self.assertRaises(driver.Refused):
+                    driver.load_criteria(path, sha)
+        # the controls: format @2 loads, with its Auto scripts and with scripts by hand alone
+        self.assertEqual(self.criteria.pick_reserve, Decimal('0.70'))
+        path, sha = self.write_criteria(criteria_data(schema='dictation-note-criteria@2', pick_reserve_usd='0.70'),
+                                        'hand.json')
+        self.assertEqual(len(driver.load_criteria(path, sha).steps), 3)
+        # an expected type its category is not offered is refused when the step runs, before anything is sent
+        self.run_dir = self.root / 'run-other'
+        other = auto_criteria()
+        other['scripts']['auto-short-1']['pick'] = {'first': 'ortho.arthroscopy'}
+        self.use(other, 'other.json')
+        writer = EventWriter(self.agreeing('auto-short-1'))
+        with self.assertRaises(driver.Refused) as caught:
+            self.step(writer)
+        self.assertIn('not offered', str(caught.exception))
+        self.assertEqual(writer.events, [])
 
 
 class NothingImportsTheHarnessTests(unittest.TestCase):

@@ -28,6 +28,10 @@ const POSTROLL = 300 * 16;  // DICTATION_POSTROLL_MS's default
 const DICTATION_ID = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f';
 const TAG = '5b2d8f0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
 const OTHER_TAG = '9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+// lane B's B2, A7 (BUILD-PLAN 2.2): Auto's two fixed lines as the page shell carries them (dictation/page.py AUTO_LINES, in
+// data-auto-lines-json): begin with the kind of note, one note per dictation; never the patient's name or date of birth
+const AUTO_LINES = ['Begin by saying what kind of note this is. One note per dictation: a second procedure or visit is dictated as its own note.',
+  'Never say the patient\'s name or date of birth: they are typed above.'];
 const SHELL = {
   templates: [
     { id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', cues: [{ title: 'Procedure', cue: 'Say the procedure.' }],
@@ -38,6 +42,7 @@ const SHELL = {
         'Two procedures in one session? Give the sedation times in one note only, and say so in the other.'] },
   ],
   printName: 'Dr Synthetic Signer', prerollMs: 400, postrollMs: 300, workletUrl: '/static/dictation/dictation-worklet.js',
+  autoLines: AUTO_LINES,
 };
 
 // --- fakes ---------------------------------------------------------------------------------------------------------------
@@ -245,7 +250,9 @@ function reset() {
     acting: 0, late: [], discarding: null, drawnNav: 0, signing: null, signingNow: false, notice: '', refused: new Map(),
     // repair 4's own fields, clean for every test (its attack's lens B: a press left over could open a box in the next one)
     lineCheck: null, editingDrawn: null, checkSaid: null, discardsOut: 0, reads: 0, drawnRead: 0, givenBack: new Set(),
-    finishingKeys: new Set() });
+    finishingKeys: new Set(), more: null,  // lane B's A7: what is open of a screen (a page before it ignores the key)
+    noteActOut: null,  // D800 (2): no note act left in flight by a test before (a page before it ignores the key)
+    tableCheckWas: null, tableCheckHtml: null });  // lane B's B6m (D896 Q2): no table check drawn by a test before
   timers.list = [];
   requests.length = 0;
   held.length = 0;
@@ -1040,7 +1047,7 @@ const REVIEW = () => {
   ];
   const shown = lines.map(each => each.text).join('\n');
   return {
-    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 7, signed: false, readable: true, reason: '',
+    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 7, revision: 4, signed: false, readable: true, reason: '',
     template: { id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', print_title: 'Colonoscopy Report' },
     identity_lines: ['Patient: ZZPATIENTZZ Synthetic', 'Date of birth: 1 Jan 1970'],
     header_lines: ['Colonoscopy Report', 'Date of service: 14 Jan 2027', 'Endoscopist: Dr Synthetic Signer'],
@@ -1057,8 +1064,8 @@ const REVIEW = () => {
           { sentence: 's2', section: 'findings', section_title: 'Findings', item: 'i1', item_number: 1, text: 'The polyp was removed.' }],
         kept_as: [], kept_as_words: '', used_positions: [] },
       { id: '20:21', start: 20, end: 21, positions: [20], words: 'fourteen', kind: 'set_aside', reason: 'repetition', reason_label: 'Repetition',
-        decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' },
-          { choice: 'keep_this_one', label: 'Keep this one' }],
+        // D800 (1): Keep both and Keep the printed one - the server offers no Keep this one since the lead's D800
+        decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' }],
         offers: [{ sentence: 's2', section: 'findings', section_title: 'Findings', item: 'i1', item_number: 1, text: 'The polyp was removed.' }],
         kept_as: [19], kept_as_words: 'fourteen', used_positions: [] },
       { id: '30:33', start: 30, end: 33, positions: [30, 31, 32], words: 'await the pathology', kind: 'edit', reason: 'edit',
@@ -1111,7 +1118,7 @@ test('"Not in the note" shows every entry struck through at its place in its lin
   // that names none)
   assert.match(e2, /data-choice="put_back" data-sentence="s2">Keep both into Findings, item 1: “The polyp was removed\.”</);
   assert.match(e2, />Keep the printed one</);
-  assert.match(e2, />Keep this one</);
+  assert.doesNotMatch(e2, /Keep this one/, 'D800 (1): no such choice');
   const e3 = html.slice(html.indexOf('id="entry-30:33"'));
   assert.match(e3, /Removed by your edit/);
   assert.doesNotMatch(e3, /data-action="decide"/, 'an edit decided it');
@@ -1170,7 +1177,7 @@ test('the page\'s digest is the standard one for any text', () => {
   for (const sample of samples) assert.equal(D.textDigest(sample), crypto.createHash('sha256').update(sample, 'utf8').digest('hex'), JSON.stringify(sample.slice(0, 20)));
 });
 
-test("every act the page sends is lane N's: {draft, op}, a choice's op exactly as the server gave it", async () => {
+test("every act the page sends is lane N's: {draft, revision, op}, a choice's op exactly as the server gave it", async () => {
   reset();
   const review = REVIEW();
   D.page.dictation = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review };
@@ -1196,23 +1203,30 @@ test("every act the page sends is lane N's: {draft, op}, a choice's op exactly a
     return JSON.parse(posts[0].body);
   };
   assert.deepEqual(await sent({ action: 'decide', entry: '12:13', choice: 'put_back', sentence: 's1' }),
-    { draft: 7, op: { op: 'decide', start: 12, end: 13, choice: 'put_back', sentence: 's1' } });
-  assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'keep_this_one' }),
-    { draft: 7, op: { op: 'decide', start: 20, end: 21, choice: 'keep_this_one' } });
+    { draft: 7, revision: 4, op: { op: 'decide', start: 12, end: 13, choice: 'put_back', sentence: 's1' } });
+  assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'leave_out' }),
+    { draft: 7, revision: 4, op: { op: 'decide', start: 20, end: 21, choice: 'leave_out' } });
+  // D879 (I2): a Leave it out of one place is sent by its own id, the place in it
+  assert.deepEqual(await sent({ action: 'decide', entry: '20:21', choice: 'leave_out_of:s2' }),
+    { draft: 7, revision: 4, op: { op: 'decide', start: 20, end: 21, choice: 'leave_out_of:s2' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' }),
-    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
+    { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'sedation_elsewhere' }),
-    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'sedation_elsewhere' } });
+    { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'sedation_elsewhere' } });
   assert.deepEqual(await sent({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' }, 'From 9:02 to 9:20.'),
-    { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: 'From 9:02 to 9:20.' } });
+    { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: 'From 9:02 to 9:20.' } });
   assert.deepEqual(await sent({ action: 'edit-typed', field: 'date_of_service' }, '2027-01-15'),
-    { draft: 7, op: { op: 'field', field: 'date_of_service', value: '2027-01-15' } });
+    { draft: 7, revision: 4, op: { op: 'field', field: 'date_of_service', value: '2027-01-15' } });
   Object.assign(review.not_in_note[0], { decided: true, decision: 'leave_out', choices: [], offers: [] });  // s1, s2 free
-  assert.deepEqual(await sent({ action: 'delete-sentence', sentence: 's1' }), { draft: 7, op: { op: 'delete', sentence: 's1' } });
+  assert.deepEqual(await sent({ action: 'delete-sentence', sentence: 's1' }), { draft: 7, revision: 4, op: { op: 'delete', sentence: 's1' } });
   assert.deepEqual(await sent({ action: 'edit-sentence', sentence: 's2' }, 'The polyp was taken out.'),
-    { draft: 7, op: { op: 'edit', sentence: 's2', text: 'The polyp was taken out.' } });
+    { draft: 7, revision: 4, op: { op: 'edit', sentence: 's2', text: 'The polyp was taken out.' } });
   requests.length = 0;
   review.draft = null;  // a review with no draft id: nothing is sent
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(requests.filter(request => request.method === 'POST').length, 0);
+  Object.assign(review, { draft: 7, revision: null });  // D800 (2): nor one with no revision - the server would refuse it
   click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
   await settle();
   assert.equal(requests.filter(request => request.method === 'POST').length, 0);
@@ -1260,6 +1274,83 @@ test("words set aside and also printed are their own entry, kept where they prin
   review.open_count = 4;
   assert.equal(D.openCount(review).page, 4);
   assert.match(D.notInNoteView(review), /data-entry="13:14" data-choice="put_back">Keep it in the note</);
+});
+
+test("a used entry's card says its words print in the note now and that an answer takes them out only of the places it names (D859 (N3), D885 (3))", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out of Findings, item 1' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const html = D.notInNoteView(review);
+  const card = html.slice(html.indexOf('id="entry-13:14"'));
+  const line = '<p class="entry-used">These words print in the note now: an answer takes them out only of the places it names.</p>';
+  assert.equal(D.USED_ENTRY_TEXT, 'These words print in the note now: an answer takes them out only of the places it names.');
+  assert.ok(card.includes(line), 'the used entry says it');
+  assert.match(card, /data-entry="13:14" data-choice="leave_out">Leave it out of Findings, item 1</);
+  assert.ok(!card.includes('Kept:'), 'and names no copy as kept');
+  assert.ok(!html.slice(0, html.indexOf('id="entry-13:14"')).includes(line), 'a listed entry does not');
+  review.used_and_set_aside[0] = { ...review.used_and_set_aside[0], decided: true, decision: 'leave_out', choices: [] };
+  assert.ok(!D.notInNoteView(review).includes(line), 'once decided it is not said');
+});
+
+test("D885 (3): a used entry printing in two places offers ONE Leave it out naming both, and its line names no button", async () => {
+  // lane B's B6j - moved from B6i's D879 (I2) shape (a Leave it out of each place, each its own id 'leave_out_of:<s>')
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' },
+      { choice: 'leave_out', label: 'Leave it out of Findings, item 1 and Impression, item 1' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const card = D.notInNoteView(review).slice(D.notInNoteView(review).indexOf('id="entry-13:14"'));
+  assert.match(card, /data-entry="13:14" data-choice="leave_out">Leave it out of Findings, item 1 and Impression, item 1</);
+  assert.doesNotMatch(card, /leave_out_of/);
+  assert.ok(card.includes(D.USED_ENTRY_TEXT), 'the line: true for one place named or several');
+  assert.doesNotMatch(D.USED_ENTRY_TEXT, /Leave|Keep|button|alone/, 'it names no button and no "alone"');
+});
+
+test("R11-VIEW-3 (D879): a used identifier's card names no button it lacks - its Leave out names its place", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'identifier', reason_label: 'Identifier', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: "This is not the patient's identity: keep it" },
+      { choice: 'leave_out', label: 'Leave out of Indication' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const card = D.notInNoteView(review).slice(D.notInNoteView(review).indexOf('id="entry-13:14"'));
+  const said = card.slice(card.indexOf('<p class="entry-used">'), card.indexOf('</p>', card.indexOf('<p class="entry-used">')));
+  assert.ok(said.length > 20, card);
+  for (const name of ['Leave it out', 'Leave out', 'Keep it in the note', 'Put it back']) assert.ok(!said.includes(name), said);
+  assert.match(card, />Leave out of Indication</);
+});
+
+test("R10-VIEW-4 (D862 (L)): a used repetition's card never says to edit a value to keep the first version - its words print, and Keep it in the note keeps them", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const html = D.notInNoteView(review);
+  const first = `<p class="entry-first">${D.FIRST_VERSION_TEXT}</p>`;
+  assert.ok(!html.slice(html.indexOf('id="entry-13:14"')).includes(first), 'the used card does not');
+  assert.ok(html.slice(html.indexOf('id="entry-20:21"'), html.indexOf('id="entry-30:33"')).includes(first),
+    'a listed repetition still does');
+});
+
+test("R10-VIEW-3 (D862 (L)): before Sign, a used entry's words are listed as in the note and set aside - never as not in the note", () => {
+  const review = REVIEW();
+  review.used_and_set_aside.push({ id: '13:14', start: 13, end: 14, positions: [13], words: 'perforation.', kind: 'set_aside',
+    reason: 'repetition', reason_label: 'Repetition', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep it in the note' }, { choice: 'leave_out', label: 'Leave it out' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [13] });
+  const html = D.beforeSignView(review, D.openCount(review));
+  assert.ok(html.includes('<li>In the note and set aside: “perforation.”</li>'), html);
+  assert.ok(!html.includes('Not in the note: “perforation.”'), html);
+  assert.ok(html.includes('<li>Not in the note: “'), 'a listed entry is still listed as not in the note');
+});
+
+test("R10-VIEW-1 (D862 (B)): an item's choice buttons wrap their label inside the screen, so no label is cut at its end", () => {
+  const css = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8');
+  assert.match(css, /\.choices \.button\{white-space:normal;max-width:100%;text-align:left;padding:8px 16px\}/);
 });
 
 test("an entry plays from the confirmed words' times, which lane A's detail gives in lane N's positions", () => {
@@ -1332,7 +1423,7 @@ test('with more than two templates offered, the fit mark offers the one the writ
   assert.ok(!again(unknown).some(pair => pair[0] === 'gi.egd'));
 });
 
-test('the Dictate screen shows the chosen template\'s own two lines, and before a choice only the lines all share', () => {
+test('the Dictate screen shows the chosen template\'s own two lines, Auto\'s two from the shell while Auto is chosen (lane B\'s A7), and with no choice only the lines all share', () => {
   // D562: a practice is offered more than one kind of note, and an operation's lines would contradict a procedure's
   const operation = ['Everything done in this operation goes in one note.', 'Never say the patient\'s name.'];
   const procedure = ['One procedure per dictation.', 'Never say the patient\'s name.'];
@@ -1340,8 +1431,10 @@ test('the Dictate screen shows the chosen template\'s own two lines, and before 
     { id: 'neuro.acdf', version: 1, title: 'ACDF', cues: [], lines: operation },
     { id: 'general.procedure', version: 1, title: 'Procedure note', cues: [], lines: procedure }] };
   const lines = html => [...html.matchAll(/<p class="dictate-line">([^<]*)<\/p>/g)].map(match => match[1]);
-  assert.deepEqual(lines(D.dictateView(shell, { name: '' })), [D.escapeHtml('Never say the patient\'s name.')],
-    'before a choice: only what every offered template says');
+  assert.deepEqual(lines(D.dictateView(shell, { name: '' })), AUTO_LINES.map(D.escapeHtml),
+    'the screen opens in Auto (D777 Q1): its two lines, from the shell');
+  assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: '' })), [D.escapeHtml('Never say the patient\'s name.')],
+    'no choice: only what every offered template says');
   assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: 'neuro.acdf' })), operation.map(D.escapeHtml));
   assert.deepEqual(lines(D.dictateView(shell, { name: '', chosen: 'general.procedure' })), procedure.map(D.escapeHtml));
   assert.match(D.dictateView(shell, { name: '' }), /<div id="dictateLines">/, 'the lines sit where a choice redraws them');
@@ -1396,13 +1489,13 @@ test('the sedation question offers the other note as a third answer, and the ref
   assert.match(speech, /data-action="discard">Discard</);
 });
 
-test('the Dictate screen: the name to print, no template chosen, the two lines, the typed fields, the box and the browser line', () => {
+test('the Dictate screen: the name to print, Auto chosen (lane B\'s A7), its two lines, the typed fields, the box and the browser line', () => {
   const unset = D.dictateView(SHELL, { name: '' });
   assert.match(unset, /<label for="printName">Your name as it prints on your notes<\/label>/);
-  assert.match(unset, /<select id="template"><option value="" selected>Choose a template<\/option><option value="gi\.colonoscopy">Colonoscopy<\/option><option value="gi\.egd">Upper endoscopy<\/option><\/select>/);
-  assert.equal((unset.match(/ selected/g) || []).length, 2, 'only the empty choice and "Not sure" are preselected');
-  assert.match(unset, /One procedure per dictation\. Both in one session\? Dictate each as its own note\./);
-  assert.match(unset, /Two procedures in one session\? Give the sedation times in one note only, and say so in the other\./);
+  assert.match(unset, /<select id="template"><option value="auto" selected>Auto: chosen from what you say<\/option><option value="gi\.colonoscopy">Colonoscopy<\/option><option value="gi\.egd">Upper endoscopy<\/option><\/select>/);
+  assert.equal((unset.match(/ selected/g) || []).length, 2, 'only Auto (D777 Q1) and "Not sure" are preselected');
+  for (const line of AUTO_LINES) assert.ok(unset.includes(`<p class="dictate-line">${D.escapeHtml(line)}</p>`), line);
+  assert.doesNotMatch(unset, /One procedure per dictation/, 'no template\'s own lines before one is chosen by hand');
   for (const [key, , kind] of D.TYPED_FIELDS.filter(([, , kind]) => kind !== 'select')) {
     const limit = kind === 'text' ? ` maxlength="${D.TYPED_CHARS}"` : '';  // lane A's limits.typed_field_chars
     assert.match(unset, new RegExp(`<input id="typed-${key}" data-typed="${key}" type="${kind}"${limit} autocomplete="off" spellcheck="false">`));
@@ -1695,7 +1788,8 @@ const THIRD_ID = '1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b';
 const route = name => CONTRACT.routes.find(item => item.name === name);
 // the body a route takes, by lane A's contract: no key it does not list, every key it lists that is not optional
 function bodyProblems(name, body) {
-  const listed = route(name).request.keys;
+  // lane B's B2 (A7): an Auto start's body is lane A's request_auto (it names no template); every other body its request
+  const listed = (body.auto === true && route(name).request_auto || route(name).request).keys;
   const sent = Object.keys(body);
   return [...sent.filter(key => !(key in listed)).map(key => `${name}: ${key} is not lane A's`),
     ...Object.entries(listed).filter(([key, about]) => !/^optional/.test(about) && !sent.includes(key))
@@ -2012,7 +2106,7 @@ test('PAGE-1: a start that answers after its screen was left binds nothing, and 
 test('PAGE-3: an act that answers after the doctor went on draws nothing, and letting go always ends a take', async () => {
   reset();
   const noteA = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
-    review: { draft: 3, lines: [reviewLine('title', 'Colonoscopy Report')], not_in_note: [{ id: '5:6', start: 5, end: 6,
+    review: { draft: 3, revision: 1, lines: [reviewLine('title', 'Colonoscopy Report')], not_in_note: [{ id: '5:6', start: 5, end: 6,
       positions: [5], words: 'um', reason: 'filler', decision: '', choices: [{ choice: 'leave_out', label: 'Leave it out' }], offers: [] }],
     used_and_set_aside: [], items: [], fit: { misfit: false }, open_count: 1, sign_box: {} } };
   const recordingB = { id: SECOND_ID, client_key: START_KEY, state: 'recording', template: { id: 'gi.egd', version: 1 },
@@ -2310,7 +2404,7 @@ test('FID-2: the facts the writer judged from the doctor\'s words are listed wit
   click({ action: 'answer-fact', fact: 'fact:lesion_action:i1', choice: 'not_done' });
   await settle();
   const sent = requests.find(request => request.url.endsWith('/note'));
-  assert.deepEqual(JSON.parse(sent.body), { draft: 7, op: { op: 'fact', fact: 'lesion_action', item: 'i1', answer: 'not_done' } });
+  assert.deepEqual(JSON.parse(sent.body), { draft: 7, revision: 4, op: { op: 'fact', fact: 'lesion_action', item: 'i1', answer: 'not_done' } });
 });
 
 test('FID-3: a self-correction shows the kept words beside the words set aside, each with its own play', () => {
@@ -2838,7 +2932,7 @@ test('SG-3: his own one-click answer is listed with the question\'s other answer
   click({ action: 'answer-fact', fact: 'fact:sedation_time:', choice: 'not_done' });
   await settle();
   const sent = requests.find(request => request.url.endsWith('/note'));
-  assert.deepEqual(JSON.parse(sent.body), { draft: 7, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
+  assert.deepEqual(JSON.parse(sent.body), { draft: 7, revision: 4, op: { op: 'fact', fact: 'sedation_time', item: '', answer: 'not_done' } });
 });
 
 // === the templates merge (laneINT2/MERGE-TEMPLATES.md): the page hunks both branches changed, held to both ===========
@@ -3713,7 +3807,7 @@ test('D609-3: a check that finds a line contradicted draws its item quoting both
   click({ action: 'answer', item: item.id, choice: 'line_remove' });
   await settle(20);
   const sent = requests.filter(request => request.url.endsWith('/note')).map(request => JSON.parse(request.body));
-  assert.deepEqual(sent, [{ draft: 7, op: { op: 'line_remove', line: 'fact:retrieval:i1' } }], 'Remove sends its own act');
+  assert.deepEqual(sent, [{ draft: 7, revision: 4, op: { op: 'line_remove', line: 'fact:retrieval:i1' } }], 'Remove sends its own act');
   D.endAll('test');
 });
 
@@ -5657,5 +5751,2233 @@ test('D640R-2 (D644): a Space released on a box inside the window ends the defer
   D.onKeyUp({ ...SPACE, target: { tagName: 'INPUT', type: 'text' } });  // released with the focus moved into a box
   timers.advance(1000);
   assert.equal(Boolean(recorder.held), false, 'no take with nothing held');
+  D.endAll('test');
+});
+
+// --- lane B's B1, step T8: a table section's rows drawn as one table (BUILD-PLAN 2.1 and 3.7; BP-11; N12) ----------------
+// Lane N's review payload of a table draft in its real shape (dictation/note/checks.py `_review_lines`, as the made-up
+// vein duplex draft of tests/dictation_table_support.py composes): a row line {kind: 'row', section, item, cells} carries
+// one cell per column in column order, each {column, title, text ('' when he said nothing there), sentences: [{id, text,
+// held_by}]}; its text is lane R's row line (note_document.printed_row), written out here by hand. Made-up words only.
+const tableLine = (kind, text, more = {}) => ({ kind, text, field: '', value: '', section: '', item: '', sentences: [],
+  fixed: '', cells: [], ...more });
+const tableCell = (column, title, words, id, heldBy = []) => ({ column, title, text: words,
+  sentences: id ? [{ id, text: words, held_by: heldBy }] : [] });
+const SUPERFICIAL_TITLES = ['Vein and segment', 'Diameter', 'Reflux'];
+const PERFORATOR_TITLES = ['Perforator and site', 'Diameter', 'Reflux'];
+const ROW_LINES = [
+  'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two seconds.',
+  'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
+  'Perforator and site: Perforator at the mid calf; Diameter: three millimeters',  // its Reflux said nothing: left out
+];
+const TABLE_REVIEW = () => {
+  const held = ['40:41'];  // the undecided entry below holds s7 (a cell) and s9 (a sentence)
+  const lines = [
+    tableLine('identity', 'Patient: ZZPATIENTZZ Synthetic', { field: 'patient', value: 'ZZPATIENTZZ Synthetic' }),
+    tableLine('identity', 'Date of birth: 1 Jan 1970', { field: 'date_of_birth', value: '1970-01-01' }),
+    tableLine('title', 'Venous Duplex Tables Report'),
+    tableLine('header', 'Date of service: 14 Jan 2027', { field: 'date_of_service', value: '2027-01-14' }),
+    tableLine('blank', ''),
+    tableLine('heading', 'SUPERFICIAL VEINS', { section: 'superficial' }),
+    tableLine('row', ROW_LINES[0], { section: 'superficial', item: 'i3', cells: [
+      tableCell('vein', 'Vein and segment', 'Great saphenous vein at the junction', 's3'),
+      tableCell('diameter', 'Diameter', 'six millimeters', 's4'), tableCell('reflux', 'Reflux', 'with reflux of two seconds.', 's5')] }),
+    tableLine('row', ROW_LINES[1], { section: 'superficial', item: 'i4', cells: [
+      tableCell('vein', 'Vein and segment', 'Mid thigh', 's6'), tableCell('diameter', 'Diameter', 'five millimeters', 's7', held),
+      tableCell('reflux', 'Reflux', 'no reflux.', 's8')] }),
+    tableLine('sentence', 'The small saphenous vein is not dilated.', { section: 'superficial', item: 'i5',
+      sentences: [{ id: 's9', text: 'The small saphenous vein is not dilated.', held_by: held }] }),
+    tableLine('blank', ''),
+    tableLine('heading', 'PERFORATOR VEINS', { section: 'perforators' }),
+    tableLine('row', ROW_LINES[2], { section: 'perforators', item: 'i7', cells: [
+      tableCell('perforator', 'Perforator and site', 'Perforator at the mid calf', 's11'),
+      tableCell('diameter', 'Diameter', 'three millimeters', 's12'), tableCell('reflux', 'Reflux', '', '')] }),
+    tableLine('blank', ''),
+  ];
+  const shown = lines.map(each => each.text).join('\n');
+  const rowItem = { id: 'row:i4', kind: 'row', label: `You dictated: 'Mid thigh five millimeters no reflux.'. This row says: '${ROW_LINES[1]}'.`,
+    detail: 'Superficial veins, row 2', decided: '', sentence: '', sentences: [], choices: [
+      reviewChoice('keep_row', 'Keep the row', { op: 'keep_row', row: 'i4', text: ROW_LINES[1], check: 'c1' }),
+      reviewChoice('delete_item', 'Delete the row', { op: 'delete_item', item: 'i4' })] };
+  return {
+    schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 9, revision: 6, signed: false, readable: true, reason: '',
+    template: { id: 'vein.duplex_tables', version: 1, title: 'Venous duplex tables', print_title: 'Venous Duplex Tables Report' },
+    identity_lines: lines.slice(0, 2).map(each => each.text), header_lines: lines.slice(2, 4).map(each => each.text), lines,
+    transcript: [{ label: 'S4', words: [reviewWord(38, 'Mid'), reviewWord(39, 'thigh'), reviewWord(40, 'about', '40:41'),
+      reviewWord(41, 'five'), reviewWord(42, 'millimeters')] }],
+    not_in_note: [{ id: '40:41', start: 40, end: 41, positions: [40], words: 'about', kind: 'set_aside', reason: 'filler',
+      reason_label: 'Filler', decided: false, decision: '', choices: [{ choice: 'put_back', label: 'Put it back' },
+        { choice: 'leave_out', label: 'Leave it out' }],
+      offers: [{ sentence: 's7', section: 'superficial', section_title: 'Superficial veins', item: 'i4', item_number: null, text: 'five millimeters' },
+        { sentence: 's9', section: 'superficial', section_title: 'Superficial veins', item: 'i5', item_number: null,
+          text: 'The small saphenous vein is not dilated.' }],
+      kept_as: [], kept_as_words: '', used_positions: [] }],
+    not_in_note_count: 1, used_and_set_aside: [], items: [rowItem],
+    sections: [{ key: 'superficial', title: 'Superficial veins', shape: 'table' }, { key: 'perforators', title: 'Perforator veins', shape: 'table' }],
+    facts: [], fit: { fits: true, better_template: '', misfit: false, kind: '', sentence: '' },
+    open: [{ id: 'entry:40:41' }, { id: 'row:i4' }], open_count: 2, can_sign: false,
+    line_check: { state: 'done', lines: 3, checked: 3 },
+    shown_text: shown, shown_sha256: crypto.createHash('sha256').update(shown, 'utf8').digest('hex'),
+    sign_box: { patient: 'ZZPATIENTZZ Synthetic', date_of_birth: '1 Jan 1970', name_to_print: 'Dr Synthetic Signer' },
+  };
+};
+// every part answered (the entry left out, the row kept), as the server then answers: nothing holds a cell
+function resolvedTable(review) {
+  resolved(review);
+  for (const line of review.lines) {
+    for (const sentence of [...line.sentences, ...line.cells.flatMap(cell => cell.sentences)]) sentence.held_by = [];
+  }
+  review.can_sign = true;
+  return review;
+}
+const tableDetail = review => ({ id: DICTATION_ID, state: 'review', template: { id: 'vein.duplex_tables', version: 1 }, review });
+// the page's drawing of a table's pieces: every cell's words and every column title (the class names the page draws)
+const CELL_SPAN = /<span class="line-text cell-text">([^<]*)<\/span>/g;
+const TITLE_SPAN = /<span class="line-text col-title">([^<]*)<\/span>/g;
+// the review drawn into a document the page reads back (liveDocument), the Sign box beside it; with a slow or given answer
+async function drawnTable(review, { onPost = () => ({ status: 200, body: {} }) } = {}) {
+  reset();
+  const detail = tableDetail(review);
+  Object.assign(D.page, { dictation: detail, dictationId: DICTATION_ID, screen: 'note' });
+  respond = (url, init) => (init.method === 'POST' ? onPost(url, init) : { status: 200, body: detail });
+  const dialog = dialogElement();
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  return { detail, dialog, screen };
+}
+const posted = () => requests.filter(request => request.method === 'POST').map(request => JSON.parse(request.body));
+
+test('T8 (BP-11): a table section\'s row lines are drawn as one table - its column titles once, as column headers, then a table row a row line, each cell\'s words in its own span with its Edit and Delete beside it, each row its Delete', () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const review = TABLE_REVIEW();
+  const root = dom(D.noteView(SHELL, tableDetail(review), D.page));
+  const tables = root.all('#noteLines table');
+  assert.equal(tables.length, 2, 'one table a table section');
+  const [superficial, perforators] = tables;
+  assert.deepEqual(superficial.all('thead th').map(th => [th.text, th.attr('scope')]), SUPERFICIAL_TITLES.map(title => [title, 'col']));
+  assert.deepEqual(perforators.all('thead th').map(th => [th.text, th.attr('scope')]), PERFORATOR_TITLES.map(title => [title, 'col']));
+  const cells = table => table.all('tbody tr').map(row => row.all('td .cell-text').map(span => span.text));
+  assert.deepEqual(cells(superficial), [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
+    ['Mid thigh', 'five millimeters', 'no reflux.']]);
+  assert.deepEqual(cells(perforators), [['Perforator at the mid calf', 'three millimeters', '']], 'a cell he said nothing in is drawn empty');
+  assert.deepEqual(superficial.all('tbody tr').map(row => row.attr('data-line')), ['6', '7'], 'each table row is its row line');
+  // a cell's acts beside its words, never inside them; the row's Delete at its end
+  assert.equal(root.all('#noteLines .cell-text button').length, 0);
+  assert.deepEqual(superficial.all('tbody tr')[1].all('button').map(button => [button.attr('data-action'),
+    button.attr('data-sentence') ?? button.attr('data-item'), button.text]), [
+    ['edit-sentence', 's6', 'Edit'], ['delete-sentence', 's6', 'Delete'], ['edit-sentence', 's7', 'Edit'], ['delete-sentence', 's7', 'Delete'],
+    ['edit-sentence', 's8', 'Edit'], ['delete-sentence', 's8', 'Delete'], ['delete-row', 'i4', 'Delete the row']]);
+  assert.deepEqual(perforators.all('tbody tr')[0].all('td')[2].all('button').map(button => [button.attr('data-action'), button.text]),
+    [['type-cell', 'Type it']], 'an empty cell offers Type it alone (D792, B1\'s second repair)');
+  // every piece of the note's text the page draws, in its order: a line's whole text; a table's titles, then its cells
+  assert.deepEqual(root.all('#noteLines .line-text').map(span => span.text), [
+    ...review.lines.slice(0, 6).map(line => line.text), ...SUPERFICIAL_TITLES,
+    'Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.', 'Mid thigh', 'five millimeters', 'no reflux.',
+    'The small saphenous vein is not dilated.', '', 'PERFORATOR VEINS', ...PERFORATOR_TITLES, 'Perforator at the mid calf',
+    'three millimeters', '', '']);
+  for (const line of ROW_LINES) {
+    assert.ok(!root.all('#noteLines .line-text').some(span => span.text === line), 'a row line is never drawn as one string');
+  }
+  // a line that is no row is drawn as before, its sentence's acts beside it
+  assert.equal(root.all('#noteLines p.note-line.sentence .line-text')[0]?.text, 'The small saphenous vein is not dilated.');
+  // shown as signed: a cell's spaces kept, its rules thin, no fill (the stylesheet)
+  const css = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8');
+  assert.match(css, /\.line-text\{white-space:pre-wrap\}/);
+  const rules = css.match(/[^}]*\.note-table[^{]*\{[^}]*\}/g) || [];
+  assert.ok(rules.some(rule => /border-collapse:collapse/.test(rule)), 'one table, its rules joined');
+  assert.ok(rules.length && rules.every(rule => !/background/.test(rule)), 'no fill');
+});
+
+test('N12 (T8): Sign reads each row line back from the grid it drew - its drawn cells under its drawn titles - and signs the digest of exactly that text', async () => {
+  // the rule the page reads a row back by: each cell he said something in, after its title and ': ', joined by '; '
+  assert.equal(D.rowText(SUPERFICIAL_TITLES, ['Mid thigh', 'five millimeters', 'no reflux.']), ROW_LINES[1]);
+  assert.equal(D.rowText(PERFORATOR_TITLES, ['Perforator at the mid calf', 'three millimeters', '']), ROW_LINES[2]);
+  assert.equal(D.rowText(SUPERFICIAL_TITLES, ['', 'five millimeters', '']), 'Diameter: five millimeters');
+  const review = resolvedTable(TABLE_REVIEW());
+  const { dialog, screen } = await drawnTable(review, { onPost: url => (url.endsWith('/sign')
+    ? { status: 200, body: { dictation: DICTATION_ID, signature: 'sig', state: 'signed', text_sha256: 'x', files: [] } }
+    : { status: 200, body: {} }) });
+  assert.equal(screen.find('#noteLines .cell-text').length, 9);
+  assert.deepEqual(D.drawnLines(review), review.lines.map(line => line.text), 'each row line rebuilt from what was drawn');
+  assert.equal(D.drawnNote(review), review.shown_text);
+  await D.signNote();
+  assert.equal(dialog.open, true, 'the Sign box names this drawing');
+  await D.signGo();
+  const sign = requests.find(request => request.url.endsWith('/sign'));
+  assert.deepEqual(JSON.parse(sign.body), { shown_sha256: review.shown_sha256 }, 'the digest of the text read back from the grid');
+  D.endAll('test');
+});
+
+test('N12 (T8): a cell drawn under another title, a column title moved, a cell missing or one too many - what is drawn is not the note, so Sign says so and signs nothing', async () => {
+  const review = resolvedTable(TABLE_REVIEW());
+  const { dialog, screen } = await drawnTable(review);
+  const html = screen.main.innerHTML;
+  const swapFirstTwo = pattern => source => {
+    const found = [...source.matchAll(pattern)];
+    if (found.length < 2) return source;
+    const [a, b] = found;
+    return source.slice(0, a.index) + b[0] + source.slice(a.index + a[0].length, b.index) + a[0] + source.slice(b.index + b[0].length);
+  };
+  const firstCell = source => source.match(CELL_SPAN)?.[0] || '';
+  const changes = {
+    'a value drawn under another column (two cells of a row swapped)': swapFirstTwo(CELL_SPAN),
+    'two column titles swapped': swapFirstTwo(TITLE_SPAN),
+    'a cell missing': source => (firstCell(source) ? source.replace(firstCell(source), '') : source),
+    'one cell too many': source => (firstCell(source) ? source.replace(firstCell(source), firstCell(source).repeat(2)) : source),
+    // a piece of the note's text drawn after its last line (every line read back equal, one piece more): never signed
+    'one piece more after the last line': source => (firstCell(source)
+      ? source.replace('</div><section class="not-in-note"',
+        '<p class="note-line blank"><span class="line-text"></span></p></div><section class="not-in-note"') : source),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const changed = change(html);
+    assert.notEqual(changed, html, `${name}: the drawing changed`);
+    screen.main.innerHTML = changed;
+    assert.equal(D.drawnNote(review), null, `${name}: what is drawn is not the note`);
+    requests.length = 0;
+    screen.state.error = {};
+    await D.signNote();
+    await D.signGo();
+    assert.equal(dialog.open, false, `${name}: no Sign box`);
+    assert.equal(screen.state.error.noteError, D.NOT_DRAWN_TEXT, `${name}: said`);
+    assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, `${name}: nothing signed`);
+  }
+  screen.main.innerHTML = html;
+  assert.equal(D.drawnNote(review), review.shown_text, 'the grid as the page drew it is the note');
+  D.endAll('test');
+});
+
+test('T8: a cell\'s Edit and Delete act on its own sentence, and its open box hides the cell, so nothing is signed while it is open', async () => {
+  const review = resolvedTable(TABLE_REVIEW());
+  const { dialog, screen } = await drawnTable(review);
+  requests.length = 0;
+  click({ action: 'delete-sentence', sentence: 's7' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'delete', sentence: 's7' } }]);
+  requests.length = 0;
+  click({ action: 'edit-sentence', sentence: 's7' });
+  await settle();
+  assert.deepEqual(D.page.editing?.target, { kind: 'sentence', sentence: 's7' }, 'the box is the cell\'s');
+  const row = screen.find('#noteLines tr[data-line="7"]')[0];
+  const cellBoxes = row.all('td')[1].all('textarea');
+  assert.equal(cellBoxes.length, 1, 'the box stands in the cell it changes');
+  assert.equal(cellBoxes[0].text, 'five millimeters', 'starting from the cell\'s own words');
+  assert.equal(screen.find('#noteLines .cell-text').length, 8, 'the cell under the box is not drawn');
+  assert.equal(D.drawnNote(review), null, 'a drawing with a cell under a box is not the note');
+  assert.equal(screen.find('#signButton')[0].attr('disabled') !== null, true, 'Sign is off while the box is open');
+  await D.signNote();
+  await D.signGo();
+  assert.equal(dialog.open, false);
+  assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, 'nothing is signed');
+  click({ action: 'save-line' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'edit', sentence: 's7', text: 'five millimeters' } }], 'Save sends the cell\'s edit');
+  D.endAll('test');
+});
+
+test('T8: Put it back names the cell it would put the words into - its section, its row among its table\'s rows and its column', () => {
+  const review = TABLE_REVIEW();
+  review.not_in_note[0].offers.push({ sentence: 's12', section: 'perforators', section_title: 'Perforator veins', item: 'i7',
+    item_number: null, text: 'three millimeters' });
+  const [entry] = D.reviewEntries(review);
+  const html = D.entryChoices(entry);
+  assert.match(html, /data-sentence="s7">Put it back into Superficial veins, row 2, Diameter: “five millimeters”</);
+  assert.match(html, /data-sentence="s12">Put it back into Perforator veins, row 1, Diameter: “three millimeters”</,
+    'each table counts its own rows');
+  assert.match(html, /data-sentence="s9">Put it back into Superficial veins: “The small saphenous vein is not dilated\.”</,
+    'a sentence that is no cell is named as before');
+});
+
+test('T8 (BP-10): a row\'s Delete - the grid\'s, or the Delete the row of the check\'s item - first offers the entries holding its cells, and Keep the row never waits on them', async () => {
+  const review = TABLE_REVIEW();  // the entry 40:41 holds s7, a cell of row i4
+  await drawnTable(review);
+  for (const dataset of [{ action: 'delete-row', item: 'i4' }, { action: 'answer', item: 'row:i4', choice: 'delete_item' }]) {
+    requests.length = 0;
+    D.page.ask = null;
+    click(dataset);
+    await settle();
+    assert.deepEqual(posted(), [], `${dataset.action}: nothing sent while a cell is held`);
+    assert.deepEqual(D.page.ask?.entries.map(each => each.id), ['40:41'], `${dataset.action}: the entry holding the cell, offered first`);
+  }
+  D.page.ask = null;
+  requests.length = 0;
+  click({ action: 'delete-sentence', sentence: 's7' });  // a held cell's own Delete: its entry first too
+  await settle();
+  assert.deepEqual(posted(), []);
+  assert.deepEqual(D.page.ask?.entries.map(each => each.id), ['40:41']);
+  D.page.ask = null;
+  requests.length = 0;
+  click({ action: 'answer', item: 'row:i4', choice: 'keep_row' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'keep_row', row: 'i4', text: ROW_LINES[1], check: 'c1' } }],
+    'Keep the row changes no word: sent as the server gave it');
+  // nothing held: the row's Delete is lane N's delete_item of its item, from the grid and from the item alike
+  const free = resolvedTable(TABLE_REVIEW());
+  free.items = [TABLE_REVIEW().items[0]];
+  await drawnTable(free);
+  for (const dataset of [{ action: 'delete-row', item: 'i4' }, { action: 'answer', item: 'row:i4', choice: 'delete_item' }]) {
+    requests.length = 0;
+    click(dataset);
+    await settle();
+    assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'delete_item', item: 'i4' } }], dataset.action);
+  }
+  D.endAll('test');
+});
+
+// --- lane B's B2, step A7 (BUILD-PLAN 2.2, 4.1, 4.4; the lead's D777): Auto mode on the page ------------------------------
+// An Auto dictation as lane A's detail answers it (types: choose_mode auto, no type stored - id '', version 0 - until its
+// reads agree or he chooses; offered_types, the ids its reads named for him while it waits at "Choose the note type")
+const autoDetail = (state, more = {}) => ({ id: DICTATION_ID, state, failure_kind: '', client_key: START_KEY,
+  template: { id: '', version: 0 }, choose_mode: 'auto', offered_types: [],
+  times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' },
+  transcript: { machine: null, doctor: { text: 'Colonoscopy for screening.', words: [], segments: [], sha256: 'd'.repeat(64) },
+    machine_sha256: null }, review: null, ...more });
+const AUTO_TITLE = 'Auto: chosen from what you say';
+const CHOOSE_TEXT = 'The note type could not be chosen for certain from what you said. Choose the type to write the note in.';
+const AGAIN_TEXT = 'Writing it again is a new note: your changes to this one are lost.';
+const actsOf = (root, scope = '') => root.all(`${scope} button`.trim()).map(button => [button.attr('data-action'),
+  button.attr('data-template'), button.text]);
+
+test('A7 (D777 Q1): the Dictate screen opens with Auto chosen - first in the picker and selected, the note types one tap after it - with no section cue and Auto\'s two lines from the shell; a type chosen by hand draws its own cues and lines as before', async () => {
+  reset();
+  const els = { '#main': element({ tagName: 'MAIN' }), '#cues': element({ tagName: 'DIV' }), '#dictateLines': element({ tagName: 'DIV' }),
+    '#template': element({ id: 'template', tagName: 'SELECT', value: 'auto' }) };
+  doc = documentWith(els);
+  hash.value = '#new';
+  await D.route();
+  assert.equal(D.page.chosen, D.AUTO, 'Auto is the choice when the screen opens');
+  const html = els['#main'].innerHTML;
+  assert.match(html, /<select id="template"><option value="auto" selected>Auto: chosen from what you say<\/option><option value="gi\.colonoscopy">Colonoscopy<\/option><option value="gi\.egd">Upper endoscopy<\/option><\/select>/);
+  const lines = source => [...source.matchAll(/<p class="dictate-line">([^<]*)<\/p>/g)].map(match => unescapeHtml(match[1]));
+  assert.deepEqual(lines(html), AUTO_LINES, 'Auto\'s two fixed lines, from the shell');
+  assert.match(html, /<div id="cues"><\/div>/, 'no section cue: there is no type yet');
+  // one tap: a type chosen by hand draws its own cues and lines, as before
+  els['#template'].value = 'gi.egd';
+  D.onChange({ target: els['#template'] });
+  assert.equal(D.page.chosen, 'gi.egd');
+  assert.equal(els['#cues'].innerHTML, D.cuesView(SHELL.templates[1]));
+  assert.match(els['#cues'].innerHTML, /Each finding: the organ and where/);
+  assert.deepEqual(lines(els['#dictateLines'].innerHTML), SHELL.templates[1].lines);
+  els['#template'].value = 'auto';
+  D.onChange({ target: els['#template'] });
+  assert.equal(D.page.chosen, D.AUTO);
+  assert.equal(els['#cues'].innerHTML, '', 'back in Auto: no cue');
+  assert.deepEqual(lines(els['#dictateLines'].innerHTML), AUTO_LINES);
+  // the shell's lines (data-auto-lines-json, dictation/page.py's AUTO_LINES word for word), read as strings only
+  // (its Python literals joined where a long line is written as two)
+  const PAGE_PY = fs.readFileSync(path.join(ROOT, 'dictation', 'page.py'), 'utf8').replace(/'\n\s*'/g, '');
+  for (const line of AUTO_LINES) assert.ok(PAGE_PY.includes(line), `dictation/page.py holds: ${line}`);
+  assert.deepEqual(D.readShell({ templatesJson: '[]', autoLinesJson: JSON.stringify(AUTO_LINES) }).autoLines, AUTO_LINES);
+  assert.deepEqual(D.readShell({ templatesJson: '[]', autoLinesJson: '{not json' }).autoLines, []);
+  assert.deepEqual(D.readShell({ templatesJson: '[]', autoLinesJson: '["one", 2, null]' }).autoLines, ['one']);
+  assert.deepEqual(D.readShell({ templatesJson: '[]' }).autoLines, []);
+  D.endAll('test');
+});
+
+test('A7: the Auto choice arms the microphone (canArm) with no type chosen by hand, and its start sends lane A\'s Auto body - auto true, no template - locked once sent; a type chosen by hand sends the start it always sent', async () => {
+  for (const choice of ['auto', 'gi.colonoscopy']) {
+    reset();
+    respond = (url, init) => (url === '/api/dictations' && init.method === 'POST'
+      ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } } : { status: 200, body: {} });
+    const screen = formDocument('ZZPATIENTZZ Alpha');
+    doc = screen.doc;
+    hash.value = '#new';
+    await D.route();
+    if (choice !== 'auto') {
+      screen.els['#template'].value = choice;
+      D.onChange({ target: screen.els['#template'] });
+    }
+    screen.els['#attest'].checked = true;
+    D.onChange({ target: screen.els['#attest'] });
+    await settle(12);
+    assert.equal(D.canArm(), true, `${choice}: the box, a name and a choice`);
+    assert.ok(D.page.recorder?.armed, `${choice}: the microphone is armed`);
+    await heldTake(FakeNode.made.at(-1), 1);
+    const starts = requests.filter(request => request.url === '/api/dictations' && request.method === 'POST');
+    assert.equal(starts.length, 1, `${choice}: one start`);
+    const body = JSON.parse(starts[0].body);
+    assert.deepEqual(bodyProblems('start', body), [], `${choice}: lane A's body`);
+    if (choice === 'auto') {
+      assert.deepEqual(Object.keys(body), ['client_key', 'auto', 'typed', 'synthetic_attestation', 'mic_settings']);
+      assert.equal(body.auto, true);
+    } else {
+      assert.deepEqual(Object.keys(body), ['client_key', 'template_id', 'template_version', 'typed', 'synthetic_attestation',
+        'mic_settings'], 'by hand: the start it always sent, nothing added');
+      assert.deepEqual([body.template_id, body.template_version], ['gi.colonoscopy', 1]);
+    }
+    assert.equal(body.typed.patient, 'ZZPATIENTZZ Alpha');
+    assert.equal(screen.els['#template'].disabled, true, `${choice}: what it names is locked once its start is sent`);
+    D.endAll('test');
+  }
+  // lane A's contract still asks a start by hand for its type, and refuses a body that names both (auto_and_template)
+  const byHand = { client_key: START_KEY, typed: {}, synthetic_attestation: true };
+  assert.deepEqual(bodyProblems('start', byHand), ['start: template_id is missing', 'start: template_version is missing']);
+  assert.deepEqual(bodyProblems('start', { ...byHand, auto: true, template_id: 'gi.egd' }), ['start: template_id is not lane A\'s']);
+  assert.ok(route('start').refusals.some(([status, name]) => status === 400 && name === 'auto_and_template'));
+});
+
+test('A7: with nothing chosen - neither Auto nor a type - no press is taken and no start leaves, so no dictation is ever made in a mode he did not choose', async () => {
+  reset();
+  respond = (url, init) => (url === '/api/dictations' && init.method === 'POST'
+    ? { status: 201, body: { id: DICTATION_ID, state: 'recording' } } : { status: 200, body: {} });
+  doc = documentWith({ '#attest': element({ id: 'attest', type: 'checkbox', checked: true }) });
+  const { recorder, node } = await armed({ dictationId: '' });
+  dictateScreen({ recorder });
+  D.page.chosen = '';
+  assert.equal(D.canArm(), false);
+  node.feed(tone(48000, 0.6));
+  D.talkDown();
+  assert.equal(recorder.held, false, 'no press');
+  let refused = null;
+  try {
+    await D.ensureStarted(recorder);
+  } catch (error) {
+    refused = error;
+  }
+  assert.ok(refused, 'asked to start all the same, it refuses');
+  assert.equal(requests.filter(request => request.url === '/api/dictations' && request.method === 'POST').length, 0, 'no start sent');
+  // the control: Auto chosen, the same press starts an Auto dictation
+  D.page.chosen = D.AUTO;
+  await heldTake(node, 1);
+  const starts = requests.filter(request => request.url === '/api/dictations' && request.method === 'POST');
+  assert.deepEqual(starts.map(request => JSON.parse(request.body).auto), [true]);
+  D.endAll('test');
+});
+
+test('A7: a dictation waiting at "Choose the note type" is listed under that label, and its screen draws one fixed sentence, a button a type the reads named (its picker title, in their order), Another type for the rest of his list, Your dictations and Discard', async () => {
+  reset();
+  // every state lane A answers has its list label (the contract's types.state); choosing's is "Choose the note type"
+  assert.deepEqual(Object.keys(D.STATE_LABELS).sort(), [...CONTRACT.types.state.enum].sort());
+  const listed = D.listView({ dictations: [{ id: DICTATION_ID, state: 'choosing', failure_kind: '', template: { id: '', version: 0 },
+    times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' } }] }, SHELL);
+  assert.match(listed, /<span class="row-title">Dictation<\/span><span class="row-time">14 Jan 2027, 9:02 PM PST<\/span><span class="row-state">Choose the note type<\/span>/);
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const main = element({ tagName: 'MAIN' });
+  doc = documentWith({ '#main': main });
+  // the reads named an upper endoscopy and a type his list does not hold (his practice's types changed since): one button
+  const detail = autoDetail('choosing', { offered_types: ['gi.egd', 'ortho.not_offered_here'] });
+  respond = () => ({ status: 200, body: detail });
+  await D.openDictation(DICTATION_ID);
+  assert.equal(D.page.screen, 'choose');
+  let root = dom(main.innerHTML);
+  assert.equal(root.one('h1').text, 'Choose the note type');
+  assert.equal(root.one('.subtitle').text, 'Dictation - 14 Jan 2027, 9:02 PM PST');
+  assert.equal(root.one('#chooseText').text, CHOOSE_TEXT);
+  assert.deepEqual(actsOf(root), [['choose-type', 'gi.egd', 'Upper endoscopy'], ['other-types', null, 'Another type'],
+    ['list', null, 'Your dictations'], ['discard', null, 'Discard']]);
+  assert.equal(root.all('#chooseError').length, 1, 'the screen\'s own box for a refusal');
+  assert.equal(D.ERROR_BOXES.choose, 'chooseError');
+  // Another type: the rest of his list, in its order
+  click({ action: 'other-types' });
+  root = dom(main.innerHTML);
+  assert.deepEqual(actsOf(root), [['choose-type', 'gi.egd', 'Upper endoscopy'], ['choose-type', 'gi.colonoscopy', 'Colonoscopy'],
+    ['list', null, 'Your dictations'], ['discard', null, 'Discard']]);
+  // none named (two reads that disagreed on nothing his list holds, none fitting, a read that could not be made): his
+  // whole list at once
+  detail.offered_types = [];
+  await D.openDictation(DICTATION_ID);
+  root = dom(main.innerHTML);
+  assert.deepEqual(actsOf(root), [['choose-type', 'gi.colonoscopy', 'Colonoscopy'], ['choose-type', 'gi.egd', 'Upper endoscopy'],
+    ['list', null, 'Your dictations'], ['discard', null, 'Discard']]);
+  assert.equal(root.one('#chooseText').text, CHOOSE_TEXT, 'one fixed sentence, whatever the reads did');
+  D.endAll('test');
+});
+
+test('A7: his choice sends lane A\'s choose-type body - one at a time, every button off while it is out - and the dictation is read again; a refusal is said on the screen and its buttons given back; a type his list does not hold is never sent', async () => {
+  reset();
+  const detail = autoDetail('choosing', { offered_types: ['gi.egd'] });
+  let answer = { status: 409, body: { error: CONTRACT.sentences.type_not_now } };
+  respond = (url, init) => (init.method === 'POST' ? answer : { status: 200, body: detail });
+  const screen = liveDocument();
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'choose-type', template: 'gi.egd' });
+  await settle();
+  const posts = requests.filter(request => request.method === 'POST');
+  assert.deepEqual(posts.map(request => request.url), [`/api/dictations/${DICTATION_ID}/choose-type`]);
+  const body = JSON.parse(posts[0].body);
+  assert.deepEqual(body, { template: 'gi.egd' });
+  assert.deepEqual(bodyProblems('choose_type', body), [], 'lane A\'s body');
+  assert.equal(screen.state.error.chooseError, CONTRACT.sentences.type_not_now, 'the refusal said in the screen\'s own box');
+  assert.ok(screen.find('#main button').every(button => button.attr('disabled') === null), 'its buttons given back');
+  requests.length = 0;
+  click({ action: 'choose-type', template: 'ortho.not_offered_here' });
+  await settle();
+  assert.equal(requests.length, 0, 'a type his list does not hold is never sent');
+  // taken: one choice at a time while it is out, then the dictation read again (Writing the note)
+  answer = { hold: true };
+  click({ action: 'choose-type', template: 'gi.egd' });
+  await settle();
+  assert.equal(held.length, 1);
+  assert.ok(screen.find('#main button').every(button => button.attr('disabled') !== null), 'every button off while it is out');
+  click({ action: 'choose-type', template: 'gi.colonoscopy' });
+  await settle();
+  assert.equal(held.length, 1, 'no second choice while one is out');
+  Object.assign(detail, { state: 'writing', template: { id: 'gi.egd', version: 1 }, offered_types: [] });
+  held.shift().release({ status: 200, body: { id: DICTATION_ID, state: 'writing', job: 41 } });
+  await settle();
+  assert.equal(D.page.screen, 'status');
+  assert.equal(screen.find('#statusWords')[0].text, 'Writing the note');
+  D.endAll('test');
+});
+
+test('A7 (BUILD-PLAN 2.2, 4.4; B2 repair WT-2, D795): an Auto note\'s review says "Written as <picker title> (printed as <printed title>) - Change"; Change opens his other types, each today\'s Write it again, saying his changes are lost; a note chosen by hand draws exactly what it drew', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const review = REVIEW();
+  review.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
+  review.sign_box.note_type = 'Colonoscopy';
+  review.sign_box.printed_as = 'Colonoscopy Report';
+  const detail = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, choose_mode: 'auto', review };
+  respond = (url, init) => (init.method === 'POST' ? { status: 200, body: { dictation: DICTATION_ID, job: 9, state: 'writing' } }
+    : { status: 200, body: detail });
+  const screen = liveDocument();
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  const banner = () => dom(screen.main.innerHTML).one('#noteType');
+  assert.equal(banner().text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy (printed as Colonoscopy Report) - Change');
+  assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change']], 'his list opens only on Change');
+  // a type he chose himself (at "Choose the note type", or by a Change) is written in it too: the banner says so
+  const his = D.noteView(SHELL, { ...detail, review: { ...review, note_type: { ...review.note_type, chosen_by: 'doctor' } } }, D.page);
+  assert.equal(dom(his).one('#noteType').text.replace(/\s+/g, ' ').trim(),
+    'Written as Colonoscopy (printed as Colonoscopy Report) - Change');
+  // one title said once when the printed title is the picker title; a payload with no picker title names the printed one
+  const same = D.noteView(SHELL, { ...detail, review: { ...review, note_type: { ...review.note_type, title: 'Colonoscopy Report' } } }, D.page);
+  assert.equal(dom(same).one('#noteType').text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
+  const older = D.noteView(SHELL, { ...detail, review: { ...review, note_type: { ...review.note_type, title: undefined } } }, D.page);
+  assert.equal(dom(older).one('#noteType').text.replace(/\s+/g, ' ').trim(), 'Written as Colonoscopy Report - Change');
+  click({ action: 'change-type' });
+  assert.equal(banner().all('p.note')[0]?.text, AGAIN_TEXT, 'Change says his changes are lost');
+  assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change'], ['write-again', 'gi.egd', 'Write it again as Upper endoscopy'],
+    ['cancel-change', null, 'Cancel']], 'his other types, each today\'s Write it again');
+  click({ action: 'cancel-change' });
+  assert.deepEqual(actsOf(banner()), [['change-type', null, 'Change']]);
+  click({ action: 'change-type' });
+  requests.length = 0;
+  click({ action: 'write-again', template: 'gi.egd' });
+  await settle();
+  const sent = requests.filter(request => request.method === 'POST');
+  assert.deepEqual(sent.map(request => [request.url, JSON.parse(request.body)]),
+    [[`/api/dictations/${DICTATION_ID}/write-again`, { template: 'gi.egd' }]], 'Change is lane N\'s write-again');
+  D.endAll('test');
+  // a note chosen by hand: no banner, and the review drawn exactly as without B2's two keys
+  reset();
+  const plain = REVIEW();
+  const before = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: plain }, D.page);
+  const byHand = REVIEW();
+  byHand.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: 'doctor', chosen_by: 'doctor' };
+  byHand.sign_box.note_type = '';
+  byHand.sign_box.printed_as = '';
+  assert.equal(D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    choose_mode: 'doctor', review: byHand }, D.page), before);
+  assert.doesNotMatch(before, /Written as|change-type|noteType/);
+});
+
+test('A7: the Sign box names the note type of an Auto pick beside the patient, the birth date and the name to print; one he chose himself (note_type \'\') says what it always said', async () => {
+  const review = REVIEW();
+  const plain = 'Sign this note for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and '
+    + 'Word and sent for coding.';
+  assert.equal(D.signBoxText(review), plain, 'the payload before B2');
+  review.sign_box.note_type = '';
+  assert.equal(D.signBoxText(review), plain, 'a type he chose: as it always said');
+  // the box names what the server's Sign box names - never the type the note is written in, which every review carries
+  review.sign_box.printed_as = '';
+  for (const [mode, by] of [['doctor', 'doctor'], ['auto', 'doctor']]) {
+    review.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: mode, chosen_by: by };
+    assert.equal(D.signBoxText(review), plain, `${mode}, chosen by ${by}: as it always said`);
+  }
+  review.sign_box.note_type = 'Colonoscopy';
+  review.sign_box.printed_as = 'Colonoscopy Report';
+  assert.equal(D.signBoxText(review), 'Sign this note, written as Colonoscopy (printed as Colonoscopy Report), for ZZPATIENTZZ '
+    + 'Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
+  review.sign_box.printed_as = '';
+  assert.equal(D.signBoxText(review), 'Sign this note, written as Colonoscopy, for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as '
+    + 'Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.', 'one title when they do not differ');
+  review.sign_box.note_type = 'Referral or results letter';
+  review.sign_box.printed_as = 'Letter';
+  assert.equal(D.signBoxText(review, false), 'Sign this note, written as Referral or results letter (printed as Letter), for '
+    + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word. A letter is not '
+    + 'sent for coding.');
+  // the page's own Sign opens its box with it
+  reset();
+  const signable = resolved(REVIEW());
+  signable.can_sign = true;
+  signable.note_type = { title: 'Colonoscopy', print_title: 'Colonoscopy Report', choose_mode: 'auto', chosen_by: 'auto' };
+  signable.sign_box.note_type = 'Colonoscopy';
+  signable.sign_box.printed_as = 'Colonoscopy Report';
+  const detail = { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, choose_mode: 'auto', review: signable };
+  respond = () => ({ status: 200, body: detail });
+  const dialog = dialogElement();
+  const words = element({ tagName: 'P' });
+  const screen = liveDocument({ '#signDialog': dialog, '#signText': words });
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  await D.signNote();
+  assert.equal(dialog.open, true);
+  assert.match(words.textContent,
+    /^Sign this note, written as Colonoscopy \(printed as Colonoscopy Report\), for ZZPATIENTZZ Synthetic, born 1 Jan 1970,/);
+  D.endAll('test');
+});
+
+test('A7: a failed Auto dictation with no type yet (its read interrupted, or its job ended) offers Try again in each of his types - write-again in the one he picks - never a Try again that sends nothing; a failed dictation with its type offers Try again as before', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const failed = autoDetail('failed', { failure_kind: 'failed' });
+  const root = dom(D.refusalView(failed, SHELL));
+  assert.equal(root.one('.refusal').text, D.REFUSAL_TEXT);
+  assert.deepEqual(actsOf(root), [['write-again', 'gi.colonoscopy', 'Try again as Colonoscopy'],
+    ['write-again', 'gi.egd', 'Try again as Upper endoscopy'], ['discard', null, 'Discard']]);
+  const unknown = dom(D.refusalView({ ...failed, failure_kind: 'unknown' }, SHELL));
+  assert.equal(unknown.one('.refusal').text, D.NOTE_FAILURES.unknown, 'an unknown read waits for its check, as a note does');
+  assert.deepEqual(actsOf(unknown).map(([action]) => action), ['write-again', 'write-again', 'discard']);
+  // his pick: lane N's write-again in it
+  respond = (url, init) => (init.method === 'POST' ? { status: 200, body: { dictation: DICTATION_ID, job: 9, state: 'writing' } }
+    : { status: 200, body: failed });
+  const screen = liveDocument();
+  doc = screen.doc;
+  await D.openDictation(DICTATION_ID);
+  assert.equal(D.page.screen, 'failed');
+  requests.length = 0;
+  click({ action: 'write-again', template: 'gi.egd' });
+  await settle();
+  assert.deepEqual(requests.filter(request => request.method === 'POST').map(request => [request.url, JSON.parse(request.body)]),
+    [[`/api/dictations/${DICTATION_ID}/write-again`, { template: 'gi.egd' }]]);
+  D.endAll('test');
+  // a failed dictation that holds its type - chosen by hand, or by Auto before the write failed - as before
+  const byHand = { id: DICTATION_ID, state: 'failed', failure_kind: '', template: { id: 'gi.colonoscopy', version: 1 },
+    transcript: { doctor: { text: 'w' } } };
+  const before = D.refusalView(byHand, SHELL);
+  assert.match(before, /data-action="try-again">Try again</);
+  assert.doesNotMatch(before, /write-again/);
+  assert.equal(D.refusalView({ ...byHand, choose_mode: 'doctor' }, SHELL), before);
+  assert.equal(D.refusalView({ ...byHand, choose_mode: 'auto' }, SHELL), before);
+});
+
+// --- B1's second repair (the lead's D792, after refute-b1r2): the first repair's Move box and table places are gone; a
+// cell that prints nothing offers Type it - his own words typed into that cell, sent as lane N's type_cell - and Put it
+// back names only the sentences beside the words, a cell by its row and column. Made-up words only.
+
+test('D792 (B1 second repair): no Move and no new row or empty cell to put words back into - Put it back names the sentences beside the words, a cell by its row and column', async () => {
+  const review = TABLE_REVIEW();
+  const [entry] = D.reviewEntries(review);
+  const html = D.entryChoices(entry);
+  assert.deepEqual([...html.matchAll(/data-sentence="([^"]*)">([^<]*)</g)].map(match => [match[1], match[2]]), [
+    ['s7', 'Put it back into Superficial veins, row 2, Diameter: “five millimeters”'],
+    ['s9', 'Put it back into Superficial veins: “The small saphenous vein is not dilated.”']]);
+  // lane N's review sections as the payload carries them, each cell's kind, positions and words (what the first repair's
+  // Move read to offer its words): no cell offers a Move now
+  const drawn = resolvedTable(TABLE_REVIEW());
+  drawn.sections[0].items = [
+    { id: 'i3', sentences: [{ id: 's5', kind: 'dictated', text: 'with reflux of two seconds.', positions: [28, 29, 30, 31, 32] }] },
+    { id: 'i4', sentences: [{ id: 's6', kind: 'dictated', text: 'Mid thigh', positions: [38, 39] },
+      { id: 's7', kind: 'dictated', text: 'five millimeters', positions: [41, 42] }] }];
+  const { screen } = await drawnTable(drawn);
+  assert.equal(screen.find('#noteLines button[data-action="move-words"]').length, 0, 'no Move');
+  assert.doesNotMatch(screen.main.innerHTML, /new row|move-first|move-last|move-to|Move/);
+  D.endAll('test');
+});
+
+test('D792 (B1 second repair): a cell that prints nothing offers Type it - a box in that cell takes the focus, nothing is signed while it is open, and Save sends lane N\'s type_cell; a cell that prints words offers none', async () => {
+  const review = resolvedTable(TABLE_REVIEW());  // the perforator row's Reflux cell is empty
+  const { dialog, screen } = await drawnTable(review);
+  const typeIts = screen.find('#noteLines button[data-action="type-cell"]');
+  assert.deepEqual(typeIts.map(button => [button.attr('data-item'), button.attr('data-column'), button.text]), [['i7', 'reflux', 'Type it']],
+    'the one empty cell, by its row and column; a cell that prints words is changed by its Edit');
+  const focused = [];
+  const lineEdit = { value: '', focus() { focused.push('lineEdit'); } };
+  const find = screen.doc.querySelector;
+  screen.doc.querySelector = selector => (selector === '#lineEdit' ? lineEdit : find(selector));
+  requests.length = 0;
+  click({ action: 'type-cell', item: 'i7', column: 'reflux' });
+  await settle();
+  screen.doc.querySelector = find;
+  assert.deepEqual(D.page.editing?.target, { kind: 'cell', item: 'i7', column: 'reflux' });
+  assert.deepEqual(focused, ['lineEdit'], 'the box drawn takes the focus its Type it had (PG2-12)');
+  const row = screen.find('#noteLines tr[data-line="11"]')[0];
+  assert.equal(row.all('td')[2].all('textarea').length, 1, 'the box stands in the cell it fills');
+  assert.match(row.all('td')[2].text, /Type this cell/);
+  assert.equal(D.drawnNote(review), null, 'a drawing with a cell under a box is not the note');
+  assert.equal(screen.find('#signButton')[0].attr('disabled') !== null, true, 'Sign is off while the box is open');
+  await D.signNote();
+  await D.signGo();
+  assert.equal(dialog.open, false);
+  assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, 'nothing is signed');
+  screen.find('#lineEdit')[0].attrs.value = 'with reflux.';  // what he typed (the box reads it as a browser does)
+  click({ action: 'save-line' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'type_cell', item: 'i7', column: 'reflux', text: 'with reflux.' } }]);
+  requests.length = 0;
+  click({ action: 'type-cell', item: 'i7', column: 'reflux' });
+  await settle();
+  click({ action: 'cancel-line' });
+  await settle();
+  assert.equal(D.page.editing, null, 'Cancel closes it');
+  assert.equal(D.drawnNote(review), review.shown_text, 'and the drawing is the note again');
+  click({ action: 'type-cell', item: 'i4', column: 'diameter' });  // a cell that prints words: no box
+  await settle();
+  assert.equal(D.page.editing, null);
+  assert.deepEqual(posted(), []);
+  D.endAll('test');
+});
+
+// D800 (1), the lead's, after lane B's combined refutation (SELFCORR-1 to -3), in place of D792 (3)'s place naming: "Keep
+// this one" removed from every entry of the list - the page draws, and sends, Keep both and Keep the printed one only,
+// and the kept words as words, naming no place the link may have chosen wrongly
+test('D800 (1): a self-correction\'s or a repetition\'s entry draws Keep both and Keep the printed one only - never Keep this one, even from a payload that offers it - and its kept words as words, naming no place; the page sends no Keep this one', async () => {
+  const prose = REVIEW();  // the repetition of "fourteen", Keep this one offered as the server before D800 offered it
+  prose.not_in_note[1].choices = [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' },
+    { choice: 'keep_this_one', label: 'Keep this one' }];
+  prose.sections = [{ key: 'findings', title: 'Findings', shape: 'numbered', items: [{ id: 'i1', number: 1, sentences: [
+    { id: 's1', kind: 'dictated', text: 'There was perforation.', positions: [10, 11, 13] },
+    { id: 's2', kind: 'dictated', text: 'The polyp was removed.', positions: [18, 19, 21, 22] }] }] }];
+  const html = D.notInNoteView(prose);
+  const entry = html.slice(html.indexOf('id="entry-20:21"'), html.indexOf('id="entry-30:33"'));
+  assert.doesNotMatch(entry, /Keep this one|keep_this_one/);
+  assert.match(entry, /data-choice="put_back" data-sentence="s2">Keep both into Findings, item 1: “The polyp was removed\.”</);
+  assert.match(entry, /data-choice="leave_out">Keep the printed one</);
+  assert.match(entry, /<span class="entry-copy">Kept: “fourteen”<\/span>/, 'the kept words, naming no place');
+  assert.match(entry, /data-action="play-kept" data-entry="20:21">Play</, 'and played, as before');
+  const table = TABLE_REVIEW();  // a self-correction whose kept copy prints in a cell of a table
+  Object.assign(table.not_in_note[0], { reason: 'self_correction', reason_label: 'Self-correction', kept_as: [41, 42],
+    kept_as_words: 'five millimeters', choices: [{ choice: 'put_back', label: 'Keep both' },
+      { choice: 'leave_out', label: 'Keep the printed one' }, { choice: 'keep_this_one', label: 'Keep this one' }] });
+  table.sections[0].items = [{ id: 'i4', number: null, sentences: [{ id: 's6', kind: 'dictated', text: 'Mid thigh', positions: [38, 39] },
+    { id: 's7', kind: 'dictated', text: 'five millimeters', positions: [41, 42] }] }];
+  const cells = D.notInNoteView(table);
+  assert.match(cells, /<span class="entry-copy">Kept: “five millimeters”<\/span>/);
+  assert.doesNotMatch(cells, /row 2, Diameter<|Keep this one/);
+  assert.equal(D.reviewEntries(table)[0].kept_in, undefined, 'no place is worked out for the kept words');
+  // the page sends none: a decide naming that choice sends nothing, and Keep the printed one is sent
+  reset();
+  Object.assign(D.page, { dictation: { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: prose },
+    dictationId: DICTATION_ID, screen: 'note' });
+  respond = url => (url.endsWith('/note') ? { status: 200, body: { dictation: DICTATION_ID, draft: 7, edits: 0, decisions: 1, open: 2 } }
+    : { status: 200, body: D.page.dictation });
+  doc = { cookie: '', querySelector: () => null, querySelectorAll: () => [] };
+  click({ action: 'decide', entry: '20:21', choice: 'keep_this_one' });
+  await settle(20);
+  assert.deepEqual(posted(), []);
+  click({ action: 'decide', entry: '20:21', choice: 'leave_out' });
+  await settle(20);
+  assert.deepEqual(posted().map(body => body.op), [{ op: 'decide', start: 20, end: 21, choice: 'leave_out' }]);
+});
+
+test('D833 (B): no check reads a table\'s rows, so the check\'s sentences are every note\'s - a table note\'s too, never naming its rows (D784\'s words went with the row check)', async () => {
+  assert.equal(D.checkWords, undefined, 'no table wording to choose');
+  assert.equal(D.CHECK_ROWS, undefined);
+  const checking = withColumns(resolvedTable(TABLE_REVIEW()));  // its table sections as lane N gives them
+  checking.line_check = { state: 'checking', lines: 1, checked: 0 };
+  const { screen } = await drawnTable(checking);
+  assert.ok(screen.main.innerHTML.includes(`<p class="checking" id="lineCheck" role="status">${D.CHECKING_TEXT}</p>`), screen.main.innerHTML);
+  assert.ok(!/table rows|each row and line/.test(screen.main.innerHTML));
+  D.endAll('test');
+  const needed = withColumns(resolvedTable(TABLE_REVIEW()));
+  needed.line_check = { state: 'needed', lines: 1, checked: 0 };
+  const drawn = await drawnTable(needed);
+  assert.ok(drawn.screen.main.innerHTML.includes(`<p class="note" id="lineCheck">${D.CHECK_NOTE_TEXT}</p>`), drawn.screen.main.innerHTML);
+  D.endAll('test');
+});
+
+test('IDEN-4 (B1 repair): a write in a retired version of its note type says Try again writes it in the new version at once, never "try again later"', () => {
+  const detail = { id: DICTATION_ID, state: 'failed', failure_kind: 'retired', transcript: { doctor: { sha256: 'x' } },
+    template: { id: 'vein.duplex', version: 2 } };
+  const html = D.refusalView(detail);
+  assert.match(html, /<p class="refusal" role="status">This note type was updated after this dictation started\. Press Try again to write the note in the new version now, or discard it\.<\/p>/);
+  assert.match(html, /data-action="try-again">Try again</);
+  assert.doesNotMatch(html, /later/);
+  assert.equal(D.NOTE_FAILURES.unavailable, 'Writing the note is not available right now. Try again later, or discard it.', 'the other way it is unavailable: as before');
+});
+
+// --- B2's repair (the lead's D795, after refute-b2): WT-2 - the type named as his picker names it ------------------------
+test('B2 repair WT-2 (D795): the banner and the Sign box name the type by the picker title he knows, then the printed title when it differs - a general type Auto picked in an orthopedic practice reads as its own picker title, never as one of his own office visits', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const shell = { ...SHELL, templates: [
+    { id: 'ortho.office_visit', version: 2, title: 'Office visit with musculoskeletal exam', cues: [], lines: [], coded: true },
+    { id: 'general.consultation', version: 2, title: 'Office consultation or new patient', cues: [], lines: [], coded: true }] };
+  const review = REVIEW();
+  review.note_type = { title: 'Office consultation or new patient', print_title: 'Office Visit', choose_mode: 'auto', chosen_by: 'auto' };
+  review.sign_box.note_type = 'Office consultation or new patient';
+  review.sign_box.printed_as = 'Office Visit';
+  const detail = { id: DICTATION_ID, state: 'review', template: { id: 'general.consultation', version: 2 }, choose_mode: 'auto', review };
+  const banner = dom(D.noteView(shell, detail, D.page)).one('#noteType');
+  assert.equal(banner.text.replace(/\s+/g, ' ').trim(), 'Written as Office consultation or new patient (printed as Office Visit) - Change');
+  const named = banner.text.replace(/\s+/g, ' ');
+  assert.ok(named.includes(shell.templates.find(t => t.id === detail.template.id).title), 'the picker title of the type written');
+  assert.ok(!named.includes('musculoskeletal'), 'never one of his own types');
+  assert.equal(D.signBoxText(review), 'Sign this note, written as Office consultation or new patient (printed as Office Visit), for '
+    + 'ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF and Word and sent for coding.');
+});
+
+// --- D796 (1), the lead's, on the tables' second repair's open items: "Add a row" - a table offers adding a row at its
+// end, its cells his own typed words (lane N's add_row), the row check then reading it; nothing dictated moves
+const TABLE_COLUMNS = {
+  superficial: [{ key: 'vein', title: 'Vein and segment' }, { key: 'diameter', title: 'Diameter' }, { key: 'reflux', title: 'Reflux' }],
+  perforators: [{ key: 'perforator', title: 'Perforator and site' }, { key: 'diameter', title: 'Diameter' }, { key: 'reflux', title: 'Reflux' }],
+};
+// lane N's review of a table note: each table section names its columns (the payload's sections)
+function withColumns(review) {
+  review.sections = review.sections.map(section => (section.shape === 'table' ? { ...section, columns: TABLE_COLUMNS[section.key] } : section));
+  return review;
+}
+
+test('D796 (1): each table offers Add a row after its rows; its box - one labelled box a column, his words kept through a redraw - takes the focus, nothing is signed while it is open, Save sends lane N\'s add_row in column order with blank cells left out, a row with no words is not sent, and Cancel closes it', async () => {
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const { dialog, screen } = await drawnTable(review);
+  const adds = screen.find('#noteLines button[data-action="add-row"]');
+  assert.deepEqual(adds.map(button => [button.attr('data-section'), button.text]),
+    [['superficial', 'Add a row to Superficial veins'], ['perforators', 'Add a row to Perforator veins']]);
+  // each right after its own table's last row: the superficial table's before its section's sentence
+  const html = screen.main.innerHTML;
+  const at = words => html.indexOf(words);
+  assert.ok(at('cell-text">no reflux.<') > 0 && at('data-section="superficial"') > at('cell-text">no reflux.<'), 'after row 2');
+  assert.ok(at('data-section="superficial"') < at('The small saphenous vein is not dilated.'), 'before the section\'s sentence');
+  assert.ok(at('data-section="perforators"') > at('cell-text">Perforator at the mid calf<'), 'after the perforator row');
+  assert.equal(D.drawnNote(review), review.shown_text, 'the buttons are no part of the note drawn');
+  const focused = [];
+  const first = { value: '', focus() { focused.push('rowCell0'); } };
+  const find = screen.doc.querySelector;
+  screen.doc.querySelector = selector => (selector === '#rowCell0' ? first : find(selector));
+  requests.length = 0;
+  click({ action: 'add-row', section: 'perforators' });
+  await settle();
+  screen.doc.querySelector = find;
+  assert.deepEqual(D.page.editing?.target, { kind: 'row', section: 'perforators' });
+  assert.deepEqual(focused, ['rowCell0'], 'the box drawn takes the focus its button had (PG2-12)');
+  const box = dom(screen.main.innerHTML).one('#addRow');
+  assert.deepEqual(box.all('label').map(label => [label.attr('for'), label.text]),
+    [['rowCell0', 'Perforator and site'], ['rowCell1', 'Diameter'], ['rowCell2', 'Reflux']]);
+  assert.deepEqual(box.all('input').map(input => input.attr('data-column')), ['perforator', 'diameter', 'reflux']);
+  assert.equal(screen.find('#signButton')[0].attr('disabled') !== null, true, 'Sign is off while the box is open');
+  await D.signNote();
+  await D.signGo();
+  assert.equal(dialog.open, false);
+  assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, 'nothing is signed');
+  // what he typed (each box read as a browser does) is kept through a redraw of the note
+  screen.find('#rowCell0')[0].attrs.value = 'Perforator at the lower calf';
+  screen.find('#rowCell2')[0].attrs.value = 'no reflux.';
+  D.showNote(D.page.dictation);
+  assert.deepEqual(screen.find('#addRow input').map(input => input.attr('value')), ['Perforator at the lower calf', '', 'no reflux.']);
+  click({ action: 'save-row' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'add_row', section: 'perforators', cells: [
+    { column: 'perforator', text: 'Perforator at the lower calf' }, { column: 'reflux', text: 'no reflux.' }] } }]);
+  // a row with no words is not sent: the box says so and stays open
+  requests.length = 0;
+  click({ action: 'add-row', section: 'superficial' });
+  await settle();
+  click({ action: 'save-row' });
+  await settle();
+  assert.deepEqual(posted(), []);
+  assert.equal(D.page.editing?.target?.section, 'superficial');
+  assert.equal(screen.state.error.noteError, D.ROW_EMPTY_TEXT);
+  click({ action: 'cancel-line' });
+  await settle();
+  assert.equal(D.page.editing, null, 'Cancel closes it');
+  assert.deepEqual(posted(), []);
+  D.endAll('test');
+});
+
+test('D796 (1): a table that prints no row offers Add a row too, after the note\'s lines; a note without a table offers none', async () => {
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  const cut = review.lines.findIndex(line => line.text === 'PERFORATOR VEINS');
+  review.lines = review.lines.slice(0, cut);  // the perforators' heading and row gone: the writer gave that table no row
+  review.shown_text = review.lines.map(line => line.text).join('\n');
+  review.shown_sha256 = crypto.createHash('sha256').update(review.shown_text, 'utf8').digest('hex');
+  const { screen } = await drawnTable(review);
+  const adds = screen.find('#noteLines button[data-action="add-row"]');
+  assert.deepEqual(adds.map(button => [button.attr('data-section'), button.text]),
+    [['superficial', 'Add a row to Superficial veins'], ['perforators', 'Add a row to Perforator veins']]);
+  const html = screen.main.innerHTML;
+  assert.ok(html.indexOf('data-section="perforators"') > html.indexOf('The small saphenous vein is not dilated.'));
+  assert.equal(D.drawnNote(review), review.shown_text);
+  D.endAll('test');
+  reset();
+  const plain = REVIEW();
+  const drawn = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, review: plain }, D.page);
+  assert.doesNotMatch(drawn, /add-row|Add a row/);
+});
+
+// --- D800 (2), the lead's, after lane B's combined refutation (ACTS-R3-1; release 4.2's question Type it sent twice):
+// every note act made once - each act carries the revision of the review the page drew (above); the page sends none while
+// one is in flight and none on the second click of a gesture; a refusal that the note changed since is drawn and said
+const CHANGED_SINCE_TEXT = 'The note changed after this page drew it, so this change was not made. Check the note as it is drawn now, then make the change again.';
+const NOTE_ANSWER = { status: 200, body: { dictation: DICTATION_ID, draft: 7, edits: 1, decisions: 0, open: 2 } };
+const SECOND_CLICK = dataset => D.onClick({ detail: 2, target: { closest: () => ({ dataset }) } });
+// the review on the note screen, in a document whose boxes the test types into (a box, and Add a row's three)
+function onTheNote(review) {
+  reset();
+  Object.assign(D.page, { dictation: { id: DICTATION_ID, state: 'review', template: { id: review.template.id, version: 1 }, review },
+    dictationId: DICTATION_ID, screen: 'note' });
+  const box = { value: '', focus() {} };
+  const cells = [{ value: '' }, { value: '' }, { value: '' }];
+  const said = [];
+  doc = { cookie: '', querySelectorAll: () => [], querySelector: selector => (selector === '#lineEdit' ? box
+    : /^#rowCell[0-2]$/.test(selector) ? cells[Number(selector.slice(-1))]
+      : selector === '#noteError' ? { set textContent(value) { said.push(value); }, set hidden(value) {} } : null) };
+  return { box, cells, said };
+}
+
+test('D800 (2): while an act is in flight the page sends no other - the same press again, Enter again, another act, any path - and once its answer is drawn his next press acts', async () => {
+  onTheNote(REVIEW());
+  respond = (url, init) => (init.method === 'POST' ? { hold: true } : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(posted().length, 1);
+  assert.equal(D.page.acting, 1, 'one act in flight');
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });  // the same press again (a key's click: detail 0)
+  D.onClick({ detail: 0, target: { closest: () => ({ dataset: { action: 'decide', entry: '12:13', choice: 'leave_out' } }) } });
+  D.noteAct({ op: 'delete', sentence: 's1' });  // an act by any path
+  await settle();
+  assert.equal(posted().length, 1, 'nothing more is sent while the first is out');
+  respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { hold: true });  // its own read of the note: slow
+  held.shift().release(NOTE_ANSWER);
+  await settle(30);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });  // answered, not yet drawn
+  await settle();
+  assert.equal(posted().length, 1, 'nor between its answer and its drawing');
+  held.shift().release({ status: 200, body: D.page.dictation });
+  await settle(30);
+  assert.equal(D.page.acting, 0, 'its answer drawn');
+  requests.length = 0;
+  respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle(30);
+  assert.equal(posted().length, 1, 'his next press, on the note drawn again, acts');
+  D.endAll('test');
+});
+
+test('D800 (2): the second click of one gesture is no act - for every act the note screen offers, its click with detail 2 sends nothing and opens no box, and its first click acts', async () => {
+  const prose = () => {
+    const review = REVIEW();
+    Object.assign(review.not_in_note[0], { decided: true, decision: 'leave_out', choices: [], offers: [] });  // s1, s2 free
+    review.facts = [{ id: 'fact:sedation_time:', fact: 'sedation_time', item: '', label: 'Sedation time',
+      question: 'Start and stop time of sedation?', state: 'open', reason: 'not_dictated', words: '', missing: '',
+      choices: ['typed', 'not_done'], elsewhere_choice: '', elsewhere_line: '' }];
+    return review;
+  };
+  const immediate = [
+    [prose, { action: 'decide', entry: '20:21', choice: 'leave_out' }],
+    [prose, { action: 'decide', entry: '20:21', choice: 'put_back', sentence: 's2' }],
+    [prose, { action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' }],
+    [prose, { action: 'answer-fact', fact: 'fact:sedation_time:', choice: 'not_done' }],
+    [prose, { action: 'delete-sentence', sentence: 's1' }],
+    [() => resolvedTable(TABLE_REVIEW()), { action: 'delete-row', item: 'i4' }],
+    [TABLE_REVIEW, { action: 'answer', item: 'row:i4', choice: 'keep_row' }],
+  ];
+  for (const [made, dataset] of immediate) {
+    onTheNote(made());
+    respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+    SECOND_CLICK(dataset);
+    await settle(20);
+    assert.deepEqual(posted(), [], `${JSON.stringify(dataset)}: its second click sends nothing`);
+    click(dataset);
+    await settle(30);
+    assert.equal(posted().length, 1, `${JSON.stringify(dataset)}: its first click acts`);
+  }
+  const boxes = [  // each opens a box whose Save sends the act
+    [prose, { action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' }, 'save-line'],
+    [prose, { action: 'answer-fact', fact: 'fact:sedation_time:', choice: 'typed', text: '1' }, 'save-line'],
+    [prose, { action: 'edit-sentence', sentence: 's2' }, 'save-line'],
+    [prose, { action: 'edit-typed', field: 'date_of_service' }, 'save-line'],
+    [() => resolvedTable(TABLE_REVIEW()), { action: 'type-cell', item: 'i7', column: 'reflux' }, 'save-line'],
+    [() => withColumns(resolvedTable(TABLE_REVIEW())), { action: 'add-row', section: 'perforators' }, 'save-row'],
+  ];
+  for (const [made, dataset, save] of boxes) {
+    const { box, cells } = onTheNote(made());
+    respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+    SECOND_CLICK(dataset);
+    await settle(20);
+    assert.equal(D.page.editing, null, `${dataset.action}: its second click opens no box`);
+    click(dataset);
+    await settle(20);
+    assert.notEqual(D.page.editing, null, `${dataset.action}: its first click opens the box`);
+    box.value = dataset.action === 'edit-typed' ? '2027-01-15' : 'Synthetic words typed once.';
+    cells[0].value = 'Perforator at the ankle';
+    SECOND_CLICK({ action: save });
+    await settle(20);
+    assert.deepEqual(posted(), [], `${dataset.action}: the second click on ${save} sends nothing`);
+    click({ action: save });
+    await settle(30);
+    assert.equal(posted().length, 1, `${dataset.action}: the first click on ${save} acts`);
+  }
+  D.endAll('test');
+});
+
+test('D800 (2): an act refused because the note changed since the page drew it - another tab\'s act, or the check\'s result - draws the note as the server now holds it and says so, his box kept open with his words', async () => {
+  const note = CONTRACT.routes.find(item => item.name === 'note');
+  assert.ok(note.refused.includes(CHANGED_SINCE_TEXT), 'the sentence is the contract\'s');
+  const later = REVIEW();
+  later.revision = 5;  // the note as the server holds it now
+  const { box, said } = onTheNote(REVIEW());
+  let reads = 0;
+  respond = (url, init) => {
+    if (init.method === 'POST') return { status: 409, body: { error: CHANGED_SINCE_TEXT, details: { refusal: 'changed' } } };
+    reads += 1;
+    return { status: 200, body: { ...D.page.dictation, review: later } };
+  };
+  Object.assign(D.page.dictation.review.not_in_note[0], { decided: true, decision: 'leave_out', choices: [], offers: [] });
+  click({ action: 'edit-sentence', sentence: 's2' });
+  await settle();
+  box.value = 'The polyp was taken out, typed in this tab.';
+  click({ action: 'save-line' });
+  await settle(30);
+  assert.equal(posted().length, 1);
+  assert.ok(reads >= 1, 'the note is read again');
+  assert.equal(D.page.dictation.review.revision, 5, 'and drawn as the server holds it now');
+  assert.ok(said.includes(CHANGED_SINCE_TEXT), 'and it says so');
+  assert.notEqual(D.page.editing, null, 'his box stays open');
+  assert.equal(box.value, 'The polyp was taken out, typed in this tab.', 'with his words in it');
+  D.endAll('test');
+});
+
+// --- D800 (3), the lead's, on lane B's combined refutation's LOWs: WT2-CASE-1 - "printed as" compared without case
+test('D800 (3) (WT2-CASE-1): an Auto note\'s banner names a type once when its printed title differs from its picker title in capitals only, and with its printed title when they differ in words', () => {
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const banner = (title, print) => {
+    const review = REVIEW();
+    review.note_type = { title, print_title: print, choose_mode: 'auto', chosen_by: 'auto' };
+    const detail = { id: DICTATION_ID, state: 'review', template: { id: 'general.follow_up', version: 2 }, choose_mode: 'auto', review };
+    return dom(D.noteView(SHELL, detail, D.page)).one('#noteType').text.replace(/\s+/g, ' ').trim();
+  };
+  for (const [title, print] of [['Office follow-up visit', 'Office Follow-up Visit'], ['Procedure note', 'Procedure Note'],
+    ['Post-operative visit', 'Post-operative Visit'], ['Medical weight management visit', 'Medical Weight Management Visit'],
+    ['Post-bariatric follow-up visit', 'Post-bariatric Follow-up Visit']]) {
+    assert.equal(banner(title, print), `Written as ${title} - Change`, `${title}: named once`);
+  }
+  assert.equal(banner('Colonoscopy', 'Colonoscopy Report'), 'Written as Colonoscopy (printed as Colonoscopy Report) - Change');
+  assert.equal(banner('', 'Procedure Note'), 'Written as Procedure Note - Change', 'no picker title: the printed one');
+});
+// --- the lead's B4 brief (lane B): repair 3's two small left items, and D805 (d)'s naming of the row an entry sits in --
+test('B4: an undecided self-correction\'s or repetition\'s entry says how to keep the first version - fixed words, nowhere else', () => {
+  const prose = REVIEW();
+  prose.not_in_note.push({ id: '24:26', start: 24, end: 26, positions: [24, 25], words: 'five, I', kind: 'set_aside',
+    reason: 'self_correction', reason_label: 'Self-correction', decided: false, decision: '',
+    choices: [{ choice: 'put_back', label: 'Keep both' }, { choice: 'leave_out', label: 'Keep the printed one' }],
+    offers: [], kept_as: [], kept_as_words: '', used_positions: [], within: '' });
+  const html = D.notInNoteView(prose);
+  const part = (from, to) => html.slice(html.indexOf(`id="entry-${from}"`), to ? html.indexOf(`id="entry-${to}"`) : undefined);
+  const first = '<p class="entry-first">To keep the first version instead, edit that value.</p>';
+  assert.equal(D.FIRST_VERSION_TEXT, 'To keep the first version instead, edit that value.');
+  assert.ok(part('20:21', '30:33').includes(first), 'the repetition says it');
+  assert.ok(part('24:26').includes(first), 'the self-correction says it');
+  assert.ok(!part('12:13', '20:21').includes(first), 'a filler does not');
+  assert.ok(!part('30:33', '24:26').includes(first), 'words his edit took out do not');
+  prose.not_in_note[1] = { ...prose.not_in_note[1], decided: true, decision: 'leave_out', choices: [] };
+  assert.ok(!D.notInNoteView(prose).slice(0, D.notInNoteView(prose).indexOf('id="entry-30:33"')).includes(first),
+    'once decided it is not said');
+});
+
+test('B4: while one note act is out, the note\'s other acts are drawn busy - out of use, the screen aria-busy - and given back when its answer is drawn; a note read only stays so', async () => {
+  const main = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; } };
+  const control = action => ({ disabled: false, dataset: { action } });
+  let controls = [control('answer'), control('decide'), control('edit-sentence'), control('play-all'), control('add-row')];
+  controls[2].disabled = true;  // out of use already (another rule's): never given back by this one
+  const screen = onTheNote(REVIEW());
+  doc.querySelectorAll = selector => (selector === '#main [data-action]' ? controls : []);
+  const before = doc.querySelector;
+  doc.querySelector = selector => (selector === '#main' ? main : before(selector));
+  respond = (url, init) => (init.method === 'POST' ? { hold: true } : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(posted().length, 1);
+  assert.equal(main.attributes['aria-busy'], 'true', 'the screen marked busy');
+  assert.deepEqual(controls.map(each => each.disabled), [true, true, true, false, true], 'every note act out of use, play not');
+  assert.deepEqual(controls.map(each => each.dataset.busy), ['1', '1', undefined, undefined, '1']);
+  // drawn again while it is out (a fresh drawing's controls): they are drawn busy too - but for one another rule
+  // drew out of use, which this one never takes nor gives back
+  controls = [control('answer'), control('decide'), control('play-all'), { disabled: true, dataset: { action: 'delete-sentence' } }];
+  D.showNote(D.page.dictation);
+  assert.deepEqual(controls.map(each => each.disabled), [true, true, false, true], 'a drawing while it is out: busy');
+  respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+  held.shift().release(NOTE_ANSWER);
+  await settle(30);
+  assert.equal(D.page.noteActOut, null);
+  assert.equal(main.attributes['aria-busy'], undefined, 'no longer busy');
+  assert.deepEqual(controls.map(each => each.disabled), [false, false, false, true], 'given back - only what it took');
+  assert.equal(screen.said.length >= 0, true);
+  // a note read only meanwhile (a check out): its controls are not given back by the act's end
+  controls = [control('answer'), control('decide')];
+  respond = (url, init) => (init.method === 'POST' ? { hold: true } : { status: 200, body: D.page.dictation });
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  D.page.dictation.review.line_check = { state: 'checking', lines: 1, checked: 0 };
+  held.shift().release(NOTE_ANSWER);
+  await settle(30);
+  assert.deepEqual(controls.map(each => each.disabled), [true, true], 'read only while the check is out');
+  D.endAll('test');
+});
+
+// --- the lead's D811 (lane B's B5): a row's left-out words are ONE row item; MARKED a state of its own -----------------
+const PART_ROW = ROW_LINES[1];
+// TABLE_REVIEW with the filler 'about' inside row 2's part: no entry of its own (no choice, no hold) - row 2's row item
+// answers it, which the server lists among the items and, with its part's positions, in `open`
+function partReview() {
+  const review = withColumns(TABLE_REVIEW());
+  review.not_in_note[0] = { ...review.not_in_note[0], choices: [], offers: [], within: 'left_out:i4' };
+  for (const line of review.lines) {
+    for (const sentence of [...line.sentences, ...line.cells.flatMap(cell => cell.sentences)]) sentence.held_by = [];
+  }
+  review.items = [{ id: 'left_out:i4', kind: 'left_out', label: 'Words said in this row\'s part of your dictation are not in the note.',
+    detail: `Superficial veins, row 2: you dictated 'Mid thigh about five millimeters'. Not in the note: 'about' (Filler). It prints: '${PART_ROW}'.`,
+    decided: '', sentence: '', sentences: ['s6', 's7', 's8'], choices: [
+      reviewChoice('keep_printed:left_out:i4', 'Keep the row as printed', { op: 'keep_printed', part: 'left_out:i4', text: PART_ROW }),
+      reviewChoice('edit:s6', 'Edit Vein and segment', { op: 'edit', sentence: 's6' }, 'text'),
+      reviewChoice('edit:s7', 'Edit Diameter', { op: 'edit', sentence: 's7' }, 'text'),
+      reviewChoice('edit:s8', 'Edit Reflux', { op: 'edit', sentence: 's8' }, 'text'),
+      reviewChoice('delete_item:i4', 'Delete the row', { op: 'delete_item', item: 'i4' }),
+      reviewChoice('add_row:superficial', 'Add a row', { op: 'add_row', section: 'superficial' })] }];
+  review.open = [{ id: 'left_out:i4', kind: 'left_out', part: 'left_out:i4', row: 'i4', section: 'superficial', start: 38, end: 43,
+    positions: [40], left_out: [40], marks: [], text: PART_ROW, sentences: ['s6', 's7', 's8'] }];
+  review.open_count = 1;
+  return review;
+}
+
+test('D811 (2): a row item shows its part of the dictation with the left-out words marked, beside the row it prints; its answers are buttons, none pre-selected; MARKED is drawn only when the server marks it; its Add a row opens the table\'s own row box', () => {
+  const review = partReview();
+  const html = D.itemView(review.items[0], null, '', review);
+  assert.ok(html.includes('<p class="part-words">Mid thigh <mark class="left-out">about</mark> five millimeters</p>'), html);
+  assert.ok(html.includes(`<p class="part-row">It prints: <span class="part-row-text">${PART_ROW}</span></p>`), html);
+  assert.equal(D.PART_ROW_TEXT, 'It prints:');
+  for (const label of ['Keep the row as printed', 'Edit Vein and segment', 'Edit Diameter', 'Edit Reflux', 'Delete the row']) {
+    assert.ok(html.includes(`>${label}</button>`), label);
+  }
+  assert.ok(html.includes('<button type="button" class="button" data-action="add-row" data-section="superficial">Add a row</button>'));
+  assert.ok(!/autofocus|aria-pressed="true"|checked|selected/.test(html), 'no answer pre-selected');
+  assert.ok(!html.includes('class="marked"'), 'not marked: no mark drawn');
+  review.open[0].marks = ['start:12'];
+  assert.ok(D.itemView(review.items[0], null, '', review).includes('<strong class="marked">Marked</strong> '), 'marked');
+  // two runs of left-out words, each marked, the words between them plain; a part before a table's first row has no row
+  review.open[0] = { ...review.open[0], left_out: [38, 40, 41], text: '' };
+  const runs = D.itemView(review.items[0], null, '', review);
+  assert.ok(runs.includes('<p class="part-words"><mark class="left-out">Mid</mark> thigh <mark class="left-out">about five</mark> millimeters</p>'), runs);
+  assert.ok(!runs.includes('class="part-row"'));
+  // its Keep sends the server's op as given; its Add a row is the table's own Add a row
+  assert.deepEqual(D.itemAct(review.items[0], 'keep_printed:left_out:i4', ''), { op: 'keep_printed', part: 'left_out:i4', text: PART_ROW });
+  onTheNote(partReview());
+  click({ action: 'add-row', section: 'superficial' });
+  assert.deepEqual(D.page.editing.target, { kind: 'row', section: 'superficial' });
+});
+
+test('D811 (2): an entry its row\'s item answers is drawn with no choice of its own and says so; only the item is counted; B4\'s "Said inside" is gone', () => {
+  const review = partReview();
+  const html = D.notInNoteView(review);
+  const entry = html.slice(html.indexOf('id="entry-40:41"'));
+  assert.equal(D.IN_ITEM_TEXT, 'These words are answered with their row\'s item, under Questions and gaps.');
+  assert.ok(entry.includes(`<p class="entry-in-item">${D.IN_ITEM_TEXT.replace("'", '&#x27;')}</p>`), entry);  // drawn escaped
+  assert.ok(!entry.includes('<div class="choices">'), 'no choice of its own');
+  assert.ok(!entry.includes('Needs your choice'));
+  assert.ok(!html.includes('Said inside') && !html.includes('entry-within'));
+  assert.equal(D.WITHIN_TEXT, undefined, 'superseded');
+  assert.deepEqual(D.openCount(review), { page: 1, server: 1, shown: 1, signable: false });
+  review.items = [];
+  review.open = [];
+  review.open_count = 0;
+  review.not_in_note[0] = { ...review.not_in_note[0], decided: true, decision: 'leave_out' };
+  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true });
+  const decided = D.notInNoteView(review);
+  assert.ok(decided.includes('<span class="entry-done">Decided</span>') && !decided.includes('entry-in-item'));
+});
+
+// --- the lead's D818 (lane B's B6, after round 4 of the refutation) -------------------------------------------------
+// lane N's sentence for a row-start read not made (checks.STARTS_UNREAD_NOTE), which a table section of the review carries
+const STARTS_NOT_MADE = 'Where each new segment starts in the table dictation could not be checked: read the words the tables leave out yourself.';
+// partReview as the server sends it since D818 (E): the row item's own Delete the row names its part, and the item and its
+// open entry say every word that Delete leaves out
+const DELETE_SAYS = `Delete the row takes '${PART_ROW}' out of the note and leaves out every word of its part: 'about'.`;
+function heldReview() {
+  const review = partReview();
+  review.items[0].detail += ` ${DELETE_SAYS}`;
+  review.items[0].choices = review.items[0].choices.map(choice => (choice.choice === 'delete_item:i4'
+    ? reviewChoice('delete_item:i4', 'Delete the row', { op: 'delete_item', item: 'i4', part: 'left_out:i4' }) : choice));
+  review.open[0].delete_says = DELETE_SAYS;
+  return review;
+}
+
+test('D833 (B-3): no read is expected of a table note, so none can fail - the Sign box and before Sign draw no word of a read not made, whatever a payload of the parked check carries (D818 (D)\'s drawing removed)', () => {
+  const review = resolvedTable(TABLE_REVIEW());
+  const plain = D.signBoxText(review);
+  const quiet = D.beforeSignView(review, D.openCount(review));
+  assert.equal(D.startsUnread, undefined, 'nothing reads the parked words');
+  review.sections = review.sections.map(section => ({ ...section, starts_unread: STARTS_NOT_MADE }));
+  assert.equal(D.signBoxText(review), plain);
+  assert.ok(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${D.TABLES_CHECKED_TEXT}`));
+  assert.equal(D.beforeSignView(review, D.openCount(review)), quiet);
+  assert.ok(!quiet.includes('starts-unread'));
+  assert.deepEqual(D.openCount(review), { page: 0, server: 0, shown: 0, signable: true });
+});
+
+test('D818 (E): while a row item asks words, the row\'s other Deletes are held - the grid\'s and the row check item\'s, drawn held, pointing to the item and sending nothing - and the item\'s own Delete the row, which says every word it leaves out, is sent as given', async () => {
+  const review = heldReview();
+  review.items.push(TABLE_REVIEW().items[0]);  // the row check's finding of row i4, with its Delete the row
+  review.open.push({ id: 'row:i4' });
+  review.open_count = 2;
+  const { screen } = await drawnTable(review);
+  const html = screen.main.innerHTML;
+  // R5-ACTS-3 (lane B's B6b): drawn held for a screen reader too - aria-disabled, described by its held words
+  const row = html.slice(html.indexOf('data-item="i4" aria-disabled="true"'));
+  assert.ok(row.startsWith(`data-item="i4" aria-disabled="true" aria-describedby="row-held-i4">Delete the row</button><span class="held" id="row-held-i4">${D.ROW_ITEM_HELD_TEXT}</span>`), row.slice(0, 300));
+  assert.equal(D.ROW_ITEM_HELD_TEXT, 'Held until you answer the words this row leaves out, under Questions and gaps');
+  assert.equal((html.match(/class="held"/g) || []).length, 1, 'row i3 and the perforator row are not held');
+  assert.equal(D.rowHeld(review, 'i4'), true);
+  assert.equal(D.rowHeld(review, 'i3'), false);
+  for (const dataset of [{ action: 'delete-row', item: 'i4' }, { action: 'answer', item: 'row:i4', choice: 'delete_item' }]) {
+    requests.length = 0;
+    click(dataset);
+    await settle();
+    assert.deepEqual(posted(), [], `${dataset.action}: nothing sent while the row item asks`);
+    assert.equal(screen.state.error.noteError, D.ROW_ITEM_HELD_TEXT, `${dataset.action}: said, pointing to the item`);
+  }
+  // the item's own Delete the row: its words said beside it (its description), and sent as the server gave it
+  const item = D.itemView(review.items[0], null, '', review);
+  assert.ok(item.includes('aria-describedby="delete-says-left_out:i4">Delete the row</button>'), item);
+  assert.ok(item.includes(`<p class="delete-says" id="delete-says-left_out:i4">${DELETE_SAYS.replaceAll("'", '&#x27;')}</p>`), item);
+  requests.length = 0;
+  click({ action: 'answer', item: 'left_out:i4', choice: 'delete_item:i4' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'delete_item', item: 'i4', part: 'left_out:i4' } }]);
+  D.endAll('test');
+});
+
+test('ACTS-R4-4 (D818 (F)): before Sign, words a row item answers are not listed a second time beside that item', () => {
+  const review = partReview();
+  const html = D.beforeSignView(review, D.openCount(review));
+  assert.ok(!html.includes('Not in the note: “about”'), html);
+  assert.ok(html.includes(`<li>${D.escapeHtml(review.items[0].label)}</li>`), html);
+  assert.equal((html.match(/<li>/g) || []).length, 1, 'one line, as the one item counted');
+  assert.ok(html.includes('<span id="openCount" role="status">1</span>'));
+});
+
+test('ROWS-R4-7 (D818 (F)): an entry inside the words before a table\'s first row says it is answered with that item - never with a row\'s', () => {
+  const review = partReview();
+  review.not_in_note[0].within = 'left_out:before:superficial';
+  const html = D.notInNoteView(review);
+  assert.equal(D.BEFORE_ITEM_TEXT, 'These words are answered with the item of the words said before the table\'s first row, under Questions and gaps.');
+  assert.ok(html.includes(`<p class="entry-in-item">${D.escapeHtml(D.BEFORE_ITEM_TEXT)}</p>`), html);
+  assert.ok(!html.includes(D.escapeHtml(D.IN_ITEM_TEXT)));
+  assert.deepEqual(D.openCount(review), { page: 1, server: 1, shown: 1, signable: false }, 'counted once, as the item');
+});
+
+// --- the lead's D828 (lane B's B6b): the left-out words grouped by the labels of one read -------------------------------
+const QUESTION_ID = 'question:conflict:i3+i4|s1+s2';
+const QUESTION_KEY = 'a'.repeat(32);
+// partReview's draft as its labels group it: row 2's left-out 'about' asked by ONE flagged question of rows 1 and 2 (a
+// merge), drawn with its segments' words, MARKED, its answers lane N's ops (Keep the rows as printed: {op: answer, ...})
+function questionReview() {
+  const review = partReview();
+  review.not_in_note[0] = { ...review.not_in_note[0], within: QUESTION_ID };
+  review.items = [{ id: QUESTION_ID, kind: 'question', label: 'These rows and the segments of your dictation do not match one to one.',
+    detail: "You dictated: 'Mid thigh about five millimeters'. Not in the note: 'about' (Filler). Marked: a row prints words of more than one segment of your dictation.",
+    decided: '', sentence: '', sentences: ['s3', 's4', 's5', 's6', 's7', 's8'], choices: [
+      reviewChoice(`keep_printed:${QUESTION_ID}`, 'Keep the rows as printed',
+        { op: 'answer', question: QUESTION_ID, choice: 'keep_printed', key: QUESTION_KEY }),
+      reviewChoice('edit:s7', 'Edit Superficial veins, row 2, Diameter', { op: 'edit', sentence: 's7' }, 'text'),
+      reviewChoice('delete_item:i4', 'Delete Superficial veins, row 2', { op: 'delete_item', item: 'i4' }),
+      reviewChoice('add_row:superficial', 'Add a row', { op: 'add_row', section: 'superficial' })] }];
+  review.open = [{ id: QUESTION_ID, kind: 'question', question: 'conflict', rows: ['i3', 'i4'], segments: [1, 2], start: 38,
+    end: 43, positions: [40], left_out: [40], reasons: ['row_two_segments'], marks: ['flag:row_two_segments'], text: PART_ROW,
+    not_checked: false, key: QUESTION_KEY, sentences: ['s3', 's4', 's5', 's6', 's7', 's8'] }];
+  return review;
+}
+
+test('D828 (2): a segment question is drawn with its segments\' words, the left-out ones marked, MARKED when flagged; its answers are buttons, none pre-selected, each sending lane N\'s op as given', async () => {
+  const review = questionReview();
+  const html = D.itemView(review.items[0], null, '', review);
+  assert.ok(html.includes('<strong class="marked">Marked</strong> '), html);
+  assert.ok(html.includes('<p class="part-words">Mid thigh <mark class="left-out">about</mark> five millimeters</p>'), html);
+  for (const label of ['Keep the rows as printed', 'Edit Superficial veins, row 2, Diameter', 'Delete Superficial veins, row 2']) {
+    assert.ok(html.includes(`>${label}</button>`), label);
+  }
+  assert.ok(!/autofocus|aria-pressed="true"|checked|selected/.test(html), 'no answer pre-selected');
+  review.open[0].marks = [];
+  assert.ok(!D.itemView(review.items[0], null, '', review).includes('class="marked"'), 'unflagged: not marked');
+  await drawnTable(questionReview());
+  requests.length = 0;
+  click({ action: 'answer', item: QUESTION_ID, choice: `keep_printed:${QUESTION_ID}` });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'answer', question: QUESTION_ID, choice: 'keep_printed', key: QUESTION_KEY } }]);
+  D.endAll('test');
+});
+
+test('D828 (3): words his Delete took out and did not decide - an opener - are asked again by themselves: Put it back at the head of the rows it opens, or Leave it out, sent as given', async () => {
+  const RUN = 'run:36:38';
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  review.items = [{ id: RUN, kind: 'run', label: 'Words that name the rows after them (such as a leg) are not in the note.',
+    detail: "You dictated: 'left leg.'. Words that belong to another section of the note are typed there.", decided: '',
+    sentence: '', sentences: [], choices: [
+      reviewChoice('put_back:s6', 'Put it back at the head of Superficial veins, row 2, Vein and segment',
+        { op: 'answer', question: RUN, choice: 'put_back', sentence: 's6', key: QUESTION_KEY }),
+      reviewChoice('leave_out', 'Leave it out', { op: 'answer', question: RUN, choice: 'leave_out', key: QUESTION_KEY })] }];
+  review.open = [{ id: RUN, kind: 'run', klass: 'opener', positions: [36, 37], offers: ['s6'], key: QUESTION_KEY, not_checked: false,
+    sentences: [] }];
+  review.open_count = 1;
+  review.can_sign = false;
+  const html = D.itemView(review.items[0], null, '', review);
+  assert.ok(html.includes('>Put it back at the head of Superficial veins, row 2, Vein and segment</button>'), html);
+  assert.ok(html.includes('>Leave it out</button>'));
+  assert.ok(!html.includes('class="marked"') && !html.includes('part-words'), 'a run quotes its words in its detail');
+  await drawnTable(review);
+  requests.length = 0;
+  click({ action: 'answer', item: RUN, choice: 'put_back:s6' });
+  await settle();
+  assert.deepEqual(posted(), [{ draft: 9, revision: 6, op: { op: 'answer', question: RUN, choice: 'put_back', sentence: 's6', key: QUESTION_KEY } }]);
+  D.endAll('test');
+});
+
+test('D833 (B-3): no failure-mode banner - the labelling read\'s failure words (D828 (5)), were a payload to carry them, are drawn nowhere on the review screen', async () => {
+  const LABELS_UNREAD = 'Which row each word of the table dictation is about could not be read: the rows were not checked for merged or missing segments. Read the words the tables leave out yourself.';
+  const review = resolvedTable(TABLE_REVIEW());
+  const plain = D.signBoxText(review);
+  review.sections = review.sections.map(section => ({ ...section, starts_unread: LABELS_UNREAD }));
+  assert.equal(D.signBoxText(review), plain);
+  const { screen } = await drawnTable(review);
+  assert.ok(!screen.main.innerHTML.includes('could not be read'), screen.main.innerHTML);
+  D.endAll('test');
+});
+
+// --- the lead's D833 (lane B's B6c): a table's rows checked by eye against the dictation drawn beside it ---------------
+// TABLE_REVIEW as lane N's review carries it: each table section's items, each cell a sentence whose `positions` are the
+// dictated words it prints, and the transcript lines the rows print from (S3, S4 the superficial rows, S5 the section's
+// sentence, S6 the perforator row, whose 'with reflux.' the writer left out). Made-up words only.
+function byEyeReview() {
+  const review = withColumns(resolvedTable(TABLE_REVIEW()));
+  const words = (label, start, text) => ({ label, words: text.split(' ').map((word, at) => reviewWord(start + at, word)) });
+  review.transcript = [
+    words('S3', 26, 'Great saphenous vein at the junction six millimeters with reflux of two seconds.'),
+    words('S4', 39, 'Mid thigh five millimeters no reflux.'),
+    words('S5', 45, 'The small saphenous vein is not dilated.'),
+    words('S6', 52, 'Perforator at the mid calf three millimeters with reflux.'),
+  ];
+  const cell = (id, from, to) => ({ id, positions: Array.from({ length: to - from }, (_, at) => from + at) });
+  const items = {
+    superficial: [{ id: 'i3', sentences: [cell('s3', 26, 32), cell('s4', 32, 34), cell('s5', 34, 39)] },
+      { id: 'i4', sentences: [cell('s6', 39, 41), cell('s7', 41, 43), cell('s8', 43, 45)] },
+      { id: 'i5', sentences: [cell('s9', 45, 52)] }],
+    perforators: [{ id: 'i7', sentences: [cell('s11', 52, 57), cell('s12', 57, 59)] }],
+  };
+  review.sections = review.sections.map(section => ({ ...section, starts_unread: '', items: items[section.key] }));
+  return review;
+}
+const ROW_MARK = (row, words) => `<mark class="row-words"><span class="row-tag">Row ${row}</span> ${words}</mark>`;
+const ROWS_MARK = (rows, words) => `<mark class="row-words"><span class="row-tag">Rows ${rows}</span> ${words}</mark>`;
+
+test('D833 (B-4): beside each table, the lines of his dictation its rows print, each row\'s words marked with its row number - from the cells\' own located words; plain words between', () => {
+  const review = byEyeReview();
+  const lines = D.noteLines(review);
+  const superficial = lines.findIndex(line => line.kind === 'row');
+  assert.equal(D.tableDictationView(review, lines, superficial, superficial + 2),
+    `<div class="table-dictation"><p class="table-dictation-title">${D.escapeHtml(D.TABLE_DICTATION_TEXT)}</p>`
+    + `<p class="dictation-line">${ROW_MARK(1, 'Great saphenous vein at the junction six millimeters with reflux of two seconds.')}</p>`
+    + `<p class="dictation-line">${ROW_MARK(2, 'Mid thigh five millimeters no reflux.')}</p></div>`);
+  const perforator = lines.findIndex(line => line.kind === 'row' && line.section === 'perforators');
+  assert.equal(D.tableDictationView(review, lines, perforator, perforator + 1),
+    `<div class="table-dictation"><p class="table-dictation-title">${D.escapeHtml(D.TABLE_DICTATION_TEXT)}</p>`
+    + `<p class="dictation-line">${ROW_MARK(1, 'Perforator at the mid calf three millimeters')} with reflux.</p></div>`,
+    'the words its row leaves out drawn plain, in their place');
+  assert.equal(D.TABLE_DICTATION_TEXT, 'Your dictation for this table, each row\'s words marked with its row number:');
+});
+
+test('D833 (B-4): a return the writer put in its row is marked with that row where it was said - every line from the table\'s first to its last drawn, the ones between plain; a row of his typed words marks nothing; every word escaped', () => {
+  const review = byEyeReview();
+  const superficial = review.sections.find(section => section.key === 'superficial');
+  superficial.items[0].sentences[2].positions = [55, 56, 57, 58];  // row 1's reflux cell: words said in S6
+  review.transcript[3].words[0].text = '<b>Perforator';
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const html = D.tableDictationView(review, lines, start, start + 2);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(1, 'Great saphenous vein at the junction six millimeters')} with reflux of two seconds.</p>`), html);
+  assert.ok(html.includes('<p class="dictation-line">The small saphenous vein is not dilated.</p>'), 'a line between: plain');
+  assert.ok(html.includes(`<p class="dictation-line">&lt;b&gt;Perforator at the ${ROW_MARK(1, 'mid calf three millimeters')} with reflux.</p>`), html);
+  for (const item of superficial.items) for (const sentence of item.sentences) sentence.positions = [];
+  assert.equal(D.tableDictationView(review, lines, start, start + 2), '', 'nothing he dictated prints: nothing drawn');
+});
+
+test('D833 (B-4): the page draws it right after its table and before its Add a row, outside every piece the page reads back - the drawn note is the note, and Sign signs it', async () => {
+  const review = byEyeReview();
+  const { screen } = await drawnTable(review);
+  const html = screen.main.innerHTML;
+  const table = html.indexOf('<table class="note-table">');
+  const view = html.indexOf('<div class="table-dictation">', table);
+  const add = html.indexOf('<p class="table-add">', table);
+  assert.ok(table >= 0 && view > html.indexOf('</table>', table) && view < add, html);
+  assert.equal(screen.find('#noteLines .table-dictation').length, 2, 'one beside each table');
+  assert.equal(screen.find('#noteLines .table-dictation .line-text').length, 0, 'none of it is a piece of the note');
+  assert.equal(D.drawnNote(review), review.shown_text);
+  D.endAll('test');
+});
+
+test('D833 (B-4): reachable by a keyboard and a screen reader as drawn - text and marks only, each mark opening with its row\'s number as words; nothing to hover, no link, no focus trap', () => {
+  const review = byEyeReview();
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const html = D.tableDictationView(review, lines, start, start + 2);
+  assert.ok(!/<(a|button|input|select|textarea)\b|tabindex|title=|onmouse|aria-hidden|role=/.test(html), html);
+  for (const mark of html.match(/<mark[^>]*>.*?<\/mark>/g)) assert.match(mark, /^<mark class="row-words"><span class="row-tag">Rows? \d+(?:(?:, \d+)* and \d+)?<\/span> /);
+});
+
+test('D838 (B), R6-VIEW-1: a word two rows print carries BOTH rows\' marks - "Rows 1 and 2" on the words they share, each row\'s own words its own mark; nothing else of the view changes', () => {
+  const review = byEyeReview();
+  const superficial = review.sections.find(section => section.key === 'superficial');
+  superficial.items[1].sentences[1].positions = [32, 33];  // row 2's diameter prints row 1's 'six millimeters' (N6: used twice)
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const html = D.tableDictationView(review, lines, start, start + 2);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(1, 'Great saphenous vein at the junction')} `
+    + `${ROWS_MARK('1 and 2', 'six millimeters')} ${ROW_MARK(1, 'with reflux of two seconds.')}</p>`), html);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(2, 'Mid thigh')} five millimeters ${ROW_MARK(2, 'no reflux.')}</p>`),
+    'row 2\'s own words its own mark; the words it no longer prints plain');
+  assert.ok(!/<(a|button|input|select|textarea)\b|tabindex|title=|onmouse|aria-hidden|role=/.test(html), 'text and marks only');
+});
+
+test('D838 (B), R6-VIEW-1: three rows printing one word - "Rows 1, 2 and 3", in row order; a row that prints none of it keeps its own mark', () => {
+  const words = (label, start, text) => ({ label, words: text.split(' ').map((word, at) => reviewWord(start + at, word)) });
+  const cell = (id, positions) => ({ id, positions });
+  const review = {
+    transcript: [words('S1', 0, 'Both great saphenous veins measure six millimeters, small saphenous four millimeters.')],
+    sections: [{ key: 'superficial', items: [
+      { id: 'r1', sentences: [cell('a', [1, 2, 3]), cell('b', [5, 6])] },
+      { id: 'r2', sentences: [cell('c', [0]), cell('d', [5, 6])] },
+      { id: 'r3', sentences: [cell('e', [7, 8]), cell('f', [5, 6])] },
+      { id: 'r4', sentences: [cell('g', [9, 10])] }] }],
+  };
+  const lines = ['r1', 'r2', 'r3', 'r4'].map(item => ({ kind: 'row', section: 'superficial', item }));
+  const html = D.tableDictationView(review, lines, 0, 4);
+  assert.ok(html.includes(`<p class="dictation-line">${ROW_MARK(2, 'Both')} ${ROW_MARK(1, 'great saphenous veins')} measure `
+    + `${ROWS_MARK('1, 2 and 3', 'six millimeters,')} ${ROW_MARK(3, 'small saphenous')} ${ROW_MARK(4, 'four millimeters.')}</p>`), html);
+});
+
+test('D843 (C), R7-VIEW-L1: the grid numbers its rows as the dictation view beside it does - each row opens with a row header "Row N" (row 1 its table\'s first) a screen reader names the row by; the header row\'s first cell empty; the note the page reads back, and its digest, unchanged', async () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const review = byEyeReview();
+  const root = dom(D.noteView(SHELL, tableDetail(review), D.page));
+  const [superficial, perforators] = root.all('#noteLines table');
+  const headers = table => table.all('tbody tr').map(row => [row.children.find(child => typeof child !== 'string')?.tag,
+    row.one('th')?.attr('scope'), row.one('th')?.text]);
+  assert.deepEqual(headers(superficial), [['th', 'row', 'Row 1'], ['th', 'row', 'Row 2']]);
+  assert.deepEqual(headers(perforators), [['th', 'row', 'Row 1']], 'each table numbers its own rows');
+  for (const table of [superficial, perforators]) {
+    const first = table.one('thead tr').children.find(child => typeof child !== 'string');
+    assert.deepEqual([first.tag, first.text], ['td', ''], 'the column of row numbers has no title');
+    assert.equal(table.all('th[scope="row"] .line-text').length, 0, 'a row number is no piece of the note');
+  }
+  // the view beside each table says the same numbers the grid shows
+  const lines = D.noteLines(review);
+  const start = lines.findIndex(line => line.kind === 'row');
+  const tags = [...D.tableDictationView(review, lines, start, start + 2).matchAll(/<span class="row-tag">(Rows? [^<]*)<\/span>/g)].map(m => m[1]);
+  assert.deepEqual([...new Set(tags)], ['Row 1', 'Row 2']);
+  const { screen } = await drawnTable(review);
+  assert.ok(!screen.find('#noteLines .line-text').some(span => /^Row \d/.test(span.text ?? span.textContent ?? '')), 'nothing read back says Row');
+  assert.equal(D.drawnNote(review), review.shown_text, 'the drawn note is the note: its digest unchanged');
+  D.endAll('test');
+});
+
+test('D843 (A) (3): the same words said more than once - each cell\'s same_words, every copy of them - carry every row printing one of them: "Rows 1 and 2" on each copy, a row\'s other words its own mark; no same_words, no change', () => {
+  const words = (label, start, text) => ({ label, words: text.split(' ').map((word, at) => reviewWord(start + at, word)) });
+  const cell = (id, positions, same = []) => ({ id, positions, same_words: same });
+  // 0 Proximal 1 thigh 2 6.5, 3 reflux 4 2.4, 5 mid 6 6.5, 7 reflux 8 2.4.
+  const review = {
+    transcript: [words('S1', 0, 'Proximal thigh 6.5, reflux 2.4, mid 6.5, reflux 2.4.')],
+    sections: [{ key: 'superficial', items: [
+      { id: 'r1', sentences: [cell('a', [0, 1]), cell('b', [2], [2, 6]), cell('c', [3, 4], [3, 4, 7, 8])] },
+      { id: 'r2', sentences: [cell('d', [5]), cell('e', [6], [2, 6]), cell('f', [7, 8], [3, 4, 7, 8])] }] }],
+  };
+  const lines = ['r1', 'r2'].map(item => ({ kind: 'row', section: 'superficial', item }));
+  assert.ok(D.tableDictationView(review, lines, 0, 2).includes(`<p class="dictation-line">${ROW_MARK(1, 'Proximal thigh')} `
+    + `${ROWS_MARK('1 and 2', '6.5, reflux 2.4,')} ${ROW_MARK(2, 'mid')} ${ROWS_MARK('1 and 2', '6.5, reflux 2.4.')}</p>`),
+  D.tableDictationView(review, lines, 0, 2));
+  for (const item of review.sections[0].items) for (const each of item.sentences) each.same_words = [];
+  assert.ok(D.tableDictationView(review, lines, 0, 2).includes(`<p class="dictation-line">${ROW_MARK(1, 'Proximal thigh 6.5, reflux 2.4,')} `
+    + `${ROW_MARK(2, 'mid 6.5, reflux 2.4.')}</p>`), 'each row\'s own copy alone without them');
+  for (const item of review.sections[0].items) for (const each of item.sentences) delete each.same_words;
+  assert.ok(D.tableDictationView(review, lines, 0, 2).includes(`${ROW_MARK(2, 'mid 6.5, reflux 2.4.')}`), 'a review without the key: as before');
+});
+
+// D838 (C), GATE-R6-2: the review lane N sends for a draft it cannot read (checks.Evaluation.review(): readable false, the
+// reason, the refusal sentence, open_count 1, can_sign false; compose adds the draft, revision and signed)
+const UNREADABLE_REVIEW = () => ({ readable: false, reason: 'replay', refusal: 'The note could not be written from this dictation. Try again, or discard it.',
+  open_count: 1, can_sign: false, schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 9, revision: 3, signed: false });
+
+test('D838 (C), GATE-R6-2: a draft the server cannot read draws the server\'s own refusal sentence and V1-D-9\'s way out - Try again in its own note type, or Discard - never an empty note\'s "Every word you confirmed is in the note.", a count, a mismatch to reload, or Sign', () => {
+  for (const choose of ['doctor', 'auto']) {
+    const html = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', choose_mode: choose, template: { id: 'gi.colonoscopy', version: 1 },
+      review: UNREADABLE_REVIEW() }, D.page);
+    assert.ok(html.includes('<p class="refusal" role="status">The note could not be written from this dictation. Try again, or discard it.</p>'), html);
+    assert.match(html, /data-action="try-again">Try again</);
+    assert.match(html, /data-action="discard">Discard</);
+    assert.ok(html.includes('id="noteError"'), 'a refused Try again is said on this screen');
+    for (const never of ['Every word you confirmed is in the note.', 'Before you sign', 'count differently', 'data-action="sign"',
+      'Not in the note', 'Questions and gaps', 'note-lines']) assert.ok(!html.includes(never), `${choose}: ${never}`);
+  }
+  const own = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    review: { ...UNREADABLE_REVIEW(), refusal: '' } }, D.page);
+  assert.ok(own.includes(D.REFUSAL_TEXT), 'no sentence from the server: V1-D-9\'s own words');
+  const other = D.noteView(SHELL, { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 },
+    review: { ...UNREADABLE_REVIEW(), refusal: 'Made-up <refusal> words.' } }, D.page);
+  assert.ok(other.includes('<p class="refusal" role="status">Made-up &lt;refusal&gt; words.</p>'), 'the server\'s own sentence, escaped');
+});
+
+test('D838 (C), GATE-R6-2: Try again on an unreadable draft asks the server to write it again in its own note type - the server\'s write-again, once', async () => {
+  reset();
+  const screen = liveDocument();
+  doc = screen.doc;
+  respond = (url, init) => ((init.method || 'GET') === 'POST' && url.endsWith('/write-again')
+    ? { status: 200, body: { dictation: DICTATION_ID, job: 5, state: 'writing' } }
+    : url === `/api/dictations/${DICTATION_ID}`
+      ? { status: 200, body: { id: DICTATION_ID, state: 'review', template: { id: 'gi.colonoscopy', version: 1 }, times: {},
+        transcript: { machine: null, doctor: { text: 'w' } }, review: UNREADABLE_REVIEW() } }
+      : { status: 200, body: { dictations: [] } });
+  await D.openDictation(DICTATION_ID);
+  assert.match(screen.main.innerHTML, /data-action="try-again"/);
+  assert.ok(!screen.main.innerHTML.includes('Every word you confirmed is in the note.'));
+  click({ action: 'try-again' });
+  await settle(20);
+  const sent = requests.filter(r => r.method === 'POST' && r.url.endsWith('/write-again'));
+  assert.equal(sent.length, 1);
+  assert.deepEqual(JSON.parse(sent[0].body), { template: 'gi.colonoscopy' });
+  D.endAll('test');
+});
+
+test('D833 (B-5): the Sign box of a note that prints a table says he has checked each table\'s rows against his dictation - one sentence, no new click; a note without a table, or a table that prints no row, as before', () => {
+  const review = byEyeReview();
+  assert.equal(D.TABLES_CHECKED_TEXT, 'By signing, you confirm you have checked each table\'s rows against your dictation.');
+  assert.equal(D.signBoxText(review), 'Sign this note for ZZPATIENTZZ Synthetic, born 1 Jan 1970, as Dr Synthetic Signer? It will be printed as PDF '
+    + `and Word and sent for coding. ${D.TABLES_CHECKED_TEXT}`);
+  assert.ok(D.signBoxText(review, false).endsWith(`A letter is not sent for coding. ${D.TABLES_CHECKED_TEXT}`));
+  const plain = REVIEW();
+  assert.ok(!D.signBoxText(plain).includes(D.TABLES_CHECKED_TEXT), 'a note without a table');
+  review.lines = review.lines.filter(line => line.kind !== 'row');
+  assert.ok(!D.signBoxText(review).includes(D.TABLES_CHECKED_TEXT), 'a table that prints no row');
+});
+
+test('R5-ACTS-3: the grid\'s Delete held while its row item asks is said held to a screen reader too - aria-disabled, described by its held words; an unheld Delete is plain', async () => {
+  const { screen } = await drawnTable(heldReview());
+  const html = screen.main.innerHTML;
+  assert.ok(html.includes(`data-item="i4" aria-disabled="true" aria-describedby="row-held-i4">Delete the row</button><span class="held" id="row-held-i4">${D.ROW_ITEM_HELD_TEXT}</span>`), html);
+  assert.ok(html.includes('data-item="i3">Delete the row</button>'), 'row 1 is not held');
+  D.endAll('test');
+});
+
+// lane B's B6f (the lead's D854 (3), R8-VIEW-2 - live since release 4.2): a used-twice item's choices as lane N names them
+// now - each its own id, bound to the sentence its act keeps the words in ('place:<sentence id>') - so each "Keep it in ..."
+// button carries its own choice and sends its own act; an id two choices share (release 4.2's 'place' for every choice)
+// names neither, and the page sends nothing for it rather than the first one's act
+const usedTwiceItem = (first, second, firstLabel, secondLabel) => ({ id: 'n6:20:23', kind: 'used_twice', label: 'Used twice: reflux 2 seconds.',
+  detail: '', decided: '', sentence: '', sentences: [first, second], choices: [
+    { choice: `place:${first}`, label: `Keep it in ${firstLabel}`, text: '', op: { op: 'place', start: 20, end: 23, sentence: first } },
+    { choice: `place:${second}`, label: `Keep it in ${secondLabel}`, text: '', op: { op: 'place', start: 20, end: 23, sentence: second } }] });
+
+test('D854 (3), R8-VIEW-2: each choice of a used-twice item is its own - its button carries its own id and sends its own act, in a note with a table and in one without; an id two choices share sends nothing', async () => {
+  for (const [review, first, second, firstLabel, secondLabel] of [
+    [resolvedTable(TABLE_REVIEW()), 's5', 's8', 'Superficial veins, row 1, Reflux', 'Superficial veins, row 2, Reflux'],
+    [resolved(REVIEW()), 's1', 's2', 'Findings, item 1', 'Findings, item 2']]) {
+    const item = usedTwiceItem(first, second, firstLabel, secondLabel);
+    const html = D.itemView(item, null, '', { open: [] });
+    const buttons = [...html.matchAll(/data-item="n6:20:23" data-choice="([^"]*)"[^>]*>([^<]*)<\/button>/g)].map(match => [match[1], match[2]]);
+    assert.deepEqual(buttons, [[`place:${first}`, `Keep it in ${firstLabel}`], [`place:${second}`, `Keep it in ${secondLabel}`]], html);
+    for (const [choice, sentence] of [[`place:${first}`, first], [`place:${second}`, second]]) {
+      onTheNote(Object.assign(review, { items: [item], open_count: 1, can_sign: false }));
+      respond = (url, init) => (init.method === 'POST' ? NOTE_ANSWER : { status: 200, body: D.page.dictation });
+      click({ action: 'answer', item: 'n6:20:23', choice });
+      await settle(30);
+      assert.deepEqual(posted().map(body => body.op), [{ op: 'place', start: 20, end: 23, sentence }], `${choice} sends its own act`);
+      D.endAll('test');
+    }
+    const shared = { ...item, choices: item.choices.map(choice => ({ ...choice, choice: 'place' })) };
+    assert.equal(D.itemAct(shared, 'place', ''), null, 'two choices named alike: neither is the one pressed');
+    onTheNote(Object.assign(review, { items: [shared], open_count: 1, can_sign: false }));
+    click({ action: 'answer', item: 'n6:20:23', choice: 'place' });
+    await settle(30);
+    assert.deepEqual(posted(), [], 'nothing sent for an id two choices share');
+    D.endAll('test');
+  }
+});
+
+// --- lane B's B6m (the lead's D896 Q2, round 14's R14-VIEW-1 and R14-VIEW-2): the page waits visibly for the table check ----
+const TABLE_CHECK_SAYS = 'A second reading of your dictation checks the table rows: every answer waits for it, and so does Sign.';
+const TABLE_CHECK_ACT = 'A second reading of your dictation checks the table rows, and every answer waits for it, so this answer was not made. Answer again when it ends.';
+function tableCheckDetail(out, job = 'queued') {
+  const review = REVIEW();
+  if (out) {
+    review.items = [...review.items, { id: 'table_check', kind: 'table_check', label: TABLE_CHECK_SAYS, detail: '', decided: '',
+      sentence: '', sentences: [], choices: [] }];
+    review.open = [...review.open, { id: 'table_check', kind: 'table_check' }];
+    review.open_count += 1;
+  }
+  return { ...checkDetail(review), processing: { job: out ? { kind: 'check_table', state: job } : null, responding: true } };
+}
+// a document that keeps the focus as a browser does: focus() moves it to that element; a drawing of #main drops a focus
+// inside it to <body> (each named element stands for one drawn in #main); the draws counted
+function focusingDocument(names) {
+  const focused = [];
+  const extra = {};
+  for (const name of names) extra[`#${name}`] = element({ focus() { focused.push(name); screen.doc.activeElement = this; } });
+  const screen = liveDocument(extra);
+  screen.doc.body = { dataset: {} };
+  screen.doc.activeElement = screen.doc.body;
+  screen.main.focus = () => { focused.push('main'); screen.doc.activeElement = screen.main; };
+  const counted = { draws: 0 };
+  const own = Object.getOwnPropertyDescriptor(screen.main, 'innerHTML');
+  Object.defineProperty(screen.main, 'innerHTML', { get: own.get, set(value) {
+    counted.draws += 1;
+    own.set.call(this, value);
+    if (screen.doc.activeElement !== screen.doc.body) screen.doc.activeElement = screen.doc.body;
+  } });
+  return { screen, focused, counted, extra };
+}
+
+test('B6m Q2 (R14-VIEW-1): a table note whose check is out is drawn read only, says so at its top with the focus there, is polled, keeps its drawing and his focus through polls that find it the same, and its end draws the note again with the focus on the screen - never <body>', async () => {
+  reset();
+  const { screen, focused, counted } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let out = true;
+  respond = () => ({ status: 200, body: tableCheckDetail(out) });
+  await D.openDictation(DICTATION_ID);
+  const html = screen.main.innerHTML;
+  const said = `<p class="checking" id="tableCheck" role="status" tabindex="-1">${TABLE_CHECK_SAYS}</p>`;
+  assert.ok(html.includes(said), html);
+  assert.ok(html.indexOf(said) < html.indexOf('id="noteLines"'), 'at the top, where he looks - before the note');
+  const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+  assert.deepEqual([...new Set(on)].sort(), ['discard', 'list', 'play-all', 'play-entry', 'play-kept'],
+    'read only while the check is out: playing, leaving, and Discard while nothing has taken the check up');
+  assert.equal(screen.find('#signButton')[0].attr('disabled'), '', 'Sign is off');
+  assert.deepEqual(focused, ['tableCheck'], 'the focus on the sentence that says why, never <body>');
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle();
+  assert.equal(requests.filter(request => request.method === 'POST').length, 0, 'no answer is sent while the check is out');
+  const draws = counted.draws;
+  timers.advance(3000);  // the poll: the same drawing
+  await settle(20);
+  assert.ok(requests.filter(request => request.method !== 'POST').length >= 2, 'polled');
+  assert.equal(counted.draws, draws, 'a poll finding the same drawing leaves it as drawn');
+  assert.deepEqual(focused, ['tableCheck', 'tableCheck'], 'and his focus where it is (his press said it once more)');
+  out = false;  // the record lands
+  timers.advance(3000);
+  await settle(20);
+  assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), 'drawn again once it ends');
+  assert.equal(screen.find('[data-action="answer"]').filter(button => button.attr('disabled') !== null).length, 0,
+    'every answer offered again');
+  assert.equal(focused[focused.length - 1], 'main', 'the screen takes the focus its redraw took');
+  D.endAll('test');
+});
+
+test('B6m Q2 (R14-VIEW-1, R14-VIEW-2): an answer pressed on a drawing made before a check was queued is refused in its own words; the note is drawn read only and the focus goes where they are said - the top sentence, or the error box when the check has already ended', async () => {
+  for (const after of [true, false]) {
+    reset();
+    const { screen, focused, extra } = focusingDocument([after ? 'tableCheck' : 'noteError']);
+    const box = extra['#noteError'];
+    doc = screen.doc;
+    let out = false;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        out = after;
+        return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+      }
+      return { status: 200, body: tableCheckDetail(out) };
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+    await settle(20);
+    assert.equal(requests.filter(request => request.method === 'POST').length, 1);
+    if (after) {
+      assert.ok(screen.main.innerHTML.includes('id="tableCheck" role="status"'), 'drawn read only, said at the top');
+      assert.equal(screen.state.error.noteError, TABLE_CHECK_ACT, 'the act\'s own words, never Sign\'s');
+      assert.deepEqual(focused, ['tableCheck'], 'the focus on the sentence, never <body>');
+    } else {
+      assert.equal(box.textContent, TABLE_CHECK_ACT);
+      assert.deepEqual(focused, ['noteError'], 'the check already ended: the focus on where his answer was refused');
+    }
+    D.endAll('test');
+  }
+});
+
+test('B6m Q2 (R14-VIEW-2): his typed answer refused because a check was queued keeps his words through the wait - drawn read only in its box under the check\'s sentence - and once the check ends his box holds them again and his Save sends exactly them, with no reload', async () => {
+  reset();
+  const typed = 'From 9:02 to 9:20, typed before the check was queued.';
+  const box = { value: '', focus() {} };
+  const screen = liveDocument({ '#lineEdit': box });
+  doc = screen.doc;
+  let state = 'none';  // no check out; then queued by the time his Save arrives; then ended
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      if (state === 'none') {
+        state = 'out';
+        return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+      }
+      return NOTE_ANSWER;
+    }
+    return { status: 200, body: tableCheckDetail(state === 'out') };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+  await settle(20);
+  box.value = typed;
+  click({ action: 'save-line' });
+  await settle(30);
+  const posts = () => requests.filter(request => request.method === 'POST');
+  assert.equal(posts().length, 1);
+  assert.equal(screen.state.error.noteError, TABLE_CHECK_ACT, 'the act\'s own words: it was not made, answer again when it ends');
+  assert.ok(screen.main.innerHTML.includes('id="tableCheck" role="status"'), 'drawn read only, said at the top');
+  const waiting = screen.find('textarea#lineEdit')[0];
+  assert.ok(waiting, 'his box is still drawn');
+  assert.equal(waiting.text, typed, 'with his words in it');
+  assert.equal(waiting.attr('disabled'), '', 'read only while the check is out');
+  state = 'ended';  // the record lands: the poll draws the note again
+  timers.advance(3000);
+  await settle(30);
+  assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), 'drawn again once it ends, no reload');
+  const again = screen.find('textarea#lineEdit')[0];
+  assert.ok(again, 'his box is open again');
+  assert.equal(again.text, typed, 'still holding his words');
+  assert.equal(again.attr('disabled'), null, 'and his to save');
+  click({ action: 'save-line' });
+  await settle(30);
+  assert.equal(posts().length, 2, 'his Save acts');
+  assert.deepEqual(JSON.parse(posts()[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+  D.endAll('test');
+});
+
+// --- lane B's B6n (the lead's D899; round 15's R15-VIEW-1 and R15-VIEW-2): the table check's wait through a failed poll ----
+const B6N_FAILURES = [
+  ['503', { status: 503, body: { error: 'The server could not do this just now. Try again in a moment.' } }],
+  ['dropped', 'offline'],
+  ['502 page', { status: 502, html: true }],
+  ['429', { status: 429, body: { error: 'Too many requests. Try again in a moment.' } }],
+  ['unreadable 200', { status: 200, html: true }],
+];
+const b6nReads = () => requests.filter(request => request.method === 'GET' && request.url === `/api/dictations/${DICTATION_ID}`).length;
+
+test('B6n N1 (R15-VIEW-1): a poll that cannot reach the server while the table check is out keeps the note drawn read only - never a dead end - reads again after the longer wait, and the check landing draws the note again', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const { screen, focused } = focusingDocument(['tableCheck']);
+    doc = screen.doc;
+    let out = true;
+    let fail = false;
+    respond = () => (fail ? failure : { status: 200, body: tableCheckDetail(out) });
+    await D.openDictation(DICTATION_ID);
+    assert.deepEqual(focused, ['tableCheck'], name);
+    fail = true;
+    timers.advance(3000);  // the poll that fails
+    await settle(20);
+    assert.equal(D.page.screen, 'note', `${name}: the note stays`);
+    assert.ok(screen.main.innerHTML.includes('id="tableCheck" role="status"'), `${name}: still read only, said at the top`);
+    assert.ok(!/id="messageTitle"/.test(screen.main.innerHTML), `${name}: never the message screen`);
+    assert.ok(D.page.poll, `${name}: it reads again`);
+    assert.deepEqual(focused, ['tableCheck'], `${name}: the failed poll moves no focus`);
+    const failedAt = b6nReads();
+    fail = false;
+    out = false;  // the record lands meanwhile
+    timers.advance(3000);
+    await settle(20);
+    assert.equal(b6nReads(), failedAt, `${name}: no read at the usual wait - the longer wait (PG2-10)`);
+    timers.advance(9000);
+    await settle(20);
+    assert.equal(b6nReads(), failedAt + 1, `${name}: read again after the longer wait`);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again once the check ended, no reload`);
+    assert.equal(screen.find('[data-action="answer"]').filter(button => button.attr('disabled') !== null).length, 0,
+      `${name}: every answer offered again`);
+    D.endAll('test');
+  }
+});
+
+test('B6n N1 (R15-VIEW-1, the variant R14-VIEW-2 names): his typed answer refused because a check was queued stays in its box under the sentence through a failed poll, and once the check ends his Save sends exactly his words', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const typed = 'Left calf swelling for three weeks, rule out reflux.';
+    const box = { value: '', focus() {} };
+    const screen = liveDocument({ '#lineEdit': box });
+    doc = screen.doc;
+    let state = 'none';
+    let fail = false;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        if (state === 'none') {
+          state = 'out';
+          return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+        }
+        return NOTE_ANSWER;
+      }
+      return fail ? failure : { status: 200, body: tableCheckDetail(state === 'out') };
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+    await settle(20);
+    box.value = typed;
+    click({ action: 'save-line' });
+    await settle(30);
+    assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name}: kept read only under the sentence`);
+    fail = true;
+    timers.advance(3000);  // one poll fails
+    await settle(30);
+    const kept = screen.find('textarea#lineEdit')[0];
+    assert.equal(D.page.screen, 'note', `${name}: the note stays`);
+    assert.ok(kept, `${name}: his box is still drawn`);
+    assert.equal(kept.text, typed, `${name}: with his words in it`);
+    assert.equal(kept.attr('disabled'), '', `${name}: read only while the check is out`);
+    fail = false;
+    state = 'ended';  // the record lands
+    timers.advance(12000);
+    await settle(30);
+    const again = screen.find('textarea#lineEdit')[0];
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again, no reload`);
+    assert.equal(again?.text, typed, `${name}: still holding his words`);
+    assert.equal(again?.attr('disabled'), null, `${name}: and his to save`);
+    click({ action: 'save-line' });
+    await settle(30);
+    const posts = requests.filter(request => request.method === 'POST');
+    assert.equal(posts.length, 2, `${name}: his Save acts`);
+    assert.deepEqual(JSON.parse(posts[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+    D.endAll('test');
+  }
+});
+
+test('B6n N1 (R15-VIEW-1): the controls - the line check keeps its note through a failed poll as before; a dictation gone (404) is not waited on', async () => {
+  reset();
+  let state = 'checking';
+  let fail = false;
+  const screen = liveDocument({ '#signDialog': dialogElement(), '#signText': element({ tagName: 'P' }) });
+  doc = screen.doc;
+  respond = () => (fail ? 'offline' : { status: 200, body: checkDetail(checkReview(state)) });
+  await D.openDictation(DICTATION_ID);
+  fail = true;
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(D.page.screen, 'note', 'the line check: the note stays');
+  fail = false;
+  state = 'done';
+  timers.advance(12000);
+  await settle(20);
+  assert.doesNotMatch(screen.main.innerHTML, /Checking the lines you chose/);
+  D.endAll('test');
+  reset();
+  const { screen: second } = focusingDocument(['tableCheck']);
+  doc = second.doc;
+  let gone = false;
+  respond = () => (gone ? { status: 404, body: { error: 'Not found.' } } : { status: 200, body: tableCheckDetail(true) });
+  await D.openDictation(DICTATION_ID);
+  gone = true;
+  timers.advance(3000);
+  await settle(20);
+  const reads = b6nReads();
+  timers.advance(60000);
+  await settle(20);
+  assert.equal(b6nReads(), reads, 'a 404 is not polled on: nothing is waited for');
+  D.endAll('test');
+});
+
+test('B6n N2 (R15-VIEW-2): a poll that finds the same drawing never moves the focus - not even from <body>, where his own click outside the note put it; only a drawing that changed puts it on the sentence', async () => {
+  reset();
+  const { screen, focused, counted } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let says = TABLE_CHECK_SAYS;
+  respond = () => {
+    const detail = tableCheckDetail(true);
+    detail.review.items = detail.review.items.map(item => (item.kind === 'table_check' ? { ...item, label: says } : item));
+    return { status: 200, body: detail };
+  };
+  await D.openDictation(DICTATION_ID);
+  assert.deepEqual(focused, ['tableCheck'], 'the first drawing: the focus on the sentence');
+  screen.doc.activeElement = screen.doc.body;  // his own click on the blank page beside the note
+  const draws = counted.draws;
+  for (let poll = 0; poll < 3; poll++) {
+    timers.advance(3000);  // polls finding the same drawing
+    await settle(20);
+  }
+  assert.equal(counted.draws, draws, 'nothing drawn');
+  assert.deepEqual(focused, ['tableCheck'], 'and the focus left where he put it - never pulled to the sentence');
+  assert.equal(screen.doc.activeElement, screen.doc.body);
+  says = 'A second reading of your dictation checks the table rows once more: every answer waits for it, and so does Sign.';
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(counted.draws, draws + 1, 'the drawing changed');
+  assert.deepEqual(focused, ['tableCheck', 'tableCheck'], 'a redraw took the focus: the sentence takes it');
+  D.endAll('test');
+});
+
+// --- lane B's B6o (the lead's D908; round 16's R16-VIEW-1, -2, -3): the table check's wait touches only what it drew ------
+// every `disabled` write the page makes on the controls it reads (Chromium sends the focus of a control it turns off to
+// <body>, and turning it on again does not bring it back): the writes counted, in order
+function b6oWrites(screen) {
+  const writes = [];
+  const real = screen.doc.querySelectorAll;
+  screen.doc.querySelectorAll = selector => real(selector).map(control => (control ? new Proxy(control, {
+    set(target, key, value) {
+      if (key === 'disabled') writes.push(Boolean(value));
+      target[key] = value;
+      return true;
+    },
+  }) : control));
+  return writes;
+}
+
+test('B6o R16-VIEW-1: a poll that finds the same drawing turns no control off or on - so the one he is on keeps his focus - and a control whose state changed is the only one set, once', async () => {
+  reset();
+  const { screen, counted } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let job = 'queued';
+  respond = () => ({ status: 200, body: tableCheckDetail(true, job) });
+  await D.openDictation(DICTATION_ID);
+  const writes = b6oWrites(screen);
+  const draws = counted.draws;
+  for (let poll = 0; poll < 2; poll++) {
+    timers.advance(3000);  // polls finding the same drawing and the same open controls
+    await settle(20);
+  }
+  assert.equal(counted.draws, draws, 'nothing drawn');
+  assert.deepEqual(writes, [], 'no control written by a poll that drew nothing');
+  job = 'running';  // the dictation loop took the check up: Discard waits now (lane A refuses it while its send is out)
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(counted.draws, draws, 'still nothing drawn');
+  assert.deepEqual(writes, [true], 'Discard alone turned off, once - no control turned off and on again');
+  assert.equal(screen.find('[data-action="discard"]').filter(button => button.attr('disabled') === null).length, 0);
+  const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+  assert.deepEqual([...new Set(on)].sort(), ['list', 'play-all', 'play-entry', 'play-kept'], 'playing and leaving stay on');
+  timers.advance(3000);
+  await settle(20);
+  assert.deepEqual(writes, [true], 'and nothing after');
+  D.endAll('test');
+});
+
+test('B6o R16-VIEW-2: the read right after his answer is refused because the table check is out keeps the note on failure, as a poll does - his typed words in their box - and his Save sends exactly them once the check ends', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const typed = 'Left calf swelling for three weeks, rule out reflux.';
+    const box = { value: '', focus() {} };
+    const screen = liveDocument({ '#lineEdit': box });
+    doc = screen.doc;
+    let state = 'lost';  // drawn with its check lost: every answer on
+    let fail = false;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        if (state === 'lost') {
+          state = 'out';  // his act's own route queued the lost check once more
+          fail = true;  // and the read right after the refusal is dropped
+          // lane B's B6p (the lead's D912 P3): the table check's refusal as the server sends it - its table_check key
+          return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking', table_check: TABLE_CHECK_SAYS } } };
+        }
+        return NOTE_ANSWER;
+      }
+      return fail ? failure : { status: 200, body: tableCheckDetail(state === 'out') };
+    };
+    await D.openDictation(DICTATION_ID);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn with no check out`);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+    await settle(20);
+    box.value = typed;
+    click({ action: 'save-line' });
+    await settle(30);
+    assert.equal(D.page.screen, 'note', `${name}: the note stays`);
+    assert.ok(!/id="messageTitle"/.test(screen.main.innerHTML), `${name}: never the message screen's dead end`);
+    assert.ok(screen.find('textarea#lineEdit')[0], `${name}: his box is still drawn`);
+    assert.equal(box.value, typed, `${name}: with his words in it`);
+    assert.ok(D.page.poll, `${name}: it reads again`);
+    fail = false;
+    timers.advance(12000);  // the longer wait (PG2-10): the check is out - drawn read only, his words carried in
+    await settle(30);
+    assert.ok(screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn read only, said at the top`);
+    assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name}: his words in the drawing`);
+    state = 'ended';  // the record lands
+    timers.advance(3000);
+    await settle(30);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again once it ended, no reload`);
+    click({ action: 'save-line' });
+    await settle(30);
+    const posts = requests.filter(request => request.method === 'POST');
+    assert.equal(posts.length, 2, `${name}: his Save acts`);
+    assert.deepEqual(JSON.parse(posts[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+    D.endAll('test');
+  }
+});
+
+test('B6o R16-VIEW-2: the control - a read after a refusal that is not the table check\'s still ends on the message screen when it fails, as before', async () => {
+  reset();
+  const screen = liveDocument();
+  doc = screen.doc;
+  let fail = false;
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      fail = true;
+      return { status: 409, body: { error: 'This note changed since you opened it. Reload the page.', details: { refusal: 'changed' } } };
+    }
+    return fail ? 'offline' : { status: 200, body: tableCheckDetail(false) };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle(30);
+  assert.equal(D.page.screen, 'message', 'no table check out: the read\'s own message screen (DR2AP-7)');
+  D.endAll('test');
+});
+
+test('B6o R16-VIEW-3: anything drawn over the note clears the table check drawing a poll compares with - a note read again from the status screen is drawn, even when it reads byte for byte as the one before', async () => {
+  reset();
+  const { screen } = focusingDocument(['tableCheck']);
+  doc = screen.doc;
+  let state = 'review';
+  respond = () => ({ status: 200, body: { ...tableCheckDetail(true), state } });
+  await D.openDictation(DICTATION_ID);
+  const note = screen.main.innerHTML;
+  assert.ok(note.includes('id="tableCheck"'), 'drawn read only, its check out');
+  state = 'writing';  // Write it again from another tab: the status screen drawn over the note
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(D.page.screen, 'status');
+  assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'));
+  state = 'review';  // the new draft, its check out, drawn byte for byte as the first
+  timers.advance(3000);
+  await settle(20);
+  assert.equal(D.page.screen, 'note');
+  assert.equal(screen.main.innerHTML, note, 'the note drawn - never "Writing the note" kept over a note in review');
+  D.endAll('test');
+});
+
+test('B6o R16-VIEW-1 (b): a poll that turns off the control he is on (Discard, once the dictation loop has taken the check up) puts his focus on the sentence - never <body>; a poll that turns off nothing he is on moves none, not even from <body>', async () => {
+  for (const on of ['discard', 'body']) {
+    reset();
+    const { screen, focused } = focusingDocument(['tableCheck']);
+    doc = screen.doc;
+    let job = 'queued';
+    respond = () => ({ status: 200, body: tableCheckDetail(true, job) });
+    await D.openDictation(DICTATION_ID);
+    assert.deepEqual(focused, ['tableCheck'], `${on}: the first drawing - the focus on the sentence`);
+    // his focus on Discard (pressed by keyboard), or on <body> where his own click beside the note put it
+    screen.doc.activeElement = on === 'discard' ? { dataset: { action: 'discard' } } : screen.doc.body;
+    job = 'running';  // the loop took the check up: the next poll turns Discard off
+    timers.advance(3000);
+    await settle(20);
+    if (on === 'discard') {
+      assert.deepEqual(focused, ['tableCheck', 'tableCheck'], 'the control he was on turned off: the sentence takes his focus');
+    } else {
+      assert.deepEqual(focused, ['tableCheck'], 'nothing he was on turned off: his focus left where he put it');
+      assert.equal(screen.doc.activeElement, screen.doc.body);
+    }
+    D.endAll('test');
+  }
+});
+
+// --- lane B's B6p (the lead's D912 P3; round 17's R17-IDEN-1 and R17-VIEW-1): the table check's wait is the page's own --
+const B6P_LINE_REFUSAL = { status: 409, body: { error: 'The lines you chose are being checked against your dictation. Wait a moment, then sign.',
+  details: { refusal: 'checking' } } };
+const B6P_TABLE_ACT = { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking', table_check: TABLE_CHECK_SAYS } } };
+const B6P_TABLE_SIGN = { status: 409, body: { error: 'A second reading of your dictation checks the table rows before you sign. Wait a moment, then reload the page and sign.',
+  details: { refusal: 'checking', table_check: TABLE_CHECK_SAYS } } };
+// a detail drawn with the table check out, as lane N's review says it (tableCheckDetail's own item)
+function b6pCheckOut(detail) {
+  const review = detail.review;
+  review.items = [...review.items, { id: 'table_check', kind: 'table_check', label: TABLE_CHECK_SAYS, detail: '', decided: '',
+    sentence: '', sentences: [], choices: [] }];
+  review.open = [...review.open, { id: 'table_check', kind: 'table_check' }];
+  review.open_count += 1;
+  return { ...detail, processing: { job: { kind: 'check_table', state: 'queued' }, responding: true } };
+}
+// the line check's Sign refused (release 4.2's own refusal: no table_check key) and the read after it failing: what the
+// page shows - read for the note drawn (``tableEnded``: a table note whose table check was out, then ended)
+async function b6pLineSignRefused(failure, tableEnded) {
+  reset();
+  const flow = signFlow();
+  flow.state = 'done';
+  let out = tableEnded;
+  let fail = false;
+  const plain = respond;
+  respond = (url, init) => {
+    const method = init.method || 'GET';
+    if (method === 'POST' && url.endsWith('/sign')) {
+      fail = true;
+      return B6P_LINE_REFUSAL;
+    }
+    if (method === 'GET' && url === `/api/dictations/${DICTATION_ID}`) {
+      if (fail) return failure;
+      if (out) return { status: 200, body: b6pCheckOut(flow.detail()) };
+    }
+    return plain(url, init);
+  };
+  await D.openDictation(DICTATION_ID);
+  if (tableEnded) {
+    assert.ok(flow.screen.main.innerHTML.includes('id="tableCheck"'), 'drawn with its table check out');
+    out = false;  // the table check's record lands: the note is drawn again by the poll, no check out
+    timers.advance(3000);
+    await settle(20);
+    assert.ok(!flow.screen.main.innerHTML.includes('id="tableCheck"'), 'its table check has ended');
+  }
+  click({ action: 'sign' });
+  await settle(20);
+  assert.equal(flow.dialog.open, true, 'his Sign box');
+  click({ action: 'sign-go' });
+  await settle(30);
+  return flow;
+}
+
+test('B6p R17-IDEN-1: a note WITHOUT a table, its Sign refused by its LINE check and the read after it failing - the message screen at once with the refusal in its box, and no read after it, exactly as release 4.2', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    const flow = await b6pLineSignRefused(failure, false);
+    assert.equal(D.page.screen, 'message', `${name}: the message screen at once`);
+    assert.ok(/id="messageTitle"/.test(flow.screen.main.innerHTML), `${name}: drawn`);
+    assert.equal(flow.screen.state.error.messageError, B6P_LINE_REFUSAL.body.error, `${name}: the refusal said in its own box`);
+    const reads = b6nReads();
+    timers.advance(75000);
+    await settle(30);
+    assert.equal(b6nReads(), reads, `${name}: no read after it`);
+    assert.equal(D.page.tableWait ?? null, null, `${name}: the page never waits for a table check here`);
+    D.endAll('test');
+  }
+});
+
+test('B6p R17-IDEN-1: a table note whose table check has ENDED, its Sign refused by the LINE check and the read after it failing - the message screen at once, as release 4.2', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    const flow = await b6pLineSignRefused(failure, true);
+    assert.equal(D.page.screen, 'message', `${name}: the message screen at once`);
+    assert.equal(flow.screen.state.error.messageError, B6P_LINE_REFUSAL.body.error, `${name}: the refusal said in its own box`);
+    D.endAll('test');
+  }
+});
+
+test('B6p R17-VIEW-1: once his act is refused by the TABLE check the page waits - every later read that fails keeps the note drawn read only, the sentence at its top, no act on, his typed words in their box - until a read succeeds; then his Save sends exactly them', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const typed = 'Left calf swelling for three weeks, rule out reflux.';
+    const box = { value: '', focus() {} };
+    const screen = liveDocument({ '#lineEdit': box });
+    doc = screen.doc;
+    let state = 'lost';  // drawn with its check lost: every answer on
+    let fails = 0;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        if (state === 'lost') {
+          state = 'out';  // his act's own route queued the lost check once more
+          fails = 2;  // the read right after the refusal, and the one after the longer wait, both fail
+          return B6P_TABLE_ACT;
+        }
+        return NOTE_ANSWER;
+      }
+      if (fails > 0) {
+        fails -= 1;
+        return failure;
+      }
+      return { status: 200, body: tableCheckDetail(state === 'out') };
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+    await settle(20);
+    box.value = typed;
+    click({ action: 'save-line' });
+    await settle(30);
+    const kept = where => {
+      assert.equal(D.page.screen, 'note', `${name} ${where}: the note stays`);
+      assert.ok(!/id="messageTitle"/.test(screen.main.innerHTML), `${name} ${where}: never the message screen`);
+      assert.ok(screen.main.innerHTML.includes(`id="tableCheck" role="status" tabindex="-1">${TABLE_CHECK_SAYS}`),
+        `${name} ${where}: drawn read only, the check's sentence at its top`);
+      assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name} ${where}: his words in their box`);
+      const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+      assert.deepEqual([...new Set(on)].filter(action => !['play-all', 'play-entry', 'play-kept', 'list'].includes(action)), [],
+        `${name} ${where}: no act is on`);
+      assert.ok(D.page.poll, `${name} ${where}: it reads again`);
+    };
+    kept('after the first failed read');
+    timers.advance(12000);  // the longer wait (PG2-10): the second read fails too
+    await settle(30);
+    kept('after the second failed read');
+    assert.ok(D.page.tableWait, `${name}: still the page's own wait`);
+    timers.advance(12000);  // the third read succeeds: the check is out - drawn by the server's own item
+    await settle(30);
+    assert.equal(D.page.tableWait ?? null, null, `${name}: a read that succeeds ends the page's own wait`);
+    assert.ok(screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn read only by its own item`);
+    assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name}: his words carried in`);
+    state = 'ended';  // the record lands
+    timers.advance(3000);
+    await settle(30);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again once it ended, no reload`);
+    click({ action: 'save-line' });
+    await settle(30);
+    const posts = requests.filter(request => request.method === 'POST');
+    assert.equal(posts.length, 2, `${name}: his Save acts`);
+    assert.deepEqual(JSON.parse(posts[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+    D.endAll('test');
+  }
+});
+
+test('B6p R17-VIEW-1: his Sign refused by the TABLE check - the page waits the same way through two failed reads, no act on, until a read succeeds', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const flow = signFlow();
+    flow.state = 'done';
+    let fails = 0;
+    let out = false;
+    const plain = respond;
+    respond = (url, init) => {
+      const method = init.method || 'GET';
+      if (method === 'POST' && url.endsWith('/sign')) {
+        out = true;  // a lost check queued once more meanwhile (another tab): his Sign waits for it
+        fails = 2;
+        return B6P_TABLE_SIGN;
+      }
+      if (method === 'GET' && url === `/api/dictations/${DICTATION_ID}`) {
+        if (fails > 0) {
+          fails -= 1;
+          return failure;
+        }
+        if (out) return { status: 200, body: b6pCheckOut(flow.detail()) };
+      }
+      return plain(url, init);
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'sign' });
+    await settle(20);
+    click({ action: 'sign-go' });
+    await settle(30);
+    for (const where of ['after the first failed read', 'after the second failed read']) {
+      assert.equal(D.page.screen, 'note', `${name} ${where}: the note stays`);
+      assert.ok(flow.screen.main.innerHTML.includes(`id="tableCheck" role="status" tabindex="-1">${TABLE_CHECK_SAYS}`),
+        `${name} ${where}: drawn read only, the sentence at its top`);
+      const on = flow.screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+      assert.deepEqual([...new Set(on)].filter(action => !['play-all', 'play-entry', 'play-kept', 'list'].includes(action)), [],
+        `${name} ${where}: no act is on - Sign included`);
+      assert.equal(flow.screen.state.error.noteError, B6P_TABLE_SIGN.body.error, `${name} ${where}: the refusal said`);
+      timers.advance(12000);
+      await settle(30);
+    }
+    assert.equal(D.page.tableWait ?? null, null, `${name}: the third read succeeded and ended the page's own wait`);
+    assert.ok(flow.screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn read only by the server's own item`);
+    D.endAll('test');
+  }
+});
+
+test('B6p P1 (B6o\'s Left (a)): an entry whose kept copy\'s labels fail names that copy\'s two readings on its card; every other entry draws as before', async () => {
+  reset();
+  const said = "The words it kept instead: the writer's labels point at '.5 seconds,' in your dictation, but its words say '5 seconds,'.";
+  const review = REVIEW();
+  const entry = review.not_in_note[0];
+  review.open = review.open.map(open => (open.id === `entry:${entry.id}` ? { ...open, kept_readings: said } : open));
+  const shown = D.reviewEntries(review);
+  assert.equal(shown.find(each => each.id === entry.id).kept_readings, said);
+  assert.ok(shown.filter(each => each.id !== entry.id).every(each => each.kept_readings === ''), 'no other entry names it');
+  assert.ok(D.entryView(shown.find(each => each.id === entry.id)).includes(`<p class="entry-kept">${said.replace(/'/g, '&#x27;')}</p>`));
+  const plain = D.reviewEntries(REVIEW());
+  assert.ok(plain.every(each => !D.entryView(each).includes('The words it kept instead')), 'drawn as before without it');
+});
+
+test('B6p R17-VIEW-1: in the page\'s own wait no act is on - Discard included, even over a drawing that said the service was silent', async () => {
+  reset();
+  const screen = liveDocument();
+  doc = screen.doc;
+  let fail = false;
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      fail = true;
+      return B6P_TABLE_ACT;
+    }
+    if (fail) return 'offline';
+    return { status: 200, body: { ...tableCheckDetail(false), processing: { job: null, responding: null } } };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle(30);
+  assert.ok(screen.main.innerHTML.includes('id="tableCheck"'), 'the page waits, drawn read only');
+  const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+  assert.ok(!on.includes('discard'), 'Discard is not on in the page\'s own wait');
   D.endAll('test');
 });

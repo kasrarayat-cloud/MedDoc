@@ -6,7 +6,8 @@
  * (both in replay mode: no vendor call), lane N's review and sign, lane R's printed files and hand-off.
  *
  * One doctor, one browser context (one cookie jar), Chromium's fake microphone playing the test's synthetic WAV file:
- *   sign in; the list (empty); New dictation: a name to print refused (his sign-in name), then saved; the template, the
+ *   sign in; the list (empty); New dictation: a name to print refused (his sign-in name), then saved; the Dictate screen
+ *   as it opened (lane B's A7: in Auto); the template (none chosen by hand for an Auto walk: INPUT.template 'auto'), the
  *   six typed fields, the synthetic box; two takes held with the mouse (the first released in segment 2, the second
  *   pressed there); Finish; the list (Transcribing) - ASK transcribe - (Words ready to check); the words screen: Play all,
  *   a word tapped, the words confirmed empty (refused), the corrected words confirmed; Writing the note - ASK write - the
@@ -214,7 +215,8 @@ async function signIn(tab) {
 }
 
 async function fillTyped(tab, typed) {
-  await tab.selectOption('#template', INPUT.template);
+  // lane B's A7: the screen opens in Auto, so an Auto walk chooses nothing; a walk by hand chooses its type
+  if (INPUT.template !== 'auto') await tab.selectOption('#template', INPUT.template);
   for (const [key, value] of Object.entries(typed)) {
     if (key === 'insurance') await tab.selectOption(`[data-typed="${key}"]`, value);
     else await tab.fill(`[data-typed="${key}"]`, value);
@@ -264,6 +266,10 @@ async function main() {
     await tab.fill('#printName', INPUT.name);
     await Promise.all([tab.waitForResponse(isPost('/api/dictation-print-name')), tab.click('[data-action="save-name"]')]);
     step('name-saved', { signer: await tab.innerText('#signerName', { timeout: WAIT_MS }) });
+    step('dictate', { chosen: await tab.$eval('#template', select => select.value),
+      options: await tab.$$eval('#template option', options => options.map(option => [option.value, option.textContent])),
+      lines: await tab.$$eval('#dictateLines .dictate-line', ps => ps.map(p => p.textContent)),
+      cues: await tab.$$eval('#cues li', items => items.map(item => item.textContent)) });
 
     // the template, the typed fields, the box: the microphone arms; two takes, then Finish
     await fillTyped(tab, INPUT.typed);
@@ -317,7 +323,8 @@ async function main() {
     step('written', await ask({ ask: 'write', id }));
     await tab.waitForSelector('#noteTitle', { timeout: WAIT_MS });
     const first = await review(tab);
-    const note = { lines: await drawnLines(tab), open: await tab.innerText('#openCount'), open_count: first.open_count };
+    const note = { lines: await drawnLines(tab), open: await tab.innerText('#openCount'), open_count: first.open_count,
+      type: await tab.$eval('#noteType > p', p => p.textContent).catch(() => null) };
     await tab.click('#main [data-action="play-all"]');
     note.play_all = await newPlay(tab, 2);
     const entry = first.not_in_note.find(item => item.positions.length);

@@ -6,6 +6,8 @@
 # reportlab and its two dependencies land, at the versions the dev pins already carried.
 # 2026-11-24 (release 1, Lane 1): frozen with -c of the previous requirements.txt, so only webauthn, cryptography and their dependencies land (cbor2 held at 6.2.1, the newest release at least 14 days old).
 # 2026-12-03 (the bulk upload): pypdf added at the version requirements-dev.txt and the rebuild already pin (no dependencies).
+# 2026-12-14 (release 4.4, the lead's D914): Django 5.2.17 to 5.2.20, the version the rebuild already pins (a8cdba373), for the nine
+# advisories pip_audit reports against 5.2.17. 5.2.20 declares 5.2.17's dependencies (asgiref>=3.8.1, sqlparse>=0.3.1), so nothing else moves.
 annotated-types==0.8.0
 anthropic==2.11.0
 anyio==4.16.0
@@ -16,7 +18,7 @@ cbor2==6.2.1
 cffi==2.1.1
 charset-normalizer==3.5.1
 cryptography==50.0.1
-Django==5.2.17
+Django==5.2.20
 docstring_parser==0.18.0
 gunicorn==23.0.0
 h11==0.16.0

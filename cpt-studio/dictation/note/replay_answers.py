@@ -13,7 +13,9 @@ upper endoscopy's carries an organ said on its own (V1-D-8) and a cross-mention 
 The request depends on the confirmed transcript, both enabled templates, the system text and lane N's schema, so the
 keys are computed when the tool runs, never written down: run it again after any of them changes. Before storing, each
 answer is read by lane N's own read_answer (the stage's N1), so the tool never stores an answer the stage would call
-unreadable. The paid pairs' recordings replace these for regression replay later.
+unreadable - and read again with its template, as the review reads a stored draft, so it never stores one the review
+could not read (a table template's answer without its tables: lane B's T9). The paid pairs' recordings replace these
+for regression replay later.
 
 A walk or the test instance reaches a fixed dictation's request by confirming exactly ``confirmed_text(name)`` under its
 template: its sentences are the segments (each ends with a period and a space, so segments@1 cuts them back as given).
@@ -313,11 +315,20 @@ def final_message(name: str) -> dict:
 
 
 def checked(name: str) -> dict:
-    """Fixed dictation ``name``'s answer as lane N's read_answer reads it; ReplayAnswerRefused when N refuses it."""
+    """Fixed dictation ``name``'s answer as lane N's read_answer reads it - the stage's reading of a first send's
+    answer, without the template (the json_schema format holds it to the template), which is what is stored - and read
+    again with its template, as the review holds the stored draft to it: its sections, facts, tables and columns the
+    template's own (lane B's T9: an answer the format could never give a table template - today's four keys, a table
+    or a column it lacks - is read without the template, and the review could not read it). A better template the
+    practice is not offered is not read here: the review reads it and never offers it (N10). ReplayAnswerRefused when
+    N refuses it either way. The stored answer is the first reading, whatever the template."""
+    from dictation import library
     from dictation.note import schema as note_schema
 
+    template = library.load(*FIXED[name].template)
     try:
         stored = note_schema.read_answer(answer_json(name))
+        note_schema.read_answer(answer_json(name), template=template)
     except NotImplementedError:
         raise
     except Exception as exc:  # noqa: BLE001 - N's refusal, by whatever exception N raises

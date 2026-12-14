@@ -14,6 +14,7 @@ Until lane A's dictation/urls.py routes the page, this module routes it the way 
 (``dictation_view(page.page)`` at ``dictation/``), ahead of the site's own URLconf; tests/test_route_coverage.py (lane A)
 holds the real route.
 """
+import json
 import re
 from pathlib import Path
 from unittest import mock
@@ -142,6 +143,25 @@ class PageTests(TestCase):
         for typed in ds.TYPED.values():
             self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')
 
+    def test_the_shell_carries_autos_two_fixed_lines(self):
+        """Lane B's B2, A7 (BUILD-PLAN 2.2; the lead's D777): the Dictate screen in Auto - a dictation with no note type
+        yet - shows two fixed lines, the page's own and no template's: begin with the kind of note, one note per
+        dictation; never say the patient's name or date of birth (today that warning is template data only, and the lines
+        every offered type shares are none). The shell carries them (data-auto-lines-json), and nothing else is added
+        to it: no typed field, no PHI."""
+        self.assertEqual(dictation_page.AUTO_LINES, (
+            'Begin by saying what kind of note this is. One note per dictation: a second procedure or visit is dictated '
+            'as its own note.',
+            "Never say the patient's name or date of birth: they are typed above."))
+        ds.dictation(self.membership, state='review')
+        response = self.signed_in(self.doctor).get('/dictation/')
+        html = response.content.decode('utf-8')
+        self.assertEqual(json.loads(response.context['auto_lines_json']), list(dictation_page.AUTO_LINES))
+        self.assertIn('data-auto-lines-json="[&quot;Begin by saying what kind of note this is.', html)
+        self.assertEqual(html.count('data-auto-lines-json='), 1)
+        for typed in ds.TYPED.values():
+            self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')
+
     def test_the_page_loads_one_same_origin_script_and_no_inline_code(self):
         html = self.signed_in(self.doctor).get('/dictation/').content.decode('utf-8')
         self.assertEqual(html.count('<script'), 1)
@@ -224,3 +244,33 @@ class ReleaseFourTokensTests(SimpleTestCase):
         for block in ('device', 'switch'):
             self.assertEqual(set(page[block]), {name for name in house[block] if name in page['light']},
                              f'the {block} dark block sets exactly the page\'s names release 4 darkens')
+
+
+class ARowRunsEndIsDrawnBeyondColourTests(ReleaseFourTokensTests):
+    """Lane B's B6d (the lead's D838 (E), round 6's R6-VIEW-3; WCAG 2.2 SC 1.4.1 and 1.4.11): beside each table, where a
+    row's run of words ends is drawn by more than colour - each run boxed by a solid border, a shape a forced-colours
+    mode keeps (it paints a border in its own colour, where it drops a background or a box shadow) - and that border has
+    3:1 against both colours it touches, the panel's and the mark's own, in the light theme and both dark ones."""
+    test_the_page_s_tokens_are_release_4s = None  # its parent's test, run once there
+
+    def declarations(self, css, selector):
+        match = re.search(r'(?:^|\n|\})' + re.escape(selector) + r'\{([^}]*)\}', css)
+        self.assertIsNotNone(match, f'no rule {selector}')
+        return dict(part.split(':', 1) for part in match.group(1).split(';') if ':' in part)
+
+    def test_each_run_is_boxed_by_a_border_of_three_to_one_against_the_panel_and_the_mark_in_every_theme(self):
+        from tests.test_frontend import contrast
+        path = Path(settings.BASE_DIR) / 'dictation' / 'static' / 'dictation' / 'dictation.css'
+        css = path.read_text(encoding='utf-8')
+        mark = self.declarations(css, 'mark.row-words')
+        panel = self.declarations(css, '.table-dictation')
+        self.assertRegex(mark.get('border', ''), r'^[1-9][0-9]*px solid var\(--[\w-]+\)$', 'a solid border on every side')
+        self.assertNotIn('forced-color-adjust', css, 'forced colours paint the border in their own colour')
+        border = re.search(r'var\((--[\w-]+)\)', mark['border']).group(1)
+        inside = re.fullmatch(r'var\((--[\w-]+)\)', mark['background']).group(1)
+        outside = re.fullmatch(r'var\((--[\w-]+)\)', panel['background']).group(1)
+        for block, tokens in self.tokens(path).items():
+            values = {**self.tokens(path)['light'], **tokens}
+            for touches in (inside, outside):
+                with self.subTest(block=block, touches=touches):
+                    self.assertGreaterEqual(contrast(values[border], values[touches]), 3.0)
