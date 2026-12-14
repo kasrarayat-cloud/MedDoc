@@ -747,6 +747,8 @@ class TheTagsPinTests(SimpleTestCase):
         self.assertEqual(swaps, MEASURED_SWAPS)
 
     def test_a_kept_copy_and_a_fact_use_their_valid_tags_else_todays_location(self):
+        """MOVED BY LANE B'S B6o (the lead's D906 (1)): VALID tags say which copy, as before; INVALID tags no longer fall
+        back to today's location (B6j) - a kept copy is then no link and a fact is located nowhere, each asked."""
         from dictation.note.request import word_label
         case = rc.CASES['R8-WORDS-1']  # the restart: 'Mid thigh 5 millimeters,' set aside, kept as its second saying
         read = rc.transcript(case)
@@ -757,8 +759,8 @@ class TheTagsPinTests(SimpleTestCase):
         raw = json.loads(json.dumps(draft.raw))
         raw['set_aside'][0]['kept_as'][0]['tags'] = [word_label(position + 1) for position in kept]  # not its words
         evaluation = draft_of(case, raw=raw).evaluate()
-        self.assertEqual([each.kept_as for each in evaluation.entries if each.kind == checks.SET_ASIDE], [kept],
-                         "invalid tags: today's location - the copy a sentence prints")
+        self.assertEqual([each.kept_as for each in evaluation.entries if each.kind == checks.SET_ASIDE], [None],
+                         "invalid tags: never today's location - no link, the entry asked with its own choices")
         case = rc.CASES['R12-WORDS-1']
         draft = draft_of(case, mode='labelled')
         last = rc.copies(rc.transcript(case), 'S3', 'no reflux')[2]
@@ -770,5 +772,7 @@ class TheTagsPinTests(SimpleTestCase):
         self.assertEqual([each['runs'] for each in evaluation.writer_facts if each['fact'] == 'reflux_times'], [[last]])
         fact['sources'][0]['tags'] = []
         evaluation = draft_of(case, raw=raw).evaluate()
-        first = rc.copies(rc.transcript(case), 'S3', 'no reflux')[0]
-        self.assertEqual([each['runs'] for each in evaluation.writer_facts if each['fact'] == 'reflux_times'], [[first]])
+        self.assertEqual([each['runs'] for each in evaluation.writer_facts if each['fact'] == 'reflux_times'], [[None]],
+                         'invalid tags: located nowhere, never the first copy in scope')
+        [slot] = [slot for slot in evaluation.slots if slot['fact']['key'] == 'reflux_times']
+        self.assertEqual((slot['state'], slot['reason']), ('open', 'fact_labels'))

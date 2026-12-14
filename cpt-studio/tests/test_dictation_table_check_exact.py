@@ -200,21 +200,28 @@ class P1TheSameWordsAreTheExactEnoughWordsTests(SimpleTestCase):
                 note = Grouped(junction, proximal, writer='quoted')
                 self.assertEqual(cell_texts(note.written, 'reflux'), ['', ''])
                 self.assertEqual(note.found, [], 'nothing printed, nothing to dispute')
-                self.assertEqual([item.get('other_row') for item in note.written.open if item['kind'] == 'not_found'],
+                # lane B's B6o (D906 (2)): each asked in the labels card's words - both readings named
+                self.assertEqual([item.get('labels') for item in note.written.open if item['kind'] == 'not_found'],
                                  [True, True], 'each asked')
 
     def test_r13_words_5_a_source_said_once_by_its_surface_pins_that_copy_and_nothing_false_is_asked(self):
+        """MOVED BY LANE B'S B6o (the lead's D906 (1), (2); the brief's check_exact:210-211): 'untagged' here is a LABELLED
+        answer whose tags are [] - its tags fail, so nothing is pinned by surface (B6l printed each quote's only copy):
+        each cell prints nothing and is asked, its card naming its words and that its labels point at no word."""
         for junction, proximal in APART:
             with self.subTest(pair=(junction, proximal)):
                 note = Grouped(junction, proximal, writer='untagged')
-                self.assertEqual(cell_texts(note.written, 'reflux'), [note.junction_reflux, note.proximal_reflux])
-                self.assertEqual([item for item in note.written.open if item['kind'] == 'not_found'], [])
-        # a control: the same words said twice are NOT PINNED, and the sentence saying so is true
+                self.assertEqual(cell_texts(note.written, 'reflux'), ['', ''])
+                asked = [item['label'] for item in note.written.review()['items'] if item['kind'] == 'not_found']
+                self.assertEqual(asked, [f"Superficial veins, row {row}, Reflux: the writer's words say '{words}', but its "
+                                         f"labels point at no word of your dictation. Nothing prints here until you answer."
+                                         for row, words in ((1, note.junction_reflux), (2, note.proximal_reflux))])
+        # a control: the same words said twice - the same card, true of it (never 'Not found in your dictation')
         note = Grouped('5', '5', writer='untagged')
         self.assertEqual(cell_texts(note.written, 'reflux'), ['', ''])
         asked = [item for item in note.written.review()['items'] if item['kind'] == 'not_found']
         self.assertEqual(len(asked), 2)
-        self.assertTrue(all(checks.SENTENCE_MARKS['not_pinned'].split('{place}: ')[-1] in item['label'] for item in asked))
+        self.assertTrue(all("its labels point at no word of your dictation" in item['label'] for item in asked))
 
     def test_a_source_said_nowhere_by_its_surface_is_not_found_never_said_more_than_once(self):
         """R13-WORDS-5 by the other side: a source whose words are said nowhere BY THEIR SURFACE - a cited '5 seconds'
@@ -225,7 +232,11 @@ class P1TheSameWordsAreTheExactEnoughWordsTests(SimpleTestCase):
         rows = [[cell('vein', source(texts, 'S3', 'junction')), cell('reflux', {'segment': 'S3', 'tags': [], 'words': '5 seconds'})]]
         evaluation = aw.Draft(case_of('B6l-said-nowhere', texts), raw=raw_of(texts, rows)).evaluate()
         asked = [item for item in evaluation.review()['items'] if item['kind'] == 'not_found']
-        self.assertEqual([item['label'] for item in asked], [checks.SENTENCE_MARKS['not_found']])
+        # MOVED BY LANE B'S B6o (D906 (2)): a labelled answer's source whose tags fail ([] here) - its card's words
+        self.assertEqual([item['label'] for item in asked], [
+            "Superficial veins, row 1, Reflux: the writer's words say '5 seconds', but its labels point at no word of your "
+            "dictation. Nothing prints here until you answer."])
+        self.assertNotIn('more than once', asked[0]['label'])
 
     def test_a_checkers_cell_whose_words_do_not_echo_its_labels_surface_is_no_read(self):
         """The checker's echo is read by the surface too (labels.read_check): words '.5 seconds' on the labels of
@@ -257,8 +268,15 @@ class P1TheSameWordsAreTheExactEnoughWordsTests(SimpleTestCase):
             evaluation = aw.Draft(case_of(f'B6l-fact {cited}', texts), raw=raw).evaluate()
             [slot] = [slot for slot in evaluation.slots if slot['fact']['key'] == 'reflux_times']
             reasons[cited] = slot['reason']
-        self.assertEqual(reasons['.5 seconds'], 'fact_not_found')
-        self.assertNotEqual(reasons['5 seconds'], 'fact_not_found')
+        # MOVED BY LANE B'S B6o (the lead's D906 (1)): tags [] fail - a fact is located by its valid tags alone, never by
+        # surface or rank (B6l located '5 seconds' by surface): both asked, in true words
+        self.assertEqual(reasons, {'.5 seconds': 'fact_labels', '5 seconds': 'fact_labels'})
+        raw = raw_of(texts, rows)  # the control: a valid tag locates it, as before
+        raw['facts'] = [dict(fact, status='dictated', missing='', sources=[source(texts, 'S3', '5 seconds.')])
+                        if fact['fact'] == 'reflux_times' else fact for fact in raw['facts']]
+        evaluation = aw.Draft(case_of('B6o-fact valid', texts), raw=raw).evaluate()
+        [slot] = [slot for slot in evaluation.slots if slot['fact']['key'] == 'reflux_times']
+        self.assertNotIn(slot['reason'], ('fact_not_found', 'fact_labels'))
 
     def test_the_alike_pairs_swapped_are_pinned_back_by_the_referee_only_the_marks_move(self):
         for junction, proximal in ALIKE:

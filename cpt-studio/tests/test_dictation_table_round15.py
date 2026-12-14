@@ -1,10 +1,11 @@
 """ROUND 15'S LOWS (lane B's B6n: the lead's D899, refute-r15/ROUND15-RESULT.json). Made-up words only; nothing is sent
 anywhere - the writer is tests.test_dictation_stage's FakeWriter (in process) or replay, every answer a fixture.
 
-- N3 (R15-WORDS-2, R15-IDEN-3): a source the claim leaves NOT PINNED because its only copy is another row's
-  (Evaluation.crossed) keeps that reading when the writer gave its row's column a second cell - D792 (2) merges the
-  cells after the claim, and the N2 item of the merged cell says its words were said where another row's words were
-  said (never 'Not found in your dictation', which is a source said nowhere's)."""
+- N3 (R15-WORDS-2, R15-IDEN-3): a source the claim leaves NOT PINNED keeps its reading when the writer gave its row's
+  column a second cell - D792 (2) merges the cells after the claim - so the merged cell's N2 item is never 'Not found in
+  your dictation' for words that were said. MOVED BY LANE B'S B6o (the lead's D906 (1), (2)): every source of a labelled
+  answer whose labels fail is NOT PINNED and its card names both readings (SENTENCE_MARKS['labels']); B6m's other-row
+  words and Evaluation.crossed are deleted - the variants stay, each one's expected words the card's."""
 from __future__ import annotations
 
 from django.test import SimpleTestCase
@@ -13,9 +14,18 @@ from dictation.note import checks
 from tests import dictation_answer_walk as aw
 from tests.test_dictation_table_check_exact import case_of, cell_texts, grouped, raw_of, record, source
 
-OTHER_ROW = "its words were said where another row's words were said - which words belong here is yours to say"
-EITHER = checks.SENTENCE_MARKS['not_pinned_or_other_row'].split(': ', 1)[1]
 NOT_FOUND = 'Not found in your dictation'
+# lane B's B6o (D906 (2)): the card's words - this module's own reading of them
+NOTHING = 'Nothing prints here until you answer.'
+REST = 'Only its other words print here until you answer.'
+SLIP = "the writer's labels point at '.5 seconds,' in your dictation, but its words say '5 seconds'"
+DIAMETER = "the writer's labels point at '6 millimeters,' in your dictation, but its words say '5 millimeters'"
+TWICE = "the writer's words say 'seconds', but its labels point at no word of your dictation"
+NOWHERE = "the writer's labels point at '.5 seconds,' in your dictation, but its words say '7 seconds'"
+
+
+def card(*readings, tail=NOTHING):
+    return f"{'; '.join(readings)}. {tail}"
 
 
 def cells(column, *sources):
@@ -51,32 +61,33 @@ def twice(texts):
     return {'segment': 'S4', 'tags': [], 'words': 'seconds'}
 
 
-# every variant: (its reflux cells, its diameter cells or None, the N2 words its row 1 cell must say)
+# every variant: (its reflux cells, its diameter cells or None, the N2 words its row 1 cell must say after its place -
+# lane B's B6o: the card naming every reading of the merged cell, in the writer's order)
 VARIANTS = {
-    # the findings' inputs: a crossed source in the SECOND (or later) cell of a column, merged into the first
+    # the findings' inputs: a NOT PINNED source in the SECOND (or later) cell of a column, merged into the first
     'reflux_then_slip': (lambda t: [cells('reflux', source(t, 'S4', 'Reflux, junction')), cells('reflux', slip(t))],
-                         None, OTHER_ROW),
+                         None, card(SLIP, tail=REST)),
     'reflux_comma_then_slip': (lambda t: [cells('reflux', source(t, 'S4', 'Reflux,')), cells('reflux', slip(t))],
-                               None, OTHER_ROW),
+                               None, card(SLIP, tail=REST)),
     'two_crossed_in_one_merged_column': (lambda t: [cells('reflux', slip(t)), cells('reflux', diameter_slip(t))],
-                                         None, OTHER_ROW),
-    'not_pinned_then_slip': (lambda t: [cells('reflux', twice(t)), cells('reflux', slip(t))], None, EITHER),
+                                         None, card(SLIP, DIAMETER)),
+    'not_pinned_then_slip': (lambda t: [cells('reflux', twice(t)), cells('reflux', slip(t))], None, card(TWICE, SLIP)),
     'three_cells_the_slip_third': (lambda t: [cells('reflux', source(t, 'S4', 'Reflux,')),
                                               cells('reflux', source(t, 'S4', 'junction')), cells('reflux', slip(t))],
-                                   None, OTHER_ROW),
+                                   None, card(SLIP, tail=REST)),
     'diameter_then_slip': (lambda t: [cells('reflux', source(t, 'S4', '.5 seconds,'))],
                            lambda t: [cells('diameter', source(t, 'S3', 'Diameters,')), cells('diameter', diameter_slip(t))],
-                           OTHER_ROW),
-    # controls - the words were right before B6n and stay so
-    'one_cell_slip': (lambda t: [cells('reflux', slip(t))], None, OTHER_ROW),
+                           card(DIAMETER, tail=REST)),
+    # controls
+    'one_cell_slip': (lambda t: [cells('reflux', slip(t))], None, card(SLIP)),
     'slip_then_reflux': (lambda t: [cells('reflux', slip(t)), cells('reflux', source(t, 'S4', 'Reflux,'))], None,
-                         OTHER_ROW),
-    'one_cell_not_pinned_then_slip': (lambda t: [cells('reflux', twice(t), slip(t))], None, EITHER),
-    'slip_then_not_pinned': (lambda t: [cells('reflux', slip(t)), cells('reflux', twice(t))], None, EITHER),
+                         card(SLIP, tail=REST)),
+    'one_cell_not_pinned_then_slip': (lambda t: [cells('reflux', twice(t), slip(t))], None, card(TWICE, SLIP)),
+    'slip_then_not_pinned': (lambda t: [cells('reflux', slip(t)), cells('reflux', twice(t))], None, card(SLIP, TWICE)),
     'diameter_one_cell_slip': (lambda t: [cells('reflux', source(t, 'S4', '.5 seconds,'))],
-                               lambda t: [cells('diameter', diameter_slip(t))], OTHER_ROW),
+                               lambda t: [cells('diameter', diameter_slip(t))], card(DIAMETER)),
     'said_nowhere': (lambda t: [cells('reflux', dict(source(t, 'S4', '.5 seconds,'), words='7 seconds'))], None,
-                     NOT_FOUND),
+                     card(NOWHERE)),
 }
 FINDINGS = ('reflux_then_slip', 'reflux_comma_then_slip', 'two_crossed_in_one_merged_column', 'not_pinned_then_slip',
             'three_cells_the_slip_third', 'diameter_then_slip')
@@ -91,9 +102,8 @@ def n2_of_row_one(evaluation):
 
 class N3CrossedIsKeyedOnTheMergedCellTests(SimpleTestCase):
     def test_every_variant_says_its_n2_words_of_the_merged_cell(self):
-        """R15-WORDS-2's C2-C4 and R15-IDEN-3's B, E, G (and a third cell): the merged cell's N2 item says what B6m's
-        single cell says - 'other row', or 'said more than once or another row's' - never 'Not found in your dictation';
-        the controls say what they said before."""
+        """R15-WORDS-2's C2-C4 and R15-IDEN-3's B, E, G (and a third cell): the merged cell's N2 item names every reading
+        of it - never 'Not found in your dictation' (lane B's B6o: the card's words, moved from B6m's other-row words)."""
         for name, (reflux, diameter, words) in VARIANTS.items():
             with self.subTest(variant=name):
                 written = merged_draft(name, reflux, diameter).evaluate()
@@ -101,26 +111,29 @@ class N3CrossedIsKeyedOnTheMergedCellTests(SimpleTestCase):
                 found = n2_of_row_one(written)
                 self.assertEqual(len(found), 1, found)
                 label = found[0][0]
-                if words == NOT_FOUND:
-                    self.assertEqual(label, NOT_FOUND)
-                else:
-                    self.assertTrue(label.startswith('Superficial veins, row 1, ') and label.endswith(words), label)
+                self.assertNotEqual(label, NOT_FOUND)
+                self.assertTrue(label.startswith('Superficial veins, row 1, ') and label.endswith(words), label)
 
-    def test_every_crossed_key_names_a_source_of_a_cell_the_note_holds_and_prints_nothing(self):
-        """Evaluation.crossed is keyed on the cell as the note holds it (after D792 (2)'s merge): each key's sentence
-        exists, its source there is the crossed one (the slip's own words) and it printed nothing."""
+    def test_every_source_the_card_names_is_one_of_a_cell_the_note_holds_and_prints_nothing(self):
+        """Lane B's B6o (moved from B6n's 'every crossed key names a source of a cell the note holds'): the card is read
+        from the merged cell's own sources - each one that prints nothing is named by its quoted words, and only those."""
         for name, (reflux, diameter, _) in VARIANTS.items():
             with self.subTest(variant=name):
                 written = merged_draft(name, reflux, diameter).evaluate()
-                for sentence_id, index in written.crossed:
-                    held = written.find_sentence(sentence_id)
-                    self.assertIsNotNone(held, f'{name}: crossed names {sentence_id}, a cell the note no longer holds')
+                self.assertFalse(hasattr(written, 'crossed'), 'B6m\'s crossed is deleted: the claim pins by valid tags alone')
+                for item in written.review()['items']:
+                    if item['kind'] != 'not_found':
+                        continue
+                    held = written.find_sentence(item['sentence'])
+                    self.assertIsNotNone(held, f'{name}: its card names {item["sentence"]}, a cell the note holds')
                     _, _, sentence = held
-                    self.assertIsNone(sentence.sources[index], (name, sentence_id, index))
-                    self.assertIn(sentence.raw_sources[index]['words'], ('5 seconds', '5 millimeters'))
-                expected = {'two_crossed_in_one_merged_column': 2, 'said_nowhere': 0,
-                            'not_pinned_then_slip': 1}.get(name, 1)
-                self.assertEqual(len(written.crossed), expected, (name, written.crossed))
+                    unlocated = [raw['words'] for raw, run in zip(sentence.raw_sources, sentence.sources) if run is None]
+                    self.assertTrue(unlocated, name)
+                    for words in unlocated:
+                        self.assertIn(f"words say '{words}'", item['label'], (name, words))
+                    for raw, run in zip(sentence.raw_sources, sentence.sources):
+                        if run is not None:
+                            self.assertNotIn(f"words say '{raw['words']}'", item['label'], (name, raw['words']))
 
     def test_nothing_but_the_words_changes_and_the_record_landing_keeps_them(self):
         """The findings' own counterfactual: the merged cell prints what it printed (its valid source's words), Sign waits
@@ -130,15 +143,15 @@ class N3CrossedIsKeyedOnTheMergedCellTests(SimpleTestCase):
         self.assertEqual(cell_texts(written, 'reflux'), ['Reflux, junction', '5 seconds.'])
         self.assertFalse(written.can_sign())
         [(label, detail, choices)] = n2_of_row_one(written)
-        self.assertEqual(label, f'Superficial veins, row 1, Reflux: {OTHER_ROW}')
+        self.assertEqual(label, f'Superficial veins, row 1, Reflux: {card(SLIP, tail=REST)}')
         self.assertIn('Reflux, junction 5 seconds', detail)
-        self.assertEqual(choices, ['Keep as your own', 'Type it as it should read', 'Delete it'])
+        self.assertEqual(choices, ["Keep the writer's text as your own", 'Type it as it should read', 'Delete it'])
         draft = merged_draft('reflux_then_slip', *VARIANTS['reflux_then_slip'][:2])
         for made in (record([]), record([], state='not_checked')):
             with self.subTest(state=made['state']):
                 after = draft.evaluate([('edit', 1, made)])
                 self.assertEqual([found[0] for found in n2_of_row_one(after)],
-                                 [f'Superficial veins, row 1, Reflux: {OTHER_ROW}'])
+                                 [f'Superficial veins, row 1, Reflux: {card(SLIP, tail=REST)}'])
 
 
 # --- N4, N5, N6: the re-check's record and rows, the console's words, the counts and gates (lane B's B6n) -----------------

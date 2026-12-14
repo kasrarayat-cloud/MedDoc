@@ -3,7 +3,10 @@ anywhere - the writer is tests.test_dictation_stage's FakeWriter (in process) or
 
 - R14-WORDS-2: a source whose tags are NOT valid never falls back to a pin on another row's copy - when its quoted words'
   only copy holds a word another row's cell cites, it is NOT PINNED (asked, in true words), never pinned by surface there;
-  the refuter's grouped '.5'/'5' input both ways, pure and signed end to end through the page's clicks."""
+  the refuter's grouped '.5'/'5' input both ways, pure and signed end to end through the page's clicks. MOVED BY LANE B'S
+  B6o (the lead's D906 (1), (2)): every source of a labelled answer whose tags fail is NOT PINNED - another row's copy or
+  not - and its card names both readings (SENTENCE_MARKS['labels']); the other-row words and Evaluation.crossed are
+  deleted."""
 from __future__ import annotations
 
 from django.test import SimpleTestCase
@@ -17,7 +20,12 @@ from tests.test_dictation_table_check_exact import (at, case_of, cell, cell_text
                                                      source)
 from tests.test_dictation_table_check_signed import SEGMENTS, SignedCase, grouped_answer
 
-OTHER_ROW = "its words were said where another row's words were said - which words belong here is yours to say"
+# lane B's B6o (D906 (2)): the card's words, this module's own reading of them
+NOTHING = 'Nothing prints here until you answer.'
+
+
+def labels_card(place, pointed, quoted):
+    return f"{place}: the writer's labels point at '{pointed}' in your dictation, but its words say '{quoted}'. {NOTHING}"
 
 
 def slipped(junction_quote=None, proximal_quote=None):
@@ -52,7 +60,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
         written = draft.evaluate()
         self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds.'])
         items = n2(written)
-        self.assertEqual(list(items), [f'Superficial veins, row 1, Reflux: {OTHER_ROW}'])
+        self.assertEqual(list(items), [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '5 seconds')])
         self.assertFalse([item for item in written.open if item['kind'] == 'used_twice'])
         # the table check then finds nothing to dispute (a cell that prints nothing is no dispute), whatever the referee
         heard = labels.read_check(checker_text(written, [
@@ -63,7 +71,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
         self.assertEqual(labels.disputes(written, heard), [])
         after = draft.evaluate([['edit', 1, record([])]])
         self.assertEqual(cell_texts(after, 'reflux'), ['', '5 seconds.'])
-        self.assertIn(f'Superficial veins, row 1, Reflux: {OTHER_ROW}', n2(after))
+        self.assertIn(labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '5 seconds'), n2(after))
 
     def test_r14_words_2_b_quotes_exchanged_both_cells_print_nothing_and_both_are_asked(self):
         """(b) each cell's labels right, its quote the other row's words: both NOT PINNED, both asked - never each row
@@ -71,16 +79,19 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
         _, draft = slipped(junction_quote='5 seconds', proximal_quote='.5 seconds')
         written = draft.evaluate()
         self.assertEqual(cell_texts(written, 'reflux'), ['', ''])
-        self.assertEqual(sorted(n2(written)), [f'Superficial veins, row 1, Reflux: {OTHER_ROW}',
-                                               f'Superficial veins, row 2, Reflux: {OTHER_ROW}'])
+        self.assertEqual(sorted(n2(written)), [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '5 seconds'),
+                                               labels_card('Superficial veins, row 2, Reflux', '5 seconds.', '.5 seconds')])
 
     def test_controls_a_slip_said_nowhere_and_an_invalid_tag_whose_only_copy_no_other_row_cites(self):
-        """The said-once rule is otherwise as it was: a quote said nowhere prints nothing and reads 'Not found in your
-        dictation' (B6l's stated cost); labels wrong but the quote said once where no other row cites prints that copy."""
+        """MOVED BY LANE B'S B6o (the lead's D906 (1), (2); the brief's round14:92): a quote said nowhere prints nothing and
+        its card names both readings (B6m: 'Not found in your dictation'); labels wrong but the quote said once where no
+        other row cites now prints NOTHING too and is asked (B6m printed that copy by the said-once rule: the code cannot
+        tell this right quote on wrong labels from right labels on a slipped quote - R15-WORDS-1)."""
         _, nowhere = slipped(junction_quote='7 seconds')
         written = nowhere.evaluate()
         self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds.'])
-        self.assertEqual([item['label'] for item in n2(written).values()], ['Not found in your dictation'])
+        self.assertEqual([item['label'] for item in n2(written).values()],
+                         [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '7 seconds')])
         texts = grouped('.5', '5')
         own = dict(source(texts, 'S4', '.5 seconds,'), tags=[tables.label(p) for p in at(texts, 'S3', 'Diameters,')]
                    + [tables.label(at(texts, 'S3', 'Diameters,')[0] + 1)])
@@ -89,12 +100,15 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
                 [cell('vein', source(texts, 'S3', 'proximal thigh')), cell('diameter', source(texts, 'S3', '5 millimeters.')),
                  cell('reflux', source(texts, 'S4', '5 seconds.'))]]
         draft = aw.Draft(case_of('B6m-R14-WORDS-2-own', texts), raw=raw_of(texts, rows))
-        self.assertEqual(cell_texts(draft.evaluate(), 'reflux'), ['.5 seconds,', '5 seconds.'])
+        self.assertEqual(cell_texts(draft.evaluate(), 'reflux'), ['', '5 seconds.'], 'nothing guessed: asked')
+        self.assertEqual([item['label'] for item in n2(draft.evaluate()).values()],
+                         [labels_card('Superficial veins, row 1, Reflux', 'Diameters, great', '.5 seconds,')])
 
     def test_control_an_invalid_tag_whose_only_copy_its_own_row_cites_is_no_other_rows_value(self):
         """The junction's reflux cell quoting its OWN row's diameter words ('6 millimeters,', said once) on labels that
-        are not valid: that copy is its own row's, so no other row's value can print - it is pinned by surface as before
-        (two cells of one row print the same words: used twice, that item asks) and never said to be another row's."""
+        are not valid. MOVED BY LANE B'S B6o (the lead's D906 (1), (2); the brief's round14:106-109): B6m pinned it by
+        surface (the row's own diameter printed in its Reflux column, asked only as 'used twice'); now nothing prints there
+        and its card names both readings - the dictated '.5 seconds,' its labels point at, and its words."""
         texts = grouped('.5', '5')
         own_row = dict(source(texts, 'S3', '6 millimeters,'),
                        tags=[tables.label(p) for p in at(texts, 'S4', '.5 seconds,')])
@@ -103,10 +117,9 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
                 [cell('vein', source(texts, 'S3', 'proximal thigh')), cell('diameter', source(texts, 'S3', '5 millimeters.')),
                  cell('reflux', source(texts, 'S4', '5 seconds.'))]]
         written = aw.Draft(case_of('B6m-R14-WORDS-2-own-row', texts), raw=raw_of(texts, rows)).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['6 millimeters,', '5 seconds.'])
-        self.assertEqual(written.crossed, set())
-        self.assertFalse([label for label in n2(written) if OTHER_ROW in label])
-        self.assertTrue([item for item in written.open if item['kind'] == 'used_twice'], 'two cells, one copy: asked')
+        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds.'])
+        self.assertEqual(list(n2(written)), [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '6 millimeters,')])
+        self.assertFalse([item for item in written.open if item['kind'] == 'used_twice'], 'one cell prints its words')
 
     def test_the_n2_items_words_are_true_of_every_input_that_makes_them(self):
         """Every cell the claim leaves NOT PINNED for this reason has an only copy holding a word another row's cell
@@ -128,9 +141,13 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
                     printed = cell_texts(written, 'reflux')
                     self.assertEqual(printed[0], '', 'never the other row\'s value')
                     self.assertNotEqual(printed[1], f'{one} seconds,')
-                    for (sentence_id, index) in written.crossed:
-                        found = written.find_sentence(sentence_id)[2]
-                        self.assertIsNone(found.sources[index])
+                    # lane B's B6o: each source that prints nothing is named by its own two readings, and only those
+                    for item in written.review()['items']:
+                        if item['kind'] == 'not_found':
+                            sentence = written.find_sentence(item['sentence'])[2]
+                            for raw, run in zip(sentence.raw_sources, sentence.sources):
+                                self.assertIsNone(run)
+                                self.assertIn(f"its words say '{raw['words']}'", item['label'])
 
 
 class R14Words2SignedOneSlipTests(SignedCase):
@@ -158,7 +175,7 @@ class R14Words2SignedOneSlipTests(SignedCase):
     def next_click(self, review, buttons, chosen):
         answer = [button['dataset'] for button in buttons if button['dataset'].get('action') == 'answer']
         for item in review['items']:
-            if item['kind'] == 'not_found' and item['label'].endswith(OTHER_ROW):
+            if item['kind'] == 'not_found' and item['label'].endswith(NOTHING):
                 self.asked.append(item['label'])
                 place = item['label'].split(':')[0]
                 return next(d for d in answer if d.get('item') == item['id'] and d.get('choice') == 'edit'), self.TYPED[place]
@@ -168,9 +185,10 @@ class R14Words2SignedOneSlipTests(SignedCase):
         self.asked = []
         dictation = self.walked()
         self.assertEqual(self.printed_before[0][2], '')
-        self.assertEqual(sorted(self.asked), sorted(f'{place}: {OTHER_ROW}' for place in
-                                                    (['Superficial veins, row 1, Reflux', 'Superficial veins, row 2, Reflux']
-                                                     if self.BOTH else ['Superficial veins, row 1, Reflux'])))
+        expected = [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '5 seconds')]
+        if self.BOTH:
+            expected.append(labels_card('Superficial veins, row 2, Reflux', '5 seconds.', '.5 seconds'))
+        self.assertEqual(sorted(self.asked), sorted(expected))
         rows = self.signed_rows(dictation)
         self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 seconds', '\n'.join(rows))
         self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters.; Reflux: 5 seconds', '\n'.join(rows))

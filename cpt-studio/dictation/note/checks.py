@@ -81,16 +81,24 @@ they label - valid when they are not empty, each a label of this draft's documen
 position k, rebuilt from the transcript exactly as the request printed it: request.word_label), their positions
 consecutive and in order, all inside the segment the source names, as many as the words it quotes, and each position's
 SURFACE the quoted word's (loose_surface, the lead's D843 - lane B's B6l, the lead's D893 P1: never word_key, so a quoted
-'.5' never validates a tag on a '5', nor '5%' or '-5' one on a '5'); words '' with tags [] is the whole segment. Else a
-source of a cell, of a section's sentence or of a set-aside entry whose words are said ONCE in the segment it names - by
-their surface (occurrences_by_surface: case and trailing sentence marks aside, a leading decimal mark, %, a sign, # and a
-foot or inch mark kept) - claims that copy (release 4.2's "said once first"); one whose words are said MORE THAN ONCE
+'.5' never validates a tag on a '5', nor '5%' or '-5' one on a '5'); words '' with tags [] is the whole segment. A
+source whose tags are NOT valid - of a cell, a section's sentence, a set-aside entry, a kept copy or a fact - claims and
+locates NOTHING (lane B's B6o, the lead's D906 (1), after the owner's Fable answer D905 and round 15's R15-WORDS-1:
+release 4.2's "said once first" by surface had printed the only copy of a slipped quote - another row's value, a whole
+segment, a row's own value without its 'no'): it is NOT PINNED, and its card names both readings - the dictated words
+its labels point at and the words it quoted (_readings, SENTENCE_MARKS['labels'], FLAG_REASONS['fact_labels']). An
+UNTAGGED table draft (note-answer@2, stored before B6j) keeps the said-once rule: a source whose words are said ONCE in
+the segment it names - by their surface (occurrences_by_surface: case and trailing sentence marks aside, a leading
+decimal mark, %, a sign, # and a foot or inch mark kept) - claims that copy; one whose words are said MORE THAN ONCE
 there is NOT PINNED: it claims nothing. No code chooses among
-copies anywhere in a table note: valid tags, the only copy, or nothing. A cell or a sentence then prints nothing of it, and its must-act item (N2: Keep as your own, Type it as it
-should read, Delete it; Sign held) says so, naming its place first (SENTENCE_MARKS['not_pinned'] - true of every input
-that makes it: its words are said at least twice in the segment the writer named, and nothing says which time); a
+copies anywhere in a table note: valid tags, an untagged draft's only copy, or nothing. A cell or a sentence then prints
+nothing of it, and its must-act item (N2: Keep as your own, Type it as it
+should read, Delete it; Sign held) says so, naming its place first (SENTENCE_MARKS['labels'] - true of every input that
+makes it: its labels and its words disagree, and the card says both; an untagged draft's SENTENCE_MARKS['not_pinned'] -
+its words are said at least twice in the segment the writer named, and nothing says which time); a
 set-aside entry's words stay on the list where they were said, as no entry's (N6's "not placed in the note"). The
-writer's facts and kept copies are located by their valid tags, else as before, and print nothing. A word two sources claim is used twice (N6),
+writer's facts and kept copies are located by their valid tags alone (an untagged draft's, as before), and print
+nothing: a fact located nowhere is asked by its flag, a kept copy is no link. A word two sources claim is used twice (N6),
 and an entry whose words a cell prints is used and set aside, as before - labelled Keep it in the note / Leave it out,
 never Keep the printed one (since the lead's D859 (N3) in every note), its ONE Leave it out naming every place it takes
 them out of ("The list", below); the dictation view beside the table tags a row on the copies its cells print and
@@ -669,6 +677,9 @@ ANCHOR_PLACINGS = 512  # the placings of one row's anchor tried at most (its sou
 FLAG_REASONS = {'not_dictated': 'Not in your dictation', 'partly': 'Only partly in your dictation',
                 'not_checked': 'Not checked', 'answered_twice': 'Answered twice by the writer',
                 'fact_not_found': 'Not found in your dictation', 'fact_not_in_note': 'Its words are not in the note',
+                # lane B's B6o (D906 (1), (2)): a fact of a labelled table answer cited with labels that fail - not located,
+                # its flag naming both readings (Evaluation._review_items)
+                'fact_labels': "The writer's labels and its words disagree",
                 'found_elsewhere': 'Found in another place',
                 'not_applicable_refused': 'Marked not applicable, which this question does not allow'}
 SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined from two places in your dictation',
@@ -676,16 +687,27 @@ SENTENCE_MARKS = {'not_found': 'Not found in your dictation', 'joined': 'Joined 
                   # the segment it names, nothing saying which time; its place first ('Before you sign' lists labels)
                   'not_pinned': '{place}: said more than once in your dictation - which time belongs here is yours '
                                 'to say',
-                  # lane B's B6m (the lead's D896 Q3, R14-WORDS-2): a source whose labels are not the words it quotes,
-                  # whose words were said only where another row's were said - never pinned there
-                  'other_row': "{place}: its words were said where another row's words were said - which words belong "
-                               "here is yours to say",
-                  'not_pinned_or_other_row': "{place}: its words were said more than once, or where another row's words "
-                                             "were said - which words belong here is yours to say",
+                  # lane B's B6o (the lead's D906 (2), the owner's Fable answer D905): a source of a labelled table
+                  # answer whose labels are not the words it quotes - NOT PINNED, never a copy chosen by its surface (B6m's
+                  # other-row words, for the one shape of it B6m refused, are subsumed) - its card naming each such
+                  # source's two readings (_readings), the dictated words before the writer's, nothing pre-selected
+                  'labels': '{place}: {readings}. Nothing prints here until you answer.',
+                  'labels_rest': '{place}: {readings}. Only its other words print here until you answer.',
                   'unprintable': 'A character the note cannot print: {name}',
                   # LOSS-3 of B1's refutation: a cell's word wider than its column at every size down to lane R's least
                   # (note_pdf.too_wide) - never split in the PDF, so his to shorten or space before Sign
                   'too_wide': 'A word too wide to print in its column: {word}'}
+# lane B's B6o (the lead's D906 (2)): one source's two readings, in plain words - the dictated words its labels point
+# at (each of its tags that is a label of this draft's document, in the writer's order) and the words it quoted; each
+# true of every input that makes it (labels naming no word of this dictation, or none; no words quoted)
+LABEL_READINGS = {
+    'both': "the writer's labels point at '{pointed}' in your dictation, but its words say '{quoted}'",
+    'no_labels': "the writer's words say '{quoted}', but its labels point at no word of your dictation",
+    'no_words': "the writer's labels point at '{pointed}' in your dictation, but it quoted no words",
+    'neither': "the writer's labels point at no word of your dictation, and it quoted no words",
+}
+# what N2's 'Keep as your own' keeps for such a source (D906 (2)): the writer's text, its detail's "The writer wrote: ..."
+KEEP_WRITERS_TEXT = "Keep the writer's text as your own"
 FIELD_LABELS = dict(IDENTITY_FIELDS + HEADER_FIELDS + (REFERRING_FIELD, ('insurance', 'Insurance')))
 FIELD_REASONS = {'empty': 'not set', 'date': 'not a date (type it as year-month-day, for example 1970-01-31)',
                  'unprintable': 'cannot print as typed',
@@ -1342,9 +1364,11 @@ class Evaluation:
         # each by its own kind and address - his Edit, Delete or Type it of a cell ({sentence id: the act's id}) and his
         # Delete of a row ({row id: the act's id}); nothing else answers a dispute (_table_check_items)
         self.named_cells, self.deleted_rows = {}, {}
-        # lane B's B6m (the lead's D896 Q3, R14-WORDS-2): the cell sources the claim left NOT PINNED because their only
-        # copy is another row's ({(sentence id, source index)}: Evaluation._crossed)
-        self.crossed = set()
+        # lane B's B6o (the lead's D906 (1)): a LABELLED table answer (note-answer@3) read while its rows are checked by
+        # eye - its sources pin by their valid tags alone, never by surface or by rank (build); and the label table of the
+        # draft's document, made once (_label_table)
+        self.labelled = False
+        self._labels = None
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1399,6 +1423,7 @@ class Evaluation:
         self.by_eye = not AUTOMATIC_ROW_CHECK and any(section['shape'] == TABLE for section in self.template.sections)
         self.transcript = Transcript.read(segments)
         self.answer = _stored_answer(answer, self.template)
+        self.labelled = self.by_eye and labelled_answer(self.answer)  # lane B's B6o (D906 (1))
         self._read_labels(labels)
         self.typed = {name: (typed or {}).get(name, '') if isinstance(typed, Mapping) else '' for name in FIELDS}
         self.name_to_print = name_to_print or ''
@@ -1490,16 +1515,17 @@ class Evaluation:
         # lane B's B6k (the owner's D889): a cell the table check's referee gave the checker's copy of the SAME words pins
         # that copy (_repins) - the referee's answer applied exactly; nothing else here reads the check
         repinned = self._repins(order, found_all, tagged)
-        # lane B's B6m (the lead's D896 Q3, round 14's R14-WORDS-2): a cell source whose tags are NOT valid never falls back
-        # to its quoted words' only copy when that copy holds a word ANOTHER row's cell cites - it is NOT PINNED, asked by
-        # its N2 item (SENTENCE_MARKS['other_row']), never pinned by surface on another row's copy
-        crossed = self._crossed(order, found_all, tagged)
-        self.crossed = {(order[number][1].id, order[number][2]) for number in crossed}
+        # lane B's B6o (the lead's D906 (1), the owner's Fable answer D905; round 15's R15-WORDS-1, round 16's
+        # R16-WORDS-1): in a labelled table answer read by eye a source - a cell's, a sentence's, a set-aside entry -
+        # whose tags are NOT valid never claims words by its surface: NOT PINNED, asked by its card naming both readings
+        # (_unpinned); B6m's other-row refusal, of the one shape of it whose copy another row's cell cites, is subsumed
+        # and deleted. Every other answer's source - an untagged table draft's (note-answer@2), a note's without a table -
+        # claims as before: its only copy, said once
         claims = defaultdict(list)
         chosen = [None] * len(order)
         for number, found in enumerate(found_all):
             run = repinned[number] if number in repinned else tagged[number] if tagged[number] is not None \
-                else found[0] if len(found) == 1 and number not in crossed else None
+                else None if self.labelled else found[0] if len(found) == 1 else None
             if run is not None:
                 chosen[number] = run
                 for position in run:
@@ -1678,7 +1704,9 @@ class Evaluation:
                 continue
             number = numbers[0]
             found = found_all[number]
-            run = tagged[number] if tagged[number] is not None else found[0] if len(found) == 1 else None
+            # lane B's B6o (D906 (1)): the claim's own rule, as one - a labelled answer's source whose tags fail pins nothing
+            run = tagged[number] if tagged[number] is not None else None if self.labelled \
+                else found[0] if len(found) == 1 else None
             heard = tuple(dispute['heard'])
             segment = self.transcript.segment_of(order[number][3].get('segment'))
             if run is None or list(run) != dispute['printed'] or segment is None \
@@ -1687,35 +1715,6 @@ class Evaluation:
                 continue
             out[number] = heard
             self.repinned[dispute['sentence']] = heard
-        return out
-
-    def _crossed(self, order, found_all, tagged) -> set:
-        """Lane B's B6m (the lead's D896 Q3, round 14's R14-WORDS-2): the order numbers of the CELL sources of a labelled
-        table answer (note-answer@3) read while its rows are checked by eye whose tags are not valid (_tagged_run: None)
-        and whose quoted words' only copy in their segment - the said-once rule's run - holds a word that a cell of
-        ANOTHER row cites: one of that cell's sources' tags labels it, valid or not (the writer pointed there for that
-        row). The code cannot tell a right quote with wrong labels from right labels with a slipped quote, and the copy
-        is another row's: such a source claims nothing (NOT PINNED) - never a value pinned by its surface on another
-        row's copy. Every other source claims as before."""
-        if not (self.by_eye and labelled_answer(self.answer)):
-            return set()
-        from .request import word_label  # the document's labeller: the labels exactly as the writer read them
-        labels = {word_label(word.position): word.position for word in self.transcript.words}
-        row_of = {sentence.id: item.id for key in self.template.section_keys for item in self.sections[key] if item.row
-                  for sentence in item.sentences if sentence.column}
-        cited = defaultdict(set)
-        for kind, held, _, source in order:
-            if kind == 's' and held.id in row_of and isinstance(source.get(TAGS), list):
-                for tag in source[TAGS]:
-                    if isinstance(tag, str) and tag in labels:
-                        cited[labels[tag]].add(row_of[held.id])
-        out = set()
-        for number, (kind, held, _, source) in enumerate(order):
-            found = found_all[number]
-            if kind != 's' or held.id not in row_of or tagged[number] is not None or len(found) != 1:
-                continue
-            if any(cited[position] - {row_of[held.id]} for position in found[0]):
-                out.add(number)
         return out
 
     def _occurrences(self, source) -> list:
@@ -1731,15 +1730,40 @@ class Evaluation:
         at Transcript position k, rebuilt with the request's own labeller (dictation.note.request.word_label)."""
         if not (self.by_eye and labelled_answer(self.answer)):
             return [None] * len(sources)
-        from .request import word_label  # the document's labeller: the labels exactly as the writer read them
-        labels = {word_label(word.position): word.position for word in self.transcript.words}
+        labels = self._label_table()
         return [self._tagged_run(source, labels) for source in sources]
+
+    def _label_table(self) -> dict:
+        """{label: Transcript position} of the draft's document, made once - the document's own labeller
+        (dictation.note.request.word_label): the labels exactly as the writer read them."""
+        if self._labels is None:
+            from .request import word_label
+            self._labels = {word_label(word.position): word.position for word in self.transcript.words}
+        return self._labels
+
+    def _readings(self, sources) -> str:
+        """Lane B's B6o (the lead's D906 (2), the owner's Fable answer D905): each of ``sources`` - a labelled answer's,
+        whose tags are not valid - in plain words, its two readings (LABEL_READINGS): the dictated words its labels point
+        at, the words it quoted, joined by '; '. Words only - no label, no position."""
+        labels = self._label_table()
+        out = []
+        for source in sources:
+            tags = source.get(TAGS) if isinstance(source.get(TAGS), list) else []
+            pointed = ' '.join(self.transcript.words[labels[tag]].text for tag in tags
+                               if isinstance(tag, str) and tag in labels)
+            words = source.get('words') if isinstance(source.get('words'), str) else ''
+            quoted = ' '.join(canonical_text(words).split())
+            kind = 'both' if pointed and quoted else 'no_labels' if quoted else 'no_words' if pointed else 'neither'
+            out.append(LABEL_READINGS[kind].format(pointed=pointed, quoted=quoted))
+        return '; '.join(out)
 
     def _tagged_run(self, source, labels):
         """The positions a source's tags label, when they are VALID (the lead's D885 brief 6a): not empty; each a label
         of this draft's document (``labels``); consecutive and in order; all inside the segment the source names; as
-        many as the words it quotes; each position's word_key the quoted word's. Words '' with tags [] is the whole
-        segment. Else None - the source then claims as a source with no tags does."""
+        many as the words it quotes; each position's SURFACE the quoted word's (loose_surface - lane B's B6l, the lead's
+        D893 P1: never word_key, so '.5' is no '5'). Words '' with tags [] is the whole segment. Else None - the source
+        then claims and locates nothing in a labelled answer (lane B's B6o, the lead's D906 (1): never by its surface or
+        by rank)."""
         tags, words = source.get(TAGS), source.get('words')
         number = self.transcript.segment_of(source.get('segment'))
         if number is None or not isinstance(words, str) or not isinstance(tags, list):
@@ -2030,15 +2054,9 @@ class Evaluation:
                         merged.append(sentence)
                         continue
                     first.writer_text = ' '.join(text for text in (first.writer_text, sentence.writer_text) if text)
-                    # lane B's B6n (the lead's D899, round 15's R15-WORDS-2 / R15-IDEN-3): a source the claim left NOT
-                    # PINNED because its only copy is another row's (crossed, keyed by its claim-time cell and index)
-                    # keeps that reading in the cell it joins, at its index there - so _unpinned reads the merged cell's
-                    # true words, never N2's 'not found' for words said once where another row's were said
-                    offset = len(first.raw_sources)
-                    for index in range(len(sentence.raw_sources)):
-                        if (sentence.id, index) in self.crossed:
-                            self.crossed.discard((sentence.id, index))
-                            self.crossed.add((first.id, offset + index))
+                    # lane B's B6o (the lead's D906 (2); R15-WORDS-2's class): each source joins the cell with its own tags
+                    # and words (raw_sources) and its claim (sources), so the merged cell's card names every reading of it
+                    # (_unpinned, _readings) - never N2's 'Not found in your dictation' for words that were said
                     first.raw_sources += sentence.raw_sources
                     first.sources += sentence.sources
                     first.positions |= sentence.positions
@@ -2065,9 +2083,11 @@ class Evaluation:
                 # positions only, never meaning; none follows, the entry links nothing. Since D800 (1) the link only
                 # labels the entry's choices and shows the kept words as words: no act replaces them
                 segment = self.transcript.words[entry.positions[0]].segment
-                runs = [tagged[index] or next((run for run in self._occurrences(source)
-                                               if run[0] >= entry.key[1] and self.transcript.words[run[0]].segment
-                                               == segment), None)
+                # lane B's B6o (the lead's D906 (1)): a labelled answer's kept copy by its valid tags alone - never by
+                # the words' place when its tags fail (it then links nothing: its entry is asked with its own choices)
+                runs = [tagged[index] or (None if self.labelled else next(
+                    (run for run in self._occurrences(source) if run[0] >= entry.key[1]
+                     and self.transcript.words[run[0]].segment == segment), None))
                         for index, source in enumerate(entry.raw_kept_as)]
             else:
                 # the lead's D859 (N2) (lane B's B6g, after round 9's R9-WORDS-1, R9-IDEN-1, R9-GATE-1 - live since release
@@ -2075,8 +2095,8 @@ class Evaluation:
                 # whole, none of whose words is the entry's, else its first occurrence - but NEVER the entry's own words:
                 # where that first occurrence shares a word with the entry, none (release 4.2 fell back to it, often the
                 # entry's own printed words, and the page drew 'Kept: "..."' over the very words its answer took out)
-                runs = [tagged[index] or _ranked(self._occurrences(source),
-                                                 [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
+                runs = [tagged[index] or (None if self.labelled else _ranked(  # lane B's B6o (D906 (1)): never by rank
+                    self._occurrences(source), [lambda run: all(p in claimed for p in run) and not own.intersection(run)]))
                         for index, source in enumerate(entry.raw_kept_as)]
                 runs = [None if run is not None and own.intersection(run) else run for run in runs]
             if runs and all(run is not None for run in runs):
@@ -2093,11 +2113,14 @@ class Evaluation:
                     return all(any(owner[0] == section for owner in sentence_claims[p]) for p in run)
                 return all(any(owner[1] == item_id for owner in sentence_claims[p]) for p in run)
             tagged = self._tagged_runs(answer['sources'])  # the lead's D885 (1): a fact's valid tags say which copy
-            runs = [tagged[index] or _ranked(self._occurrences(source),
-                                             [in_scope, lambda run: all(p in claimed for p in run)])
+            # lane B's B6o (the lead's D906 (1)): in a labelled answer by its valid tags alone - one whose tags fail is
+            # located nowhere (its flag opens, saying both readings: 'fact_labels'), never 'today's location' by rank
+            runs = [tagged[index] or (None if self.labelled else _ranked(
+                self._occurrences(source), [in_scope, lambda run: all(p in claimed for p in run)]))
                     for index, source in enumerate(answer['sources'])]
             self.writer_facts.append({'fact': answer['fact'], 'item': item_id, 'number': answer['item_number'],
-                                      'status': answer['status'], 'runs': runs, 'missing': answer['missing']})
+                                      'status': answer['status'], 'runs': runs, 'missing': answer['missing'],
+                                      'sources': list(answer['sources'])})
 
     # --- the acts
     def _sentence_or_fail(self, sentence_id):
@@ -2495,7 +2518,10 @@ class Evaluation:
         answer = answers[0]
         if answer['status'] in ('dictated', 'not_applicable'):
             if not answer['runs'] or any(run is None for run in answer['runs']):
-                return {'state': 'open', 'reason': 'fact_not_found', 'choices': choices}
+                # lane B's B6o (D906 (2)): in a labelled answer a source located nowhere is one whose labels failed - its
+                # words may well have been said: its flag names both readings, never 'Not found in your dictation'
+                reason = 'fact_labels' if self.labelled and answer['runs'] else 'fact_not_found'
+                return {'state': 'open', 'reason': reason, 'choices': choices}
             if answer['status'] == 'not_applicable':
                 if not fact['applies']:
                     return {'state': 'open', 'reason': 'not_applicable_refused', 'choices': choices}
@@ -2926,22 +2952,17 @@ class Evaluation:
         return {'state': state, 'lines': total, 'checked': checked, 'open': opened}
 
     def _unpinned(self, sentence) -> str:
-        """The N2 item's true words for a sentence a source of which prints nothing (lane B's B6m, the lead's D896 Q3,
-        R14-WORDS-2): 'not_pinned' - every such source said more than once (_not_pinned); 'other_row' - every such
-        source left NOT PINNED because its only copy is another row's (Evaluation._crossed); 'not_pinned_or_other_row'
-        - each one or the other; else '' (N2's own words: a source said nowhere among them)."""
+        """The N2 item's true words for a sentence a source of which prints nothing: lane B's B6o (the lead's D906 (2)) -
+        'labels' in a labelled table answer read by eye, where a source prints nothing ONLY when its tags are not valid
+        (_claim: never a copy chosen by its surface), the card naming every such source's two readings (_readings) - a
+        merged cell's every one, whatever else was said of it (R15-WORDS-2's class: never 'Not found in your dictation'
+        for words that were said); the lead's D885 (2) - 'not_pinned' in an untagged table draft (note-answer@2) whose
+        every such source is said more than once (_not_pinned); else '' (N2's own words: a source said nowhere)."""
+        if self.labelled:
+            return 'labels'
         if self._not_pinned(sentence):
             return 'not_pinned'
-        if not self.by_eye:
-            return ''
-        unlocated = [index for index, run in enumerate(sentence.sources) if run is None]
-        crossed = [index for index in unlocated if (sentence.id, index) in self.crossed]
-        if not crossed:
-            return ''
-        if len(crossed) == len(unlocated):
-            return 'other_row'
-        rest = [sentence.raw_sources[index] for index in unlocated if index not in crossed]
-        return 'not_pinned_or_other_row' if all(len(self._occurrences(source)) > 1 for source in rest) else ''
+        return ''
 
     def _not_pinned(self, sentence) -> bool:
         """The lead's D885 (2) (lane B's B6j): whether every source of ``sentence`` that prints nothing is NOT PINNED -
@@ -3762,8 +3783,11 @@ class Evaluation:
                 missing = slot['answers'][0]['missing'] if len(slot['answers']) == 1 else ''
                 where = self._where(fact['section'], opened['item'], numbering) if opened['item'] else ''
                 shown['label'] = fact['ask'] or fact['label']
-                shown['detail'] = ' - '.join(part for part in (where, FLAG_REASONS.get(opened['reason'], ''),
-                                                               missing) if part)
+                said = FLAG_REASONS.get(opened['reason'], '')
+                if opened['reason'] == 'fact_labels' and len(slot['answers']) == 1:  # lane B's B6o (D906 (2))
+                    answer = slot['answers'][0]
+                    said += ': ' + self._readings([raw for raw, run in zip(answer['sources'], answer['runs']) if run is None])
+                shown['detail'] = ' - '.join(part for part in (where, said, missing) if part)
                 # D609: a one-click answer's button is the exact line it adds ("Add: Fusion: not done.")
                 shown['choices'] = [choice(answer, FACT_CHOICE_LABELS[ANSWER_TYPED] if answer == ANSWER_TYPED
                                            else ADD.format(line=self._fixed_line(fact, answer)),
@@ -3785,18 +3809,27 @@ class Evaluation:
                 place = self._cell_where(found[0], found[2], numbering) if found is not None and found[0].row else ''
                 # the lead's D885 (2): a NOT PINNED item's label names its place first - 'Before you sign' lists labels
                 # alone, and its rows are told apart there (round 12's R12-VIEW-3)
-                pinned = next((mark for mark in ('not_pinned', 'other_row', 'not_pinned_or_other_row') if opened.get(mark)),
-                              '')
-                shown['label'] = SENTENCE_MARKS[pinned].format(
-                    place=place or self._where(found[0].section, found[0].id, numbering)) if pinned \
-                    else SENTENCE_MARKS[kind].format(name=opened.get('character', ''), word=opened.get('word', ''))
+                pinned = next((mark for mark in ('not_pinned', 'labels') if opened.get(mark)), '')
+                if pinned == 'labels':
+                    # lane B's B6o (the lead's D906 (2)): both readings of each source printing nothing, and whether the
+                    # cell or sentence prints anything else meanwhile - dictated words passed as values, never as format
+                    sentence = found[2]
+                    shown['label'] = SENTENCE_MARKS['labels_rest' if self.sentence_text(sentence) else 'labels'].format(
+                        place=place or self._where(found[0].section, found[0].id, numbering),
+                        readings=self._readings([raw for raw, run in zip(sentence.raw_sources, sentence.sources)
+                                                 if run is None]))
+                else:
+                    shown['label'] = SENTENCE_MARKS[pinned].format(
+                        place=place or self._where(found[0].section, found[0].id, numbering)) if pinned \
+                        else SENTENCE_MARKS[kind].format(name=opened.get('character', ''), word=opened.get('word', ''))
                 if kind == 'not_found':
                     if found is not None:
                         shown['detail'] = 'The writer wrote: ' + ' '.join(canonical_text(found[2].writer_text).split())
                     # FID-1 (the review repair): every must-act item resolvable with its own buttons - a sentence
                     # with no located word has no line to carry Edit and Delete, so its item carries them (the acts
                     # its line would send), beside keeping the writer's words as his own
-                    shown['choices'] = [choice('keep_own', 'Keep as your own',
+                    # lane B's B6o (D906 (2)): for a source whose labels failed, the keep says what it keeps
+                    shown['choices'] = [choice('keep_own', KEEP_WRITERS_TEXT if pinned == 'labels' else 'Keep as your own',
                                                {'op': 'keep_own', 'sentence': opened['sentence']}),
                                         choice('edit', 'Type it as it should read',
                                                {'op': 'edit', 'sentence': opened['sentence']}, 'text'),
