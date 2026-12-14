@@ -267,6 +267,60 @@ const scenarios = {
       reads: detailReads(log), posts: postsSeen(log) };
   },
 
+  // lane B's B6p (the lead's D912 P3, R17-VIEW-1): as tabletyped_dropped, but the read after his refused Save AND the
+  // read after the longer wait are both DROPPED - the page waits (its own state): the note drawn read only at once, the
+  // check's sentence at its top, his words in their box, no act on - through both; the third read draws it by the server's
+  // own item; the check lands; his Save sends exactly his words
+  async tabletyped_dropped_twice(tab, log) {
+    await tab.setViewportSize({ width: 1280, height: 900 });
+    await tab.goto(`${base}/dictation/#d/${INPUT.id}`);
+    await tab.waitForSelector('#main [data-action="answer"]', { timeout: WAIT_MS });
+    await tab.evaluate(() => { window.__b6mDrawnOnce = true; });
+    await tab.locator('#main [data-action="answer"][data-text="1"]').first().click();
+    await tab.waitForSelector('#lineEdit', { timeout: WAIT_MS });
+    await tab.fill('#lineEdit', INPUT.words);
+    await ask({ ask: 'queue_table_check', id: INPUT.id });
+    const state = { dropped: 0 };
+    await tab.route(`**/api/dictations/${INPUT.id}`, async route => {
+      if (state.dropped < 2 && route.request().method() === 'GET') {
+        state.dropped += 1;
+        return route.abort('connectionreset');
+      }
+      return route.continue();
+    });
+    const refused = tab.waitForResponse(response => response.url().endsWith('/note'), { timeout: WAIT_MS });
+    await tab.click('#main [data-action="save-line"]');
+    const status = (await refused).status();
+    const sample = async () => ({ ...(await tableView(tab)), box: await typedBox(tab),
+      message: await tab.evaluate(() => document.querySelector('#messageTitle')?.textContent || '') });
+    let t0 = Date.now();
+    while (state.dropped < 1 && Date.now() - t0 < WAIT_MS) await tab.waitForTimeout(100);
+    await tab.waitForTimeout(1500);
+    const first = await sample();
+    t0 = Date.now();
+    while (state.dropped < 2 && Date.now() - t0 < WAIT_MS) await tab.waitForTimeout(100);
+    const gap = Date.now() - t0;
+    await tab.waitForTimeout(1500);
+    const second = await sample();
+    t0 = Date.now();  // the third read: it succeeds (the check still out)
+    while (detailReads(log).filter(status_ => status_ === 200).length < 2 && Date.now() - t0 < WAIT_MS) {
+      await tab.waitForTimeout(100);
+    }
+    await tab.waitForTimeout(800);
+    const third = await sample();
+    await ask({ ask: 'run_table_check', id: INPUT.id });
+    await tab.waitForSelector('#tableCheck', { state: 'detached', timeout: WAIT_MS });
+    await tab.waitForTimeout(500);
+    const after = await sample();
+    const saved = tab.waitForResponse(response => response.url().endsWith('/note'), { timeout: WAIT_MS });
+    await tab.click('#main [data-action="save-line"]');
+    const savedStatus = (await saved).status();
+    const notes = log.filter(entry => entry.method === 'POST' && entry.path.endsWith('/note'));
+    const sent = JSON.parse(notes[notes.length - 1].request.postData() || '{}');
+    return { status, dropped: state.dropped, gap_ms: gap, first, second, third, after, saved_status: savedStatus,
+      sent_op: sent.op || null, reads: detailReads(log), posts: postsSeen(log) };
+  },
+
   // SIGN3-1: Sign, then Back and the same note opened again while the Sign answers
   async sign3(tab, log) {
     const signing = gate();

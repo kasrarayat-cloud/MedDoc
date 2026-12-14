@@ -7658,7 +7658,8 @@ test('B6o R16-VIEW-2: the read right after his answer is refused because the tab
         if (state === 'lost') {
           state = 'out';  // his act's own route queued the lost check once more
           fail = true;  // and the read right after the refusal is dropped
-          return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking' } } };
+          // lane B's B6p (the lead's D912 P3): the table check's refusal as the server sends it - its table_check key
+          return { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking', table_check: TABLE_CHECK_SAYS } } };
         }
         return NOTE_ANSWER;
       }
@@ -7757,4 +7758,226 @@ test('B6o R16-VIEW-1 (b): a poll that turns off the control he is on (Discard, o
     }
     D.endAll('test');
   }
+});
+
+// --- lane B's B6p (the lead's D912 P3; round 17's R17-IDEN-1 and R17-VIEW-1): the table check's wait is the page's own --
+const B6P_LINE_REFUSAL = { status: 409, body: { error: 'The lines you chose are being checked against your dictation. Wait a moment, then sign.',
+  details: { refusal: 'checking' } } };
+const B6P_TABLE_ACT = { status: 409, body: { error: TABLE_CHECK_ACT, details: { refusal: 'checking', table_check: TABLE_CHECK_SAYS } } };
+const B6P_TABLE_SIGN = { status: 409, body: { error: 'A second reading of your dictation checks the table rows before you sign. Wait a moment, then reload the page and sign.',
+  details: { refusal: 'checking', table_check: TABLE_CHECK_SAYS } } };
+// a detail drawn with the table check out, as lane N's review says it (tableCheckDetail's own item)
+function b6pCheckOut(detail) {
+  const review = detail.review;
+  review.items = [...review.items, { id: 'table_check', kind: 'table_check', label: TABLE_CHECK_SAYS, detail: '', decided: '',
+    sentence: '', sentences: [], choices: [] }];
+  review.open = [...review.open, { id: 'table_check', kind: 'table_check' }];
+  review.open_count += 1;
+  return { ...detail, processing: { job: { kind: 'check_table', state: 'queued' }, responding: true } };
+}
+// the line check's Sign refused (release 4.2's own refusal: no table_check key) and the read after it failing: what the
+// page shows - read for the note drawn (``tableEnded``: a table note whose table check was out, then ended)
+async function b6pLineSignRefused(failure, tableEnded) {
+  reset();
+  const flow = signFlow();
+  flow.state = 'done';
+  let out = tableEnded;
+  let fail = false;
+  const plain = respond;
+  respond = (url, init) => {
+    const method = init.method || 'GET';
+    if (method === 'POST' && url.endsWith('/sign')) {
+      fail = true;
+      return B6P_LINE_REFUSAL;
+    }
+    if (method === 'GET' && url === `/api/dictations/${DICTATION_ID}`) {
+      if (fail) return failure;
+      if (out) return { status: 200, body: b6pCheckOut(flow.detail()) };
+    }
+    return plain(url, init);
+  };
+  await D.openDictation(DICTATION_ID);
+  if (tableEnded) {
+    assert.ok(flow.screen.main.innerHTML.includes('id="tableCheck"'), 'drawn with its table check out');
+    out = false;  // the table check's record lands: the note is drawn again by the poll, no check out
+    timers.advance(3000);
+    await settle(20);
+    assert.ok(!flow.screen.main.innerHTML.includes('id="tableCheck"'), 'its table check has ended');
+  }
+  click({ action: 'sign' });
+  await settle(20);
+  assert.equal(flow.dialog.open, true, 'his Sign box');
+  click({ action: 'sign-go' });
+  await settle(30);
+  return flow;
+}
+
+test('B6p R17-IDEN-1: a note WITHOUT a table, its Sign refused by its LINE check and the read after it failing - the message screen at once with the refusal in its box, and no read after it, exactly as release 4.2', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    const flow = await b6pLineSignRefused(failure, false);
+    assert.equal(D.page.screen, 'message', `${name}: the message screen at once`);
+    assert.ok(/id="messageTitle"/.test(flow.screen.main.innerHTML), `${name}: drawn`);
+    assert.equal(flow.screen.state.error.messageError, B6P_LINE_REFUSAL.body.error, `${name}: the refusal said in its own box`);
+    const reads = b6nReads();
+    timers.advance(75000);
+    await settle(30);
+    assert.equal(b6nReads(), reads, `${name}: no read after it`);
+    assert.equal(D.page.tableWait ?? null, null, `${name}: the page never waits for a table check here`);
+    D.endAll('test');
+  }
+});
+
+test('B6p R17-IDEN-1: a table note whose table check has ENDED, its Sign refused by the LINE check and the read after it failing - the message screen at once, as release 4.2', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    const flow = await b6pLineSignRefused(failure, true);
+    assert.equal(D.page.screen, 'message', `${name}: the message screen at once`);
+    assert.equal(flow.screen.state.error.messageError, B6P_LINE_REFUSAL.body.error, `${name}: the refusal said in its own box`);
+    D.endAll('test');
+  }
+});
+
+test('B6p R17-VIEW-1: once his act is refused by the TABLE check the page waits - every later read that fails keeps the note drawn read only, the sentence at its top, no act on, his typed words in their box - until a read succeeds; then his Save sends exactly them', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const typed = 'Left calf swelling for three weeks, rule out reflux.';
+    const box = { value: '', focus() {} };
+    const screen = liveDocument({ '#lineEdit': box });
+    doc = screen.doc;
+    let state = 'lost';  // drawn with its check lost: every answer on
+    let fails = 0;
+    respond = (url, init) => {
+      if ((init.method || 'GET') === 'POST') {
+        if (state === 'lost') {
+          state = 'out';  // his act's own route queued the lost check once more
+          fails = 2;  // the read right after the refusal, and the one after the longer wait, both fail
+          return B6P_TABLE_ACT;
+        }
+        return NOTE_ANSWER;
+      }
+      if (fails > 0) {
+        fails -= 1;
+        return failure;
+      }
+      return { status: 200, body: tableCheckDetail(state === 'out') };
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'answer', item: 'fact:sedation_time:', choice: 'typed', text: '1' });
+    await settle(20);
+    box.value = typed;
+    click({ action: 'save-line' });
+    await settle(30);
+    const kept = where => {
+      assert.equal(D.page.screen, 'note', `${name} ${where}: the note stays`);
+      assert.ok(!/id="messageTitle"/.test(screen.main.innerHTML), `${name} ${where}: never the message screen`);
+      assert.ok(screen.main.innerHTML.includes(`id="tableCheck" role="status" tabindex="-1">${TABLE_CHECK_SAYS}`),
+        `${name} ${where}: drawn read only, the check's sentence at its top`);
+      assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name} ${where}: his words in their box`);
+      const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+      assert.deepEqual([...new Set(on)].filter(action => !['play-all', 'play-entry', 'play-kept', 'list'].includes(action)), [],
+        `${name} ${where}: no act is on`);
+      assert.ok(D.page.poll, `${name} ${where}: it reads again`);
+    };
+    kept('after the first failed read');
+    timers.advance(12000);  // the longer wait (PG2-10): the second read fails too
+    await settle(30);
+    kept('after the second failed read');
+    assert.ok(D.page.tableWait, `${name}: still the page's own wait`);
+    timers.advance(12000);  // the third read succeeds: the check is out - drawn by the server's own item
+    await settle(30);
+    assert.equal(D.page.tableWait ?? null, null, `${name}: a read that succeeds ends the page's own wait`);
+    assert.ok(screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn read only by its own item`);
+    assert.equal(screen.find('textarea#lineEdit')[0]?.text, typed, `${name}: his words carried in`);
+    state = 'ended';  // the record lands
+    timers.advance(3000);
+    await settle(30);
+    assert.ok(!screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn again once it ended, no reload`);
+    click({ action: 'save-line' });
+    await settle(30);
+    const posts = requests.filter(request => request.method === 'POST');
+    assert.equal(posts.length, 2, `${name}: his Save acts`);
+    assert.deepEqual(JSON.parse(posts[1].body).op, { op: 'fact', fact: 'sedation_time', item: '', answer: 'typed', text: typed });
+    D.endAll('test');
+  }
+});
+
+test('B6p R17-VIEW-1: his Sign refused by the TABLE check - the page waits the same way through two failed reads, no act on, until a read succeeds', async () => {
+  for (const [name, failure] of B6N_FAILURES) {
+    reset();
+    const flow = signFlow();
+    flow.state = 'done';
+    let fails = 0;
+    let out = false;
+    const plain = respond;
+    respond = (url, init) => {
+      const method = init.method || 'GET';
+      if (method === 'POST' && url.endsWith('/sign')) {
+        out = true;  // a lost check queued once more meanwhile (another tab): his Sign waits for it
+        fails = 2;
+        return B6P_TABLE_SIGN;
+      }
+      if (method === 'GET' && url === `/api/dictations/${DICTATION_ID}`) {
+        if (fails > 0) {
+          fails -= 1;
+          return failure;
+        }
+        if (out) return { status: 200, body: b6pCheckOut(flow.detail()) };
+      }
+      return plain(url, init);
+    };
+    await D.openDictation(DICTATION_ID);
+    click({ action: 'sign' });
+    await settle(20);
+    click({ action: 'sign-go' });
+    await settle(30);
+    for (const where of ['after the first failed read', 'after the second failed read']) {
+      assert.equal(D.page.screen, 'note', `${name} ${where}: the note stays`);
+      assert.ok(flow.screen.main.innerHTML.includes(`id="tableCheck" role="status" tabindex="-1">${TABLE_CHECK_SAYS}`),
+        `${name} ${where}: drawn read only, the sentence at its top`);
+      const on = flow.screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+      assert.deepEqual([...new Set(on)].filter(action => !['play-all', 'play-entry', 'play-kept', 'list'].includes(action)), [],
+        `${name} ${where}: no act is on - Sign included`);
+      assert.equal(flow.screen.state.error.noteError, B6P_TABLE_SIGN.body.error, `${name} ${where}: the refusal said`);
+      timers.advance(12000);
+      await settle(30);
+    }
+    assert.equal(D.page.tableWait ?? null, null, `${name}: the third read succeeded and ended the page's own wait`);
+    assert.ok(flow.screen.main.innerHTML.includes('id="tableCheck"'), `${name}: drawn read only by the server's own item`);
+    D.endAll('test');
+  }
+});
+
+test('B6p P1 (B6o\'s Left (a)): an entry whose kept copy\'s labels fail names that copy\'s two readings on its card; every other entry draws as before', async () => {
+  reset();
+  const said = "The words it kept instead: the writer's labels point at '.5 seconds,' in your dictation, but its words say '5 seconds,'.";
+  const review = REVIEW();
+  const entry = review.not_in_note[0];
+  review.open = review.open.map(open => (open.id === `entry:${entry.id}` ? { ...open, kept_readings: said } : open));
+  const shown = D.reviewEntries(review);
+  assert.equal(shown.find(each => each.id === entry.id).kept_readings, said);
+  assert.ok(shown.filter(each => each.id !== entry.id).every(each => each.kept_readings === ''), 'no other entry names it');
+  assert.ok(D.entryView(shown.find(each => each.id === entry.id)).includes(`<p class="entry-kept">${said.replace(/'/g, '&#x27;')}</p>`));
+  const plain = D.reviewEntries(REVIEW());
+  assert.ok(plain.every(each => !D.entryView(each).includes('The words it kept instead')), 'drawn as before without it');
+});
+
+test('B6p R17-VIEW-1: in the page\'s own wait no act is on - Discard included, even over a drawing that said the service was silent', async () => {
+  reset();
+  const screen = liveDocument();
+  doc = screen.doc;
+  let fail = false;
+  respond = (url, init) => {
+    if ((init.method || 'GET') === 'POST') {
+      fail = true;
+      return B6P_TABLE_ACT;
+    }
+    if (fail) return 'offline';
+    return { status: 200, body: { ...tableCheckDetail(false), processing: { job: null, responding: null } } };
+  };
+  await D.openDictation(DICTATION_ID);
+  click({ action: 'answer', item: 'fact:sedation_time:', choice: 'not_done' });
+  await settle(30);
+  assert.ok(screen.main.innerHTML.includes('id="tableCheck"'), 'the page waits, drawn read only');
+  const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
+  assert.ok(!on.includes('discard'), 'Discard is not on in the page\'s own wait');
+  D.endAll('test');
 });

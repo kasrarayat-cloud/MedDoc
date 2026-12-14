@@ -1701,6 +1701,9 @@ function reviewEntries(review) {
         // the copy kept (FID-3; N7's side-by-side view): its positions and words, as lane N links them - shown as words,
         // naming no place (D800 (1): the link may have chosen another copy of the same words)
         kept, kept_words: text(entry.kept_as_words),
+        // lane B's B6p (the lead's D912 P1, B6o's Left (a)): a kept copy whose labels fail - its two readings, as the
+        // review's open entry item says them ('' for every other entry)
+        kept_readings: text(items(review?.open).find(open => open?.id === `entry:${entry.id}`)?.kept_readings),
         // D859 (N3): words a sentence or a cell prints now (the server's used_positions)
         used: (Array.isArray(entry.used_positions) ? entry.used_positions : []).some(Number.isSafeInteger),
         within: text(entry.within),  // D811 (2): the row item that answers it, by the server's positions ('' none)
@@ -1796,10 +1799,11 @@ function entryView(entry) {
     && !entry.used ? `<p class="entry-first">${escapeHtml(FIRST_VERSION_TEXT)}</p>` : '';
   // D859 (N3): a used entry's card says its words print now and what its Leave it out does
   const used = entry.used && !entry.by_edit && !decided ? `<p class="entry-used">${escapeHtml(USED_ENTRY_TEXT)}</p>` : '';
+  const readings = text(entry.kept_readings) && !decided ? `<p class="entry-kept">${escapeHtml(entry.kept_readings)}</p>` : '';
   return `<li class="entry${decided || entry.by_edit ? ' done' : ''}" id="entry-${escapeHtml(entry.id)}">`
     + `<p class="entry-line">${escapeHtml(text(entry.before))}${text(entry.before) ? ' ' : ''}<s class="set-aside">${escapeHtml(text(entry.words))}</s>`
     + `${text(entry.after) ? ' ' : ''}${escapeHtml(text(entry.after))}</p>`
-    + kept + first + used + (inItem ? `<p class="entry-in-item">${escapeHtml(text(entry.within).startsWith('left_out:before:')
+    + kept + readings + first + used + (inItem ? `<p class="entry-in-item">${escapeHtml(text(entry.within).startsWith('left_out:before:')
       ? BEFORE_ITEM_TEXT : IN_ITEM_TEXT)}</p>` : '')
     + `<p class="entry-meta"><span class="entry-reason">${escapeHtml(reason)}</span> ${state} `
     + `<button type="button" class="link" data-action="play-entry" data-entry="${escapeHtml(entry.id)}">Play</button></p>`
@@ -2209,6 +2213,17 @@ function lineCheckOf(review) {
 // lane B's B6m (the lead's D896 Q2, R14-VIEW-1): a table note's check out - its review item (kind table_check) - or null:
 // the note is then read only, says so at its top, and is polled; and whether a redraw took his focus (on <body>)
 const tableCheckOf = review => items(review?.items).find(item => item.kind === 'table_check') || null;
+// lane B's B6p (the lead's D912 P3, round 17's R17-IDEN-1 and R17-VIEW-1): the table check's wait is the PAGE's state -
+// set once an act or a Sign of his is refused because the TABLE check is out (its 409 carries the additive key
+// `table_check`, the sentence drawn at the top while it waits; the line check's - release 4.2's - never does, and no
+// message's words are read), kept through every later read that fails, ended by the first read that succeeds
+const tableWaitOf = id => (page.tableWait && page.tableWait.id === id && page.tableWait.nav === page.nav ? page.tableWait : null);
+const tableCheckShown = detail => tableCheckOf(detail?.review)
+  || (tableWaitOf(detail?.id) ? { kind: 'table_check', label: tableWaitOf(detail.id).sentence } : null);
+function waitFor(id, refused) {
+  const sentence = refused?.data?.details?.table_check;
+  if (typeof sentence === 'string' && sentence) page.tableWait = { id, nav: page.nav, sentence };
+}
 const focusLost = () => !env.document()?.activeElement || env.document().activeElement === env.document().body;
 
 // D619 (5): whether the check is out and no dictation thread has taken it up yet (lane A's `processing.job`, the
@@ -2270,7 +2285,7 @@ function noteView(shell, detail, page_) {
   if (review.readable === false) return unreadableView(detail);
   const count = openCount(review);
   const check = lineCheckOf(review);
-  const table = tableCheckOf(review);
+  const table = tableCheckShown(detail);
   return `<section class="screen note" aria-labelledby="noteTitle"><div class="screen-head"><h1 id="noteTitle">Review: the note</h1>`
     + '<button type="button" class="button" data-action="play-all">Play all</button></div>'
     + `<p class="draft-notice">${escapeHtml(DRAFT_TEXT)}</p>`
@@ -2677,7 +2692,7 @@ async function refreshList() {
   }
 }
 
-async function openDictation(id, { poll = false, checking = false } = {}) {
+async function openDictation(id, { poll = false } = {}) {
   const nav = page.nav;
   page.dictationId = id;
   const read = page.reads = (page.reads || 0) + 1;  // R3AP-2: a later read of the page's makes this one draw nothing
@@ -2689,13 +2704,19 @@ async function openDictation(id, { poll = false, checking = false } = {}) {
     // D609: the review polled while its line check is out is kept the same way - and (lane B's B6n, R15-VIEW-1) while its
     // table check is out: the note drawn read only, his typed words in their box, read again after the longer wait
     const review = page.dictation?.review;
-    const polled = page.screen === 'status'
+    // lane B's B6p (the lead's D912 P3): the page's own wait - an act or a Sign of his refused by the table check - read by
+    // EVERY read, a poll's and an act's alike, until one succeeds (R17-VIEW-1: never one call's argument)
+    const waiting = page.screen === 'note' && page.dictation?.id === id && Boolean(tableWaitOf(id));
+    const polled = page.screen === 'status' || waiting
       || (page.screen === 'note' && (lineCheckOf(review) === 'checking' || Boolean(tableCheckOf(review))));
     // lane B's B6o (the lead's D908, R16-VIEW-2): and EVERY read made while the table check is out - its drawing's, or
-    // the read right after his act was refused because it is (`checking`: the act's own route queued it) - keeps the
-    // note as drawn on failure, his typed words in their box, as a poll does
-    const tableOut = page.screen === 'note' && (Boolean(tableCheckOf(review)) || checking);
+    // (B6p) the page's own wait - keeps the note on failure, his typed words in their box, as a poll does
+    const tableOut = waiting || (page.screen === 'note' && Boolean(tableCheckOf(review)));
     if ((poll ? polled : tableOut) && (retryable(error) || error.message === UNREADABLE_TEXT) && page.dictationId === id) {
+      // B6p: the page's own wait not yet drawn (the read right after the refusal failed) - the note drawn read only with
+      // the check's sentence at its top, as when a poll finds the check out, his typed words carried in their box
+      if (waiting && !tableCheckOf(review) && !$('#tableCheck')) showNote(page.dictation);
+      stopPolling();
       // PG2-10: a poll that could not reach the server keeps the screen; the next read goes after a longer wait
       page.poll = env.setTimeout(() => {
         if (page.dictationId === id && (page.screen === 'status' || page.screen === 'note')) openDictation(id, { poll: true });
@@ -2708,6 +2729,7 @@ async function openDictation(id, { poll = false, checking = false } = {}) {
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
   page.drawnRead = read;  // the attack's S1: the latest read is the one drawn
+  if (page.tableWait?.id === id) page.tableWait = null;  // B6p (D912 P3): a read that succeeds ends the page's own wait
   page.dictation = detail;
   const state = detail.state;
   if (state === 'recording') return showDictate(detail);
@@ -3567,7 +3589,7 @@ function showNote(detail, poll = false) {
   }
   page.words = machineWords(detail);
   const html = noteView(page.shell, detail, page);
-  const table = tableCheckOf(detail.review);
+  const table = tableCheckShown(detail);
   // lane B's B6m (D896 Q2): while the table check is out, a poll finding the same drawing leaves it - and his focus - be
   // (lane B's B6n, R15-VIEW-2: and the focus moves only when this drawing changed - a poll that drew nothing moves none)
   const drew = !(poll && table && html === page.tableCheckHtml);
@@ -3589,8 +3611,10 @@ function showNote(detail, poll = false) {
     // (the attack's C-1: and while the service is silent - lane A takes a Discard unless the check's send is in flight,
     // and says so when it is)
     const job = detail?.processing?.job;
-    const open = [...OPEN_WHILE_CHECKING, ...(checkWaits(detail) || serviceSilent(detail)
-      || (table && job?.kind === 'check_table' && job?.state === 'queued') ? ['discard'] : [])];
+    // B6p (D912 P3): in the page's own wait (no drawn item: the read after his refused act failed) no act is on
+    const own = table && !tableCheckOf(detail.review);
+    const open = [...OPEN_WHILE_CHECKING, ...(!own && (checkWaits(detail) || serviceSilent(detail)
+      || (table && job?.kind === 'check_table' && job?.state === 'queued')) ? ['discard'] : [])];
     const was = page.checkOpen || [];
     const had = env.document()?.activeElement;
     let took = false;
@@ -3651,7 +3675,7 @@ function noteBusy(on) {
   }
   // drawn read only meanwhile (a check out, D609; this note's Sign answering): nothing given back now - its own drawing
   // gives each control back
-  const readOnly = !on && (lineCheckOf(page.dictation?.review) === 'checking' || tableCheckOf(page.dictation?.review)
+  const readOnly = !on && (lineCheckOf(page.dictation?.review) === 'checking' || tableCheckShown(page.dictation)
     || signingNote(page.dictationId));
   for (const control of $$('#main [data-action]')) {
     if (!NOTE_CLICKS.has(control?.dataset?.action)) continue;
@@ -3685,7 +3709,7 @@ async function noteAct(op, { fromBox = false } = {}) {
     showError('noteError', CHECKING_TEXT);
     return;
   }
-  if (tableCheckOf(page.dictation?.review)) return $('#tableCheck')?.focus?.();  // B6m (D896 Q2): drawn read only, said
+  if (tableCheckShown(page.dictation)) return $('#tableCheck')?.focus?.();  // B6m (D896 Q2): drawn read only, said
   if (page.noteActOut) return;  // D800 (2): a note act in flight - from its press until its answer is drawn - no second
   const out = {};
   page.noteActOut = out;
@@ -3708,7 +3732,8 @@ async function noteAct(op, { fromBox = false } = {}) {
     // took it - a box opened while the act was out, or his Save refused, stays open with what he typed
     if (fromBox && !refused && page.editing === box) page.editing = null;
     page.ask = null;
-    await openDictation(id, { checking: refused?.data?.details?.refusal === 'checking' });  // B6o (R16-VIEW-2)
+    if (refused) waitFor(id, refused);  // B6p (D912 P3): refused by the TABLE check - its own key - the page waits
+    await openDictation(id);
   } finally {
     if (page.noteActOut === out) {
       page.noteActOut = null;
@@ -3987,7 +4012,8 @@ async function signGo() {
   }
   if (refused && (refused.status === 401 || refused.status === 404)) return;
   if (!refused) dropPlayer();
-  await openDictation(id, { checking: refused?.data?.details?.refusal === 'checking' });  // B6o (R16-VIEW-2)
+  if (refused) waitFor(id, refused);  // B6p (D912 P3): refused by the TABLE check - its own key - the page waits
+  await openDictation(id);
   // SIGN2-3: said in the box of the screen now drawn - the signed one too, when another tab signed meanwhile
   if (refused && page.nav === nav) sayRefused(id, refused.message);
 }

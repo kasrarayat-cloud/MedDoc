@@ -806,6 +806,32 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(result['saved_status'], 200)
         self.assertIn(words, list((result['sent_op'] or {}).values()), 'his Save sends exactly his words')
 
+    def test_b6p_chromium_two_reads_dropped_after_his_refused_save_the_page_waits_read_only_with_his_words(self):
+        """R17-VIEW-1 (1280x900): a note drawn with its check lost; his Type it opened and typed; the check queued then; his
+        Save refused 409 by the TABLE check; the read right after it AND the read after the longer wait both DROPPED - the
+        page waits (its own state, never one call's argument): drawn read only at once with the check's sentence at its
+        top, his words in their box, no act on, never the message screen; the third read draws it by the server's own
+        item; the check lands; his Save sends exactly his words."""
+        words = 'Left calf swelling for three weeks, rule out reflux.'
+        user, dictation = self.table_waiting(lost=True)
+        result = self.scenario('tabletyped_dropped_twice', user, id=str(dictation.pk), words=words)
+        self.assertEqual((result['status'], result['dropped']), (409, 2))
+        self.assertGreaterEqual(result['gap_ms'], 9000, 'the second read went after the longer wait')
+        said = checks.OTHER_MARKS[checks.TABLE_CHECKING]
+        playing = ['list', 'play-all', 'play-entry', 'play-kept']
+        for when in ('first', 'second', 'third'):
+            seen = result[when]
+            with self.subTest(read=when):
+                self.assertEqual((seen['message'], seen['said'], seen['box']), ('', said, {'value': words, 'disabled': True}),
+                                 seen)
+                self.assertTrue(seen['marker'], 'no reload')
+                if when != 'third':  # the page's own wait; the third read is drawn by the server's own item (B6m's rule)
+                    self.assertEqual([action for action in seen['on'] if action not in playing], [], 'no act is on')
+        after = result['after']
+        self.assertEqual((after['said'], after['box']), ('', {'value': words, 'disabled': False}), after)
+        self.assertEqual(result['saved_status'], 200)
+        self.assertIn(words, list((result['sent_op'] or {}).values()), 'his Save sends exactly his words')
+
     def test_t8_chromium_draws_a_table_note_as_its_grid_and_signs_exactly_what_it_drew(self):
         user, dictation = self.table_signable()
         review = compose.review_payload(dictation)
