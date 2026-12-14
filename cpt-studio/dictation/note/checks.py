@@ -103,7 +103,9 @@ what its cell or sentence prints NOW - his put-back words said as his - and two 
 told apart by WHERE (LABEL_READINGS' 'same_' kinds; since lane B's B6q, labels whose words lie in more than one line
 say so). The
 writer's facts and kept copies are located by their valid tags alone (an untagged draft's, as before), and print
-nothing: a fact located nowhere is asked by its flag, a kept copy is no link. A word two sources claim is used twice (N6),
+nothing: a fact located nowhere is asked by its flag, a kept copy is no link - a valid correction one of whose kept
+copies fails names every kept copy on its card, as its aside card does (_kept_readings, B6q). A word two sources claim
+is used twice (N6),
 and an entry whose words a cell prints is used and set aside, as before - labelled Keep it in the note / Leave it out,
 never Keep the printed one (since the lead's D859 (N3) in every note), its ONE Leave it out naming every place it takes
 them out of ("The list", below); the dictation view beside the table tags a row on the copies its cells print and
@@ -1893,15 +1895,19 @@ class Evaluation:
         return '; '.join(said)
 
     def _kept_readings(self, entry) -> str:
-        """Lane B's B6p (the lead's D912 P1; B6o's Left (a)): on the card of a VALID correction of a labelled answer, the
-        two readings of each of its kept copies whose labels fail (it then links nothing: _locate_links_and_facts), as
-        ASIDE_KEPT says them; '' for any other entry."""
+        """Lane B's B6p (the lead's D912 P1; B6o's Left (a)): on the card of a VALID correction of a labelled answer one of
+        whose kept copies' labels fail - it then links none of them (a correction links its kept copies all or nothing:
+        _locate_links_and_facts) - the words it kept instead, as ASIDE_KEPT says them; '' for any other entry. Lane B's
+        B6q (the lead's D918; round 18's R18-WORDS-1): EVERY kept copy, in the writer's order, as its aside card names
+        the same kept_as (_kept_said) - a copy whose labels are valid by its words, one whose labels fail by its two
+        readings - never the failing copies alone, which read as the whole list."""
         if not self.labelled or entry.kind != SET_ASIDE or entry.reason not in CORRECTIONS or not entry.writer_id:
             return ''
         labels = self._label_table()
-        failing = [source for source in self._writer_entry(entry.writer_id).get('kept_as') or ()
-                   if self._tagged_run(source, labels) is None]
-        return ASIDE_KEPT.format(kept=self._readings(failing)) if failing else ''
+        writer = self._writer_entry(entry.writer_id)
+        if all(self._tagged_run(source, labels) is not None for source in writer.get('kept_as') or ()):
+            return ''
+        return ASIDE_KEPT.format(kept=self._kept_said(writer))
 
     def _tagged_run(self, source, labels):
         """The positions a source's tags label, when they are VALID (the lead's D885 brief 6a): not empty; each a label

@@ -1,12 +1,16 @@
 """THE TWO CARD SENTENCES B6p ADDED, TRUE OF EVERY INPUT (lane B's B6q: the lead's D918 under D912's stopping rule;
-refute-r18/WORDS-FINDINGS.txt - round 18's R18-WORDS-2, with its verifier's inputs). Made-up words
+refute-r18/WORDS-FINDINGS.txt - round 18's R18-WORDS-2 and R18-WORDS-1, with their verifiers' inputs). Made-up words
 only; pure - nothing is sent anywhere, every answer a fixture.
 
 - Q1 (R18-WORDS-2): when a failing source's two readings are the same words and its labels point at them in MORE THAN ONE
   line of the dictation - they straddle a line break, whatever line it names - the card says so ('same_lines'), never
   that its labels point at them "in another line of your dictation than the one it names" (false of the words inside the
   line it names, and of words in two lines). Labels whose words all lie in ONE line other than the one it names keep
-  'same_other_line' byte for byte. The cell's card, the fact flag's detail and the aside card read the one sentence."""
+  'same_other_line' byte for byte. The cell's card, the fact flag's detail and the aside card read the one sentence.
+- Q2 (R18-WORDS-1): a VALID correction one of whose kept copies' labels fail links none of them (all or nothing), and its
+  card's "The words it kept instead: ..." names EVERY kept copy, in the writer's order - a copy whose labels are valid by
+  its words, one whose labels fail by its two readings - exactly as its aside card names the same kept_as when the
+  entry's own labels fail. Both copies valid (linked), a single failing copy, a single valid copy: as before."""
 from __future__ import annotations
 
 from django.test import SimpleTestCase
@@ -14,9 +18,9 @@ from django.test import SimpleTestCase
 from tests import dictation_answer_walk as aw
 from tests import dictation_table_support as tables
 from tests.test_dictation_table_check_exact import at, cell_texts
-from tests.test_dictation_table_round16 import (GROUPED, KEEP_OWN, ROW2, answer, card, cell, draft, junction, n2, proximal,
-                                                src)
-from tests.test_dictation_table_round17 import ASIDE_DETAIL, ASIDE_TAIL, KEEP_ASIDE, asides
+from tests.test_dictation_table_round16 import (GROUPED, KEEP_OWN, ROW2, answer, both, card, cell, draft, junction, n2,
+                                                no_labels, proximal, src)
+from tests.test_dictation_table_round17 import ASIDE_DETAIL, ASIDE_TAIL, KEEP_ASIDE, SC_TEXTS, asides
 
 # R18-WORDS-2's realistic neighbour (its verifier's T3, T4, T7): the recogniser split row 2's diameter '5 millimeters.'
 # across S3 and S4
@@ -218,3 +222,111 @@ class Q1TheSameWordsCardSaysWhereTrulyTests(SimpleTestCase):
                       draft('walk T4', s, answer(s, split_rows(s, on(s, 'S4', across(s))))),
                       draft('walk two lines', g, answer(g, grouped_rows(g, on(g, 'S5', across(g)))))])
 
+
+# --- Q2 (R18-WORDS-1): the verifier's K1-K4, A1 and controls; SC_TEXTS' S4: Reflux,(32) junction(33) 5(34) seconds,(35)
+# no,(36) .5(37) seconds,(38) proximal(39) thigh(40) 5(41) seconds.(42) ---------------------------------------------
+S = SC_TEXTS
+NO = at(S, 'S4', 'no,')[0]
+PROXIMAL = at(S, 'S4', 'proximal')[0]
+VALID_P5 = src(S, 'S4', '.5')
+VALID_SECONDS = src(S, 'S4', 'seconds,', 2)
+VALID_WHOLE = src(S, 'S4', '.5 seconds,')
+FAIL_ON_NO = src(S, 'S4', 'seconds,', 2, tags=[tables.label(NO)])                # labels on 'no,', words 'seconds,'
+FAIL_NOT_LABEL = src(S, 'S4', 'seconds,', 2, tags=['zz'])                         # a label not of this dictation
+FAIL_ON_PROXIMAL = src(S, 'S4', 'seconds,', 2, tags=[tables.label(PROXIMAL)])    # labels on 'proximal'
+SINGLE_FAIL = src(S, 'S4', '.5 seconds,', words='5 seconds,')                    # labels right, the quote slipped
+KEPT = 'The words it kept instead: {kept}.'
+SC_ROWS = [junction(S, [cell('reflux', src(S, 'S4', '.5 seconds,'))]),
+           proximal(S, [cell('reflux', src(S, 'S4', '5 seconds.'))])]
+SHIFTED = [tables.label(p + 1) for p in at(S, 'S4', '5 seconds, no,')]  # the entry's own labels shifted +1: they fail
+
+
+def correction(kept_as, tags=None):
+    """The self-correction '5 seconds, no,' (its labels ``tags``; None: valid) and its kept copies ``kept_as``."""
+    return dict(src(S, 'S4', '5 seconds, no,', tags=tags), why='self_correction', kept_as=list(kept_as))
+
+
+class Q2TheKeptReadingsNameEveryKeptCopyTests(SimpleTestCase):
+    """R18-WORDS-1: at f41247e17 a valid correction's card named only its kept copies whose labels fail, while a
+    correction links its kept copies all or nothing - so with one valid copy and one failing, nothing linked and "The
+    words it kept instead: ..." read as the whole list while the valid copy's words were named nowhere as kept; and the
+    aside card (_kept_said) named the same kept_as whole. Now both cards name every kept copy alike."""
+    maxDiff = None
+
+    def evaluated(self, name, entry):
+        written = draft(name, S, answer(S, SC_ROWS, set_aside=[entry])).evaluate()
+        self.assertTrue(written.readable, written.reason)
+        return written
+
+    def card_of(self, written):
+        """(kept_readings of its entry items, [(list, words, kept_as_words, choices)] of its entries)."""
+        writer = written.answer['set_aside'][0]['id']
+        mine = {f'entry:{each.id}' for each in written.entries if each.writer_id == writer}
+        readings = [item.get('kept_readings') for item in written.open if item['id'] in mine]
+        review = written.review()
+        entries = [(where, each['words'], each['kept_as_words'], [c['label'] for c in each['choices']])
+                   for where in ('not_in_note', 'used_and_set_aside') for each in review[where]
+                   if each['words'] == '5 seconds, no,']
+        return readings, entries
+
+    def test_r18_words_1_one_valid_copy_and_one_failing_both_named_in_the_writers_order(self):
+        """The verifier's K1-K4."""
+        cases = {
+            'K1': ([VALID_P5, FAIL_ON_NO], "'.5'; " + both('no,', 'seconds,')),
+            'K2 reversed': ([FAIL_ON_NO, VALID_P5], both('no,', 'seconds,') + "; '.5'"),
+            'K3 not a label': ([VALID_P5, FAIL_NOT_LABEL], "'.5'; " + no_labels('seconds,')),
+            'K4 the whole value and a stray': ([VALID_WHOLE, FAIL_ON_PROXIMAL],
+                                               "'.5 seconds,'; " + both('proximal', 'seconds,')),
+        }
+        for name, (kept_as, kept) in cases.items():
+            with self.subTest(case=name):
+                written = self.evaluated(name, correction(kept_as))
+                readings, entries = self.card_of(written)
+                self.assertEqual(readings, [KEPT.format(kept=kept)])
+                # nothing else moves: nothing linked (all or nothing), its one answer, what prints, no aside card
+                self.assertEqual(entries, [('not_in_note', '5 seconds, no,', '', ['Leave it out'])])
+                self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds,', '5 seconds.'])
+                self.assertEqual(asides(written), [])
+
+    def test_r18_words_1_its_card_and_the_aside_card_say_the_same_of_the_same_kept_as(self):
+        """The verifier's A1: the entry itself failing (its labels shifted +1), kept as K1 - its aside card's words kept
+        instead are, word for word, the valid entry's card's."""
+        valid = self.evaluated('A1 valid', correction([VALID_P5, FAIL_ON_NO]))
+        failing = self.evaluated('A1 failing', correction([VALID_P5, FAIL_ON_NO], tags=SHIFTED))
+        [(_, label, detail, choices)] = asides(failing)
+        kept = KEPT.format(kept="'.5'; " + both('no,', 'seconds,'))
+        self.assertEqual(detail, ASIDE_DETAIL + ' ' + kept)
+        self.assertEqual(self.card_of(valid)[0], [kept])
+        self.assertEqual(label, f"Self-correction, set aside by the writer: {both('seconds, no, .5', '5 seconds, no,')}. "
+                                f"{ASIDE_TAIL}")
+        self.assertEqual(len(choices), 1)
+
+    def test_control_both_copies_valid_are_linked_and_name_no_readings(self):
+        written = self.evaluated('C1 both valid', correction([VALID_P5, VALID_SECONDS]))
+        readings, entries = self.card_of(written)
+        self.assertEqual(readings, [None])
+        self.assertEqual(entries, [('not_in_note', '5 seconds, no,', '.5 seconds,', ['Keep the printed one'])])
+
+    def test_control_a_single_valid_copy_is_linked(self):
+        written = self.evaluated('C3 one valid', correction([VALID_WHOLE]))
+        readings, entries = self.card_of(written)
+        self.assertEqual(readings, [None])
+        self.assertEqual(entries, [('not_in_note', '5 seconds, no,', '.5 seconds,', ['Keep the printed one'])])
+
+    def test_control_failing_copies_alone_are_named_by_their_readings_as_before(self):
+        cases = {
+            'C2 one failing': ([SINGLE_FAIL], both('.5 seconds,', '5 seconds,')),
+            'two failing': ([FAIL_ON_NO, FAIL_NOT_LABEL], both('no,', 'seconds,') + '; ' + no_labels('seconds,')),
+        }
+        for name, (kept_as, kept) in cases.items():
+            with self.subTest(case=name):
+                written = self.evaluated(name, correction(kept_as))
+                readings, entries = self.card_of(written)
+                self.assertEqual(readings, [KEPT.format(kept=kept)])
+                self.assertEqual(entries, [('not_in_note', '5 seconds, no,', '', ['Leave it out'])])
+
+    def test_the_strict_walk_judges_every_answer_of_these_drafts(self):
+        walked(self, [draft('walk K1', S, answer(S, SC_ROWS, set_aside=[correction([VALID_P5, FAIL_ON_NO])])),
+                      draft('walk K4', S, answer(S, SC_ROWS, set_aside=[correction([VALID_WHOLE, FAIL_ON_PROXIMAL])])),
+                      draft('walk A1', S, answer(S, SC_ROWS, set_aside=[correction([VALID_P5, FAIL_ON_NO],
+                                                                                   tags=SHIFTED)]))])
