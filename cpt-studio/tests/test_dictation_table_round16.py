@@ -330,8 +330,29 @@ class O1TheLabelsFailNothingIsPrintedTests(SimpleTestCase):
         self.assertIsNone(made.kept_as, 'never linked to another row\'s value')
         self.assertFalse(written.valid_link(made))
         self.assertEqual(written.choice_labels(made), checks.CHOICE_LABELS)
+        segments = [{'label': f'S{n}', 'text': text} for n, text in enumerate(t, 1)]
+        counted = checks.label_counts(written.answer, segments)  # O3's counts: the kept copy one of its own kind, failed
+        self.assertEqual({key: counted[key] for key in ('set_aside', 'set_aside_failed', 'kept_copies', 'kept_copies_failed')},
+                         {'set_aside': 1, 'set_aside_failed': 0, 'kept_copies': 1, 'kept_copies_failed': 1})
         good = dict(entry, kept_as=[src(t, 'S4', '.5 seconds,', nth=2)])
         written = draft('kept-valid', t, answer(t, rows, set_aside=[good])).evaluate()
+        [made] = [each for each in written.entries if each.writer_id == written.answer['set_aside'][0]['id']]
+        self.assertEqual(made.kept_as, tuple(at(t, 'S4', '.5 seconds,', 2)), 'a valid tag: linked as before')
+
+    def test_a_self_corrections_kept_copy_whose_labels_fail_is_never_located_by_its_place(self):
+        """A self-correction's kept copy cited with labels that fail is never located by its place (B6n: the first copy
+        of its quoted words after the corrected ones - here row 2's '5 seconds.' - linked as the words that replaced
+        them); a valid tag links the copy it labels, as before."""
+        t = REPEATED
+        rows = [junction(t, [cell('reflux', src(t, 'S4', '.5 seconds,', nth=2))]),
+                proximal(t, [cell('reflux', src(t, 'S4', '5 seconds.'))])]
+        entry = dict(src(t, 'S4', 'junction .5 seconds,'), why='self_correction',
+                     kept_as=[src(t, 'S4', '.5 seconds,', nth=2, words='5 seconds.')])
+        written = draft('kept-self', t, answer(t, rows, set_aside=[entry])).evaluate()
+        [made] = [each for each in written.entries if each.writer_id == written.answer['set_aside'][0]['id']]
+        self.assertIsNone(made.kept_as, "never row 2's value as the words that replaced his")
+        good = dict(entry, kept_as=[src(t, 'S4', '.5 seconds,', nth=2)])
+        written = draft('kept-self-valid', t, answer(t, rows, set_aside=[good])).evaluate()
         [made] = [each for each in written.entries if each.writer_id == written.answer['set_aside'][0]['id']]
         self.assertEqual(made.kept_as, tuple(at(t, 'S4', '.5 seconds,', 2)), 'a valid tag: linked as before')
 
