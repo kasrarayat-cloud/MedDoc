@@ -320,3 +320,46 @@ Lead consoles (`/home/claude/cpt-r44-20261214/lead/`):
 - `fill/DECLARATION-filled.md`, `fill/item8/` (item 8's reading and its dry-run outputs)
 
 Decisions: D923, D925 and D927 to D936 in the lane's DECISIONS.md.
+
+## Addendum, 2026-12-15: the owed walk, run on a test copy
+
+Appended after the report merged; nothing above is rewritten. The walk the sections above call owed has now run, on a
+test copy, and passed.
+
+**How it ran.**
+- **The copy:** a test-only image built by `git archive` of the revision with the installer's build argument, a fresh
+  TEST Postgres database, and a synthetic practice holding gastroenterology, vascular surgery (vein) and orthopedic
+  surgery. The coding hand-off's paid half was disabled; its code is unchanged since release 4.2.
+- **The path:** the app's own web and worker, with the installed speech and AI keys bound read-only into the test worker
+  for the pair only.
+- **The tool:** copies of release 4.2's campaign runner and the D651 end-to-end harness, extended for Auto, table notes
+  and their records, in `/home/claude/dict-walk-r44-20261215`. It was refuted in three rounds before any send: 13
+  must-fix findings across the first two were fixed, and the third found nothing serious. Release 4.2's originals stayed
+  untouched (their sha256 manifest checked).
+
+**walk-1 PASSED, 08:46:40Z to 08:50:42Z, $1.010781:**
+- **V12C-A**, a made-up vein duplex recording started in Auto. Both type reads ran and agreed: PICKED `vein.duplex@3`.
+  - The words: 0 errors in 167, and no critical fact heard wrong.
+  - The table: all 14 values in the right rows, in dictated order, with no extra row. The spoken self-correction printed
+    only its corrected value.
+  - The note-blind checker read it, with 0 disputes. The note was signed, and its Word and PDF files passed.
+  - Cost $0.410243, of which the two type reads $0.0548.
+- **R16A-A**, a made-up knee arthroscopy recording started in Auto: PICKED `ortho.arthroscopy@2`, one line check,
+  signed, files passed. Cost $0.600538, of which the two type reads $0.069288.
+
+**What this changes above.** "No paid run of the released code exists" no longer holds. Auto's type read and the table
+writer and checker have now run, paid, at the revision: on a test copy, with made-up recordings, never on a doctor's
+words.
+
+**Still not measured:**
+- the referee and the row items, because no dispute arose;
+- the paid coding hand-off, which was disabled.
+
+**A finding, put to the owner.** The table's cells print the writer's cited spans as pieces of the dictated sentence,
+for example a Diameter cell reading "it is 6.4 mm". Numbered impression items keep the dictated commas and end ",.".
+Every value was right. How a table should read is the owner's call, put to his Fable chat (D950).
+
+**The copy was taken down and confirmed gone:** no labelled container, volume or image was left, and the test database
+was dropped. Lane B's paid spend stands at $37.292076 of its $50 cap.
+
+Decisions: D945 to D950.
