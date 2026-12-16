@@ -399,10 +399,14 @@ class EveryOfferedRequestIsFourTwosTests(SimpleTestCase):
 # f09583318fd4' to the value below - the table template's request now carries its transcript LABELLED word by word
 # (request.labelled_document), LABEL_RULES after TABLE_RULES in its own text, and `tags` with the citation-first
 # `required` orders in its answer schema; nothing else (NOTE_SYSTEM, TABLE_RULES and every other template's request
-# unmoved: REQUEST_PINS, TABLE_RULES_SHA256)
+# unmoved: REQUEST_PINS, TABLE_RULES_SHA256). MOVED again by release 4.5 (the lead's D958), deliberately: from
+# '22f6c4e3314fbe765ffc582441298ccba876d0a1d76183200533234554b00909' to the value below - the table template's own text
+# carries MARK_RULES after LABEL_RULES, and its answer schema a required `value` {first, last} on every cell and `opener`
+# on every row; nothing else (NOTE_SYSTEM, TABLE_RULES, LABEL_RULES and every other template's request unmoved:
+# REQUEST_PINS, TABLE_RULES_SHA256, LABEL_RULES_SHA256)
 TABLE_REQUEST_PINS = {
     ('vascular-surgery-vein', 'vein.duplex@3'):
-        '22f6c4e3314fbe765ffc582441298ccba876d0a1d76183200533234554b00909',
+        '69a28df24be033de1b56738db0efe9be033b29dd7f020c88a859b74e87e4b52b',
 }
 
 
@@ -426,6 +430,7 @@ class TheTableTemplatesRequestTests(SimpleTestCase):
             self.assertIn(f'\n{COLUMNS_LEAD}\n', text)
             self.assertIn(f'\n{prompt.TABLE_RULES}\n', text)
             self.assertIn(f'\n{prompt.LABEL_RULES}\n', text)  # lane B's B6j: the labels' paragraph, after the rules
+            self.assertIn(f'\n{prompt.MARK_RULES}\n', text)  # D958: the marks' paragraph, after the labels'
             self.assertIn('tables', request.params['output_config']['format']['schema']['properties'])
             measured[(category, template.ref)] = request.sha256
         self.assertEqual(sorted(measured), [('vascular-surgery-vein', 'vein.duplex@3')])
@@ -500,6 +505,19 @@ TABLE_RULES_SHA256 = '8062fde7c8549b15351a6d115459c91c509c59cce957d00fe1dcf4dd4d
 # the person named as the writer's text names him), measured when they were worded: round 13's first target, and a word
 # changed in them a new request of every table template - never a re-pin alone
 LABEL_RULES_SHA256 = '2745e08c9b6cd447654f194f6705cb3567bc5dce29b7d4a728557971e8a30eb8'
+# The mark rules' sha256 (release 4.5, the lead's D958: the owner's Fable answer's suggested wording, its own sentences word
+# for word, adapted only to fit the schema), measured when they were worded: a word changed in them is a new request of
+# every table template - never a re-pin alone, and the clinical generation path's refutation runs on it
+MARK_RULES_SHA256 = '0a357d3ef1d3bb09f629c03c3f4de84b38841b74036948c1d575e19896a3f27b'
+# Fable's suggested wording for the writer (FOLLOWUP-1's answer, option (d)), held here sentence by sentence as a literal:
+# MARK_RULES keeps each word for word
+FABLE_SENTENCES = (
+    'Keep every cell as now.',
+    'For each value cell, also point to the part that states the finding: the number with its unit, or the "no" with '
+    'what it denies, together with any word that changes or limits it.',
+    'It must be one unbroken run inside the cell.',
+    'If unsure, point to nothing',
+)
 # The columns block's first line, as the plan writes it (BUILD-PLAN 3.3), held here as a literal
 COLUMNS_LEAD = 'Its table columns. Each line: section key | column key | column title.'
 
@@ -521,12 +539,14 @@ class TheTableTemplateTextTests(SimpleTestCase):
         self.assertIn('superficial | Superficial veins | exact | required | table | ', lines[start + 4])
         columns = [f'{key} | {column} | {title}' for key, named in tables.TABLES.items() for column, title in named]
         after = lines[start + len(template.sections):]
-        # MOVED by lane B's B6j (the lead's D885 (1)), deliberately: the label rules' paragraph follows the table rules
-        self.assertEqual(after[:len(columns) + 8], ['', COLUMNS_LEAD] + columns + ['', prompt.TABLE_RULES, '',
-                                                                                  prompt.LABEL_RULES, '',
-                                                                                  prompt.FACTS_HEADER])
-        # the facts and the other templates follow as for any template: only the three blocks are added
-        self.assertEqual(len(lines), 3 + len(template.sections) + (2 + len(columns)) + 2 + 2 + 2 + len(template.facts)
+        # MOVED by lane B's B6j (the lead's D885 (1)), deliberately: the label rules' paragraph follows the table rules;
+        # and by release 4.5 (the lead's D958): the mark rules' paragraph follows the label rules
+        self.assertEqual(after[:len(columns) + 10], ['', COLUMNS_LEAD] + columns + ['', prompt.TABLE_RULES, '',
+                                                                                   prompt.LABEL_RULES, '',
+                                                                                   prompt.MARK_RULES, '',
+                                                                                   prompt.FACTS_HEADER])
+        # the facts and the other templates follow as for any template: only the four blocks are added
+        self.assertEqual(len(lines), 3 + len(template.sections) + (2 + len(columns)) + 2 + 2 + 2 + 2 + len(template.facts)
                          + 2 + len(self.others))
 
     def test_the_table_rules_say_the_six_rules_in_one_paragraph_and_are_pinned(self):
@@ -567,6 +587,30 @@ class TheTableTemplateTextTests(SimpleTestCase):
         self.assertNotIn('|', rules)
         self.assertFalse(any(character.isdigit() for character in rules))
         self.assertEqual(sha(prompt.TABLE_RULES), TABLE_RULES_SHA256)  # the table rules themselves unmoved
+
+    def test_the_mark_rules_are_fables_words_fitted_to_the_schema_and_are_pinned(self):
+        """Release 4.5 (the lead's D958): one paragraph after the label rules - the owner's Fable answer's suggested
+        wording, each of its sentences word for word, adapted only to fit the schema: where the mark is written (`value`,
+        `first` and `last`, labels copied from the cell's own `tags`), that nothing leaves both empty as in the first
+        column, and a row's `opener` the same way - letters only (no digit, no field separator) and pinned by its sha256.
+        The table and label rules do not move."""
+        rules = getattr(prompt, 'MARK_RULES', '')  # before D958 there are none: the pin's assertion fails, never an error
+        self.assertEqual(sha(rules), MARK_RULES_SHA256)
+        for said in FABLE_SENTENCES + (
+                "Point to it in the cell's `value`: `first` and `last` are the labels of its first and last words, "
+                "copied from that cell's own `tags`.",
+                "leave both empty, as in each cell of a table's first column, which names its row.",
+                "A row's `opener` points the same way to the words that name what the next rows share, such as a leg, "
+                'said on their own, that open its first cell, and is empty in a row that opens with none.'):
+            self.assertIn(said, rules)
+        self.assertNotIn('\n', rules)
+        self.assertNotIn('|', rules)
+        self.assertFalse(any(character.isdigit() for character in rules))
+        self.assertNotIn('mark', rules.lower().replace('remark', ''))  # never the review's must-act marks' word
+        self.assertEqual((sha(prompt.TABLE_RULES), sha(prompt.LABEL_RULES)), (TABLE_RULES_SHA256, LABEL_RULES_SHA256))
+        # the schema's own words: the fields it names are the answer schema's (dictation.note.schema)
+        self.assertEqual((note_schema.VALUE, note_schema.OPENER, note_schema.MARK_KEYS), ('value', 'opener',
+                                                                                         ('first', 'last')))
 
     def test_a_table_templates_request_keeps_the_system_text_and_carries_its_text_and_its_tables(self):
         template, others = self.template, self.others

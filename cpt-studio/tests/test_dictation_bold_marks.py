@@ -33,7 +33,7 @@ from django.conf import settings
 from django.test import SimpleTestCase
 
 from dictation import library
-from dictation.note import checks, compose, labels
+from dictation.note import checks, compose, labels, schema
 from dictation.render import note_document, note_docx, note_pdf, note_text
 from tests import dictation_answer_walk as aw
 from tests import dictation_round_cases as rc
@@ -337,6 +337,32 @@ class AValidMarkTests(BoldCase):
                 _, sentence = cell_of(evaluation, 1, 'reflux')
                 self.assertEqual(evaluation.sentence_text(sentence), 'reflux up to 3 seconds with Valsalva')
                 self.assertEqual(plain_view(evaluation), plain_view(note.evaluate(marks=False)))
+
+
+class TheWritersMarksReadTests(BoldCase):
+    def test_the_writers_value_and_opener_read_by_the_reader_print_as_the_stored_marks_do(self):
+        """The writer's answer as the schema asks it - each cell's `value` and each row's `opener`, {first, last} of its
+        own labels, "" for none - read by the reader (dictation.note.schema.read_answer) stores the marks this module
+        stores by hand, and prints the same bold; the reader's stored answer less them is today's, byte for byte."""
+        raw = raw_of()
+        for number, row in enumerate(raw['tables']['superficial']['rows']):
+            for cell in row['cells']:
+                words = MARKS.get((number, cell['column']))
+                run = at(TEXTS, ROWS[number][0], words) if words and cell['column'] != 'vein' else []
+                cell['value'] = {'first': tables.label(run[0]) if run else '', 'last': tables.label(run[-1]) if run else ''}
+            opener = MARKS.get((number, 'vein'))
+            run = at(TEXTS, ROWS[number][0], opener) if opener else []
+            row['opener'] = {'first': tables.label(run[0]) if run else '', 'last': tables.label(run[-1]) if run else ''}
+        read = aw.Draft(case_of('read marks'), raw=raw)
+        note = Note()
+        self.assertEqual(read.stored, note.draft.stored)  # what the reader stores is what this module stores
+        self.assertEqual(bold_words(evaluate_draft(read, note.acts())), BOLD)
+        plain = copy.deepcopy(read.stored)
+        for item in row_items(plain):
+            item.pop('opener_run', None)
+            for sentence in item['sentences']:
+                sentence.pop('value_run', None)
+        self.assertEqual(schema.answer_sha256(plain), schema.answer_sha256(note.plain_draft.stored))
 
 
 class AnInvalidMarkTests(BoldCase):
