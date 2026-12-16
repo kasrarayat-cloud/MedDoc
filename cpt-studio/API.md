@@ -510,24 +510,30 @@ sent), and every sentence below is the server's - the page and the PDF report pr
   release 4.4. Else `state` is `checked`, `partly_checked` (some pages unread, or past the first 200: `text` names
   them, "Pages 201–260 were not checked.") or `not_checked` (`text` says why: "The pages could not be checked for
   pictures or hidden text (the file could not be read in time). Compare the quotes with the document before
-  approving."); `pages` is how many pages the file has (null when not known); `warnings` - possibly empty - each name
+  approving."; a check another release made reads so too: "...(the check was made by another release, whose rules
+  differ)..."); `pages` is how many pages the file has (null when not known); `warnings` - possibly empty - each name
   a `kind` and its `pages`, with its sentence: `picture` ("Page 2 is a picture of a page. Quotes from it cannot be
   checked against the file, so compare them with the page before approving." - a picture of a page covering most of
-  it, inside margins too, whose shown text is at most a header, a footer or a stamp), `drawn_text` (words drawn as
-  shapes), `hidden_text` (text the page does not show - a scanner's text layer behind a picture, or text hidden another
-  way - at least half of the page's text, which quotes are checked against instead of what the page shows; where the
-  page shows some text too, the sentence says they "may be"), `low_resolution` (a picture under 150 dpi: check numbers
-  and codes), `sideways` (the page as shown does not read upright; a page's rotation flag alone never warns, nor does a
-  stamp up its margin), `form_fields` (words typed into form fields may not be checked) and `xfa` (the document is an
-  XFA form; `pages` []). Pages are grouped ("Pages 2, 5 and 7–9 are pictures of pages..."). A null `page_check` on a
-  coded PDF or Word document is a round coded before page checks: the document page says its pages were not checked.
+  it, inside margins too, and on a page with no text a quarter of it; under 200 characters of text outside its header
+  and footer bands - and where more than a stamp shows in its body, "Page 2 may be a picture of a page. Quotes from it
+  may not be checked against the file...", as a scan with a typed signature line and a typed page's last lines on a
+  letterhead picture alike read), `drawn_text` (words drawn as shapes), `hidden_text` (text the page does not show - a
+  scanner's text layer behind a picture, or text hidden another way - at least as much as its body shows, which quotes
+  are checked against instead of what the page shows; where the page shows some text too, the sentence says they "may
+  be"), `low_resolution` (a picture under 150 dpi: check numbers and codes), `sideways` (the page as shown does not read
+  upright; a page's rotation flag alone never warns, nor does a stamp up its margin), `form_fields` (words typed into
+  form fields may not be checked) and `xfa` (the document is an XFA form; `pages` []). Pages are grouped ("Pages 2, 5
+  and 7–9 are pictures of pages..."). Where the check cannot tell, it warns: a picture under a clip it does not follow
+  shape for shape counts over the clip's whole box. A null `page_check` on a coded PDF or Word document is a round
+  coded before page checks: the document page says its pages were not checked.
 - `codes[].page_note` and `diagnoses[].page_note`: null, or `{kinds, pages, text}` for a line whose quotes may not
   have been checked against the file - a cited line whose every citation page has hidden text ("The quotes for this
   code were checked against hidden text on page 3, not against what the page shows..."; "may have been checked" where
   a page shows text too); an uncited line whose every
   quote page is a page of the file that is a picture, drawn text, hidden text or form fields ("The quotes for this
   code come from page 2, a picture of a page, and were not checked against the file. Compare them with the page
-  before approving."); or an uncited quote that names no page of the file while the file has pages with no text,
+  before approving."; "page 2, which may be a picture of a page," for a page that may be one); or an uncited quote that
+  names no page of the file while the file has pages with no text,
   those pages named. `low_resolution` and `sideways` never make a note on their own. One note per line: its quotes
   share it.
 

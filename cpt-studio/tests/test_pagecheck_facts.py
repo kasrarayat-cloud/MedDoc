@@ -12,23 +12,32 @@ The repair of the page-warnings refutation (D976) adds, each with the refutation
 margins and pasted into a Word file, a see-through picture (a soft mask, a faded one, a watermark, alpha 0), a text
 layer at alpha 0, a cropped picture (rectangular clips, a form's /BBox, clips that are not known rectangles), a form
 pypdf never reads, a mixed-raster scan in either order, a typed letter with a small recognized layer, a typed page on a
-letterhead picture beside header bands and stamps, and a stamp up the margin of an upright scan.
+letterhead picture beside header bands and stamps, and a stamp up the margin of an upright scan. The repair of the
+second refutation (D983) adds, each with its own input: clips that are not upright rectangles (turned, curved, two
+columns, glyphs, a corner 0.001 pt off) and pypdf's own merge_transformed_page turned half a degree, a scan in a form
+under a turned cm; a typed line in a scan's body; sparse text layers beside header and footer bands; pages with no text
+(legal, A4, half-letter, a screenshot, tiles); a chart of thousands of marker forms and forms that cannot be read; a
+see-through overlay on a faxed scan; a lab page with turned column heads; a signature page on a see-through template.
 
 Calibration, measured on this corpus (the thresholds are pinned in tests/test_pagecheck_rules.py): a full-page scan
 covers 1.0 of its page; drawn inside margins it covers 0.802 at 36 pt, 0.626 at 72 pt (Word's 1-inch margins, the
 refutation's HIGH finding: 0.0 under the first thresholds), 0.550 at 89 pt and 0.545 at 90 pt, so it is a picture up to
 89 pt margins (COVER_AREA 0.55); a Letter scan pasted into a Word file covers 0.626 (Normal and Moderate margins) and
-0.772 (Narrow), an A4 one 0.612 and 0.756; a landscape phone photo of a page pasted there 0.339 to 0.451 and a page
-pasted inside 2-inch margins (0.53 of each side) 0.0 - not pictures (a known limit); a half-page figure 0.50 (not
-covering), a 60% one 0.60 (covering); scans at 2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
+0.772 (Narrow), an A4 one 0.612 and 0.756; on a page with no text any images over BARE_AREA 0.25 cover it (D983): a
+landscape phone photo of a page pasted there 0.339 to 0.451, a page pasted inside 2-inch margins 0.300 (cover 0.0), a
+legal scan pasted 0.526, 2 x 2 tiles 1.0; a half-page figure beside its caption 0.50 (not covering), a 60% one 0.60
+(covering); scans at 2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
 300, 200 and 150 dpi (not low), 1240x1604 reads 145.8 (low), the API's 952x1232 page picture 112; a fax header over a
 scan is 35 characters (picture), a scanner's hidden text 1,836 (hidden_text), a letterhead page 2,282 visible characters
 over a covering picture (nothing), a photo grid 0.0 cover; drawn text is flagged from 1,000 path paints (999 is not).
 The repair's thresholds: a line 63 points from the top or bottom edge of Letter is in the edge band, at 64 it is body
-(EDGE_BAND 0.08); a covered page's body of 18 to 46 characters (stamps) leaves it a picture, 65 does not, nor do the
-refutation's three typed lines on a letterhead picture (body 143; STAMP_CHARS 50); its typed letter reads 112 hidden of
-1,482 characters (not half: not hidden_text); its margin stamp is left out of the turn (39 characters, turn 0); a
-mixed-raster page reads 300 dpi in both orders. The full record: the calibration's own results, outside the tree.
+(EDGE_BAND 0.08); a covered page's body of 18 to 46 characters (stamps) leaves it surely a picture, and from 50 (65, a
+56-character e-signature line, the three typed lines on a letterhead picture: STAMP_CHARS 50) it may be one, in soft
+words, under 200 characters outside the bands (PICTURE_CHARS; D983); its typed letter reads 112 hidden of 1,482
+characters (under its body's 1,327: not hidden_text), while 148 hidden beside 232 band characters are; its margin
+stamp is left out of the turn (39 characters, turn 0), an upright header is not; a mixed-raster page reads 300 dpi in
+both orders, a faxed scan under a sharp see-through overlay its own 100. The full record: the calibration's own
+results, outside the tree.
 """
 import contextlib
 import json
@@ -329,7 +338,7 @@ class KindTests(SimpleTestCase):
                                                       soft=True))
         self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 33))
         self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
-        for name, data in (('a 17-character stamp', corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026', 10, 0),
+        for name, data in (('an 18-character stamp', corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026', 10, 0),
                                                                       soft=True)),
                            ('no text', corpus.scan_lines(soft=True)),
                            ('the block over an opaque picture', corpus.scan_lines(*block, pixels=(1275, 1650)))):

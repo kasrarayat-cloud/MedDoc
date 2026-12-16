@@ -391,13 +391,18 @@ A picture-only page reads right through the API's page picture, but a quote from
 it is verified (D967's paid probes). The code job (`jobs._code`, after the document is prepared and its Word view kept,
 before the specialty check and the coder) records on the round, in `CodingRound.page_facts` (migration 0032, nullable),
 which pages of the PDF it sends cannot have their quotes checked against the file: `picture` (a covering picture -
-images spanning 70% of the page's width or height, covering 55% of it together, so a scan inside margins counts - whose
-shown text is a header, footer or stamp at most), `drawn_text` (words drawn as shapes), `hidden_text` (half of the page's
-text or more unseen: render mode 3 or 7, alpha 0, or under an opaque picture - a scanner's text layer), `low_resolution`
-(the covering picture's sharpest image under 150 dpi), `sideways` (the page as shown does not read upright; `/Rotate`
-alone never warns, nor does a margin stamp), `form_fields` (widgets), and the document's `xfa`. The visitor follows
-clipping paths (a picture covers and hides only where it shows), see-through images (they cover, never hide) and forms
-pypdf never reads (it walks them itself). It is
+images spanning 70% of the page's width or height, covering 55% of it together, so a scan inside margins counts, and on
+a page with no text outside its header and footer bands any images over a quarter of it - beside under 200 characters
+outside those bands; it IS a picture of a page where its body shows a stamp at most, and MAY be one beside more body
+text or beside body text under see-through images alone: soft words, never none), `drawn_text` (words drawn as shapes),
+`hidden_text` (unseen text - render mode 3 or 7, alpha 0, or under an opaque picture: a scanner's text layer - at least
+as much as the body shows, so bands never dilute it), `low_resolution` (the covering picture's sharpest opaque image or
+stencil mask under 150 dpi), `sideways` (the page as shown does not read upright; `/Rotate` alone never warns, nor does
+turned text in a band), `form_fields` (widgets), and the document's `xfa`. Every ambiguity resolves to a warning (D983):
+the visitor follows clipping paths as their bounding boxes (a picture covers and hides within that box - more than it
+shows under a turned or curved clip, never dropped), see-through images (they cover, never hide) and forms pypdf never
+reads (it walks them itself, skipping one it cannot decode and, past pypdf's own 5,000, any further one, as pypdf
+does). A record another release made reads as not checked. It is
 computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
 child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
 the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most 150 s), with pypdf's plain extraction and an
