@@ -232,6 +232,17 @@ class KindTests(SimpleTestCase):
                          {'hidden_text': [1], 'sideways': [1]})
         self.assertEqual(checked(corpus.typed(angle=90))[2], {'sideways': [1]})
 
+    def test_upright_text_in_the_bands_still_reads_upright(self):
+        # the second refutation (D983, LOW): band text was left out of the upright count as well as the turned one, so
+        # a typed lab page - upright header and footer lines, eight column heads printed up the page, two rows of
+        # results - read "Page 1 does not read upright" (turn [51, 69, 0, 0]), with a date column too
+        for dates, upright in ((False, 186), (True, 202)):
+            with self.subTest(dates=dates):
+                raw, _made, warned = checked(corpus.lab_columns(dates=dates))
+                self.assertEqual((warned, first(raw)['turn']), ({}, [upright, 69, 0, 0]))
+        # turned band text still never counts: the stamp up an upright scan's margin turns nothing
+        self.assertEqual(first(checked(corpus.stamped())[0])['turn'], [0, 0, 0, 0])
+
     def test_a_small_hidden_layer_on_a_typed_page_is_not_hidden_text(self):
         # refutation D976 (MEDIUM): a typed letter whose card picture a recognize-text pass covered with hidden text
         # was hidden_text, and every cited line on it "checked against hidden text" - even a citation of typed words

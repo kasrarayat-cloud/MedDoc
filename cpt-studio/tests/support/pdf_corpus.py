@@ -230,6 +230,25 @@ def scan_lines(*lines, ocr: int = 0, pixels=(2550, 3300)) -> bytes:
     return one_page(content, b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>', objects={5: gray_image(*pixels)})
 
 
+def lab_columns(*, dates: bool = False) -> bytes:
+    """A typed lab cumulative page: a header and a footer line (upright, in the edge bands), eight column heads printed
+    up the page, two rows of upright results - and, with ``dates``, a column of upright dates (D983)."""
+    def line(x, y, words):
+        return b'BT /F1 8 Tf %g %g Td (%s) Tj ET' % (x, y, words.encode())
+
+    ops = [line(54, 760, 'Made-up Hospital Laboratory - Cumulative Report - Patient Made-up Name - MRN 00000000'),
+           line(54, 30, 'Printed 12/01/2026 14:32 - Page 2 of 4 - Confidential patient information')]
+    for index, head in enumerate(('Hemoglobin', 'Hematocrit', 'Platelets', 'WBC count', 'Sodium', 'Potassium',
+                                  'Creatinine', 'Glucose')):
+        ops.append(b'BT /F1 8 Tf 0 1 -1 0 %g 560 Tm (%s) Tj ET' % (160 + index * 50, head.encode()))
+    for row, values in enumerate((('13.2', '39.8', '212', '7.4', '139', '4.1', '0.9', '98'),
+                                  ('12.9', '38.7', '205', '8.1', '141', '4.3', '1.0', '104'))):
+        ops += [line(156 + index * 50, 520 - row * 14, value) for index, value in enumerate(values)]
+        if dates:
+            ops.append(line(60, 520 - row * 14, '12/0%d/26' % (row + 1)))
+    return one_page(b' '.join(ops), b'<< ' + HELVETICA + b' >>')
+
+
 def recognized_card(lines: int = 30) -> bytes:
     """A typed letter (``lines`` lines) with a picture of an insurance card in its lower half, whose words a "recognize
     text" pass wrote as hidden text (render mode 3) over the card - as Acrobat or ocrmypdf --redo-ocr writes over the

@@ -27,9 +27,10 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     of its opaque images and stencil masks while it has one (never a see-through overlay's)
     sideways        the page as shown does not read upright: its text runs at 90, 180 or 270 degrees once /Rotate is
                     applied, or a picture page shows wider than it is tall. /Rotate is stored but never warns on its own
-                    (a scanner sets it to turn a sideways scan upright, and the viewer honours it). Text in the page's
-                    edge bands (EDGE_BAND: a header, a footer, a stamp up the margin) never counts, and on a covered
-                    page turned text counts only past a stamp (STAMP_CHARS)
+                    (a scanner sets it to turn a sideways scan upright, and the viewer honours it). Turned text in the
+                    page's edge bands (EDGE_BAND: a header, a footer, a stamp up the margin) never counts - upright text
+                    there does, for it reads upright -, and on a covered page turned text counts only past a stamp
+                    (STAMP_CHARS)
     form_fields     the page has form fields (widgets): a filled-in value can be drawn by the field's appearance with
                     no /V entry, so presence is the safe test
     xfa             the document is an XFA form (document-level)
@@ -315,8 +316,8 @@ def reads_sideways(facts: dict, picture: bool) -> bool:
     """Rule A5: the page as shown does not read upright - most of its text counted at a right angle runs at 90, 180 or
     270 degrees once /Rotate is applied (at least TURN_CHARS of it - STAMP_CHARS on a covered page, where a turned stamp
     is not the page's direction - on a page whose text pypdf reads, at least TURN_CHARS characters: codes shown in a
-    font no reader can map count nothing; text in the edge bands is never counted), or it is surely a picture page
-    (``picture``) shown wider than tall."""
+    font no reader can map count nothing; turned text in the edge bands is never counted), or it is surely a picture
+    page (``picture``) shown wider than tall."""
     upright, turned = facts['turn'][0], sum(facts['turn'][1:])
     least = STAMP_CHARS if covered(facts) else TURN_CHARS  # on a covered page, a turned stamp is not its direction
     if turned >= least and turned > upright and facts['chars'] >= TURN_CHARS:
@@ -1129,10 +1130,13 @@ class _Visitor:
             return
         a, b, _c, _d, x, y = shown_at
         edge = self._edge(x, y, a, b)
-        if (a or b) and not edge:  # a header, a footer or a margin stamp never says which way the page reads
+        if a or b:
             angle = (math.degrees(math.atan2(b, a)) - self.rotate) % 360  # as shown: /Rotate turns it clockwise
             quarter = int(((angle + 45) % 360) // 90)
-            if abs((angle - quarter * 90 + 180) % 360 - 180) <= TURN_TOLERANCE:
+            # a header, a footer or a margin stamp never turns a page - and an upright one still reads upright (the
+            # second refutation, D983: left out of both counts, the bands of an upright page made its turned column
+            # heads its direction)
+            if abs((angle - quarter * 90 + 180) % 360 - 180) <= TURN_TOLERANCE and (quarter == 0 or not edge):
                 self.turn[quarter] += shown
         if self._unseen():
             self.hidden += shown
