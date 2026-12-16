@@ -529,8 +529,17 @@ sent), and every sentence below is the server's - the page and the PDF report pr
 - The page rules are heuristics, and these known gaps read "checked, no warnings" (the lead's D988): a scan covering
   0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page scan
   beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern.
-  They are limits the per-line rule below covers: a quote from such a page is not in the file's text, so it carries no
-  citation and its line is noted all the same.
+  The per-line rule below covers them for a line with no citation at all: a scan with no text layer carries no
+  citation, so a line quoted only from such a page is noted all the same. A line with one citation never takes that
+  note, whatever its pages.
+- UNCOVERED, a known limit no rule of this release notes (the lead's D995): the coding service cites a page's hidden
+  text layer (a scanner's text behind its picture) as it cites the words a page shows, and a cited line is noted only
+  where every citation page is `hidden_text`. A layer that rule misses - under 50 hidden characters, or fewer than the
+  page's body shows (under half of its text outside the header and footer bands) - leaves a line whose quote was cited
+  from it, words the page may not show, with `page_note` null; where the picture rules miss that page too (a
+  full-page scan beside a typed index block, an inset scan on a typed page), it takes no warning either, and the
+  `page_check` of a document of such pages reads checked with no warnings. The check keeps no facts of a read page it
+  did not flag, so covering it needs a new page check, a later release's.
 - `codes[].page_note` and `diagnoses[].page_note`: null, or `{kinds, pages, text}` for a line whose quotes may not
   have been checked against the file. The per-line rule (the lead's D988), one precise rule that reads no page: a line
   whose quotes include none the API located - no citation at all, the coding review's own quotes only - is always

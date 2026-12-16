@@ -48,12 +48,22 @@ These page rules are heuristics with known gaps (the lead's D988), each of which
 covering between BARE_AREA and COVER_AREA of a page (0.25 to 0.55) beside DRAWN_CHARS or more typed characters in its
 body; a scan split into bands; a full-page scan beside a typed index block of PICTURE_CHARS or more characters; a scan
 inside an annotation's appearance or a tiling pattern, which the visitor never walks. One precise, page-independent
-rule covers them, and every other page a rule misses: a code or diagnosis line whose quotes include none the API
-located - no citation at all, the coding review's own quotes only - is noted on the page and in the API (line_note's
-NOTE_UNCITED), whatever the check says and with no check at all. A quote from a page a rule missed carries no citation
-(it is not in the file's text), so its line is noted all the same; a line with one citation is not. The PDF report
-already labels each such quote the coding review's quotation, not checked against the document (REVIEW_QUOTE), so it
-prints nothing of the rule's note (the lead's D991: below).
+rule covers them for a line with no citation at all: a code or diagnosis line whose quotes include none the API
+located - the coding review's own quotes only - is noted on the page and in the API (line_note's NOTE_UNCITED),
+whatever the check says and with no check at all. A scan with no text layer carries no citation (D967), so a line
+quoted only from such a page a rule missed is noted all the same; a line with one citation is not, whatever its pages.
+The PDF report already labels each uncited quote the coding review's quotation, not checked against the document
+(REVIEW_QUOTE), so it prints nothing of the rule's note (the lead's D991: below).
+
+UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
+page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line
+is noted only where every citation page is hidden_text. A layer hides_text misses - under HIDDEN_CHARS hidden
+characters, or fewer than the page's body shows (under half of its text outside the edge bands) - leaves a line whose
+quote was cited from it, words the page may not show, with no note; where the picture rules miss that page too (a
+full-page scan beside a typed index block of PICTURE_CHARS or more characters, an inset scan on a typed page), it
+takes no warning either, and a document of such pages reads "checked, no warnings". record() keeps no facts of a read
+page it did not flag, so no reader can tell such a page afterwards: covering it needs a new VERSION (hidden counts kept
+for every page, or a soft kind for any hidden layer), a later release's.
 
 Where it runs (studio.jobs._page_check): in the worker, inside the coding stage, after the document is prepared and
 before the specialty check and the coder, on the exact PDF the round sends (fable.document.Document.data) - in a bounded
@@ -236,13 +246,15 @@ NOTE_SEGMENTS = {
 # the per-line rule (the lead's D988): a line whose quotes include none the API located - no citation at all, the coding
 # review's own quotes only - was checked against nothing, whatever its pages say, so it is noted with or without a
 # page check (a paste, a text file, a round release 4.4 coded, a check that did not run). It is page-independent, so it
-# covers what the page rules cannot see (their known gaps: the module docstring). Its words say what is known and no
-# more (the lead's D995): the coding service attached no citation to the line - nothing here searches the file for a
-# quote, so no note says one was "not found" in it - and the quotes' pages are the coding review's own, so the rule's
-# note alone sends the member to the document, never to a page. Where an uncited line's pages are flagged too, the one
-# note says both (NOTE_UNCHECKED, NOTE_POSSIBLE), with "not checked" once; {page} is 'pages' when the quotes name more
-# than one. These sentences are the page's and the API's: no report prints a line note's sentence (D983), and the
-# rule's note alone prints nothing at all (reported; the lead's D991: REVIEW_QUOTE says it already)
+# covers what the page rules cannot see for a line with no citation at all (their known gaps: the module docstring) -
+# never a line with one: a quote the API cited from a hidden text layer hides_text misses is noted on no line
+# (UNCOVERED: the module docstring). Its words say what is known and no more (the lead's D995): the coding service
+# attached no citation to the line - nothing here searches the file for a quote, so no note says one was "not found"
+# in it - and the quotes' pages are the coding review's own, so the rule's note alone sends the member to the
+# document, never to a page. Where an uncited line's pages are flagged too, the one note says both (NOTE_UNCHECKED,
+# NOTE_POSSIBLE), with "not checked" once; {page} is 'pages' when the quotes name more than one. These sentences are
+# the page's and the API's: no report prints a line note's sentence (D983), and the rule's note alone prints nothing
+# at all (reported; the lead's D991: REVIEW_QUOTE says it already)
 NOTE_UNCITED = ('The coding service did not locate the quotes for this {noun} in the file, so they were not checked '
                 'against it. Compare them with the document before approving.')
 NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} and the coding service did not locate them in the '
@@ -351,7 +363,8 @@ def hides_text(facts: dict) -> bool:
     half of its text outside the edge bands, so a header, a footer or a stamp never dilutes it (D983: a scan's sparse
     text layer beside a records-release header and footer was half of nothing and no warning) - while a typed page with
     a small hidden layer (a recognised insurance card's three lines over its picture) is not one, and its cited lines
-    are not said to be checked against hidden text (refutation D976)."""
+    are not said to be checked against hidden text (refutation D976). A layer it misses leaves a line cited from it
+    with no note: UNCOVERED (the module docstring; the lead's D995)."""
     return facts['hidden'] >= HIDDEN_CHARS and facts['hidden'] >= facts['body']
 
 
@@ -547,7 +560,8 @@ def line_note(stored, quotes, cited: bool, noun: str = 'code') -> Optional[dict]
     citations (customer.cited: at least one citation); ``noun``: 'code' or 'diagnosis'.
 
     - A cited line: when every citation page has hidden text (its quotes were checked against text the page does not
-      show). Citation pages are the API's own, so they are reliable. Never otherwise, and never without a check.
+      show). Citation pages are the API's own, so they are reliable. Never otherwise, and never without a check - so a
+      quote cited from a hidden layer hides_text misses is noted on no line (UNCOVERED: the module docstring, D995).
     - An uncited line (its quotes are the coding review's own, none the API located, and their pages too) is always
       noted, whatever the check and with none (D988): NOTE_UNCITED - {kinds: [], pages: []}: the note names no page.
       Where a check ran and its pages say more, the one note says both, "not checked" once:

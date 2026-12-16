@@ -423,15 +423,15 @@ limits.
 The page rules are heuristics with known gaps, each of which reads "checked, no warnings" (the lead's D988): a scan
 covering 0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page
 scan beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern
-(the visitor walks neither). They are limits the per-line rule covers - one precise rule that reads no page: a code or
-diagnosis line whose quotes include none the API located (no citation at all: the coding review's own quotes only) is
-noted on the page and in the API's `page_note`, whatever the check says and with no check at all - a paste, a text
-file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The coding
+(the visitor walks neither). The per-line rule covers them for a line with no citation at all - one precise rule that
+reads no page: a code or diagnosis line whose quotes include none the API located (the coding review's own quotes
+only) is noted on the page and in the API's `page_note`, whatever the check says and with no check at all - a paste, a
+text file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The coding
 service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the
 document before approving." - what is known and no more, the lead's D995: no code searches the file for a quote, and the
-quotes' pages are the coding review's own). A quote from a page a rule missed is not in the file's text, so it carries
-no citation, and its line is noted all the same; a line with at least one citation never takes the note. Where the
-check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
+quotes' pages are the coding review's own). A scan with no text layer carries no citation, so a line quoted only from
+such a page a rule missed is noted all the same; a line with at least one citation never takes the note, whatever its
+pages. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
 no page of the file may come from, the one note says both, "not checked" once. A cited line is noted only where every
 citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
 short words alone, from the kinds and pages a page rule named - a merged note's exactly as before the per-line rule,
@@ -441,6 +441,16 @@ already (`physician_report.REVIEW_QUOTE`), so the sentence would only say it aga
 (`pagecheck.report_mark`) never names it. So a round release 4.4 coded changes at the install by its uncited lines'
 notes alone, on the page and in the API; its PDF report prints what release 4.4's printed, so a stored one is never
 made again, nor counted, for them; the Excel file prints none of it either.
+
+UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
+page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line
+is noted only where every citation page is `hidden_text`. A layer that rule misses (under 50 hidden characters, or
+fewer than the page's body shows: under half of its text outside the bands) leaves a line whose quote was cited from
+it - words the page may not show - with no note; where the picture rules miss the page too (a full-page scan beside a
+typed index block, an inset scan on a typed page), it takes no warning either, and a document of such pages reads
+"checked, no warnings": a false all-clear. `pagecheck.record` keeps no facts of a read page it did not flag, so no
+reader can tell such a page afterwards; covering it needs a new check version (hidden counts kept for every page, or a
+soft kind for any hidden layer), a later release's.
 
 ### 5.4 Spend, holds and unknown outcomes
 

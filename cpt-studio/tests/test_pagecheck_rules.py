@@ -6,7 +6,9 @@ pinned: they were calibrated on the synthetic corpus (tests/test_pagecheck_facts
 PDF: the facts here are written by hand."""
 import json
 import math
+from pathlib import Path
 
+from django.conf import settings
 from django.test import SimpleTestCase
 
 from studio import pagecheck as pc
@@ -705,3 +707,59 @@ class ReportHelperTests(SimpleTestCase):
         self.assertEqual(pc.quote_short(possible, pc.quote_words(facts, possible, False), None, 3),
                          'not checked: page not named')
         self.assertIsNone(pc.quote_short(None, words, 2, 3))
+
+
+class DocumentedLimitTests(SimpleTestCase):
+    """The lead's D995 (the final refutation's refute:false-allclear, MEDIUM): the module, the API guide and the
+    architecture said the per-line rule (D988) covers the page rules' known gaps "and every other page a rule misses", a
+    quote from such a page being "not in the file's text" - false wherever the API cites a page's hidden text layer: the
+    line is cited, and the per-line rule notes a line with no citation at all. Each now says so, and records a quote
+    cited from a hidden layer hides_text misses as an UNCOVERED known limit - which the rules below are measured to
+    have, so the record cannot outlive the limit unnoticed."""
+
+    QUOTE = [{'text': 'Balloon dilation to 35 mm.', 'page': 1}]
+
+    @staticmethod
+    def documents() -> dict:
+        root = Path(settings.BASE_DIR)
+        return {name: ' '.join(path.read_text(encoding='utf-8').split()) for name, path in (
+            ('studio/pagecheck.py', Path(pc.__file__)), ('API.md', root / 'API.md'),
+            ('ARCHITECTURE.md', root / 'ARCHITECTURE.md'))}
+
+    def test_the_per_line_rule_is_said_to_cover_lines_with_no_citation_and_the_hidden_layer_gap_to_be_uncovered(self):
+        sparse = {'studio/pagecheck.py': 'under HIDDEN_CHARS hidden characters',
+                  'API.md': 'under 50 hidden characters', 'ARCHITECTURE.md': 'under 50 hidden characters'}
+        for name, text in self.documents().items():
+            with self.subTest(document=name):
+                for claim in ('every other page a rule misses', "not in the file's text",
+                              'limits the per-line rule below covers', 'They are limits the per-line rule covers'):
+                    self.assertNotIn(claim, text)
+                for said in ('covers them for a line with no citation at all',
+                             'UNCOVERED, a known limit no rule of this release notes', sparse[name],
+                             "or fewer than the page's body shows", 'words the page may not show', "a later release's"):
+                    self.assertIn(said, text)
+
+    def test_the_uncovered_limit_is_what_the_rules_do(self):
+        # the refutation's inputs: a scan whose text layer the API cited, the layer under half the page's text outside
+        # the bands (a typed index block on a full-page scan; an OCR'd inset scan on a typed note) or under HIDDEN_CHARS
+        # - no kind, so "checked, no warnings", and the cited line no note; the same quote uncited is noted (the
+        # per-line rule), and the control - a layer at least as large as the body - is hidden_text, its cited line noted
+        uncovered = {'an index block on an OCR layer': page(1, chars=351, hidden=120, body=231, cover=1.0, dpi=300.0),
+                     'a layer under HIDDEN_CHARS': page(1, chars=349, hidden=49, body=300, cover=1.0, dpi=300.0),
+                     "an OCR'd inset scan on a typed note": page(1, chars=1800, hidden=300, body=1500, cover=0.3,
+                                                                  dpi=300.0)}
+        for name, facts in uncovered.items():
+            with self.subTest(page=name):
+                made = stored(facts)
+                self.assertEqual(pc.page_check(made), {'state': 'checked', 'pages': 1, 'text': None, 'warnings': []})
+                self.assertIsNone(pc.line_note(made, self.QUOTE, True))  # cited: noted on no line
+                self.assertEqual(pc.line_note(made, self.QUOTE, False), UNCITED_NOTE)  # no citation: the per-line rule
+        # a sparse layer on a picture page: the picture rule warns of the page, and still no line is noted
+        sparse = stored(page(1, chars=49, hidden=49, body=0, cover=1.0, dpi=300.0))
+        self.assertEqual([item['kind'] for item in pc.page_check(sparse)['warnings']], ['picture'])
+        self.assertIsNone(pc.line_note(sparse, self.QUOTE, True))
+        control = stored(page(1, chars=531, hidden=300, body=231, cover=1.0, dpi=300.0))
+        self.assertEqual([item['kind'] for item in pc.page_check(control)['warnings']], ['hidden_text'])
+        self.assertEqual(pc.line_note(control, self.QUOTE, True)['text'],
+                         'The quotes for this code may have been checked against hidden text on page 1 rather than '
+                         'what the page shows. Compare them with the page before approving.')
