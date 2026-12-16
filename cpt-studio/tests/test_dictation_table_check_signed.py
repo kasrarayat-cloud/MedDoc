@@ -377,3 +377,125 @@ class R13Iden1HisActWaitsForTheCheckTests(SignedCase):
         rows = self.signed_rows(dictation)
         self.assertIn('Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux', rows)
         self.assertIn('Vein and segment: below knee; Diameter: four millimeters; Reflux: no reflux', rows)
+
+
+
+class MarkedNoteSignedTests(SignedCase):
+    """Release 4.5 (the lead's D958) END TO END: a labelled writer's answer that points to each value cell's finding and
+    each leg's opener ({first, last} labels: the schema's `value` and `opener`), through lane T's stage (read and stored
+    as note-answer@3 with its marks), the table check's job on run_job (its record keeping the checker's own run of each
+    value cell it agreed with), lane N's review (each cell's bold run), the page's own drawing (each run in <strong>, the
+    side row its heavier rule), its own read-back and Sign - the digest of the drawn note AND its runs, accepted - then the
+    signed text and the coded paste (the plain words: never a run, never the digest's tail), the Word file (exactly the
+    runs' words bold, the side row's cells bordered heavier) and the PDF (the runs' words in the semibold face). Made-up
+    words only; nothing is sent anywhere."""
+    SEGMENTS = ('Venous duplex of the right leg for reflux.',
+                'Right leg. great saphenous vein at the junction it is 6.4 mm with no reflux beyond 0.5 seconds,',
+                'mid thigh about 5 mm reflux up to 3 seconds with Valsalva.',
+                'The common femoral and femoral veins are compressible with no reflux.',
+                'Reflux in the great saphenous vein.')
+    CELLS = [('S2', ('Right leg. great saphenous vein at the junction', 'it is 6.4 mm',
+                     'with no reflux beyond 0.5 seconds,')),
+             ('S3', ('mid thigh', 'about 5 mm', 'reflux up to 3 seconds with Valsalva.'))]
+    # the writer's marks and the checker's own words for each value (and the name of each row), by row and column
+    MARKS = {(0, 'vein'): 'Right leg.', (0, 'diameter'): '6.4 mm', (0, 'reflux'): 'no reflux beyond 0.5 seconds,',
+             (1, 'diameter'): 'about 5 mm', (1, 'reflux'): 'up to 3 seconds with Valsalva.'}
+    HEARD = {(0, 'vein'): 'great saphenous vein at the junction', (0, 'diameter'): '6.4 mm',
+             (0, 'reflux'): 'no reflux beyond 0.5 seconds,', (1, 'vein'): 'mid thigh', (1, 'diameter'): 'about 5 mm',
+             (1, 'reflux'): 'up to 3 seconds with Valsalva.'}
+    BOLD = [['Right leg.', '6.4 mm', 'no reflux beyond 0.5 seconds'], ['', 'about 5 mm', 'up to 3 seconds with Valsalva']]
+
+    def writer_answer(self):
+        rows = []
+        for number, (segment, words) in enumerate(self.CELLS):
+            cells = [tables.cell(column, segment, said) for column, said in zip(('vein', 'diameter', 'reflux'), words)]
+            rows.append({'cells': cells})
+        raw = tables.tag({
+            'template_fit': {'fits': True, 'better_template': '', 'why': ''},
+            'sections': [{'section': 'study', 'items': [{'sentences': [tables.sentence('S1')]}]},
+                         {'section': 'deep', 'items': [{'sentences': [tables.sentence('S4')]}]},
+                         {'section': 'impression', 'items': [{'sentences': [tables.sentence('S5')]}]}],
+            'facts': FACTS, 'set_aside': [],
+            'tables': {'superficial': {'rows': rows}, 'perforators': {'rows': []}}}, self.SEGMENTS)
+
+        def run(number, column):
+            said = self.MARKS.get((number, column))
+            if not said:
+                return {'first': '', 'last': ''}
+            positions = at(self.SEGMENTS, self.CELLS[number][0], said)
+            return {'first': tables.label(positions[0]), 'last': tables.label(positions[-1])}
+        for number, row in enumerate(raw['tables']['superficial']['rows']):
+            for cell in row['cells']:
+                cell['value'] = run(number, cell['column']) if cell['column'] != 'vein' else {'first': '', 'last': ''}
+            row['opener'] = run(number, 'vein')
+        return raw
+
+    def checker_cells(self, evaluation):
+        return [(number, column, at(self.SEGMENTS, self.CELLS[number][0], said))
+                for (number, column), said in sorted(self.HEARD.items())]
+
+    def test_the_bold_runs_are_drawn_read_back_signed_and_printed_and_never_in_the_signed_text(self):
+        import hashlib
+        import io
+
+        from dictation.render import note_text
+        dictation, template, detail, page, body, answer = self.walk('table')
+        self.assertEqual(self.found, [])  # the two readings agree on every cell
+        draft = dm.NoteDraft.objects.get(dictation=dictation, replaced_at__isnull=True)
+        self.assertEqual(draft.answer['schema'], 'note-answer@3')  # the stored name does not move
+        rows = [item for section in draft.answer['sections'] for item in section['items'] if item.get('row')]
+        self.assertEqual([[sentence.get('value_run') is not None for sentence in row['sentences']] for row in rows],
+                         [[False, True, True], [False, True, True]])
+        self.assertEqual([row.get('opener_run') is not None for row in rows], [True, False])
+        [record] = [edit.op for edit in dm.NoteEdit.objects.filter(draft=draft) if edit.op.get('op') == 'table_check']
+        self.assertEqual(len(record['runs']), 4)  # the checker's run of each value cell it agreed with
+        # the review the page drew: each cell's run; the page's Sign: the digest of the drawn note and those runs
+        review = detail['review']
+        lines = review['lines']
+        drawn = [[cell['strong'] for cell in line['cells']] for line in lines if line['kind'] == 'row']
+        self.assertEqual(drawn, [[[0, 1], [2, 3], [1, 5]], [[], [0, 2], [1, 6]]])
+        runs = [[at_, column, *cell['strong']] for at_, line in enumerate(lines) if line['kind'] == 'row'
+                for column, cell in enumerate(line['cells']) if cell['strong']]
+        shown = '\n'.join(page['lines'])
+        self.assertEqual(shown, review['shown_text'])
+        expected = hashlib.sha256((shown + '\n\u0002' + json.dumps(runs, separators=(',', ':'))).encode('utf-8')).hexdigest()
+        self.assertEqual(body, {'shown_sha256': expected})
+        self.assertNotEqual(expected, hashlib.sha256(shown.encode('utf-8')).hexdigest())
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(signature.shown_sha256, expected)
+        # the signed text and the coded paste: the plain words - the shown text less its identity lines, the signature line
+        signed = signature.text
+        self.assertEqual(signed, '\n'.join(page['lines'][2:]) + '\n' + signed.split('\n')[-1])
+        self.assertNotIn('\u0002', signed)
+        link = dm.DictationLink.objects.get(dictation=dictation)
+        self.assertEqual(link.revision.pasted_text, signed)
+        self.assertEqual(self.signed_rows(dictation), [
+            'Vein and segment: Right leg. great saphenous vein at the junction; Diameter: it is 6.4 mm; Reflux: with no '
+            'reflux beyond 0.5 seconds',
+            'Vein and segment: mid thigh; Diameter: about 5 mm; Reflux: reflux up to 3 seconds with Valsalva'])
+        # both files, version 3: the Word file's runs bold exactly, the side row's cells bordered; the PDF's in semibold
+        files = {row.fmt: row for row in dm.NoteFile.objects.filter(signature=signature)}
+        self.assertEqual((files['pdf'].renderer_version, files['docx'].renderer_version), ('note-pdf@3', 'note-docx@3'))
+        import docx
+        word = docx.Document(io.BytesIO(self.downloaded(dictation, 'docx')))
+        [table] = word.tables
+        self.assertEqual([[''.join(run.text for paragraph in cell.paragraphs for run in paragraph.runs if run.bold)
+                           for cell in row.cells] for row in table.rows[1:]], self.BOLD)
+        self.assertEqual([[cell.text for cell in row.cells] for row in table.rows[1:]], [
+            ['Right leg. great saphenous vein at the junction', 'it is 6.4 mm', 'with no reflux beyond 0.5 seconds'],
+            ['mid thigh', 'about 5 mm', 'reflux up to 3 seconds with Valsalva']])
+        borders = [[cell._tc.tcPr.find('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}tcBorders')
+                    is not None for cell in row.cells] for row in table.rows[1:]]
+        self.assertEqual(borders, [[True] * 3, [False] * 3])
+        from pypdf import PdfReader
+        chunks = []
+        for pdf_page in PdfReader(io.BytesIO(self.downloaded(dictation, 'pdf'))).pages:
+            pdf_page.extract_text(visitor_text=lambda text, cm, tm, font, size: chunks.append(
+                (text.strip(), str(font.get('/BaseFont')) if font else '')) if text.strip() else None)
+        semi = {word for text, font in chunks if font.endswith('-SemiBold') for word in text.split()}
+        regular = {word for text, font in chunks if font.endswith('-Regular') for word in text.split()}
+        for word in ('6.4', 'about', 'Valsalva', '0.5', 'beyond'):
+            self.assertIn(word, semi, word)
+            self.assertNotIn(word, regular, word)
+        self.assertIn('junction', regular)
+        self.assertEqual(note_text.VERSION, 'note-text@2')

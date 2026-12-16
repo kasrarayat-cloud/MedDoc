@@ -309,9 +309,12 @@ class AValidMarkTests(BoldCase):
                              'seconds,',) + TEXTS[3:]
         note = Note()
         today = note.evaluate(marks=False)
+        first, before = at(texts, 'S3', 'Left')[0], at(texts, 'S2', 'reflux.')[0]
         for name, mark in (('the whole cell', 'Left leg. great saphenous vein at the junction'),
                            ('not its start', 'great saphenous'),
-                           ('a value cell\'s words', '6.4 mm')):
+                           ('a value cell\'s words', '6.4 mm'),
+                           ('its last word before its first, outside the cell',
+                            (tables.label(first), tables.label(before)))):
             with self.subTest(name):
                 marks = dict(MARKS)
                 marks[(0, 'vein')] = mark
@@ -498,6 +501,21 @@ class BothReadingsTests(BoldCase):
         _, pinned = cell_of(note.evaluate([('edit', 1, note.record(answers=['checker']))]), 0, 'diameter')
         self.assertEqual(sorted(pinned.positions), second)  # the referee's copy pinned: only the marks moved
 
+    def test_a_record_naming_a_dispute_of_the_cell_prints_it_plain_whatever_its_runs_say(self):
+        """A record the dictation loop never writes - a dispute of the cell AND its checker run equal to the writer's mark
+        (value_runs keeps a run only for a cell that agrees) - still prints the cell plain: a dispute alone is enough."""
+        note = Note()
+        _, cell = cell_of(note.written, 0, 'diameter')
+        made = note.record()
+        made['disputes'] = [{'sentence': cell.id, 'table': 'superficial', 'item': cell_of(note.written, 0, 'vein')[0].id,
+                             'column': 'diameter', 'printed': sorted(cell.positions), 'heard': sorted(cell.positions),
+                             'answer': 'writer'}]
+        self.assertEqual(made['runs'][cell.id], [at(TEXTS, 'S3', '6.4 mm')[0], at(TEXTS, 'S3', '6.4 mm')[-1]])
+        evaluation = note.evaluate([('edit', 1, made)])
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        self.assertEqual(bold_words(evaluation)[(0, 'diameter')], '')
+        self.assertEqual(bold_words(evaluation)[(0, 'reflux')], BOLD[(0, 'reflux')])
+
     def test_a_malformed_runs_drops_the_bold_only_never_the_record(self):
         note = Note()
         _, cell = cell_of(note.written, 0, 'diameter')
@@ -514,6 +532,12 @@ class BothReadingsTests(BoldCase):
                 self.assertEqual(evaluation.table_check['state'], checks.TABLE_CHECKED)  # the record stands
                 self.assertEqual(checks._check_runs(runs, size), {})
                 self.assertFalse([item for item in evaluation.open if item.get('table_check')])
+        # one malformed entry beside good ones drops them all - never only the bad one
+        made = note.record()
+        made['runs'] = dict(made['runs'], s999=[5, 2])
+        evaluation = note.evaluate([('edit', 1, made)])
+        values = {key: value for key, value in bold_words(evaluation).items() if key[1] != 'vein'}
+        self.assertEqual(values, {key: '' for key in values})
 
     def test_the_record_keeps_the_checkers_run_of_each_agreeing_value_cell_only(self):
         note = Note()

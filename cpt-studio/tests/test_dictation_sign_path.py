@@ -212,7 +212,12 @@ class SignPathTests(TestCase):
         self.assertEqual(page['tables'], self.tables_of(review))  # T8: each table section's rows drawn as its grid
         self.assertEqual(page['lines'], [line['text'] for line in review['lines']])
         self.assertEqual('\n'.join(page['lines']), review['shown_text'])
-        self.assertEqual(hashlib.sha256('\n'.join(page['lines']).encode('utf-8')).hexdigest(), review['shown_sha256'])
+        # N12: the digest the page's own Sign carries of this drawing is the server's - since release 4.5 (the lead's
+        # D958) the drawn note and the bold runs it drew; a note none of whose cells is drawn bold signs its shown text's
+        # own sha256, as before
+        self.assertEqual(page['digest'], review['shown_sha256'])
+        if not any(cell.get('strong') for line in review['lines'] for cell in line['cells']):
+            self.assertEqual(hashlib.sha256('\n'.join(page['lines']).encode('utf-8')).hexdigest(), review['shown_sha256'])
         self.assertEqual((page['count']['page'], page['count']['server']), (review['open_count'], review['open_count']))
         self.assertEqual(page['count']['signable'], review['can_sign'])
         return page

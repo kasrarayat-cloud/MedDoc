@@ -68,6 +68,8 @@ async function main() {
     set textContent(value) { if (element.attrs.id === 'noteError') shown.error = String(value); },
     get disabled() { return element.attr('disabled') !== null; }, set disabled(value) { if (value) element.attrs.disabled = ''; else delete element.attrs.disabled; },
     hidden: element.attr('hidden') !== null, focus() {}, setAttribute() {},
+    // an element's own scoped query, as a browser's (release 4.5, D958: the page reads a cell's drawn bold run back)
+    querySelector(selector) { try { return wrap(element.one(selector)); } catch { return null; } },
   } : null);
   const find = selector => { try { return root.all(selector); } catch { return []; } };
   const doc = { cookie: '', querySelector: selector => (selector === '#lineEdit' ? box : selector === '#main' ? main : wrap(find(selector)[0])),
@@ -103,6 +105,8 @@ async function main() {
         numbers: table.all('th[scope="row"]').map(th => th.text),
         rows: table.all('tbody tr').map(row => row.all('.cell-text').map(span => span.text)) })),
       buttons: buttonsOf(html), count: D.openCount(review), sign_box: D.signBoxText(review),
+      // release 4.5 (D958): the digest the page's Sign carries of this drawing - its drawn note and its bold runs
+      digest: D.textDigest((typeof D.signedText === 'function' ? D.signedText(review) : D.drawnNote(review)) ?? ''),
     };
   } else if (action.kind === 'click') {
     // the Sign box's own Sign is clicked as the doctor reaches it: Sign opens the box first (its Sign signs the drawing
@@ -120,7 +124,9 @@ async function main() {
     }
     out = { requests: requests.filter(request => request.method !== 'GET'), ask: D.page.ask ? D.page.ask.entries.map(entry => entry.id) : null };
   } else if (action.kind === 'digest') {
-    out = { body: JSON.stringify({ shown_sha256: D.textDigest(D.drawnNote(review) ?? D.shownText(review)) }) };
+    // release 4.5 (D958): what the page signs - the drawn note and its bold runs (signedText) - on a page that has it
+    const signed = typeof D.signedText === 'function' ? D.signedText(review) : D.drawnNote(review);
+    out = { body: JSON.stringify({ shown_sha256: D.textDigest(signed ?? D.shownText(review)) }) };
   } else if (action.kind === 'edit-then-sign') {
     D.onClick({ target: { closest: () => ({ dataset: action.dataset }) } });
     await settle();
