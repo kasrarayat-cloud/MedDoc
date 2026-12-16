@@ -39,9 +39,10 @@ then compare such quotes with the page. The warnings say which pages, and why:
 A blank page gets nothing. A covering picture is images that each span at least COVER_SPAN of the page's width or
 height and together cover at least COVER_AREA of its area: a picture of a page placed inside margins (an inset scan, a
 scan pasted into a Word file inside its margins) counts, as do scan strips, while a photo grid and a logo never count.
-On a page with no machine-readable text outside its edge bands (no hidden text, nothing in its body), images of any size
-covering BARE_AREA of it are one: a legal-size, A4 or half-letter scan or a screenshot inside a page's margins, a scan
-written as tiles (the second refutation, D983) - no typed page can be mistaken for such a page.
+On a page with no machine-readable text outside its edge bands (under DRAWN_CHARS characters, hidden or in its body: a
+scrap such as a received stamp at most), images of any size covering BARE_AREA of it are one: a legal-size, A4 or
+half-letter scan or a screenshot inside a page's margins, a scan written as tiles (the second refutation, D983) - no
+typed page can be mistaken for such a page.
 
 Where it runs (studio.jobs._page_check): in the worker, inside the coding stage, after the document is prepared and
 before the specialty check and the coder, on the exact PDF the round sends (fable.document.Document.data) - in a bounded
@@ -86,10 +87,10 @@ VERSION_PREFIX = 'cptstudio-page-check@'
 COVER_SPAN = 0.7  # an image counts toward a covering picture when it spans this much of the page's width or height
 COVER_AREA = 0.55  # and the counted images together cover this much of the page's area (a Letter scan inside Word's
 # 1-inch margins covers 0.626, inside 0.75 in 0.711; a photo grid's photos span 0.42 x 0.38 each and never count)
-BARE_AREA = 0.25  # on a page with no machine-readable text outside its edge bands, images of any size that cover this
-# much of it are a covering picture (the second refutation, D983: a legal-size or A4 scan, a phone screenshot, a
-# half-letter scan placed inside a Letter page's margins cover 0.49-0.53; a Letter scan pasted inside Word's 2-inch
-# margins 0.30; a scan written as tiles, no tile spanning the page, 1.0)
+BARE_AREA = 0.25  # on a page with no machine-readable text outside its edge bands (under DRAWN_CHARS characters,
+# hidden or in its body), images of any size that cover this much of it are a covering picture (the second refutation,
+# D983: a legal-size or A4 scan, a phone screenshot, a half-letter scan placed inside a Letter page's margins cover
+# 0.49-0.53; a Letter scan pasted inside Word's 2-inch margins 0.30; a scan written as tiles, no tile spanning it, 1.0)
 PICTURE_CHARS = 200  # a picture page has fewer characters of text than this outside its edge bands
 HIDDEN_CHARS = 50  # a hidden_text page has at least this many hidden characters, and as many as its body shows
 DRAWN_CHARS = 20  # a drawn_text page has fewer characters than this outside its edge bands...
@@ -270,7 +271,7 @@ def entry(raw) -> Optional[dict]:
             'paints': count(raw.get('paints')), 'turn': _turn(raw.get('turn')),
             'rotate': rotate, 'wide': raw.get('wide') is True,
             'widgets': count(raw.get('widgets')), 'body': count(raw.get('body')),
-            'images': number(raw.get('images'), 1.0, 3),  # None where not measured (a page with text: bare)
+            'images': number(raw.get('images'), 1.0, 3),  # None where not measured (a page with text: bare())
             'solid': _solid(raw)}
 
 
@@ -295,10 +296,12 @@ def covered(facts: dict) -> bool:
 
 
 def bare(facts: dict) -> bool:
-    """Whether a page has no machine-readable text outside its edge bands: no hidden text and nothing shown in its body
-    (a header or a footer band at most) - where the area a picture needs to cover is BARE_AREA, for no typed page can
-    be mistaken for it (the second refutation, D983)."""
-    return inner(facts) == 0
+    """Whether a page has no machine-readable text outside its edge bands: under DRAWN_CHARS characters hidden or shown
+    in its body - a header or a footer band, a received stamp or a scrap at most, the drawn_text rule's "no
+    machine-readable text" - where the area a picture needs to cover is BARE_AREA, for no typed page can be mistaken for
+    it (the second refutation, D983: the lead's "no characters" widened to a stamp, the safe side, since a legal-size
+    scan pasted into a Word file with "RECEIVED 12/01/2026" typed on it was still "checked, no warnings")."""
+    return inner(facts) < DRAWN_CHARS
 
 
 def inner(facts: dict) -> int:
@@ -1332,7 +1335,7 @@ class _Visitor:
             width, height = self.box[2] - self.box[0], self.box[3] - self.box[1]
             cover = min(_union(self.pictures) / (width * height), 1.0)
             solid = min(_union([item for item in self.pictures if not item[6]]) / (width * height), 1.0)
-            if not hidden and not body:  # no machine-readable text outside the edge bands: images of any size count
+            if hidden + body < DRAWN_CHARS:  # no machine-readable text outside the edge bands: images of any size count
                 images = 1.0 if self.crowded else min(_union(self.images) / (width * height), 1.0)
             # the covering picture's resolution is its sharpest image's, whatever the order they were painted in: a
             # mixed-raster scan paints a low-resolution background and its text as a sharp mask - on a page with no

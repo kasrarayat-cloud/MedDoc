@@ -82,9 +82,12 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.0, 'images': 0.25}), ['picture'])
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.0, 'images': 0.249}), [])
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.526}), ['picture'])  # no images share stored: its cover is a floor
-        # a header or footer band leaves a page bare; one character in its body, or hidden text, does not
+        # a header or footer band leaves a page bare, as does a scrap under DRAWN_CHARS - a received stamp typed in
+        # its body, a hidden fragment - but not DRAWN_CHARS outside the bands, shown or hidden
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 35, 'body': 0}), ['picture'])
-        self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 1, 'body': 1}), [])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 19, 'body': 19}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 19, 'hidden': 19}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 20, 'body': 20}), [])
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 40, 'hidden': 40}), [])
 
     def test_a_picture_is_sure_beside_a_band_or_a_stamp_and_may_be_one_beside_body_text(self):

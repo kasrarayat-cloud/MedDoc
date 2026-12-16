@@ -133,10 +133,11 @@ def scan(pixels=(2550, 3300), *, pagesize=LETTER, margin: float = 0.0, ocr: int 
 WORD_MARGINS = {'normal': (72, 72, 72, 72), 'moderate': (54, 72, 54, 72), 'narrow': (36, 36, 36, 36)}
 
 
-def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETTER) -> bytes:
+def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETTER, stamp: str = '') -> bytes:
     """A picture of a scanned page pasted into a Word file and converted, as a word processor's PDF export writes it
     (refutation D976, the HIGH finding): the picture as large as the margins let it be at its own shape, from the top
-    margin down, clipped to its own frame (``x y w h re W n``) and painted there; no text."""
+    margin down, clipped to its own frame (``x y w h re W n``) and painted there; no text but ``stamp``, typed over its
+    middle (a records office's received stamp: the second refutation, D983)."""
     left, bottom, right, top = margins
     width, height = pagesize
     room_w, room_h = width - left - right, height - top - bottom
@@ -144,9 +145,10 @@ def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETT
     w, h = pixels[0] * scale, pixels[1] * scale
     x, y = left, height - top - h
     frame = b'%.3f %.3f %.3f %.3f' % (x, y, w, h)
-    return one_page(b'q ' + frame + b' re W n %.3f 0 0 %.3f %.3f %.3f cm /Im1 Do Q' % (w, h, x, y),
-                    b'<< /XObject << /Im1 5 0 R >> >>', objects={5: gray_image(*pixels)},
-                    media=b'[0 0 %d %d]' % (int(width), int(height)))
+    typed = b' BT /F1 10 Tf %.3f %.3f Td (%s) Tj ET' % (x + w / 3, y + h / 2, stamp.encode()) if stamp else b''
+    resources = b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>' if stamp else b'<< /XObject << /Im1 5 0 R >> >>'
+    return one_page(b'q ' + frame + b' re W n %.3f 0 0 %.3f %.3f %.3f cm /Im1 Do Q' % (w, h, x, y) + typed, resources,
+                    objects={5: gray_image(*pixels)}, media=b'[0 0 %d %d]' % (int(width), int(height)))
 
 
 def picture_at(pixels, x: float, y: float, width: float, height: float, *, pagesize=LETTER) -> bytes:

@@ -23,10 +23,11 @@ Calibration, measured on this corpus (the thresholds are pinned in tests/test_pa
 covers 1.0 of its page; drawn inside margins it covers 0.802 at 36 pt, 0.626 at 72 pt (Word's 1-inch margins, the
 refutation's HIGH finding: 0.0 under the first thresholds), 0.550 at 89 pt and 0.545 at 90 pt, so it is a picture up to
 89 pt margins (COVER_AREA 0.55); a Letter scan pasted into a Word file covers 0.626 (Normal and Moderate margins) and
-0.772 (Narrow), an A4 one 0.612 and 0.756; on a page with no text any images over BARE_AREA 0.25 cover it (D983): a
-landscape phone photo of a page pasted there 0.339 to 0.451, a page pasted inside 2-inch margins 0.300 (cover 0.0), a
-legal scan pasted 0.526, 2 x 2 tiles 1.0; a half-page figure beside its caption 0.50 (not covering), a 60% one 0.60
-(covering); scans at 2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
+0.772 (Narrow), an A4 one 0.612 and 0.756; on a page with no text but a scrap (under DRAWN_CHARS outside the bands)
+any images over BARE_AREA 0.25 cover it (D983): a landscape phone photo of a page pasted there 0.339 to 0.451, a page
+pasted inside 2-inch margins 0.300 (cover 0.0), a legal scan pasted 0.526 - with an 18-character received stamp too -,
+2 x 2 tiles 1.0; a half-page figure beside its caption 0.50 (not covering), a 60% one 0.60 (covering); scans at
+2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
 300, 200 and 150 dpi (not low), 1240x1604 reads 145.8 (low), the API's 952x1232 page picture 112; a fax header over a
 scan is 35 characters (picture), a scanner's hidden text 1,836 (hidden_text), a letterhead page 2,282 visible characters
 over a covering picture (nothing), a photo grid 0.0 cover; drawn text is flagged from 1,000 path paints (999 is not).
@@ -524,6 +525,14 @@ class KindTests(SimpleTestCase):
                 self.assertEqual(round(first(raw)['images'], 3), share)
                 self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
         self.assertEqual(first(checked(corpus.tiles(2, 2))[0])['dpi'], 300.0)  # its tiles' resolution
+        # a received stamp typed on the pasted scan (18 characters, under DRAWN_CHARS) leaves its page one with no
+        # machine-readable text: still a picture; a 26-character caption makes it a page with text (COVER_AREA)
+        legal = (corpus.WORD_MARGINS['normal'], (2550, 4200))
+        raw, _made, warned = checked(corpus.pasted(*legal, stamp='RECEIVED 12/01/2026'))
+        self.assertEqual(warned, {'picture': [1]})
+        self.assertEqual((first(raw)['body'], round(first(raw)['images'], 3)), (18, 0.526))
+        raw, _made, warned = checked(corpus.pasted(*legal, stamp='Figure 2: chest X-ray, PA view.'))
+        self.assertEqual((warned, first(raw)['body'], first(raw)['images']), ({}, 26, None))
         # the controls: a half-page figure beside its caption (text: COVER_AREA), a photo of 3 x 2 inches alone (0.064),
         # a picture cropped to a 100-point box (0.021); a page with text measures no images share at all
         raw, _made, warned = checked(corpus.figure(0.5))
