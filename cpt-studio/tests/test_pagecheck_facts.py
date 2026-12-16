@@ -246,6 +246,19 @@ class KindTests(SimpleTestCase):
             raw, _made, warned = checked(data)
             self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1], 'low_resolution': [1]}, 10.0))
 
+    def test_a_form_pypdf_never_reads_is_walked_by_the_check_itself(self):
+        # refutation D976 (LOW): pypdf calls no visitor inside a form whose /Resources is missing or empty, so a scan
+        # painted there (an inline image needs no resource) was never seen
+        for name, resources in (('no /Resources', b''), ('empty /Resources', b'/Resources << >> '),
+                                ('the control: /ProcSet only', b'/Resources << /ProcSet [/PDF /ImageB] >> ')):
+            with self.subTest(form=name):
+                raw, _made, warned = checked(corpus.form_without_resources(resources))
+                self.assertEqual((warned, first(raw)['cover'], first(raw)['dpi']),
+                                 ({'picture': [1], 'low_resolution': [1]}, 1.0, 50.0))
+        # a form that paints itself (its inherited resources name it) is walked once, not again
+        raw, _made, warned = checked(corpus.form_without_resources(cyclic=True))
+        self.assertEqual((warned, first(raw)['read']), ({'picture': [1], 'low_resolution': [1]}, True))
+
     def test_margins_measured_for_the_calibration(self):
         self.assertEqual(checked(corpus.scan(margin=36))[2], {'picture': [1]})
         self.assertEqual(round(first(checked(corpus.scan(margin=36))[0])['cover'], 2), 0.8)

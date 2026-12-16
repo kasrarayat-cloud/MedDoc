@@ -537,6 +537,7 @@ TEXT_RUNS = 50_000  # text-showing operations whose place is kept, per page, for
 PICTURES = 1_000  # images spanning the page counted toward a covering picture, per page
 COMPARISONS = 5_000_000  # text places compared with pictures, per page
 ANNOTS = 10_000  # annotations looked at, per page
+WALKED_FORMS = 5_000  # forms the visitor walks itself, per page (pypdf's own limit on the forms it reads)
 CLOCK_EVERY = 256  # operations between two looks at the soft deadline
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 SHOW_TEXT = (b'Tj', b"'", b'"', b'TJ')
@@ -794,6 +795,9 @@ class _Visitor:
         # the current path, for a clip (not part of the graphics state): at most two pieces, ('re', (x, y, w, h)),
         # ('lines', [points]) or ('odd',), in user space; whether W or W* asked for it to clip; text in a clip mode
         self.path, self.clipping, self.text_clip = [], False, False
+        # forms pypdf never reads (no resources, or empty ones), walked by the visitor itself: the one to walk next,
+        # the ids of those being walked (innermost last: a cycle is not walked again) and how many were walked
+        self.pending, self.walking, self.walked = None, [], 0
 
     # -- the two callbacks ---------------------------------------------------------------------------------------------
 
@@ -808,6 +812,9 @@ class _Visitor:
             if not self.broken:
                 pushed = self._guarded(self._do, operands)
             self.dos.append(pushed is True)
+            form, self.pending = self.pending, None
+            if pushed is True and form is not None and not self.broken:
+                self._guarded(self._walk_form, form)
             return
         if not self.broken:
             self._guarded(self._operation, operator, operands, tm)
@@ -826,6 +833,23 @@ class _Visitor:
         for operands, operator in contents.operations if contents is not None else ():
             self.before(operator, operands, None, list(IDENTITY))
             self.after(operator, operands, None, list(IDENTITY))
+
+    def _walk_form(self, form):
+        """A form's own operations, for a form pypdf's extraction never reads (no resources, or empty ones: pypdf
+        reads no text there, so it calls no visitor) - and every form inside one, which pypdf never sees. Called with its
+        frame open (_do), so after() closes it as for any other form."""
+        from pypdf.generic import ContentStream
+
+        self.walking.append(id(form))
+        try:
+            pdf = getattr(getattr(form, 'indirect_reference', None), 'pdf', None)
+            for operands, operator in ContentStream(form, pdf).operations:
+                self.before(operator, operands, None, list(IDENTITY))
+                self.after(operator, operands, None, list(IDENTITY))
+                if self.broken:
+                    break
+        finally:
+            self.walking.pop()
 
     def _late(self) -> bool:
         if not self.late and self.calls % CLOCK_EVERY == 0:
@@ -1004,7 +1028,10 @@ class _Visitor:
 
     def _do(self, operands) -> bool:
         """An XObject painted: an image is measured; a form opens a frame of its own (its resources, its matrix times
-        the current one, the graphics state saved) - True, so the matching after() closes it."""
+        the current one, its /BBox as a clip, the graphics state saved) - True, so the matching after() closes it. A form
+        pypdf will not read (no resources, or empty ones) or one inside a form the visitor walks is left ``pending``, for
+        before() to walk once the frame is open - a cycle is not walked again, and past WALKED_FORMS the page is
+        unread."""
         target = self._named('/XObject', operands)
         if not isinstance(target, dict):
             return False
@@ -1022,6 +1049,13 @@ class _Visitor:
             return False
         own = _matrix(_resolve(target.get('/Matrix'))) or IDENTITY
         resources = _resolve(target.get('/Resources'))
+        if self.walking or not (isinstance(resources, dict) and resources):  # pypdf reads none of it: walked here
+            if self.walked >= WALKED_FORMS:
+                self.broken = True
+                return False
+            if id(target) not in self.walking:
+                self.walked += 1
+                self.pending = target
         self.frames.append((self.resources, self.state, len(self.saved)))
         self.resources = resources if isinstance(resources, dict) else self.resources
         matrix = _mult(own, self.state.matrix) or self.state.matrix

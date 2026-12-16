@@ -402,6 +402,18 @@ def inline_image_without_resources(width: int = 85, height: int = 110) -> bytes:
     return assemble(found)
 
 
+def form_without_resources(resources: bytes = b'', *, cyclic: bool = False, width: int = 425,
+                           height: int = 550) -> bytes:
+    """A whole-page inline image (50 dpi on Letter) inside a Form XObject with no /Resources (``resources`` b'') or
+    the ones given (b'/Resources << >> ', empty) - a form pypdf's extraction never reads, so it calls no visitor there
+    (refutation D976); ``cyclic``: the form paints itself first (it inherits the page's resources, which name it)."""
+    inline = (b'q 612 0 0 792 0 0 cm BI /W %d /H %d /BPC 8 /CS /G /F /AHx ID ' % (width, height)
+              + b'ff' * (width * height) + b'> EI Q')
+    return one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> >>', objects={
+        5: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] ' + resources,
+                  (b'/Fm1 Do ' if cyclic else b'') + inline)})
+
+
 def cyclic_forms() -> bytes:
     """Two forms that paint each other, and a scan beside them."""
     return one_page(b'q /Fm1 Do Q q 612 0 0 792 0 0 cm /Im1 Do Q',
