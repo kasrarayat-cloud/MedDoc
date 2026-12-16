@@ -186,6 +186,27 @@ def stamped(words: str = 'Released by Made-up HIM 12/01/2026 Page 3 of 12', *, x
     return buffer.getvalue()
 
 
+# a typed e-signature line and a coder's line added to scanned media, and a records-release header and footer (the
+# second refutation, D983): (x, y, words, size, render mode) each
+SIGNED = 'Electronically signed by Made-up Surgeon, MD on 12/01/2026 14:32'  # 56 characters that are not spaces
+REVIEWED = 'Reviewed for coding by Made-up Coder, CPC'
+RELEASE_BANDS = ((36, 776, 'Made-up Health System - Medical Records Release - Patient: Made-up Name - MRN 00000000 - '
+                           'DOB 01/01/1950', 7, 0),
+                 (36, 30, 'CONFIDENTIAL: This document contains protected health information. Redisclosure is '
+                          'prohibited.', 7, 0),
+                 (36, 20, 'Printed 12/01/2026 14:32 by made-up.user - Request 000000 - Page 3 of 12', 7, 0))
+
+
+def scan_lines(*lines, ocr: int = 0, pixels=(2550, 3300)) -> bytes:
+    """A full-page scan, then ``ocr`` lines of a scanner's text layer over it (render mode 3, from 700 points), then
+    ``lines`` - each (x, y, words, size, render mode) - in Helvetica: a fax or records-release header and footer, an
+    e-signature or index line typed on a scan, a sparse text layer (the second refutation, D983)."""
+    shown = b' '.join(b'BT /F1 %g Tf %d Tr %g %g Td (%s) Tj ET' % (size, mode, x, y, words.encode())
+                      for x, y, words, size, mode in lines)
+    content = b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + (typed_ops(ocr, mode=3, top=700) + b' ' if ocr else b'') + shown
+    return one_page(content, b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>', objects={5: gray_image(*pixels)})
+
+
 def recognized_card(lines: int = 30) -> bytes:
     """A typed letter (``lines`` lines) with a picture of an insurance card in its lower half, whose words a "recognize
     text" pass wrote as hidden text (render mode 3) over the card - as Acrobat or ocrmypdf --redo-ocr writes over the

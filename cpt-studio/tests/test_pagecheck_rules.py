@@ -15,10 +15,15 @@ SHA = 'a' * 64
 
 
 def page(n=1, **facts):
-    """One read page's facts as the bounded child returns them: a typed upright portrait page unless told otherwise."""
+    """One read page's facts as the bounded child returns them: a typed upright portrait page unless told otherwise -
+    every character it shows in its body (body: chars - hidden) unless ``body`` says how many do (the rest are in its
+    edge bands: a header, a footer)."""
     base = {'n': n, 'read': True, 'chars': 1500, 'hidden': 0, 'cover': 0.0, 'dpi': None, 'paints': 0,
             'turn': [1500, 0, 0, 0], 'rotate': 0, 'wide': False, 'widgets': 0}
-    return {**base, **facts}
+    made = {**base, **facts}
+    made.setdefault('body', max(made['chars'] - made['hidden'], 0) if isinstance(made['chars'], int)
+                    and isinstance(made['hidden'], int) else 0)
+    return made
 
 
 SCAN = {'chars': 0, 'cover': 1.0, 'dpi': 300.0, 'turn': [0, 0, 0, 0]}  # a picture-only page at 300 dpi
@@ -64,17 +69,31 @@ class KindTests(SimpleTestCase):
 
     def test_picture_needs_a_covering_picture_little_text_and_little_hidden_text(self):
         self.assertEqual(kinds(**SCAN), ['picture'])
-        self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0]}), ['picture'])  # a fax header
+        self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 0}), ['picture'])  # a fax line
         self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'turn': [200, 0, 0, 0]}), [])  # letterhead under real text
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.549}), [])  # not covering: a half-page figure
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.55}), ['picture'])  # a scan inside 89-point margins
 
-    def test_picture_needs_its_shown_text_to_be_a_band_or_a_stamp_never_body_text(self):
-        # refutation D976 (MEDIUM): 143 characters of body text on a letterhead picture are not a picture of a page
-        self.assertEqual(kinds(**{**SCAN, 'chars': 143, 'turn': [143, 0, 0, 0], 'body': 143}), [])
-        self.assertEqual(kinds(**{**SCAN, 'chars': 143, 'turn': [143, 0, 0, 0], 'body': 0}), ['picture'])  # a band
-        self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 49}), ['picture'])  # a stamp
-        self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 50}), [])
+    def test_a_picture_is_sure_beside_a_band_or_a_stamp_and_may_be_one_beside_body_text(self):
+        # refutation D976 (MEDIUM): 143 characters of body text on a letterhead picture are not surely a picture of a
+        # page; the second refutation (D983, MEDIUM): nor is a scan with a typed e-signature line in its body surely not
+        # one - their facts are the same, so both get the soft words, and neither an all-clear
+        def sure(**facts):
+            entry = pc.entry(page(**facts))
+            return pc.page_kinds(entry), pc.picture_sure(entry)
+
+        self.assertEqual(sure(**{**SCAN, 'chars': 143, 'turn': [143, 0, 0, 0], 'body': 143}), (['picture'], False))
+        # a band, and a stamp
+        self.assertEqual(sure(**{**SCAN, 'chars': 143, 'turn': [143, 0, 0, 0], 'body': 0}), (['picture'], True))
+        self.assertEqual(sure(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 49}), (['picture'], True))
+        self.assertEqual(sure(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 50}), (['picture'], False))
+        # band text never counts toward PICTURE_CHARS (D983, LOW): a scan whose header and footer bands hold 232
+        # characters is still surely a picture, and 199 in its body beside 121 in its bands may be one...
+        self.assertEqual(sure(**{**SCAN, 'chars': 232, 'turn': [0, 0, 0, 0], 'body': 0}), (['picture'], True))
+        self.assertEqual(sure(**{**SCAN, 'chars': 320, 'turn': [199, 0, 0, 0], 'body': 199}), (['picture'], False))
+        # ...while 200 outside the bands, shown or hidden, are a typed page's
+        self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'turn': [200, 0, 0, 0], 'body': 200}), [])
+        self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'hidden': 49, 'turn': [200, 0, 0, 0], 'body': 151}), [])
 
     def test_hidden_text_behind_a_picture_is_hidden_text_not_picture(self):
         self.assertEqual(kinds(**OCR), ['hidden_text'])
@@ -90,6 +109,16 @@ class KindTests(SimpleTestCase):
         # characters among 1,482 is not hidden_text - nor is a covered page with a hidden fragment, which is a picture
         self.assertEqual(kinds(chars=1482, hidden=112, turn=[1482, 0, 0, 0]), [])
         self.assertEqual(kinds(**{**SCAN, 'chars': 150, 'hidden': 60, 'turn': [150, 0, 0, 0]}), ['picture'])
+        # the second refutation (D983, MEDIUM): the half is the body's - a header, a footer or a stamp never dilutes it:
+        # a scan's sparse text layer of 148 characters beside 232 in its header and footer bands is hidden text...
+        self.assertEqual(kinds(**{**SCAN, 'chars': 380, 'hidden': 148, 'body': 0, 'turn': [148, 0, 0, 0]}),
+                         ['hidden_text'])
+        self.assertEqual(kinds(**{**SCAN, 'chars': 150, 'hidden': 60, 'body': 49, 'turn': [150, 0, 0, 0]}),
+                         ['hidden_text'])  # beside a stamp
+        # ...and a covered page whose hidden layer fails the half is judged by the picture rule: 57 hidden beside a
+        # 59-character e-signature line may be a picture of a page
+        sparse = pc.entry(page(**{**SCAN, 'chars': 116, 'hidden': 57, 'body': 59, 'turn': [116, 0, 0, 0]}))
+        self.assertEqual((pc.page_kinds(sparse), pc.picture_sure(sparse)), (['picture'], False))
 
     def test_drawn_text_needs_little_text_no_covering_picture_and_many_paints(self):
         drawn = {'chars': 0, 'paints': 1000, 'turn': [0, 0, 0, 0]}
@@ -97,6 +126,9 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**{**drawn, 'paints': 999}), [])
         self.assertEqual(kinds(**{**drawn, 'chars': 20, 'turn': [20, 0, 0, 0]}), [])
         self.assertEqual(kinds(**{**drawn, 'chars': 19, 'turn': [19, 0, 0, 0]}), ['drawn_text'])
+        # band text never counts toward DRAWN_CHARS (D983, LOW): outlined words with a 44-character fax footer
+        self.assertEqual(kinds(**{**drawn, 'chars': 44, 'body': 0}), ['drawn_text'])
+        self.assertEqual(kinds(**{**drawn, 'chars': 44, 'body': 20}), [])
         self.assertEqual(kinds(**{**drawn, 'cover': 1.0, 'dpi': 300.0}), ['picture'])  # a picture wins
 
     def test_low_resolution_is_one_rule_on_a_picture_or_hidden_text_page(self):
@@ -264,6 +296,29 @@ class WordingTests(SimpleTestCase):
                          'Pages 1 and 2 have text that is not shown on the pages beside text that is. ')
         self.assertTrue(pc.all_hidden(pc.entry(page(1, chars=69, hidden=50))))  # 19 shown: nearly all hidden
         self.assertFalse(pc.all_hidden(pc.entry(page(1, chars=70, hidden=50))))
+
+    def test_a_page_that_may_be_a_picture_says_so_softly(self):
+        # the second refutation (D983, MEDIUM): its warning, its line note's segment and its quotes' short words hedge
+        maybe = {**SCAN, 'chars': 56, 'turn': [56, 0, 0, 0], 'body': 56}  # a scan with an e-signature line in its body
+        facts = stored(page(1, **SCAN), page(2, **maybe), page(3, **maybe), total=3)
+        self.assertEqual(pc.page_check(facts)['warnings'], [{'kind': 'picture', 'pages': [1, 2, 3], 'text':
+            'Page 1 is a picture of a page. Quotes from it cannot be checked against the file, so compare them with '
+            'the page before approving. Pages 2 and 3 may be pictures of pages. Quotes from them may not be checked '
+            'against the file, so compare them with the pages before approving.'}])
+        self.assertEqual(pc.page_check(stored(page(1, **maybe)))['warnings'][0]['text'],
+                         'Page 1 may be a picture of a page. Quotes from it may not be checked against the file, so '
+                         'compare them with the page before approving.')
+        note = pc.line_note(facts, [{'text': 'w', 'page': 2}, {'text': 'v', 'page': 1}], False)
+        self.assertEqual(note['text'], 'The quotes for this code come from page 1, a picture of a page, and page 2, '
+                                       'which may be a picture of a page, and were not checked against the file. '
+                                       'Compare them with the pages before approving.')
+        self.assertEqual(pc.quote_words(facts, note, False), {1: 'not checked: picture of a page',
+                                                              2: 'not checked: may be a picture of a page'})
+        self.assertIsNone(pc.line_note(facts, [{'text': 'w', 'page': 2}], True))  # a citation is the words it shows
+        # it is low resolution as a sure one is; wider than tall, its body text says how it reads
+        self.assertEqual(kinds(**{**maybe, 'dpi': 100.0}), ['picture', 'low_resolution'])
+        self.assertEqual(kinds(**{**maybe, 'wide': True}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'wide': True}), ['picture', 'sideways'])
 
     def test_xfa_is_the_documents_warning(self):
         check = pc.page_check(stored(page(1), xfa=True))

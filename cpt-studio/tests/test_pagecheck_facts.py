@@ -145,12 +145,16 @@ class KindTests(SimpleTestCase):
                 self.assertEqual(first(raw)['hidden'], first(raw)['chars'])
                 self.assertIn('hidden text behind it', pc.page_check(made)['warnings'][0]['text'])
 
-    def test_a_typed_page_printed_on_a_letterhead_picture_is_not_a_picture(self):
+    def test_a_typed_page_printed_on_a_letterhead_picture_may_be_a_picture_in_soft_words(self):
         # refutation D976 (MEDIUM): a covered page with under 200 characters was a picture even when its text was the
-        # page's own body - the last page of a typed note printed on stationery, whose words the API cites
-        raw, _made, warned = checked(corpus.stationery())
-        self.assertEqual(warned, {})
+        # page's own body - the last page of a typed note printed on stationery, whose words the API cites; the second
+        # refutation (D983, MEDIUM): those are a scan's facts with a typed line in its body too, so the tie is never an
+        # all-clear - the page may be a picture of a page, and its words say so softly
+        raw, made, warned = checked(corpus.stationery())
+        self.assertEqual(warned, {'picture': [1]})
         self.assertEqual((first(raw)['chars'], first(raw)['cover'], first(raw)['body']), (143, 1.0, 143))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        self.assertEqual(checked(corpus.stationery(corpus.LAST_LINES * 2))[2], {})  # 286 characters: typed
         # a header or footer band at an edge, or a stamp-sized scrap mid-page, is not body text: still a picture
         for name, data in (('a fax header', corpus.scan(header='FAX FROM MADE-UP CLINIC 555-0100 PAGE 1/3')),
                            ('a line at the top edge', corpus.stationery(corpus.LAST_LINES[:1], top=770, size=8)),
@@ -160,6 +164,49 @@ class KindTests(SimpleTestCase):
                 raw, _made, warned = checked(data)
                 self.assertEqual(warned, {'picture': [1]})
                 self.assertLess(first(raw)['body'], pc.STAMP_CHARS)
+
+    def test_a_scan_with_a_typed_line_in_its_body_may_be_a_picture(self):
+        # the second refutation (D983, MEDIUM): a full-page scan with a typed e-signature line in its body had the
+        # facts of a typed page's last lines on a letterhead picture, and that tie was settled as no warning: the scan
+        # read "checked, no warnings" with its line at 64, 80 or 300 points, and so did one with a coder's line too
+        for y in (64, 80, 300):
+            with self.subTest(y=y):
+                raw, made, warned = checked(corpus.scan_lines((54, y, corpus.SIGNED, 9, 0)))
+                self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 56))
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith(
+                    'Page 1 may be a picture of a page.'))
+        raw, made, warned = checked(corpus.scan_lines((54, 80, corpus.SIGNED, 9, 0), (54, 70, corpus.REVIEWED, 9, 0)))
+        self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 91))
+        self.assertIn('which may be a picture of a page', pc.line_note(made, [{'text': 'w', 'page': 1}], False)['text'])
+        # in the bottom band (60 points) the line is a footer, and the page surely a picture
+        raw, made, warned = checked(corpus.scan_lines((54, 60, corpus.SIGNED, 9, 0)))
+        self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 0))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+
+    def test_band_text_never_dilutes_hidden_text_nor_counts_toward_a_picture_or_drawn_text(self):
+        # the second refutation (D983, MEDIUM): a scan's sparse text layer - three lines, 148 hidden characters - beside
+        # a records-release header and footer (232 characters) was not half of the page's text, and its bands kept it
+        # from being a picture: "checked, no warnings"; with four lines too
+        for lines, hidden in ((3, 148), (4, 192)):
+            with self.subTest(lines=lines):
+                raw, made, warned = checked(corpus.scan_lines(*corpus.RELEASE_BANDS, ocr=lines))
+                self.assertEqual((warned, first(raw)['hidden'], first(raw)['body']), ({'hidden_text': [1]}, hidden, 0))
+                self.assertIn('may have been checked against hidden text on page 1',
+                              pc.line_note(made, [{'text': 'A cited sentence.', 'page': 1}], True)['text'])
+        # a sparse layer (57 hidden) beside a typed line in the body (59) fails the half, and the page falls back to the
+        # picture rule: it may be a picture of a page
+        layer = ((54, 700, 'OPERATIVE NOTE', 12, 3), (54, 680, 'A 9 mm sessile polyp in the sigmoid colon was removed.',
+                                                      10, 3))
+        raw, made, warned = checked(corpus.scan_lines(*layer, (54, 90, corpus.SIGNED + ' CST', 9, 0)))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['body']), ({'picture': [1]}, 57, 59))
+        # (D983, LOW) the bands alone - 232 characters - leave a scan surely a picture, and a 44-character fax footer
+        # under words drawn as outlines leaves them drawn text
+        raw, made, warned = checked(corpus.scan_lines(*corpus.RELEASE_BANDS))
+        self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'picture': [1]}, 232, 0))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+        footer = 'Faxed 12/01/2026 14:32 by Made-up Clinic - Page 1 of 3'
+        raw, _made, warned = checked(corpus.drawn(1500, caption=footer))
+        self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'drawn_text': [1]}, 44, 0))
 
     def test_a_stamp_turned_up_the_margin_of_an_upright_scan_is_not_sideways(self):
         # refutation D976 (LOW): a 39-character records stamp printed up the margin of an upright portrait scan made

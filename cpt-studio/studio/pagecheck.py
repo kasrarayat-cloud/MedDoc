@@ -6,17 +6,22 @@ D967's paid probes settled why: the coder reads a picture-only page right throug
 from it carries no citation (a scan with no text layer cannot be cited), so nothing on it is verified. A member must
 then compare such quotes with the page. The warnings say which pages, and why:
 
-    picture         a covering picture, under PICTURE_CHARS characters of text, not hidden_text, and under
-                    STAMP_CHARS characters shown in its body - its shown text is a header or footer band at its top or
-                    bottom edge (a fax header, a page stamp) or a stamp-sized scrap, never body text (a typed page
-                    printed on a letterhead picture is not a picture of a page)
-    drawn_text      under DRAWN_CHARS characters, no covering picture, at least DRAWN_PAINTS path paints (words drawn
-                    as outlines): the same "no machine-readable text" fact
-    hidden_text     at least HIDDEN_CHARS hidden characters, and at least half of the page's text - text in render mode
+    picture         a covering picture, not hidden_text, and under PICTURE_CHARS characters of text outside its edge
+                    bands (its hidden text and what its body shows: a header or footer band at its top or bottom edge -
+                    a fax header, a records-release line - never counts). Its words say it IS a picture of a page where
+                    its body shows under STAMP_CHARS characters (a stamp-sized scrap at most); with more body text they
+                    say it MAY be one (the second refutation, D983: an e-signature or index line typed on a scan has the
+                    facts of a typed page's last lines on a letterhead picture, and the safe side of that tie is a soft
+                    warning on both, never an all-clear on the scan)
+    drawn_text      under DRAWN_CHARS characters of text outside its edge bands, no covering picture, at least
+                    DRAWN_PAINTS path paints (words drawn as outlines): the same "no machine-readable text" fact
+    hidden_text     at least HIDDEN_CHARS hidden characters, and at least as many as its body shows - half of the page's
+                    text outside its edge bands, so a header, a footer or a stamp never dilutes it - text in render mode
                     3 or 7 or shown at alpha 0, or painted before an opaque covering picture that hides it (a scanner's
-                    text layer) - with or without a picture. Its words say the page's quotes ARE checked against that
-                    hidden text only where it is nearly all of the page's text (under DRAWN_CHARS shown); beside text
-                    that is shown they say the quotes MAY be (a citation can be the shown words)
+                    text layer) - with or without a picture; a covered page whose hidden layer fails that half is judged
+                    by the picture rule. Its words say the page's quotes ARE checked against that hidden text only where
+                    it is nearly all of the page's text (under DRAWN_CHARS shown, bands included); beside text that is
+                    shown they say the quotes MAY be (a citation can be the shown words)
     low_resolution  a picture or hidden_text page whose covering picture is under LOW_DPI at its placed size - the
                     highest figure of the images that make it up (a mixed-raster scan's text layer, not its background)
     sideways        the page as shown does not read upright: its text runs at 90, 180 or 270 degrees once /Rotate is
@@ -73,14 +78,15 @@ VERSION_PREFIX = 'cptstudio-page-check@'
 COVER_SPAN = 0.7  # an image counts toward a covering picture when it spans this much of the page's width or height
 COVER_AREA = 0.55  # and the counted images together cover this much of the page's area (a Letter scan inside Word's
 # 1-inch margins covers 0.626, inside 0.75 in 0.711; a photo grid's photos span 0.42 x 0.38 each and never count)
-PICTURE_CHARS = 200  # a picture page has fewer characters of text than this (a fax header, a stamp)
-HIDDEN_CHARS = 50  # a hidden_text page has at least this many hidden characters, and at least half of its text hidden
-DRAWN_CHARS = 20  # a drawn_text page has fewer characters than this...
+PICTURE_CHARS = 200  # a picture page has fewer characters of text than this outside its edge bands
+HIDDEN_CHARS = 50  # a hidden_text page has at least this many hidden characters, and as many as its body shows
+DRAWN_CHARS = 20  # a drawn_text page has fewer characters than this outside its edge bands...
 DRAWN_PAINTS = 1000  # ...and at least this many path paints, with no covering picture
 LOW_DPI = 150  # the covering picture's lower dpi figure, at its placed size
 TURN_CHARS = 20  # text counted at a right angle to upright reads sideways when there is this much of it, and more
-STAMP_CHARS = 50  # a covered page's body shows fewer characters than this to be a picture, and turned text on it this
-# many or more to read sideways: a stamp or a scrap of words is not body text, nor the page's reading direction
+STAMP_CHARS = 50  # a covered page's body shows fewer characters than this to be surely a picture (more: it may be one),
+# and turned text on it this many or more to read sideways: a stamp or a scrap of words is not body text, nor the page's
+# reading direction
 EDGE_BAND = 0.08  # text within this share of the page's height of its top or bottom edge (of its width of its left or
 # right edge, for text running up or down the page) is a header, a footer or a margin stamp, not body text
 TURN_TOLERANCE = 30  # degrees either side of a right angle in which text counts as running at that angle
@@ -131,6 +137,13 @@ WARNING_WORDS = {
                   '{pages} have form fields. Words typed into them may not be checked against the file, so compare '
                   'quotes from them with the pages before approving.'),
 }
+# picture has a second, soft sentence: for a page that may be a picture of a page - its body shows STAMP_CHARS characters
+# or more (the second refutation, D983)
+PICTURE_MAYBE_WORDS = (
+    '{pages} may be a picture of a page. Quotes from it may not be checked against the file, so compare them with the '
+    'page before approving.',
+    '{pages} may be pictures of pages. Quotes from them may not be checked against the file, so compare them with the '
+    'pages before approving.')
 # hidden_text has two sentences: for pages under a covering picture (a scanner's text layer), and for the others
 HIDDEN_PICTURE_WORDS = (
     '{pages} is a picture of a page with hidden text behind it, often added by a scanner. Quotes from it are checked '
@@ -172,6 +185,7 @@ CODED_BEFORE_WORDS = ('The pages of this document were not checked for pictures 
 # a line's note: each of its pages named once, by the first of its kinds in this order (one page, several pages)
 NOTE_SEGMENTS = {
     PICTURE: ('{pages}, a picture of a page,', '{pages}, pictures of pages,'),
+    'picture_maybe': ('{pages}, which may be a picture of a page,', '{pages}, which may be pictures of pages,'),
     DRAWN_TEXT: ('{pages}, which shows its words as drawn shapes,', '{pages}, which show their words as drawn shapes,'),
     'hidden_picture': ('{pages}, a picture of a page with hidden text behind it,',
                        '{pages}, pictures of pages with hidden text behind them,'),
@@ -191,10 +205,11 @@ NOUNS = ('code', 'diagnosis')
 # the short words a report appends to a noted quote's locator (studio.physician_report), from the quote's OWN page as
 # its line's note describes that page (refutation D976: one set of words for the whole line called a typed form page a
 # picture, and an uncited quote "checked"): an uncited line's quote by its page's first NOTE_KINDS kind - never
-# "checked", for nothing checked it -, a cited line's by whether its page shows text too, and a quote naming no page of
-# the file by NOTE_SHORT_POSSIBLE
+# "checked", for nothing checked it; QUOTE_SHORT_MAYBE for a page that may be a picture -, a cited line's by whether its
+# page shows text too, and a quote naming no page of the file by NOTE_SHORT_POSSIBLE
 QUOTE_SHORT = {PICTURE: 'not checked: picture of a page', DRAWN_TEXT: 'not checked: drawn text',
                HIDDEN_TEXT: 'not checked: page with hidden text', FORM_FIELDS: 'not checked: form fields'}
+QUOTE_SHORT_MAYBE = 'not checked: may be a picture of a page'
 CITED_SHORT, CITED_SHORT_MAYBE = 'checked against hidden text', 'may be checked against hidden text'
 NOTE_SHORT_POSSIBLE = 'not checked: page not named'
 
@@ -248,11 +263,25 @@ def covered(facts: dict) -> bool:
     return facts['cover'] >= COVER_AREA
 
 
+def inner(facts: dict) -> int:
+    """A page's text outside its edge bands: its hidden text and what its body shows - never a header, a footer or a
+    margin stamp, which neither PICTURE_CHARS nor DRAWN_CHARS counts (the second refutation, D983)."""
+    return facts['hidden'] + facts['body']
+
+
 def hides_text(facts: dict) -> bool:
-    """hidden_text's rule: at least HIDDEN_CHARS hidden characters, and at least half of the page's text - so a typed
-    page with a small hidden layer (a recognised insurance card's three lines over its picture) is not one, and its
-    cited lines are not said to be checked against hidden text (refutation D976)."""
-    return facts['hidden'] >= HIDDEN_CHARS and 2 * facts['hidden'] >= facts['chars']
+    """hidden_text's rule: at least HIDDEN_CHARS hidden characters, and at least as many as the page's body shows -
+    half of its text outside the edge bands, so a header, a footer or a stamp never dilutes it (D983: a scan's sparse
+    text layer beside a records-release header and footer was half of nothing and no warning) - while a typed page with
+    a small hidden layer (a recognised insurance card's three lines over its picture) is not one, and its cited lines
+    are not said to be checked against hidden text (refutation D976)."""
+    return facts['hidden'] >= HIDDEN_CHARS and facts['hidden'] >= facts['body']
+
+
+def picture_sure(facts: dict) -> bool:
+    """Whether a picture page IS a picture of a page - its body shows under STAMP_CHARS characters (a stamp, a scrap) -
+    rather than one it MAY be (its words hedge: D983)."""
+    return facts['body'] < STAMP_CHARS
 
 
 def all_hidden(facts: dict) -> bool:
@@ -265,8 +294,8 @@ def reads_sideways(facts: dict, picture: bool) -> bool:
     """Rule A5: the page as shown does not read upright - most of its text counted at a right angle runs at 90, 180 or
     270 degrees once /Rotate is applied (at least TURN_CHARS of it - STAMP_CHARS on a covered page, where a turned stamp
     is not the page's direction - on a page whose text pypdf reads, at least TURN_CHARS characters: codes shown in a
-    font no reader can map count nothing; text in the edge bands is never counted), or it is a picture page shown wider
-    than tall."""
+    font no reader can map count nothing; text in the edge bands is never counted), or it is surely a picture page
+    (``picture``) shown wider than tall."""
     upright, turned = facts['turn'][0], sum(facts['turn'][1:])
     least = STAMP_CHARS if covered(facts) else TURN_CHARS  # on a covered page, a turned stamp is not its direction
     if turned >= least and turned > upright and facts['chars'] >= TURN_CHARS:
@@ -280,12 +309,13 @@ def page_kinds(facts: dict) -> list:
         return []
     cover = covered(facts)
     hidden = hides_text(facts)
-    picture = cover and facts['chars'] < PICTURE_CHARS and not hidden and facts['body'] < STAMP_CHARS
-    drawn = not cover and facts['chars'] < DRAWN_CHARS and facts['paints'] >= DRAWN_PAINTS
+    # a covered page whose hidden layer fails hides_text's half is judged here too: its text outside the bands counts
+    picture = cover and not hidden and inner(facts) < PICTURE_CHARS
+    drawn = not cover and inner(facts) < DRAWN_CHARS and facts['paints'] >= DRAWN_PAINTS
     low = (picture or hidden) and cover and facts['dpi'] is not None and facts['dpi'] < LOW_DPI
+    sideways = reads_sideways(facts, picture and picture_sure(facts))
     return [kind for kind, on in ((PICTURE, picture), (DRAWN_TEXT, drawn), (HIDDEN_TEXT, hidden),
-                                  (LOW_RESOLUTION, low), (SIDEWAYS, reads_sideways(facts, picture)),
-                                  (FORM_FIELDS, facts['widgets'] > 0)) if on]
+                                  (LOW_RESOLUTION, low), (SIDEWAYS, sideways), (FORM_FIELDS, facts['widgets'] > 0)) if on]
 
 
 def record(raw, pdf_sha256) -> dict:
@@ -405,9 +435,14 @@ def page_check(stored) -> Optional[dict]:
 
 def warning_text(kind: str, pages: list, facts: dict) -> str:
     """The sentence of one warning: ``kind`` on ``pages`` (``facts``: readable's page entries, which tell a hidden_text
-    page under a covering picture from one without)."""
+    page under a covering picture from one without, and a page that is a picture of a page from one that may be)."""
     if kind == XFA:
         return XFA_WORDS
+    if kind == PICTURE:
+        sure = [n for n in pages if facts.get(n) is None or picture_sure(facts[n])]
+        maybe = [n for n in pages if facts.get(n) is not None and not picture_sure(facts[n])]
+        return ' '.join(_sentence(words, group) for words, group in ((WARNING_WORDS[PICTURE], sure),
+                                                                     (PICTURE_MAYBE_WORDS, maybe)) if group)
     if kind == HIDDEN_TEXT:
         groups: dict = {}
         for n in pages:  # under a covering picture or not; nearly all of the page's text hidden or not
@@ -473,8 +508,9 @@ def possible(note) -> bool:
 def quote_words(stored, note, cited: bool) -> dict:
     """The short words a report appends to the locator of each quote of a line with ``note`` (line_note's of the line,
     made from ``stored`` with ``cited``), as {page: words}: for each page the note names, the words of that page as the
-    note describes it - an uncited line's by the page's first NOTE_KINDS kind (QUOTE_SHORT: never "checked"), a cited
-    line's CITED_SHORT, or CITED_SHORT_MAYBE where the page also shows text (all_hidden) - and {None:
+    note describes it - an uncited line's by the page's first NOTE_KINDS kind (QUOTE_SHORT: never "checked";
+    QUOTE_SHORT_MAYBE for a page that may be a picture), a cited line's CITED_SHORT, or CITED_SHORT_MAYBE where the page
+    also shows text (all_hidden) - and {None:
     NOTE_SHORT_POSSIBLE} for a note naming where quotes that name no page of the file may come from (possible). {} for
     no note. A report and the page never disagree: both are made here, from the same record and the same note."""
     found = readable(stored)
@@ -492,7 +528,7 @@ def quote_words(stored, note, cited: bool) -> dict:
         else:
             first = next((kind for kind in NOTE_KINDS if kind in facts['kinds']), None)
             if first is not None:
-                words[n] = QUOTE_SHORT[first]
+                words[n] = QUOTE_SHORT_MAYBE if first == PICTURE and not picture_sure(facts) else QUOTE_SHORT[first]
     return words
 
 
@@ -594,9 +630,11 @@ def _segments(pages: list, kinds_of: dict, facts: dict) -> str:
         first = next((kind for kind in NOTE_KINDS if kind in kinds), None)
         if first == HIDDEN_TEXT and n in facts and covered(facts[n]):
             first = 'hidden_picture'
+        elif first == PICTURE and n in facts and not picture_sure(facts[n]):
+            first = 'picture_maybe'
         if first is not None:
             groups.setdefault(first, []).append(n)
-    order = (PICTURE, DRAWN_TEXT, 'hidden_picture', HIDDEN_TEXT, FORM_FIELDS)
+    order = (PICTURE, 'picture_maybe', DRAWN_TEXT, 'hidden_picture', HIDDEN_TEXT, FORM_FIELDS)
     parts = [NOTE_SEGMENTS[key][len(groups[key]) > 1].format(
         pages=_pages_named(_runs(groups[key]), len(groups[key]) > 1, capital=False)) for key in order if key in groups]
     return ' and '.join(parts)
