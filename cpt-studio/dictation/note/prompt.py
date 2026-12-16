@@ -43,6 +43,13 @@ for word, adapted only to fit the schema - where the mark is written (`value`, `
 cell's own `tags`), that "point to nothing" leaves both empty, as in the first column (which names its row and so states
 no finding), and the row's `opener` the same way. NOTE_SYSTEM, TABLE_RULES and LABEL_RULES do not change, and no other
 template is told of marks: every other template's request stays byte-identical.
+
+**A finding said across two cells: the lead's direction after the Dictation refutation (refute:clinical-text, MEDIUM).**
+A "no" or a limiter said once for the values of TWO cells ("no dilation or reflux beyond 0.5 seconds") sits in one of
+them: the other cell's part, pointed to alone, prints bold as a finding the physician did not state, and both readings
+can agree on it. Code cannot see a denial in a neighbouring cell without a word list (D568), so MARK_RULES carries ONE
+sentence of ours after Fable's, which keep every word: a principle, not a list - if the "no" or any other word that
+changes or limits a cell's finding is in another cell, the writer points to nothing in that cell, its reason given.
 """
 from __future__ import annotations
 
@@ -156,15 +163,19 @@ LABEL_RULES = (
 # A table template's own text only, after LABEL_RULES (the lead's D958, release 4.5): the bold value marks and the side
 # emphasis - the owner's Fable answer's suggested wording for the writer (FOLLOWUP-1, option (d)), its own sentences kept
 # word for word, adapted only to fit the schema (dictation.note.schema's `value` {first, last} on every cell and `opener`
-# on every row: where the mark is written, what "nothing" is, and the row's opener). Its field names in backticks and the
-# physician's spoken "no" in double quotes, as every one here is. A changed word is a new request of every table template
-# (pinned by its sha256, tests/test_dictation_note_request.py), and the clinical generation path's refutation runs on it.
+# on every row: where the mark is written, what "nothing" is, and the row's opener) - and, after "If unsure, point to
+# nothing", ONE sentence of ours (the Dictation refutation's refute:clinical-text, MEDIUM: a "no" or limiter said once for
+# two cells' values; see the module), a principle with its reason. Its field names in backticks and the physician's
+# spoken "no" in double quotes, as every one here is. A changed word is a new request of every table template (pinned by
+# its sha256, tests/test_dictation_note_request.py), and the clinical generation path's refutation runs on it.
 MARK_RULES = (
     'Keep every cell as now. For each value cell, also point to the part that states the finding: the number with its '
     'unit, or the "no" with what it denies, together with any word that changes or limits it. It must be one unbroken '
     'run inside the cell. Point to it in the cell\'s `value`: `first` and `last` are the labels of its first and last '
     'words, copied from that cell\'s own `tags`. If unsure, point to nothing: leave both empty, as in each cell of a '
-    'table\'s first column, which names its row. A row\'s `opener` points the same way to the words that name what the '
+    'table\'s first column, which names its row. If the "no" or any other word that changes or limits a cell\'s finding '
+    'is in another cell, point to nothing in that cell too, because its part without that word would state a finding the '
+    'physician did not make. A row\'s `opener` points the same way to the words that name what the '
     'next rows share, such as a leg, said on their own, that open its first cell, and is empty in a row that opens with '
     'none.')
 

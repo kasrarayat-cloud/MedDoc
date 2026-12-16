@@ -643,6 +643,46 @@ class SilentRecordTests(BoldCase):
         self.assertEqual(both_plain.silent_checks, 2)
 
 
+class AFindingSaidAcrossTwoCellsTests(BoldCase):
+    """The Dictation refutation's refute:clinical-text (MEDIUM): a "no" said once for the values of TWO cells - 'no
+    dilation or reflux beyond 0.5 seconds', the writer's cells Diameter 'no dilation or' and Reflux 'reflux beyond 0.5
+    seconds.' - leaves the Reflux cell's finding without its "no". Both readings can agree on its part (a word belongs to
+    one cell, and the writer prints a word once), and no code can see a denial in a neighbouring cell without a word list
+    (D568). So the writer is told, in MARK_RULES' one added sentence (prompt.py; pinned in
+    tests/test_dictation_note_request.py), to point to nothing in such a cell: its empty mark prints the cell plain,
+    while the cell holding the "no" and every other row keep their bold. The paid lab's N07 asks the writer itself."""
+    TEXTS = ('Venous duplex of the right leg for reflux.',
+             'The common femoral and femoral veins are compressible with no reflux.',
+             'Right leg. small saphenous vein at the junction no dilation or reflux beyond 0.5 seconds.',
+             'great saphenous vein at the junction 6.4 mm reflux 2 seconds.',
+             'Reflux in the right great saphenous vein.')
+    ROWS = (('S3', {'vein': 'Right leg. small saphenous vein at the junction', 'diameter': 'no dilation or',
+                    'reflux': 'reflux beyond 0.5 seconds.'}),
+            ('S4', {'vein': 'great saphenous vein at the junction', 'diameter': '6.4 mm', 'reflux': 'reflux 2 seconds.'}))
+    HEARD = {(0, 'vein'): 'small saphenous vein at the junction', (0, 'diameter'): 'no dilation',
+             (0, 'reflux'): 'reflux beyond 0.5 seconds.', (1, 'vein'): 'great saphenous vein at the junction',
+             (1, 'diameter'): '6.4 mm', (1, 'reflux'): '2 seconds.'}
+    # the writer as MARK_RULES now tells it: the Reflux cell of row 1 points to nothing (its "no" is in the Diameter cell)
+    MARKS = {(0, 'vein'): 'Right leg.', (0, 'diameter'): 'no dilation', (1, 'diameter'): '6.4 mm',
+             (1, 'reflux'): '2 seconds.'}
+
+    def test_the_cell_whose_no_is_in_another_cell_points_to_nothing_and_prints_plain(self):
+        note = Note(marks=self.MARKS, heard=self.HEARD, texts=self.TEXTS, rows=self.ROWS, name='across two cells')
+        self.assertEqual(note.found, [])  # the two readings agree on every cell: no dispute, no item
+        evaluation = note.evaluate()
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        self.assertEqual(bold_words(evaluation), {(0, 'vein'): 'Right leg.', (0, 'diameter'): 'no dilation',
+                                                  (0, 'reflux'): '', (1, 'vein'): '', (1, 'diameter'): '6.4 mm',
+                                                  (1, 'reflux'): '2 seconds'})
+        self.assertEqual(plain_view(evaluation), plain_view(note.evaluate(marks=False)))  # the words are today's
+        # the hazard the sentence closes, which code alone cannot see (D568): the writer's part pointed to anyway prints
+        # bold as abnormal reflux - so the writer's rule, and the paid lab's N07, are its guard
+        pointed = dict(self.MARKS)
+        pointed[(0, 'reflux')] = 'reflux beyond 0.5 seconds.'
+        hazard = Note(marks=pointed, heard=self.HEARD, texts=self.TEXTS, rows=self.ROWS, name='across two cells').evaluate()
+        self.assertEqual(bold_words(hazard)[(0, 'reflux')], 'reflux beyond 0.5 seconds')
+
+
 class PageCapTests(BoldCase):
     def test_a_note_over_the_page_cap_only_because_of_its_bold_prints_plain_and_opens_no_item(self):
         note = Note()

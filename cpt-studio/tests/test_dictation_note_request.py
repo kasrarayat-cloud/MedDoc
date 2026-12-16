@@ -403,10 +403,12 @@ class EveryOfferedRequestIsFourTwosTests(SimpleTestCase):
 # '22f6c4e3314fbe765ffc582441298ccba876d0a1d76183200533234554b00909' to the value below - the table template's own text
 # carries MARK_RULES after LABEL_RULES, and its answer schema a required `value` {first, last} on every cell and `opener`
 # on every row; nothing else (NOTE_SYSTEM, TABLE_RULES, LABEL_RULES and every other template's request unmoved:
-# REQUEST_PINS, TABLE_RULES_SHA256, LABEL_RULES_SHA256)
+# REQUEST_PINS, TABLE_RULES_SHA256, LABEL_RULES_SHA256). MOVED again, deliberately: from
+# '69a28df24be033de1b56738db0efe9be033b29dd7f020c88a859b74e87e4b52b' to the value below - MARK_RULES gains ONE sentence
+# (CROSS_CELL_SENTENCE, the Dictation refutation's refute:clinical-text, MEDIUM); nothing else moves
 TABLE_REQUEST_PINS = {
     ('vascular-surgery-vein', 'vein.duplex@3'):
-        '69a28df24be033de1b56738db0efe9be033b29dd7f020c88a859b74e87e4b52b',
+        '1a3951d42d2e28ab57cb7cae862e9de44b598f20bf830a074f5fe9ad84e60915',
 }
 
 
@@ -507,8 +509,26 @@ TABLE_RULES_SHA256 = '8062fde7c8549b15351a6d115459c91c509c59cce957d00fe1dcf4dd4d
 LABEL_RULES_SHA256 = '2745e08c9b6cd447654f194f6705cb3567bc5dce29b7d4a728557971e8a30eb8'
 # The mark rules' sha256 (release 4.5, the lead's D958: the owner's Fable answer's suggested wording, its own sentences word
 # for word, adapted only to fit the schema), measured when they were worded: a word changed in them is a new request of
-# every table template - never a re-pin alone, and the clinical generation path's refutation runs on it
-MARK_RULES_SHA256 = '0a357d3ef1d3bb09f629c03c3f4de84b38841b74036948c1d575e19896a3f27b'
+# every table template - never a re-pin alone, and the clinical generation path's refutation runs on it. MOVED,
+# deliberately, from '0a357d3ef1d3bb09f629c03c3f4de84b38841b74036948c1d575e19896a3f27b': CROSS_CELL_SENTENCE added
+MARK_RULES_SHA256 = 'cca2b9c9038d539e7ed265fa2d0c1dbc8a8a59102fd60afb0c5ea9aee8a91690'
+# The ONE sentence of ours after Fable's (the Dictation refutation's refute:clinical-text, MEDIUM - "no dilation or reflux
+# beyond 0.5 seconds": the "no" in the Diameter cell, the Reflux cell's part pointed to alone printed bold as abnormal
+# reflux, both readings agreeing): a principle, never a word list (D568), its reason given, held here as a literal
+CROSS_CELL_SENTENCE = (
+    'If the "no" or any other word that changes or limits a cell\'s finding is in another cell, point to nothing in that '
+    'cell too, because its part without that word would state a finding the physician did not make.')
+# MARK_RULES as D958 worded it (its sha256 the pin before CROSS_CELL_SENTENCE): the rules less that sentence are this,
+# byte for byte - Fable's sentences and their fitting keep every word
+MARK_RULES_FABLE_FITTED = (
+    'Keep every cell as now. For each value cell, also point to the part that states the finding: the number with its '
+    'unit, or the "no" with what it denies, together with any word that changes or limits it. It must be one unbroken '
+    'run inside the cell. Point to it in the cell\'s `value`: `first` and `last` are the labels of its first and last '
+    'words, copied from that cell\'s own `tags`. If unsure, point to nothing: leave both empty, as in each cell of a '
+    'table\'s first column, which names its row. A row\'s `opener` points the same way to the words that name what the '
+    'next rows share, such as a leg, said on their own, that open its first cell, and is empty in a row that opens with '
+    'none.')
+MARK_RULES_FABLE_FITTED_SHA256 = '0a357d3ef1d3bb09f629c03c3f4de84b38841b74036948c1d575e19896a3f27b'
 # Fable's suggested wording for the writer (FOLLOWUP-1's answer, option (d)), held here sentence by sentence as a literal:
 # MARK_RULES keeps each word for word
 FABLE_SENTENCES = (
@@ -608,6 +628,13 @@ class TheTableTemplateTextTests(SimpleTestCase):
         self.assertFalse(any(character.isdigit() for character in rules))
         self.assertNotIn('mark', rules.lower().replace('remark', ''))  # never the review's must-act marks' word
         self.assertEqual((sha(prompt.TABLE_RULES), sha(prompt.LABEL_RULES)), (TABLE_RULES_SHA256, LABEL_RULES_SHA256))
+        # the Dictation refutation's refute:clinical-text (MEDIUM): ONE sentence of ours, after "If unsure, point to
+        # nothing" (which says what nothing is) and before the opener's; Fable's sentences keep every word around it
+        self.assertEqual(rules.count(CROSS_CELL_SENTENCE), 1)
+        self.assertLess(rules.index("which names its row."), rules.index(CROSS_CELL_SENTENCE))
+        self.assertLess(rules.index(CROSS_CELL_SENTENCE), rules.index("A row's `opener` points the same way"))
+        self.assertEqual(rules.replace(' ' + CROSS_CELL_SENTENCE, ''), MARK_RULES_FABLE_FITTED)
+        self.assertEqual(sha(MARK_RULES_FABLE_FITTED), MARK_RULES_FABLE_FITTED_SHA256)
         # the schema's own words: the fields it names are the answer schema's (dictation.note.schema)
         self.assertEqual((note_schema.VALUE, note_schema.OPENER, note_schema.MARK_KEYS), ('value', 'opener',
                                                                                          ('first', 'last')))
