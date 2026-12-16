@@ -8,6 +8,11 @@ non-numeric Tr, /Rotate and /UserUnit of the wrong kind) - never raising, every 
 file never in the facts or in anything either process writes to its log, stdout or stderr; the time and memory limits,
 the soft deadline, and the turn shared with the date stage (dates._TEXT_TURN). The PDFs that other tests already build
 are checked too (calibration: their expected kinds are pinned here). Synthetic files only; no network, no database.
+The repair of the page-warnings refutation (D976) adds, each with the refutation's own input: a picture of a page inside
+margins and pasted into a Word file, a see-through picture (a soft mask, a faded one, a watermark, alpha 0), a text
+layer at alpha 0, a cropped picture (rectangular clips, a form's /BBox, clips that are not known rectangles), a form
+pypdf never reads, a mixed-raster scan in either order, a typed letter with a small recognized layer, a typed page on a
+letterhead picture beside header bands and stamps, and a stamp up the margin of an upright scan.
 
 Calibration, measured on this corpus (the thresholds are pinned in tests/test_pagecheck_rules.py): a full-page scan
 covers 1.0 of its page; drawn inside margins it covers 0.802 at 36 pt, 0.626 at 72 pt (Word's 1-inch margins, the
@@ -19,6 +24,11 @@ covering), a 60% one 0.60 (covering); scans at 2550x3300, 1700x2200 and 1275x165
 300, 200 and 150 dpi (not low), 1240x1604 reads 145.8 (low), the API's 952x1232 page picture 112; a fax header over a
 scan is 35 characters (picture), a scanner's hidden text 1,836 (hidden_text), a letterhead page 2,282 visible characters
 over a covering picture (nothing), a photo grid 0.0 cover; drawn text is flagged from 1,000 path paints (999 is not).
+The repair's thresholds: a line 63 points from the top or bottom edge of Letter is in the edge band, at 64 it is body
+(EDGE_BAND 0.08); a covered page's body of 18 to 46 characters (stamps) leaves it a picture, 65 does not, nor do the
+refutation's three typed lines on a letterhead picture (body 143; STAMP_CHARS 50); its typed letter reads 112 hidden of
+1,482 characters (not half: not hidden_text); its margin stamp is left out of the turn (39 characters, turn 0); a
+mixed-raster page reads 300 dpi in both orders. The full record: the calibration's own results, outside the tree.
 """
 import contextlib
 import json
