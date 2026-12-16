@@ -36,9 +36,16 @@ coded by release 4.4); NOT_CHECKED, with why (the file could not be read, in tim
 """
 from __future__ import annotations
 
+import io
+import logging
 import math
 import re
+import time
 from typing import Optional
+
+from . import dates  # Django-free at import: its limits and its PDF turn (the date stage's own reads)
+
+log = logging.getLogger(__name__)
 
 VERSION = 'cptstudio-page-check@1'
 VERSION_PREFIX = 'cptstudio-page-check@'
@@ -195,9 +202,11 @@ def covered(facts: dict) -> bool:
 
 def reads_sideways(facts: dict, picture: bool) -> bool:
     """Rule A5: the page as shown does not read upright - most of its text counted at a right angle runs at 90, 180 or
-    270 degrees once /Rotate is applied (at least TURN_CHARS of it), or it is a picture page shown wider than tall."""
+    270 degrees once /Rotate is applied (at least TURN_CHARS of it, on a page whose text pypdf reads - at least
+    TURN_CHARS characters: codes shown in a font no reader can map count nothing), or it is a picture page shown wider
+    than tall."""
     upright, turned = facts['turn'][0], sum(facts['turn'][1:])
-    if turned >= TURN_CHARS and turned > upright:
+    if turned >= TURN_CHARS and turned > upright and facts['chars'] >= TURN_CHARS:
         return True
     return picture and facts['wide']
 
@@ -243,6 +252,9 @@ def record(raw, pdf_sha256) -> dict:
             kept.append({**facts, 'kinds': kinds})
     kept.sort(key=lambda item: item['n'])
     checked = len(seen) - sum(1 for item in kept if not item['read'])
+    if pages and not checked:  # not one page could be read: the file was not checked, in time or at all
+        return {**base, 'ok': False, 'error': TIME if raw.get('late') is True else UNREADABLE, 'pages': pages,
+                'checked': 0, 'form': {'fields': 0, 'xfa': False}, 'warnings': [], 'page': []}
     form = {'fields': count(raw.get('fields')), 'xfa': raw.get('xfa') is True}
     warnings = [{'kind': kind, 'pages': sorted(flagged[kind])} for kind in PAGE_KINDS if kind in flagged]
     if form['xfa']:
@@ -453,3 +465,527 @@ def _segments(pages: list, kinds_of: dict, facts: dict) -> str:
     parts = [NOTE_SEGMENTS[key][len(groups[key]) > 1].format(
         pages=_pages_named(_runs(groups[key]), len(groups[key]) > 1, capital=False)) for key in order if key in groups]
     return ' and '.join(parts)
+
+
+# --- the bounded parse: in the worker only (studio.jobs._page_check) ---------------------------------------------------
+# The PDF is read by pypdf in a forked child (studio.bounded) under the date stage's limits, and takes turns with the date
+# stage's own reads (dates._TEXT_TURN, one child at a time per worker process: two children of PDF_TEXT_MEMORY_BYTES each
+# could pass the worker container's memory). pypdf is imported in the parent before the fork (never in the web); the
+# child silences its log and warnings, catches every error but MemoryError and returns plain numbers, booleans and fixed
+# words only - an error's class name, never a message or a traceback, which could quote the file's bytes into the log.
+# Text is read by plain-mode extract_text (layout mode ignores visitors) with an operator visitor before and after each
+# operation, which keeps its own graphics state - the matrix (pypdf starts each form's afresh), the text render mode
+# (pypdf has no Tr handler), the alpha and the resources of the form being read - and counts what it needs; images are
+# never decoded (page.images would decode each): their pixel sizes come from their dictionaries, their placement from
+# the matrix. The visitor never raises but for the soft deadline at a page's top level, where pypdf's call is unguarded
+# and an exception ends that page's extraction - the page is then unread, as is a page past one of the caps below.
+
+MAX_PAGES = dates.PDF_PAGES  # the first 200 pages are checked; a longer file is partly checked
+SECONDS = dates.PDF_TEXT_SECONDS  # the child's wall clock (45 s), which bounded.run_bounded keeps
+MEMORY_BYTES = dates.PDF_TEXT_MEMORY_BYTES  # the child's address-space growth (768 MiB)
+WAIT_SECONDS = 150  # the longest wait for the date stage's turn; past it the check is not made (BUSY)
+SOFT_SECONDS = 38  # inside the child: past this, what was read is returned and the remaining pages are unread
+STACK_DEPTH = 256  # graphics states saved (q) and not restored, per page
+FORM_DEPTH = 32  # forms open inside one another (cycles and fan-out are pypdf's own limit to keep)
+TEXT_RUNS = 50_000  # text-showing operations whose place is kept, per page, for text a later picture hides
+PICTURES = 1_000  # images spanning the page counted toward a covering picture, per page
+COMPARISONS = 5_000_000  # text places compared with pictures, per page
+ANNOTS = 10_000  # annotations looked at, per page
+CLOCK_EVERY = 256  # operations between two looks at the soft deadline
+IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+SHOW_TEXT = (b'Tj', b"'", b'"', b'TJ')
+PAINTS = (b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*')
+HIDDEN_MODES = (3, 7)  # text render modes that paint nothing
+COORDINATE_LIMIT = 1e7  # a page box coordinate beyond this is not a page
+
+
+class _Deadline(Exception):
+    """The child's soft deadline passed: the page being read is unread and no further page is read."""
+
+
+def facts(data, *, seconds=SECONDS, memory_bytes=MEMORY_BYTES, wait_seconds=WAIT_SECONDS,
+          soft_seconds=SOFT_SECONDS) -> dict:
+    """The check's answer for a PDF's bytes, for ``record``: {'ok': True, 'pages', 'fields', 'xfa', 'page': [one entry
+    per page looked at, the first MAX_PAGES], 'late': whether the soft deadline ended the reading} or {'ok': False,
+    'error': a fixed word} - not a PDF, encrypted (only an empty password is tried), unreadable, past its time or
+    memory, busy (the date stage's turn was not free within ``wait_seconds``), or failed. Never raises; logs an error's
+    class name only. The worker's call only: pypdf is loaded here, before the fork, so each bounded child inherits
+    it."""
+    from . import bounded
+    import pypdf  # noqa: F401 - loaded here, in the worker, so the bounded child inherits it (never in the web)
+
+    if not isinstance(data, bytes) or data.lstrip()[:5] != b'%PDF-':
+        return {'ok': False, 'error': NOT_A_PDF}
+    if not dates._TEXT_TURN.acquire(timeout=wait_seconds):
+        return {'ok': False, 'error': BUSY}
+    try:
+        answer = bounded.run_bounded(_check, data, soft_seconds, seconds=seconds, memory_bytes=memory_bytes)
+    except bounded.Overrun as exc:
+        return {'ok': False, 'error': exc.reason if exc.reason in (TIME, MEMORY) else FAILED}
+    except Exception as exc:  # noqa: BLE001 - run_bounded logged the child's failure; the round goes on
+        log.warning('the pages of a PDF could not be checked (%s)', type(exc).__name__)
+        return {'ok': False, 'error': FAILED}
+    finally:
+        dates._TEXT_TURN.release()
+    if not isinstance(answer, dict):
+        return {'ok': False, 'error': FAILED}
+    if answer.get('ok') is False and isinstance(answer.get('kind'), str):
+        log.info('the pages of a PDF could not be read (%s)', answer['kind'][:80])  # a class name, never a message
+    return answer
+
+
+def _check(data: bytes, soft_seconds: float) -> dict:
+    """In the bounded child: the check's answer (facts), pypdf's log and warnings silenced - its child loggers too
+    (dates._read_pdf's REFUTE-2) - and every error but MemoryError answered by its class name alone."""
+    import warnings
+
+    warnings.simplefilter('ignore')
+    logging.getLogger('pypdf').setLevel(logging.CRITICAL + 1)
+    logging.getLogger('pypdf').disabled = True
+    for name in list(logging.root.manager.loggerDict):
+        if name.startswith('pypdf.'):
+            logging.getLogger(name).disabled = True
+    try:
+        return _read(data, time.monotonic() + soft_seconds)
+    except MemoryError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - its class only: the file is not read here, never guessed
+        return {'ok': False, 'error': UNREADABLE, 'kind': type(exc).__name__}
+
+
+def _read(data: bytes, deadline: float) -> dict:
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(data), strict=False)
+    if reader.is_encrypted:
+        try:
+            opened = reader.decrypt('')
+        except Exception:  # noqa: BLE001 - a file that does not open with no password is not read
+            opened = 0
+        if not opened:
+            return {'ok': False, 'error': ENCRYPTED}
+    total = len(reader.pages)
+    fields, xfa = _form(reader)
+    found, late = [], False
+    for index in range(min(total, MAX_PAGES)):
+        number_ = index + 1
+        if late or time.monotonic() > deadline:
+            late = True
+            found.append({'n': number_, 'read': False})
+            continue
+        try:
+            found.append(_page(reader.pages[index], number_, deadline))
+        except _Deadline:
+            late = True
+            found.append({'n': number_, 'read': False})
+        except MemoryError:
+            raise
+        except Exception:  # noqa: BLE001 - this page is unread; the others are still read
+            found.append({'n': number_, 'read': False})
+    return {'ok': True, 'pages': int(total), 'fields': fields, 'xfa': xfa, 'page': found, 'late': late}
+
+
+def _resolve(value):
+    """``value`` with its indirect references followed (a few, never in a loop); None for a PDF null."""
+    from pypdf.generic import NullObject
+
+    for _ in range(8):
+        if isinstance(value, NullObject):
+            return None
+        follow = getattr(value, 'get_object', None)
+        if follow is None:
+            return value
+        target = follow()
+        if target is value:
+            return value
+        value = target
+    return None
+
+
+def _real(value) -> Optional[float]:
+    """A finite number as a plain float, or None (a bool, a name, NaN, an infinity, an integer past a float's)."""
+    if type(value) is bool or not isinstance(value, (int, float)):
+        return None
+    try:
+        number_ = float(value)
+    except OverflowError:
+        return None
+    return number_ if math.isfinite(number_) else None
+
+
+def _matrix(value) -> Optional[tuple]:
+    """Six finite numbers as a plain tuple, or None."""
+    items = list(value)[:6] if isinstance(value, (list, tuple)) else []
+    numbers = [_real(item) for item in items]
+    return tuple(numbers) if len(numbers) == 6 and None not in numbers else None
+
+
+def _mult(first: tuple, second: tuple) -> Optional[tuple]:
+    """The matrix ``first`` then ``second`` (PDF's row-vector order: cm makes the CTM ``m`` times the CTM); None when
+    a product is not finite (finite numbers can multiply past a float)."""
+    a, b, c, d, e, f = first
+    p, q, r, s, t, u = second
+    product = (a * p + b * r, a * q + b * s, c * p + d * r, c * q + d * s, e * p + f * r + t, e * q + f * s + u)
+    return product if all(math.isfinite(item) for item in product) else None
+
+
+def _form(reader) -> tuple:
+    """(the AcroForm's top-level fields counted, whether it carries XFA): never a field's name or value
+    (get_fields would return them)."""
+    try:
+        root = _resolve(reader.trailer.get('/Root'))
+        acro = _resolve(root.get('/AcroForm')) if isinstance(root, dict) else None
+        if not isinstance(acro, dict):
+            return 0, False
+        fields = _resolve(acro.get('/Fields'))
+        return (min(len(fields), MAX_COUNT) if isinstance(fields, list) else 0), _resolve(acro.get('/XFA')) is not None
+    except MemoryError:
+        raise
+    except Exception:  # noqa: BLE001 - a form that cannot be read is counted as none
+        return 0, False
+
+
+def _rect(value) -> Optional[tuple]:
+    numbers = [_real(item) for item in _resolve(value)] if isinstance(_resolve(value), list) else []
+    if len(numbers) != 4 or None in numbers or any(abs(item) > COORDINATE_LIMIT for item in numbers):
+        return None
+    x0, y0, x1, y1 = numbers
+    box = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+    return box if box[2] > box[0] and box[3] > box[1] else None
+
+
+def _box(page) -> Optional[tuple]:
+    """The page's visible box in default user space: its crop box within its media box (a crop box alone, or the
+    media box alone, when the other is missing); None when neither is a box with an area."""
+    media, crop = _rect(page.get('/MediaBox')), _rect(page.get('/CropBox'))
+    if media is None or crop is None:
+        return media or crop
+    box = (max(media[0], crop[0]), max(media[1], crop[1]), min(media[2], crop[2]), min(media[3], crop[3]))
+    return box if box[2] > box[0] and box[3] > box[1] else media
+
+
+def _rotation(page) -> int:
+    """The page's /Rotate as a quarter turn clockwise (0, 90, 180 or 270); anything that is not a multiple of 90 is
+    0, as a viewer ignores it."""
+    value = _real(_resolve(page.get('/Rotate')))
+    if value is None or value != int(value) or int(value) % 90:
+        return 0
+    return int(value) % 360
+
+
+def _user_unit(page) -> float:
+    value = _real(_resolve(page.get('/UserUnit')))
+    return value if value is not None and 0.01 <= value <= 1000 else 1.0
+
+
+def _widgets(page) -> int:
+    """The page's form-field widgets that can be seen: not hidden (annotation flags 2 and 32) and with an area."""
+    annots = _resolve(page.get('/Annots'))
+    found = 0
+    for item in annots[:ANNOTS] if isinstance(annots, list) else ():
+        try:
+            annot = _resolve(item)
+            if not isinstance(annot, dict) or annot.get('/Subtype') != '/Widget':
+                continue
+            flags = _real(_resolve(annot.get('/F'))) or 0
+            if int(flags) & (2 | 32) or _rect(annot.get('/Rect')) is None:
+                continue
+            found += 1
+        except MemoryError:
+            raise
+        except Exception:  # noqa: BLE001 - an annotation that cannot be read is not counted
+            continue
+    return found
+
+
+def _page(page, number_: int, deadline: float) -> dict:
+    """One page's facts: its text counted by plain extract_text (non-space characters), and what the visitor saw."""
+    resources = page.get_inherited('/Resources', None) if hasattr(page, 'get_inherited') else page.get('/Resources')
+    visitor = _Visitor(_box(page), _rotation(page), _user_unit(page), deadline, _resolve(resources))
+    text = page.extract_text(visitor_operand_before=visitor.before, visitor_operand_after=visitor.after)
+    if not visitor.calls:
+        visitor.walk(page)  # pypdf reads nothing of a page with no resources: its images and paths are still seen
+    chars = sum(1 for character in text if not character.isspace()) if isinstance(text, str) else 0
+    return visitor.facts(number_, chars, _widgets(page))
+
+
+class _Visitor:
+    """What one page's operations show, followed through visitor_operand_before and visitor_operand_after: the
+    graphics state (the matrix, the text render mode, whether painting is see-through, the current font's code width)
+    saved by q and by each form, the resources of the form being read, the text shown at each right angle, the text
+    hidden (render mode 3 or 7, or under an opaque covering picture painted after it), the path paints, and every image
+    spanning the page. It never raises but _Deadline at the page's top level; anything else it cannot follow makes the
+    page unread (``broken``)."""
+
+    def __init__(self, box, rotate, unit, deadline, resources):
+        from pypdf.generic import NameObject, TextStringObject
+
+        self.names, self.texts = NameObject, TextStringObject
+        self.box, self.rotate, self.unit, self.deadline = box, rotate, unit, deadline
+        self.resources = resources if isinstance(resources, dict) else {}
+        # (matrix, render mode, alpha below 1, soft mask, bytes per character code)
+        self.state = (IDENTITY, 0, False, False, 1)
+        self.saved, self.frames, self.dos = [], [], []
+        self.runs, self.hidden, self.turn, self.paints, self.pictures = [], 0, [0, 0, 0, 0], 0, []
+        self.compared, self.calls, self.broken, self.late = 0, 0, False, False
+
+    # -- the two callbacks ---------------------------------------------------------------------------------------------
+
+    def before(self, operator, operands, cm=None, tm=None):
+        self.calls += 1
+        if self._late():
+            self.broken = True
+            if not self.dos:
+                raise _Deadline()
+        if operator == b'Do':
+            pushed = False
+            if not self.broken:
+                pushed = self._guarded(self._do, operands)
+            self.dos.append(pushed is True)
+            return
+        if not self.broken:
+            self._guarded(self._operation, operator, operands, tm)
+
+    def after(self, operator, operands, cm=None, tm=None):
+        if operator == b'Do' and self.dos:
+            if self.dos.pop() and not self.broken:
+                self._guarded(self._close_form)
+        if not self.dos and self._late():
+            self.broken = True
+            raise _Deadline()
+
+    def walk(self, page):
+        """The page's own operations, for a page pypdf's extraction never reads (no resources)."""
+        contents = page.get_contents()
+        for operands, operator in contents.operations if contents is not None else ():
+            self.before(operator, operands, None, list(IDENTITY))
+            self.after(operator, operands, None, list(IDENTITY))
+
+    def _late(self) -> bool:
+        if not self.late and self.calls % CLOCK_EVERY == 0:
+            self.late = time.monotonic() > self.deadline
+        return self.late
+
+    def _guarded(self, work, *args):
+        try:
+            return work(*args)
+        except MemoryError:
+            raise
+        except Exception:  # noqa: BLE001 - never raised into pypdf: the page is unread
+            self.broken = True
+            return None
+
+    # -- the operations ----------------------------------------------------------------------------------------------
+
+    def _operation(self, operator, operands, tm):
+        matrix, mode, faint, masked, width = self.state
+        if operator == b'q':
+            if len(self.saved) >= STACK_DEPTH:
+                self.broken = True
+            else:
+                self.saved.append(self.state)
+        elif operator == b'Q':
+            floor = self.frames[-1][2] if self.frames else 0
+            if len(self.saved) > floor:
+                self.state = self.saved.pop()
+        elif operator == b'cm':
+            given = _matrix(operands)
+            product = _mult(given, matrix) if given is not None else None
+            if product is not None:  # one that cannot be followed is left out (pypdf's own extractor resets instead)
+                self.state = (product, mode, faint, masked, width)
+        elif operator == b'Tr':
+            given = operands[0] if isinstance(operands, list) and operands else None
+            if type(given) is not bool and isinstance(given, int) and 0 <= given <= 7:
+                self.state = (matrix, int(given), faint, masked, width)
+        elif operator == b'Tf':
+            self.state = (matrix, mode, faint, masked, self._code_width(operands))
+        elif operator == b'gs':
+            self._graphics_state(operands)
+        elif operator in SHOW_TEXT:
+            self._show(operator, operands, tm)
+        elif operator in PAINTS:
+            self.paints += 1
+        elif operator == b'INLINE IMAGE':
+            settings = operands.get('settings') if isinstance(operands, dict) else None
+            if isinstance(settings, dict):
+                self._image(_count_value(settings.get('/W', settings.get('/Width'))),
+                            _count_value(settings.get('/H', settings.get('/Height'))),
+                            stencil=_resolve(settings.get('/IM', settings.get('/ImageMask'))) is True,
+                            soft=False, keyed=False)
+
+    def _named(self, category, operands):
+        """The resource ``operands[0]`` names in the current resources' ``category``, followed; None when there is
+        none."""
+        name = operands[0] if isinstance(operands, list) and operands else None
+        group = _resolve(self.resources.get(category))
+        return _resolve(group.get(name)) if isinstance(group, dict) and isinstance(name, str) else None
+
+    def _code_width(self, operands) -> int:
+        """Bytes per character code of the font Tf selects: 2 for a composite (Type0) font, else 1."""
+        font = self._named('/Font', operands)
+        return 2 if isinstance(font, dict) and font.get('/Subtype') == '/Type0' else 1
+
+    def _graphics_state(self, operands):
+        matrix, mode, faint, masked, width = self.state
+        found = self._named('/ExtGState', operands)
+        if not isinstance(found, dict):
+            return
+        if '/ca' in found:
+            alpha = _real(_resolve(found.get('/ca')))
+            faint = alpha is not None and alpha < 1
+        if '/SMask' in found:
+            mask = _resolve(found.get('/SMask'))
+            masked = mask is not None and mask != '/None'
+        self.state = (matrix, mode, faint, masked, width)
+
+    def _codes(self, value) -> int:
+        """Character codes in one shown string, spaces left out where the font's codes are single bytes."""
+        if isinstance(value, self.names):
+            return 0
+        if isinstance(value, self.texts):
+            raw = value.original_bytes
+        elif isinstance(value, (bytes, bytearray)):
+            raw = bytes(value)
+        else:
+            return 0
+        width = self.state[4]
+        return len(raw) // 2 if width == 2 else len(raw) - raw.count(b' ')
+
+    def _show(self, operator, operands, tm):
+        items = operands if isinstance(operands, list) else []
+        if operator == b'"':
+            items = items[2:3]
+        elif operator == b'TJ':
+            items = list(items[0]) if items and isinstance(items[0], list) else []
+        else:
+            items = items[:1]
+        shown = sum(self._codes(item) for item in items)
+        if shown <= 0:
+            return
+        shown_at = _mult(_matrix(tm) or IDENTITY, self.state[0])
+        if shown_at is None:
+            return
+        a, b, _c, _d, x, y = shown_at
+        if a or b:
+            angle = (math.degrees(math.atan2(b, a)) - self.rotate) % 360  # as shown: /Rotate turns it clockwise
+            quarter = int(((angle + 45) % 360) // 90)
+            if abs((angle - quarter * 90 + 180) % 360 - 180) <= TURN_TOLERANCE:
+                self.turn[quarter] += shown
+        if self.state[1] in HIDDEN_MODES:
+            self.hidden += shown
+        elif self.box is not None and self.box[0] <= x <= self.box[2] and self.box[1] <= y <= self.box[3]:
+            if len(self.runs) >= TEXT_RUNS:
+                self.broken = True
+            else:
+                self.runs.append((x, y, shown))
+
+    def _do(self, operands) -> bool:
+        """An XObject painted: an image is measured; a form opens a frame of its own (its resources, its matrix times
+        the current one, the graphics state saved) - True, so the matching after() closes it."""
+        target = self._named('/XObject', operands)
+        if not isinstance(target, dict):
+            return False
+        subtype = target.get('/Subtype')
+        if subtype == '/Image':
+            soft = _resolve(target.get('/SMask')) is not None or bool(_real(_resolve(target.get('/SMaskInData'))))
+            self._image(_count_value(target.get('/Width')), _count_value(target.get('/Height')),
+                        stencil=_resolve(target.get('/ImageMask')) is True, soft=soft,
+                        keyed=_resolve(target.get('/Mask')) is not None)
+            return False
+        if subtype != '/Form':
+            return False
+        if len(self.frames) >= FORM_DEPTH:
+            self.broken = True
+            return False
+        own = _matrix(_resolve(target.get('/Matrix'))) or IDENTITY
+        resources = _resolve(target.get('/Resources'))
+        matrix, mode, faint, masked, width = self.state
+        self.frames.append((self.resources, self.state, len(self.saved)))
+        self.resources = resources if isinstance(resources, dict) else self.resources
+        self.state = (_mult(own, matrix) or matrix, mode, faint, masked, width)
+        return True
+
+    def _close_form(self):
+        self.resources, self.state, depth = self.frames.pop()
+        del self.saved[depth:]
+
+    def _image(self, width, height, *, stencil, soft, keyed):
+        """An image painted through the current matrix (the unit square): one that spans COVER_SPAN of the page's
+        width or height and is not see-through counts toward a covering picture, with its lower dpi figure; one that is
+        also opaque hides the text painted before it where it lies."""
+        if self.box is None:
+            return
+        matrix, _mode, faint, masked, _width = self.state
+        a, b, c, d, e, f = matrix
+        xs, ys = (e, e + a, e + c, e + a + c), (f, f + b, f + d, f + b + d)
+        left, bottom = max(min(xs), self.box[0]), max(min(ys), self.box[1])
+        right, top = min(max(xs), self.box[2]), min(max(ys), self.box[3])
+        page_width, page_height = self.box[2] - self.box[0], self.box[3] - self.box[1]
+        if right <= left or top <= bottom:
+            return
+        if (right - left) < COVER_SPAN * page_width and (top - bottom) < COVER_SPAN * page_height:
+            return  # a logo, a photo of a grid: never part of a covering picture
+        if faint or masked or soft:
+            return  # see-through (a watermark): it covers nothing
+        if len(self.pictures) >= PICTURES:
+            self.broken = True
+            return
+        across, down = math.hypot(a, b) * self.unit / 72, math.hypot(c, d) * self.unit / 72
+        figures = [pixels / inches for pixels, inches in ((width, across), (height, down)) if pixels and inches > 0]
+        figures = [figure for figure in figures if math.isfinite(figure)]
+        self.pictures.append((left, bottom, right, top, min(figures) if figures else None))
+        if stencil or keyed or not self.runs:
+            return  # a stencil or a keyed image lets what is under it show
+        kept = []
+        for x, y, shown in self.runs:
+            if left <= x <= right and bottom <= y <= top:
+                self.hidden += shown
+            else:
+                kept.append((x, y, shown))
+        self.compared += len(self.runs)
+        self.runs = kept
+        if self.compared > COMPARISONS:
+            self.broken = True
+
+    # -- the page's facts ----------------------------------------------------------------------------------------------
+
+    def facts(self, number_: int, chars: int, widgets: int) -> dict:
+        if self.broken:
+            return {'n': number_, 'read': False}
+        cover, dpi, wide = 0.0, None, False
+        if self.box is not None:
+            width, height = self.box[2] - self.box[0], self.box[3] - self.box[1]
+            cover = min(_union(self.pictures) / (width * height), 1.0)
+            largest = max(self.pictures, key=lambda item: (item[2] - item[0]) * (item[3] - item[1]), default=None)
+            dpi = largest[4] if largest is not None else None
+            if self.rotate in (90, 270):
+                width, height = height, width
+            wide = width > height
+        return {'n': number_, 'read': True, 'chars': int(chars), 'hidden': int(min(self.hidden, chars)),
+                'cover': float(cover), 'dpi': float(dpi) if dpi is not None else None, 'paints': int(self.paints),
+                'turn': [int(item) for item in self.turn], 'rotate': int(self.rotate), 'wide': bool(wide),
+                'widgets': int(widgets)}
+
+
+def _count_value(value) -> Optional[int]:
+    """An image's pixel count along one side: a positive whole number, or None."""
+    number_ = _real(_resolve(value))
+    return int(number_) if number_ is not None and number_ >= 1 and number_ == int(number_) else None
+
+
+def _union(rectangles) -> float:
+    """The area the rectangles (left, bottom, right, top, ...) cover together, each place counted once."""
+    edges = sorted({item[0] for item in rectangles} | {item[2] for item in rectangles})
+    total = 0.0
+    for left, right in zip(edges, edges[1:]):
+        spans = sorted((item[1], item[3]) for item in rectangles if item[0] <= left and item[2] >= right)
+        covered, reach = 0.0, None
+        for bottom, top in spans:
+            if reach is None or bottom > reach:
+                covered += top - bottom
+                reach = top
+            elif top > reach:
+                covered += top - reach
+                reach = top
+        total += (right - left) * covered
+    return total

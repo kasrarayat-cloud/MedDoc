@@ -1,0 +1,350 @@
+"""Made-up PDFs for release 4.5's page check (studio.pagecheck; tests/test_pagecheck_facts.py and the jobs tests): a typed
+page, a picture-only page (a scan), hidden text over a picture and under it, low resolution, sideways with and without
+/Rotate, form fields, a blank page, words drawn as shapes, a photo grid, a letterhead under real text, scan strips, a
+fax header over a scan - built with reportlab and Pillow the way tests/test_bulk_refute2.py builds a scan - and crafted
+bytes for what reportlab does not write (a form with a /Matrix, an inline image, cyclic forms, broken numbers). Every
+word is invented; no real document is read. Imports nothing of Django, so a calibration run can load it by path."""
+import io
+import zlib
+
+LETTER = (612.0, 792.0)
+LANDSCAPE = (792.0, 612.0)
+SENTENCES = ('Synthetic colonoscopy note for a made-up patient.', 'The scope was advanced to the cecum without difficulty.',
+             'A 9 mm sessile polyp in the sigmoid colon was removed with a cold snare.',
+             'Retrieval was complete and hemostasis was assured.', 'Bowel preparation was rated adequate.',
+             'Impression: one polyp removed; follow-up in three years.')
+PLANTED = 'QUOKKAPLANTED'  # a word planted in a file: it must never appear in the facts or the logs
+
+
+def text_lines(count: int) -> list:
+    return [SENTENCES[index % len(SENTENCES)] for index in range(count)]
+
+
+def png(width: int, height: int, *, lines: int = 40, mode: str = 'L', ink: bool = True) -> bytes:
+    """A white picture of a page with dark text-like lines (Pillow), PNG."""
+    from PIL import Image, ImageDraw
+
+    image = Image.new(mode, (width, height), 'white')
+    if ink:
+        draw = ImageDraw.Draw(image)
+        step = max(height // max(lines + 4, 1), 2)
+        for index in range(lines):
+            top = step * (index + 2)
+            draw.rectangle([width // 10, top, width - width // 10 - (index % 5) * width // 20, top + max(step // 3, 1)],
+                           fill='black')
+    out = io.BytesIO()
+    image.save(out, format='PNG')
+    return out.getvalue()
+
+
+def _canvas(pagesize=LETTER, **options):
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    return buffer, canvas.Canvas(buffer, pagesize=pagesize, **options)
+
+
+def _typed_on(page, lines: int, *, top: float = None, mode: int = 0, size: float = 10, left: float = 54,
+              angle: int = 0):
+    width, height = page._pagesize
+    text = page.beginText(left, (top if top is not None else height - 54))
+    if angle == 90:  # the baseline runs up the page, in the page's own space
+        text.setTextTransform(0, 1, -1, 0, 54, 54)
+    text.setFont('Helvetica', size)
+    text.setTextRenderMode(mode)
+    for line in text_lines(lines):
+        text.textLine(line)
+    page.drawText(text)
+
+
+def _image(page, data: bytes, x: float, y: float, width: float, height: float):
+    from reportlab.lib.utils import ImageReader
+
+    page.drawImage(ImageReader(io.BytesIO(data)), x, y, width=width, height=height)
+
+
+def typed(lines: int = 60, *, pagesize=LETTER, rotate: int = 0, pages: int = 1, size: float = 10,
+          angle: int = 0) -> bytes:
+    """Typed pages: about 50 characters a line, running ``angle`` degrees (0 or 90) in the page's own space; the
+    page's /Rotate set to ``rotate``."""
+    buffer, page = _canvas(pagesize)
+    for _ in range(pages):
+        _typed_on(page, lines, size=size, angle=angle)
+        page.showPage()
+    page.save()
+    return rotated(buffer.getvalue(), rotate) if rotate else buffer.getvalue()
+
+
+def rotated(data: bytes, degrees) -> bytes:
+    """``data`` with /Rotate set on every page (pypdf; the page box and the content unchanged - reportlab's own
+    rotation swaps the media box). ``degrees``: a number, or any value written as it is (a name, a string)."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject, NumberObject, PdfObject
+
+    writer = PdfWriter()
+    for one in PdfReader(io.BytesIO(data)).pages:
+        one[NameObject('/Rotate')] = degrees if isinstance(degrees, PdfObject) else NumberObject(degrees)
+        writer.add_page(one)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def scan(pixels=(2550, 3300), *, pagesize=LETTER, margin: float = 0.0, ocr: int = 0, under: int = 0,
+         header: str = '', rotate: int = 0, strips: int = 0, ocr_angle: int = 0, pages: int = 1) -> bytes:
+    """A picture-only page: a picture of ``pixels`` over the page (inside ``margin`` points), as a scanner makes one.
+    ``ocr``: lines of a scanner's hidden text over it (render mode 3), turned ``ocr_angle`` degrees in the page's own
+    space (0 or 90); ``under``: lines of ordinary text painted before the picture, which hides them; ``header``: visible words
+    painted over it (a fax header); ``strips``: the picture painted as that many full-width bands; ``rotate``: the
+    page's /Rotate."""
+    buffer, page = _canvas(pagesize)
+    width, height = pagesize
+    data = png(*pixels)
+    for _ in range(pages):
+        if under:
+            _typed_on(page, under)
+        if strips:
+            from PIL import Image
+
+            picture = Image.open(io.BytesIO(data))
+            band = picture.height // strips
+            for index in range(strips):
+                part = picture.crop((0, index * band, picture.width, (index + 1) * band))
+                out = io.BytesIO()
+                part.save(out, format='PNG')
+                y = height - margin - (index + 1) * (height - 2 * margin) / strips
+                _image(page, out.getvalue(), margin, y, width - 2 * margin, (height - 2 * margin) / strips)
+        else:
+            _image(page, data, margin, margin, width - 2 * margin, height - 2 * margin)
+        if ocr:
+            _typed_on(page, ocr, mode=3, angle=ocr_angle)
+        if header:
+            page.setFont('Helvetica', 8)
+            page.drawString(36, height - 20, header)
+        page.showPage()
+    page.save()
+    return rotated(buffer.getvalue(), rotate) if rotate else buffer.getvalue()
+
+
+def blank(pages: int = 1) -> bytes:
+    buffer, page = _canvas()
+    for _ in range(pages):
+        page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
+def drawn(paints: int = 1500, *, caption: str = '') -> bytes:
+    """Words drawn as outlines: ``paints`` small filled glyph-like shapes (curves), and no text but ``caption``."""
+    buffer, page = _canvas()
+    for index in range(paints):
+        row, column = divmod(index, 90)
+        x, y = 40 + column * 6, 740 - row * 12
+        shape = page.beginPath()
+        shape.moveTo(x, y)
+        shape.curveTo(x + 1, y + 6, x + 4, y + 6, x + 5, y)
+        shape.lineTo(x + 3, y)
+        shape.curveTo(x + 3, y + 3, x + 2, y + 3, x + 2, y)
+        shape.close()
+        page.drawPath(shape, stroke=0, fill=1)
+    if caption:
+        page.setFont('Helvetica', 9)
+        page.drawString(40, 40, caption)
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
+def photo_grid() -> bytes:
+    """Four photos in a 2 x 2 grid (each 45% of the width), with short captions: never a covering picture."""
+    buffer, page = _canvas()
+    data = png(800, 600, lines=6, mode='RGB')
+    for index, (x, y) in enumerate(((36, 420), (318, 420), (36, 80), (318, 80))):
+        _image(page, data, x, y, 258, 300)
+        page.setFont('Helvetica', 8)
+        page.drawString(x, y - 12, f'Photo {index + 1}: made-up wound, day {index * 7}.')
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
+def letterhead(lines: int = 50) -> bytes:
+    """A full-page letterhead picture painted first, then real typed text over it."""
+    buffer, page = _canvas()
+    _image(page, png(1275, 1650, lines=3), 0, 0, *LETTER)
+    _typed_on(page, lines, top=650)
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
+def form(*, value: str = '10/14/2026', name: str = 'seen', checkbox: bool = True, pages: int = 1) -> bytes:
+    """A typed page with a filled text field (and a ticked box): an AcroForm whose widgets a viewer shows."""
+    buffer, page = _canvas()
+    for index in range(pages):
+        _typed_on(page, 10)
+        page.acroForm.textfield(name=f'{name}{index}', value=value, x=110, y=500, width=160, height=16,
+                                borderWidth=0, fontName='Helvetica', fontSize=11)
+        if checkbox:
+            page.acroForm.checkbox(name=f'dilated{index}', x=110, y=470, size=12, checked=True)
+        page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
+def encrypted(user: str = 'made-up-password', owner: str = 'owner-password') -> bytes:
+    from reportlab.lib import pdfencrypt
+
+    buffer, page = _canvas(encrypt=pdfencrypt.StandardEncryption(user, owner))
+    _typed_on(page, 20)
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
+def joined(*documents: bytes) -> bytes:
+    """The pages of each document, in order, as one PDF (pypdf)."""
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    for data in documents:
+        for one in PdfReader(io.BytesIO(data)).pages:
+            writer.add_page(one)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+# --- crafted bytes ----------------------------------------------------------------------------------------------------
+
+def assemble(objects: dict, root: int = 1, info: int = None) -> bytes:
+    """A PDF from hand-written objects {number: body bytes} with a cross-reference table that is right."""
+    out = io.BytesIO()
+    out.write(b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')
+    offsets = {}
+    for number in sorted(objects):
+        offsets[number] = out.tell()
+        out.write(b'%d 0 obj\n' % number + objects[number] + b'\nendobj\n')
+    xref = out.tell()
+    size = max(objects) + 1
+    out.write(b'xref\n0 %d\n0000000000 65535 f \n' % size)
+    for number in range(1, size):
+        out.write(b'%010d 00000 n \n' % offsets[number] if number in offsets else b'0000000000 65535 f \n')
+    trailer = b'/Size %d /Root %d 0 R' % (size, root) + (b' /Info %d 0 R' % info if info else b'')
+    out.write(b'trailer\n<< ' + trailer + b' >>\nstartxref\n%d\n%%%%EOF\n' % xref)
+    return out.getvalue()
+
+
+def stream(dictionary: bytes, data: bytes) -> bytes:
+    return b'<< ' + dictionary + b' /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
+
+
+def gray_image(width: int, height: int, extra: bytes = b'') -> bytes:
+    """An image XObject of ``width`` x ``height`` gray pixels, Flate-compressed (all white: its pixels are never read
+    by the check, only its dictionary)."""
+    data = zlib.compress(b'\xff' * (width * height))
+    return stream(b'/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 '
+                  b'/Filter /FlateDecode ' % (width, height) + extra, data)
+
+
+def one_page(content: bytes, resources: bytes = b'<< >>', *, page_extra: bytes = b'',
+             objects: dict = None, media: bytes = b'[0 0 612 792]') -> bytes:
+    """One crafted page (object 3) with ``content`` (object 4) and ``resources``; ``objects``: more, from 5."""
+    found = {1: b'<< /Type /Catalog /Pages 2 0 R >>', 2: b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+             3: b'<< /Type /Page /Parent 2 0 R /MediaBox ' + media + b' /Resources ' + resources +
+                b' /Contents 4 0 R ' + page_extra + b' >>',
+             4: stream(b'', content)}
+    found.update(objects or {})
+    return assemble(found)
+
+
+def form_with_matrix(width: int = 2550, height: int = 3300) -> bytes:
+    """A scan inside a Form XObject whose /Matrix scales the unit square to the page: the page paints only the form."""
+    return one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> >>', objects={
+        5: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Matrix [612 0 0 792 0 0] '
+                  b'/Resources << /XObject << /Im1 6 0 R >> >>', b'/Im1 Do'),
+        6: gray_image(width, height)})
+
+
+def inline_image(width: int = 85, height: int = 110) -> bytes:
+    """A whole-page inline image (BI ... ID ... EI), hex-encoded: 85 x 110 pixels on Letter is about 10 dpi."""
+    data = (b'ff' * (width * height)) + b'>'
+    return one_page(b'q 612 0 0 792 0 0 cm BI /W %d /H %d /BPC 8 /CS /G /F /AHx ID ' % (width, height) + data +
+                    b' EI Q')
+
+
+def inline_image_without_resources(width: int = 85, height: int = 110) -> bytes:
+    """The same, on a page with no /Resources at all (pypdf's extraction never reads such a page)."""
+    data = (b'ff' * (width * height)) + b'>'
+    found = {1: b'<< /Type /Catalog /Pages 2 0 R >>', 2: b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+             3: b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>',
+             4: stream(b'', b'q 612 0 0 792 0 0 cm BI /W %d /H %d /BPC 8 /CS /G /F /AHx ID ' % (width, height) + data
+                       + b' EI Q')}
+    return assemble(found)
+
+
+def cyclic_forms() -> bytes:
+    """Two forms that paint each other, and a scan beside them."""
+    return one_page(b'q /Fm1 Do Q q 612 0 0 792 0 0 cm /Im1 Do Q',
+                    b'<< /XObject << /Fm1 5 0 R /Im1 7 0 R >> >>', objects={
+                        5: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] '
+                                  b'/Resources << /XObject << /Fm2 6 0 R >> >>', b'/Fm2 Do'),
+                        6: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] '
+                                  b'/Resources << /XObject << /Fm1 5 0 R >> >>', b'/Fm1 Do'),
+                        7: gray_image(2550, 3300)})
+
+
+def broken_numbers() -> list:
+    """Crafted pages, each of which a careless reader could crash on or store NaN from: (name, bytes)."""
+    helvetica = b'/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>'
+    font = b'<< ' + helvetica + b' >>'
+    image = b'<< /XObject << /Im1 5 0 R >> >>'
+    both = b'<< /XObject << /Im1 5 0 R >> ' + helvetica + b' >>'
+    words = b'BT /F1 10 Tf 72 700 Td (' + PLANTED.encode() + b' words of a made-up note) Tj ET'
+    return [
+        ('infinite matrix', one_page(b'q 1e999 0 0 1e999 0 0 cm /Im1 Do Q ' + words, both,
+                                     objects={5: gray_image(100, 100)})),
+        ('nan words', one_page(b'q nan 0 0 nan 0 0 cm /Im1 Do Q', image, objects={5: gray_image(100, 100)})),
+        ('huge widths', one_page(b'q 612 0 0 792 0 0 cm /Im1 Do Q', image, objects={
+            5: gray_image(10, 10).replace(b'/Width 10 /Height 10', b'/Width 2147483648 /Height 2147483648')})),
+        ('zero page box', one_page(words, font, media=b'[0 0 0 0]')),
+        ('missing resources', one_page(b'q 612 0 0 792 0 0 cm /Im1 Do Q /Fm9 Do ' + words, b'<< >>')),
+        ('non-numeric render mode', one_page(b'BT /F1 10 Tf /Three Tr 72 700 Td (abc) Tj (' + PLANTED.encode() +
+                                             b') Tj ET', font)),
+        ('rotate a name', one_page(words, font, page_extra=b'/Rotate /Ninety')),
+        ('rotate 45', one_page(words, font, page_extra=b'/Rotate 45')),
+        ('rotate infinite', one_page(words, font, page_extra=b'/Rotate 1e999')),
+        ('user unit text', one_page(b'q 612 0 0 792 0 0 cm /Im1 Do Q', image, page_extra=b'/UserUnit (big)',
+                                    objects={5: gray_image(1700, 2200)})),
+        ('user unit zero', one_page(b'q 612 0 0 792 0 0 cm /Im1 Do Q', image, page_extra=b'/UserUnit 0',
+                                    objects={5: gray_image(1700, 2200)})),
+        ('short operands', one_page(b'q 1 0 cm Tr Tf Do Tj TJ BT ET Q gs', b'<< /ExtGState << /G 7 >> >>')),
+        ('wrong types', one_page(b'BT /F1 10 Tf [1 (x) /N 2] TJ 3 (y) 4 " ET q [1 2] cm (s) Do /G gs Q', font)),
+        ('deep saves', one_page(b'q ' * 5000 + b'0 0 m 1 1 l S ' + b'Q ' * 5000)),
+        ('finite numbers past a float', one_page(b'q 1e300 0 0 1e300 0 0 cm 1e300 0 0 1e300 0 0 cm /Im1 Do Q ' + words,
+                                                 both, objects={5: gray_image(100, 100)})),
+        ('integers past pypdf\'s number limit', one_page(b'q 612 0 0 792 0 0 cm /Im1 Do Q', image,
+                                           page_extra=b'/Rotate 1' + b'0' * 320, objects={
+                                               5: gray_image(10, 10).replace(b'/Width 10', b'/Width 1' + b'0' * 320)})),
+        ('cyclic forms', cyclic_forms()),
+    ]
+
+
+def planted_everywhere() -> bytes:
+    """A form-field value, a field name, a font name, an XObject name, an annotation's words and the document's title
+    all holding PLANTED, over a scan and typed words."""
+    word = PLANTED.encode()
+    font = b'/F' + word + b' << /Type /Font /Subtype /Type1 /BaseFont /' + word + b' >>'
+    content = (b'q 612 0 0 792 0 0 cm /' + word + b' Do Q BT /F' + word + b' 10 Tf 72 700 Td (' + word +
+               b' typed words) Tj ET')
+    found = {1: b'<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] >> >>',
+             2: b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+             3: b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << ' + font +
+                b' >> /XObject << /' + word + b' 5 0 R >> >> /Contents 4 0 R /Annots [6 0 R 7 0 R] >>',
+             4: stream(b'', content),
+             5: gray_image(1275, 1650),
+             6: b'<< /Type /Annot /Subtype /Widget /FT /Tx /T (' + word + b') /V (' + word + b') /Rect [100 100 300 '
+                b'120] /P 3 0 R >>',
+             7: b'<< /Type /Annot /Subtype /Text /Contents (' + word + b') /Rect [10 10 20 20] >>',
+             8: b'<< /Title (' + word + b') /Author (' + word + b') >>'}
+    return assemble(found, info=8)

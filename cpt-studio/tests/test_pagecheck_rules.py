@@ -99,6 +99,7 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(turn=[0, 0, 1500, 0]), ['sideways'])
         self.assertEqual(kinds(turn=[0, 0, 0, 1500]), ['sideways'])
         self.assertEqual(kinds(turn=[0, 19, 0, 0], chars=19), [])  # too little to say
+        self.assertEqual(kinds(turn=[0, 400, 0, 0], chars=19), [])  # codes in a font no reader maps: not text
         self.assertEqual(kinds(turn=[700, 600, 0, 0]), [])  # most of it reads upright
         self.assertEqual(kinds(rotate=90), [])  # /Rotate alone never warns
         self.assertEqual(kinds(rotate=90, wide=True), [])  # a typed landscape page reads upright
@@ -160,6 +161,13 @@ class RecordTests(SimpleTestCase):
             for key, item in value.items():
                 if key != 'kinds':  # fixed words: the rest are numbers and booleans
                     self.assertNotIsInstance(item, str)
+
+    def test_a_file_of_which_no_page_could_be_read_was_not_checked(self):
+        late = pc.record(raw(page(1, read=False), page(2, read=False), late=True), SHA)
+        self.assertEqual((late['ok'], late['error'], late['pages']), (False, 'time', 2))
+        broken = pc.record(raw(page(1, read=False)), SHA)
+        self.assertEqual((broken['ok'], broken['error']), (False, 'unreadable'))
+        self.assertEqual(pc.record(raw(), SHA)['ok'], True)  # a file of no page: nothing to check, nothing unread
 
     def test_a_page_beyond_the_count_or_named_twice_is_left_out(self):
         made = stored(page(2, **SCAN), page(2, chars=0), page(9, **SCAN), total=3)

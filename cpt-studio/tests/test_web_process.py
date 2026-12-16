@@ -96,7 +96,7 @@ except BaseException as exc:  # reported, never raised: the test reads the repor
 SDK = ('anthropic', 'httpx', 'httpx2', 'httpcore', 'pydantic', 'jiter', 'anyio')
 MARKERS = ('cptstudio.wsgi', 'cptstudio.urls', 'cptstudio.urls_admin', 'studio.api', 'studio.jobs',
            'studio.management.commands.run_worker', 'studio.fable.client', 'anthropic', 'studio.fable.answers',
-           'dictation.speech.transport', 'dictation.worker')
+           'dictation.speech.transport', 'dictation.worker', 'pypdf', 'studio.pagecheck')
 print('PROBE ' + json.dumps({
     'error': error, 'opened': opened, 'started': started, 'threads': threading.active_count(),
     'os_threads': len(os.listdir('/proc/self/task')),
@@ -126,6 +126,10 @@ JOBS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.jobs\n'
 # it - as the web does once studio.jobs runs the answer step - loads no AI library.
 ANSWERS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.fable.answers\n'
 WORKER_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.management.commands.run_worker\n'
+# Release 4.5 (the page check, studio.pagecheck): its rules and words are read by the web's surfaces, and pypdf is
+# imported only inside the bounded parse a worker's coding stage runs - so importing the module loads no PDF parser.
+PAGECHECK_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.pagecheck\n'
+PYPDF_CONTROL_STEP = DJANGO_SETUP_STEP + 'import pypdf\n'
 # Dictation Studio (DS-18, lane W): the modules of Dictation's speech and money a web view may import - none may load the
 # speech sender (dictation.speech.transport, httpx2) or the dictation loop (dictation.worker), which the worker loads at
 # its start through run_worker.
@@ -189,6 +193,30 @@ class TheWebLoadsNoAiLibraryTests(SimpleTestCase):
         for name in ('studio.management.commands.run_worker', 'studio.fable.client', 'anthropic'):
             with self.subTest(name=name):
                 self.assertIn(name, worker['loaded'])
+
+
+class ThePageCheckParserTests(SimpleTestCase):
+    """Release 4.5 (studio.pagecheck): the web never parses a PDF - pypdf is loaded only by the worker's coding stage,
+    inside pagecheck.facts, before its bounded child forks (as dates.pdf_texts loads it for the date stage)."""
+
+    def test_the_web_never_loads_pypdf(self):
+        web = import_probe(WEB_IMPORT_STEP)
+        self.assertIsNone(web['error'])
+        self.assertIn('studio.jobs', web['loaded'])  # the web was loaded, so the absence below is the web's
+        self.assertNotIn('pypdf', web['loaded'])
+
+    def test_importing_the_jobs_module_or_the_page_check_loads_no_pypdf(self):
+        for step, name in ((JOBS_IMPORT_STEP, 'studio.jobs'), (PAGECHECK_IMPORT_STEP, 'studio.pagecheck')):
+            with self.subTest(name=name):
+                found = import_probe(step)
+                self.assertIsNone(found['error'])
+                self.assertIn(name, found['loaded'])  # the module was imported, so the absence is its own
+                self.assertNotIn('pypdf', found['loaded'])
+
+    def test_the_probe_sees_pypdf_when_it_is_loaded(self):
+        found = import_probe(PYPDF_CONTROL_STEP)
+        self.assertIsNone(found['error'])
+        self.assertIn('pypdf', found['loaded'])
 
 
 class DictationSpeechSenderTests(SimpleTestCase):

@@ -1,0 +1,419 @@
+"""Release 4.5's page check, the bounded parse (studio.pagecheck.facts) over made-up PDFs (tests/support/pdf_corpus.py),
+each through the real bounded child: every kind with its negative controls (a photo grid, a letterhead under real text,
+a landscape table, a text-only page, a blank page); a scan inside a Form XObject with a /Matrix, an inline image (on a
+page with resources and on one without), scan strips, a scanner's hidden text in render mode 3, text painted under the
+picture, a fax header over a scan, an upright scan with /Rotate 90; an encrypted file, a file that is not a PDF, more
+than 200 pages; crafted bytes (infinite and NaN numbers, 2^31 widths, a zero page box, cyclic forms, missing resources, a
+non-numeric Tr, /Rotate and /UserUnit of the wrong kind) - never raising, every number finite, and a word planted in the
+file never in the facts or in anything either process writes to its log, stdout or stderr; the time and memory limits,
+the soft deadline, and the turn shared with the date stage (dates._TEXT_TURN). The PDFs that other tests already build
+are checked too (calibration: their expected kinds are pinned here). Synthetic files only; no network, no database.
+
+Calibration, measured on this corpus (the thresholds are pinned in tests/test_pagecheck_rules.py): a full-page scan
+covers 1.0 of its page; drawn inside margins it counts while it still spans COVER_SPAN of the height - up to 36 pt (0.5
+in) margins on Letter (cover 0.80), not at 40 pt; scans at 2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
+300, 200 and 150 dpi (not low), 1240x1604 reads 145.8 (low), the API's 952x1232 page picture 112; a fax header over a
+scan is 35 characters (picture), a scanner's hidden text 1,836 (hidden_text), a letterhead page 2,282 visible characters
+over a covering picture (nothing), a photo grid 0.0 cover; drawn text is flagged from 1,000 path paints (999 is not).
+"""
+import contextlib
+import io
+import json
+import logging
+import math
+import os
+import tempfile
+import threading
+import time
+import importlib.util
+from pathlib import Path
+from unittest import mock
+
+from django.test import SimpleTestCase
+
+from studio import bounded, dates
+from studio import pagecheck as pc
+from tests import test_bulk_refute1 as refute1
+from tests import test_bulk_refute2 as refute2
+from tests.support import bulk as bulk_support
+from tests.support import pdf_corpus as corpus
+
+SHA = 'c' * 64
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def checked(data, **limits):
+    """facts() and the record made of it, with the warnings as {kind: pages}."""
+    raw = pc.facts(data, **limits)
+    made = pc.record(raw, SHA)
+    return raw, made, {item['kind']: item['pages'] for item in made['warnings']}
+
+
+def first(raw) -> dict:
+    return raw['page'][0]
+
+
+@contextlib.contextmanager
+def everything_written():
+    """Everything written to stdout, stderr or any logger, by this process and by every child it forks while inside:
+    a file both processes write to (a root handler at DEBUG, and file descriptors 1 and 2). Yields a function that
+    returns what was written."""
+    sink = tempfile.NamedTemporaryFile(mode='w+b', delete=False)
+    sink.close()
+    handler = logging.FileHandler(sink.name)
+    handler.setLevel(logging.DEBUG)
+    root = logging.getLogger()
+    level, disabled = root.level, logging.root.manager.disable
+    saved = [os.dup(1), os.dup(2)]
+    target = os.open(sink.name, os.O_WRONLY | os.O_APPEND)
+    try:
+        logging.disable(logging.NOTSET)
+        root.addHandler(handler)
+        root.setLevel(logging.DEBUG)
+        os.dup2(target, 1)
+        os.dup2(target, 2)
+        yield lambda: Path(sink.name).read_bytes()
+    finally:
+        os.dup2(saved[0], 1)
+        os.dup2(saved[1], 2)
+        for fd in saved + [target]:
+            os.close(fd)
+        root.removeHandler(handler)
+        handler.close()
+        root.setLevel(level)
+        logging.disable(disabled)
+        os.unlink(sink.name)
+
+
+def finite(value) -> bool:
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(finite(item) for item in value.values())
+    if isinstance(value, list):
+        return all(finite(item) for item in value)
+    return True
+
+
+class KindTests(SimpleTestCase):
+    def test_a_typed_page_a_blank_page_and_a_landscape_table_get_nothing(self):
+        for name, data in (('typed', corpus.typed()), ('blank', corpus.blank()),
+                           ('landscape table', corpus.typed(pagesize=corpus.LANDSCAPE))):
+            with self.subTest(name=name):
+                raw, made, warned = checked(data)
+                self.assertEqual((raw['ok'], raw['pages'], warned), (True, 1, {}))
+                self.assertEqual(pc.page_check(made), {'state': 'checked', 'pages': 1, 'text': None, 'warnings': []})
+        self.assertEqual(first(checked(corpus.typed())[0])['turn'][1:], [0, 0, 0])
+
+    def test_a_picture_only_page_is_a_picture(self):
+        raw, made, warned = checked(corpus.scan())
+        self.assertEqual(warned, {'picture': [1]})
+        self.assertEqual((first(raw)['chars'], first(raw)['cover'], first(raw)['dpi']), (0, 1.0, 300.0))
+        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:35], 'Page 1 is a picture of a page. Quot')
+
+    def test_a_low_resolution_scan_is_one_rule(self):
+        self.assertEqual(checked(corpus.scan((1240, 1604)))[2], {'picture': [1], 'low_resolution': [1]})
+        self.assertEqual(checked(corpus.scan((1275, 1650)))[2], {'picture': [1]})  # 150 dpi: not under it
+        self.assertEqual(round(first(checked(corpus.scan((952, 1232)))[0])['dpi'], 1), 112.0)
+
+    def test_hidden_text_over_a_picture_and_under_it(self):
+        for name, data in (('render mode 3', corpus.scan(ocr=40)), ('painted under', corpus.scan(under=40))):
+            with self.subTest(name=name):
+                raw, made, warned = checked(data)
+                self.assertEqual(warned, {'hidden_text': [1]})
+                self.assertGreaterEqual(first(raw)['hidden'], 1000)
+                self.assertEqual(first(raw)['hidden'], first(raw)['chars'])
+                self.assertIn('hidden text behind it', pc.page_check(made)['warnings'][0]['text'])
+
+    def test_a_fax_header_over_a_scan_is_still_a_picture(self):
+        raw, _made, warned = checked(corpus.scan(header='FAX FROM MADE-UP CLINIC 555-0100 PAGE 1/3'))
+        self.assertEqual(warned, {'picture': [1]})
+        self.assertEqual((first(raw)['chars'], first(raw)['hidden']), (35, 0))
+
+    def test_sideways_with_and_without_rotate_and_an_upright_scan_with_rotate_90(self):
+        cases = (('a sideways scan, no /Rotate', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE),
+                  {'picture': [1], 'sideways': [1]}),
+                 ('a portrait scan shown sideways by /Rotate 90', corpus.scan(rotate=90),
+                  {'picture': [1], 'sideways': [1]}),
+                 ('typed text shown sideways by /Rotate 90', corpus.typed(rotate=90), {'sideways': [1]}),
+                 ('typed text upside down by /Rotate 180', corpus.typed(rotate=180), {'sideways': [1]}),
+                 ('typed text running up the page', corpus.typed(angle=90), {'sideways': [1]}),
+                 ('an upright scan with /Rotate 90', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE, rotate=90),
+                  {'picture': [1]}),
+                 ('the same with its scanner text', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE, rotate=90,
+                                                                ocr=40, ocr_angle=90), {'hidden_text': [1]}),
+                 ('a sideways scan with its scanner text', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE,
+                                                                      ocr=40, ocr_angle=90),
+                  {'hidden_text': [1], 'sideways': [1]}))
+        for name, data, expected in cases:
+            with self.subTest(name=name):
+                self.assertEqual(checked(data)[2], expected)
+        self.assertEqual(first(checked(corpus.typed(rotate=90))[0])['rotate'], 90)
+
+    def test_form_fields_are_counted_never_read(self):
+        raw, made, warned = checked(corpus.form(value=corpus.PLANTED, name=corpus.PLANTED.lower()))
+        self.assertEqual(warned, {'form_fields': [1]})
+        self.assertEqual((first(raw)['widgets'], raw['fields'], raw['xfa']), (2, 2, False))
+        self.assertNotIn(corpus.PLANTED.lower(), json.dumps(raw).lower())
+        self.assertEqual(made['form'], {'fields': 2, 'xfa': False})
+
+    def test_drawn_text_and_its_boundary(self):
+        self.assertEqual(checked(corpus.drawn(1000))[2], {'drawn_text': [1]})
+        self.assertEqual(checked(corpus.drawn(999))[2], {})
+        self.assertEqual(checked(corpus.drawn(1500, caption='Figure: made-up.'))[2], {'drawn_text': [1]})
+
+    def test_photo_grids_and_letterheads_never_count(self):
+        raw, _made, warned = checked(corpus.photo_grid())
+        self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
+        raw, _made, warned = checked(corpus.letterhead())
+        self.assertEqual((warned, first(raw)['cover']), ({}, 1.0))
+        self.assertGreater(first(raw)['chars'], 2000)
+        self.assertEqual(first(raw)['hidden'], 0)
+
+    def test_scan_strips_a_scan_inside_a_form_and_inline_images(self):
+        self.assertEqual(checked(corpus.scan(strips=10))[2], {'picture': [1]})
+        raw, _made, warned = checked(corpus.form_with_matrix())
+        self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1]}, 300.0))
+        for data in (corpus.inline_image(), corpus.inline_image_without_resources()):
+            raw, _made, warned = checked(data)
+            self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1], 'low_resolution': [1]}, 10.0))
+
+    def test_margins_measured_for_the_calibration(self):
+        self.assertEqual(checked(corpus.scan(margin=36))[2], {'picture': [1]})
+        self.assertEqual(round(first(checked(corpus.scan(margin=36))[0])['cover'], 2), 0.8)
+        self.assertEqual(checked(corpus.scan(margin=40))[2], {})  # 712 of 792 points: under COVER_SPAN
+
+    def test_a_multi_page_file_names_its_pages(self):
+        data = corpus.joined(corpus.typed(), corpus.scan(), corpus.scan(ocr=40), corpus.form(), corpus.scan())
+        raw, made, warned = checked(data)
+        self.assertEqual(warned, {'picture': [2, 5], 'hidden_text': [3], 'form_fields': [4]})
+        self.assertEqual([item['n'] for item in made['page']], [2, 3, 4, 5])
+
+
+class FileTests(SimpleTestCase):
+    def test_an_encrypted_file_is_tried_with_an_empty_password_only(self):
+        self.assertEqual(pc.facts(corpus.encrypted()), {'ok': False, 'error': 'encrypted'})
+        raw, _made, warned = checked(corpus.encrypted(user=''))
+        self.assertEqual((raw['ok'], warned), (True, {}))
+
+    def test_a_file_that_is_not_a_pdf(self):
+        for data in (b'hello', b'', 'a string', None, b'PK\x03\x04 a zip'):
+            self.assertEqual(pc.facts(data), {'ok': False, 'error': 'not_a_pdf'})
+        raw = pc.facts(b'%PDF-1.7\n' + corpus.PLANTED.encode() + b' nothing else')
+        self.assertEqual((raw['ok'], raw['error']), (False, 'unreadable'))
+
+    def test_more_than_200_pages_is_partly_checked(self):
+        raw, made, _warned = checked(corpus.typed(lines=5, pages=205))
+        self.assertEqual((raw['pages'], len(raw['page']), made['checked']), (205, 200, 200))
+        self.assertEqual(pc.page_check(made)['state'], 'partly_checked')
+        self.assertEqual(pc.page_check(made)['text'], 'Pages 201–205 were not checked.')
+
+    def test_the_pdfs_other_tests_build_read_as_their_pages_show(self):
+        expected = {
+            'ehr print, form header': (refute2.ehr_print_with_form_header(), {}),
+            'copied-forward, form header': (refute2.copied_forward_dos_with_form_header(), {}),
+            'visit line in a form': (refute2.p1_moved('form xobject'), {}),
+            'visit line rotated (upright majority)': (refute2.p1_moved('rotated'), {}),
+            # a scanned strip of 15% of the page beside no text: not a covering picture (a known limit)
+            'scanned strip, then typed': (refute2.scanned_visit_then_typed_summary(), {}),
+            'filled form': (refute2.filled_form(), {'form_fields': [1]}),
+            'split year': (refute1.split_year_pdf(), {}),
+            'blank': (bulk_support.blank_pdf(), {}),
+            'a typed note': (bulk_support.note('POST-OPERATIVE VISIT (synthetic)', 'Date: 10/14/2026'), {}),
+        }
+        for name, (data, kinds) in expected.items():
+            with self.subTest(name=name):
+                raw, _made, warned = checked(data)
+                self.assertTrue(raw['ok'])
+                self.assertEqual(warned, kinds)
+
+
+class ContainmentTests(SimpleTestCase):
+    def test_crafted_bytes_never_raise_and_every_number_is_finite(self):
+        for name, data in corpus.broken_numbers():
+            with self.subTest(name=name):
+                raw = pc.facts(data)
+                self.assertTrue(finite(raw), raw)
+                json.dumps(pc.record(raw, SHA), allow_nan=False)
+                self.assertNotIn(corpus.PLANTED, json.dumps(raw))
+                for item in raw.get('page', []):
+                    self.assertTrue(all(not isinstance(value, str) for value in item.values()))
+
+    def test_what_the_crafted_pages_read_as(self):
+        found = {name: pc.facts(data) for name, data in corpus.broken_numbers()}
+        self.assertEqual(first(found['infinite matrix'])['cover'], 0.0)  # an image placed by infinities covers nothing
+        self.assertEqual(first(found['zero page box'])['cover'], 0.0)
+        self.assertEqual(first(found['zero page box'])['wide'], False)
+        self.assertEqual(first(found['huge widths'])['cover'], 1.0)
+        self.assertLess(pc.record(found['huge widths'], SHA)['page'][0]['dpi'], math.inf)
+        self.assertEqual(first(found['non-numeric render mode'])['hidden'], 0)
+        for name in ('rotate a name', 'rotate 45', 'rotate infinite'):
+            self.assertEqual(first(found[name])['rotate'], 0, name)
+        for name in ('user unit text', 'user unit zero'):
+            self.assertEqual(first(found[name])['dpi'], 200.0, name)  # read as 1
+        self.assertEqual(first(found['cyclic forms'])['cover'], 1.0)  # pypdf's own cycle guard; the scan still seen
+        self.assertEqual(found['deep saves']['page'], [{'n': 1, 'read': False}])  # past STACK_DEPTH: unread
+        self.assertEqual(first(found['finite numbers past a float'])['cover'], 0.0)  # an overflowing cm is left out
+        self.assertEqual(found["integers past pypdf's number limit"]['error'], 'unreadable')
+
+    def test_a_planted_word_never_reaches_the_facts_or_any_log(self):
+        files = [corpus.planted_everywhere(), corpus.form(value=corpus.PLANTED, name=corpus.PLANTED),
+                 b'%PDF-1.7\n' + corpus.PLANTED.encode() + b'\n1 0 obj << /Type /' + corpus.PLANTED.encode() + b' >>',
+                 *(data for _name, data in corpus.broken_numbers())]
+        with everything_written() as written:
+            answers = [pc.facts(data) for data in files]
+            records = [pc.record(answer, SHA) for answer in answers]
+            with mock.patch.object(pc, '_check', greedy):  # an overrun on the way too
+                failing = pc.facts(files[0], memory_bytes=128 * 1024 * 1024)
+            with mock.patch.object(pc, '_check', telling):
+                pc.facts(files[0])
+            output = written()
+        for marker in (b'CHILD-MARKER-LOG', b'CHILD-MARKER-FD2', b'CHILD-MARKER-FD1'):
+            self.assertIn(marker, output)  # the capture sees what the bounded child writes
+        self.assertEqual(failing, {'ok': False, 'error': 'memory'})
+        self.assertIn(b'PdfStreamError', output)  # the capture works: the class name of the unreadable file is in it
+        self.assertNotIn(corpus.PLANTED.encode(), output)
+        self.assertNotIn(corpus.PLANTED, json.dumps(answers) + json.dumps(records))
+        self.assertEqual(pc.page_check(records[0])['warnings'][0]['kind'], 'picture')
+
+    def test_a_child_error_is_logged_by_its_class_never_its_message(self):
+        with self.assertLogs('studio.pagecheck', level='INFO') as logs:
+            raw = pc.facts(b'%PDF-1.7\n' + corpus.PLANTED.encode())
+        self.assertEqual(raw['error'], 'unreadable')
+        self.assertNotIn(corpus.PLANTED, '\n'.join(logs.output))
+        self.assertEqual(len(logs.output), 1)
+
+    def test_pypdf_is_pinned_at_the_version_the_visitor_was_written_against(self):
+        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.in').read_text().splitlines())
+        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.txt').read_text())
+        import pypdf
+        self.assertEqual(pypdf.__version__, '6.21.4')
+
+
+def telling(data, soft_seconds):
+    """A child that writes a marker through a logger, to stderr and to stdout (the capture's positive control)."""
+    import sys
+    logging.getLogger('studio.pagecheck').warning('CHILD-MARKER-LOG')
+    os.write(2, b'CHILD-MARKER-FD2\n')
+    os.write(1, b'CHILD-MARKER-FD1\n')
+    return {'ok': True, 'pages': 0, 'fields': 0, 'xfa': False, 'page': [], 'late': False}
+
+
+def slow(data, soft_seconds):
+    time.sleep(30)
+    return {'ok': True}
+
+
+def greedy(data, soft_seconds):
+    hoard = []
+    while True:
+        hoard.append(bytearray(64 * 1024 * 1024))
+
+
+class LimitTests(SimpleTestCase):
+    def test_past_its_time_or_its_memory_the_file_is_not_checked(self):
+        with mock.patch.object(pc, '_check', slow):
+            started = time.monotonic()
+            self.assertEqual(pc.facts(corpus.typed(), seconds=1), {'ok': False, 'error': 'time'})
+            self.assertLess(time.monotonic() - started, 10)
+        with mock.patch.object(pc, '_check', greedy):
+            self.assertEqual(pc.facts(corpus.typed(), memory_bytes=128 * 1024 * 1024),
+                             {'ok': False, 'error': 'memory'})
+        self.assertTrue(dates._TEXT_TURN.acquire(blocking=False))  # the turn was given back each time
+        dates._TEXT_TURN.release()
+
+    def test_the_soft_deadline_returns_what_was_read(self):
+        raw = pc.facts(corpus.typed(pages=3), soft_seconds=0)
+        self.assertEqual((raw['ok'], raw['late'], raw['page']), (True, True, [{'n': n, 'read': False} for n in (1, 2, 3)]))
+        made = pc.record(raw, SHA)
+        self.assertEqual((made['ok'], made['error']), (False, 'time'))  # not one page read: not checked, in time
+        real = pc._page
+
+        def then_late(*args):
+            found = real(*args)
+            time.sleep(0.6)  # the deadline passes once page 1 is read
+            return found
+
+        with mock.patch.object(pc, '_page', then_late):
+            part = pc._read(corpus.typed(pages=3), time.monotonic() + 0.5)  # the child's own reading, in-process
+        self.assertEqual([item['read'] for item in part['page']], [True, False, False])
+        self.assertTrue(part['late'])
+        self.assertEqual(pc.page_check(pc.record(part, SHA))['text'], 'Pages 2 and 3 were not checked.')
+
+    def test_a_page_past_the_deadline_mid_page_is_unread(self):
+        visitor = pc._Visitor((0, 0, 612, 792), 0, 1.0, time.monotonic() - 1, {})
+        with self.assertRaises(pc._Deadline):
+            for _ in range(pc.CLOCK_EVERY + 1):
+                visitor.before(b'q', [], None, list(pc.IDENTITY))
+        self.assertTrue(visitor.broken)
+        visitor = pc._Visitor((0, 0, 612, 792), 0, 1.0, time.monotonic() - 1, {})
+        visitor.dos.append(True)  # inside a form, where pypdf would swallow it: no raise, the page is unread
+        for _ in range(pc.CLOCK_EVERY + 1):
+            visitor.before(b'q', [], None, list(pc.IDENTITY))
+        self.assertTrue(visitor.broken)
+        self.assertEqual(visitor.facts(1, 10, 0), {'n': 1, 'read': False})
+
+    def test_the_visitor_never_raises_on_wrong_types(self):
+        visitor = pc._Visitor((0, 0, 612, 792), 0, 1.0, time.monotonic() + 60, {'/XObject': 'not a dict'})
+        for operator, operands in ((b'cm', ['a', 'b']), (b'Tr', [True]), (b'Tf', [None]), (b'Do', [3]),
+                                   (b'TJ', ['x']), (b'"', [1]), (b'INLINE IMAGE', ['not', 'a', 'dict']),
+                                   (b'gs', [{}]), (b'Q', []), (b'Do', None)):
+            visitor.before(operator, operands, None, ['junk'])
+            visitor.after(operator, operands, None, ['junk'])
+        self.assertFalse(visitor.broken)
+        self.assertEqual(visitor.facts(1, 0, 0)['read'], True)
+
+
+class TurnTests(SimpleTestCase):
+    """The date stage's PDF reads and the page check take one turn (dates._TEXT_TURN): one bounded child at a time per
+    worker process, so two children of PDF_TEXT_MEMORY_BYTES never run at once."""
+
+    def test_the_check_waits_for_the_date_stages_turn_and_then_says_busy(self):
+        self.assertTrue(dates._TEXT_TURN.acquire(blocking=False))
+        try:
+            started = time.monotonic()
+            self.assertEqual(pc.facts(corpus.typed(), wait_seconds=0.3), {'ok': False, 'error': 'busy'})
+            self.assertGreaterEqual(time.monotonic() - started, 0.25)
+        finally:
+            dates._TEXT_TURN.release()
+        self.assertEqual(pc.WAIT_SECONDS, 150)
+
+    def test_the_turn_is_held_while_the_child_runs(self):
+        seen = []
+        real = bounded.run_bounded
+
+        def watched(*args, **kwargs):
+            free = dates._TEXT_TURN.acquire(blocking=False)
+            if free:
+                dates._TEXT_TURN.release()
+            seen.append(free)
+            return real(*args, **kwargs)
+
+        with mock.patch.object(bounded, 'run_bounded', watched):
+            self.assertTrue(pc.facts(corpus.typed())['ok'])
+        self.assertEqual(seen, [False])
+
+    def test_the_date_stage_waits_for_a_running_check(self):
+        def held(data, soft_seconds):
+            time.sleep(1.5)
+            return {'ok': True, 'pages': 0, 'fields': 0, 'xfa': False, 'page': [], 'late': False}
+
+        answers = []
+        with mock.patch.object(pc, '_check', held):
+            runner = threading.Thread(target=lambda: answers.append(pc.facts(corpus.typed())))
+            runner.start()
+            time.sleep(0.3)
+            started = time.monotonic()
+            texts = dates.pdf_texts(corpus.typed())
+            waited = time.monotonic() - started
+            runner.join()
+        self.assertTrue(texts['ok'])
+        self.assertGreaterEqual(waited, 0.9)
+        self.assertTrue(answers[0]['ok'])
+
+    def test_the_limits_are_the_date_stages(self):
+        self.assertEqual((pc.MAX_PAGES, pc.SECONDS, pc.MEMORY_BYTES), (200, 45, 768 * 1024 ** 2))
+        self.assertEqual((pc.MAX_PAGES, pc.SECONDS, pc.MEMORY_BYTES),
+                         (dates.PDF_PAGES, dates.PDF_TEXT_SECONDS, dates.PDF_TEXT_MEMORY_BYTES))
+        self.assertEqual(pc.SOFT_SECONDS, 38)
+        self.assertLess(pc.SOFT_SECONDS, pc.SECONDS)
