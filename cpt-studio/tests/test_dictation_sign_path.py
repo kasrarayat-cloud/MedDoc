@@ -612,8 +612,10 @@ class TableSignPathTests(SignPathTests):
         for line in self.ROWS:
             self.assertIn(f'\n{line}\n', signed)
         files = {row.fmt: row for row in dm.NoteFile.objects.filter(signature__dictation=dictation)}
+        # release 4.5 (the lead's D958): the files are named version 3, which prints a table with no bold run as
+        # version 2 did
         self.assertEqual((files['pdf'].renderer_version, files['docx'].renderer_version),
-                         ('note-pdf@2', 'note-docx@2'))
+                         ('note-pdf@3', 'note-docx@3'))
         tables_read = [part for part in self.word_paragraphs(self.downloaded(dictation, 'docx')) if isinstance(part, list)]
         self.assertEqual(tables_read, [
             [['Vein and segment', 'Diameter', 'Reflux'],
