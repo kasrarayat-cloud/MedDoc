@@ -1,0 +1,338 @@
+"""Release 4.5's page warnings, the rules and the words (studio/pagecheck.py): every kind over hand-made facts with its
+negative controls, the stored record (numbers, booleans and fixed words only; every number finite), the three states
+every surface tells apart (no check, not checked, checked or partly checked), the line note (rule C4) and the grouped
+wording - built once here, printed as given by the page, the PDF report, the API and the console. The thresholds are
+pinned: they were calibrated on the synthetic corpus (tests/test_pagecheck_facts.py) and are frozen. No database, no
+PDF: the facts here are written by hand."""
+import json
+import math
+
+from django.test import SimpleTestCase
+
+from studio import pagecheck as pc
+
+SHA = 'a' * 64
+
+
+def page(n=1, **facts):
+    """One read page's facts as the bounded child returns them: a typed upright portrait page unless told otherwise."""
+    base = {'n': n, 'read': True, 'chars': 1500, 'hidden': 0, 'cover': 0.0, 'dpi': None, 'paints': 0,
+            'turn': [1500, 0, 0, 0], 'rotate': 0, 'wide': False, 'widgets': 0}
+    return {**base, **facts}
+
+
+SCAN = {'chars': 0, 'cover': 1.0, 'dpi': 300.0, 'turn': [0, 0, 0, 0]}  # a picture-only page at 300 dpi
+OCR = {'chars': 1400, 'hidden': 1400, 'cover': 1.0, 'dpi': 300.0}  # a scan with its scanner's hidden text
+
+
+def kinds(**facts):
+    return pc.page_kinds(pc.entry(page(**facts)))
+
+
+def raw(*pages_, total=None, **document):
+    return {'ok': True, 'pages': total if total is not None else len(pages_), 'fields': 0, 'xfa': False,
+            'page': list(pages_), **document}
+
+
+def stored(*pages_, total=None, **document):
+    return pc.record(raw(*pages_, total=total, **document), SHA)
+
+
+class ThresholdTests(SimpleTestCase):
+    def test_the_calibrated_thresholds_are_pinned(self):
+        self.assertEqual(pc.VERSION, 'cptstudio-page-check@1')
+        self.assertEqual((pc.COVER_SPAN, pc.COVER_AREA), (0.9, 0.7))
+        self.assertEqual((pc.PICTURE_CHARS, pc.HIDDEN_CHARS), (200, 50))
+        self.assertEqual((pc.DRAWN_CHARS, pc.DRAWN_PAINTS), (20, 1000))
+        self.assertEqual(pc.LOW_DPI, 150)
+        self.assertEqual((pc.TURN_CHARS, pc.TURN_TOLERANCE), (20, 30))
+
+    def test_the_kinds_states_and_errors_are_fixed_words(self):
+        self.assertEqual(pc.KINDS, ('picture', 'drawn_text', 'hidden_text', 'low_resolution', 'sideways', 'form_fields',
+                                    'xfa'))
+        self.assertEqual(pc.NOTE_KINDS, ('picture', 'drawn_text', 'hidden_text', 'form_fields'))
+        self.assertEqual(pc.STATES, ('checked', 'partly_checked', 'not_checked'))
+        self.assertEqual(pc.ERRORS, ('not_a_pdf', 'encrypted', 'unreadable', 'time', 'memory', 'busy', 'failed'))
+        self.assertEqual(pc.LASTING_ERRORS, ('not_a_pdf', 'encrypted', 'unreadable'))
+
+
+class KindTests(SimpleTestCase):
+    def test_a_typed_page_and_a_blank_page_get_nothing(self):
+        self.assertEqual(kinds(), [])
+        self.assertEqual(kinds(chars=0, turn=[0, 0, 0, 0]), [])  # blank: no text, no picture, no paths
+
+    def test_picture_needs_a_covering_picture_little_text_and_little_hidden_text(self):
+        self.assertEqual(kinds(**SCAN), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0]}), ['picture'])  # a fax header
+        self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'turn': [200, 0, 0, 0]}), [])  # letterhead under real text
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.699}), [])  # not covering: a photo grid, a logo
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.7}), ['picture'])
+
+    def test_hidden_text_behind_a_picture_is_hidden_text_not_picture(self):
+        self.assertEqual(kinds(**OCR), ['hidden_text'])
+        self.assertEqual(kinds(**{**OCR, 'chars': 49, 'hidden': 49}), ['picture'])
+        self.assertEqual(kinds(**{**OCR, 'chars': 50, 'hidden': 50}), ['hidden_text'])
+
+    def test_hidden_text_without_a_picture_still_counts(self):
+        self.assertEqual(kinds(hidden=50), ['hidden_text'])
+        self.assertEqual(kinds(hidden=49), [])
+
+    def test_drawn_text_needs_little_text_no_covering_picture_and_many_paints(self):
+        drawn = {'chars': 0, 'paints': 1000, 'turn': [0, 0, 0, 0]}
+        self.assertEqual(kinds(**drawn), ['drawn_text'])
+        self.assertEqual(kinds(**{**drawn, 'paints': 999}), [])
+        self.assertEqual(kinds(**{**drawn, 'chars': 20, 'turn': [20, 0, 0, 0]}), [])
+        self.assertEqual(kinds(**{**drawn, 'chars': 19, 'turn': [19, 0, 0, 0]}), ['drawn_text'])
+        self.assertEqual(kinds(**{**drawn, 'cover': 1.0, 'dpi': 300.0}), ['picture'])  # a picture wins
+
+    def test_low_resolution_is_one_rule_on_a_picture_or_hidden_text_page(self):
+        self.assertEqual(kinds(**{**SCAN, 'dpi': 149.9}), ['picture', 'low_resolution'])
+        self.assertEqual(kinds(**{**SCAN, 'dpi': 150.0}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'dpi': None}), ['picture'])  # no size known: no claim
+        self.assertEqual(kinds(**{**OCR, 'dpi': 100.0}), ['hidden_text', 'low_resolution'])
+        # a low-resolution letterhead under real text, and hidden text with no picture, are neither
+        self.assertEqual(kinds(cover=1.0, dpi=72.0), [])
+        self.assertEqual(kinds(hidden=60, dpi=72.0), ['hidden_text'])
+
+    def test_sideways_is_the_page_as_shown_never_the_rotate_flag_alone(self):
+        self.assertEqual(kinds(turn=[0, 1500, 0, 0]), ['sideways'])
+        self.assertEqual(kinds(turn=[0, 0, 1500, 0]), ['sideways'])
+        self.assertEqual(kinds(turn=[0, 0, 0, 1500]), ['sideways'])
+        self.assertEqual(kinds(turn=[0, 19, 0, 0], chars=19), [])  # too little to say
+        self.assertEqual(kinds(turn=[700, 600, 0, 0]), [])  # most of it reads upright
+        self.assertEqual(kinds(rotate=90), [])  # /Rotate alone never warns
+        self.assertEqual(kinds(rotate=90, wide=True), [])  # a typed landscape page reads upright
+        self.assertEqual(kinds(**{**SCAN, 'wide': True}), ['picture', 'sideways'])
+        self.assertEqual(kinds(**{**OCR, 'wide': True}), ['hidden_text'])  # its text says upright
+        self.assertEqual(kinds(**{**OCR, 'wide': True, 'turn': [0, 1400, 0, 0]}), ['hidden_text', 'sideways'])
+
+    def test_form_fields_is_presence(self):
+        self.assertEqual(kinds(widgets=1), ['form_fields'])
+        self.assertEqual(kinds(**{**SCAN, 'widgets': 3}), ['picture', 'form_fields'])
+
+    def test_an_unread_page_gets_no_kind(self):
+        self.assertEqual(pc.page_kinds(pc.entry(page(read=False, **SCAN))), [])
+
+
+class RecordTests(SimpleTestCase):
+    def test_the_record_keeps_flagged_and_unread_pages_and_the_warnings_in_order(self):
+        made = stored(page(1), page(2, **SCAN), page(3, **OCR, widgets=2), page(4, read=False), page(5, **SCAN),
+                      total=7, xfa=True, fields=4)
+        self.assertEqual(set(made), {'version', 'pdf_sha256', 'ok', 'error', 'pages', 'checked', 'form', 'warnings',
+                                     'page'})
+        self.assertEqual((made['version'], made['pdf_sha256'], made['ok'], made['error']), (pc.VERSION, SHA, True, None))
+        self.assertEqual((made['pages'], made['checked'], made['form']), (7, 4, {'fields': 4, 'xfa': True}))
+        self.assertEqual(made['warnings'], [{'kind': 'picture', 'pages': [2, 5]}, {'kind': 'hidden_text', 'pages': [3]},
+                                            {'kind': 'form_fields', 'pages': [3]}, {'kind': 'xfa', 'pages': []}])
+        self.assertEqual([item['n'] for item in made['page']], [2, 3, 4, 5])
+        self.assertEqual(made['page'][2], {**pc.entry(page(4, read=False)), 'kinds': []})
+        self.assertEqual(made['page'][0]['kinds'], ['picture'])
+
+    def test_a_check_that_did_not_run_is_ok_false_with_a_fixed_word(self):
+        for given, error in (({'ok': False, 'error': 'time'}, 'time'), ({'ok': False, 'error': 'busy'}, 'busy'),
+                             ({'ok': False, 'error': 'a word from the file'}, 'failed'), (None, 'failed'),
+                             ('not a dict', 'failed'), ({'ok': 'yes'}, 'failed')):
+            with self.subTest(given=given):
+                made = pc.record(given, SHA)
+                self.assertEqual((made['ok'], made['error'], made['warnings'], made['page']), (False, error, [], []))
+        self.assertEqual(pc.record({'ok': False, 'error': 'encrypted', 'pages': 3}, SHA)['pages'], 3)
+
+    def test_every_number_is_finite_and_clamped_and_no_text_survives(self):
+        hostile = raw(page(1, chars=float('nan'), hidden=float('inf'), cover=float('nan'), dpi=float('-inf'),
+                           paints=True, turn=[float('inf'), 'ten', None, -5, 99], rotate=45, widgets=2 ** 80),
+                      page(2, chars=-3, hidden='many', cover=7.5, dpi=1e308, paints=3.6, rotate=450, wide='yes'),
+                      page('3', chars=0), page(0), {'n': 2.0}, total=2 ** 70, fields='a name', xfa='yes')
+        made = pc.record(hostile, 'not a sha')
+        text = json.dumps(made, allow_nan=False)  # Postgres's JSON refuses NaN: this would raise
+        self.assertNotIn('ten', text)
+        self.assertNotIn('a name', text)
+        self.assertIsNone(made['pdf_sha256'])
+        self.assertEqual(made['pages'], pc.MAX_COUNT)
+        self.assertEqual(made['form'], {'fields': 0, 'xfa': False})
+        first, second = (pc.entry(item) for item in hostile['page'][:2])
+        self.assertEqual((first['chars'], first['hidden'], first['cover'], first['dpi'], first['paints']),
+                         (0, 0, 0.0, None, 0))
+        self.assertEqual((first['turn'], first['rotate'], first['widgets']), ([0, 0, 0, 0], 0, pc.MAX_COUNT))
+        self.assertEqual((second['chars'], second['cover'], second['dpi'], second['paints'], second['wide']),
+                         (0, 1.0, pc.MAX_DPI, 4, False))
+        self.assertEqual(second['rotate'], 0)  # 450 is not a stored quarter turn
+        for value in json.loads(text)['page']:
+            for key, item in value.items():
+                if key != 'kinds':  # fixed words: the rest are numbers and booleans
+                    self.assertNotIsInstance(item, str)
+
+    def test_a_page_beyond_the_count_or_named_twice_is_left_out(self):
+        made = stored(page(2, **SCAN), page(2, chars=0), page(9, **SCAN), total=3)
+        self.assertEqual(made['warnings'], [{'kind': 'picture', 'pages': [2]}])
+        self.assertEqual(made['checked'], 1)
+
+    def test_current_says_when_the_coding_stage_need_not_check_again(self):
+        good = stored(page(1))
+        self.assertTrue(pc.current(good, SHA))
+        self.assertFalse(pc.current(good, 'b' * 64))
+        self.assertFalse(pc.current({**good, 'version': 'cptstudio-page-check@0'}, SHA))
+        self.assertTrue(pc.current(pc.record({'ok': False, 'error': 'encrypted'}, SHA), SHA))
+        for error in ('busy', 'time', 'memory', 'failed'):
+            self.assertFalse(pc.current(pc.record({'ok': False, 'error': error}, SHA), SHA), error)
+        self.assertFalse(pc.current(None, SHA))
+        self.assertFalse(pc.current(good, None))
+
+
+class WordingTests(SimpleTestCase):
+    def test_pages_are_grouped(self):
+        self.assertEqual(pc.pages_phrase([2]), '2')
+        self.assertEqual(pc.pages_phrase([5, 2]), '2 and 5')
+        self.assertEqual(pc.pages_phrase([9, 2, 7, 5, 8, 7]), '2, 5 and 7–9')
+        self.assertEqual(pc.pages_phrase([1, 2]), '1 and 2')
+        self.assertEqual(pc.pages_phrase([1, 2, 3, 4, 10, 11]), '1–4, 10 and 11')
+        self.assertEqual(pc.pages_phrase([0, -1, 'x', True]), '')
+
+    def test_each_warning_reads_as_the_plan_words_it(self):
+        def text(*pages_):
+            return {item['kind']: item['text'] for item in pc.page_check(stored(*pages_, total=12))['warnings']}
+        one = text(page(2, **{**SCAN, 'dpi': 100.0}, wide=True, widgets=1), page(3, **OCR), page(4, hidden=60),
+                   page(5, chars=0, paints=4000, turn=[0, 0, 0, 0]))
+        self.assertEqual(one['picture'], 'Page 2 is a picture of a page. Quotes from it cannot be checked against the '
+                                         'file, so compare them with the page before approving.')
+        self.assertEqual(one['drawn_text'], 'Page 5 shows its words as drawn shapes, not text. Quotes from it cannot '
+                                            'be checked against the file, so compare them with the page before '
+                                            'approving.')
+        self.assertEqual(one['hidden_text'],
+                         'Page 3 is a picture of a page with hidden text behind it, often added by a scanner. Quotes '
+                         'from it are checked against that hidden text, not against what the page shows, so compare '
+                         'them with the page before approving. Page 4 has text that is not shown on the page. Quotes '
+                         'from it are checked against that hidden text, not against what the page shows, so compare '
+                         'them with the page before approving.')
+        self.assertEqual(one['low_resolution'], 'Page 2 is a low-resolution picture. Small print on it may be '
+                                                'misread, so check numbers and codes from it against the page.')
+        self.assertEqual(one['sideways'], 'Page 2 does not read upright. Check codes from it against the page.')
+        self.assertEqual(one['form_fields'], 'Page 2 has form fields. Words typed into them may not be checked '
+                                             'against the file, so compare quotes from it with the page before '
+                                             'approving.')
+        many = text(*(page(n, **SCAN) for n in (2, 5, 7, 8, 9)))
+        self.assertEqual(many['picture'], 'Pages 2, 5 and 7–9 are pictures of pages. Quotes from them cannot be '
+                                          'checked against the file, so compare them with the pages before approving.')
+
+    def test_xfa_is_the_documents_warning(self):
+        check = pc.page_check(stored(page(1), xfa=True))
+        self.assertEqual(check['warnings'], [{'kind': 'xfa', 'pages': [], 'text': pc.XFA_WORDS}])
+
+
+class StateTests(SimpleTestCase):
+    def test_no_check_is_none_never_an_empty_check(self):
+        for value in (None, {}, [], 'x', {'version': 'another-check@1', 'ok': True}, {'version': pc.VERSION}):
+            with self.subTest(value=value):
+                self.assertIsNone(pc.page_check(value))
+                self.assertIsNone(pc.line_note(value, [{'text': 'x', 'page': 1}], False))
+
+    def test_checked_with_no_warning_is_still_checked(self):
+        self.assertEqual(pc.page_check(stored(page(1), page(2))),
+                         {'state': 'checked', 'pages': 2, 'text': None, 'warnings': []})
+
+    def test_not_checked_says_why(self):
+        expected = {'time': 'the file could not be read in time', 'busy': 'the check was busy',
+                    'memory': 'the file was too large to read', 'encrypted': 'the file is password-protected',
+                    'unreadable': 'the file could not be read', 'failed': 'the file could not be read',
+                    'not_a_pdf': 'the file could not be read'}
+        for error, why in expected.items():
+            with self.subTest(error=error):
+                check = pc.page_check(pc.record({'ok': False, 'error': error}, SHA))
+                self.assertEqual(check['state'], 'not_checked')
+                self.assertEqual(check['warnings'], [])
+                self.assertEqual(check['text'], f'The pages could not be checked for pictures or hidden text ({why}). '
+                                                'Compare the quotes with the document before approving.')
+
+    def test_partly_checked_names_the_pages_not_checked(self):
+        many = stored(*(page(n) for n in range(1, 201)), total=260)
+        self.assertEqual(pc.page_check(many)['state'], 'partly_checked')
+        self.assertEqual(pc.page_check(many)['text'], 'Pages 201–260 were not checked.')
+        some = stored(*(page(n) for n in range(1, 5)), page(5, read=False), page(6), total=6)
+        self.assertEqual(pc.page_check(some)['text'], 'Page 5 was not checked.')
+        late = stored(*(page(n) for n in range(1, 121)), *(page(n, read=False) for n in range(121, 201)), total=260)
+        self.assertEqual(pc.page_check(late)['text'], 'Pages 121–260 were not checked.')
+        self.assertEqual(pc.page_check(late)['pages'], 260)
+        both = stored(page(1), page(2, read=False), *(page(n) for n in range(3, 201)), total=203)
+        self.assertEqual(pc.page_check(both)['text'], 'Pages 2 and 201–203 were not checked.')
+
+    def test_a_stored_kind_this_release_does_not_know_is_left_out(self):
+        made = stored(page(2, **SCAN), total=2)
+        made['warnings'].append({'kind': 'a future kind', 'pages': [2]})
+        made['page'][0]['kinds'].append('a future kind')
+        self.assertEqual([item['kind'] for item in pc.page_check(made)['warnings']], ['picture'])
+        self.assertIsNotNone(pc.line_note(made, [{'text': 'x', 'page': 2}], False))
+
+
+class LineNoteTests(SimpleTestCase):
+    def setUp(self):
+        self.facts = stored(page(1), page(2, **SCAN), page(3, **OCR), page(4, widgets=1),
+                            page(5, chars=0, paints=2000, turn=[0, 0, 0, 0]), page(6, **{**SCAN, 'dpi': 90.0}),
+                            page(7, turn=[0, 900, 0, 0]), page(8, hidden=80), total=9)
+
+    def note(self, pages_, cited=False, noun='code'):
+        return pc.line_note(self.facts, [{'text': 'words', 'page': n} for n in pages_], cited, noun)
+
+    def test_an_uncited_line_quoted_from_a_picture_page_reads_as_the_plan_words_it(self):
+        self.assertEqual(self.note([2]), {
+            'kinds': ['picture'], 'pages': [2],
+            'text': 'The quotes for this code come from page 2, a picture of a page, and were not checked against the '
+                    'file. Compare them with the page before approving.'})
+
+    def test_a_cited_line_gets_a_note_only_when_every_citation_page_has_hidden_text(self):
+        self.assertEqual(self.note([3], cited=True), {
+            'kinds': ['hidden_text'], 'pages': [3],
+            'text': 'The quotes for this code were checked against hidden text on page 3, not against what the page '
+                    'shows. Compare them with the page before approving.'})
+        self.assertEqual(self.note([3, 8], cited=True)['text'],
+                         'The quotes for this code were checked against hidden text on pages 3 and 8, not against what '
+                         'the pages show. Compare them with the pages before approving.')
+        self.assertIsNone(self.note([3, 1], cited=True))  # one citation on a typed page
+        self.assertIsNone(self.note([2], cited=True))  # a picture page's citation is its visible words
+        self.assertIsNone(self.note([None], cited=True))
+
+    def test_an_uncited_line_needs_every_quote_page_flagged(self):
+        self.assertIsNone(self.note([2, 1]))
+        self.assertIsNone(self.note([1]))
+        self.assertEqual(self.note([2, 4, 5])['kinds'], ['picture', 'drawn_text', 'form_fields'])
+        self.assertEqual(self.note([2, 4, 5])['text'],
+                         'The quotes for this code come from page 2, a picture of a page, and page 5, which shows its '
+                         'words as drawn shapes, and page 4, which has form fields, and were not checked against the '
+                         'file. Compare them with the pages before approving.')
+        self.assertEqual(self.note([3, 8])['text'],
+                         'The quotes for this code come from page 3, a picture of a page with hidden text behind it, '
+                         'and page 8, which has text that is not shown on the page, and were not checked against the '
+                         'file. Compare them with the pages before approving.')
+        self.assertEqual(self.note([2, 6])['text'],
+                         'The quotes for this code come from pages 2 and 6, pictures of pages, and were not checked '
+                         'against the file. Compare them with the pages before approving.')
+
+    def test_low_resolution_and_sideways_never_make_a_note_on_their_own(self):
+        self.assertIsNone(self.note([7]))
+        self.assertEqual(self.note([6])['kinds'], ['picture'])
+
+    def test_a_quote_with_no_page_or_an_impossible_page_names_the_pages_with_no_text(self):
+        for pages_ in ([None], [10], [2, None], [1, 99]):
+            with self.subTest(pages=pages_):
+                self.assertEqual(self.note(pages_), {
+                    'kinds': ['picture', 'drawn_text'], 'pages': [2, 5, 6],
+                    'text': 'Not every quote for this code names a page of this file, and pages 2 and 6, pictures of '
+                            'pages, and page 5, which shows its words as drawn shapes, cannot be checked against the '
+                            'file. Compare the quotes with those pages before approving.'})
+        plain = stored(page(1), page(2, **OCR), total=2)
+        self.assertIsNone(pc.line_note(plain, [{'text': 'w', 'page': None}], False))  # no page without text
+
+    def test_no_quote_no_note_and_a_check_that_did_not_run_notes_nothing(self):
+        self.assertIsNone(self.note([]))
+        failed = pc.record({'ok': False, 'error': 'time'}, SHA)
+        self.assertIsNone(pc.line_note(failed, [{'text': 'w', 'page': 2}], False))
+
+    def test_a_diagnosis_line_names_itself(self):
+        self.assertTrue(self.note([2], noun='diagnosis')['text'].startswith('The quotes for this diagnosis come from'))
+        self.assertTrue(self.note([2], noun='anything')['text'].startswith('The quotes for this code come from'))
+
+    def test_the_reports_short_words_come_from_the_note(self):
+        self.assertEqual(pc.note_short(self.note([2])), 'not checked: picture of a page')
+        self.assertEqual(pc.note_short(self.note([3], cited=True)), 'checked against hidden text')
+        self.assertEqual(pc.note_short(self.note([4])), 'not checked: form fields')
+        self.assertEqual(pc.note_short(self.note([None])), 'not checked: page not named')
+        self.assertIsNone(pc.note_short(None))
+        self.assertTrue(all(math.isfinite(n) for n in self.note([2, 4])['pages']))
