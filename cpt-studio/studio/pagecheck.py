@@ -42,7 +42,12 @@ PDF report, the API and the console print it as given.
 
 Three states, never two: None (no check for the round: a paste, a text file, a round not yet at its check, a round
 coded by release 4.4); NOT_CHECKED, with why (the file could not be read, in time or at all); CHECKED or PARTLY_CHECKED
-(some pages unread, or past MAX_PAGES), whose warnings may be empty.
+(some pages unread, or past MAX_PAGES), whose warnings may be empty. The API keeps None as it is, so a round release
+4.4 coded reads byte for byte as it did; the document page tells it apart all the same (the page-warnings refutation,
+D976): a coded PDF or Word document whose round shown has no check gets CODED_BEFORE_WORDS in its Pages to check
+panel and its review dialog, never the look of a check that found nothing. The PDF report prints nothing of it - a
+report of such a round is the report release 4.4 made, so no stored report goes stale, nor is charged again, at the
+install - and a round whose check could not be stored at all (a database failure, logged) reads the same way.
 """
 from __future__ import annotations
 
@@ -159,6 +164,10 @@ NOT_CHECKED_WHY = {TIME: 'the file could not be read in time', BUSY: 'the check 
                    MEMORY: 'the file was too large to read', ENCRYPTED: 'the file is password-protected'}
 NOT_CHECKED_WHY_ELSE = 'the file could not be read'
 UNCHECKED_WORDS = ('{pages} was not checked.', '{pages} were not checked.')
+# what the document page says of a coded PDF or Word document whose round shown has no check (its own copy, CODED_BEFORE
+# in static/studio/app.js, is pinned to this one: tests/test_pagecheck_customer.py)
+CODED_BEFORE_WORDS = ('The pages of this document were not checked for pictures or hidden text: it was coded before '
+                      'page checks. Compare the quotes with the document before approving.')
 # a line's note: each of its pages named once, by the first of its kinds in this order (one page, several pages)
 NOTE_SEGMENTS = {
     PICTURE: ('{pages}, a picture of a page,', '{pages}, pictures of pages,'),

@@ -12299,11 +12299,16 @@ test('R4.5: Pages to check stands before the questions, the server\'s sentences 
   assert.ok(html.indexOf('id="pagesPanel"') < html.indexOf('id="codesList"'));
 });
 
-test('R4.5: no panel for no check or a check that found nothing; a check that did not run says why', () => {
-  for (const check of [null, { state: 'checked', pages: 3, text: null, warnings: [] }]) {
-    const doc = clone(fixture('encounter-needs-review.json'));
-    doc.document.page_check = check;
-    assert.equal(dom(render(doc)).one('#pagesPanel'), null, JSON.stringify(check));
+const CODED_BEFORE = 'The pages of this document were not checked for pictures or hidden text: it was coded before page checks. Compare the quotes with the document before approving.';
+
+test('R4.5: no panel for a check that found nothing, nor for no check on a text, a paste or a document still coding; a check that did not run says why', () => {
+  const nothing = clone(fixture('encounter-needs-review.json'));
+  nothing.document.page_check = { state: 'checked', pages: 3, text: null, warnings: [] };
+  assert.equal(dom(render(nothing)).one('#pagesPanel'), null, 'a check that found nothing');
+  for (const name of ['encounter-awaiting-answer.json', 'encounter-no-codes.json', 'encounter-reading.json', 'encounter-failed.json']) {
+    const doc = clone(fixture(name));  // an uploaded text, a paste, a PDF still coding, a round that failed
+    assert.equal(doc.document.page_check, null, name);
+    assert.equal(dom(render(doc)).one('#pagesPanel'), null, name);
   }
   const failed = clone(fixture('encounter-needs-review.json'));
   const why = 'The pages could not be checked for pictures or hidden text (the file could not be read in time). Compare the quotes with the document before approving.';
@@ -12313,6 +12318,20 @@ test('R4.5: no panel for no check or a check that found nothing; a check that di
   const reading = clone(fixture('encounter-reading.json'));
   reading.document.page_check = clone(PAGE_CHECK);
   assert.ok(dom(render(reading)).one('#pagesPanel'));
+});
+
+test('R4.5: a coded PDF or Word document with no page check says its pages were not checked - never the look of a check that found nothing', () => {
+  // the page-warnings refutation (D976): null - a round release 4.4 coded - drew exactly like a check that found nothing
+  for (const name of ['encounter-needs-review.json', 'encounter-ready.json', 'encounter-reviewed.json', 'encounter-word.json']) {
+    const doc = clone(fixture(name));
+    assert.equal(doc.document.page_check, null, name);
+    const panel = dom(render(doc)).one('section#pagesPanel');
+    assert.ok(panel, name);
+    assert.deepEqual(panel.all('li').map(item => item.text), [CODED_BEFORE], name);
+  }
+  const keyless = clone(fixture('encounter-needs-review.json'));
+  delete keyless.document.page_check;
+  assert.equal(dom(render(keyless)).one('#pagesPanel'), null, 'a payload with no key claims nothing');
 });
 
 test('R4.5: a line\'s page note follows its quotes, outside them, and only on that line', () => {
@@ -12342,7 +12361,13 @@ test('R4.5: the review dialog shows the line\'s page note, or else the document\
     assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden],
       [`${PAGE_CHECK.text} ${PAGE_CHECK.warnings[0].text}`, false]);
     element('#reviewDialog').open = false;
+    const unchecked = clone(fixture('encounter-needs-review.json'));  // a PDF coded before page checks
+    Object.assign(app.state, { doc: unchecked });
+    await app.handleDecision('reject', unchecked.codes[0].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], [CODED_BEFORE, false]);
+    element('#reviewDialog').open = false;
     const plain = clone(fixture('encounter-needs-review.json'));
+    plain.document.page_check = { state: 'checked', pages: 3, text: null, warnings: [] };
     Object.assign(app.state, { doc: plain });
     await app.handleDecision('reject', plain.codes[0].line, fakeElement());
     assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], ['', true]);

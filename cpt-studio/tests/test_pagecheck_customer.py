@@ -107,6 +107,16 @@ class DocumentPageCheckTests(PageCheckApiCase):
                                                        'before approving.')
         self.assertEqual(check, pagecheck.page_check(FIVE))  # one reader: the API serves pagecheck's words as made
 
+    def test_a_round_coded_before_page_checks_keeps_null_and_the_page_says_so_in_the_servers_words(self):
+        # the page-warnings refutation (D976, MEDIUM): null drew exactly like "checked, nothing found"; the API keeps its
+        # null (a round release 4.4 coded reads byte for byte as it did) and the document page says why, in the words
+        # pagecheck holds - its own copy pinned to them here
+        payload = self.detail(self.written(None, [r.row('45385', 'ready', evidence=evidence(2))]))
+        self.assertIsNone(payload['document']['page_check'])
+        self.assertIsNone(payload['codes'][0]['page_note'])
+        app_js = (r.ROOT / 'studio' / 'static' / 'studio' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn(f"const CODED_BEFORE = '{pagecheck.CODED_BEFORE_WORDS}';", app_js)
+
     def test_a_running_round_shows_its_page_check_before_its_codes(self):
         enc = self.written(FIVE, [r.row('45385', 'ready')], state_=Round.RUNNING)
         payload = self.detail(enc)

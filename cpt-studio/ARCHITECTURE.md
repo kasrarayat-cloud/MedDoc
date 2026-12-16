@@ -401,7 +401,11 @@ operator visitor that keeps its own graphics state; images are measured from the
 never imports pypdf. What is stored is numbers, booleans and fixed words only - never a word of the document, a name or
 a field value - with the derived warnings and the check's version; a resumed pass, or a later round of the same bytes,
 reuses it. Three states every surface keeps apart: NULL (no check: a paste, a text file, a round not yet at its check, a
-round coded by release 4.4), not checked (with why) and checked or partly checked (warnings possibly empty). The words
+round coded by release 4.4), not checked (with why) and checked or partly checked (warnings possibly empty). The API
+keeps NULL as it is (a round release 4.4 coded reads byte for byte as it did); the document page says of a coded PDF or
+Word document with none that its pages were not checked, being coded before page checks (`pagecheck.CODED_BEFORE_WORDS`),
+in its Pages to check panel and review dialog, and the PDF report prints nothing of it (such a report is release 4.4's,
+so none goes stale at the install). The words
 are built once, in `pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and
 diagnosis's `page_note`: a cited line whose every citation page has hidden text; an uncited line whose every quote page
 is a flagged page; an uncited quote naming no page of the file while the file has pages with no text); the page, the

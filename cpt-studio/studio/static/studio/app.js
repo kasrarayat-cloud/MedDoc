@@ -1871,10 +1871,16 @@ function automaticBanner(doc) {
 }
 
 // Release 4.5 (the page warnings): the server's sentences, printed as given (studio/pagecheck.py). The document's
-// page check: none (no check), or why it was not made, which pages were not read and each warning.
+// page check: why it was not made, which pages were not read and each warning - and for a coded PDF or Word document
+// with none (a round release 4.4 coded: the API keeps its null), CODED_BEFORE, pagecheck.CODED_BEFORE_WORDS, so it never
+// reads as checked and nothing found (the page-warnings refutation, D976).
+const CODED_BEFORE = 'The pages of this document were not checked for pictures or hidden text: it was coded before page checks. Compare the quotes with the document before approving.';
+const CODED_STATES = new Set([...QUEUE_STATES, 'reviewed', 'no_codes']);
 function pageCheckLines(doc) {
   const check = record(doc?.document?.page_check);
-  return check.state ? [text(check.text), ...objects(check.warnings).map(item => text(item.text))].filter(Boolean) : [];
+  if (check.state) return [text(check.text), ...objects(check.warnings).map(item => text(item.text))].filter(Boolean);
+  const type = doc?.document?.media_type, paged = VIEW_KINDS[type] === 'pdf' || type === WORD_MEDIA_TYPE;
+  return doc?.document?.page_check === null && paged && CODED_STATES.has(doc?.state) ? [CODED_BEFORE] : [];
 }
 
 // "Pages to check", shown while the document codes too; no live region, since every poll draws the column again.
