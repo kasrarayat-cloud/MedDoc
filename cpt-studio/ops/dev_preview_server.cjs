@@ -896,7 +896,7 @@ function diagnosisRow(line, letter, code, title) {
   return { line, letter, code, title, status: 'ready', status_label: 'Ready for approval', reason: 'The provider states it for this encounter.',
     second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: NOTE_LINES()[4], page: null }],
     reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-11-05).', checked_on_read: false },
-    decision: null, allowed_actions: ['approve', 'reject'] };
+    decision: null, allowed_actions: ['approve', 'reject'], page_note: null };
 }
 
 // The round while the answers are looked for in the document: the codes and the second check are in, nothing shown yet.

@@ -155,7 +155,8 @@ def encounter_json() -> dict:
         'permissions': {'can_review': True},
         'document': {'name': 'synthetic-egd.pdf', 'media_type': 'application/pdf', 'size': 1673, 'kind': 'upload',
                      'original_url': base, 'view_url': f'{base}?view=1', 'view_media_type': 'application/pdf',
-                     'converted': False, 'view_conversion': None},
+                     'converted': False, 'view_conversion': None,
+                     'page_check': None},  # release 4.5: a round with no page check
         'context': {'service_date': '2026-11-02', 'insurance': 'medicare'},
         'progress': {'phase': 'done', 'busy': False, 'started_at': '2026-11-20T07:31:05Z',
                      'finished_at': '2026-11-20T07:38:40Z', 'server_time': '2026-11-20T08:10:00Z', 'message': '',
@@ -169,7 +170,8 @@ def encounter_json() -> dict:
                    'question': None, 'quotes': [{'text': QUOTE, 'page': 1}],
                    'decision': {**({'id': DECISION_ID} if DECISION_IDS else {}), 'action': 'approve', 'by': 'Review agent',
                                 'at': '2026-11-20T07:52:10Z', 'note': ''},
-                   'allowed_actions': ['revoke'], 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}],
+                   'allowed_actions': ['revoke'], 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None,
+                   'page_note': None}],  # release 4.5
         'diagnoses': [], 'questions': [], 'answers': [], 'notes': [],
         'readiness': {'draft': True, 'approved': True, 'blockers': []},
         'reports': [{'id': DRAFT_ID, 'kind': 'draft', 'fmt': 'txt', 'filename': 'synthetic-egd-draft.txt',

@@ -341,7 +341,7 @@ test('every customer fixture matches ops/verification/customer-contract.json exa
   const found = contractProblems(planted, CONTRACT.encounter, 'planted');
   assert.deepEqual(found.sort(), [
     'planted.codes[0].second_check.agrees: not boolean: "yes"',
-    'planted.document: keys kind,media_type,name,original_url,preview_type,size,view_conversion,view_media_type,view_url are not converted,kind,media_type,name,original_url,size,view_conversion,view_media_type,view_url',
+    'planted.document: keys kind,media_type,name,original_url,page_check,preview_type,size,view_conversion,view_media_type,view_url are not converted,kind,media_type,name,original_url,page_check,size,view_conversion,view_media_type,view_url',
     'planted.progress.phase: "finished" is not one of queued, reading, checking, answering, done, failed, stopped, earlier',
   ]);
 });

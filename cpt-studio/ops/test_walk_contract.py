@@ -69,7 +69,8 @@ def j7_round() -> dict:
 # document with neither feature serves - [] or null, false for a flag - as studio.customer serves them; each call makes
 # its own lists, so a case that changes one changes no other payload
 def release_3_code_keys():
-    return {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
+    return {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None,
+            'page_note': None}  # and release 4.5's: no note where the round has no page check
 
 
 def release_3_encounter_keys():
@@ -97,7 +98,8 @@ def encounter():
         'document': {'name': 'synthetic-note.pdf', 'media_type': 'application/pdf', 'size': 1024, 'kind': 'upload',
                      'original_url': f'/api/encounters/{eid}/original',
                      'view_url': f'/api/encounters/{eid}/original?view=1', 'view_media_type': 'application/pdf',
-                     'converted': False, 'view_conversion': None},
+                     'converted': False, 'view_conversion': None,
+                     'page_check': None},  # release 4.5: a round with no page check
         'context': {'service_date': '2026-11-02', 'insurance': 'medicare'},
         'progress': {'phase': 'done', 'busy': False, 'started_at': '2026-11-20T10:00:01.123Z',
                      'finished_at': '2026-11-20T10:04:59Z', 'server_time': '2026-11-20T10:05:30Z', 'message': '',

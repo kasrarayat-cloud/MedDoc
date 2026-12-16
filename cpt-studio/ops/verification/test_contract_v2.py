@@ -147,13 +147,14 @@ class ContractTests(unittest.TestCase):
         types = CONTRACT['types']
         self.assertEqual(sorted(types['code']['keys']), sorted([
             'line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
-            'quotes', 'decision', 'allowed_actions', 'diagnoses', 'second_check_diagnoses', 'reference']))
+            'quotes', 'decision', 'allowed_actions', 'diagnoses', 'second_check_diagnoses', 'reference',
+            'page_note']))  # release 4.5 (its own test below)
         self.assertEqual(types['code']['keys']['second_check_diagnoses'], {'items': {'ref': 'pointer'}, 'nullable': True})
         self.assertEqual(types['code']['keys']['reference'], {'nullable': True, 'keys': {'text': 'string'}})
         self.assertEqual(types['pointer'], {'keys': {'letter': 'string?', 'line': 'string', 'code': 'string?'}})
         self.assertEqual(sorted(types['diagnosis']['keys']), sorted([
             'line', 'letter', 'code', 'title', 'status', 'status_label', 'reason', 'second_check', 'question', 'quotes',
-            'reference', 'decision', 'allowed_actions']))
+            'reference', 'decision', 'allowed_actions', 'page_note']))  # release 4.5 (its own test below)
         self.assertEqual(types['reference']['keys']['state']['enum'], CONTRACT['vocabulary']['reference_states'])
         self.assertTrue(types['found']['nullable'])
         self.assertEqual(types['found']['keys']['state']['enum'], CONTRACT['vocabulary']['found_states'])
@@ -168,7 +169,8 @@ class ContractTests(unittest.TestCase):
         code = {'line': 'L1', 'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
                 'status_label': 'Ready for approval', 'reason': '', 'second_check': {'agrees': True, 'reason': None},
                 'question': None, 'quotes': [], 'decision': None, 'allowed_actions': []}
-        empty = {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
+        empty = {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None,
+                 'page_note': None}  # and release 4.5's, null where the round has no page check
         self.assertEqual(sc.shape_problems({**code, **empty}, {'ref': 'code'}), [])
         self.assertTrue(sc.shape_problems(code, {'ref': 'code'}))
         question = {'id': 'q', 'text': 'Which?', 'codes': [], 'lines': []}
@@ -206,6 +208,38 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(sc.shape_problems({**refused, 'details': {}}, CONTRACT['billing_refused']))
         self.assertTrue(sc.shape_problems({**refused, 'details': {'billing': 'cost'}}, CONTRACT['billing_refused']))
         self.assertIn('GET /api/billing', CONTRACT['about'])
+
+    def test_release_four_five_adds_the_page_check_and_each_lines_page_note_null_where_none(self):
+        # release 4.5 (the page warnings; studio.pagecheck): document.page_check and every code's and diagnosis's
+        # page_note are always present - null where the round has no page check - and exactly these shapes
+        types = CONTRACT['types']
+        self.assertEqual(ENCOUNTER['document']['keys']['page_check'], {'ref': 'page_check'})
+        self.assertEqual(types['code']['keys']['page_note'], {'ref': 'page_note'})
+        self.assertEqual(types['diagnosis']['keys']['page_note'], {'ref': 'page_note'})
+        self.assertTrue(types['page_check']['nullable'] and types['page_note']['nullable'])
+        self.assertEqual(sorted(types['page_check']['keys']), ['pages', 'state', 'text', 'warnings'])
+        self.assertEqual(types['page_check']['keys']['state']['enum'], ['checked', 'partly_checked', 'not_checked'])
+        self.assertEqual(types['page_warning']['keys']['kind']['enum'],
+                         ['picture', 'drawn_text', 'hidden_text', 'low_resolution', 'sideways', 'form_fields', 'xfa'])
+        self.assertEqual(types['page_note']['keys']['kinds'], {'items': {'enum': ['picture', 'drawn_text', 'hidden_text',
+                                                                                  'form_fields']}})
+        check = {'state': 'partly_checked', 'pages': 260, 'text': 'Pages 201\u2013260 were not checked.',
+                 'warnings': [{'kind': 'picture', 'pages': [2], 'text': 'Page 2 is a picture of a page.'},
+                              {'kind': 'xfa', 'pages': [], 'text': 'This file is an XFA form.'}]}
+        self.assertEqual(sc.shape_problems(check, {'ref': 'page_check'}), [])
+        self.assertEqual(sc.shape_problems(None, {'ref': 'page_check'}), [])
+        self.assertEqual(sc.shape_problems({**check, 'state': 'not_checked', 'pages': None, 'warnings': []},
+                                           {'ref': 'page_check'}), [])
+        self.assertTrue(sc.shape_problems({**check, 'state': 'unknown'}, {'ref': 'page_check'}))
+        self.assertTrue(sc.shape_problems({**check, 'warnings': [{'kind': 'blurry', 'pages': [1], 'text': 'x'}]},
+                                          {'ref': 'page_check'}))
+        note = {'kinds': ['picture'], 'pages': [2], 'text': 'The quotes for this code come from page 2.'}
+        self.assertEqual(sc.shape_problems(note, {'ref': 'page_note'}), [])
+        self.assertTrue(sc.shape_problems({**note, 'kinds': ['sideways']}, {'ref': 'page_note'}))
+        self.assertTrue(sc.shape_problems({**note, 'page': 2}, {'ref': 'page_note'}))
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        self.assertFalse({'page_check', 'page_note', 'warnings', 'kinds', 'pages'} & set(denylist['forbidden_keys']))
+        self.assertIn('document.page_check', CONTRACT['about'])
 
     def test_a_vendor_or_a_machinery_key_in_a_customer_payload_is_a_hit(self):
         # the denylist reads every key and every value of what the contract serves

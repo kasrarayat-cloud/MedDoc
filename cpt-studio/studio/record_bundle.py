@@ -153,7 +153,8 @@ def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=f
     context = round_.context if isinstance(round_.context, dict) else {}
     current = state.current_decisions(round_) if round_.state == Round.DONE else {}
     # the page's own rows: each code row with its pointers and CPT-line fact, each note computed as the page computes it
-    view = customer.coded_round(round_, current, can_review, savepoint=True, user=user, withdrawn=withdrawn)
+    view = customer.coded_round(round_, current, can_review, savepoint=True, user=user, withdrawn=withdrawn,
+                                page_facts=getattr(round_, 'page_facts', None))  # release 4.5: each round's notes
     named = {item['line']: item['code'] for item in view.diagnoses}
     return {'number': round_.number, 'trigger': round_.trigger, 'state': round_.state,
             'created_at': customer.iso(round_.created_at), 'started_at': customer.iso(round_.started_at),

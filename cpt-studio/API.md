@@ -474,7 +474,8 @@ before anything is read.
 ```text
 {id, title, created_at, updated_at, state, state_label,
  permissions: {can_review},
- document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion},
+ document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion,
+            page_check: {state, pages | null, text | null, warnings: [{kind, pages[], text}]} | null},
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
@@ -484,10 +485,11 @@ before anything is read.
           question | null, quotes: [{text, page}],
           decision: {id, action, by, at, note} | null, allowed_actions[],
           diagnoses: [{letter | null, line, code | null}], second_check_diagnoses: [...] | null,
-          reference: {text} | null}],
+          reference: {text} | null, page_note: {kinds[], pages[], text} | null}],
  diagnoses: [{line, letter | null, code, title | null, status, status_label, reason,
               second_check: {agrees, reason}, question | null, quotes: [{text, page}],
-              reference: {state, text, checked_on_read}, decision | null, allowed_actions[]}],
+              reference: {state, text, checked_on_read}, decision | null, allowed_actions[],
+              page_note: {kinds[], pages[], text} | null}],
  questions: [{id, text, codes[], lines[],
               found: {id, state, reading | null, quotes: [{text, page}], options: [{text, page, choice}]} | null}],
  answers: [{question, answer, by, at, kind, id, quotes: [{text, page}], reading | null, withdrawn | null, can_change}],
@@ -498,6 +500,32 @@ before anything is read.
  service_date_corrected: {date, by, at | null} | null,
  can_correct_date}
 ```
+
+Release 4.5 (the page warnings; the owner's D956 row 2 and D967; `studio/pagecheck.py`). A picture-only page reads
+right to the coding service, but a quote from it carries no citation, so nothing on it is checked against the file. The
+worker checks the pages of the PDF each round sends (computed by code, never by a model, and never changing what is
+sent), and every sentence below is the server's - the page and the PDF report print it as given:
+- `document.page_check` is that check for the round shown (the latest, while it codes too: it appears seconds after
+  the upload), or null when there is none - a paste, a text file, a round not yet at its check, or a round coded by
+  release 4.4. Else `state` is `checked`, `partly_checked` (some pages unread, or past the first 200: `text` names
+  them, "Pages 201–260 were not checked.") or `not_checked` (`text` says why: "The pages could not be checked for
+  pictures or hidden text (the file could not be read in time). Compare the quotes with the document before
+  approving."); `pages` is how many pages the file has (null when not known); `warnings` - possibly empty - each name
+  a `kind` and its `pages`, with its sentence: `picture` ("Page 2 is a picture of a page. Quotes from it cannot be
+  checked against the file, so compare them with the page before approving."), `drawn_text` (words drawn as shapes),
+  `hidden_text` (text the page does not show - a scanner's text layer behind a picture, or text hidden another way -
+  which quotes are checked against instead of what the page shows), `low_resolution` (a picture under 150 dpi: check
+  numbers and codes), `sideways` (the page as shown does not read upright; a page's rotation flag alone never warns),
+  `form_fields` (words typed into form fields may not be checked) and `xfa` (the document is an XFA form; `pages` []).
+  Pages are grouped ("Pages 2, 5 and 7–9 are pictures of pages...").
+- `codes[].page_note` and `diagnoses[].page_note`: null, or `{kinds, pages, text}` for a line whose quotes may not
+  have been checked against the file - a cited line whose every citation page has hidden text ("The quotes for this
+  code were checked against hidden text on page 3, not against what the page shows..."); an uncited line whose every
+  quote page is a page of the file that is a picture, drawn text, hidden text or form fields ("The quotes for this
+  code come from page 2, a picture of a page, and were not checked against the file. Compare them with the page
+  before approving."); or an uncited quote that names no page of the file while the file has pages with no text,
+  those pages named. `low_resolution` and `sideways` never make a note on their own. One note per line: its quotes
+  share it.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the

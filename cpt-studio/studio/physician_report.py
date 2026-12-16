@@ -247,7 +247,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     rows = []
     for position, item in enumerate(items, start=1):
         decision = item['decided']
-        evidence = _evidence(item, bool(index.get(item['line'])), text_source)
+        evidence = _evidence(item, customer.cited(item, index), text_source)
         if kind == APPROVED:
             details = [when(decision.created_at), f'Line {item["line"]} · {_modifier_words(item["modifiers"])}']
             if decision.reviewer_kind == models.User.AGENT:
@@ -360,7 +360,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
             if mixed else AGENT_LINE))
     sourced = items + dx  # release 3: a diagnosis's quotes are evidence as a code's are (dx is [] for release 2's report)
     quoted = [item for item in sourced if item['quotes']]
-    every_cited = all(item['quotes'] and index.get(item['line']) for item in sourced)
+    every_cited = all(item['quotes'] and customer.cited(item, index) for item in sourced)
     if every_cited and items:
         evidence_title = 'Every suggestion has a source.' if kind == DRAFT else 'Every approved code has a source.'
     else:
@@ -461,7 +461,7 @@ def _diagnosis_row(item, kind, position, index, text_source) -> pdf.CodeRow:
     if decision is not None and decision.action == models.CodeDecision.APPROVE \
             and decision.reviewer_kind == models.User.AGENT:
         details.append(AGENT_LINE)
-    evidence = _evidence(item, bool(index.get(item['line'])), text_source)
+    evidence = _evidence(item, customer.cited(item, index), text_source)
     return pdf.CodeRow(code=head, caption=DX_CAPTION, label=label, details=tuple(d for d in details if d),
                        units=None, status=status, evidence_ref=f'Evidence {position:02d}' if evidence else 'No excerpt',
                        evidence=evidence, note=_note(item, kind), units_shown=False, compact_code=True)
@@ -584,7 +584,7 @@ def _excerpt_scope(items, quoted, index) -> tuple:
         return ('Source excerpts', 'No code was found, so none is shown', False)
     if not quoted:
         return ('Source excerpts', 'None was saved for these codes', True)
-    cited = [item for item in quoted if index.get(item['line'])]
+    cited = [item for item in quoted if customer.cited(item, index)]
     if not cited:
         return ('Source excerpts', "The coding review's own quotations, not checked against the document", True)
     if len(cited) < len(quoted):

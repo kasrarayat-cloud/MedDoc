@@ -20,7 +20,8 @@
   "view_url": "/api/encounters/fc000000-0000-4000-8000-000000000001/original?view=1",
   "view_media_type": "application/pdf",
   "converted": false,
-  "view_conversion": null
+  "view_conversion": null,
+  "page_check": null
  },
  "context": {
   "service_date": "2026-11-02",
@@ -65,6 +66,7 @@
      "page": 1
     }
    ],
+   "page_note": null,
    "decision": null,
    "allowed_actions": [
     "approve",
@@ -93,6 +95,7 @@
      "page": 2
     }
    ],
+   "page_note": null,
    "decision": null,
    "allowed_actions": [
     "approve",
@@ -121,6 +124,7 @@
      "page": 2
     }
    ],
+   "page_note": null,
    "decision": {
     "id": "fc200000-0000-4000-8000-000000000003",
     "action": "reject",
@@ -156,6 +160,7 @@
      "page": 2
     }
    ],
+   "page_note": null,
    "decision": null,
    "allowed_actions": [
     "approve",

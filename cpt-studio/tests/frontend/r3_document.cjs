@@ -27,7 +27,7 @@ function r3Diagnosis(line, letter, code, extra = {}) {
   return { line, letter, code, title: 'A synthetic official title', status: 'ready', status_label: 'Ready for approval', reason: 'Stated by the provider.',
     second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: R3_PASSAGE, page: null }],
     reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-11-05).', checked_on_read: false },
-    decision: null, allowed_actions: ['approve', 'reject'], ...extra };
+    decision: null, allowed_actions: ['approve', 'reject'], page_note: null, ...extra };
 }
 
 function r3Doc() {
