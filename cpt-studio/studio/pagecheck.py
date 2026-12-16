@@ -178,9 +178,14 @@ NOTE_HIDDEN_MAYBE = ('The quotes for this {noun} may have been checked against h
 NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and {segments} cannot be checked against '
                  'the file. Compare the quotes with {that} before approving.')
 NOUNS = ('code', 'diagnosis')
-# the short words a report appends to a noted quote's locator (studio.physician_report), by the note's first kind
-NOTE_SHORT = {PICTURE: 'not checked: picture of a page', DRAWN_TEXT: 'not checked: drawn text',
-              HIDDEN_TEXT: 'checked against hidden text', FORM_FIELDS: 'not checked: form fields'}
+# the short words a report appends to a noted quote's locator (studio.physician_report), from the quote's OWN page as
+# its line's note describes that page (refutation D976: one set of words for the whole line called a typed form page a
+# picture, and an uncited quote "checked"): an uncited line's quote by its page's first NOTE_KINDS kind - never
+# "checked", for nothing checked it -, a cited line's by whether its page shows text too, and a quote naming no page of
+# the file by NOTE_SHORT_POSSIBLE
+QUOTE_SHORT = {PICTURE: 'not checked: picture of a page', DRAWN_TEXT: 'not checked: drawn text',
+               HIDDEN_TEXT: 'not checked: page with hidden text', FORM_FIELDS: 'not checked: form fields'}
+CITED_SHORT, CITED_SHORT_MAYBE = 'checked against hidden text', 'may be checked against hidden text'
 NOTE_SHORT_POSSIBLE = 'not checked: page not named'
 
 
@@ -455,25 +460,49 @@ def possible(note) -> bool:
             and note['text'].startswith(NOTE_POSSIBLE.split('{', 1)[0]))
 
 
-def note_short(note) -> Optional[str]:
-    """The short words a report appends to the locator of a quote of a noted line (studio.physician_report), from the
-    note itself, so the report and the page never disagree; None for no note."""
-    if not isinstance(note, dict) or not isinstance(note.get('kinds'), list) or not note['kinds']:
-        return None
+def quote_words(stored, note, cited: bool) -> dict:
+    """The short words a report appends to the locator of each quote of a line with ``note`` (line_note's of the line,
+    made from ``stored`` with ``cited``), as {page: words}: for each page the note names, the words of that page as the
+    note describes it - an uncited line's by the page's first NOTE_KINDS kind (QUOTE_SHORT: never "checked"), a cited
+    line's CITED_SHORT, or CITED_SHORT_MAYBE where the page also shows text (all_hidden) - and {None:
+    NOTE_SHORT_POSSIBLE} for a note naming where quotes that name no page of the file may come from (possible). {} for
+    no note. A report and the page never disagree: both are made here, from the same record and the same note."""
+    found = readable(stored)
+    if found is None or not found['ok'] or not isinstance(note, dict) or not isinstance(note.get('pages'), list):
+        return {}
     if possible(note):
-        return NOTE_SHORT_POSSIBLE
-    return NOTE_SHORT.get(note['kinds'][0])
+        return {None: NOTE_SHORT_POSSIBLE}
+    words = {}
+    for n in note['pages']:
+        facts = found['page'].get(n)
+        if facts is None:
+            continue
+        if cited:
+            words[n] = CITED_SHORT if all_hidden(facts) else CITED_SHORT_MAYBE
+        else:
+            first = next((kind for kind in NOTE_KINDS if kind in facts['kinds']), None)
+            if first is not None:
+                words[n] = QUOTE_SHORT[first]
+    return words
 
 
 def quote_noted(note, page, pages) -> bool:
-    """Whether a quote on ``page`` (an int, or None) of a line with ``note`` carries the note's short words in a report:
-    a quote on one of the pages the note names - or, for a note naming where quotes may come from (possible), a quote
-    that names no page of the file of ``pages`` pages (None when not known)."""
-    if note_short(note) is None:
+    """Whether a quote on ``page`` (an int, or None) of a line with ``note`` carries short words in a report: a quote
+    on one of the pages the note names - or, for a note naming where quotes may come from (possible), a quote that names
+    no page of the file of ``pages`` pages (None when not known)."""
+    if not isinstance(note, dict) or not isinstance(note.get('pages'), list):
         return False
     if possible(note):
         return _page_number(page) is None or (isinstance(pages, int) and page > pages)
-    return page in (note.get('pages') if isinstance(note.get('pages'), list) else ())
+    return page in note['pages']
+
+
+def quote_short(note, words, page, pages) -> Optional[str]:
+    """The short words a report appends to the locator of a quote on ``page`` of a line with ``note`` and ``words``
+    (quote_words'), or None when the quote is not one the note covers (quote_noted)."""
+    if not quote_noted(note, page, pages) or not isinstance(words, dict):
+        return None
+    return words.get(None) if possible(note) else words.get(page)
 
 
 def prints(check) -> bool:
@@ -482,15 +511,17 @@ def prints(check) -> bool:
     return isinstance(check, dict) and (check.get('state') != CHECKED or bool(check.get('warnings')))
 
 
-def report_mark(stored) -> Optional[str]:
+def report_mark(stored, lines=None) -> Optional[str]:
     """What a report's state records of the round's page check (studio.customer.report_state, D-X-84's rule): None when
-    a report prints nothing of it (prints), so every other report's state is unchanged; else a digest of the check's
-    words and pages - a report made without them (release 4.4's, after a switch-back) or with other words is then made
-    again. The line notes follow from the same record and the round's own quotes, so the check decides them too."""
+    a report prints nothing of it (prints), so every other report's state is unchanged; else a digest of everything a
+    report prints of it - the check's words and pages, and ``lines``: each noted line's note and its quotes' short words
+    (studio.customer.page_lines; refutation D976: words that change, here or in a later release, make the report again)
+    - so a report made without them (release 4.4's, after a switch-back) or with other words is made again."""
     check = page_check(stored)
     if not prints(check):
         return None
-    canonical = json.dumps(check, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    canonical = json.dumps({'check': check, 'lines': lines or {}}, sort_keys=True, ensure_ascii=False,
+                           separators=(',', ':'))
     return 'pages-' + hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:32]
 
 

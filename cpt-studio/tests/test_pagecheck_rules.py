@@ -393,12 +393,24 @@ class LineNoteTests(SimpleTestCase):
         self.assertTrue(self.note([2], noun='diagnosis')['text'].startswith('The quotes for this diagnosis come from'))
         self.assertTrue(self.note([2], noun='anything')['text'].startswith('The quotes for this code come from'))
 
-    def test_the_reports_short_words_come_from_the_note(self):
-        self.assertEqual(pc.note_short(self.note([2])), 'not checked: picture of a page')
-        self.assertEqual(pc.note_short(self.note([3], cited=True)), 'checked against hidden text')
-        self.assertEqual(pc.note_short(self.note([4])), 'not checked: form fields')
-        self.assertEqual(pc.note_short(self.note([None])), 'not checked: page not named')
-        self.assertIsNone(pc.note_short(None))
+    def words(self, pages_, cited=False):
+        return pc.quote_words(self.facts, self.note(pages_, cited), cited)
+
+    def test_the_reports_short_words_are_each_quotes_own_pages(self):
+        # refutation D976 (MEDIUM): one set of words, the note's first kind, went on every noted quote, and an uncited
+        # quote on a page with hidden text read "checked against hidden text" though nothing checked it
+        self.assertEqual(self.words([2]), {2: 'not checked: picture of a page'})
+        self.assertEqual(self.words([3]), {3: 'not checked: page with hidden text'})  # uncited: never "checked"
+        self.assertEqual(self.words([3, 4]), {3: 'not checked: page with hidden text', 4: 'not checked: form fields'})
+        self.assertEqual(self.words([2, 4]), {2: 'not checked: picture of a page', 4: 'not checked: form fields'})
+        self.assertEqual(self.words([2, 5, 8]), {2: 'not checked: picture of a page', 5: 'not checked: drawn text',
+                                                 8: 'not checked: page with hidden text'})
+        self.assertEqual(self.words([3], cited=True), {3: 'checked against hidden text'})
+        self.assertEqual(self.words([3, 9], cited=True), {3: 'checked against hidden text',
+                                                          9: 'may be checked against hidden text'})  # 9 shows text
+        self.assertEqual(self.words([None]), {None: 'not checked: page not named'})
+        self.assertEqual(pc.quote_words(self.facts, None, False), {})
+        self.assertEqual(pc.quote_words(None, self.note([2]), False), {})
         self.assertTrue(all(math.isfinite(n) for n in self.note([2, 4])['pages']))
 
 
@@ -415,11 +427,18 @@ class ReportHelperTests(SimpleTestCase):
     def test_the_report_mark_is_none_when_nothing_prints_and_follows_the_words(self):
         self.assertIsNone(pc.report_mark(None))
         self.assertIsNone(pc.report_mark(stored(page(1))))
+        self.assertIsNone(pc.report_mark(stored(page(1)), {'L1': {'text': 'x', 'words': []}}))  # nothing prints
         one = pc.report_mark(stored(page(1, **SCAN), total=2))
         self.assertRegex(one, r'^pages-[0-9a-f]{32}$')
         self.assertEqual(one, pc.report_mark(stored(page(1, **SCAN), total=2)))
         self.assertNotEqual(one, pc.report_mark(stored(page(2, **SCAN), total=2)))
         self.assertNotIn('picture', one)
+        # refutation D976: the lines' notes and short words are printed too, so they are marked too
+        lines = {'L1': {'text': 'A note.', 'words': [[1, 'not checked: picture of a page']]}}
+        self.assertNotEqual(one, pc.report_mark(stored(page(1, **SCAN), total=2), lines))
+        self.assertNotEqual(pc.report_mark(stored(page(1, **SCAN), total=2), lines),
+                            pc.report_mark(stored(page(1, **SCAN), total=2),
+                                           {'L1': {'text': 'A note.', 'words': [[1, 'other words']]}}))
 
     def test_which_quotes_of_a_noted_line_carry_the_short_words(self):
         facts = stored(page(1), page(2, **SCAN), total=3)
@@ -433,3 +452,9 @@ class ReportHelperTests(SimpleTestCase):
         self.assertTrue(pc.quote_noted(possible, 9, 3))
         self.assertFalse(pc.quote_noted(possible, 1, 3))  # it names a page of the file: not this note's
         self.assertFalse(pc.quote_noted(None, 2, 3))
+        words = pc.quote_words(facts, named, False)
+        self.assertEqual((pc.quote_short(named, words, 2, 3), pc.quote_short(named, words, 1, 3)),
+                         ('not checked: picture of a page', None))
+        self.assertEqual(pc.quote_short(possible, pc.quote_words(facts, possible, False), None, 3),
+                         'not checked: page not named')
+        self.assertIsNone(pc.quote_short(None, words, 2, 3))

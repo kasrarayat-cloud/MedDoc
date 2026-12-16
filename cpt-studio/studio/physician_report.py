@@ -202,13 +202,13 @@ def _row_state(item) -> str:
     return 'Not supported'
 
 
-def _evidence(item, verified: bool, text_source: bool, note=None, pages=None) -> tuple:
+def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, words=None) -> tuple:
     """A line's quotations as printed, each with its locator. Release 4.5: a quote the line's page note covers
-    (``note``: the line's, as the page shows it; ``pages``: how many pages the file has) carries the note's short words
-    after its locator (pagecheck.note_short and quote_noted) - never in the row's details or its evidence reference,
-    which the Excel file's check compares."""
+    (``note``: the line's, as the page shows it; ``pages``: how many pages the file has) carries short words after its
+    locator - its OWN page's (``words``: the snapshot's, pagecheck.quote_words; refutation D976), never the line's
+    first kind for every quote, and never "checked" for an uncited line (pagecheck.quote_short) - and never in the
+    row's details or its evidence reference, which the Excel file's check compares."""
     out = []
-    short = pagecheck.note_short(note)
     for quote in item['quotes']:
         page = quote.get('page')
         if page:
@@ -217,7 +217,8 @@ def _evidence(item, verified: bool, text_source: bool, note=None, pages=None) ->
             locator = TEXT_LOCATOR if text_source else NO_PAGE
         if not verified:
             locator = f'{REVIEW_QUOTE} · {locator}'
-        if short and pagecheck.quote_noted(note, page, pages):
+        short = pagecheck.quote_short(note, words, page, pages)
+        if short:
             locator = f'{locator} · {short}'
         # a citation is the document's own words, printed as cleaned; the fallback quotation is the coding review's
         out.append(pdf.EvidenceItem(quote=quote['text'] if verified else said(quote['text']), locator=locator))
@@ -258,11 +259,13 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     # release 4.5: the round's page check, whatever release 3 prints (None: nothing printed, the report as before)
     checked = r3.get('pages') if isinstance(r3.get('pages'), dict) else None
     noted = (checked.get('notes') or {}) if checked else {}
+    worded = (checked.get('words') or {}) if checked else {}  # each noted quote's short words, from its own page
     total = checked.get('pages') if checked else None
     rows = []
     for position, item in enumerate(items, start=1):
         decision = item['decided']
-        evidence = _evidence(item, customer.cited(item, index), text_source, noted.get(item['line']), total)
+        evidence = _evidence(item, customer.cited(item, index), text_source, noted.get(item['line']), total,
+                             worded.get(item['line']))
         if kind == APPROVED:
             details = [when(decision.created_at), f'Line {item["line"]} · {_modifier_words(item["modifiers"])}']
             if decision.reviewer_kind == models.User.AGENT:
@@ -288,7 +291,8 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
 
     # release 3 (R3-17): the diagnoses, numbered on from the code rows; none unless the snapshot prints release 3
     dx = (r3.get('diagnoses') or []) if shown3 else []
-    dx_rows = tuple(_diagnosis_row(item, kind, position, index, text_source, noted.get(item['line']), total)
+    dx_rows = tuple(_diagnosis_row(item, kind, position, index, text_source, noted.get(item['line']), total,
+                                   worded.get(item['line']))
                     for position, item in enumerate(dx, start=len(items) + 1))
     corrected = r3.get('corrected') if shown3 else None
     decided = [item['decided'] for item in items if item['decided'] is not None]
@@ -469,7 +473,7 @@ def _diagnosis_state(item) -> str:
     return 'Not supported'
 
 
-def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=None) -> pdf.CodeRow:
+def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=None, words=None) -> pdf.CodeRow:
     """One diagnosis as a report row (R3-17): its letter and code, its official title, its line, its release, the
     official list's note in the page's own sentence (D435), its decision, and its evidence and reasons as a code row's.
     The approved report's carries who approved it; a diagnosis no decision can hold says so (D-F-51)."""
@@ -490,7 +494,7 @@ def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=No
     if decision is not None and decision.action == models.CodeDecision.APPROVE \
             and decision.reviewer_kind == models.User.AGENT:
         details.append(AGENT_LINE)
-    evidence = _evidence(item, customer.cited(item, index), text_source, note, pages)
+    evidence = _evidence(item, customer.cited(item, index), text_source, note, pages, words)
     return pdf.CodeRow(code=head, caption=DX_CAPTION, label=label, details=tuple(d for d in details if d),
                        units=None, status=status, evidence_ref=f'Evidence {position:02d}' if evidence else 'No excerpt',
                        evidence=evidence, note=_note(item, kind), units_shown=False, compact_code=True)

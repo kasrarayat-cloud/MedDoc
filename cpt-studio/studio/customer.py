@@ -1372,9 +1372,10 @@ def report_state(encounter_id, round_=None) -> dict:
                 carries none, and one made before the line's words changed (the AMA's own wording, another year)
                 carries the earlier words, so either is made again (changed_since)
         pages   release 4.5 - only when the report prints something of ``round_``'s page check (the round reported:
-                pagecheck.report_mark of its own page_facts, already loaded, so no statement): a mark of its words, so
-                a report release 4.4 made of that round after a switch-back - which carries none - or one made with
-                other words is made again; every other report's state is as before
+                page_mark of its own page_facts and stored rows, already loaded, so no statement): a mark of everything
+                it prints of the check - the check's words, each noted line's note and its quotes' short words - so a
+                report release 4.4 made of that round after a switch-back - which carries none - or one made with other
+                words is made again; every other report's state is as before
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
@@ -1384,7 +1385,7 @@ def report_state(encounter_id, round_=None) -> dict:
             n=Count('pk'), newest=Max('pk'))
     lists = sorted(release_model.objects.values_list('version', flat=True)) if release_model is not None else []
     made = {'acts': [acts['n'], acts['newest']], 'lists': lists, 'notice': ama.AMA_LINE}
-    pages = pagecheck.report_mark(getattr(round_, 'page_facts', None))
+    pages = page_mark(round_)
     if pages is not None:
         made['pages'] = pages
     return made
@@ -1702,15 +1703,46 @@ def rechecked_on_read(round_) -> bool:
 def page_report(round_, view) -> Optional[dict]:
     """Release 4.5: what a report of ``round_`` prints of its page check - exports.release_3_snapshot's 'pages',
     independent of release 3's content - or None when it prints nothing (pagecheck.prints: no check, or a check of every
-    page that found nothing): {state, text, warnings, pages (how many the file has), notes: {line: note}}, the notes
-    the lines of ``view`` (coded_round's, made with the round's page_facts) carry - the page's own, so the report and
-    the page never disagree."""
-    check = pagecheck.page_check(getattr(round_, 'page_facts', None))
+    page that found nothing): {state, text, warnings, pages (how many the file has), notes: {line: note}, words: {line:
+    {page: short words}}}, the notes the lines of ``view`` (coded_round's, made with the round's page_facts) carry - the
+    page's own, so the report and the page never disagree - and, for each, the short words each of its quotes takes
+    from its own page (pagecheck.quote_words; refutation D976)."""
+    facts = getattr(round_, 'page_facts', None)
+    check = pagecheck.page_check(facts)
     if not pagecheck.prints(check):
         return None
-    notes = {row['line']: row['page_note'] for row in [*view.codes, *view.diagnoses] if row.get('page_note')}
+    index = citation_index(round_)
+    noted = [row for row in [*view.codes, *view.diagnoses] if row.get('page_note')]
+    notes = {row['line']: row['page_note'] for row in noted}
+    words = {row['line']: pagecheck.quote_words(facts, row['page_note'], cited(row, index)) for row in noted}
     return {'state': check['state'], 'text': check['text'], 'warnings': check['warnings'], 'pages': check['pages'],
-            'notes': notes}
+            'notes': notes, 'words': words}
+
+
+def page_lines(round_, page_facts) -> dict:
+    """Release 4.5: what a report of ``round_`` prints of each noted line - its code lines' and its diagnoses', from
+    the round's own stored rows (no statement) as the page computes their notes (page_note) - for the report's mark
+    (page_mark): {line: {'text': the note's words, 'words': [[page or None, the quote's short words], ...]}}."""
+    index = citation_index(round_)
+    out = {}
+    for noun, rows in (('code', line_rows(round_)), ('diagnosis', diagnosis_rows(round_))):
+        for row in rows:
+            note = page_note(row, index, page_facts, noun)
+            if note:
+                words = pagecheck.quote_words(page_facts, note, cited(row, index))
+                ordered = sorted(words.items(), key=lambda item: (item[0] is not None, item[0] or 0))
+                out[row['line']] = {'text': note['text'], 'words': [[page, short] for page, short in ordered]}
+    return out
+
+
+def page_mark(round_) -> Optional[str]:
+    """Release 4.5: what a report's state records of ``round_``'s page check (report_state's 'pages', with_changed_after's
+    pages_now): pagecheck.report_mark of its page_facts and its noted lines (page_lines) - None when a report prints
+    nothing of it, so every other report's state is as before. The round's own loaded columns: no statement."""
+    facts = getattr(round_, 'page_facts', None) if round_ is not None else None
+    if not pagecheck.prints(pagecheck.page_check(facts)):
+        return None
+    return pagecheck.report_mark(facts, page_lines(round_, facts))
 
 
 def with_changed_after(exports_, round_):
@@ -1732,7 +1764,7 @@ def with_changed_after(exports_, round_):
     marks = {'made_from': Subquery(made, output_field=JSONField()),
              # release 4.5: what a report of this round prints of its page check now - a constant of the round's own
              # loaded column, carried in the same statement (report_state's 'pages'; None when it prints nothing)
-             'pages_now': Value(pagecheck.report_mark(getattr(round_, 'page_facts', None)), output_field=CharField())}
+             'pages_now': Value(page_mark(round_), output_field=CharField())}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
         acts = action_model.objects.filter(found_answer__round__encounter_id=round_.encounter_id)

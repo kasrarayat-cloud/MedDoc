@@ -50,11 +50,14 @@ def codes():
 ENCOUNTER = encounter_double()  # one document for every render: its reference is drawn in the report
 
 
-def doubled(facts, kind=DRAFT):
-    """(the snapshot, the PDF bytes) of a round double with ``facts`` as its page check."""
-    round_ = round_double(codes(), citations={'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}]})
+def doubled(facts, kind=DRAFT, rows=None, citations=None):
+    """(the snapshot, the PDF bytes) of a round double with ``facts`` as its page check (``rows`` and ``citations``:
+    codes() and L2's citation on page 3, unless given)."""
+    rows = rows if rows is not None else codes()
+    round_ = round_double(rows, citations=citations if citations is not None else {
+        'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}]})
     round_.page_facts = facts
-    current = {'L1': decided(), 'L2': decided(), 'L3': decided()}
+    current = {row['line']: decided() for row in rows}
     encounter = ENCOUNTER
     with mock.patch.object(jobs, 'round_icd10', ROUND_ICD10, create=True):
         snap = exports.snapshot(encounter, round_, current, kind, USER, T0 + timedelta(hours=1))
@@ -84,6 +87,32 @@ class PdfTests(TestCase):
         self.assertIn(physician_report.REVIEW_QUOTE, text)  # the existing words survive beside the note's
         notes = snap['release_3']['pages']['notes']
         self.assertEqual(sorted(notes), ['L1', 'L2'])
+
+    def test_each_noted_quote_takes_its_own_pages_words_and_an_uncited_one_is_never_checked(self):
+        # refutation D976 (MEDIUM): one set of words, the note's first kind, went on every noted quote - an uncited
+        # quote on a page with hidden text read "checked against hidden text", and a typed form page's "picture of a
+        # page" - where the page's own note said otherwise
+        facts = stored(page(1), page(2, **SCAN), page(3, **OCR), page(4, widgets=3))
+        rows = [r.row('45385', 'ready', line='L1', evidence=[{'quote': 'Words on the hidden layer.', 'page': 3}]),
+                r.row('45380', 'ready', line='L2', evidence=[{'quote': 'Scanned words.', 'page': 2},
+                                                              {'quote': 'Typed into a field.', 'page': 4}]),
+                r.row('45378', 'ready', line='L3', evidence=[{'quote': 'On the hidden layer.', 'page': 3},
+                                                              {'quote': 'In a field.', 'page': 4}])]
+        snap, pdf = doubled(facts, rows=rows, citations={})
+        text = flat(pdf)
+        notes = snap['release_3']['pages']['notes']
+        self.assertTrue(notes['L1']['text'].startswith('The quotes for this code come from page 3, a picture of a page '
+                                                       'with hidden text behind it, and were not checked'))
+        self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 3 · not checked: page with hidden text', text)
+        self.assertNotIn('checked against hidden text', text)  # nothing checked an uncited quote
+        self.assertIn('Page 2 · not checked: picture of a page', text)
+        self.assertIn('Page 4 · not checked: form fields', text)  # its own page's words, not the line's first kind
+        self.assertNotIn('Page 4 · not checked: picture of a page', text)
+        self.assertNotIn('Page 4 · not checked: page with hidden text', text)
+        self.assertEqual(snap['release_3']['pages']['words'], {
+            'L1': {3: 'not checked: page with hidden text'},
+            'L2': {2: 'not checked: picture of a page', 4: 'not checked: form fields'},
+            'L3': {3: 'not checked: page with hidden text', 4: 'not checked: form fields'}})
 
     def test_the_report_names_the_pages_notes_as_the_page_does(self):
         snap, _pdf = doubled(FACTS)
@@ -151,7 +180,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
                 recorded = recorded_state(made['id'])
                 self.assertEqual('pages' in recorded, named)
                 if named:
-                    self.assertEqual(recorded['pages'], pagecheck.report_mark(facts))
+                    self.assertEqual(recorded['pages'], customer.page_mark(state.latest_round(enc)))
 
     def test_a_report_release_44_made_of_a_checked_round_is_made_again(self):
         enc = self.written(FACTS)
@@ -163,6 +192,18 @@ class ReportStateTests(r.CustomerCase, TestCase):
         self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('draft', False)])
         again, answer = self.post(enc)
         self.assertEqual((again, answer['id']), (200, made['id']))  # answered again: current
+
+    def test_the_mark_follows_every_noted_lines_words(self):
+        # refutation D976: what a report prints of the lines' notes is marked with the check's words, so the same check
+        # with other notes - or words a later release rewrites - is another mark, and the report is made again
+        enc = self.written(FACTS)
+        round_ = state.latest_round(enc)
+        mark = customer.page_mark(round_)
+        self.assertEqual(mark, pagecheck.report_mark(FACTS, customer.page_lines(round_, FACTS)))
+        self.assertEqual(sorted(customer.page_lines(round_, FACTS)), ['L1', 'L2'])
+        self.assertNotEqual(mark, pagecheck.report_mark(FACTS))
+        with mock.patch.dict(pagecheck.QUOTE_SHORT, {'picture': 'other words'}):
+            self.assertNotEqual(customer.page_mark(round_), mark)
 
     def test_no_other_report_goes_stale(self):
         for facts in (None, NOTHING_FOUND):
