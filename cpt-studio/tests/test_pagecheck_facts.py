@@ -391,6 +391,30 @@ class KindTests(SimpleTestCase):
         raw, _made, warned = checked(corpus.form_without_resources(cyclic=True))
         self.assertEqual((warned, first(raw)['read']), ({'picture': [1], 'low_resolution': [1]}, True))
 
+    def test_past_the_forms_cap_no_further_form_is_walked_and_the_page_is_still_read(self):
+        # the second refutation (D983, MEDIUM): WALKED_FORMS copied pypdf's number but not what pypdf does at it - pypdf
+        # skips further forms and reads the page on - so a chart of 6,000 marker forms (matplotlib writes each point as
+        # a form with no /Resources) made its page unread: "the file could not be read", a lasting error every later
+        # round reused, and as page 2 of a typed note, "Page 2 was not checked"
+        for points in (6000, 8640):
+            with self.subTest(points=points):
+                raw, made, _warned = checked(corpus.marker_chart(points))
+                self.assertEqual((made['ok'], made['checked'], first(raw)['read']), (True, 1, True))
+                self.assertEqual(first(raw)['paints'], pc.WALKED_FORMS)  # the forms walked up to the cap, no further
+                self.assertEqual(pc.page_check(made)['state'], 'checked')
+        raw, made, _warned = checked(corpus.joined(corpus.typed(40), corpus.marker_chart(6000), corpus.typed(40)))
+        self.assertEqual((made['checked'], pc.page_check(made)['text']), (3, None))
+
+    def test_a_form_whose_own_content_cannot_be_read_is_skipped_and_the_page_read(self):
+        # the second refutation (D983, MEDIUM): a form with no /Resources whose content pypdf cannot decode - an unknown
+        # filter, a form that is no stream, an inline image cut off - is skipped by pypdf, which reads the page; the
+        # walk made the page unread, and the one-page file "could not be read", a lasting error
+        for kind in ('filter', 'dictionary', 'inline'):
+            with self.subTest(form=kind):
+                raw, made, warned = checked(corpus.broken_form(kind))
+                self.assertEqual((made['ok'], first(raw)['read']), (True, True))
+                self.assertEqual((first(raw)['chars'], warned), (1836, {}))
+
     def test_margins_measured_for_the_calibration(self):
         self.assertEqual(checked(corpus.scan(margin=36))[2], {'picture': [1]})
         self.assertEqual(round(first(checked(corpus.scan(margin=36))[0])['cover'], 2), 0.8)

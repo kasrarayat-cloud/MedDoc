@@ -685,7 +685,8 @@ PICTURES = 1_000  # images spanning the page counted toward a covering picture, 
 IMAGES = 1_000  # images of any size kept for a page with no text (BARE_AREA), per page; past them it is covered
 COMPARISONS = 5_000_000  # text places compared with pictures, per page
 ANNOTS = 10_000  # annotations looked at, per page
-WALKED_FORMS = 5_000  # forms the visitor walks itself, per page (pypdf's own limit on the forms it reads)
+WALKED_FORMS = 5_000  # forms the visitor walks itself, per page (pypdf's own limit on the forms it reads): past it no
+# further form is walked and the page is still read, as pypdf reads on past its own limit
 CLOCK_EVERY = 256  # operations between two looks at the soft deadline
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 SHOW_TEXT = (b'Tj', b"'", b'"', b'TJ')
@@ -998,8 +999,14 @@ class _Visitor:
 
         self.walking.append(id(form))
         try:
-            pdf = getattr(getattr(form, 'indirect_reference', None), 'pdf', None)
-            for operands, operator in ContentStream(form, pdf).operations:
+            try:
+                pdf = getattr(getattr(form, 'indirect_reference', None), 'pdf', None)
+                operations = ContentStream(form, pdf).operations
+            except MemoryError:
+                raise
+            except Exception:  # noqa: BLE001 - a form whose own content cannot be read is skipped, as pypdf skips one,
+                operations = ()  # and the page is still read (D983); a failure of the walk's own is the page's
+            for operands, operator in operations:
                 self.before(operator, operands, None, list(IDENTITY))
                 self.after(operator, operands, None, list(IDENTITY))
                 if self.broken:
@@ -1187,8 +1194,9 @@ class _Visitor:
         """An XObject painted: an image is measured; a form opens a frame of its own (its resources, its matrix times
         the current one, its /BBox as a clip, the graphics state saved) - True, so the matching after() closes it. A form
         pypdf will not read (no resources, or empty ones) or one inside a form the visitor walks is left ``pending``, for
-        before() to walk once the frame is open - a cycle is not walked again, and past WALKED_FORMS the page is
-        unread."""
+        before() to walk once the frame is open - a cycle is not walked again, and past WALKED_FORMS no further one is
+        walked (pypdf's own limit, past which it skips a form and reads the page on; the second refutation, D983: a
+        chart of 6,000 marker forms made its page unread)."""
         target = self._named('/XObject', operands)
         if not isinstance(target, dict):
             return False
@@ -1208,8 +1216,7 @@ class _Visitor:
         resources = _resolve(target.get('/Resources'))
         if self.walking or not (isinstance(resources, dict) and resources):  # pypdf reads none of it: walked here
             if self.walked >= WALKED_FORMS:
-                self.broken = True
-                return False
+                return False  # skipped, not walked: the page is still read
             if id(target) not in self.walking:
                 self.walked += 1
                 self.pending = target

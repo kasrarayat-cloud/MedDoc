@@ -544,6 +544,39 @@ def turned_form(degrees: float, pixels=(2550, 3300)) -> bytes:
                         6: gray_image(*pixels)})
 
 
+MARKER = (b'0 -3 m 1.6569 -3 3 -1.6569 3 0 c 3 1.6569 1.6569 3 0 3 c -1.6569 3 -3 1.6569 -3 0 c -3 -1.6569 -1.6569 -3 '
+          b'0 -3 c h B')  # a round marker, as a plotting library writes one
+
+
+def marker_chart(points: int) -> bytes:
+    """A one-page chart of ``points`` points, each drawn as '1 0 0 1 dx dy cm /M0 Do' of one marker form with a /BBox
+    and no /Resources - as matplotlib's PDF backend writes markers - with its axis words in Helvetica (the second
+    refutation, D983: a 30-day sensor trace read every 5 minutes is 8,640 points)."""
+    labels = (b'BT /F1 10 Tf 72 40 Td (Glucose by day: a made-up sensor trace) Tj ET '
+              b'BT /F1 9 Tf 60 90 Td (40) Tj 0 120 Td (100) Tj 0 120 Td (160) Tj 0 120 Td (220) Tj ET ')
+    body, last = [b'q 85 80 470 620 re W n q'], (0.0, 0.0)
+    for index in range(points):
+        x, y = 86 + 468 * index / max(points - 1, 1), 90 + 600 * ((index * 7919) % 1000) / 1000
+        body.append(b'1 0 0 1 %.4f %.4f cm /M0 Do' % (x - last[0], y - last[1]))
+        last = (x, y)
+    body.append(b'Q Q')
+    return one_page(labels + b'\n'.join(body), b'<< ' + HELVETICA + b' /XObject << /M0 5 0 R >> >>',
+                    objects={5: stream(b'/Type /XObject /Subtype /Form /BBox [-4.5 -4.5 4.5 4.5]', MARKER)})
+
+
+def broken_form(kind: str) -> bytes:
+    """A typed page (40 lines) and one form with no /Resources whose own content cannot be read - pypdf skips it and
+    reads the page (D983): ``kind`` 'filter' (an unknown /Filter), 'dictionary' (a form that is no stream) or 'inline'
+    (an inline image cut off after ID)."""
+    form = {'filter': stream(b'/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Filter /NoSuchDecode',
+                             b'0 0 m 9 9 l S'),
+            'dictionary': b'<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] >>',
+            'inline': stream(b'/Type /XObject /Subtype /Form /BBox [0 0 100 100]',
+                             b'0 0 m 9 9 l S BI /W 4 /H 4 /BPC 8 /CS /G ID \x00\x01')}[kind]
+    return one_page(typed_ops(40) + b' q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> ' + HELVETICA + b' >>',
+                    objects={5: form})
+
+
 def cyclic_forms() -> bytes:
     """Two forms that paint each other, and a scan beside them."""
     return one_page(b'q /Fm1 Do Q q 612 0 0 792 0 0 cm /Im1 Do Q',
