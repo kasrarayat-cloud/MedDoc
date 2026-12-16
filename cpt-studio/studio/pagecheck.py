@@ -6,11 +6,14 @@ D967's paid probes settled why: the coder reads a picture-only page right throug
 from it carries no citation (a scan with no text layer cannot be cited), so nothing on it is verified. A member must
 then compare such quotes with the page. The warnings say which pages, and why:
 
-    picture         a covering picture, under PICTURE_CHARS characters of text and under HIDDEN_CHARS hidden ones
+    picture         a covering picture, under PICTURE_CHARS characters of text, and not hidden_text
     drawn_text      under DRAWN_CHARS characters, no covering picture, at least DRAWN_PAINTS path paints (words drawn
                     as outlines): the same "no machine-readable text" fact
-    hidden_text     at least HIDDEN_CHARS hidden characters - text in render mode 3 or 7 or shown at alpha 0, or painted
-                    before an opaque covering picture that hides it (a scanner's text layer) - with or without a picture
+    hidden_text     at least HIDDEN_CHARS hidden characters, and at least half of the page's text - text in render mode
+                    3 or 7 or shown at alpha 0, or painted before an opaque covering picture that hides it (a scanner's
+                    text layer) - with or without a picture. Its words say the page's quotes ARE checked against that
+                    hidden text only where it is nearly all of the page's text (under DRAWN_CHARS shown); beside text
+                    that is shown they say the quotes MAY be (a citation can be the shown words)
     low_resolution  a picture or hidden_text page whose covering picture is under LOW_DPI at its placed size - the
                     highest figure of the images that make it up (a mixed-raster scan's text layer, not its background)
     sideways        the page as shown does not read upright: its text runs at 90, 180 or 270 degrees once /Rotate is
@@ -59,8 +62,8 @@ VERSION_PREFIX = 'cptstudio-page-check@'
 COVER_SPAN = 0.7  # an image counts toward a covering picture when it spans this much of the page's width or height
 COVER_AREA = 0.55  # and the counted images together cover this much of the page's area (a Letter scan inside Word's
 # 1-inch margins covers 0.626, inside 0.75 in 0.711; a photo grid's photos span 0.42 x 0.38 each and never count)
-PICTURE_CHARS = 200  # a picture page has fewer characters of text than this (a fax header, a stamp)...
-HIDDEN_CHARS = 50  # ...and fewer hidden ones; a page with this many hidden characters is hidden_text
+PICTURE_CHARS = 200  # a picture page has fewer characters of text than this (a fax header, a stamp)
+HIDDEN_CHARS = 50  # a hidden_text page has at least this many hidden characters, and at least half of its text hidden
 DRAWN_CHARS = 20  # a drawn_text page has fewer characters than this...
 DRAWN_PAINTS = 1000  # ...and at least this many path paints, with no covering picture
 LOW_DPI = 150  # the covering picture's lower dpi figure, at its placed size
@@ -125,6 +128,20 @@ HIDDEN_ONLY_WORDS = (
     'what the page shows, so compare them with the page before approving.',
     '{pages} have text that is not shown on the pages. Quotes from them are checked against that hidden text, not '
     'against what the pages show, so compare them with the pages before approving.')
+# ...and, where the page also shows text (at least DRAWN_CHARS characters), a hedged pair of each: a citation from it may
+# be the shown words (refutation D976)
+HIDDEN_PICTURE_SHOWN_WORDS = (
+    '{pages} is a picture of a page with hidden text behind it, often added by a scanner, beside some text it shows. '
+    'Quotes from it may be checked against that hidden text rather than what the page shows, so compare them with the '
+    'page before approving.',
+    '{pages} are pictures of pages with hidden text behind them, often added by a scanner, beside some text they show. '
+    'Quotes from them may be checked against that hidden text rather than what the pages show, so compare them with the '
+    'pages before approving.')
+HIDDEN_SHOWN_WORDS = (
+    '{pages} has text that is not shown on the page beside text that is. Quotes from it may be checked against that '
+    'hidden text rather than what the page shows, so compare them with the page before approving.',
+    '{pages} have text that is not shown on the pages beside text that is. Quotes from them may be checked against that '
+    'hidden text rather than what the pages show, so compare them with the pages before approving.')
 XFA_WORDS = ('This file is an XFA form, whose typed words may not be shown or checked here. Compare the quotes with '
              'the document before approving.')
 NOT_CHECKED_WORDS = ('The pages could not be checked for pictures or hidden text ({why}). Compare the quotes with the '
@@ -147,6 +164,8 @@ NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} and were not 
                   'with the {page} before approving.')
 NOTE_HIDDEN = ('The quotes for this {noun} were checked against hidden text on {pages}, not against what the {page} '
                '{shows}. Compare them with the {page} before approving.')
+NOTE_HIDDEN_MAYBE = ('The quotes for this {noun} may have been checked against hidden text on {pages} rather than what '
+                     'the {page} {shows}. Compare them with the {page} before approving.')  # a page shows text too
 NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and {segments} cannot be checked against '
                  'the file. Compare the quotes with {that} before approving.')
 NOUNS = ('code', 'diagnosis')
@@ -205,6 +224,19 @@ def covered(facts: dict) -> bool:
     return facts['cover'] >= COVER_AREA
 
 
+def hides_text(facts: dict) -> bool:
+    """hidden_text's rule: at least HIDDEN_CHARS hidden characters, and at least half of the page's text - so a typed
+    page with a small hidden layer (a recognised insurance card's three lines over its picture) is not one, and its
+    cited lines are not said to be checked against hidden text (refutation D976)."""
+    return facts['hidden'] >= HIDDEN_CHARS and 2 * facts['hidden'] >= facts['chars']
+
+
+def all_hidden(facts: dict) -> bool:
+    """Whether a page's hidden text is nearly all of its text (it shows under DRAWN_CHARS characters): its quotes ARE
+    checked against the hidden text; beside text it shows, they only MAY be."""
+    return facts['chars'] - facts['hidden'] < DRAWN_CHARS
+
+
 def reads_sideways(facts: dict, picture: bool) -> bool:
     """Rule A5: the page as shown does not read upright - most of its text counted at a right angle runs at 90, 180 or
     270 degrees once /Rotate is applied (at least TURN_CHARS of it, on a page whose text pypdf reads - at least
@@ -221,9 +253,9 @@ def page_kinds(facts: dict) -> list:
     if not facts.get('read'):
         return []
     cover = covered(facts)
-    picture = cover and facts['chars'] < PICTURE_CHARS and facts['hidden'] < HIDDEN_CHARS
+    hidden = hides_text(facts)
+    picture = cover and facts['chars'] < PICTURE_CHARS and not hidden
     drawn = not cover and facts['chars'] < DRAWN_CHARS and facts['paints'] >= DRAWN_PAINTS
-    hidden = facts['hidden'] >= HIDDEN_CHARS
     low = (picture or hidden) and cover and facts['dpi'] is not None and facts['dpi'] < LOW_DPI
     return [kind for kind, on in ((PICTURE, picture), (DRAWN_TEXT, drawn), (HIDDEN_TEXT, hidden),
                                   (LOW_RESOLUTION, low), (SIDEWAYS, reads_sideways(facts, picture)),
@@ -351,10 +383,14 @@ def warning_text(kind: str, pages: list, facts: dict) -> str:
     if kind == XFA:
         return XFA_WORDS
     if kind == HIDDEN_TEXT:
-        under = [n for n in pages if n in facts and covered(facts[n])]
-        alone = [n for n in pages if n not in under]
-        return ' '.join(_sentence(words, numbers) for words, numbers in ((HIDDEN_PICTURE_WORDS, under),
-                                                                         (HIDDEN_ONLY_WORDS, alone)) if numbers)
+        groups: dict = {}
+        for n in pages:  # under a covering picture or not; nearly all of the page's text hidden or not
+            known = facts.get(n)
+            under, total = known is not None and covered(known), known is None or all_hidden(known)
+            groups.setdefault((under, total), []).append(n)
+        order = (((True, True), HIDDEN_PICTURE_WORDS), ((True, False), HIDDEN_PICTURE_SHOWN_WORDS),
+                 ((False, True), HIDDEN_ONLY_WORDS), ((False, False), HIDDEN_SHOWN_WORDS))
+        return ' '.join(_sentence(words, groups[key]) for key, words in order if key in groups)
     return _sentence(WARNING_WORDS[kind], pages)
 
 
@@ -382,9 +418,10 @@ def line_note(stored, quotes, cited: bool, noun: str = 'code') -> Optional[dict]
         if not numbers or any(_page_number(n) is None or HIDDEN_TEXT not in kinds_of.get(n, ()) for n in numbers):
             return None
         many = len(pages) > 1
+        words = NOTE_HIDDEN if all(all_hidden(found['page'][n]) for n in pages) else NOTE_HIDDEN_MAYBE
         return {'kinds': [HIDDEN_TEXT], 'pages': pages,
-                'text': NOTE_HIDDEN.format(noun=noun, pages=_pages_named(_runs(pages), many, capital=False),
-                                           page='pages' if many else 'page', shows='show' if many else 'shows')}
+                'text': words.format(noun=noun, pages=_pages_named(_runs(pages), many, capital=False),
+                                     page='pages' if many else 'page', shows='show' if many else 'shows')}
     if all(_page_number(n) is not None and n <= found['pages'] for n in numbers):
         if not all(kinds_of.get(n, set()) & set(NOTE_KINDS) for n in pages):
             return None

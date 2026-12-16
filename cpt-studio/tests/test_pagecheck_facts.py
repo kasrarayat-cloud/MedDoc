@@ -135,6 +135,13 @@ class KindTests(SimpleTestCase):
                 self.assertEqual(first(raw)['hidden'], first(raw)['chars'])
                 self.assertIn('hidden text behind it', pc.page_check(made)['warnings'][0]['text'])
 
+    def test_a_small_hidden_layer_on_a_typed_page_is_not_hidden_text(self):
+        # refutation D976 (MEDIUM): a typed letter whose card picture a recognize-text pass covered with hidden text
+        # was hidden_text, and every cited line on it "checked against hidden text" - even a citation of typed words
+        raw, made, warned = checked(corpus.recognized_card())
+        self.assertEqual((first(raw)['hidden'], first(raw)['chars'], warned), (112, 1482, {}))
+        self.assertIsNone(pc.line_note(made, [{'text': 'A typed sentence.', 'page': 1}], True))
+
     def test_a_fax_header_over_a_scan_is_still_a_picture(self):
         raw, _made, warned = checked(corpus.scan(header='FAX FROM MADE-UP CLINIC 555-0100 PAGE 1/3'))
         self.assertEqual(warned, {'picture': [1]})

@@ -73,9 +73,15 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**{**OCR, 'chars': 49, 'hidden': 49}), ['picture'])
         self.assertEqual(kinds(**{**OCR, 'chars': 50, 'hidden': 50}), ['hidden_text'])
 
-    def test_hidden_text_without_a_picture_still_counts(self):
-        self.assertEqual(kinds(hidden=50), ['hidden_text'])
-        self.assertEqual(kinds(hidden=49), [])
+    def test_hidden_text_needs_half_of_the_pages_text_with_or_without_a_picture(self):
+        self.assertEqual(kinds(chars=100, hidden=50, turn=[100, 0, 0, 0]), ['hidden_text'])  # no picture: still counts
+        self.assertEqual(kinds(chars=100, hidden=49, turn=[100, 0, 0, 0]), [])
+        self.assertEqual(kinds(hidden=750), ['hidden_text'])  # half of 1,500
+        self.assertEqual(kinds(hidden=749), [])
+        # refutation D976 (MEDIUM): a typed letter whose card picture a recognize-text pass covered with 112 hidden
+        # characters among 1,482 is not hidden_text - nor is a covered page with a hidden fragment, which is a picture
+        self.assertEqual(kinds(chars=1482, hidden=112, turn=[1482, 0, 0, 0]), [])
+        self.assertEqual(kinds(**{**SCAN, 'chars': 150, 'hidden': 60, 'turn': [150, 0, 0, 0]}), ['picture'])
 
     def test_drawn_text_needs_little_text_no_covering_picture_and_many_paints(self):
         drawn = {'chars': 0, 'paints': 1000, 'turn': [0, 0, 0, 0]}
@@ -92,7 +98,7 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**{**OCR, 'dpi': 100.0}), ['hidden_text', 'low_resolution'])
         # a low-resolution letterhead under real text, and hidden text with no picture, are neither
         self.assertEqual(kinds(cover=1.0, dpi=72.0), [])
-        self.assertEqual(kinds(hidden=60, dpi=72.0), ['hidden_text'])
+        self.assertEqual(kinds(chars=60, hidden=60, dpi=72.0, turn=[60, 0, 0, 0]), ['hidden_text'])
 
     def test_sideways_is_the_page_as_shown_never_the_rotate_flag_alone(self):
         self.assertEqual(kinds(turn=[0, 1500, 0, 0]), ['sideways'])
@@ -205,8 +211,8 @@ class WordingTests(SimpleTestCase):
     def test_each_warning_reads_as_the_plan_words_it(self):
         def text(*pages_):
             return {item['kind']: item['text'] for item in pc.page_check(stored(*pages_, total=12))['warnings']}
-        one = text(page(2, **{**SCAN, 'dpi': 100.0}, wide=True, widgets=1), page(3, **OCR), page(4, hidden=60),
-                   page(5, chars=0, paints=4000, turn=[0, 0, 0, 0]))
+        one = text(page(2, **{**SCAN, 'dpi': 100.0}, wide=True, widgets=1), page(3, **OCR),
+                   page(4, chars=60, hidden=60, turn=[60, 0, 0, 0]), page(5, chars=0, paints=4000, turn=[0, 0, 0, 0]))
         self.assertEqual(one['picture'], 'Page 2 is a picture of a page. Quotes from it cannot be checked against the '
                                          'file, so compare them with the page before approving.')
         self.assertEqual(one['drawn_text'], 'Page 5 shows its words as drawn shapes, not text. Quotes from it cannot '
@@ -227,6 +233,25 @@ class WordingTests(SimpleTestCase):
         many = text(*(page(n, **SCAN) for n in (2, 5, 7, 8, 9)))
         self.assertEqual(many['picture'], 'Pages 2, 5 and 7–9 are pictures of pages. Quotes from them cannot be '
                                           'checked against the file, so compare them with the pages before approving.')
+
+    def test_hidden_text_beside_text_the_page_shows_says_the_quotes_may_be_checked_against_it(self):
+        # refutation D976 (LOW): where the page shows text too, a citation can be the shown words - the words hedge
+        check = pc.page_check(stored(page(2, **{**OCR, 'chars': 1500}), page(3, chars=300, hidden=200),
+                                     page(4, **OCR), total=4))
+        self.assertEqual(check['warnings'][0]['text'],
+                         'Page 4 is a picture of a page with hidden text behind it, often added by a scanner. Quotes '
+                         'from it are checked against that hidden text, not against what the page shows, so compare '
+                         'them with the page before approving. Page 2 is a picture of a page with hidden text behind '
+                         'it, often added by a scanner, beside some text it shows. Quotes from it may be checked '
+                         'against that hidden text rather than what the page shows, so compare them with the page '
+                         'before approving. Page 3 has text that is not shown on the page beside text that is. Quotes '
+                         'from it may be checked against that hidden text rather than what the page shows, so compare '
+                         'them with the page before approving.')
+        both = pc.page_check(stored(page(1, chars=300, hidden=200), page(2, chars=300, hidden=200), total=2))
+        self.assertEqual(both['warnings'][0]['text'][:76],
+                         'Pages 1 and 2 have text that is not shown on the pages beside text that is. ')
+        self.assertTrue(pc.all_hidden(pc.entry(page(1, chars=69, hidden=50))))  # 19 shown: nearly all hidden
+        self.assertFalse(pc.all_hidden(pc.entry(page(1, chars=70, hidden=50))))
 
     def test_xfa_is_the_documents_warning(self):
         check = pc.page_check(stored(page(1), xfa=True))
@@ -281,7 +306,8 @@ class LineNoteTests(SimpleTestCase):
     def setUp(self):
         self.facts = stored(page(1), page(2, **SCAN), page(3, **OCR), page(4, widgets=1),
                             page(5, chars=0, paints=2000, turn=[0, 0, 0, 0]), page(6, **{**SCAN, 'dpi': 90.0}),
-                            page(7, turn=[0, 900, 0, 0]), page(8, hidden=80), total=9)
+                            page(7, turn=[0, 900, 0, 0]), page(8, chars=80, hidden=80, turn=[80, 0, 0, 0]),
+                            page(9, chars=300, hidden=200), total=9)
 
     def note(self, pages_, cited=False, noun='code'):
         return pc.line_note(self.facts, [{'text': 'words', 'page': n} for n in pages_], cited, noun)
@@ -303,6 +329,17 @@ class LineNoteTests(SimpleTestCase):
         self.assertIsNone(self.note([3, 1], cited=True))  # one citation on a typed page
         self.assertIsNone(self.note([2], cited=True))  # a picture page's citation is its visible words
         self.assertIsNone(self.note([None], cited=True))
+        # refutation D976 (LOW): a page that also shows text - its citation may be the shown words
+        self.assertEqual(self.note([9], cited=True)['text'],
+                         'The quotes for this code may have been checked against hidden text on page 9 rather than '
+                         'what the page shows. Compare them with the page before approving.')
+        self.assertTrue(self.note([3, 9], cited=True)['text'].startswith(
+            'The quotes for this code may have been checked against hidden text on pages 3 and 9 rather than what '
+            'the pages show.'))
+        # refutation D976 (MEDIUM): a typed page with a small hidden layer notes no cited line
+        letter = stored(page(1, chars=1482, hidden=112, turn=[1482, 0, 0, 0]))
+        self.assertEqual(letter['warnings'], [])
+        self.assertIsNone(pc.line_note(letter, [{'text': 'A typed sentence.', 'page': 1}], True))
 
     def test_an_uncited_line_needs_every_quote_page_flagged(self):
         self.assertIsNone(self.note([2, 1]))

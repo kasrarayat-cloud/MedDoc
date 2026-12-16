@@ -148,6 +148,25 @@ def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETT
                     media=b'[0 0 %d %d]' % (int(width), int(height)))
 
 
+def recognized_card(lines: int = 30) -> bytes:
+    """A typed letter (``lines`` lines) with a picture of an insurance card in its lower half, whose words a "recognize
+    text" pass wrote as hidden text (render mode 3) over the card - as Acrobat or ocrmypdf --redo-ocr writes over the
+    pictures of a typed page: 112 hidden characters among about 1,480 (refutation D976)."""
+    buffer, page = _canvas()
+    _typed_on(page, lines)
+    _image(page, png(1000, 600, lines=6), 150, 60, 300, 180)
+    text = page.beginText(160, 220)
+    text.setFont('Helvetica', 9)
+    text.setTextRenderMode(3)
+    for line in ('MADE-UP HEALTH PLAN  Member ID XQZ000000000', 'Group 000000  Plan PPO  Effective 01/01/2026',
+                 'Copay specialist $40  Rx BIN 000000 PCN MADEUP'):
+        text.textLine(line)
+    page.drawText(text)
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
 def rgba_scan(pixels=(2550, 3300)) -> bytes:
     """A picture-only page saved with an alpha channel - a fully opaque RGBA PNG, as a screenshot is - which reportlab
     writes with a soft mask (/SMask), as Chrome, Quartz and LibreOffice do (refutation D976)."""
