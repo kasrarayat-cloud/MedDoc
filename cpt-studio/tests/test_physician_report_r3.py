@@ -203,7 +203,7 @@ def uncited_lines(round_) -> set:
             if customer.quotes(row, index) and not customer.cited(row, index)}
 
 
-UNCITED_START = "The quotes for this code were not found in the file's text, so they were not checked against the "
+UNCITED_START = 'The coding service did not locate the quotes for this code in the file, so they were not checked '
 
 
 def assert_uncited_noted_by_the_api_alone(test, snap, round_):
@@ -286,7 +286,7 @@ class ReleaseTwoParityTests(TestCase):
                     self.assertEqual(made, r2_report.render(expected, encounter=encounter, round_=round_))
                     assert_uncited_noted_by_the_api_alone(self, snap, round_)
                     self.assertIn('cpt-studio-customer-export@3', flat(made))
-                    self.assertNotIn("not found in the file's text", flat(made))
+                    self.assertNotIn('did not locate', flat(made))
 
     def test_the_oracle_is_release_2s_own_files(self):
         for name, blob in BLOBS.items():

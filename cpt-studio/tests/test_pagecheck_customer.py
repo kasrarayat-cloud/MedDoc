@@ -47,11 +47,12 @@ def evidence(*pages_):
     return [{'quote': f'A made-up passage {index}.', 'page': number} for index, number in enumerate(pages_)]
 
 
-def uncited(noun='code', page_='page'):
-    """The per-line rule's note on an uncited line, alone (the lead's D988): no kind, no page."""
+def uncited(noun='code'):
+    """The per-line rule's note on an uncited line, alone (the lead's D988): no kind, no page - what is known, and the
+    document whatever pages its quotes name (the lead's D995)."""
     return {'kinds': [], 'pages': [],
-            'text': f"The quotes for this {noun} were not found in the file's text, so they were not checked against "
-                    f'the file. Compare them with the {page_} before approving.'}
+            'text': f'The coding service did not locate the quotes for this {noun} in the file, so they were not '
+                    'checked against it. Compare them with the document before approving.'}
 
 
 def cite(line, page_=1):
@@ -162,10 +163,10 @@ class LineNoteTests(PageCheckApiCase):
         notes = self.notes(self.written(FIVE, codes, citations=citations))
         self.assertEqual(notes['L1'], {'kinds': ['picture'], 'pages': [2],
                                        'text': 'The quotes for this code come from page 2, a picture of a page, and '
-                                               "were not found in the file's text, so they were not checked against "
-                                               'the file. Compare them with the page before approving.'})
+                                               'the coding service did not locate them in the file, so they were not '
+                                               'checked against it. Compare them with the page before approving.'})
         self.assertEqual(notes['L2'], uncited())  # a typed page: the per-line rule's note alone (D988)
-        self.assertEqual(notes['L3'], uncited(page_='pages'))  # a picture page and a typed one: likewise
+        self.assertEqual(notes['L3'], uncited())  # a picture page and a typed one: likewise - the document (D995)
         for line in ('L4', 'L5'):
             self.assertEqual((notes[line]['kinds'], notes[line]['pages']), (['picture'], [2, 4]), line)
             self.assertTrue(notes[line]['text'].startswith('Not every quote for this code names a page of this file'))
@@ -241,10 +242,9 @@ class PerLineRuleTests(PageCheckApiCase):
         # "worded on the server once" (D988): the API serves pagecheck's sentence, and the page prints page_note's text
         # as given - it holds no copy of the words
         payload = self.detail(self.written(None, [r.row('45385', 'ready', evidence=evidence(1, 2))]))
-        self.assertEqual(payload['codes'][0]['page_note']['text'],
-                         pagecheck.NOTE_UNCITED.format(noun='code', page='pages'))
+        self.assertEqual(payload['codes'][0]['page_note']['text'], pagecheck.NOTE_UNCITED.format(noun='code'))
         app_js = (r.ROOT / 'studio' / 'static' / 'studio' / 'app.js').read_text(encoding='utf-8')
-        self.assertNotIn('not found in the file', app_js)
+        self.assertNotIn('did not locate', app_js)
         self.assertIn('const note = text(record(code?.page_note).text);', app_js)
 
     def membership(self):

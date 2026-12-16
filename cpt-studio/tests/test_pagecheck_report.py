@@ -48,8 +48,8 @@ NOTHING_FOUND = stored(page(1), page(2))
 CITED = 'Hidden words the API cited.'
 # the per-line rule's sentence (the lead's D988) on an uncited code line: the page's and the API's - a report prints
 # nothing of it (the lead's D991: REVIEW_QUOTE labels each of the line's quotes already)
-UNCITED = ("The quotes for this code were not found in the file's text, so they were not checked against the file. "
-           'Compare them with the page before approving.')
+UNCITED = ('The coding service did not locate the quotes for this code in the file, so they were not checked against '
+           'it. Compare them with the document before approving.')
 EVERY_LINE_CITED = {'L1': [{'text': 'Scanned words the API cited.', 'page': 2, 'source': 'reader'}],
                     'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}],
                     'L3': [{'text': 'Typed words the API cited.', 'page': 1, 'source': 'reader'}]}
@@ -111,7 +111,7 @@ class PdfTests(TestCase):
                 self.assertIsNone(empty_snap['release_3']['pages'])
                 self.assertEqual(empty_pdf, none_pdf)
                 self.assertNotIn('Page checks', flat(none_pdf))
-                self.assertNotIn("not found in the file's text", flat(none_pdf))
+                self.assertNotIn('did not locate', flat(none_pdf))
 
     def test_an_uncited_lines_note_is_the_pages_and_the_apis_and_the_pdf_prints_nothing_of_it(self):
         # the lead's D991: with no check (a round release 4.4 coded) or one that found nothing, L1 and L3 (the coding
@@ -134,7 +134,7 @@ class PdfTests(TestCase):
                     self.assertEqual(pdf, bare)
                     text = flat(pdf)
                     self.assertNotIn(UNCITED, text)
-                    self.assertNotIn("not found in the file's text", text)
+                    self.assertNotIn('did not locate', text)
                     self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · Page 2'), 1)  # L1's quote
                     self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · Page 1'), 1)  # L3's quote
                     self.assertEqual(uncited_quotes(snap, None), 2)
@@ -160,7 +160,7 @@ class PdfTests(TestCase):
         # beside REVIEW_QUOTE (D991) - nor L2's, nor the per-line rule's alone (repair 3 printed the first and the last)
         for sentence in (notes['L1']['text'], notes['L2']['text'], UNCITED):
             self.assertNotIn(sentence, text)
-        self.assertNotIn("not found in the file's text", text)
+        self.assertNotIn('did not locate', text)
 
     def test_a_checked_rounds_pdf_prints_its_page_notes_once_and_not_checked_once_for_each_quote(self):
         # the lead's D991: a check that warns prints as it did before the per-line rule - its sentences once, in the
@@ -194,8 +194,8 @@ class PdfTests(TestCase):
                 self.assertEqual(uncited_quotes(snap, citations), uncited)
                 self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · '), uncited)  # on each one's locator
                 self.assertEqual(said_of_each_quote(text).count('not checked against'), uncited)  # and nowhere else
-                self.assertNotIn('not checked against the file', text)  # the per-line rule's clause, never
-                self.assertNotIn("not found in the file's text", text)
+                self.assertNotIn('not checked against it', text)  # the per-line rule's clause, never
+                self.assertNotIn('did not locate', text)
                 self.assertEqual(text.count('not checked:'), noted)  # each noted uncited quote's page's short words
 
     def test_each_noted_quote_takes_its_own_pages_words_and_an_uncited_one_is_never_checked(self):
@@ -213,8 +213,8 @@ class PdfTests(TestCase):
         notes = snap['release_3']['pages']['notes']
         # the page's note, merged with the per-line rule's clause (D988) - the PDF prints its short words alone (D991)
         self.assertTrue(notes['L1']['text'].startswith('The quotes for this code come from page 3, a picture of a page '
-                                                       "with hidden text behind it, and were not found in the file's "
-                                                       'text, so they were not checked'))
+                                                       'with hidden text behind it, and the coding service did not '
+                                                       'locate them in the file, so they were not checked'))
         self.assertNotIn(notes['L1']['text'], text)
         self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 3 · not checked: page with hidden text', text)
         self.assertNotIn('checked against hidden text', text)  # nothing checked an uncited quote
@@ -429,8 +429,8 @@ class ReportStateTests(r.CustomerCase, TestCase):
         round_ = r.write_round(enc, codes=rows, citations=cited_, diagnoses=diagnoses,
                                diagnosis_reference={'service_date_used': None, 'lookups': [], 'cpt_lines': {}})
         Round.objects.filter(pk=round_.pk).update(context={**round_.context, 'icd10': 'on'})
-        noted = ("The quotes for this diagnosis were not found in the file's text, so they were not checked against "
-                 'the file. Compare them with the page before approving.')
+        noted = ('The coding service did not locate the quotes for this diagnosis in the file, so they were not '
+                 'checked against it. Compare them with the document before approving.')
         self.assertEqual(self.api_notes(enc), {'L1': None, 'D1': {'kinds': [], 'pages': [], 'text': noted},
                                                'D2': None})
         status, made = self.post(enc)
@@ -439,7 +439,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
         self.assertIn('A typed diagnosis quote.', text)  # the diagnoses are printed (release 3's content)
         self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 1', text)  # D1's quote, the coding review's own
         self.assertNotIn(noted, text)
-        self.assertNotIn("not found in the file's text", text)
+        self.assertNotIn('did not locate', text)
         self.assertNotIn('pages', recorded_state(made['id']))
         self.assertIsNone(customer.page_mark(state.latest_round(enc)))
 
@@ -486,4 +486,4 @@ class ReportStateTests(r.CustomerCase, TestCase):
             words = ' '.join(package.read(name).decode('utf-8', 'replace') for name in package.namelist())
         self.assertNotIn('picture of a page', words)
         self.assertNotIn('not checked:', words)
-        self.assertNotIn('not found in the file', words)  # nor the per-line rule's note on L1 and L3 (D988)
+        self.assertNotIn('did not locate', words)  # nor the per-line rule's note on L1 and L3 (D988)

@@ -801,7 +801,7 @@ def r3_release_2_view(test, payload) -> dict:
     check = view['document']['page_check']
     test.assertTrue(check is None or check['state'] == 'not_checked', check)
     view['document'] = {**view['document'], 'page_check': None}
-    per_line = {pagecheck.NOTE_UNCITED.format(noun='code', page=page) for page in ('page', 'pages')}
+    per_line = {pagecheck.NOTE_UNCITED.format(noun='code')}  # one sentence, whatever pages its quotes name (D995)
     codes = []
     for code in view['codes']:
         code = dict(code)

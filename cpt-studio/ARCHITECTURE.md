@@ -426,11 +426,12 @@ scan beside a typed index block of 200 or more characters; a scan inside an anno
 (the visitor walks neither). They are limits the per-line rule covers - one precise rule that reads no page: a code or
 diagnosis line whose quotes include none the API located (no citation at all: the coding review's own quotes only) is
 noted on the page and in the API's `page_note`, whatever the check says and with no check at all - a paste, a text
-file, a round release 4.4 coded - in one sentence worded on the server once
-(`pagecheck.NOTE_UNCITED`: "The quotes for this code were not found in the file's text, so they were not checked
-against the file. Compare them with the page before approving."). A quote from a page a rule missed is not in the file's
-text, so it carries no citation, and its line is noted all the same; a line with at least one citation never takes the
-note. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
+file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The coding
+service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the
+document before approving." - what is known and no more, the lead's D995: no code searches the file for a quote, and the
+quotes' pages are the coding review's own). A quote from a page a rule missed is not in the file's text, so it carries
+no citation, and its line is noted all the same; a line with at least one citation never takes the note. Where the
+check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
 no page of the file may come from, the one note says both, "not checked" once. A cited line is noted only where every
 citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
 short words alone, from the kinds and pages a page rule named - a merged note's exactly as before the per-line rule,

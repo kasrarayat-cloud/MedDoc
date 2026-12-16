@@ -12277,9 +12277,9 @@ const PAGE_CHECK = {
   state: 'partly_checked', pages: 260, text: 'Pages 201–260 were not checked.',
   warnings: [{ kind: 'picture', pages: [2], text: 'Page 2 is a picture of a page. Quotes from it cannot be checked against the file, so compare them with the page before approving.' }],
 };
-const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: "The quotes for this code come from page 2, a picture of a page, and were not found in the file's text, so they were not checked against the file. Compare them with the page before approving." };
+const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: 'The quotes for this code come from page 2, a picture of a page, and the coding service did not locate them in the file, so they were not checked against it. Compare them with the page before approving.' };
 // the per-line rule's note alone (the lead's D988): an uncited line - no citation at all - is noted whatever the check
-const UNCITED_NOTE = { kinds: [], pages: [], text: "The quotes for this code were not found in the file's text, so they were not checked against the file. Compare them with the page before approving." };
+const UNCITED_NOTE = { kinds: [], pages: [], text: 'The coding service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the document before approving.' };
 
 function warnedDoc() {
   const doc = clone(fixture('encounter-needs-review.json'));

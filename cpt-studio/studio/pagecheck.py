@@ -236,20 +236,23 @@ NOTE_SEGMENTS = {
 # the per-line rule (the lead's D988): a line whose quotes include none the API located - no citation at all, the coding
 # review's own quotes only - was checked against nothing, whatever its pages say, so it is noted with or without a
 # page check (a paste, a text file, a round release 4.4 coded, a check that did not run). It is page-independent, so it
-# covers what the page rules cannot see (their known gaps: the module docstring). Where an uncited line's pages are
-# flagged too, the one note says both (NOTE_UNCHECKED, NOTE_POSSIBLE), with "not checked" once; {page} is 'pages' when
-# the quotes name more than one. These sentences are the page's and the API's: no report prints a line note's sentence
-# (D983), and the rule's note alone prints nothing at all (reported; the lead's D991: REVIEW_QUOTE says it already)
-NOTE_UNCITED = ("The quotes for this {noun} were not found in the file's text, so they were not checked against the "
-                'file. Compare them with the {page} before approving.')
-NOTE_UNCHECKED = ("The quotes for this {noun} come from {segments} and were not found in the file's text, so they were "
-                  'not checked against the file. Compare them with the {page} before approving.')
+# covers what the page rules cannot see (their known gaps: the module docstring). Its words say what is known and no
+# more (the lead's D995): the coding service attached no citation to the line - nothing here searches the file for a
+# quote, so no note says one was "not found" in it - and the quotes' pages are the coding review's own, so the rule's
+# note alone sends the member to the document, never to a page. Where an uncited line's pages are flagged too, the one
+# note says both (NOTE_UNCHECKED, NOTE_POSSIBLE), with "not checked" once; {page} is 'pages' when the quotes name more
+# than one. These sentences are the page's and the API's: no report prints a line note's sentence (D983), and the
+# rule's note alone prints nothing at all (reported; the lead's D991: REVIEW_QUOTE says it already)
+NOTE_UNCITED = ('The coding service did not locate the quotes for this {noun} in the file, so they were not checked '
+                'against it. Compare them with the document before approving.')
+NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} and the coding service did not locate them in the '
+                  'file, so they were not checked against it. Compare them with the {page} before approving.')
 NOTE_HIDDEN = ('The quotes for this {noun} were checked against hidden text on {pages}, not against what the {page} '
                '{shows}. Compare them with the {page} before approving.')
 NOTE_HIDDEN_MAYBE = ('The quotes for this {noun} may have been checked against hidden text on {pages} rather than what '
                      'the {page} {shows}. Compare them with the {page} before approving.')  # a page shows text too
-NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and the quotes were not found in the '
-                 "file's text, so they were not checked against the file; {segments} could be where they come from. "
+NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and the coding service did not locate the '
+                 'quotes in the file, so they were not checked against it; {segments} could be where they come from. '
                  'Compare them with {that} before approving.')
 NOUNS = ('code', 'diagnosis')
 # the short words a report appends to a noted quote's locator (studio.physician_report), from the quote's OWN page as
@@ -583,8 +586,7 @@ def line_note(stored, quotes, cited: bool, noun: str = 'code') -> Optional[dict]
                     'pages': blank,
                     'text': NOTE_POSSIBLE.format(noun=noun, segments=_segments(blank, kinds_of, found['page']),
                                                  that='those pages' if len(blank) > 1 else 'that page')}
-    return {'kinds': [], 'pages': [],
-            'text': NOTE_UNCITED.format(noun=noun, page='pages' if len(pages) > 1 else 'page')}
+    return {'kinds': [], 'pages': [], 'text': NOTE_UNCITED.format(noun=noun)}
 
 
 def possible(note) -> bool:

@@ -43,10 +43,11 @@ def stored(*pages_, total=None, **document):
     return pc.record(raw(*pages_, total=total, **document), SHA)
 
 
-# the per-line rule's note on an uncited line (the lead's D988), alone: it names no kind and no page
+# the per-line rule's note on an uncited line (the lead's D988), alone: it names no kind and no page - and says what is
+# known, sending the member to the document (the lead's D995)
 UNCITED_NOTE = {'kinds': [], 'pages': [],
-                'text': "The quotes for this code were not found in the file's text, so they were not checked against "
-                        'the file. Compare them with the page before approving.'}
+                'text': 'The coding service did not locate the quotes for this code in the file, so they were not '
+                        'checked against it. Compare them with the document before approving.'}
 
 
 class ThresholdTests(SimpleTestCase):
@@ -350,9 +351,9 @@ class WordingTests(SimpleTestCase):
                          'compare them with the page before approving.')
         note = pc.line_note(facts, [{'text': 'w', 'page': 2}, {'text': 'v', 'page': 1}], False)
         self.assertEqual(note['text'], 'The quotes for this code come from page 1, a picture of a page, and page 2, '
-                                       "which may be a picture of a page, and were not found in the file's text, so "
-                                       'they were not checked against the file. Compare them with the pages before '
-                                       'approving.')
+                                       'which may be a picture of a page, and the coding service did not locate them '
+                                       'in the file, so they were not checked against it. Compare them with the pages '
+                                       'before approving.')
         self.assertEqual(pc.quote_words(facts, note, False), {1: 'not checked: picture of a page',
                                                               2: 'not checked: may be a picture of a page'})
         self.assertIsNone(pc.line_note(facts, [{'text': 'w', 'page': 2}], True))  # a citation is the words it shows
@@ -452,8 +453,9 @@ class LineNoteTests(SimpleTestCase):
         # the lead's D988: the page's words and the per-line rule's in one note, "not checked" once
         self.assertEqual(self.note([2]), {
             'kinds': ['picture'], 'pages': [2],
-            'text': "The quotes for this code come from page 2, a picture of a page, and were not found in the file's "
-                    'text, so they were not checked against the file. Compare them with the page before approving.'})
+            'text': 'The quotes for this code come from page 2, a picture of a page, and the coding service did not '
+                    'locate them in the file, so they were not checked against it. Compare them with the page before '
+                    'approving.'})
 
     def test_a_cited_line_gets_a_note_only_when_every_citation_page_has_hidden_text(self):
         self.assertEqual(self.note([3], cited=True), {
@@ -481,25 +483,23 @@ class LineNoteTests(SimpleTestCase):
     def test_an_uncited_line_names_its_pages_only_when_every_quote_page_is_flagged(self):
         # the lead's D988: where not every quote page is flagged - a typed page among them, or a typed page alone (the
         # page rules' known gaps read so) - the line is noted all the same, by the per-line rule alone
-        self.assertEqual(self.note([2, 1]), {'kinds': [], 'pages': [], 'text': (
-            "The quotes for this code were not found in the file's text, so they were not checked against the file. "
-            'Compare them with the pages before approving.')})  # two pages named: "the pages"
+        self.assertEqual(self.note([2, 1]), UNCITED_NOTE)  # two pages named: the document all the same (D995)
         self.assertEqual(self.note([1]), UNCITED_NOTE)
         self.assertEqual(self.note([2, 4, 5])['kinds'], ['picture', 'drawn_text', 'form_fields'])
         self.assertEqual(self.note([2, 4, 5])['text'],
                          'The quotes for this code come from page 2, a picture of a page, and page 5, which shows its '
-                         "words as drawn shapes, and page 4, which has form fields, and were not found in the file's "
-                         'text, so they were not checked against the file. Compare them with the pages before '
-                         'approving.')
+                         'words as drawn shapes, and page 4, which has form fields, and the coding service did not '
+                         'locate them in the file, so they were not checked against it. Compare them with the pages '
+                         'before approving.')
         self.assertEqual(self.note([3, 8])['text'],
                          'The quotes for this code come from page 3, a picture of a page with hidden text behind it, '
-                         "and page 8, which has text that is not shown on the page, and were not found in the file's "
-                         'text, so they were not checked against the file. Compare them with the pages before '
-                         'approving.')
-        self.assertEqual(self.note([2, 6])['text'],
-                         'The quotes for this code come from pages 2 and 6, pictures of pages, and were not found in '
-                         "the file's text, so they were not checked against the file. Compare them with the pages "
+                         'and page 8, which has text that is not shown on the page, and the coding service did not '
+                         'locate them in the file, so they were not checked against it. Compare them with the pages '
                          'before approving.')
+        self.assertEqual(self.note([2, 6])['text'],
+                         'The quotes for this code come from pages 2 and 6, pictures of pages, and the coding service '
+                         'did not locate them in the file, so they were not checked against it. Compare them with the '
+                         'pages before approving.')
 
     def test_low_resolution_and_sideways_never_make_a_note_on_their_own(self):
         self.assertEqual(self.note([7]), UNCITED_NOTE)  # the per-line rule's alone (D988): sideways names no kind
@@ -511,10 +511,10 @@ class LineNoteTests(SimpleTestCase):
             with self.subTest(pages=pages_):
                 self.assertEqual(self.note(pages_), {
                     'kinds': ['picture', 'drawn_text'], 'pages': [2, 5, 6],
-                    'text': 'Not every quote for this code names a page of this file, and the quotes were not found '
-                            "in the file's text, so they were not checked against the file; pages 2 and 6, pictures "
-                            'of pages, and page 5, which shows its words as drawn shapes, could be where they come '
-                            'from. Compare them with those pages before approving.'})
+                    'text': 'Not every quote for this code names a page of this file, and the coding service did not '
+                            'locate the quotes in the file, so they were not checked against it; pages 2 and 6, '
+                            'pictures of pages, and page 5, which shows its words as drawn shapes, could be where they '
+                            'come from. Compare them with those pages before approving.'})
         plain = stored(page(1), page(2, **OCR), total=2)
         # no page without text: the per-line rule's note alone (D988), naming no page
         self.assertEqual(pc.line_note(plain, [{'text': 'w', 'page': None}], False), UNCITED_NOTE)
@@ -530,8 +530,8 @@ class LineNoteTests(SimpleTestCase):
         self.assertTrue(self.note([2], noun='diagnosis')['text'].startswith('The quotes for this diagnosis come from'))
         self.assertTrue(self.note([2], noun='anything')['text'].startswith('The quotes for this code come from'))
         self.assertEqual(pc.line_note(None, [{'text': 'w', 'page': 1}], False, 'diagnosis')['text'],
-                         "The quotes for this diagnosis were not found in the file's text, so they were not checked "
-                         'against the file. Compare them with the page before approving.')
+                         'The coding service did not locate the quotes for this diagnosis in the file, so they were '
+                         'not checked against it. Compare them with the document before approving.')
 
     def test_the_per_line_rule_notes_every_uncited_line_whatever_the_check_and_never_a_cited_one(self):
         # the lead's D988: one precise, page-independent rule - a line whose quotes include none the API located (no
@@ -558,8 +558,9 @@ class LineNoteTests(SimpleTestCase):
 
     def test_every_uncited_note_says_not_checked_once(self):
         # "merge into one note per line without repeating 'not checked'" (D988): the per-line rule's own words in
-        # every note of an uncited line - alone, beside its flagged pages, beside the pages with no text - once
-        clause = "were not found in the file's text, so they were not checked against the file"
+        # every note of an uncited line - alone, beside its flagged pages, beside the pages with no text - once, in the
+        # words of the lead's D995 (what is known: the coding service did not locate them, never a search's "not found")
+        clause = 'coding service did not locate'
         notes = {'alone': pc.line_note(None, [{'text': 'w', 'page': 1}], False),
                  'alone, two pages': self.note([1, 7]), 'flagged pages': self.note([2, 4, 5]),
                  'hidden text behind a picture': self.note([3]), 'no page of the file': self.note([None, 1]),
@@ -567,10 +568,39 @@ class LineNoteTests(SimpleTestCase):
         for name, note in notes.items():
             with self.subTest(note=name):
                 self.assertEqual(note['text'].count(clause), 1, note['text'])
+                self.assertEqual(note['text'].count('in the file, so they were not checked against it'), 1,
+                                 note['text'])
                 self.assertEqual(note['text'].count('not checked'), 1, note['text'])
                 self.assertEqual(note['text'].count('checked'), 1, note['text'])
                 self.assertTrue(note['text'].endswith(' before approving.'))
         self.assertNotIn(clause, self.note([3], cited=True)['text'])  # a cited line's note is the page's alone
+
+    def test_the_uncited_note_says_what_is_known_and_names_the_document(self):
+        # the lead's D995 (the final refutation's refute:false-allclear, LOW): the note said its quotes "were not found
+        # in the file's text" - a search no code makes: a line is uncited when the coding service attached no citation
+        # to it (customer.cited), and the viewer could then find and mark that very quote in a paste ("Marked in the
+        # document."), the note naming "the file" and "the page" it does not have. It says what is known, and - the
+        # quotes' pages being the coding review's own - sends the member to the document, never to a page
+        for noun in pc.NOUNS:
+            said = {'kinds': [], 'pages': [],
+                    'text': f'The coding service did not locate the quotes for this {noun} in the file, so they were '
+                            'not checked against it. Compare them with the document before approving.'}
+            for pages_ in ([1], [1, 7], [2, 1], [7], [None]):
+                with self.subTest(noun=noun, pages=pages_):
+                    quotes_ = [{'text': 'w', 'page': n} for n in pages_]
+                    self.assertEqual(pc.line_note(None, quotes_, False, noun), said)  # a paste, a text file, 4.4's
+                    if None not in pages_:  # checked: not every quote page flagged for a note
+                        self.assertEqual(self.note(pages_, noun=noun), said)
+        # nor does a merged note claim a search: the page rules' words beside what is known, "the page" where it names
+        # one
+        merged = {'flagged pages': self.note([2, 4, 5]), 'hidden text behind a picture': self.note([3]),
+                  'no page of the file': self.note([None]), 'a diagnosis': self.note([2], noun='diagnosis')}
+        for name, note in merged.items():
+            with self.subTest(note=name):
+                self.assertNotIn('found', note['text'])
+                self.assertIn(' and the coding service did not locate ', note['text'])
+                self.assertTrue(note['pages'])
+        self.assertTrue(self.note([2, 4, 5])['text'].endswith('Compare them with the pages before approving.'))
 
     def test_the_per_line_rules_note_names_no_page_and_its_quotes_take_no_short_words(self):
         note = pc.line_note(self.facts, [{'text': 'w', 'page': 1}], False)

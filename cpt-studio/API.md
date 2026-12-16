@@ -535,16 +535,19 @@ sent), and every sentence below is the server's - the page and the PDF report pr
   have been checked against the file. The per-line rule (the lead's D988), one precise rule that reads no page: a line
   whose quotes include none the API located - no citation at all, the coding review's own quotes only - is always
   noted, whatever `page_check` says and with none (a paste, a text file, a round coded by release 4.4, a check that
-  did not run): "The quotes for this code were not found in the file's text, so they were not checked against the file.
-  Compare them with the page before approving." ("this diagnosis" on a diagnosis; "the pages" where its quotes name
-  more than one), `kinds` [] and `pages` [] - the note names no page. Where a check found more, the one note says both,
-  "not checked" once: an uncited line whose every quote page is a page of the file that is a picture, drawn text,
-  hidden text or form fields ("The quotes for this code come from page 2, a picture of a page, and were not found in
-  the file's text, so they were not checked against the file. Compare them with the page before approving."; "page 2,
-  which may be a picture of a page," for a page that may be one), its `kinds` and those `pages`; an uncited quote that
-  names no page of the file while the file has pages with no text ("Not every quote for this code names a page of
-  this file, and the quotes were not found in the file's text, so they were not checked against the file; page 2, a
-  picture of a page, could be where they come from. Compare them with that page before approving."), those pages. A
+  did not run): "The coding service did not locate the quotes for this code in the file, so they were not checked
+  against it. Compare them with the document before approving." ("this diagnosis" on a diagnosis), `kinds` [] and
+  `pages` [] - the note names no page. It says what is known and no more (the lead's D995): the coding service attached
+  no citation to the line - nothing searches the file for its quotes, which a paste or a typed page may hold word for
+  word - and their pages are the coding review's own, so it sends the member to the document. Where a check found
+  more, the one note says both, "not checked" once: an uncited line whose every quote page is a page of the file that
+  is a picture, drawn text, hidden text or form fields ("The quotes for this code come from page 2, a picture of a
+  page, and the coding service did not locate them in the file, so they were not checked against it. Compare them with
+  the page before approving."; "page 2, which may be a picture of a page," for a page that may be one), its `kinds`
+  and those `pages`; an uncited quote that names no page of the file while the file has pages with no text ("Not every
+  quote for this code names a page of this file, and the coding service did not locate the quotes in the file, so they
+  were not checked against it; page 2, a picture of a page, could be where they come from. Compare them with that page
+  before approving."), those pages. A
   line with at least one citation never takes the per-line note - only a cited line whose every citation page has
   hidden text is noted ("The quotes for this code were checked against hidden text on page 3, not against what the page
   shows..."; "may have been checked" where a page shows text too). A line with no quote has no note. `low_resolution`
