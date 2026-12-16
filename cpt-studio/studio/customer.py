@@ -1357,7 +1357,7 @@ MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_
 # as current: release 1's reuse rule (C5) would otherwise hand out a PDF without the line from the main download button.
 
 
-def report_state(encounter_id) -> dict:
+def report_state(encounter_id, round_=None) -> dict:
     """What a report of the document made now is made from (D-X-84), besides its round - read in the export's
     transaction before its snapshot (studio.exports.create):
 
@@ -1371,6 +1371,10 @@ def report_state(encounter_id) -> dict:
                 now - the code's own constant, so it moves only with a release): a report made before release 3.1
                 carries none, and one made before the line's words changed (the AMA's own wording, another year)
                 carries the earlier words, so either is made again (changed_since)
+        pages   release 4.5 - only when the report prints something of ``round_``'s page check (the round reported:
+                pagecheck.report_mark of its own page_facts, already loaded, so no statement): a mark of its words, so
+                a report release 4.4 made of that round after a switch-back - which carries none - or one made with
+                other words is made again; every other report's state is as before
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
@@ -1379,7 +1383,11 @@ def report_state(encounter_id) -> dict:
         acts = action_model.objects.filter(found_answer__round__encounter_id=encounter_id).aggregate(
             n=Count('pk'), newest=Max('pk'))
     lists = sorted(release_model.objects.values_list('version', flat=True)) if release_model is not None else []
-    return {'acts': [acts['n'], acts['newest']], 'lists': lists, 'notice': ama.AMA_LINE}
+    made = {'acts': [acts['n'], acts['newest']], 'lists': lists, 'notice': ama.AMA_LINE}
+    pages = pagecheck.report_mark(getattr(round_, 'page_facts', None))
+    if pages is not None:
+        made['pages'] = pages
+    return made
 
 
 def answer_step(workspace) -> bool:
@@ -1413,14 +1421,18 @@ def changed_since(export, step=None) -> bool:
     line, and every report is made again once the line's words change; the stored copy stays listed, earlier, and is
     served as stored. A state that cannot be read makes the report again, and so does a report stored before D-X-84,
     which carries no state at all: it was made before release 3.1, so without the line (refutation round 1's time marks,
-    which judged it before, can no longer make it current). False for an export read without the marks: judged as
-    before."""
+    which judged it before, can no longer make it current). Release 4.5: what it printed of the round's page check is
+    not what a report prints now (report_state's 'pages' against with_changed_after's pages_now: both absent, None,
+    for a round whose check a report prints nothing of - so no report of such a round goes stale). False for an export
+    read without the marks: judged as before."""
     if not hasattr(export, 'made_from'):
         return False
     made = export.made_from
     if not isinstance(made, dict):  # stored before D-X-84 (None) - so before release 3.1, without the line - or unreadable
         return True
     if made.get('notice') != ama.AMA_LINE:  # release 3.1 (R4-7): drawn without the AMA's line, or with other words
+        return True
+    if hasattr(export, 'pages_now') and made.get('pages') != export.pages_now:  # release 4.5: its page check's words
         return True
     if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
         return True
@@ -1687,6 +1699,20 @@ def rechecked_on_read(round_) -> bool:
     return bool(recheck_wanted(line_rows(round_), diagnosis_rows(round_), cpt_line_facts(round_)))
 
 
+def page_report(round_, view) -> Optional[dict]:
+    """Release 4.5: what a report of ``round_`` prints of its page check - exports.release_3_snapshot's 'pages',
+    independent of release 3's content - or None when it prints nothing (pagecheck.prints: no check, or a check of every
+    page that found nothing): {state, text, warnings, pages (how many the file has), notes: {line: note}}, the notes
+    the lines of ``view`` (coded_round's, made with the round's page_facts) carry - the page's own, so the report and
+    the page never disagree."""
+    check = pagecheck.page_check(getattr(round_, 'page_facts', None))
+    if not pagecheck.prints(check):
+        return None
+    notes = {row['line']: row['page_note'] for row in [*view.codes, *view.diagnoses] if row.get('page_note')}
+    return {'state': check['state'], 'text': check['text'], 'warnings': check['warnings'], 'pages': check['pages'],
+            'notes': notes}
+
+
 def with_changed_after(exports_, round_):
     """``exports_`` - a query of the document's exports - with what changed_since compares for a report of ``round_``,
     the latest round, read in the same statement as the exports, so no statement is added (D-F-23): ``made_from``, the
@@ -1703,7 +1729,10 @@ def with_changed_after(exports_, round_):
             .annotate(made_export=KeyTextTransform('export', 'data'))
             .filter(made_export=Cast(OuterRef('pk'), output_field=CharField()))
             .values(state=KeyTransform(MADE_FROM, 'data'))[:1])
-    marks = {'made_from': Subquery(made, output_field=JSONField())}
+    marks = {'made_from': Subquery(made, output_field=JSONField()),
+             # release 4.5: what a report of this round prints of its page check now - a constant of the round's own
+             # loaded column, carried in the same statement (report_state's 'pages'; None when it prints nothing)
+             'pages_now': Value(pagecheck.report_mark(getattr(round_, 'page_facts', None)), output_field=CharField())}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
         acts = action_model.objects.filter(found_answer__round__encounter_id=round_.encounter_id)

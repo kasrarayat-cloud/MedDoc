@@ -36,7 +36,9 @@ coded by release 4.4); NOT_CHECKED, with why (the file could not be read, in tim
 """
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import logging
 import math
 import re
@@ -390,14 +392,50 @@ def line_note(stored, quotes, cited: bool, noun: str = 'code') -> Optional[dict]
                                          that='those pages' if len(blank) > 1 else 'that page')}
 
 
+def possible(note) -> bool:
+    """Whether ``note`` (line_note's) names the pages with no text as where a line's quotes may come from - its quotes
+    name no page of the file - rather than the pages they name."""
+    return (isinstance(note, dict) and isinstance(note.get('text'), str)
+            and note['text'].startswith(NOTE_POSSIBLE.split('{', 1)[0]))
+
+
 def note_short(note) -> Optional[str]:
     """The short words a report appends to the locator of a quote of a noted line (studio.physician_report), from the
     note itself, so the report and the page never disagree; None for no note."""
     if not isinstance(note, dict) or not isinstance(note.get('kinds'), list) or not note['kinds']:
         return None
-    if isinstance(note.get('text'), str) and note['text'].startswith(NOTE_POSSIBLE.split('{', 1)[0]):
+    if possible(note):
         return NOTE_SHORT_POSSIBLE
     return NOTE_SHORT.get(note['kinds'][0])
+
+
+def quote_noted(note, page, pages) -> bool:
+    """Whether a quote on ``page`` (an int, or None) of a line with ``note`` carries the note's short words in a report:
+    a quote on one of the pages the note names - or, for a note naming where quotes may come from (possible), a quote
+    that names no page of the file of ``pages`` pages (None when not known)."""
+    if note_short(note) is None:
+        return False
+    if possible(note):
+        return _page_number(page) is None or (isinstance(pages, int) and page > pages)
+    return page in (note.get('pages') if isinstance(note.get('pages'), list) else ())
+
+
+def prints(check) -> bool:
+    """Whether a report prints something of a page check (page_check's): a check that did not run, or did not read
+    every page, or found something - never no check, nor a check of every page that found nothing."""
+    return isinstance(check, dict) and (check.get('state') != CHECKED or bool(check.get('warnings')))
+
+
+def report_mark(stored) -> Optional[str]:
+    """What a report's state records of the round's page check (studio.customer.report_state, D-X-84's rule): None when
+    a report prints nothing of it (prints), so every other report's state is unchanged; else a digest of the check's
+    words and pages - a report made without them (release 4.4's, after a switch-back) or with other words is then made
+    again. The line notes follow from the same record and the round's own quotes, so the check decides them too."""
+    check = page_check(stored)
+    if not prints(check):
+        return None
+    canonical = json.dumps(check, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    return 'pages-' + hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:32]
 
 
 # --- the words' parts ------------------------------------------------------------------------------------------------

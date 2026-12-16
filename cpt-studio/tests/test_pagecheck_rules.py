@@ -344,3 +344,36 @@ class LineNoteTests(SimpleTestCase):
         self.assertEqual(pc.note_short(self.note([None])), 'not checked: page not named')
         self.assertIsNone(pc.note_short(None))
         self.assertTrue(all(math.isfinite(n) for n in self.note([2, 4])['pages']))
+
+
+class ReportHelperTests(SimpleTestCase):
+    """What the reports read of a check (studio.physician_report, studio.customer.report_state)."""
+
+    def test_a_report_prints_a_check_that_did_not_run_or_found_something_never_one_that_found_nothing(self):
+        self.assertFalse(pc.prints(None))
+        self.assertFalse(pc.prints(pc.page_check(stored(page(1)))))
+        self.assertTrue(pc.prints(pc.page_check(stored(page(1, **SCAN)))))
+        self.assertTrue(pc.prints(pc.page_check(pc.record({'ok': False, 'error': 'time'}, SHA))))
+        self.assertTrue(pc.prints(pc.page_check(stored(page(1), total=300))))  # partly checked
+
+    def test_the_report_mark_is_none_when_nothing_prints_and_follows_the_words(self):
+        self.assertIsNone(pc.report_mark(None))
+        self.assertIsNone(pc.report_mark(stored(page(1))))
+        one = pc.report_mark(stored(page(1, **SCAN), total=2))
+        self.assertRegex(one, r'^pages-[0-9a-f]{32}$')
+        self.assertEqual(one, pc.report_mark(stored(page(1, **SCAN), total=2)))
+        self.assertNotEqual(one, pc.report_mark(stored(page(2, **SCAN), total=2)))
+        self.assertNotIn('picture', one)
+
+    def test_which_quotes_of_a_noted_line_carry_the_short_words(self):
+        facts = stored(page(1), page(2, **SCAN), total=3)
+        named = pc.line_note(facts, [{'text': 'x', 'page': 2}], False)
+        self.assertTrue(pc.quote_noted(named, 2, 3))
+        self.assertFalse(pc.quote_noted(named, 1, 3))
+        possible = pc.line_note(facts, [{'text': 'x', 'page': None}, {'text': 'y', 'page': 1}], False)
+        self.assertTrue(pc.possible(possible))
+        self.assertFalse(pc.possible(named))
+        self.assertTrue(pc.quote_noted(possible, None, 3))
+        self.assertTrue(pc.quote_noted(possible, 9, 3))
+        self.assertFalse(pc.quote_noted(possible, 1, 3))  # it names a page of the file: not this note's
+        self.assertFalse(pc.quote_noted(None, 2, 3))

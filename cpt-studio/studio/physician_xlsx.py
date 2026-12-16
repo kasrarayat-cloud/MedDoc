@@ -121,7 +121,9 @@ REPORT_CHECKED = ('kind', 'empty_rows_text', 'review_title', 'review_items', 'no
 REPORT_USED = ('not_recorded', 'units_missing')
 REPORT_LEFT_OUT = ('identity_line', 'eyebrow', 'codes_heading', 'codes_side_note', 'evidence_eyebrow', 'evidence_title',
                    'evidence_identity', 'no_evidence_text', 'document_title', 'as_of', 'header_title',
-                   'diagnoses_side_note', 'answers_side_note')
+                   'diagnoses_side_note', 'answers_side_note',
+                   # release 4.5: the page check's section stays the PDF's (the plan's: Excel prints nothing of it)
+                   'page_checks_title', 'page_checks_side_note', 'page_checks')
 ROW_PLACED = ('code', 'label', 'details', 'units', 'evidence_ref')
 ROW_CHECKED = ('caption', 'status', 'units_shown', 'compact_code')
 ROW_LEFT_OUT = ('evidence', 'note')
