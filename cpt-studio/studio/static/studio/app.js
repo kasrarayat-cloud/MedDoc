@@ -4671,8 +4671,9 @@ async function openReview(line, action) {
   $('#reviewLine').textContent = diagnosis ? text(code.title) || text(record(code.reference).text) : lineDetail(code);
   $('#reviewStatus').textContent = codeStatus(code).label;
   $('#reviewSummary').textContent = text(code.reason);
-  // release 4.5: the line's page note, or else the document's page warnings
-  const pages = text(record(code.page_note).text) ? [text(code.page_note.text)] : pageCheckLines(state.doc);
+  // release 4.5: the line's page note, or else the document's page warnings - both where the note names no page (D995)
+  const note = record(code.page_note), noted = text(note.text);
+  const pages = noted && list(note.pages).length ? [noted] : [noted, ...pageCheckLines(state.doc)].filter(Boolean);
   $('#reviewPages').textContent = pages.join(' ');
   $('#reviewPages').hidden = !pages.length;
   $('#reviewAcknowledgement').hidden = action !== 'approve';

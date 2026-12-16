@@ -12371,8 +12371,9 @@ test('R4.5 (D988): an uncited line\'s note follows its quotes and fills the revi
   const session = fixture('session.json');
   await withPage({}, async ({ element }) => {
     Object.assign(app.state, { session, doc: before, route: null });
-    await app.handleDecision('reject', before.codes[0].line, fakeElement());
-    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], [UNCITED_NOTE.text, false]);
+    await app.handleDecision('reject', before.codes[0].line, fakeElement());  // the note names no page: the panel's too
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden],
+      [`${UNCITED_NOTE.text} ${CODED_BEFORE}`, false]);  // the lead's D995
     element('#reviewDialog').open = false;
     await app.handleDecision('reject', before.codes[1].line, fakeElement());  // a line with no note: the panel's words
     assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], [CODED_BEFORE, false]);
@@ -12407,4 +12408,38 @@ test('R4.5: the review dialog shows the line\'s page note, or else the document\
   assert.ok(holder, 'the dialog holds its element');
   assert.notEqual(holder.parent.attr('class'), 'review-summary');
   assert.equal(holder.attr('hidden'), '');
+});
+
+test('R4.5 (D995): the review dialog of a line whose note names no page shows the note and the document\'s page warnings', async () => {
+  // the final refutation (refute:false-allclear, LOW): the per-line rule's note (D988: kinds [], pages []) took the
+  // place of the document's warnings, so an uncited line whose quotes name page 1 while their words are on the picture
+  // of page 2 lost "Page 2 is a picture of a page..." at the last step before Approve - its pages are the coding
+  // review's own. A note naming its pages is still shown alone, and a note beside no warning is the note alone
+  const session = fixture('session.json');
+  await withPage({}, async ({ element }) => {
+    const shown = () => [element('#reviewPages').textContent, element('#reviewPages').hidden];
+    const doc = warnedDoc();  // partly checked, page 2 a picture: codes[1] noted on page 2 by a page rule
+    doc.codes[0].page_note = clone(UNCITED_NOTE);
+    Object.assign(app.state, { session, doc, route: null });
+    await app.handleDecision('reject', doc.codes[0].line, fakeElement());
+    assert.deepEqual(shown(), [`${UNCITED_NOTE.text} ${PAGE_CHECK.text} ${PAGE_CHECK.warnings[0].text}`, false]);
+    element('#reviewDialog').open = false;
+    await app.handleDecision('reject', doc.codes[1].line, fakeElement());
+    assert.deepEqual(shown(), [PAGE_NOTE.text, false], 'a note naming its page, alone');
+    element('#reviewDialog').open = false;
+    const failed = clone(fixture('encounter-needs-review.json'));  // a check that did not run says why, after the note
+    const why = 'The pages could not be checked for pictures or hidden text (the file could not be read in time). Compare the quotes with the document before approving.';
+    failed.document.page_check = { state: 'not_checked', pages: null, text: why, warnings: [] };
+    failed.codes[0].page_note = clone(UNCITED_NOTE);
+    Object.assign(app.state, { doc: failed });
+    await app.handleDecision('reject', failed.codes[0].line, fakeElement());
+    assert.deepEqual(shown(), [`${UNCITED_NOTE.text} ${why}`, false]);
+    element('#reviewDialog').open = false;
+    const nothing = clone(fixture('encounter-needs-review.json'));  // a check of every page that found nothing
+    nothing.document.page_check = { state: 'checked', pages: 3, text: null, warnings: [] };
+    nothing.codes[0].page_note = clone(UNCITED_NOTE);
+    Object.assign(app.state, { doc: nothing });
+    await app.handleDecision('reject', nothing.codes[0].line, fakeElement());
+    assert.deepEqual(shown(), [UNCITED_NOTE.text, false], 'no warning: the note alone');
+  });
 });
