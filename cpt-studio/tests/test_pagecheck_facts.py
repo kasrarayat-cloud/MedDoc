@@ -118,6 +118,14 @@ class KindTests(SimpleTestCase):
         self.assertEqual(checked(corpus.scan((1275, 1650)))[2], {'picture': [1]})  # 150 dpi: not under it
         self.assertEqual(round(first(checked(corpus.scan((952, 1232)))[0])['dpi'], 1), 112.0)
 
+    def test_a_mixed_raster_scan_reads_at_its_sharpest_image_whatever_the_order(self):
+        # refutation D976 (LOW): the dpi was the largest image's, the first painted of equal ones, so a 100-dpi
+        # background painted before its 300-dpi text mask made the page low resolution, and the other order did not
+        for mask_first in (False, True):
+            with self.subTest(mask_first=mask_first):
+                raw, _made, warned = checked(corpus.mixed_raster(mask_first=mask_first))
+                self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1]}, 300.0))
+
     def test_hidden_text_over_a_picture_and_under_it(self):
         for name, data in (('render mode 3', corpus.scan(ocr=40)), ('painted under', corpus.scan(under=40))):
             with self.subTest(name=name):

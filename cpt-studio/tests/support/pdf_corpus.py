@@ -360,6 +360,23 @@ def cropped_form(bbox: bytes = b'[300 300 400 400]', *, typed: int = 0) -> bytes
         6: gray_image(2550, 3300)})
 
 
+def stencil_image(width: int, height: int) -> bytes:
+    """A 1-bit stencil mask (/ImageMask true) of ``width`` x ``height`` pixels, Flate-compressed: a mixed-raster scan's
+    text layer."""
+    row = (width + 7) // 8
+    return stream(b'/Type /XObject /Subtype /Image /Width %d /Height %d /ImageMask true /BitsPerComponent 1 '
+                  b'/Filter /FlateDecode ' % (width, height), zlib.compress(b'\x00' * (row * height)))
+
+
+def mixed_raster(*, mask_first: bool = False) -> bytes:
+    """A mixed-raster ("compact PDF") scan page: a full-page 850x1100 background (100 dpi) and a full-page 2550x3300
+    stencil text layer (300 dpi) - in either order."""
+    background, mask = b'q 612 0 0 792 0 0 cm /Bg Do Q', b'q 0 g 612 0 0 792 0 0 cm /Fg Do Q'
+    content = mask + b' ' + background if mask_first else background + b' ' + mask
+    return one_page(content, b'<< /XObject << /Bg 5 0 R /Fg 6 0 R >> >>',
+                    objects={5: gray_image(850, 1100), 6: stencil_image(2550, 3300)})
+
+
 def form_with_matrix(width: int = 2550, height: int = 3300) -> bytes:
     """A scan inside a Form XObject whose /Matrix scales the unit square to the page: the page paints only the form."""
     return one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> >>', objects={

@@ -11,7 +11,8 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     as outlines): the same "no machine-readable text" fact
     hidden_text     at least HIDDEN_CHARS hidden characters - text in render mode 3 or 7 or shown at alpha 0, or painted
                     before an opaque covering picture that hides it (a scanner's text layer) - with or without a picture
-    low_resolution  a picture or hidden_text page whose largest covering picture is under LOW_DPI at its placed size
+    low_resolution  a picture or hidden_text page whose covering picture is under LOW_DPI at its placed size - the
+                    highest figure of the images that make it up (a mixed-raster scan's text layer, not its background)
     sideways        the page as shown does not read upright: its text runs at 90, 180 or 270 degrees once /Rotate is
                     applied, or a picture page shows wider than it is tall. /Rotate is stored but never warns on its own
                     (a scanner sets it to turn a sideways scan upright, and the viewer honours it)
@@ -1088,8 +1089,10 @@ class _Visitor:
         if self.box is not None:
             width, height = self.box[2] - self.box[0], self.box[3] - self.box[1]
             cover = min(_union(self.pictures) / (width * height), 1.0)
-            largest = max(self.pictures, key=lambda item: (item[2] - item[0]) * (item[3] - item[1]), default=None)
-            dpi = largest[4] if largest is not None else None
+            # the covering picture's resolution is its sharpest image's, whatever the order they were painted in: a
+            # mixed-raster scan paints a low-resolution background and its text as a sharp mask
+            figures = [item[4] for item in self.pictures if item[4] is not None]
+            dpi = max(figures) if figures else None
             if self.rotate in (90, 270):
                 width, height = height, width
             wide = width > height
