@@ -1,8 +1,9 @@
 """Made-up PDFs for release 4.5's page check (studio.pagecheck; tests/test_pagecheck_facts.py and the jobs tests): a typed
 page, a picture-only page (a scan), hidden text over a picture and under it, low resolution, sideways with and without
 /Rotate, form fields, a blank page, words drawn as shapes, a photo grid, a letterhead under real text, scan strips, a
-fax header over a scan - built with reportlab and Pillow the way tests/test_bulk_refute2.py builds a scan - and crafted
-bytes for what reportlab does not write (a form with a /Matrix, an inline image, cyclic forms, broken numbers). Every
+fax header over a scan, a scan inside margins, a half-page figure - built with reportlab and Pillow the way
+tests/test_bulk_refute2.py builds a scan - and crafted bytes for what reportlab does not write (a form with a /Matrix,
+an inline image, cyclic forms, broken numbers, a scan pasted into a Word file inside its margins). Every
 word is invented; no real document is read. Imports nothing of Django, so a calibration run can load it by path."""
 import io
 import zlib
@@ -124,6 +125,41 @@ def scan(pixels=(2550, 3300), *, pagesize=LETTER, margin: float = 0.0, ocr: int 
         page.showPage()
     page.save()
     return rotated(buffer.getvalue(), rotate) if rotate else buffer.getvalue()
+
+
+# a word processor's page margins in points (left, bottom, right, top): Word's Normal (1 in), Moderate (0.75 in across)
+# and Narrow (0.5 in)
+WORD_MARGINS = {'normal': (72, 72, 72, 72), 'moderate': (54, 72, 54, 72), 'narrow': (36, 36, 36, 36)}
+
+
+def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETTER) -> bytes:
+    """A picture of a scanned page pasted into a Word file and converted, as a word processor's PDF export writes it
+    (refutation D976, the HIGH finding): the picture as large as the margins let it be at its own shape, from the top
+    margin down, clipped to its own frame (``x y w h re W n``) and painted there; no text."""
+    left, bottom, right, top = margins
+    width, height = pagesize
+    room_w, room_h = width - left - right, height - top - bottom
+    scale = min(room_w / pixels[0], room_h / pixels[1])
+    w, h = pixels[0] * scale, pixels[1] * scale
+    x, y = left, height - top - h
+    frame = b'%.3f %.3f %.3f %.3f' % (x, y, w, h)
+    return one_page(b'q ' + frame + b' re W n %.3f 0 0 %.3f %.3f %.3f cm /Im1 Do Q' % (w, h, x, y),
+                    b'<< /XObject << /Im1 5 0 R >> >>', objects={5: gray_image(*pixels)},
+                    media=b'[0 0 %d %d]' % (int(width), int(height)))
+
+
+def figure(height_share: float = 0.5, *, caption: str = 'Figure 1: a made-up chart of the week.') -> bytes:
+    """A full-width figure over ``height_share`` of the page's height with a caption under it: never a covering picture
+    below COVER_AREA (a half-page figure is not a picture of a page)."""
+    buffer, page = _canvas()
+    width, height = LETTER
+    tall = height * height_share
+    _image(page, png(1700, max(int(2200 * height_share), 1), lines=4), 0, height - tall, width, tall)
+    page.setFont('Helvetica', 9)
+    page.drawString(54, height - tall - 14, caption)
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
 
 
 def blank(pages: int = 1) -> bytes:

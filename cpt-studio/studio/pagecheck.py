@@ -20,7 +20,8 @@ then compare such quotes with the page. The warnings say which pages, and why:
     xfa             the document is an XFA form (document-level)
 
 A blank page gets nothing. A covering picture is images that each span at least COVER_SPAN of the page's width or
-height and together cover at least COVER_AREA of its area: a photo grid and a logo never count.
+height and together cover at least COVER_AREA of its area: a picture of a page placed inside margins (an inset scan, a
+scan pasted into a Word file inside its margins) counts, as do scan strips, while a photo grid and a logo never count.
 
 Where it runs (studio.jobs._page_check): in the worker, inside the coding stage, after the document is prepared and
 before the specialty check and the coder, on the exact PDF the round sends (fable.document.Document.data) - in a bounded
@@ -49,13 +50,14 @@ from . import dates  # Django-free at import: its limits and its PDF turn (the d
 
 log = logging.getLogger(__name__)
 
-VERSION = 'cptstudio-page-check@1'
+VERSION = 'cptstudio-page-check@2'  # @2: the repair of D976's refutation (what the facts measure changed)
 VERSION_PREFIX = 'cptstudio-page-check@'
 
 # --- the thresholds: calibrated on the synthetic corpus (tests/test_pagecheck_facts.py) and frozen
 # (tests/test_pagecheck_rules.py pins them) --------------------------------------------------------------------------
-COVER_SPAN = 0.9  # an image counts toward a covering picture when it spans this much of the page's width or height
-COVER_AREA = 0.7  # and the counted images together cover this much of the page's area
+COVER_SPAN = 0.7  # an image counts toward a covering picture when it spans this much of the page's width or height
+COVER_AREA = 0.55  # and the counted images together cover this much of the page's area (a Letter scan inside Word's
+# 1-inch margins covers 0.626, inside 0.75 in 0.711; a photo grid's photos span 0.42 x 0.38 each and never count)
 PICTURE_CHARS = 200  # a picture page has fewer characters of text than this (a fax header, a stamp)...
 HIDDEN_CHARS = 50  # ...and fewer hidden ones; a page with this many hidden characters is hidden_text
 DRAWN_CHARS = 20  # a drawn_text page has fewer characters than this...
@@ -954,8 +956,9 @@ class _Visitor:
 
     def _image(self, width, height, *, stencil, soft, keyed):
         """An image painted through the current matrix (the unit square): one that spans COVER_SPAN of the page's
-        width or height and is not see-through counts toward a covering picture, with its lower dpi figure; one that is
-        also opaque hides the text painted before it where it lies."""
+        width or height (a picture of a page inside margins, a scan strip) and is not see-through counts toward a
+        covering picture, with its lower dpi figure; one that is also opaque hides the text painted before it where it
+        lies."""
         if self.box is None:
             return
         matrix, _mode, faint, masked, _width = self.state

@@ -40,8 +40,8 @@ def stored(*pages_, total=None, **document):
 
 class ThresholdTests(SimpleTestCase):
     def test_the_calibrated_thresholds_are_pinned(self):
-        self.assertEqual(pc.VERSION, 'cptstudio-page-check@1')
-        self.assertEqual((pc.COVER_SPAN, pc.COVER_AREA), (0.9, 0.7))
+        self.assertEqual(pc.VERSION, 'cptstudio-page-check@2')
+        self.assertEqual((pc.COVER_SPAN, pc.COVER_AREA), (0.7, 0.55))
         self.assertEqual((pc.PICTURE_CHARS, pc.HIDDEN_CHARS), (200, 50))
         self.assertEqual((pc.DRAWN_CHARS, pc.DRAWN_PAINTS), (20, 1000))
         self.assertEqual(pc.LOW_DPI, 150)
@@ -65,8 +65,8 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**SCAN), ['picture'])
         self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0]}), ['picture'])  # a fax header
         self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'turn': [200, 0, 0, 0]}), [])  # letterhead under real text
-        self.assertEqual(kinds(**{**SCAN, 'cover': 0.699}), [])  # not covering: a photo grid, a logo
-        self.assertEqual(kinds(**{**SCAN, 'cover': 0.7}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.549}), [])  # not covering: a half-page figure
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.55}), ['picture'])  # a scan inside 89-point margins
 
     def test_hidden_text_behind_a_picture_is_hidden_text_not_picture(self):
         self.assertEqual(kinds(**OCR), ['hidden_text'])

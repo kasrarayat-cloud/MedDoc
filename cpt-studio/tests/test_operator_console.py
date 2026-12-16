@@ -108,7 +108,7 @@ class PageTests(ConsoleCase):
                      'output 3000', 'Record the reconciliation', 'coding.round_done', 'provider.sending',
                      'Open the content', 'No patient details.',
                      # release 4.5: the page check, no content (these test bytes open in no reader: not checked)
-                     '<th>Page check</th>', 'not_checked', 'cptstudio-page-check@1'):
+                     '<th>Page check</th>', 'not_checked', 'cptstudio-page-check@2'):
             with self.subTest(text=text):
                 self.assertIn(text, page)
         for content in ('Synthetic EGD for the console', 'synthetic-note.pdf', 'I read the whole note.',
@@ -464,7 +464,7 @@ class PageCheckCardTests(ConsoleCase):
                                   'page': [typed, scan, ocr, {**typed, 'n': 4}]}, 'b' * 64)
         self.set_facts(facts)
         card = self.card()
-        for text in ('checked', '4 pages', 'picture p. 2', 'hidden_text p. 3', 'cptstudio-page-check@1',
+        for text in ('checked', '4 pages', 'picture p. 2', 'hidden_text p. 3', 'cptstudio-page-check@2',
                      'sha256 ' + 'b' * 64):
             with self.subTest(text=text):
                 self.assertIn(text, card)

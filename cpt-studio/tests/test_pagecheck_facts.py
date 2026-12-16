@@ -10,8 +10,12 @@ the soft deadline, and the turn shared with the date stage (dates._TEXT_TURN). T
 are checked too (calibration: their expected kinds are pinned here). Synthetic files only; no network, no database.
 
 Calibration, measured on this corpus (the thresholds are pinned in tests/test_pagecheck_rules.py): a full-page scan
-covers 1.0 of its page; drawn inside margins it counts while it still spans COVER_SPAN of the height - up to 36 pt (0.5
-in) margins on Letter (cover 0.80), not at 40 pt; scans at 2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
+covers 1.0 of its page; drawn inside margins it covers 0.802 at 36 pt, 0.626 at 72 pt (Word's 1-inch margins, the
+refutation's HIGH finding: 0.0 under the first thresholds), 0.550 at 89 pt and 0.545 at 90 pt, so it is a picture up to
+89 pt margins (COVER_AREA 0.55); a Letter scan pasted into a Word file covers 0.626 (Normal and Moderate margins) and
+0.772 (Narrow), an A4 one 0.612 and 0.756; a landscape phone photo of a page pasted there 0.339 to 0.451 and a page
+pasted inside 2-inch margins (0.53 of each side) 0.0 - not pictures (a known limit); a half-page figure 0.50 (not
+covering), a 60% one 0.60 (covering); scans at 2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
 300, 200 and 150 dpi (not low), 1240x1604 reads 145.8 (low), the API's 952x1232 page picture 112; a fax header over a
 scan is 35 characters (picture), a scanner's hidden text 1,836 (hidden_text), a letterhead page 2,282 visible characters
 over a covering picture (nothing), a photo grid 0.0 cover; drawn text is flagged from 1,000 path paints (999 is not).
@@ -179,7 +183,28 @@ class KindTests(SimpleTestCase):
     def test_margins_measured_for_the_calibration(self):
         self.assertEqual(checked(corpus.scan(margin=36))[2], {'picture': [1]})
         self.assertEqual(round(first(checked(corpus.scan(margin=36))[0])['cover'], 2), 0.8)
-        self.assertEqual(checked(corpus.scan(margin=40))[2], {})  # 712 of 792 points: under COVER_SPAN
+        for margin, cover in ((72, 0.626), (89, 0.55)):
+            raw, made, warned = checked(corpus.scan(margin=margin))
+            self.assertEqual((warned, made['page'][0]['cover']), ({'picture': [1]}, cover), margin)
+        raw, made, warned = checked(corpus.scan(margin=90))  # 432 x 612 points of 612 x 792: under COVER_AREA
+        self.assertEqual((warned, round(first(raw)['cover'], 3)), ({}, 0.545))
+
+    def test_a_picture_of_a_page_inside_margins_is_a_picture(self):
+        # refutation D976, the HIGH finding: a picture of a page set inside margins spans neither 90% of the width nor
+        # of the height, so it covered 0.0 and warned nothing - the very page the warnings exist for
+        # the refutation's own input: a 1950x2700 picture drawn at (72, 72), 468 x 648 points - Word's largest
+        raw, made, warned = checked(corpus.scan((1950, 2700), margin=72))
+        self.assertEqual((warned, round(first(raw)['cover'], 3), first(raw)['dpi']), ({'picture': [1]}, 0.626, 300.0))
+        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:30], 'Page 1 is a picture of a page.')
+        for name, margins in corpus.WORD_MARGINS.items():
+            for pixels in ((1950, 2700), (2480, 3508)):  # a Letter-shaped and an A4-shaped scan, pasted into Word
+                with self.subTest(margins=name, pixels=pixels):
+                    self.assertEqual(checked(corpus.pasted(margins, pixels))[2], {'picture': [1]})
+        self.assertEqual(checked(corpus.scan(margin=72, strips=10))[2], {'picture': [1]})  # an inset scan in strips
+        # the negative controls stay: four photos (0.42 x 0.38 of the page each) and a half-page figure
+        self.assertEqual(checked(corpus.photo_grid())[2], {})
+        raw, _made, warned = checked(corpus.figure(0.5))
+        self.assertEqual((warned, first(raw)['cover']), ({}, 0.5))
 
     def test_a_multi_page_file_names_its_pages(self):
         data = corpus.joined(corpus.typed(), corpus.scan(), corpus.scan(ocr=40), corpus.form(), corpus.scan())
