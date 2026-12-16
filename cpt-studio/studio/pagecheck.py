@@ -52,7 +52,9 @@ and VERSION. Every surface reads it through page_check and line_note, whose word
 PDF report, the API and the console print it as given.
 
 Three states, never two: None (no check for the round: a paste, a text file, a round not yet at its check, a round
-coded by release 4.4); NOT_CHECKED, with why (the file could not be read, in time or at all); CHECKED or PARTLY_CHECKED
+coded by release 4.4); NOT_CHECKED, with why (the file could not be read, in time or at all - or the record was made by
+another release, whose rules differ, so its kinds are never shown as this one's: the second refutation, D983); CHECKED
+or PARTLY_CHECKED
 (some pages unread, or past MAX_PAGES), whose warnings may be empty. The API keeps None as it is, so a round release
 4.4 coded reads byte for byte as it did; the document page tells it apart all the same (the page-warnings refutation,
 D976): a coded PDF or Word document whose round shown has no check gets CODED_BEFORE_WORDS in its Pages to check
@@ -118,6 +120,9 @@ ERRORS = (NOT_A_PDF, ENCRYPTED, UNREADABLE, TIME, MEMORY, BUSY, FAILED)
 # a record with one of these errors says something about the file itself, so it is reused (studio.jobs._page_check);
 # any other is the moment's (a busy turn, the clock, the memory cap, a failure) and the next pass checks again
 LASTING_ERRORS = (NOT_A_PDF, ENCRYPTED, UNREADABLE)
+# not a check's error but a reader's: a record another release made (another VERSION) - its facts and kinds were
+# measured and judged by other rules, so no surface shows it as this release's check (the second refutation, D983)
+OTHER_RELEASE = 'other_release'
 
 # --- the bounds of what is stored ------------------------------------------------------------------------------------
 MAX_COUNT = 10 ** 9  # a count stored is at most this
@@ -186,6 +191,7 @@ NOT_CHECKED_WORDS = ('The pages could not be checked for pictures or hidden text
                      'document before approving.')
 NOT_CHECKED_WHY = {TIME: 'the file could not be read in time', BUSY: 'the check was busy',
                    MEMORY: 'the file was too large to read', ENCRYPTED: 'the file is password-protected'}
+NOT_CHECKED_WHY[OTHER_RELEASE] = 'the check was made by another release, whose rules differ'
 NOT_CHECKED_WHY_ELSE = 'the file could not be read'
 UNCHECKED_WORDS = ('{pages} was not checked.', '{pages} were not checked.')
 # what the document page says of a coded PDF or Word document whose round shown has no check (its own copy, CODED_BEFORE
@@ -410,14 +416,17 @@ def current(stored, pdf_sha256) -> bool:
 def readable(stored) -> Optional[dict]:
     """``stored`` (a round's page_facts) as the readers use it, or None when there is no check to read (None, or not a
     record this module made): {ok, error, pages, checked, form, warnings: {kind: [pages]}, page: {n: entry with its
-    kinds}, unread: [pages], beyond: (first, last) or None}. A kind it does not know is left out."""
+    kinds}, unread: [pages], beyond: (first, last) or None}. A kind it does not know is left out. A record of another
+    VERSION reads as not checked (OTHER_RELEASE): the coding stage never reuses one (current), and no surface shows its
+    kinds - an earlier release's rules called an inset scan "checked, no warnings" (D983)."""
     if not isinstance(stored, dict) or not isinstance(stored.get('version'), str):
         return None
     if not stored['version'].startswith(VERSION_PREFIX) or not isinstance(stored.get('ok'), bool):
         return None
     pages = count(stored.get('pages')) if stored.get('pages') is not None else None
-    if not stored['ok']:
-        error = stored.get('error') if stored.get('error') in ERRORS else FAILED
+    if not stored['ok'] or stored['version'] != VERSION:
+        error = OTHER_RELEASE if stored['version'] != VERSION else (
+            stored.get('error') if stored.get('error') in ERRORS else FAILED)
         return {'ok': False, 'error': error, 'pages': pages, 'checked': 0, 'form': {'fields': 0, 'xfa': False},
                 'warnings': {}, 'page': {}, 'unread': [], 'beyond': None}
     pages = pages or 0

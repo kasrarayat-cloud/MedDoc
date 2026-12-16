@@ -363,6 +363,30 @@ class StateTests(SimpleTestCase):
                 self.assertIsNone(pc.page_check(value))
                 self.assertIsNone(pc.line_note(value, [{'text': 'x', 'page': 1}], False))
 
+    def test_a_record_another_release_made_reads_as_not_checked(self):
+        # the second refutation (D983, LOW): the coding stage never reuses an @1 record (current), but every reader
+        # still served one as this release's check - the first rules' record of an inset scan read "checked, no
+        # warnings", and an @1 record's kinds were printed in @2's words. Any other VERSION - earlier, or later after a
+        # switch-back - now reads as not checked, saying why
+        why = ('The pages could not be checked for pictures or hidden text (the check was made by another release, '
+               'whose rules differ). Compare the quotes with the document before approving.')
+        inset = {'version': 'cptstudio-page-check@1', 'pdf_sha256': SHA, 'ok': True, 'error': None, 'pages': 1,
+                 'checked': 1, 'form': {'fields': 0, 'xfa': False}, 'warnings': [], 'page': []}
+        self.assertEqual(pc.page_check(inset), {'state': 'not_checked', 'pages': 1, 'text': why, 'warnings': []})
+        for version in ('cptstudio-page-check@1', 'cptstudio-page-check@2', 'cptstudio-page-check@4'):
+            with self.subTest(version=version):
+                other = {**stored(page(1), page(2, **SCAN), total=2), 'version': version}
+                self.assertEqual(pc.page_check(other), {'state': 'not_checked', 'pages': 2, 'text': why,
+                                                        'warnings': []})
+                note = pc.line_note({**other, 'version': pc.VERSION}, [{'text': 'w', 'page': 2}], False)
+                self.assertIsNotNone(note)  # the same record of this release notes the line...
+                self.assertIsNone(pc.line_note(other, [{'text': 'w', 'page': 2}], False))  # ...another's never
+                self.assertEqual(pc.quote_words(other, note, False), {})
+                self.assertFalse(pc.current(other, SHA))
+        self.assertTrue(pc.prints(pc.page_check(inset)))  # a report prints why, as for any check that did not run
+        self.assertEqual(pc.page_check({**stored(page(1)), 'version': 'cptstudio-page-check@1', 'ok': False,
+                                        'error': 'encrypted'})['text'], why)
+
     def test_checked_with_no_warning_is_still_checked(self):
         self.assertEqual(pc.page_check(stored(page(1), page(2))),
                          {'state': 'checked', 'pages': 2, 'text': None, 'warnings': []})
