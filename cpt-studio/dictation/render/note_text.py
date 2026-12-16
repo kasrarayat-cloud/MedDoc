@@ -29,10 +29,21 @@ its cells under its column titles), each value after its column's title.
 The ONE text (the sign repair's DICT-R-2 and DICT-R-3): the review page's lines (shown_lines, which lane N's review
 payload carries line by line) are the identity lines and then exactly these lines above the signature line, made by the
 same _layout render prints, so what the doctor saw, what is signed and coded, and what both files print cannot drift.
-"""
+
+WHAT IS SIGNED HOLDS THE BOLD RUNS (release 4.5, the lead's D958: "the mark is part of what he signs"), while the text
+never does - the coding text, the shown text and every line stay the cells' plain words, and this module stays
+version 2. digest(lines) is the ONE digest the review page's Sign carries and the server compares (N12): the sha256 of
+the shown text alone when no cell prints a bold run - so every note without one keeps release 4.4's digest - and, when
+one does, of the shown text, then STRONG_TAIL ("\n" and U+0002, which no printed line can hold) and the compact JSON of
+[[line, column, i, j], ...]: each bold run (note_document's STRONG) by the 0-based place of its row line among the shown
+lines, its cell's column and its first and last word - whole numbers only, so the page writes it byte for byte as this
+does. The page reads its tail back from the bold words it drew (dictation.js), as it reads each row line back from its
+cells; shown_digest is digest under the printable rule, as Sign makes it again."""
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import json
 from dataclasses import dataclass
 
 from studio.fable.document import canonical_text
@@ -42,6 +53,8 @@ from . import note_document
 VERSION = 'note-text@2'
 IDENTITY, TITLE, HEADER, BLANK, HEADING = 'identity', 'title', 'header', 'blank', 'heading'
 ROW = 'row'  # a table's row, one line (BUILD-PLAN 3.8; the lead's D777)
+# What is signed after the shown text when a cell prints a bold run (the module; D958): never a printable character
+STRONG_TAIL = '\n\u0002'
 
 
 @dataclass(frozen=True)
@@ -51,14 +64,16 @@ class ShownLine:
     'fixed' (a fixed line: "Not documented.", a fixed answer line, V1-D-26's line) or 'row' (a table's row, its one
     line); ``key`` an identity or header line's key, or a heading's section key; for a body line, ``section`` and
     ``item`` its section's and item's 0-based places in the composition and ``blocks`` the places, in that item, of the
-    blocks it prints (note_document.runs; a row's line prints all of its row's). Never part of the note document: the
-    renderings print text alone."""
+    blocks it prints (note_document.runs; a row's line prints all of its row's); and on a row line its bold runs
+    (``strong``: ((column, i, j), ...), its row's note_document.Row.strong by its cells' places - () for none: D958).
+    Never part of the note document: the renderings print text alone."""
     kind: str
     text: str
     key: str = ''
     section: int = -1
     item: int = -1
     blocks: tuple = ()
+    strong: tuple = ()
 
 
 def lines(document) -> list:
@@ -111,6 +126,36 @@ def shown_text(composition) -> str:
     return text
 
 
+def strong_runs(lines) -> list:
+    """Each bold run of ``lines`` (ShownLines, as shown_lines lays them out) as the digest's tail names it (the module):
+    [line, column, i, j] - the row line's 0-based place among ``lines``, its cell's column, its first and last word."""
+    return [[at, column, i, j] for at, line in enumerate(lines) for column, i, j in line.strong]
+
+
+def signed_text(lines) -> str:
+    """What is signed of ``lines`` (the module): the shown text, and - only when a cell prints a bold run - STRONG_TAIL
+    and the compact JSON of strong_runs."""
+    text = '\n'.join(line.text for line in lines)
+    runs = strong_runs(lines)
+    return text + STRONG_TAIL + json.dumps(runs, separators=(',', ':')) if runs else text
+
+
+def digest(lines) -> str:
+    """The ONE digest of what the page showed (the module; N12): the sha256 of signed_text, 64 lower-case hex digits -
+    the shown text's own sha256 for a note with no bold run."""
+    return hashlib.sha256(signed_text(lines).encode('utf-8')).hexdigest()
+
+
+def shown_digest(composition) -> str:
+    """digest of ``composition``'s lines laid out under the printable rule, as build prints them (Sign makes it again);
+    NotPrintable when the shown text is not canonical."""
+    lines = shown_lines(composition)
+    text = '\n'.join(line.text for line in lines)
+    if canonical_text(text) != text:
+        raise note_document.NotPrintable('the shown text is not canonical')
+    return digest(lines)
+
+
 def _layout(title, header, sections) -> list:
     """The coding text's lines above its signature line, as ShownLines (render prints their text; shown_lines puts the
     identity lines before them): the title; each header line, "<label>: <text>"; a blank line; then each section's
@@ -124,7 +169,9 @@ def _layout(title, header, sections) -> list:
     for s_index, section in enumerate(sections):
         out.append(ShownLine(HEADING, section.heading, key=section.key))
         rows = section.rows if isinstance(section, note_document.TableSection) else ()
-        out += [ShownLine(ROW, row.text, section=s_index, item=r_index) for r_index, row in enumerate(rows)]
+        out += [ShownLine(ROW, row.text, section=s_index, item=r_index,
+                          strong=tuple((column, *run) for column, run in enumerate(row.strong) if run is not None))
+                for r_index, row in enumerate(rows)]
         for i_index, item in enumerate(section.items, start=len(rows)):
             for index, paragraph in enumerate(item.paragraphs):
                 if not item.number:

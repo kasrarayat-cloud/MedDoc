@@ -140,7 +140,7 @@ class N3CrossedIsKeyedOnTheMergedCellTests(SimpleTestCase):
         on the N2 item, its choices are N2's own; and once a table check's record lands - checked, every referee answer,
         or not checked - the words stay true."""
         written = merged_draft('reflux_then_slip', *VARIANTS['reflux_then_slip'][:2]).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['Reflux, junction', '5 seconds.'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['Reflux, junction', '5 seconds'])
         self.assertFalse(written.can_sign())
         [(label, detail, choices)] = n2_of_row_one(written)
         self.assertEqual(label, f'Superficial veins, row 1, Reflux: {card(SLIP, tail=REST)}')

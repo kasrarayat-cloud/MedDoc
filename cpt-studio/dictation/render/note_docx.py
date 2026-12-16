@@ -1,5 +1,6 @@
-"""The Word file of a signed note, note-docx@2 (lane R; SPEC 3.8 and DS-D-24; DS-25 as revision 5 shrinks it; V1-D-3,
-V1-D-19, V1-D-26; lane B's table sections, BUILD-PLAN 3.8 and T5).
+"""The Word file of a signed note, note-docx@3 (lane R; SPEC 3.8 and DS-D-24; DS-25 as revision 5 shrinks it; V1-D-3,
+V1-D-19, V1-D-26; lane B's table sections, BUILD-PLAN 3.8 and T5; release 4.5's bold value marks and side emphasis,
+the lead's D958).
 
 render(document) gives the .docx bytes, drawn from the note document alone (note_document.verified first: with the
 print zone unavailable no bytes are returned), written with the standard library only (zipfile and
@@ -22,6 +23,11 @@ xml.sax.saxutils.escape), so the image gains no dependency: python-docx stays a 
   (RULE_EIGHTHS), none at its sides, no fill; no row kept from breaking across pages, so a row taller than a page runs
   on. Its two paragraph styles (NoteColumn, NoteCell) are written into styles.xml only for a file that draws a table -
   no new part - so a note without a table gives version 1's bytes. A section holding no row draws no table.
+- Version 3 (the lead's D958; note_document's STRONG): a cell's bold run - note_document.cell_pieces, the one split -
+  is its own run marked bold (<w:b/><w:bCs/>), the joining words around it plain runs of the cell's style; a row whose
+  first cell has a bold run (note_document.rule_above: a leg said on its own that opens it) has a heavier top border on
+  each of its cells (SIDE_RULE_EIGHTHS, in each w:tcPr after its width, as CT_TcPr orders them) - the table's own
+  borders untouched. A note with no bold run gives version 2's bytes.
 - The file is not protected: doctors edit and paste. Its own gate, problems(content), runs on every file render makes,
   before a byte is returned: this writer's parts, in its order, stored, dated, well-formed, no DTD, no field but PAGE and
   NUMPAGES - read from each part's XML STRUCTURE, its elements and attributes (_fields; the lead's D800 (3), after lane
@@ -42,7 +48,7 @@ from studio.fable import docx_package
 
 from . import note_document
 
-VERSION = 'note-docx@2'
+VERSION = 'note-docx@3'
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -59,6 +65,8 @@ ALLOWED_FIELDS = (' PAGE ', ' NUMPAGES ')
 TABLE_PERCENT = 5000
 TABLE_TWIPS = 12240 - 2 * 1080
 RULE_EIGHTHS = 4
+# version 3 (D958): the heavier top border of a row whose first cell opens with a bold run (note_document.rule_above)
+SIDE_RULE_EIGHTHS = 12
 CELL_SIDE_TWIPS = 80
 CELL_EDGE_TWIPS = 40
 # ACTS-R3-2 (D800 (3)): a complex field's parts, elements of any namespace - never character data
@@ -73,9 +81,11 @@ class WordRefused(Exception):
         self.problems = tuple(found)
 
 
-def _t(text: str) -> str:
-    """One run of text (the string is escaped here, and only here)."""
-    return f'<w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r>'
+def _t(text: str, bold: bool = False) -> str:
+    """One run of text (the string is escaped here, and only here); ``bold`` marks it bold (version 3: a cell's bold
+    run, D958)."""
+    marks = '<w:rPr><w:b/><w:bCs/></w:rPr>' if bold else ''
+    return f'<w:r>{marks}<w:t xml:space="preserve">{escape(text)}</w:t></w:r>'
 
 
 def _paragraph(style: str, inner: str) -> str:
@@ -143,11 +153,20 @@ def _drawn(section) -> bool:
     return isinstance(section, note_document.TableSection) and bool(section.rows)
 
 
-def _cell(width, style, text) -> str:
+def _cell(width, style, text, strong=None, above=False) -> str:
     """One cell ``width`` twips wide: one paragraph of ``style`` holding ``text`` - an empty cell an empty paragraph (a
-    cell holds at least one)."""
-    return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>'
-            + _paragraph(style, _t(text) if text else '') + '</w:tc>')
+    cell holds at least one). Version 3 (D958): with a bold run ``strong``, its pieces (note_document.cell_pieces) as
+    runs, the run's marked bold; with ``above``, the heavier top border of its row (rule_above)."""
+    border = (f'<w:tcBorders><w:top w:val="single" w:sz="{SIDE_RULE_EIGHTHS}" w:space="0" w:color="000000"/>'
+              '</w:tcBorders>') if above else ''
+    if not text:
+        inner = ''
+    elif strong is None:
+        inner = _t(text)
+    else:
+        inner = ''.join(_t(piece, bold) for bold, piece in note_document.cell_pieces(text, strong))
+    return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{border}</w:tcPr>'
+            + _paragraph(style, inner) + '</w:tc>')
 
 
 def _table(section) -> str:
@@ -157,7 +176,9 @@ def _table(section) -> str:
     rule = f'w:val="single" w:sz="{RULE_EIGHTHS}" w:space="0" w:color="000000"'
     head = ('<w:tr><w:trPr><w:tblHeader/></w:trPr>'
             + ''.join(_cell(width, 'NoteColumn', title) for width, title in zip(widths, section.columns)) + '</w:tr>')
-    rows = ''.join('<w:tr>' + ''.join(_cell(width, 'NoteCell', text) for width, text in zip(widths, row.cells))
+    rows = ''.join('<w:tr>' + ''.join(_cell(width, 'NoteCell', text, row.strong[at] if row.strong else None,
+                                            note_document.rule_above(row))
+                                      for at, (width, text) in enumerate(zip(widths, row.cells)))
                    + '</w:tr>' for row in section.rows)
     return (f'<w:tbl><w:tblPr><w:tblW w:w="{TABLE_PERCENT}" w:type="pct"/>'
             f'<w:tblBorders><w:top {rule}/><w:left w:val="nil"/><w:bottom {rule}/><w:right w:val="nil"/>'

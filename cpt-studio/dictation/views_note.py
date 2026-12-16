@@ -482,12 +482,14 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     except printzone.ZoneUnavailable:
         raise house_api.ApiError(409, printzone.ZONE_UNAVAILABLE, refusal='zone') from None
     # N12 as lane R prints it: the same composition's shown text, now under the printable rule build applies. Nothing
-    # is open, so it is the text above by construction; anything else is a check of ours lane R's would refuse
+    # is open, so it is the text above by construction; anything else is a check of ours lane R's would refuse. Release
+    # 4.5 (the lead's D958): the digest is lane R's ONE digest of what is signed - the shown text, and the bold runs its
+    # cells print when there are any (note_text.shown_digest), the very function the review's shown_sha256 is made by
     try:
-        printed = note_text.shown_text(evaluation.composition)
+        printed = note_text.shown_digest(evaluation.composition)
     except note_document.NotPrintable:
         raise _SignFailed('n11') from None
-    if hashlib.sha256(printed.encode('utf-8')).hexdigest() != shown:
+    if printed != shown:
         raise _SignFailed('n12')
     if _repeats_identity(evaluation):
         # SG-5 of the review repair's own attack: lane R's coding text refuses it (note_text.render), which was a 503

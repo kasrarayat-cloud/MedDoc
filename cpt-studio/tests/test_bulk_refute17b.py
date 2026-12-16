@@ -73,8 +73,9 @@ CAUSES = {  # D820 Q1 (4): each cause its own sentence, each beginning "Nothing 
 }
 NOT_LEFT_OUT = 'This document is not left out any more, so it was not brought back. Reload the page.'
 # the build that carries Bring it back: repair 17b's (the build of 2026-12-10, release 4.3's) until the merge of release
-# 4.3 into lane B kept lane B's build over both (D795, tests/test_cux_client_contract.py) - which carries it too
-NEW_BUILD = 'customer-2026-12-09'
+# 4.3 into lane B kept lane B's build over both (D795, tests/test_cux_client_contract.py) - which carries it too, as
+# release 4.5's build (the page warnings) does
+NEW_BUILD = 'customer-2026-12-16'
 
 
 def act(words, **changes):

@@ -94,26 +94,90 @@ class WordsAndPrintingTests(SimpleTestCase):
         # what prints is the transcript's own character either way
         self.assertEqual(checks.word_key('\u00b5g'), checks.word_key('\u03bcg'))
 
-    def test_n3_changes_no_character_but_the_first_letters_case_and_one_closing_period(self):
+    def test_n3_changes_no_character_but_the_trimmed_end_the_first_letters_case_and_one_closing_period(self):
+        """N3 after the trim (the lead's D957 and D958, release 4.5): of the words joined by one space only the marks
+        , ; : . at the very END of the whole item go - a word that is nothing but them with its joining space - and then
+        only the first character's case and at most one closing period change: so no printed sentence ends in , ; or :
+        or in two of the marks, no letter or digit changes, and an item the trim leaves empty prints '' with no period.
+        The trim is read here as characters (the joined words with END_MARKS and spaces stripped from their right),
+        never through trim_end's own loop over words."""
         rng = random.Random(3)
         alphabet = ['a', 'B', 'polyp', '15', 'mm', '?', '%', '#2', 'malignant?', '80%', 'no,', '\u00e9t\u00e9', '.',
-                    'ok.', 'why!', '(sigmoid)', 'stra\u00dfe', '\u01c6', 'pH']
-        for _ in range(3000):
+                    'ok.', 'why!', '(sigmoid)', 'stra\u00dfe', '\u01c6', 'pH', ',', ';', ':', 'knee,', 'knee,.', '2.1',
+                    '.5', 'seconds:', 'a.m.', '...', 'wait\u2026', '2+.', '50%,', '"no",', '-5;', '5/6.', 'why!,']
+        trimmed = emptied = 0
+        for _ in range(5000):
             words = [rng.choice(alphabet) for _ in range(rng.randint(1, 6))]
             joined = ' '.join(words)
+            core = joined.rstrip(checks.END_MARKS + ' ')
             printed = checks.print_words(words)
-            if joined[-1] in '.?!':
-                self.assertEqual(len(printed), len(joined))
+            trimmed += core != joined
+            if not core:
+                emptied += 1
+                self.assertEqual(printed, '', words)
+                continue
+            if core[-1] in '?!':
+                self.assertEqual(printed, printed[:len(core)], words)
             else:
-                self.assertEqual(printed, printed[:len(joined)] + '.')
-                self.assertEqual(len(printed), len(joined) + 1)
-            self.assertEqual(printed[1:len(joined)], joined[1:])
-            self.assertIn(printed[0], (joined[0], joined[0].upper()))
+                self.assertEqual(printed, printed[:len(core)] + '.', words)
+            self.assertEqual(printed[1:len(core)], core[1:], words)
+            self.assertIn(printed[0], (core[0], core[0].upper()), words)
+            self.assertNotIn(printed[-1], ',;:', words)
+            self.assertFalse(len(printed) > 1 and printed[-1] in checks.END_MARKS and printed[-2] in checks.END_MARKS,
+                             words)
+            self.assertEqual([ch for ch in printed[1:] if ch.isalnum()], [ch for ch in joined[1:] if ch.isalnum()],
+                             words)
+        self.assertGreater(trimmed, 1000, 'the alphabet exercises the trim')
+        self.assertGreater(emptied, 10, 'and items it leaves empty')
         self.assertEqual(checks.print_words(['malignant?']), 'Malignant?')
         self.assertEqual(checks.print_words(['at', '80%']), 'At 80%.')
         self.assertEqual(checks.print_words(['polyp', '#2']), 'Polyp #2.')
         self.assertEqual(checks.print_words(['8', 'mm', 'polyp']), '8 mm polyp.')
         self.assertEqual(checks.print_words(['stra\u00dfe']), 'Stra\u00dfe.')
+
+    def test_the_trim_takes_only_end_marks_off_the_very_end_of_a_whole_item(self):
+        """D957/D958's cases (Fable's samples and the plan's edges): each item's words as a sentence (the trim, then N3's
+        capital and one period) and as a cell (the trim, nothing added). Never at the start or inside, never any other
+        mark; a lone mark word goes with its joining space; an item that is nothing but the marks prints nothing."""
+        self.assertEqual(checks.END_MARKS, ',;:.')  # its own set: never TRAILING_MARKS, which reads copies
+        cases = [  # (words, as a sentence, as a cell)
+            (['knee,'], 'Knee.', 'knee'),
+            (['knee,.'], 'Knee.', 'knee'),
+            (['2.1', 'seconds,.'], '2.1 seconds.', '2.1 seconds'),
+            (['.5', 'seconds,'], '.5 seconds.', '.5 seconds'),  # never at the start: '.5' keeps its point
+            (['50%,'], '50%.', '50%'),
+            (['2+.'], '2+.', '2+'),
+            (['-5;'], '-5.', '-5'),
+            (['5/6:'], '5/6.', '5/6'),
+            (['"no",'], '"no".', '"no"'),  # a quote ends the trim
+            (['(sigmoid).'], '(sigmoid).', '(sigmoid)'),
+            (['left', 'knee', ','], 'Left knee.', 'left knee'),  # a lone ',' is a word: it goes with its space
+            (['knee', '.'], 'Knee.', 'knee'),
+            (['knee', ',', '.', ';', ':'], 'Knee.', 'knee'),
+            (['no', ',', 'reflux'], 'No , reflux.', 'no , reflux'),  # never inside
+            (['no,', 'reflux.'], 'No, reflux.', 'no, reflux'),
+            ([',', '.'], '', ''),  # nothing but the marks: nothing printed, and no period
+            (['.'], '', ''),
+            ([','], '', ''),
+            (['reflux?'], 'Reflux?', 'reflux?'),
+            (['reflux?,'], 'Reflux?', 'reflux?'),  # '?' keeps, and ends the trim
+            (['why!', ','], 'Why!', 'why!'),
+            (['?'], '?', '?'),
+            (['!'], '!', '!'),
+            (['wait\u2026'], 'Wait\u2026.', 'wait\u2026'),  # the ellipsis character keeps (N3 then adds its period)
+            (['wait...'], 'Wait.', 'wait'),  # three full stops are three marks
+            (['at', '9', 'a.m.'], 'At 9 a.m.', 'at 9 a.m'),  # a cell loses an abbreviation's last full stop (D958)
+            ([], '', ''),
+        ]
+        for words, sentence, cell in cases:
+            with self.subTest(words=words):
+                self.assertEqual(checks.print_words(words), sentence)
+                self.assertEqual(checks.print_cell(words), cell)
+                self.assertEqual(checks.print_cell(iter(words)), cell)  # words as _row_line and the card give them
+                self.assertEqual(checks.print_words(iter(words)), sentence)
+        self.assertEqual(checks.trim_end(['left', 'knee', ',']), ['left', 'knee'])
+        self.assertEqual(checks.trim_end(word for word in ['a.', '.']), ['a'])
+        self.assertEqual(checks.trim_end([',', ';']), [])
 
     def test_an_exact_section_prints_the_located_words_never_the_writers_text(self):
         raw = ns.answer({'procedure': [[S(src('S1', 'a 50 mm polyp'), text='A 15 mm polyp on the left.')]]})
@@ -126,17 +190,30 @@ class WordsAndPrintingTests(SimpleTestCase):
 
 class CellPrintingTests(SimpleTestCase):
     """BP-4 (the lead's D777), beside N3: a table's cell prints its located words joined by one space and nothing else -
-    no capital added, no period added - while every other dictated sentence keeps N3's two changes."""
+    no capital added, no period added - while every other dictated sentence keeps N3's two changes. Both after the
+    trim (the lead's D957 and D958, release 4.5): the marks , ; : . at the very end of the whole item go."""
 
-    def test_a_cell_prints_its_words_joined_by_one_space_and_nothing_else(self):
+    def test_a_cell_prints_its_words_trimmed_at_the_end_joined_by_one_space_and_nothing_else(self):
+        """The trim read as characters - the words joined by one space with END_MARKS and spaces stripped from their
+        right - never through trim_end's own loop: so no cell ends in , ; : or ., no letter or digit changes, and
+        nothing but the end of the item is ever lost."""
         rng = random.Random(4)
         alphabet = ['a', 'B', 'polyp', '15', 'mm', '?', '%', '#2', 'malignant?', '80%', 'no,', '\u00e9t\u00e9', '.',
-                    'ok.', 'why!', '(sigmoid)', 'stra\u00dfe', '\u01c6', 'pH']
-        for _ in range(3000):
+                    'ok.', 'why!', '(sigmoid)', 'stra\u00dfe', '\u01c6', 'pH', ',', ';', ':', 'knee,', 'knee,.', '2.1',
+                    '.5', 'seconds:', 'a.m.', '...', 'wait\u2026', '2+.', '50%,', '"no",', '-5;', '5/6.', 'why!,']
+        trimmed = 0
+        for _ in range(5000):
             words = [rng.choice(alphabet) for _ in range(rng.randint(1, 6))]
-            self.assertEqual(checks.print_cell(words), ' '.join(words))
+            joined = ' '.join(words)
+            printed = checks.print_cell(words)
+            self.assertEqual(printed, joined.rstrip(checks.END_MARKS + ' '), words)
+            self.assertTrue(joined.startswith(printed), words)
+            self.assertFalse(printed.endswith(tuple(checks.END_MARKS)), words)
+            self.assertEqual([ch for ch in printed if ch.isalnum()], [ch for ch in joined if ch.isalnum()], words)
+            trimmed += printed != joined
+        self.assertGreater(trimmed, 1000, 'the alphabet exercises the trim')
         self.assertEqual(checks.print_cell(['six', 'millimeters']), 'six millimeters')
-        self.assertEqual(checks.print_cell(['no', 'reflux.']), 'no reflux.')
+        self.assertEqual(checks.print_cell(['no', 'reflux.']), 'no reflux')  # D957/D958: was 'no reflux.'
         self.assertEqual(checks.print_cell(['\u01c6']), '\u01c6')  # a lower-case letter whose capital is one character
         self.assertEqual(checks.print_cell([]), '')
 
@@ -156,6 +233,191 @@ class CellPrintingTests(SimpleTestCase):
         self.assertEqual(printed[('superficial', 'vein')], ['Great saphenous vein at the junction', 'Mid thigh'])
         self.assertEqual(printed[('deep', '')],
                          ['The common femoral and femoral veins are compressible with no reflux.'])
+
+    def test_a_table_draft_with_dictated_end_marks_prints_each_cell_and_sentence_trimmed_by_every_reader(self):
+        """D957/D958 in one labelled draft, with the plan's edges: values said with trailing commas and ',.', a lone ','
+        and lone ';' and '.' words after a value, and a perforator's Reflux cell that is nothing but a lone ',' and '.'
+        - that cell prints nothing, so its part is dropped and the row still composes, while its words stay printed by
+        it (never on the list); a sentence ending ',' prints one period; and each row's line as _row_line reads it (the
+        parked readers' copy) is the composed one - every reader of a printed cell has the one trim."""
+        texts = ('Venous duplex of the right leg for reflux.',
+                 'Um, the common femoral and femoral veins are compressible with no reflux.',
+                 'Great saphenous vein at the junction, six millimeters, with reflux of 2.1 seconds,.',
+                 'Mid thigh, .5 millimeters , no reflux ; .',
+                 'The small saphenous vein is not dilated,',
+                 'Perforator at the mid calf, three millimeters, , .',
+                 'Reflux in the great saphenous vein.')
+        cell = tables.cell
+        raw = tables.tag(tables.table_answer(
+            facts=[tables.fact('legs', 'dictated', ('S1', 'right leg')), tables.fact('extent', 'not_dictated'),
+                   tables.fact('reflux_position', 'not_dictated'),
+                   tables.fact('reflux_times', 'dictated', ('S3', 'reflux of 2.1 seconds,.')),
+                   tables.fact('diameters', 'dictated', ('S3', 'six millimeters,')),
+                   tables.fact('clot_notified', 'not_dictated')],
+            tables={'superficial': {'rows': [
+                {'cells': [cell('vein', 'S3', 'Great saphenous vein at the junction,'),
+                           cell('diameter', 'S3', 'six millimeters,'), cell('reflux', 'S3', 'with reflux of 2.1 seconds,.')]},
+                {'cells': [cell('vein', 'S4', 'Mid thigh,'), cell('diameter', 'S4', '.5 millimeters ,'),
+                           cell('reflux', 'S4', 'no reflux ; .')]}]},
+                'perforators': {'rows': [
+                    {'cells': [cell('perforator', 'S6', 'Perforator at the mid calf,'),
+                               cell('diameter', 'S6', 'three millimeters,'), cell('reflux', 'S6', ', .')]}]}}), texts)
+        evaluation = tables.TableSession(raw, texts).evaluation()
+        self.assertTrue(evaluation.readable, evaluation.reason)
+        self.assertTrue(evaluation.labelled)
+        self.assertFalse({'not_found', 'joined', 'unprintable', 'too_wide'} & {item['kind'] for item in evaluation.open})
+        cells = {(key, number, sentence.column): evaluation.sentence_text(sentence)
+                 for key in ('superficial', 'perforators')
+                 for number, item in enumerate((each for each in evaluation.sections[key] if each.row), 1)
+                 for sentence in item.sentences}
+        self.assertEqual(cells, {
+            ('superficial', 1, 'vein'): 'Great saphenous vein at the junction',
+            ('superficial', 1, 'diameter'): 'six millimeters',
+            ('superficial', 1, 'reflux'): 'with reflux of 2.1 seconds',
+            ('superficial', 2, 'vein'): 'Mid thigh',
+            ('superficial', 2, 'diameter'): '.5 millimeters',  # its leading point kept
+            ('superficial', 2, 'reflux'): 'no reflux',
+            ('perforators', 1, 'perforator'): 'Perforator at the mid calf',
+            ('perforators', 1, 'diameter'): 'three millimeters',
+            ('perforators', 1, 'reflux'): ''})
+        rows = ['Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of '
+                '2.1 seconds',
+                'Vein and segment: Mid thigh; Diameter: .5 millimeters; Reflux: no reflux',
+                'Perforator and site: Perforator at the mid calf; Diameter: three millimeters']
+        self.assertEqual(checks.printed_lines(evaluation.composition), [
+            'Venous duplex of the right leg for reflux.',
+            'The common femoral and femoral veins are compressible with no reflux.', rows[0], rows[1],
+            'The small saphenous vein is not dilated.', rows[2], 'Reflux in the great saphenous vein.'])
+        self.assertNotIn(',.', evaluation.text)
+        review = evaluation.review()
+        lines = [line for line in review['lines'] if line['kind'] == 'row']
+        self.assertEqual([line['text'] for line in lines], rows)
+        self.assertEqual([each['text'] for each in lines[2]['cells']], ['Perforator at the mid calf', 'three millimeters',
+                                                                        ''])
+        for line in lines:  # the parked readers' copy of a row line (_row_line) is the composed line
+            key, _, item = evaluation.find_item(line['item'])
+            self.assertEqual(evaluation._row_line(evaluation.template.section[key], item), line['text'])
+        marks = next(sentence for sentence in next(each for each in evaluation.sections['perforators'] if each.row)
+                     .sentences if sentence.column == 'reflux')
+        self.assertEqual([evaluation.transcript.words[p].text for p in sorted(marks.positions)], [',', '.'])
+        listed = set(listed_positions(evaluation))
+        self.assertTrue(all(position in evaluation.printed for position in marks.positions), 'printed by its cell')
+        self.assertFalse(marks.positions & listed, 'and on no list')
+        self.assertEqual(set(evaluation.printed) | listed, set(range(len(evaluation.transcript.words))))
+        self.assertFalse(set(evaluation.printed) & listed)
+        for key in evaluation.template.section_keys:  # no letter or digit of a dictated item ever changes
+            for item in evaluation.sections[key]:
+                for sentence in item.sentences:
+                    words = ' '.join(evaluation.transcript.words[p].text for p in sorted(sentence.positions))
+                    self.assertEqual([ch.casefold() for ch in evaluation.sentence_text(sentence) if ch.isalnum()],
+                                     [ch.casefold() for ch in words if ch.isalnum()], sentence.id)
+
+
+# Release 4.4's replay of a type_cell, pinned from its source (c17aba6df, dictation/note/checks.py, Evaluation._apply_edit's
+# TYPE_CELL arm: `if cell is not None and self.sentence_text(cell): raise Unreadable('replay')`, its print_cell the words
+# joined by one space, UNTRIMMED): whether it applies ``op`` to the draft as ``evaluation`` holds it before the act - an
+# edit is replayed by its sentence's id there exactly as here. The end-to-end proof under c17aba6df's own code, read from
+# git objects into memory, is the build's probe (r45-build edits/refute-dict/probe_r44_type_it.py).
+def release_4_4_replays(evaluation, op) -> bool:
+    if not isinstance(op, dict) or op.get('op') != checks.TYPE_CELL:
+        return True
+    found = evaluation.find_item(op.get('item'))
+    cell = next((each for each in found[2].sentences if each.column == op.get('column')), None) if found else None
+    if cell is None:
+        return True
+    if cell.kind == checks.TYPED:
+        return not cell.text
+    return not ' '.join(evaluation.transcript.words[p].text for p in sorted(cell.positions))
+
+
+class TypeItOnACellTheTrimEmptiesTests(SimpleTestCase):
+    """The Dictation refutation's refute:clinical-text and refute:identity (LOW): a dictated cell made only of marks the
+    trim takes (a lone ',' and '.': D957/D958) prints nothing, so the page offers Type it - and release 4.4, which prints
+    those marks, ends its replay on a type_cell into a cell that prints anything. After a switch-back the draft holding
+    his typed value - and every act of his on it - could not be shown or signed. His words there are now stored as an
+    EDIT of that cell, which both releases replay by its id, the same act this release replayed Type it as; a column
+    with no cell keeps type_cell; a cell that prints words still refuses Type it; and a held cell refuses it, as its
+    Edit is refused."""
+    TEXTS = ('Venous duplex of the right leg for reflux.',
+             'Um, the common femoral and femoral veins are compressible with no reflux.',
+             'Great saphenous vein at the junction, six millimeters, with reflux of 2.1 seconds,.',
+             'Mid thigh, .5 millimeters , no reflux ; .',
+             'The small saphenous vein is not dilated,',
+             'Perforator at the mid calf, three millimeters, , .',
+             'Reflux in the great saphenous vein.')
+
+    def session(self, set_aside=()):
+        cell = tables.cell
+        raw = tables.tag(tables.table_answer(
+            facts=[tables.fact('legs', 'dictated', ('S1', 'right leg')), tables.fact('extent', 'not_dictated'),
+                   tables.fact('reflux_position', 'not_dictated'),
+                   tables.fact('reflux_times', 'dictated', ('S3', 'reflux of 2.1 seconds,.')),
+                   tables.fact('diameters', 'dictated', ('S3', 'six millimeters,')),
+                   tables.fact('clot_notified', 'not_dictated')],
+            set_aside=[{'segment': 'S2', 'words': 'Um,', 'why': 'filler', 'kept_as': []}] + list(set_aside),
+            tables={'superficial': {'rows': [
+                {'cells': [cell('vein', 'S3', 'Great saphenous vein at the junction,'),
+                           cell('diameter', 'S3', 'six millimeters,'), cell('reflux', 'S3', 'with reflux of 2.1 seconds,.')]},
+                {'cells': [cell('vein', 'S4', 'Mid thigh,'), cell('diameter', 'S4', '.5 millimeters ,'),
+                           cell('reflux', 'S4', 'no reflux ; .')]}]},
+                'perforators': {'rows': [
+                    {'cells': [cell('perforator', 'S6', 'Perforator at the mid calf,'),
+                               cell('diameter', 'S6', 'three millimeters,'), cell('reflux', 'S6', ', .')]}]}}), self.TEXTS)
+        return tables.TableSession(raw, self.TEXTS)
+
+    def perforator(self, evaluation, column):
+        row = next(item for item in evaluation.sections['perforators'] if item.row)
+        return row, next((each for each in row.sentences if each.column == column), None)
+
+    def test_his_words_into_a_cell_the_trim_empties_are_an_edit_of_that_cell_which_release_4_4_replays(self):
+        session = self.session()
+        before = session.evaluation()
+        self.assertTrue(before.readable, before.reason)
+        row, cell = self.perforator(before, 'reflux')
+        self.assertEqual([before.transcript.words[p].text for p in sorted(cell.positions)], [',', '.'])
+        self.assertEqual(before.sentence_text(cell), '')  # the trim empties it: the page offers Type it
+        typed = {'op': 'type_cell', 'item': row.id, 'column': 'reflux', 'text': '1.2 seconds'}
+        self.assertFalse(release_4_4_replays(before, typed))  # the shape release 4.4's replay ends on
+        after = session.do(dict(typed))
+        self.assertEqual(session.acts, [('edit', 1, {'op': 'edit', 'sentence': cell.id, 'text': '1.2 seconds',
+                                                     'claim': checks.TABLE_CLAIM})])
+        self.assertTrue(release_4_4_replays(before, session.acts[0][2]))
+        self.assertTrue(after.readable, after.reason)
+        _, _, made = after.find_sentence(cell.id)
+        self.assertEqual((made.kind, after.sentence_text(made)), (checks.TYPED, '1.2 seconds'))
+        self.assertIn('Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: 1.2 seconds',
+                      checks.printed_lines(after.composition))
+        # this release reads the stored edit exactly as it read the type_cell it stood for: the same note, list and items
+        as_type_cell = checks.evaluate(session.template, session.answer, ns.segs(*session.texts),
+                                       acts=[('edit', 1, dict(typed, claim=checks.TABLE_CLAIM))], typed=session.typed,
+                                       name_to_print=session.name, username=session.username,
+                                       other_templates=session.others, practice_name=session.practice)
+        self.assertTrue(as_type_cell.readable, as_type_cell.reason)
+        for view in (lambda e: e.text, lambda e: e.sha256, lambda e: sorted(e.printed.items()),
+                     lambda e: [(listed['key'], tuple(listed['positions'])) for listed in e.list_entries],
+                     lambda e: sorted(json.dumps(item, sort_keys=True, default=str) for item in e.open)):
+            self.assertEqual(view(after), view(as_type_cell))
+
+    def test_a_column_with_no_cell_keeps_type_cell_and_a_cell_that_prints_words_still_refuses_type_it(self):
+        session = self.session()
+        row, diameter = self.perforator(session.evaluation(), 'diameter')
+        self.assertEqual(session.refused({'op': 'type_cell', 'item': row.id, 'column': 'diameter', 'text': '3 mm'}),
+                         'choice')  # 'three millimeters' prints: its own Edit changes it
+        session.do({'op': 'delete', 'sentence': diameter.id})
+        session.do({'op': 'type_cell', 'item': row.id, 'column': 'diameter', 'text': '3 mm'})
+        self.assertEqual(session.acts[-1], ('edit', 2, {'op': checks.TYPE_CELL, 'item': row.id, 'column': 'diameter',
+                                                        'text': '3 mm', 'claim': checks.TABLE_CLAIM}))
+
+    def test_a_held_cell_the_trim_empties_refuses_type_it_as_its_edit_is_refused(self):
+        aside = {'segment': 'S6', 'words': ',', 'why': 'other', 'kept_as': []}  # the cell's lone ',' set aside too
+        session = self.session(set_aside=[aside])
+        before = session.evaluation()
+        self.assertTrue(before.readable, before.reason)
+        row, cell = self.perforator(before, 'reflux')
+        self.assertTrue(before.holds.get(cell.id), 'its own word is a used entry undecided')
+        self.assertEqual(session.refused({'op': 'edit', 'sentence': cell.id, 'text': '1.2 seconds'}), 'held')
+        self.assertEqual(session.refused({'op': 'type_cell', 'item': row.id, 'column': 'reflux', 'text': '1.2 seconds'}),
+                         'held')
 
 
 class CensusTests(PartitionMixin, SimpleTestCase):
@@ -1207,3 +1469,51 @@ class TheNonTableDraftIsFourTwosTests(SimpleTestCase):
                               digest([self.review_of(state) for state in states]))
         self.assertGreater(acted, 100)
         self.assertEqual(measured, COMPOSITION_PINS)
+
+
+class TheTrimOnEveryRecordedDraftTests(SimpleTestCase):
+    """The lead's D957 and D958 (release 4.5): the census over every recorded draft the identity pins replay
+    (fixed_answers(): read alone, read with its template, and after answered()'s acts) and the table fixture's - every
+    dictated sentence and cell prints its words less NOTHING BUT the marks , ; : . at the very end of the whole item
+    (read as characters: the words joined by one space, END_MARKS and spaces stripped from their right), by its kind's
+    rule (a cell nothing added; a sentence N3's capital and one period), and no printed item ends in , ; or : or in two
+    of the marks."""
+
+    def setUp(self):
+        library._loaded.clear()
+        self.addCleanup(library._loaded.clear)
+
+    def assertOnlyEndMarksGo(self, evaluation, name) -> int:
+        seen = 0
+        for key in evaluation.template.section_keys:
+            for item in evaluation.sections[key]:
+                for sentence in item.sentences:
+                    if sentence.kind != checks.DICTATED:
+                        continue
+                    where = (name, sentence.id)
+                    joined = ' '.join(evaluation.transcript.words[p].text for p in sorted(sentence.positions))
+                    core = joined.rstrip(checks.END_MARKS + ' ')
+                    text = evaluation.sentence_text(sentence)
+                    if sentence.column or not core:
+                        self.assertEqual(text, core, where)
+                    else:
+                        self.assertEqual(text[1:len(core)], core[1:], where)
+                        self.assertIn(text[:1], (core[0], core[0].upper()), where)
+                        self.assertEqual(text[len(core):], '' if core[-1] in '?!' else '.', where)
+                    self.assertFalse(text.endswith((',', ';', ':')), where)
+                    self.assertFalse(len(text) > 1 and text[-1] in checks.END_MARKS and text[-2] in checks.END_MARKS,
+                                     where)
+                    seen += 1
+        return seen
+
+    def test_every_recorded_draft_loses_nothing_but_end_marks_at_the_end_of_an_item(self):
+        seen = 0
+        for name, fixed in fixed_answers():
+            alone, held = FixedSession(fixed, with_template=False), FixedSession(fixed)
+            for state in (alone.evaluation(), held.evaluation(), answered(held)):
+                self.assertTrue(state.readable, (name, state.reason))
+                seen += self.assertOnlyEndMarksGo(state, name)
+        table = tables.TableSession().evaluation()
+        self.assertTrue(table.readable, table.reason)
+        seen += self.assertOnlyEndMarksGo(table, 'table')
+        self.assertGreater(seen, 300)

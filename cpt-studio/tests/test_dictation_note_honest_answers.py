@@ -295,7 +295,7 @@ class TheLiveNonTableClassTests(Honest):
                                    ns.aside('S5', 'uh,', why='filler')])
         draft = Draft(texts, raw, template=template, others={other.id: other.print_title for other in others})
         evaluation = draft.evaluate()
-        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. Mild erythema in the antrum,.',
+        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. Mild erythema in the antrum.',
                                                                '2. Erythema, in the body.'])
         review = evaluation.review()
         self.assertEqual([entry['reason'] for entry in review['not_in_note']], ['repetition', 'filler'])
@@ -304,7 +304,7 @@ class TheLiveNonTableClassTests(Honest):
         self.assertEqual(self.labels(repetition), ['Keep both', 'Keep the printed one'])
         acts = draft.then([], {'op': 'decide', 'start': repetition['start'], 'end': repetition['end'],
                                'choice': 'leave_out'})
-        self.assertEqual(ns.texts_of(draft.evaluate(acts), 'findings'), ['1. Mild erythema in the antrum,.',
+        self.assertEqual(ns.texts_of(draft.evaluate(acts), 'findings'), ['1. Mild erythema in the antrum.',
                                                                          '2. Erythema, in the body.'])
         lies, ends = self.walk_every_order(draft)
         self.assertEqual(lies, [])
@@ -312,7 +312,7 @@ class TheLiveNonTableClassTests(Honest):
     def test_r9_view_2_the_repetition_takes_its_free_copy_and_keep_the_printed_one_keeps_it(self):
         draft = plain(*I_REPEAT)
         evaluation = draft.evaluate()
-        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. Sessile polyp 6 millimeters,. Removed with a cold snare.'])
+        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. Sessile polyp 6 millimeters. Removed with a cold snare.'])
         review = evaluation.review()
         self.assertEqual(review['used_and_set_aside'], [])
         repetition = self.the_entry(evaluation, '6 millimeters,', used=False)
@@ -320,7 +320,7 @@ class TheLiveNonTableClassTests(Honest):
         acts = draft.then([], {'op': 'decide', 'start': repetition['start'], 'end': repetition['end'],
                                'choice': 'leave_out'})
         self.assertEqual(ns.texts_of(draft.evaluate(acts), 'findings'),
-                         ['1. Sessile polyp 6 millimeters,. Removed with a cold snare.'])
+                         ['1. Sessile polyp 6 millimeters. Removed with a cold snare.'])
         lies, ends = self.walk_every_order(draft)
         self.assertEqual(lies, [])
 
@@ -438,7 +438,7 @@ class AnActUnderReleaseFourTwosClaimTests(Honest):
                                      'choice': 'leave_out'})
         after = draft.evaluate()
         self.assertTrue(after.readable)
-        self.assertEqual(ns.texts_of(after, 'findings'), ['1. Mild erythema in the antrum,.', '2. Erythema, in the body.'])
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. Mild erythema in the antrum.', '2. Erythema, in the body.'])
 
     def test_acts_under_two_rules_read_unreadable(self):
         draft = egd_draft()

@@ -33,6 +33,23 @@ order of words failed five refutation rounds in a row. So a table template's tra
 label of each word it quotes into the source's `tags`, and the checks only check them (dictation.note.checks). NOTE_SYSTEM
 and TABLE_RULES do not change, and no other template is told of labels: every other template's request stays
 byte-identical.
+
+**Bold value marks: the lead's D958 (release 4.5), after the owner's Fable answer to FOLLOWUP-1.** Cells stay whole
+runs; the writer also points, for each value cell, to the run that states its finding, and for a row a leg said on its own
+opens, to that leg - dictation.note.schema's `value` and `opener`, each the labels of a first and a last word - which the
+checks print bold only where code finds the mark one run inside its own cell (dictation.note.checks.cell_strong). A
+table template's own text carries MARK_RULES after LABEL_RULES: Fable's suggested wording, its own sentences kept word
+for word, adapted only to fit the schema - where the mark is written (`value`, `first` and `last`, its labels from the
+cell's own `tags`), that "point to nothing" leaves both empty, as in the first column (which names its row and so states
+no finding), and the row's `opener` the same way. NOTE_SYSTEM, TABLE_RULES and LABEL_RULES do not change, and no other
+template is told of marks: every other template's request stays byte-identical.
+
+**A finding said across two cells: the lead's direction after the Dictation refutation (refute:clinical-text, MEDIUM).**
+A "no" or a limiter said once for the values of TWO cells ("no dilation or reflux beyond 0.5 seconds") sits in one of
+them: the other cell's part, pointed to alone, prints bold as a finding the physician did not state, and both readings
+can agree on it. Code cannot see a denial in a neighbouring cell without a word list (D568), so MARK_RULES carries ONE
+sentence of ours after Fable's, which keep every word: a principle, not a list - if the "no" or any other word that
+changes or limits a cell's finding is in another cell, the writer points to nothing in that cell, its reason given.
 """
 from __future__ import annotations
 
@@ -143,11 +160,31 @@ LABEL_RULES = (
     'belongs to this row or sentence.')
 
 
+# A table template's own text only, after LABEL_RULES (the lead's D958, release 4.5): the bold value marks and the side
+# emphasis - the owner's Fable answer's suggested wording for the writer (FOLLOWUP-1, option (d)), its own sentences kept
+# word for word, adapted only to fit the schema (dictation.note.schema's `value` {first, last} on every cell and `opener`
+# on every row: where the mark is written, what "nothing" is, and the row's opener) - and, after "If unsure, point to
+# nothing", ONE sentence of ours (the Dictation refutation's refute:clinical-text, MEDIUM: a "no" or limiter said once for
+# two cells' values; see the module), a principle with its reason. Its field names in backticks and the physician's
+# spoken "no" in double quotes, as every one here is. A changed word is a new request of every table template (pinned by
+# its sha256, tests/test_dictation_note_request.py), and the clinical generation path's refutation runs on it.
+MARK_RULES = (
+    'Keep every cell as now. For each value cell, also point to the part that states the finding: the number with its '
+    'unit, or the "no" with what it denies, together with any word that changes or limits it. It must be one unbroken '
+    'run inside the cell. Point to it in the cell\'s `value`: `first` and `last` are the labels of its first and last '
+    'words, copied from that cell\'s own `tags`. If unsure, point to nothing: leave both empty, as in each cell of a '
+    'table\'s first column, which names its row. If the "no" or any other word that changes or limits a cell\'s finding '
+    'is in another cell, point to nothing in that cell too, because its part without that word would state a finding the '
+    'physician did not make. A row\'s `opener` points the same way to the words that name what the '
+    'next rows share, such as a leg, said on their own, that open its first cell, and is empty in a row that opens with '
+    'none.')
+
+
 def template_text(template, others) -> str:
     """The template as the plain text the note writer is given (SPEC 3.6 input 2; D3 5.3), generated from the
     template's record: its title, id, version and printed title; each section; for a template with a table section
     only, its columns (COLUMNS_HEADER, one line per column: section key | column key | column title, the tables in
-    print order), TABLE_RULES and LABEL_RULES (lane B's B6j); each fact; then the other enabled templates (id, title, printed title). The record's
+    print order), TABLE_RULES, LABEL_RULES (lane B's B6j) and MARK_RULES (the lead's D958); each fact; then the other enabled templates (id, title, printed title). The record's
     text cannot hold the field separator, a line break or a control character (dictation.library's validator), so no
     field can forge another. Nothing typed, no speaking cue, no label, no reason line and no Dictate-screen line is
     sent: the writer needs none of them. A template without a table is given exactly the text it always was."""
@@ -161,7 +198,7 @@ def template_text(template, others) -> str:
         lines += ['', COLUMNS_HEADER]
         lines += [' | '.join((section.key, column.key, column.title)) for section in tables
                   for column in section.table_columns]
-        lines += ['', TABLE_RULES, '', LABEL_RULES]
+        lines += ['', TABLE_RULES, '', LABEL_RULES, '', MARK_RULES]
     lines += ['', FACTS_HEADER]
     for fact in template.facts:
         lines.append(' | '.join((fact.key, fact.scope, fact.section, fact.ask, fact.applies or NO_APPLIES)))

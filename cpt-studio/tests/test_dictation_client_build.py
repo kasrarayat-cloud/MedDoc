@@ -5,12 +5,14 @@ Dictation's page names its client build on every call (dictation.js CLIENT_VERSI
 server answers a call naming another build 409 client_outdated before any view runs. B2 left the build at the one
 release 4.2's page sends, so a Dictation tab of release 4.2 kept open across this release's install was served: it drew
 an Auto pick with no "Written as" banner and a Sign box naming no type, and signed it. B2 now moves the build to its own,
-customer-2026-12-09 (every copy in one commit), so that page - the build before this one, RELEASE_1_BUILD - is told to
+the build of 2026-12-09 (every copy in one commit), so that page - the build before this one, RELEASE_1_BUILD - is told to
 reload on every dictation call it makes, reads and writes nothing, and never signs an Auto pick it cannot name. Fails on
 958452fe6, where release 4.2's build is this release's: its detail answers 200 and its Sign signs. Since the merge of
 release 4.3 into lane B (merge44; D795: the release that lands second keeps its own build), the build before this one
 is release 4.3's - the build of 2026-12-10, whose Dictation page is release 4.2's with that build - and it is refused
-the same way. Synthetic data only.
+the same way. Release 4.5 (the page warnings) moves the build again, so the build before this one is release
+4.4's - the build of 2026-12-09, Dictation's table sections and Auto mode - whose page is refused the same way. Synthetic
+data only.
 """
 import json
 

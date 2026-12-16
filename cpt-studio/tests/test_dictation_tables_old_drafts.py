@@ -111,7 +111,7 @@ class AnOldDraftReadsFailClosedTests(SimpleTestCase):
         with mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True):  # 0ead2e3df's and B6b's claim: the anchored rule
             session = tables.TableSession(late_answer(), LATE_TEXTS)
             under_a = session.evaluation()
-            self.assertEqual(under_a.sentence_text(reflux_cell(under_a)), 'with reflux.', "(A) left 'two seconds.' out")
+            self.assertEqual(under_a.sentence_text(reflux_cell(under_a)), 'with reflux', "(A) left 'two seconds.' out")
             session.do({'op': 'edit', 'sentence': reflux_cell(under_a).id, 'text': 'with reflux'})
             self.assertTrue(session.evaluation().readable, 'its own rule reads it')
         evaluation = session.evaluation()

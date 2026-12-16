@@ -154,7 +154,7 @@ def shapes():
         # R15-WORDS-1's own shape: the other row cites a REPEAT of its value elsewhere
         'r15_words_1_the_other_row_cites_a_repeat': (r, answer(r, [junction(r, [cell('reflux', slip(r))]),
                                                                     proximal(r, [cell('reflux', src(r, 'S5', '5 seconds,'))])]),
-                                                     card(ROW1, both('.5 seconds,', '5 seconds')), ['', '5 seconds,']),
+                                                     card(ROW1, both('.5 seconds,', '5 seconds')), ['', '5 seconds']),
         # (b) the other row has no cell for the column
         'b_the_other_row_has_no_reflux_cell': (g, answer(g, [junction(g, [cell('reflux', slip(g))]), proximal(g)]),
                                                card(ROW1, both('.5 seconds,', '5 seconds')), ['', None]),
@@ -177,12 +177,12 @@ def shapes():
         # (g) words '' with NON-EMPTY tags: release 4.2's whole-segment run, every row's values in one cell
         'g_no_words_with_labels': (r, answer(r, [junction(r, [cell('reflux', src(r, 'S4', '.5 seconds,', words=''))]),
                                                  proximal(r, [cell('reflux', src(r, 'S5', '5 seconds,'))])]),
-                                   card(ROW1, no_words('.5 seconds,')), ['', '5 seconds,']),
+                                   card(ROW1, no_words('.5 seconds,')), ['', '5 seconds']),
         # a quote dropping the leading 'no' of the row's OWN value (the labels on 'no reflux.', the quote 'reflux.')
         'a_quote_that_drops_a_leading_no': (n, answer(n, [junction(n, [cell('reflux', src(n, 'S4', '2 seconds.'))]),
                                                           proximal(n, [cell('reflux', src(n, 'S5', 'no reflux.',
                                                                                           words='reflux.'))])]),
-                                            card(ROW2, both('no reflux.', 'reflux.')), ['2 seconds.', '']),
+                                            card(ROW2, both('no reflux.', 'reflux.')), ['2 seconds', '']),
     }
 
 
@@ -210,7 +210,7 @@ class O1TheLabelsFailNothingIsPrintedTests(SimpleTestCase):
     def test_r15_words_1_the_junction_never_prints_the_proximal_thighs_value_and_the_entry_still_lists_it(self):
         texts, raw, said, _ = shapes()['r15_words_1_the_other_row_cites_a_repeat']
         written = draft('r15w1', texts, raw).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds,'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds'])
         printed = {position for sentence in written.dictated() for position in sentence.positions}
         self.assertFalse(set(at(texts, 'S4', '5 seconds.')) & printed, "the proximal thigh's S4 copy prints nowhere")
         self.assertFalse(set(at(texts, 'S4', '.5 seconds,')) & printed)
@@ -227,7 +227,7 @@ class O1TheLabelsFailNothingIsPrintedTests(SimpleTestCase):
                              proximal(texts, [cell('reflux', src(texts, 'S5', '5 seconds,'))])],
                      sentences=[('impression', src(texts, 'S4', 'Reflux, junction .5 seconds, proximal thigh'))])
         written = draft('r16w1', texts, raw).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds,'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds'])
         self.assertEqual([label for label, _, _ in n2(written)], [card(ROW1, both('.5 seconds,', '5 seconds'))])
         from dictation.note import labels
         heard = labels.read_check(_checker(written, [(number, column, at(texts, segment, phrase))
@@ -253,11 +253,11 @@ class O1TheLabelsFailNothingIsPrintedTests(SimpleTestCase):
             'said_nowhere_then_crossed_slip': (
                 [junction(g, [cell('reflux', nowhere), cell('reflux', slip(g))]),
                  proximal(g, [cell('reflux', src(g, 'S4', '5 seconds.'))])],
-                card(ROW1, both('.5 seconds,', '7 seconds'), both('.5 seconds,', '5 seconds')), ['', '5 seconds.']),
+                card(ROW1, both('.5 seconds,', '7 seconds'), both('.5 seconds,', '5 seconds')), ['', '5 seconds']),
             'valid_then_slip': (
                 [junction(g, [cell('reflux', src(g, 'S4', 'Reflux,')), cell('reflux', slip(g))]),
                  proximal(g, [cell('reflux', src(g, 'S4', '5 seconds.'))])],
-                card(ROW1, both('.5 seconds,', '5 seconds'), tail=REST), ['Reflux,', '5 seconds.']),
+                card(ROW1, both('.5 seconds,', '5 seconds'), tail=REST), ['Reflux', '5 seconds']),
             'slip_said_twice_and_nowhere_in_three_cells': (
                 [junction(g, [cell('reflux', slip(g)), cell('reflux', twice), cell('reflux', nowhere)]), proximal(g)],
                 card(ROW1, both('.5 seconds,', '5 seconds'), no_labels('seconds'), both('.5 seconds,', '7 seconds')),
@@ -278,7 +278,7 @@ class O1TheLabelsFailNothingIsPrintedTests(SimpleTestCase):
                          proximal(g, [cell('reflux', src(g, 'S4', '5 seconds.'))])],
                      sentences=[('impression', src(g, 'S4', '.5 seconds,', words='5 seconds'))])
         written = draft('prose', g, raw).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds,', '5 seconds.'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds', '5 seconds'])
         printed = [sentence for sentence in written.dictated() if not sentence.column and not sentence.positions]
         self.assertEqual(len(printed), 1, 'the impression sentence prints nothing (B6n printed the proximal copy twice)')
         self.assertFalse([item for item in written.open if item['kind'] == 'used_twice'])
@@ -294,7 +294,7 @@ class O1TheLabelsFailNothingIsPrintedTests(SimpleTestCase):
                          proximal(g, [cell('reflux', src(g, 'S4', '5 seconds.'))])],
                      set_aside=[dict(src(g, 'S4', '.5 seconds,', words='5 seconds.'), why='repetition', kept_as=[])])
         written = draft('set-aside', g, raw).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds,', '5 seconds.'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds', '5 seconds'])
         writer_id = written.answer['set_aside'][0]['id']
         self.assertEqual([entry for entry in written.entries if entry.writer_id == writer_id], [],
                          'it claims nothing - never the copy a cell prints')
@@ -363,13 +363,13 @@ class O1TheControlsTests(SimpleTestCase):
 
     def test_valid_tags_pin_their_run_whatever_else_was_said(self):
         g = GROUPED
-        for quoted, printed in (('.5 seconds,', '.5 seconds,'), ('.5 seconds', '.5 seconds,'),
-                                ('.5 SECONDS;', '.5 seconds,')):
+        for quoted, printed in (('.5 seconds,', '.5 seconds'), ('.5 seconds', '.5 seconds'),
+                                ('.5 SECONDS;', '.5 seconds')):
             with self.subTest(quoted=quoted):
                 raw = answer(g, [junction(g, [cell('reflux', src(g, 'S4', '.5 seconds,', words=quoted))]),
                                  proximal(g, [cell('reflux', src(g, 'S4', '5 seconds.'))])])
                 written = draft(quoted, g, raw).evaluate()
-                self.assertEqual(cell_texts(written, 'reflux'), [printed, '5 seconds.'])
+                self.assertEqual(cell_texts(written, 'reflux'), [printed, '5 seconds'])
                 self.assertEqual(n2(written), [])
 
     def test_an_untagged_table_draft_keeps_the_said_once_rule(self):
@@ -378,10 +378,10 @@ class O1TheControlsTests(SimpleTestCase):
                          proximal(g, [cell('reflux', src(g, 'S4', '5 seconds.'))])])
         written = draft('untagged', g, tables.without_tags(raw)).evaluate()
         self.assertFalse(checks.labelled_answer(written.answer), 'stored as note-answer@2')
-        self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds,', '5 seconds.'], 'each said once: pinned')
+        self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds', '5 seconds'], 'each said once: pinned')
         slipped = answer(g, [junction(g, [cell('reflux', slip(g))]), proximal(g)])
         written = draft('untagged-slip', g, tables.without_tags(slipped)).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['5 seconds.', None], "release 4.2's said-once rule, kept for @2")
+        self.assertEqual(cell_texts(written, 'reflux'), ['5 seconds', None], "release 4.2's said-once rule, kept for @2")
         self.assertEqual(n2(written), [])
 
     def test_a_note_without_a_table_keeps_its_words_and_its_keep(self):
@@ -477,9 +477,9 @@ class SignedShape:
         self.assertIn(said, self.asked, 'signed only after his answer to the card naming both readings')
         rows = '\n'.join(self.signed_rows(dictation))
         if said.split(':')[0] == ROW1:
-            self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters,; '
+            self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters; '
                           'Reflux: .5 seconds', rows)
-        self.assertNotIn('junction; Diameter: 6 millimeters,; Reflux: 5 seconds.', rows, 'never the tenfold value')
+        self.assertNotIn('junction; Diameter: 6 millimeters; Reflux: 5 seconds', rows, 'never the tenfold value')
         self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.SIGNED)
 
 
@@ -520,8 +520,8 @@ class SignedDroppedNoTests(SignedShape, SignedCase):
         dictation = self.walked()
         self.assertIn(self.shape()[2], self.asked)
         rows = '\n'.join(self.signed_rows(dictation))
-        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters.; Reflux: no reflux.', rows)
-        self.assertNotIn('Reflux: reflux.', rows, "never the value without its 'no'")
+        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters; Reflux: no reflux.', rows)
+        self.assertNotIn('Reflux: reflux', rows, "never the value without its 'no'")
 
 
 class SignedR16Words1RefereeATests(SignedShape, SignedCase):

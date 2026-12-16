@@ -113,11 +113,11 @@ class EveryNoteActIsMadeOnceTests(AutomaticRowCheck, ActsCase):
         self.assertEqual([line['text'] for line in after['lines']].count(added), 1)
 
     def test_type_it_in_an_empty_cell_twice_types_it_once(self):
-        row_2 = self.line('Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.')
+        row_2 = self.line('Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux')
         diameter = next(cell for cell in row_2['cells'] if cell['column'] == 'diameter')
         self.act(self.dictation, {'op': 'delete', 'sentence': diameter['sentences'][0]['id']})
         after = self.twice({'op': 'type_cell', 'item': row_2['item'], 'column': 'diameter', 'text': 'six millimeters'})
-        self.assertIn('Vein and segment: Mid thigh; Diameter: six millimeters; Reflux: no reflux.',
+        self.assertIn('Vein and segment: Mid thigh; Diameter: six millimeters; Reflux: no reflux',
                       [line['text'] for line in after['lines']])
 
     def test_a_questions_type_it_twice_prints_his_answer_once(self):

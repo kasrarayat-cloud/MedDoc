@@ -37,7 +37,7 @@ from django.test import override_settings
 
 from dictation import library
 from dictation import models as dm
-from dictation.note import replay_answers
+from dictation.note import checks, replay_answers
 from studio import models as house
 from tests import dictation_support as ds
 from tests import dictation_template_fixtures as fixtures
@@ -53,11 +53,11 @@ TABLE_ROWS = {
     'vein.duplex': {
         'superficial': [
             'Vein and segment: Right great saphenous vein at the junction; Diameter: six millimeters; Reflux: with '
-            'reflux of two seconds.',
-            'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: with no reflux.'],
+            'reflux of two seconds',
+            'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: with no reflux'],
         'perforators': [
             'Perforator and site: Perforator at the right mid calf; Diameter: three millimeters; Reflux: with reflux '
-            'of one second.'],
+            'of one second'],
     },
 }
 
@@ -156,7 +156,8 @@ class TemplateSignTests(sign_path.SignPathTests):
     def assertDictatedWordsPrintedInTheirSections(self, fixed, template, detail):
         """Each dictated sentence prints in its own section as dictated (N3: a capital first letter), and each row of a
         table (lane B's B1) as a row line of its section, in order, each cell exactly the words dictated for it (BP-4: no
-        capital and no period added) under its own column's title, a column the row said nothing in empty; and nothing
+        capital and no period added; D957/D958: no , ; : . at its end) under its own column's title, a column the row
+        said nothing in empty; and nothing
         in a section is a word the doctor did not dictate there or choose: every printed word of a section - a row
         line's read as its cells, its column titles being the template's - less the doctor's typed answer, his fixed
         answer lines (the template's own labels) and "Not documented.", is one of the words he dictated in that section
@@ -176,7 +177,8 @@ class TemplateSignTests(sign_path.SignPathTests):
                 said = {cell['column']: cell['text'] for cell in row['cells']}
                 with self.subTest(section=key, row=line['text']):
                     self.assertEqual([(cell['column'], cell['title'], cell['text']) for cell in line['cells']],
-                                     [(column, title, said.get(column, '')) for column, title in columns])
+                                     [(column, title, said.get(column, '').rstrip(checks.END_MARKS + ' '))
+                                      for column, title in columns])
             by_section.setdefault(key, []).extend(cell['text'] for line in rows[key] for cell in line['cells']
                                                   if cell['text'])
         sentences = {section['section']: [sentence['text'] for item in section['items'] for sentence in item['sentences']]

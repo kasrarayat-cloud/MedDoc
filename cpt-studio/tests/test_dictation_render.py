@@ -84,7 +84,9 @@ REFUSED_ITEMS = 596
 # again); a value that moves without one is the alarm. The @1 values are release 4.2's, kept as recorded. Version 2 (lane
 # B's table sections, BUILD-PLAN 3.8 and T5) prints a note without a table exactly as version 1 did: the same PDF, Word
 # file and coding text, byte for byte, and the same note document but for the version name its repr carries
-# (test_the_4_2_golden_note_is_4_2s_bytes_under_version_2 holds both).
+# (test_the_4_2_golden_note_is_4_2s_bytes_under_version_2 holds both). Version 3 (release 4.5's bold value marks and
+# side emphasis, the lead's D958) moves no byte of a note without a bold run: the @3 PDF, Word file and coding text values
+# are the @2 values, and the note document's @3 value is its repr under its new name (test_..._under_version_3).
 GOLDEN = {
     'note-document@1': 'aba480e96e3446e9ca05ffb9dab0075710aaa20f52af2322241d7716f45b9a92',
     'note-pdf@1': '5eb4eecf9b145ee562b141e0a73ca963a7d6e9d78ccab497245434fc614a049a',
@@ -94,6 +96,9 @@ GOLDEN = {
     'note-pdf@2': '5eb4eecf9b145ee562b141e0a73ca963a7d6e9d78ccab497245434fc614a049a',
     'note-docx@2': '8302277a013edaff792be45f3cbd836589cfd19a785e9059b8ea384333b312b2',
     'note-text@2': 'c303d46ebc951ddd81dc2147ffd82de905e7041d0a72af239f19fd5e61458125',
+    'note-document@3': '495b9bcda0688e6557601cfa06e3d30657e13fa6c5a93569d11d8f6b1d65f332',
+    'note-pdf@3': '5eb4eecf9b145ee562b141e0a73ca963a7d6e9d78ccab497245434fc614a049a',
+    'note-docx@3': '8302277a013edaff792be45f3cbd836589cfd19a785e9059b8ea384333b312b2',
 }
 # The renderings whose bytes do not hold their own version name: version 2 moved none of them for a note without a table
 UNNAMED = ('note-pdf', 'note-docx', 'note-text')
@@ -219,11 +224,17 @@ GOLDEN_TABLE_TEXT = '\n'.join([
 # Golden sha256 values of the golden table note (table_document below), by renderer version: recorded on this tree with
 # reportlab 4.5.1 and the report fonts, only after test_the_golden_table_note_is_rendered_as_pinned's content checks
 # passed on the same bytes (the module's rule for GOLDEN).
+# Version 3 (D958) prints a table note with no bold run byte for byte as version 2 did: its @3 PDF and Word file values
+# are the @2 values recorded before version 3 existed (test_an_unmarked_table_note_gives_version_2s_bytes), the coding
+# text is still version 2, and only the note document's repr moves (its version name, and each row's empty `strong`).
 GOLDEN_TABLE = {
     'note-document@2': 'fbb40a8fe3a2a4eddf9740e5bac5983d86fafeeafbb486bb677aba8cd2c9d968',
     'note-pdf@2': '5d2b4bff63900c1e566ee9f11bfe9443eb7e60a03f14a0e948fa458a2855cccc',
     'note-docx@2': 'a0ec6821627677c3fbb5f16be6d9316b8f87652beb95e52e74753bc2e4842004',
     'note-text@2': '4d72320154235b92a6dc84032af8bf44e62bb0797fda260f0d24868c357d5230',
+    'note-document@3': '65d23442810af3f55c907640218dcfe4f1d1928089097919a6f2a4c07665b3f5',
+    'note-pdf@3': '5d2b4bff63900c1e566ee9f11bfe9443eb7e60a03f14a0e948fa458a2855cccc',
+    'note-docx@3': 'a0ec6821627677c3fbb5f16be6d9316b8f87652beb95e52e74753bc2e4842004',
 }
 # The least count of one-line rows (short_rows) that prints more than 30 pages (measured on this tree: 921 print 30 pages)
 REFUSED_ROWS = 922
@@ -962,25 +973,30 @@ class GoldenTests(RenderCase):
         }
         self.assertEqual(measured, {version: GOLDEN[version] for version in measured})
 
-    def test_the_4_2_golden_note_is_4_2s_bytes_under_version_2(self):
-        """Lane B's table sections (BUILD-PLAN T5) name every rendering version 2; a note without a table prints as
-        release 4.2 printed it: each rendering whose bytes do not name its version gives 4.2's bytes, and the note
-        document's repr is 4.2's but for its version name."""
+    def test_the_4_2_golden_note_is_4_2s_bytes_under_version_3(self):
+        """Lane B's table sections (BUILD-PLAN T5) named every rendering version 2, and release 4.5's bold runs (the
+        lead's D958) name the note document, the PDF and the Word file version 3 - the coding text, which never prints a
+        bold run, stays version 2. A note without a table prints as release 4.2 printed it: each rendering whose bytes do
+        not name its version gives 4.2's bytes, and the note document's repr is 4.2's but for its version name."""
         versions = (note_document.VERSION, note_pdf.VERSION, note_docx.VERSION, note_text.VERSION)
-        self.assertEqual(versions, ('note-document@2', 'note-pdf@2', 'note-docx@2', 'note-text@2'))
+        self.assertEqual(versions, ('note-document@3', 'note-pdf@3', 'note-docx@3', 'note-text@2'))
         for name in UNNAMED:
             with self.subTest(name):
                 self.assertEqual(GOLDEN[f'{name}@2'], GOLDEN[f'{name}@1'])  # nothing moved for a note without a table
+        for name in ('note-pdf', 'note-docx'):
+            with self.subTest(name):
+                self.assertEqual(GOLDEN[f'{name}@3'], GOLDEN[f'{name}@1'])  # nor for one without a bold run
         document = self.golden_document()
         pdf, docx, text = rendered(document)
         self.assertEqual((hashlib.sha256(pdf).hexdigest(), hashlib.sha256(docx).hexdigest(),
                           hashlib.sha256(text.encode('utf-8')).hexdigest()),
                          (GOLDEN['note-pdf@1'], GOLDEN['note-docx@1'], GOLDEN['note-text@1']))
         named = repr(document)
-        self.assertEqual(named.count("version='note-document@2'"), 1)
-        self.assertEqual(hashlib.sha256(named.replace("version='note-document@2'", "version='note-document@1'")
-                                        .encode('utf-8')).hexdigest(), GOLDEN['note-document@1'])
-        self.assertEqual(hashlib.sha256(named.encode('utf-8')).hexdigest(), GOLDEN['note-document@2'])
+        self.assertEqual(named.count("version='note-document@3'"), 1)
+        for earlier in ('note-document@1', 'note-document@2'):
+            self.assertEqual(hashlib.sha256(named.replace("version='note-document@3'", f"version='{earlier}'")
+                                            .encode('utf-8')).hexdigest(), GOLDEN[earlier])
+        self.assertEqual(hashlib.sha256(named.encode('utf-8')).hexdigest(), GOLDEN['note-document@3'])
 
 
 # === table sections (lane B's B1; BUILD-PLAN 3.8 and T5; the lead's D777) ===========================================
@@ -1061,7 +1077,28 @@ class TableNoteTests(TableCase):
             note_docx.VERSION: hashlib.sha256(docx).hexdigest(),
             note_text.VERSION: hashlib.sha256(text.encode('utf-8')).hexdigest(),
         }
-        self.assertEqual(measured, GOLDEN_TABLE)
+        self.assertEqual(measured, {version: GOLDEN_TABLE[version] for version in measured})
+
+    def test_an_unmarked_table_note_gives_version_2s_bytes(self):
+        """Release 4.5's bold runs (the lead's D958) move no byte of a table note none of whose cells prints one: its
+        PDF, Word file and coding text are the version 2 values recorded before version 3 existed, and its rows hold no
+        run (strong ()). Only the note document's repr moves - its version name and each row's empty `strong`."""
+        document = note_document.build(composition(title=TABLE_TITLE, sections=table_body()),
+                                       signature(username='drgolden', display_name=''))
+        pdf, docx, text = rendered(document)
+        self.assertEqual((hashlib.sha256(pdf).hexdigest(), hashlib.sha256(docx).hexdigest(),
+                          hashlib.sha256(text.encode('utf-8')).hexdigest()),
+                         (GOLDEN_TABLE['note-pdf@2'], GOLDEN_TABLE['note-docx@2'], GOLDEN_TABLE['note-text@2']))
+        rows = [row for part in document.sections if isinstance(part, note_document.TableSection) for row in part.rows]
+        self.assertTrue(rows)
+        self.assertEqual({row.strong for row in rows}, {()})
+        self.assertFalse(any(note_document.rule_above(row) for row in rows))
+        named = repr(document)
+        self.assertEqual(named.count("version='note-document@3'"), 1)
+        self.assertEqual(named.count('strong=()'), len(rows))
+        self.assertEqual(hashlib.sha256(named.replace("version='note-document@3'", "version='note-document@2'")
+                                        .replace(', strong=()', '').encode('utf-8')).hexdigest(),
+                         GOLDEN_TABLE['note-document@2'])
 
     def test_the_word_table_is_fixed_as_wide_as_the_text_its_titles_repeated_ruled_and_unfilled(self):
         from xml.etree import ElementTree
@@ -1334,3 +1371,424 @@ class TableRefusalTests(TableCase):
             for renderer in (note_pdf, note_docx, note_text):
                 with self.subTest(why, renderer=renderer.VERSION), self.assertRaises(note_document.NotPrintable):
                     renderer.render(changed)
+
+
+# === bold runs and the side emphasis (version 3: release 4.5, the lead's D958) =========================================
+# A row's cell may print a run of its own words bold (note_document's STRONG): lane N names it as a block's 'strong',
+# [i, j], its words i to j. The words never change and none moves; the coding text, every row line and the shown text are
+# the plain words; the PDF draws the run in the semibold face and the Word file as a bold run; a row whose first cell
+# opens with a run (a leg said on its own) has a heavier rule above it. What is signed holds the runs (note_text.digest).
+
+def marked_cell(column, text, strong):
+    return dict(cell(column, text), strong=list(strong))
+
+
+def plain_of(sections):
+    """``sections`` with every bold run taken off: the same words, as a release 4.4 composition would hold them."""
+    out = []
+    for part in sections:
+        made = dict(part, items=[dict(item, blocks=[{key: value for key, value in block.items() if key != 'strong'}
+                                                    for block in item['blocks']]) for item in part['items']])
+        out.append(made)
+    return out
+
+
+def marked_body():
+    """The golden marked table note's body: the superficial table's rows - each leg's first row opening with the leg
+    said on its own, bold (its first cell's run [0, 1]: the heavier rule above it), its value cells' findings bold with
+    their limiters ('no', 'about', 'less than', 'up to', 'with Valsalva') inside the run, one value cell plain and one row
+    with no run - then a sentence said there; a second table; a numbered section."""
+    return [
+        section('study', 'Study', [sentence('Venous duplex of both legs for reflux.')]),
+        table_section('superficial', 'Superficial veins', SUPERFICIAL, [
+            [marked_cell('vein', 'Left leg. great saphenous vein at the junction', (0, 1)),
+             marked_cell('diameter', 'it is 6.4 mm', (2, 3)),
+             marked_cell('reflux', 'with no reflux beyond 0.5 seconds', (1, 5))],
+            [cell('vein', 'mid thigh'), marked_cell('diameter', 'about 5 mm', (0, 2)),
+             cell('reflux', 'with reflux of 2.1 seconds')],
+            [cell('vein', 'below the knee'), cell('diameter', 'four millimeters'), cell('reflux', 'no reflux')],
+            [marked_cell('vein', 'Right leg. great saphenous vein at the junction', (0, 1)),
+             marked_cell('diameter', 'less than 4 mm', (0, 3)),
+             marked_cell('reflux', 'up to 3 seconds with Valsalva', (0, 5))]],
+            [sentence('The small saphenous vein is not dilated.')]),
+        table_section('perforators', 'Perforator veins', PERFORATORS, [
+            [cell('perforator', 'Perforator at the mid calf'), marked_cell('diameter', 'three millimeters', (0, 1)),
+             cell('reflux', 'no reflux')]]),
+        section('impression', 'Impression', [sentence('Reflux in the great saphenous vein.')], shape='numbered'),
+    ]
+
+
+# The bold words of the golden marked note, table by table, row by row, column by column ('' a cell with no run)
+MARKED_BOLD = [
+    [['Left leg.', '6.4 mm', 'no reflux beyond 0.5 seconds'], ['', 'about 5 mm', ''], ['', '', ''],
+     ['Right leg.', 'less than 4 mm', 'up to 3 seconds with Valsalva']],
+    [['', 'three millimeters', '']],
+]
+# Golden sha256 values of the golden marked table note (marked_body), recorded on this tree with reportlab 4.5.1 and the
+# report fonts only after test_the_golden_marked_table_note_is_rendered_as_pinned's content checks passed on the same
+# bytes (the module's rule for GOLDEN); its coding text is the unmarked note's, note-text@2, and pinned as that
+GOLDEN_MARKED = {
+    'note-document@3': 'ca38a98525f7e6d2af9d2f130ab43a14711101a5c1403fa0047d1b82ed4259c2',
+    'note-pdf@3': '9b29e6a9a1bdd875d65cb01a2627b8363e0d0fa5046f560fd0492a134d725b23',
+    'note-docx@3': '2fac046bfec6cd8b6aad0a4dd0eb34e9d7a45bcc7b9e8e14ed55bb8bbca461db',
+}
+
+
+def pdf_rule_widths(data) -> list:
+    """Each page's rules across the whole column of text with the width each is stroked at: [[(y, width), ...], ...],
+    read from the page's drawing operators (w, m and l under q, Q and cm), each rounded to a tenth of a point."""
+    from pypdf import PdfReader
+    from pypdf.generic import ContentStream
+    reader = PdfReader(io.BytesIO(data))
+    left, right = note_pdf.MARGIN, note_pdf.MARGIN + note_pdf.CONTENT_WIDTH
+
+    def place(matrix, x, y):
+        a, b, c, d, e, f = matrix
+        return round(a * x + c * y + e, 1), round(b * x + d * y + f, 1)
+    out = []
+    for page in reader.pages:
+        matrix, saved, start, width, found = (1, 0, 0, 1, 0, 0), [], None, 1.0, []
+        for operands, operator in ContentStream(page.get_contents(), reader).operations:
+            if operator == b'q':
+                saved.append((matrix, width))
+            elif operator == b'Q':
+                matrix, width = saved.pop()
+            elif operator == b'w':
+                width = float(operands[0])
+            elif operator == b'cm':
+                a, b, c, d, e, f = (float(value) for value in operands)
+                A, B, C, D, E, F = matrix
+                matrix = (a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D, e * A + f * C + E,
+                          e * B + f * D + F)
+            elif operator == b'm':
+                start = tuple(float(value) for value in operands)
+            elif operator == b'l' and start is not None:
+                end = tuple(float(value) for value in operands)
+                (x0, y0), (x1, y1) = place(matrix, *start), place(matrix, *end)
+                if y0 == y1 and min(x0, x1) <= left and max(x0, x1) >= right:
+                    found.append((y0, round(width, 1)))
+                start = end
+        out.append(found)
+    return out
+
+
+def pdf_chunks(data) -> list:
+    """Each page's drawn text as pypdf's visitor reads it: [[(text, its font's name), ...], ...] - pieces holding ink."""
+    from pypdf import PdfReader
+    out = []
+    for page in PdfReader(io.BytesIO(data)).pages:
+        chunks = []
+
+        def visit(text, cm, tm, font, size, chunks=chunks):
+            if text.strip():
+                chunks.append((text.strip(), str(font.get('/BaseFont')) if font else ''))
+        page.extract_text(visitor_text=visit)
+        out.append(chunks)
+    return out
+
+
+def docx_bold(data) -> list:
+    """Each table of the Word file as python-docx reads it: each body row's cells, each the text of its bold runs."""
+    import docx
+    return [[[''.join(run.text for paragraph in each.paragraphs for run in paragraph.runs if run.bold)
+              for each in row.cells] for row in table.rows[1:]] for table in docx.Document(io.BytesIO(data)).tables]
+
+
+class StrongTests(TableCase):
+    """Version 3: a cell's bold run, read, refused, drawn and signed (note_document's STRONG; the lead's D958)."""
+
+    def marked_document(self, sections=None, **kwargs):
+        return self.table_document(marked_body() if sections is None else sections, **kwargs)
+
+    def test_cell_pieces_is_the_one_split_of_a_cell_into_regular_and_bold_pieces(self):
+        cases = [  # (text, run, pieces)
+            ('it is 6.4 mm', None, [(False, 'it is 6.4 mm')]),
+            ('it is 6.4 mm', (2, 3), [(False, 'it is '), (True, '6.4 mm')]),
+            ('it is 6.4 mm', (0, 3), [(True, 'it is 6.4 mm')]),
+            ('Left leg. great saphenous vein', (0, 1), [(True, 'Left leg.'), (False, ' great saphenous vein')]),
+            ('with no reflux beyond 0.5 seconds here', (1, 5),
+             [(False, 'with '), (True, 'no reflux beyond 0.5 seconds'), (False, ' here')]),
+            ('6.4', (0, 0), [(True, '6.4')]),
+        ]
+        for text, run, pieces in cases:
+            with self.subTest(text=text, run=run):
+                self.assertEqual(note_document.cell_pieces(text, run), pieces)
+                self.assertEqual(''.join(piece for _, piece in pieces), text)  # the words never change
+        self.assertEqual(note_document.cell_words('it is 6.4 mm'), ['it', 'is', '6.4', 'mm'])
+
+    def test_a_bold_run_outside_its_cell_or_in_a_cell_of_two_blocks_is_refused_and_its_control_builds(self):
+        sig = signature()
+
+        def with_first_row(blocks):
+            sections = marked_body()
+            sections[1]['items'][0]['blocks'] = blocks
+            return sections
+        good = [marked_cell('vein', 'Left leg. great saphenous vein', (0, 1)), marked_cell('diameter', 'it is 6.4 mm', (2, 3))]
+        note_document.build(composition(title=TABLE_TITLE, sections=with_first_row(good)), sig)  # the control
+        cases = {
+            'past the cell': ([cell('vein', 'great saphenous'), marked_cell('diameter', 'it is 6.4 mm', (2, 4))],
+                              'a bold run outside its cell'),
+            'first after last': ([cell('vein', 'great saphenous'), marked_cell('diameter', 'it is 6.4 mm', (3, 2))],
+                                 'a bold run outside its cell'),
+            'a negative word': ([cell('vein', 'great saphenous'), marked_cell('diameter', 'it is 6.4 mm', (-1, 2))],
+                                'a bold run outside its cell'),
+            'not whole numbers': ([cell('vein', 'great saphenous'), dict(cell('diameter', 'it is 6.4 mm'),
+                                                                         strong=['2', '3'])],
+                                  'a bold run is not two word numbers'),
+            'a truth value': ([cell('vein', 'great saphenous'), dict(cell('diameter', 'it is 6.4 mm'), strong=[True, 3])],
+                              'a bold run is not two word numbers'),
+            'three numbers': ([cell('vein', 'great saphenous'), dict(cell('diameter', 'it is 6.4 mm'), strong=[1, 2, 3])],
+                              'a bold run is not two word numbers'),
+            'the first column not at its start': (
+                [marked_cell('vein', 'Left leg. great saphenous vein', (1, 2)), cell('diameter', 'it is 6.4 mm')],
+                "a bold run in a table's first column that does not open its cell"),
+            'a cell of two blocks': ([cell('vein', 'great saphenous'), marked_cell('diameter', 'it is', (0, 1)),
+                                      cell('diameter', '6.4 mm')], 'a bold run in a cell of two blocks'),
+        }
+        for why, (blocks, reason) in cases.items():
+            with self.subTest(why), self.assertRaises(note_document.NotPrintable) as caught:
+                note_document.build(composition(title=TABLE_TITLE, sections=with_first_row(blocks)), sig)
+            self.assertEqual(caught.exception.reason, reason)
+            with self.subTest(why, layout='review'), self.assertRaises(note_document.NotPrintable):
+                note_text.shown_lines(composition(title=TABLE_TITLE, sections=with_first_row(blocks)), strict=False)
+
+    def test_a_document_whose_bold_runs_were_made_otherwise_is_refused_by_every_renderer(self):
+        made = self.marked_document()
+        index = next(number for number, part in enumerate(made.sections) if isinstance(part, note_document.TableSection))
+        table = made.sections[index]
+        first = table.rows[0]
+
+        def with_first(row):
+            sections = list(made.sections)
+            sections[index] = dataclasses.replace(table, rows=(row,) + table.rows[1:])
+            return dataclasses.replace(made, sections=tuple(sections))
+        cases = {
+            'fewer runs than cells': with_first(dataclasses.replace(first, strong=first.strong[:2])),
+            'a run past its cell': with_first(dataclasses.replace(first, strong=(first.strong[0], (2, 9), None))),
+            'a run in the first column not at its start': with_first(dataclasses.replace(first, strong=((1, 2), None,
+                                                                                                        None))),
+            'runs that are not a tuple': with_first(dataclasses.replace(first, strong=list(first.strong))),
+        }
+        for renderer in (note_pdf, note_docx, note_text):  # the control: the document as built renders
+            renderer.render(made)
+        for why, changed in cases.items():
+            for renderer in (note_pdf, note_docx, note_text):
+                with self.subTest(why, renderer=renderer.VERSION), self.assertRaises(note_document.NotPrintable):
+                    renderer.render(changed)
+
+    def test_the_golden_marked_table_note_is_rendered_as_pinned(self):
+        made, sig = composition(title=TABLE_TITLE, sections=marked_body()), signature(username='drgolden',
+                                                                                     display_name='')
+        document = note_document.build(made, sig)
+        pdf, docx, text = rendered(document)
+        plain = note_document.build(composition(title=TABLE_TITLE, sections=plain_of(marked_body())), sig)
+        # content first, so a golden value can never be recorded from a wrong render. THE WORDS NEVER CHANGE: the coding
+        # text, every row line and every cell are the unmarked note's, byte for byte
+        self.assertEqual(text, note_text.render(plain))
+        tables = [part for part in document.sections if isinstance(part, note_document.TableSection)]
+        plain_tables = [part for part in plain.sections if isinstance(part, note_document.TableSection)]
+        self.assertEqual([[(row.cells, row.text) for row in part.rows] for part in tables],
+                         [[(row.cells, row.text) for row in part.rows] for part in plain_tables])
+        self.assertEqual([[[' '.join(note_document.cell_words(cell_)[run[0]:run[1] + 1]) if run else ''
+                            for cell_, run in zip(row.cells, row.strong or (None,) * len(row.cells))]
+                           for row in part.rows] for part in tables], MARKED_BOLD)
+        self.assertEqual([[note_document.rule_above(row) for row in part.rows] for part in tables],
+                         [[True, False, False, True], [False]])
+        # the Word file: python-docx reads every cell's words back whole and exactly the run's words bold; the heavier
+        # top border on each cell of the two side rows and no other; its own gate and the house gate find nothing
+        self.assertEqual(docx_body(docx), docx_body(note_docx.render(plain)))
+        self.assertEqual(docx_bold(docx), MARKED_BOLD)
+        self.assertEqual(note_docx.problems(docx), [])
+        package, removed = docx_package._safe_package(docx)
+        self.assertEqual((package, removed), (docx, {'fields': 0, 'objects': 0, 'controls': 0, 'chunks': 0}))
+        from xml.etree import ElementTree
+        names = {'w': note_docx.W}
+        w = f'{{{note_docx.W}}}'
+        word_tables = ElementTree.fromstring(docx_parts(docx)['word/document.xml']).findall('.//w:tbl', names)
+        tops = [[[each.find('w:tcPr/w:tcBorders/w:top', names) for each in row.findall('w:tc', names)]
+                 for row in table.findall('w:tr', names)[1:]] for table in word_tables]
+        self.assertEqual([[[top is not None for top in row] for row in table] for table in tops],
+                         [[[True] * 3, [False] * 3, [False] * 3, [True] * 3], [[False] * 3]])
+        self.assertEqual({(top.get(w + 'val'), top.get(w + 'sz')) for table in tops for row in table for top in row
+                          if top is not None}, {('single', str(note_docx.SIDE_RULE_EIGHTHS))})
+        for table in word_tables:  # the table's own borders as version 2 drew them
+            self.assertEqual([(child.tag[len(w):], child.get(w + 'sz')) for child in table.find('w:tblPr/w:tblBorders',
+                                                                                                  names)],
+                             [('top', '4'), ('left', None), ('bottom', '4'), ('right', None), ('insideH', '4'),
+                              ('insideV', '4')])
+        # the PDF: one page; its text the body's strings in order, the spaces kept where the face changes; each run's
+        # words drawn in the semibold face and the words around them in the body's; thin rules, two heavier ones exactly
+        # where a 0.6 point rule is drawn between rows (above each side row), no fill
+        pages = pdf_pages(pdf)
+        self.assertEqual(len(pages), 1)
+        self.assert_in_order(squeeze(pages[0]), [squeeze(each) for each in table_strings(document)])
+        for phrase in ('it is 6.4 mm', 'with no reflux beyond', 'about 5 mm', 'less than 4 mm', 'Valsalva'):
+            self.assertIn(phrase, squeeze(pages[0]))
+        chunks = pdf_chunks(pdf)[0]
+        semi = {word for text, font in chunks if font.endswith('-SemiBold') for word in text.split()}
+        regular = {word for text, font in chunks if font.endswith('-Regular') for word in text.split()}
+        for words in ('Left leg.', '6.4 mm', 'no reflux beyond 0.5 seconds', 'about 5 mm', 'less than 4 mm',
+                      'up to 3 seconds with Valsalva', 'three millimeters'):
+            for word in words.split():
+                self.assertIn(word, semi, word)
+        for word in ('6.4', 'about', 'less', 'Valsalva', '0.5', 'leg.'):  # said only inside a run: never regular
+            self.assertNotIn(word, regular, word)
+        for word in ('it', 'great', 'junction', 'mid', 'thigh', '2.1', 'four', 'Perforator'):  # the words around them
+            self.assertIn(word, regular, word)
+        self.assertFalse([font for font in pdf_fonts(pdf) if 'Helvetica' in font], pdf_fonts(pdf))
+        rules = pdf_rule_widths(pdf)[0]
+        heavy = [y for y, width in rules if width == note_pdf.SIDE_RULE]
+        self.assertEqual(len(heavy), 2)
+        thin = {y for y, width in rules if width == note_pdf.TABLE_RULE}
+        self.assertTrue(set(heavy) <= thin, (heavy, sorted(thin)))
+        operations = pdf_operations(pdf)
+        self.assertFalse([operator for operator, _ in operations if operator in ('f', 'F', 'f*', 'B', 'B*', 'b', 'b*')])
+        self.assertEqual(max(float(operands[0]) for operator, operands in operations if operator == 'w'),
+                         note_pdf.SIDE_RULE)
+        # the same note gives the same bytes again
+        self.assertEqual(rendered(note_document.build(made, sig)), (pdf, docx, text))
+        measured = {
+            note_document.VERSION: hashlib.sha256(repr(document).encode('utf-8')).hexdigest(),
+            note_pdf.VERSION: hashlib.sha256(pdf).hexdigest(),
+            note_docx.VERSION: hashlib.sha256(docx).hexdigest(),
+        }
+        self.assertEqual(measured, GOLDEN_MARKED)
+
+    def test_what_is_signed_holds_the_bold_runs_and_only_when_a_cell_prints_one(self):
+        import json
+        marked = composition(title=TABLE_TITLE, sections=marked_body())
+        plain = composition(title=TABLE_TITLE, sections=plain_of(marked_body()))
+        lines, plain_lines = note_text.shown_lines(marked), note_text.shown_lines(plain)
+        self.assertEqual([line.text for line in lines], [line.text for line in plain_lines])  # the text never changes
+        self.assertEqual(note_text.shown_text(marked), note_text.shown_text(plain))
+        rows = [at for at, line in enumerate(lines) if line.kind == note_text.ROW]
+        runs = note_text.strong_runs(lines)
+        self.assertEqual(runs, [[rows[0], 0, 0, 1], [rows[0], 1, 2, 3], [rows[0], 2, 1, 5], [rows[1], 1, 0, 2],
+                                [rows[3], 0, 0, 1], [rows[3], 1, 0, 3], [rows[3], 2, 0, 5], [rows[4], 1, 0, 1]])
+        shown = note_text.shown_text(marked)
+        self.assertEqual(note_text.signed_text(lines), shown + '\n\u0002' + json.dumps(runs, separators=(',', ':')))
+        self.assertEqual(note_text.digest(lines), hashlib.sha256(note_text.signed_text(lines).encode('utf-8')).hexdigest())
+        self.assertEqual(note_text.shown_digest(marked), note_text.digest(lines))
+        # with no bold run, the digest is the shown text's own sha256 - release 4.4's, for every note without one
+        self.assertEqual(note_text.strong_runs(plain_lines), [])
+        self.assertEqual(note_text.digest(plain_lines), hashlib.sha256(shown.encode('utf-8')).hexdigest())
+        self.assertEqual(note_text.shown_digest(plain), hashlib.sha256(shown.encode('utf-8')).hexdigest())
+        self.assertEqual(note_text.shown_digest(composition()), hashlib.sha256(note_text.shown_text(composition())
+                                                                                .encode('utf-8')).hexdigest())
+        # a run on other words of the same cell is another signed note
+        moved = marked_body()
+        moved[1]['items'][0]['blocks'][1]['strong'] = [3, 3]
+        self.assertNotEqual(note_text.shown_digest(composition(title=TABLE_TITLE, sections=moved)),
+                            note_text.shown_digest(marked))
+        self.assertNotIn('\u0002', shown)  # never a printed character
+        with self.assertRaises(note_document.NotPrintable):
+            note_text.shown_digest({**marked, 'sections': []})
+
+    def test_the_word_gate_passes_a_file_with_bold_runs_and_cell_borders_byte_for_byte(self):
+        """Proved before bold runs are relied on (modelled on the table's own gate test): a Word part holding bold runs
+        and cell borders passes the house gate byte for byte with nothing removed, and the writer's own gate finds
+        nothing; python-docx reads each cell's runs back."""
+        data = note_docx.render(self.marked_document())
+        xml = docx_parts(data)['word/document.xml']
+        self.assertIn('<w:rPr><w:b/><w:bCs/></w:rPr>', xml)
+        self.assertIn('<w:tcBorders><w:top w:val="single" w:sz="12"', xml)
+        self.assertEqual(docx_package.safe_package(data), data)
+        package, removed = docx_package._safe_package(data)
+        self.assertEqual(package, data)
+        self.assertEqual(removed, {'fields': 0, 'objects': 0, 'controls': 0, 'chunks': 0})
+        self.assertEqual(note_docx.problems(data), [])
+        self.assertEqual(docx_bold(data), MARKED_BOLD)
+
+    def test_a_bold_word_is_measured_in_the_semibold_face_it_prints_in(self):
+        """LOSS-3 with a bold run: word_sizes and too_wide measure each word in the face it prints in, so a bold word that
+        fits its column only in the body's face prints smaller (or is too wide), never wider than its column."""
+        width = note_pdf.cell_width(3, 1)
+        word = word_between(width, note_pdf.CELL_SIZE)
+        self.assertEqual(note_pdf.word_sizes(word, width), [(word, note_pdf.CELL_SIZE)])
+        sized = note_pdf.word_sizes(word, width, (0, 0))
+        self.assertLess(sized[0][1], note_pdf.CELL_SIZE)
+        self.assertLessEqual(note_pdf._word_width(word, sized[0][1], physician_semi()), width)
+        tight = word_between(width, note_pdf.MIN_CELL_SIZE)
+        self.assertEqual(note_pdf.too_wide(tight, 3, 1), '')
+        self.assertEqual(note_pdf.too_wide(tight, 3, 1, (0, 0)), tight)
+        self.assertIsNone(note_pdf.word_sizes(tight, width, (0, 0)))
+        self.assertEqual(note_pdf.word_sizes(f'it is {tight}', width, (0, 1)),
+                         note_pdf.word_sizes(f'it is {tight}', width))  # a run on other words: the same sizes
+        # the renderer draws exactly these sizes: the cell's smaller bold word, in the semibold face
+        sections = one_table([[cell('vein', 'great saphenous'), marked_cell('diameter', f'it is {word}', (2, 2)),
+                               cell('reflux', 'no reflux')]])
+        pdf = note_pdf.render(self.table_document(sections))
+        self.assertIn(word, squeeze(pdf_pages(pdf)[0]))
+
+    def test_a_side_row_split_before_it_or_within_it_draws_its_heavier_rule_where_the_legs_meet(self):
+        """A long table whose side rows fall where the table breaks across pages: a row that fits a page moved whole to
+        the next page, one in the middle of a page, and one taller than a page split within it. Each side row's heavier
+        rule is drawn above it on the page its first word prints on - under the column titles when it opens that page -
+        and never again where a row split within it runs on. Where a side row opens a page, ReportLab's own rule for a
+        split between rows (its _splitLineCmds, measured on 4.5.1) also draws it under the last row of the page before:
+        the rule marks where one leg's rows end and the next leg's begin, on both sides of the break, and nowhere else.
+        Every heavier rule lies where a thin rule between two rows (or under the column titles, or closing a page's
+        part of the table) is drawn."""
+        import re
+        rows = marked(40, SUPERFICIAL)
+        for each in rows:  # every row opens with a leg: only the side rows' are bold
+            each[0] = cell('vein', f'Left leg. {each[0]["text"]}')
+        tall = ' '.join(f'w{n:04d}' for n in range(1, 1201))
+        rows.insert(33, [cell('vein', f'Right leg. {tall}'), cell('diameter', 'five millimeters'),
+                         cell('reflux', 'no reflux')])
+
+        def first_rows(pdf):
+            """{row number: the page its first mark prints on} (marked rows are R0001 ...)."""
+            starts = {}
+            for index, page in enumerate(pdf_pages(pdf)):
+                for number in re.findall(r'\bR([0-9]{4})a\b', page):
+                    starts.setdefault(int(number), index)
+            return starts
+        plain_starts = first_rows(note_pdf.render(self.table_document(one_table(rows))))
+        heads = sorted(number for number in plain_starts if number > 1 and plain_starts[number] > plain_starts[number - 1]
+                       and number <= 33)
+        self.assertGreaterEqual(len(heads), 2)
+        sides = [heads[0] - 1, heads[1] - 1, (heads[0] + heads[1]) // 2 - 1]  # two that open a page, one inside one
+        for at in sides:
+            rows[at][0] = marked_cell('vein', rows[at][0]['text'], (0, 1))
+        rows[33][0] = marked_cell('vein', rows[33][0]['text'], (0, 1))
+        document = self.table_document(one_table(rows))
+        self.assertEqual(sum(note_document.rule_above(row) for part in document.sections
+                             if isinstance(part, note_document.TableSection) for row in part.rows), 4)
+        pdf = note_pdf.render(document)
+        pages, widths = pdf_pages(pdf), pdf_rule_widths(pdf)
+        starts = first_rows(pdf)
+        self.assertTrue(any(starts[at + 1] > starts[at] for at in sides), 'a side row moved whole to a new page')
+        heavy = [[y for y, width in page if width == note_pdf.SIDE_RULE] for page in widths]
+        first_tall = next(index for index, page in enumerate(pages) if 'w0001' in page)
+        later_tall = [index for index, page in enumerate(pages) if re.search(r'\bw[0-9]{4}\b', page)][1:]
+        self.assertTrue(later_tall, 'the tall side row runs on across pages')
+        # each side row by the page it starts on and the page its row before starts on (the tall row follows R0033)
+        placed = [(starts[at + 1], starts[at]) for at in sides] + [(first_tall, starts[33])]
+        expected = [0] * len(pages)
+        for page, before in placed:
+            expected[page] += 1  # above it, where it starts
+            if page > before:
+                expected[before] += 1  # under the last row of the page before, where the legs meet at the break
+        self.assertEqual([len(page) for page in heavy], expected, heavy)
+        self.assertEqual(sum(expected), 4 + sum(1 for page, before in placed if page > before))
+        for index in range(len(pages)):
+            with self.subTest(page=index + 1):
+                thin = {y for y, width in widths[index] if width == note_pdf.TABLE_RULE}
+                self.assertTrue(set(heavy[index]) <= thin)
+        self.assertEqual([heavy[index] for index in later_tall], [[]] * len(later_tall))  # never where it runs on
+
+
+def physician_semi():
+    from studio import physician_pdf
+    return physician_pdf.BODY_SEMI
+
+
+def word_between(width, size) -> str:
+    """A made-up word that fits ``width`` points at ``size`` in the body's face and not in the semibold face."""
+    for wide in range(1, 80):
+        for narrow in range(0, 12):
+            word = 'W' * wide + 'i' * narrow
+            if note_pdf._word_width(word, size) <= width < note_pdf._word_width(word, size, physician_semi()):
+                return word
+    raise AssertionError('no word between the two faces')

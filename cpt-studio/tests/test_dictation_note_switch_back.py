@@ -113,7 +113,7 @@ class EveryActMadeUnderNoteClaimIsStoredSoReleaseFourTwoRefusesItTests(Honest):
         self.assertEqual([act[4] for act in acts], [checks.CLAIMED, checks.CLAIMED])
         evaluation = draft.evaluate(acts)
         self.assertTrue(evaluation.readable, evaluation.reason)
-        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. Mild erythema in the antrum,.',
+        self.assertEqual(ns.texts_of(evaluation, 'findings'), ['1. Mild erythema in the antrum.',
                                                                '2. Erythema, in the body.'])
         decided = {entry['words']: entry['decision'] for entry in evaluation.review()['not_in_note'] if entry['decided']}
         self.assertEqual(decided, {'Mild erythema in the antrum,': 'leave_out', 'uh,': 'leave_out'})

@@ -226,7 +226,7 @@ class R13Words1AWriterSwapRefereeUnsureTests(SignedCase):
         dictation = self.walked()
         self.assertEqual(len(self.found), 2)
         self.assertEqual(len(self.items), 2, self.items)
-        self.assertTrue(all("'.5 seconds,'" in item['detail'] and "'5 seconds.'" in item['detail'] for item in self.items))
+        self.assertTrue(all("'.5 seconds'" in item['detail'] and "'5 seconds'" in item['detail'] for item in self.items))
         self.assertEqual(sorted(self.kept), sorted(item['id'] for item in self.items), 'signed only after his answer')
         self.assertEqual(self.repinned, {})
         self.assertEqual(len(self.signed_rows(dictation)), 2)
@@ -255,13 +255,13 @@ class R13Words1CCheckerSwapRefereeBTests(SignedCase):
     def test_a_wrong_checker_and_referee_change_no_printed_value_and_the_doctor_is_asked(self):
         dictation = self.walked()
         self.assertEqual(self.repinned, {})
-        self.assertEqual([row[2] for row in self.printed_after], ['.5 seconds,', '5 seconds.'])
+        self.assertEqual([row[2] for row in self.printed_after], ['.5 seconds', '5 seconds'])
         self.assertEqual(len(self.items), 2)
         self.assertEqual(sorted(self.kept), sorted(item['id'] for item in self.items), 'signed only after his answer')
         rows = self.signed_rows(dictation)
-        self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 '
-                      'seconds,', rows)
-        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters.; Reflux: 5 seconds.', rows)
+        self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters; Reflux: .5 '
+                      'seconds', rows)
+        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters; Reflux: 5 seconds', rows)
 
 
 class R13Words2AQuotedSlipTests(SignedCase):
@@ -292,8 +292,8 @@ class R13Words2AQuotedSlipTests(SignedCase):
         self.assertEqual((self.found, self.items), ([], []))
         self.assertEqual(sorted(self.asked), sorted(self.TYPED))
         rows = '\n'.join(self.signed_rows(dictation))
-        self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 seconds', rows)
-        self.assertIn('proximal thigh; Diameter: 5 millimeters.; Reflux: 5 seconds', rows)
+        self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters; Reflux: .5 seconds', rows)
+        self.assertIn('proximal thigh; Diameter: 5 millimeters; Reflux: 5 seconds', rows)
 
 
 class R13Words3ValuesShiftedTests(SignedCase):
@@ -376,4 +376,193 @@ class R13Iden1HisActWaitsForTheCheckTests(SignedCase):
         self.assertEqual(self.items, [])
         rows = self.signed_rows(dictation)
         self.assertIn('Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux', rows)
-        self.assertIn('Vein and segment: below knee; Diameter: four millimeters; Reflux: no reflux.', rows)
+        self.assertIn('Vein and segment: below knee; Diameter: four millimeters; Reflux: no reflux', rows)
+
+
+
+class MarkedNoteSignedTests(SignedCase):
+    """Release 4.5 (the lead's D958) END TO END: a labelled writer's answer that points to each value cell's finding and
+    each leg's opener ({first, last} labels: the schema's `value` and `opener`), through lane T's stage (read and stored
+    as note-answer@3 with its marks), the table check's job on run_job (its record keeping the checker's own run of each
+    value cell it agreed with), lane N's review (each cell's bold run), the page's own drawing (each run in <strong>, the
+    side row its heavier rule), its own read-back and Sign - the digest of the drawn note AND its runs, accepted - then the
+    signed text and the coded paste (the plain words: never a run, never the digest's tail), the Word file (exactly the
+    runs' words bold, the side row's cells bordered heavier) and the PDF (the runs' words in the semibold face). Made-up
+    words only; nothing is sent anywhere."""
+    SEGMENTS = ('Venous duplex of the right leg for reflux.',
+                'Right leg. great saphenous vein at the junction it is 6.4 mm with no reflux beyond 0.5 seconds,',
+                'mid thigh about 5 mm reflux up to 3 seconds with Valsalva.',
+                'The common femoral and femoral veins are compressible with no reflux.',
+                'Reflux in the great saphenous vein.')
+    CELLS = [('S2', ('Right leg. great saphenous vein at the junction', 'it is 6.4 mm',
+                     'with no reflux beyond 0.5 seconds,')),
+             ('S3', ('mid thigh', 'about 5 mm', 'reflux up to 3 seconds with Valsalva.'))]
+    # the writer's marks and the checker's own words for each value (and the name of each row), by row and column
+    MARKS = {(0, 'vein'): 'Right leg.', (0, 'diameter'): '6.4 mm', (0, 'reflux'): 'no reflux beyond 0.5 seconds,',
+             (1, 'diameter'): 'about 5 mm', (1, 'reflux'): 'up to 3 seconds with Valsalva.'}
+    HEARD = {(0, 'vein'): 'great saphenous vein at the junction', (0, 'diameter'): '6.4 mm',
+             (0, 'reflux'): 'no reflux beyond 0.5 seconds,', (1, 'vein'): 'mid thigh', (1, 'diameter'): 'about 5 mm',
+             (1, 'reflux'): 'up to 3 seconds with Valsalva.'}
+    BOLD = [['Right leg.', '6.4 mm', 'no reflux beyond 0.5 seconds'], ['', 'about 5 mm', 'up to 3 seconds with Valsalva']]
+
+    def writer_answer(self):
+        rows = []
+        for number, (segment, words) in enumerate(self.CELLS):
+            cells = [tables.cell(column, segment, said) for column, said in zip(('vein', 'diameter', 'reflux'), words)]
+            rows.append({'cells': cells})
+        raw = tables.tag({
+            'template_fit': {'fits': True, 'better_template': '', 'why': ''},
+            'sections': [{'section': 'study', 'items': [{'sentences': [tables.sentence('S1')]}]},
+                         {'section': 'deep', 'items': [{'sentences': [tables.sentence('S4')]}]},
+                         {'section': 'impression', 'items': [{'sentences': [tables.sentence('S5')]}]}],
+            'facts': FACTS, 'set_aside': [],
+            'tables': {'superficial': {'rows': rows}, 'perforators': {'rows': []}}}, self.SEGMENTS)
+
+        def run(number, column):
+            said = self.MARKS.get((number, column))
+            if not said:
+                return {'first': '', 'last': ''}
+            positions = at(self.SEGMENTS, self.CELLS[number][0], said)
+            return {'first': tables.label(positions[0]), 'last': tables.label(positions[-1])}
+        for number, row in enumerate(raw['tables']['superficial']['rows']):
+            for cell in row['cells']:
+                cell['value'] = run(number, cell['column']) if cell['column'] != 'vein' else {'first': '', 'last': ''}
+            row['opener'] = run(number, 'vein')
+        return raw
+
+    def checker_cells(self, evaluation):
+        return [(number, column, at(self.SEGMENTS, self.CELLS[number][0], said))
+                for (number, column), said in sorted(self.HEARD.items())]
+
+    def test_the_bold_runs_are_drawn_read_back_signed_and_printed_and_never_in_the_signed_text(self):
+        import hashlib
+        import io
+
+        from dictation.render import note_text
+        dictation, template, detail, page, body, answer = self.walk('table')
+        self.assertEqual(self.found, [])  # the two readings agree on every cell
+        draft = dm.NoteDraft.objects.get(dictation=dictation, replaced_at__isnull=True)
+        self.assertEqual(draft.answer['schema'], 'note-answer@3')  # the stored name does not move
+        rows = [item for section in draft.answer['sections'] for item in section['items'] if item.get('row')]
+        self.assertEqual([[sentence.get('value_run') is not None for sentence in row['sentences']] for row in rows],
+                         [[False, True, True], [False, True, True]])
+        self.assertEqual([row.get('opener_run') is not None for row in rows], [True, False])
+        [record] = [edit.op for edit in dm.NoteEdit.objects.filter(draft=draft) if edit.op.get('op') == 'table_check']
+        self.assertEqual(len(record['runs']), 4)  # the checker's run of each value cell it agreed with
+        # the review the page drew: each cell's run; the page's Sign: the digest of the drawn note and those runs
+        review = detail['review']
+        lines = review['lines']
+        drawn = [[cell['strong'] for cell in line['cells']] for line in lines if line['kind'] == 'row']
+        self.assertEqual(drawn, [[[0, 1], [2, 3], [1, 5]], [[], [0, 2], [1, 6]]])
+        runs = [[at_, column, *cell['strong']] for at_, line in enumerate(lines) if line['kind'] == 'row'
+                for column, cell in enumerate(line['cells']) if cell['strong']]
+        shown = '\n'.join(page['lines'])
+        self.assertEqual(shown, review['shown_text'])
+        expected = hashlib.sha256((shown + '\n\u0002' + json.dumps(runs, separators=(',', ':'))).encode('utf-8')).hexdigest()
+        self.assertEqual(body, {'shown_sha256': expected})
+        self.assertNotEqual(expected, hashlib.sha256(shown.encode('utf-8')).hexdigest())
+        signature = dm.NoteSignature.objects.get(dictation=dictation)
+        self.assertEqual(signature.shown_sha256, expected)
+        # the signed text and the coded paste: the plain words - the shown text less its identity lines, the signature line
+        signed = signature.text
+        self.assertEqual(signed, '\n'.join(page['lines'][2:]) + '\n' + signed.split('\n')[-1])
+        self.assertNotIn('\u0002', signed)
+        link = dm.DictationLink.objects.get(dictation=dictation)
+        self.assertEqual(link.revision.pasted_text, signed)
+        self.assertEqual(self.signed_rows(dictation), [
+            'Vein and segment: Right leg. great saphenous vein at the junction; Diameter: it is 6.4 mm; Reflux: with no '
+            'reflux beyond 0.5 seconds',
+            'Vein and segment: mid thigh; Diameter: about 5 mm; Reflux: reflux up to 3 seconds with Valsalva'])
+        # both files, version 3: the Word file's runs bold exactly, the side row's cells bordered; the PDF's in semibold
+        files = {row.fmt: row for row in dm.NoteFile.objects.filter(signature=signature)}
+        self.assertEqual((files['pdf'].renderer_version, files['docx'].renderer_version), ('note-pdf@3', 'note-docx@3'))
+        import docx
+        word = docx.Document(io.BytesIO(self.downloaded(dictation, 'docx')))
+        [table] = word.tables
+        self.assertEqual([[''.join(run.text for paragraph in cell.paragraphs for run in paragraph.runs if run.bold)
+                           for cell in row.cells] for row in table.rows[1:]], self.BOLD)
+        self.assertEqual([[cell.text for cell in row.cells] for row in table.rows[1:]], [
+            ['Right leg. great saphenous vein at the junction', 'it is 6.4 mm', 'with no reflux beyond 0.5 seconds'],
+            ['mid thigh', 'about 5 mm', 'reflux up to 3 seconds with Valsalva']])
+        borders = [[cell._tc.tcPr.find('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}tcBorders')
+                    is not None for cell in row.cells] for row in table.rows[1:]]
+        self.assertEqual(borders, [[True] * 3, [False] * 3])
+        from pypdf import PdfReader
+        chunks = []
+        for pdf_page in PdfReader(io.BytesIO(self.downloaded(dictation, 'pdf'))).pages:
+            pdf_page.extract_text(visitor_text=lambda text, cm, tm, font, size: chunks.append(
+                (text.strip(), str(font.get('/BaseFont')) if font else '')) if text.strip() else None)
+        semi = {word for text, font in chunks if font.endswith('-SemiBold') for word in text.split()}
+        regular = {word for text, font in chunks if font.endswith('-Regular') for word in text.split()}
+        for word in ('6.4', 'about', 'Valsalva', '0.5', 'beyond'):
+            self.assertIn(word, semi, word)
+            self.assertNotIn(word, regular, word)
+        self.assertIn('junction', regular)
+        self.assertEqual(note_text.VERSION, 'note-text@2')
+
+    def test_load_prints_a_note_over_the_cap_by_its_bold_alone_plain_and_opens_its_item_only_if_plain_is_over(self):
+        """compose.load's own page-cap step on a marked note in review (the Dictation refutation's refute:false-green,
+        LOW: no test held it - a mutant of load dropping the plain fallback put a must-act too_long item on a note that
+        fits plain, and every test stayed green), lane R's page count (compose._over_cap) stood in for: over the cap only
+        while it prints bold - the note load gives prints plain, its digest the shown text's own, and opens no item, and
+        the review the page is served draws no bold; over it plain too - plain, and its too_long item; within it - the
+        bold, no item."""
+        import hashlib
+        from unittest import mock
+        dictation, _template = self.replayed('table')
+        marked = compose.load(dictation).evaluation
+        self.assertGreater(marked.strong_count, 0)
+        self.assertNotIn('too_long', [item['kind'] for item in marked.open])
+        bold_only = mock.patch.object(compose, '_over_cap', side_effect=lambda d, dr, ev, n, a: ev.strong_count > 0)
+        with bold_only:
+            loaded = compose.load(dictation).evaluation
+        self.assertEqual((loaded.marks_off, loaded.strong_count), (True, 0))
+        self.assertNotIn('too_long', [item['kind'] for item in loaded.open])
+        self.assertEqual(loaded.text, marked.text)
+        self.assertEqual(loaded.sha256, hashlib.sha256(loaded.text.encode('utf-8')).hexdigest())
+        with bold_only:
+            review = self.detail(dictation)['review']
+        self.assertFalse(any(cell['strong'] for line in review['lines'] if line['kind'] == 'row' for cell in line['cells']))
+        self.assertEqual(review['shown_sha256'], hashlib.sha256(review['shown_text'].encode('utf-8')).hexdigest())
+        self.assertNotIn('too_long', [item['kind'] for item in review['items']])
+        with mock.patch.object(compose, '_over_cap', return_value=True):
+            over = compose.load(dictation).evaluation
+        self.assertEqual((over.marks_off, over.strong_count), (True, 0))
+        self.assertEqual([item['kind'] for item in over.open].count('too_long'), 1)
+        with mock.patch.object(compose, '_over_cap', return_value=False):
+            within = compose.load(dictation).evaluation
+        self.assertEqual((within.marks_off, within.strong_count), (False, marked.strong_count))
+        self.assertNotIn('too_long', [item['kind'] for item in within.open])
+
+    def test_a_page_of_release_4_4_left_open_is_told_to_reload_and_never_signs_or_meets_changed(self):
+        """The Dictation refutation's refute:signing (LOW): release 4.4's page (the build of 2026-12-09) signs the shown
+        text's own sha256 and never reads a cell's `strong`, so on a marked note - whose digest holds its runs - its every
+        Sign was answered CHANGED until a reload by hand, the build it named being this release's too. This release names
+        customer-2026-12-16 (studio.client_contract, every copy moved as the page-warnings branch moved it, 312a36c1f), so
+        that page's Sign of the plain digest is answered client_outdated before any view runs, and nothing is signed or
+        written; this release's own build reaches the view (its refusal is the view's own, never client_outdated)."""
+        import hashlib
+
+        from studio import client_contract
+        from tests.test_cux_client_contract import RELEASE_1_BUILD  # release 4.4's build, the installed one
+        dictation, _template = self.replayed('table')
+        review = self.detail(dictation)['review']
+        self.assertTrue(any(cell['strong'] for line in review['lines'] if line['kind'] == 'row' for cell in line['cells']))
+        plain = hashlib.sha256(review['shown_text'].encode('utf-8')).hexdigest()  # what release 4.4's page sends
+        self.assertNotEqual(plain, review['shown_sha256'])  # a marked note: its digest holds its runs
+        edits = dm.NoteEdit.objects.filter(draft__dictation=dictation).count()
+        sign = f'/api/dictations/{dictation.pk}/sign'
+        stale = self.client.post(sign, data=json.dumps({'shown_sha256': plain}), content_type='application/json',
+                                 **{client_contract.WSGI_KEY: RELEASE_1_BUILD})
+        self.assertEqual((stale.status_code, stale.json()), (409, client_contract.OUTDATED))
+        self.assertNotEqual(RELEASE_1_BUILD, client_contract.VERSION)
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists(), 'nothing signed')
+        self.assertEqual(dm.NoteEdit.objects.filter(draft__dictation=dictation).count(), edits, 'nothing written')
+        self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.REVIEW)
+        # the control: the same request naming this release's build is read by the Sign view, which refuses it its own way
+        current = self.client.post(sign, data=json.dumps({'shown_sha256': plain}), content_type='application/json',
+                                   **{client_contract.WSGI_KEY: client_contract.VERSION})
+        self.assertEqual(current.status_code, 409, current.content[:300])
+        self.assertNotEqual(current.json().get('error_code'), 'client_outdated')
+        self.assertIn(current.json()['details'].get('refusal'), ('open', 'check_lines', 'changed'))
+        self.assertFalse(dm.NoteSignature.objects.filter(dictation=dictation).exists())

@@ -126,7 +126,7 @@ class Q1TheSameWordsCardSaysWhereTrulyTests(SimpleTestCase):
                 self.assertGreater(len(set(lines)), 1, 'and some are not: they straddle a line break')
                 written, found = self.cards(name, g, grouped_rows(g, failing), ROW2)
                 self.assertEqual(found, [(card(ROW2, same(failing['words'], LINES)), NOT_FOUND_CHOICES)])
-                self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds,', ''], 'the cell prints nothing')
+                self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds', ''], 'the cell prints nothing')
                 self.assertFalse(written.can_sign())
         self.assertEqual(on(g, 'S4', across(g))['words'], 'millimeters. Reflux,')
         self.assertEqual(on(g, 'S4', across(g, after=2))['words'], 'millimeters. Reflux, junction')
@@ -141,7 +141,7 @@ class Q1TheSameWordsCardSaysWhereTrulyTests(SimpleTestCase):
                 self.assertEqual(lines_of(s, across(s)), ['S3', 'S4'])
                 written, found = self.cards(f'T split names {names}', s, split_rows(s, failing), DIAMETER2)
                 self.assertEqual(found, [(card(DIAMETER2, same('5 millimeters.', LINES)), NOT_FOUND_CHOICES)])
-                self.assertEqual(cell_texts(written, 'diameter'), ['6 millimeters,', ''])
+                self.assertEqual(cell_texts(written, 'diameter'), ['6 millimeters', ''])
 
     def test_labels_in_two_lines_neither_the_one_it_names_say_more_than_one_line(self):
         """A neighbour: the labels straddle S3 and S4 and the source names a third line - 'in another line' (one line)
@@ -186,7 +186,7 @@ class Q1TheSameWordsCardSaysWhereTrulyTests(SimpleTestCase):
                                     DIAMETER2)
         self.assertEqual(found, [])
         self.assertEqual(n2(written), [])
-        self.assertEqual(cell_texts(written, 'diameter'), ['6 millimeters,', '5 millimeters.'])
+        self.assertEqual(cell_texts(written, 'diameter'), ['6 millimeters', '5 millimeters'])
 
     def rows(self):
         g = GROUPED
@@ -285,7 +285,7 @@ class Q2TheKeptReadingsNameEveryKeptCopyTests(SimpleTestCase):
                 self.assertEqual(readings, [KEPT.format(kept=kept)])
                 # nothing else moves: nothing linked (all or nothing), its one answer, what prints, no aside card
                 self.assertEqual(entries, [('not_in_note', '5 seconds, no,', '', ['Leave it out'])])
-                self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds,', '5 seconds.'])
+                self.assertEqual(cell_texts(written, 'reflux'), ['.5 seconds', '5 seconds'])
                 self.assertEqual(asides(written), [])
 
     def test_r18_words_1_its_card_and_the_aside_card_say_the_same_of_the_same_kept_as(self):

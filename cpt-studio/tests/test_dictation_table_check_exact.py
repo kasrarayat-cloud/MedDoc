@@ -161,7 +161,7 @@ class Grouped:
 class P1TheSameWordsAreTheExactEnoughWordsTests(SimpleTestCase):
     def test_r13_words_1_a_the_writers_swap_with_the_referee_unsure_is_a_must_act_item_for_each_row(self):
         note = Grouped(writer='consistent')
-        self.assertEqual(cell_texts(note.written, 'reflux'), ['5 seconds.', '.5 seconds,'], "the writer's error, printed")
+        self.assertEqual(cell_texts(note.written, 'reflux'), ['5 seconds', '.5 seconds'], "the writer's error, printed")
         self.assertEqual(len(note.found), 2)
         for copies in (['unsure', 'unsure'], ['none', 'none']):  # (a) unsure; (b) the referee's read failed: no answer
             with self.subTest(copies=copies):
@@ -173,14 +173,14 @@ class P1TheSameWordsAreTheExactEnoughWordsTests(SimpleTestCase):
 
     def test_r13_words_1_c_a_wrong_checker_and_its_referee_never_change_a_printed_value(self):
         note = Grouped(checker='swap')
-        self.assertEqual(cell_texts(note.written, 'reflux'), ['.5 seconds,', '5 seconds.'])
+        self.assertEqual(cell_texts(note.written, 'reflux'), ['.5 seconds', '5 seconds'])
         after = note.after(['B', 'B'])
         self.assertEqual(after.repinned, {}, 'other words: never pinned silently')
-        self.assertEqual(cell_texts(after, 'reflux'), ['.5 seconds,', '5 seconds.'], 'nothing printed changes')
+        self.assertEqual(cell_texts(after, 'reflux'), ['.5 seconds', '5 seconds'], 'nothing printed changes')
         self.assertEqual(len(check_items(after)), 2, 'each a must-act item showing both readings')
         details = [item['detail'] for item in after.review()['items'] if item['kind'] == 'row']
         self.assertEqual(len(details), 2)
-        self.assertTrue(all("'.5 seconds,'" in detail and "'5 seconds.'" in detail for detail in details), details)
+        self.assertTrue(all("'.5 seconds'" in detail and "'5 seconds'" in detail for detail in details), details)
 
     def test_every_pair_of_the_punctuation_set_is_other_words_and_every_alike_pair_the_same_words(self):
         for junction, proximal in APART + ALIKE:
@@ -285,7 +285,38 @@ class P1TheSameWordsAreTheExactEnoughWordsTests(SimpleTestCase):
                 after = note.after(['B', 'B'])
                 self.assertEqual(len(after.repinned), 2)
                 self.assertEqual(check_items(after), [])
-                self.assertEqual(cell_texts(after, 'reflux'), [note.junction_reflux, note.proximal_reflux])
+                self.assertEqual(cell_texts(after, 'reflux'), [note.junction_reflux.rstrip(checks.END_MARKS),
+                                                               note.proximal_reflux.rstrip(checks.END_MARKS)])
+
+    def test_the_cards_printed_copy_and_its_heard_copy_print_by_one_rule(self):
+        """The lead's D957/D958 (one rule, many readers): a card prints what its row prints and what the second
+        reading heard through the one trim. Its one path with two copies of the same words - the checker's copy the
+        referee chose, which the pin cannot take (said in another segment than the cell's source names), asked
+        rather than dropped: copies that differ only by their trailing mark read alike on the card, as both print
+        alike in the note (before the trim: '5 seconds.' against '5 seconds,')."""
+        texts = ('Venous duplex of the right leg for reflux.', 'Junction 6 millimeters 5 seconds,',
+                 'Proximal thigh 4 millimeters 5 seconds.', 'Reflux in the great saphenous vein.')
+        rows = [[cell('vein', source(texts, 'S2', 'Junction')), cell('diameter', source(texts, 'S2', '6 millimeters')),
+                 cell('reflux', source(texts, 'S3', '5 seconds.'))],
+                [cell('vein', source(texts, 'S3', 'Proximal thigh')), cell('diameter', source(texts, 'S3', '4 millimeters')),
+                 cell('reflux', source(texts, 'S2', '5 seconds,'))]]
+        draft = aw.Draft(case_of('r45-card-one-rule', texts), raw=raw_of(texts, rows,
+                                                                          sentences={'study': 'S1', 'impression': 'S4'}))
+        written = draft.evaluate()
+        self.assertEqual(cell_texts(written, 'reflux'), ['5 seconds', '5 seconds'])
+        heard = labels.read_check(checker_text(written, [
+            (0, 'vein', at(texts, 'S2', 'Junction')), (0, 'diameter', at(texts, 'S2', '6 millimeters')),
+            (0, 'reflux', at(texts, 'S2', '5 seconds,')), (1, 'vein', at(texts, 'S3', 'Proximal thigh')),
+            (1, 'diameter', at(texts, 'S3', '4 millimeters')), (1, 'reflux', at(texts, 'S3', '5 seconds.'))]),
+            written.transcript, draft.template)
+        found = labels.disputes(written, heard)
+        self.assertEqual(len(found), 2)
+        after = draft.evaluate([('edit', 1, record(found, ['B', 'B']))])
+        self.assertEqual(after.repinned, {}, 'the source names the other segment: no pin')
+        details = [shown['detail'] for shown in after.review()['items'] if shown['kind'] == 'row']
+        self.assertEqual(len(details), 2, 'each row a must-act item showing both readings')
+        for detail in details:
+            self.assertIn("Reflux: this row prints '5 seconds'; the second reading heard '5 seconds'.", detail)
 
 
 class P2TheCheckComesFirstTests(SimpleTestCase):

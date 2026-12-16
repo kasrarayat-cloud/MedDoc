@@ -1,5 +1,5 @@
-"""The note document, note-document@2 (lane R; SPEC 3.8 and DS-25 as revision 5 shrinks them; V1-D-3, V1-D-19, V1-D-26;
-lane B's table sections, BUILD-PLAN 3.8 and T5).
+"""The note document, note-document@3 (lane R; SPEC 3.8 and DS-25 as revision 5 shrinks them; V1-D-3, V1-D-19, V1-D-26;
+lane B's table sections, BUILD-PLAN 3.8 and T5; release 4.5's bold value marks and side emphasis, the lead's D958).
 
 build(composition, signature) makes the one document the three renderings draw from - note_pdf, note_docx and note_text
 read a NoteDocument and nothing else - and refuses, making nothing, when a line it would print cannot be printed exactly
@@ -27,7 +27,8 @@ What build reads, and from where:
                       block; a section left out of the print is left out of the composition. A section of shape
                       'table' (a table template's: the lead's D777, BUILD-PLAN 3.8) also names its 'columns', [{'key',
                       'title'}, ...] in order, and its rows come first among its items: each {'row': True, 'blocks':
-                      [...]}, every block a sentence under one of its columns ('column': that column's key); its other
+                      [...]}, every block a sentence under one of its columns ('column': that column's key) - one
+                      that a column holds alone may also name its bold run, 'strong': [i, j] (STRONG, below); its other
                       items - what was said there that is no row's values, and its fixed lines - follow (BP-6);
     'service_date', 'insurance'  read by the hand-off (dictation.handoff), never printed here.
 - ``signature``: the NoteSignature being signed (saved or not yet): its id (the note's reference and, in the hand-off,
@@ -53,6 +54,20 @@ rendering holds the same values. verified holds a document's table to that: each
 whose line is printed_row's of its column titles and its cells. The two files share one rule for a table's columns
 (column_widths). Version 2 prints a note without a table exactly as version 1 did.
 
+STRONG (version 3; the lead's D958, release 4.5 - Fable's option (d) and its interim side emphasis). A row's cell may
+print a run of its own words BOLD: lane N names it (dictation.note.checks.Evaluation.cell_strong, the one place that
+decides it) as a block's 'strong', [i, j] - the cell's words i to j, 0-based, counted by the one space its text joins
+them with - and a Row holds it as ``strong``: () for a row with no bold run, else one entry per cell in column order,
+None or (i, j). The cell's words never change and none moves: a bold run is only how some of them print (cell_pieces,
+the one function that splits a cell into its regular and bold pieces, which both files draw by), and the joining words
+around it keep the body's weight and size. A run is read only where one block alone is a column's cell (lane N never
+composes two blocks in one column); in the first column it must open the cell - the words that name what the next
+rows share, said on their own, such as a leg - and such a row is drawn with a heavier rule above it (rule_above, the one
+rule both files and the page draw it by). Nothing else changes: the coding text, every row line and the shown text are
+the cells' plain words, and a note with no bold run builds exactly the document version 2 built but for its version
+name and its rows' empty ``strong`` (its PDF, Word file and coding text are version 2's, byte for byte). A run outside
+its cell, in a cell of two blocks, or in the first column not at its start is refused (NotPrintable), never altered.
+
 Printable (printable_problem, N11's rule as printed): a non-blank string with no white space at its ends, which prints ink,
 equals its canonical text (CRLF, CR, NUL, NFC: studio.fable.document.canonical_text), passes the PDF's own filters
 unchanged (studio.physician_pdf.clean_text and displayable, for each font the PDF draws it in) and holds only characters
@@ -75,7 +90,7 @@ from studio.fable.document import canonical_text
 
 from .. import printzone
 
-VERSION = 'note-document@2'
+VERSION = 'note-document@3'
 NOTE_VERSION = 1  # the signed note's own version: v1 has no addenda (SPEC 3.9)
 IDENTITY_KEYS = ('patient', 'date_of_birth')
 HEADER_KEYS = ('date_of_service', 'place_of_service', 'endoscopist', 'referring_clinician')
@@ -143,9 +158,11 @@ class Section:
 @dataclass(frozen=True)
 class Row:
     """A table's row: ``cells`` each column's text in column order ('' for a column the row says nothing under:
-    row_cells) and ``text`` the one line it prints as (printed_row)."""
+    row_cells), ``text`` the one line it prints as (printed_row) and ``strong`` its bold runs (version 3, STRONG in the
+    module): () for none, else one per cell in column order, None or (i, j) - the cell's words i to j printed bold."""
     cells: tuple
     text: str
+    strong: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -159,8 +176,8 @@ class TableSection(Section):
 
 @dataclass(frozen=True)
 class NoteDocument:
-    """note-document@2: everything the renderings print, as text, and the signing moment the PDF is dated by (a table
-    section a TableSection: its column titles and its Rows, then its items)."""
+    """note-document@3: everything the renderings print, as text, and the signing moment the PDF is dated by (a table
+    section a TableSection: its column titles and its Rows, then its items; a Row's bold runs its ``strong``)."""
     version: str
     letterhead: str  # Workspace.name
     title: str  # the template's print title
@@ -194,6 +211,56 @@ def printed_row(cells) -> str:
     line ("<title>: <text>", printed_line), joined by "; " - "Vein and segment: <his words>; Diameter: <his words>".
     The ONE row line (the module): every reader of a row prints it by this function, never by a copy."""
     return ROW_SEPARATOR.join(printed_line(title, text) for title, text in cells if text)
+
+
+def cell_words(text: str) -> list:
+    """A cell's words as a bold run counts them (STRONG): its text split at each space - lane N joins a cell's words
+    by one space, and the printable rule refuses any other white space in it."""
+    return text.split(' ')
+
+
+def strong_problem(text, strong, first: bool) -> str | None:
+    """Why ``strong`` cannot be the bold run of a cell printing ``text`` (a fixed phrase), or None when it can (STRONG):
+    None, or a pair of whole numbers (i, j) with 0 <= i <= j < the cell's word count; in the first column (``first``)
+    a run that opens the cell, i == 0."""
+    if strong is None:
+        return None
+    if isinstance(strong, (str, bytes)) or not isinstance(strong, Sequence) or len(strong) != 2 \
+            or any(type(at) is not int for at in strong):
+        return 'a bold run is not two word numbers'
+    if not isinstance(text, str) or not text:
+        return 'a bold run in a cell of no words'
+    i, j = strong
+    if not 0 <= i <= j < len(cell_words(text)):
+        return 'a bold run outside its cell'
+    if first and i != 0:
+        return "a bold run in a table's first column that does not open its cell"
+    return None
+
+
+def cell_pieces(text: str, strong) -> list:
+    """The ONE split of a cell into what prints regular and what prints bold (STRONG): [(bold, text), ...] in order,
+    whose texts joined are ``text`` exactly - [(False, text)] with no run; with (i, j), the words before it and the space
+    after them, the run, then the space before the words after it and those words (each piece only when it holds a
+    character). The joining spaces print in the regular face, so the run is exactly its words."""
+    if strong is None:
+        return [(False, text)]
+    words = cell_words(text)
+    i, j = strong
+    out = []
+    if i > 0:
+        out.append((False, ' '.join(words[:i]) + ' '))
+    out.append((True, ' '.join(words[i:j + 1])))
+    if j + 1 < len(words):
+        out.append((False, ' ' + ' '.join(words[j + 1:])))
+    return out
+
+
+def rule_above(row) -> bool:
+    """Whether ``row`` is drawn with a heavier rule above it (STRONG): its first cell has a bold run - the words that
+    name what the next rows share, said on their own, which open it. The ONE rule: the PDF, the Word file and the
+    page draw it by."""
+    return bool(row.strong) and row.strong[0] is not None
 
 
 def column_widths(total: int, count: int) -> list:
@@ -359,19 +426,33 @@ def _columns(raw, strict: bool = True) -> tuple:
 
 
 def _row(raw, keys: tuple, titles: tuple, strict: bool = True) -> Row:
-    """A table's row: its blocks, each a sentence under one of its table's columns, read as its cells (row_cells) and
-    its one line (printed_row)."""
+    """A table's row: its blocks, each a sentence under one of its table's columns, read as its cells (row_cells), its
+    one line (printed_row) and its bold runs (STRONG: a block's 'strong', read only where that block alone is its
+    column's cell - one carried by a cell of two blocks is refused, as is a run strong_problem refuses; the structure is
+    never relaxed, so the review's layout refuses what build refuses)."""
     blocks = _sequence(_mapping(raw, 'a row').get('blocks'), "a row's blocks")
     if not blocks:
         raise NotPrintable('an item holds nothing')
-    read = []
+    read, runs = [], {}
     for block in blocks:
         block = _mapping(block, 'a block')
         if block.get('kind') != SENTENCE or block.get('column') not in keys:
             raise NotPrintable("a row's block is not a sentence under one of its table's columns")
         read.append({'column': block['column'], 'text': _checked(block.get('text'), 'a cell', strict)})
+        if block.get('strong') is not None:
+            runs[block['column']] = block['strong']
     cells = tuple(_checked(text, 'a cell', strict) if text else text for text in row_cells(keys, read))
-    return Row(cells=cells, text=_checked(printed_row(zip(titles, cells)), 'a row', strict))
+    strong = ()
+    if runs:
+        counts = {key: sum(1 for each in read if each['column'] == key) for key in runs}
+        if any(count != 1 for count in counts.values()):
+            raise NotPrintable('a bold run in a cell of two blocks')
+        for at, (key, text) in enumerate(zip(keys, cells)):
+            problem = strong_problem(text, runs.get(key), at == 0)
+            if problem is not None:
+                raise NotPrintable(problem)
+        strong = tuple(tuple(runs[key]) if key in runs else None for key in keys)
+    return Row(cells=cells, text=_checked(printed_row(zip(titles, cells)), 'a row', strict), strong=strong)
 
 
 def _sections(raw, strict: bool = True) -> tuple:
@@ -513,7 +594,8 @@ def _strings(document: NoteDocument):
 def _tables_whole(document) -> None:
     """Each table of ``document`` as build makes one: its column titles and its rows tuples, each row a Row of one cell
     per column, whose line is printed_row's of the titles and the cells - so the PDF and the Word file, which draw the
-    cells under the titles, print exactly the line the coding text prints, and no cell is drawn under no title."""
+    cells under the titles, print exactly the line the coding text prints, and no cell is drawn under no title - and
+    whose bold runs (STRONG) are () or one per cell, each one strong_problem allows."""
     for section in document.sections:
         if not isinstance(section, TableSection):
             continue
@@ -525,11 +607,17 @@ def _tables_whole(document) -> None:
                 raise NotPrintable("a table's row has more or fewer cells than its table has columns")
             if row.text != printed_row(zip(section.columns, row.cells)):
                 raise NotPrintable("a table's row does not print as its cells under its column titles")
+            if not isinstance(row.strong, tuple) or (row.strong and len(row.strong) != len(row.cells)):
+                raise NotPrintable("a table's row has more or fewer bold runs than cells")
+            for at, (text, run) in enumerate(zip(row.cells, row.strong)):
+                problem = strong_problem(text, run, at == 0)
+                if problem is not None:
+                    raise NotPrintable(problem)
 
 
 def verified(document) -> NoteDocument:
     """``document`` checked again before a renderer draws it: build's own type, version and shape (a table's rows its
-    cells under its column titles: _tables_whole), every string still printable (a table's column titles, cells and row
+    cells under its column titles and its bold runs inside them: _tables_whole), every string still printable (a table's column titles, cells and row
     lines among them), and its signature line and date given again by the print zone now (so with the zone unavailable
     no renderer returns bytes, and a document whose times were made otherwise is refused)."""
     if not isinstance(document, NoteDocument) or document.version != VERSION:
