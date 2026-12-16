@@ -414,9 +414,10 @@ round coded by release 4.4), not checked (with why) and checked or partly checke
 keeps NULL as it is (`document.page_check` null for a round release 4.4 coded, as it read); the document page says of a
 coded PDF or Word document with none that its pages were not checked, being coded before page checks
 (`pagecheck.CODED_BEFORE_WORDS`), in its Pages to check panel and review dialog, and the PDF report prints nothing of
-the check. The words are built once, in `pagecheck.page_check` (the API's `document.page_check`) and
-`pagecheck.line_note` (each code's and diagnosis's `page_note`); the page, the PDF report and the console print them as
-given. A failure of the check is logged by its class name and never fails, stops or holds the round past its own
+the check (such a report is release 4.4's, so none goes stale at the install). The words are built once, in
+`pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and diagnosis's
+`page_note`); the page, the PDF report (the check's sentences, and a noted quote's short words) and the console print
+them as given. A failure of the check is logged by its class name and never fails, stops or holds the round past its own
 limits.
 
 The page rules are heuristics with known gaps, each of which reads "checked, no warnings" (the lead's D988): a scan
@@ -424,17 +425,21 @@ covering 0.25 to 0.55 of a page beside 20 or more typed characters in its body; 
 scan beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern
 (the visitor walks neither). They are limits the per-line rule covers - one precise rule that reads no page: a code or
 diagnosis line whose quotes include none the API located (no citation at all: the coding review's own quotes only) is
-noted on the page, in the API's `page_note` and under its quotes in the PDF report, whatever the check says and with no
-check at all - a paste, a text file, a round release 4.4 coded - in one sentence worded on the server once
+noted on the page and in the API's `page_note`, whatever the check says and with no check at all - a paste, a text
+file, a round release 4.4 coded - in one sentence worded on the server once
 (`pagecheck.NOTE_UNCITED`: "The quotes for this code were not found in the file's text, so they were not checked
 against the file. Compare them with the page before approving."). A quote from a page a rule missed is not in the file's
 text, so it carries no citation, and its line is noted all the same; a line with at least one citation never takes the
 note. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
 no page of the file may come from, the one note says both, "not checked" once. A cited line is noted only where every
-citation page has hidden text (its sentence the page's alone: the PDF prints its quotes' short words). So a round
-release 4.4 coded changes at the install by its uncited lines' notes alone, and a stored PDF report of such a round is
-made again on its next request, the PDF made now printing them (the report's mark names them,
-`pagecheck.report_mark`); the Excel file prints none of it.
+citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
+short words alone, from the kinds and pages a page rule named - a merged note's exactly as before the per-line rule,
+never the rule's clause - and the per-line note alone (`kinds` []) prints nothing (`pagecheck.reported`; the lead's
+D991): the report labels every uncited quote "The coding review's quotation, not checked against the document"
+already (`physician_report.REVIEW_QUOTE`), so the sentence would only say it again, and the report's mark
+(`pagecheck.report_mark`) never names it. So a round release 4.4 coded changes at the install by its uncited lines'
+notes alone, on the page and in the API; its PDF report prints what release 4.4's printed, so a stored one is never
+made again, nor counted, for them; the Excel file prints none of it either.
 
 ### 5.4 Spend, holds and unknown outcomes
 

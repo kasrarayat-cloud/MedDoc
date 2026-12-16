@@ -550,8 +550,11 @@ sent), and every sentence below is the server's - the page and the PDF report pr
   shows..."; "may have been checked" where a page shows text too). A line with no quote has no note. `low_resolution`
   and `sideways` never make a note on their own. One note per line: its quotes share it. A round coded by release 4.4
   keeps `page_check` null and every cited line's note null; its uncited lines take the per-line note. The PDF report
-  prints an uncited line's note, as given, under its quotes (a cited line's only as its quotes' short words), so a
-  report release 4.4 made of a round with an uncited line is listed as earlier, and made again on its next request.
+  prints no line's note sentence: a noted line's quotes carry their pages' short words after their locators ("not
+  checked: picture of a page"), and the per-line note alone (`kinds` []) prints nothing - the report already labels
+  every uncited quote "The coding review's quotation, not checked against the document" (the lead's D991). So the note
+  never lists a report release 4.4 made of a round it coded as earlier, nor makes it again or counts it toward a limit:
+  such a report prints what one made now prints, with an uncited line or without.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
