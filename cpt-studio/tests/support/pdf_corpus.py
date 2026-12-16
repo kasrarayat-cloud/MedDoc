@@ -148,6 +148,43 @@ def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETT
                     media=b'[0 0 %d %d]' % (int(width), int(height)))
 
 
+LAST_LINES = ('Attestation: I was present for the entire procedure.',
+              'Procedure: colonoscopy with snare polypectomy (45385).',
+              'Electronically signed by Made-up Surgeon, MD 10/14/2026')
+
+
+def stationery(lines=LAST_LINES, *, top: float = 600, size: float = 11) -> bytes:
+    """A full-page letterhead picture painted first, then ``lines`` typed from ``top`` down: the last page of a typed
+    note printed on stationery - real, citable text, 143 characters for the three default lines (refutation D976)."""
+    buffer, page = _canvas()
+    _image(page, png(1275, 1650, lines=3), 0, 0, *LETTER)
+    text = page.beginText(54, top)
+    text.setFont('Helvetica', size)
+    for line in lines:
+        text.textLine(line)
+    page.drawText(text)
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
+def stamped(words: str = 'Released by Made-up HIM 12/01/2026 Page 3 of 12', *, x: float = 600, y: float = 200,
+            angle: int = 90) -> bytes:
+    """A full-page upright scan with a short stamp printed from (``x``, ``y``) at ``angle`` degrees - up its right
+    margin by default, as a records office stamps a released page (refutation D976)."""
+    buffer, page = _canvas()
+    _image(page, png(2550, 3300), 0, 0, *LETTER)
+    page.saveState()
+    page.translate(x, y)
+    page.rotate(angle)
+    page.setFont('Helvetica', 7)
+    page.drawString(0, 0, words)
+    page.restoreState()
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
 def recognized_card(lines: int = 30) -> bytes:
     """A typed letter (``lines`` lines) with a picture of an insurance card in its lower half, whose words a "recognize
     text" pass wrote as hidden text (render mode 3) over the card - as Acrobat or ocrmypdf --redo-ocr writes over the

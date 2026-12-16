@@ -135,6 +135,35 @@ class KindTests(SimpleTestCase):
                 self.assertEqual(first(raw)['hidden'], first(raw)['chars'])
                 self.assertIn('hidden text behind it', pc.page_check(made)['warnings'][0]['text'])
 
+    def test_a_typed_page_printed_on_a_letterhead_picture_is_not_a_picture(self):
+        # refutation D976 (MEDIUM): a covered page with under 200 characters was a picture even when its text was the
+        # page's own body - the last page of a typed note printed on stationery, whose words the API cites
+        raw, _made, warned = checked(corpus.stationery())
+        self.assertEqual(warned, {})
+        self.assertEqual((first(raw)['chars'], first(raw)['cover'], first(raw)['body']), (143, 1.0, 143))
+        # a header or footer band at an edge, or a stamp-sized scrap mid-page, is not body text: still a picture
+        for name, data in (('a fax header', corpus.scan(header='FAX FROM MADE-UP CLINIC 555-0100 PAGE 1/3')),
+                           ('a line at the top edge', corpus.stationery(corpus.LAST_LINES[:1], top=770, size=8)),
+                           ('a line at the bottom edge', corpus.stationery(corpus.LAST_LINES[2:], top=30, size=8)),
+                           ('a stamp mid-page', corpus.stamped('RECEIVED 12/01/2026', x=250, y=400, angle=0))):
+            with self.subTest(page=name):
+                raw, _made, warned = checked(data)
+                self.assertEqual(warned, {'picture': [1]})
+                self.assertLess(first(raw)['body'], pc.STAMP_CHARS)
+
+    def test_a_stamp_turned_up_the_margin_of_an_upright_scan_is_not_sideways(self):
+        # refutation D976 (LOW): a 39-character records stamp printed up the margin of an upright portrait scan made
+        # the page "does not read upright"
+        raw, _made, warned = checked(corpus.stamped())
+        self.assertEqual((first(raw)['chars'], first(raw)['turn'], warned), (39, [0, 0, 0, 0], {'picture': [1]}))
+        # in the page's body too, a stamp-sized turned line is not a covered page's direction
+        raw, _made, warned = checked(corpus.stamped(x=300))
+        self.assertEqual((first(raw)['turn'], warned), ([0, 39, 0, 0], {'picture': [1]}))
+        # the controls: a sideways scan's own text still turns it, as it does a sideways typed page
+        self.assertEqual(checked(corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE, ocr=40, ocr_angle=90))[2],
+                         {'hidden_text': [1], 'sideways': [1]})
+        self.assertEqual(checked(corpus.typed(angle=90))[2], {'sideways': [1]})
+
     def test_a_small_hidden_layer_on_a_typed_page_is_not_hidden_text(self):
         # refutation D976 (MEDIUM): a typed letter whose card picture a recognize-text pass covered with hidden text
         # was hidden_text, and every cited line on it "checked against hidden text" - even a citation of typed words

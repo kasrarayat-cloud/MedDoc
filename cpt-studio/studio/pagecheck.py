@@ -6,7 +6,10 @@ D967's paid probes settled why: the coder reads a picture-only page right throug
 from it carries no citation (a scan with no text layer cannot be cited), so nothing on it is verified. A member must
 then compare such quotes with the page. The warnings say which pages, and why:
 
-    picture         a covering picture, under PICTURE_CHARS characters of text, and not hidden_text
+    picture         a covering picture, under PICTURE_CHARS characters of text, not hidden_text, and under
+                    STAMP_CHARS characters shown in its body - its shown text is a header or footer band at its top or
+                    bottom edge (a fax header, a page stamp) or a stamp-sized scrap, never body text (a typed page
+                    printed on a letterhead picture is not a picture of a page)
     drawn_text      under DRAWN_CHARS characters, no covering picture, at least DRAWN_PAINTS path paints (words drawn
                     as outlines): the same "no machine-readable text" fact
     hidden_text     at least HIDDEN_CHARS hidden characters, and at least half of the page's text - text in render mode
@@ -18,7 +21,9 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     highest figure of the images that make it up (a mixed-raster scan's text layer, not its background)
     sideways        the page as shown does not read upright: its text runs at 90, 180 or 270 degrees once /Rotate is
                     applied, or a picture page shows wider than it is tall. /Rotate is stored but never warns on its own
-                    (a scanner sets it to turn a sideways scan upright, and the viewer honours it)
+                    (a scanner sets it to turn a sideways scan upright, and the viewer honours it). Text in the page's
+                    edge bands (EDGE_BAND: a header, a footer, a stamp up the margin) never counts, and on a covered
+                    page turned text counts only past a stamp (STAMP_CHARS)
     form_fields     the page has form fields (widgets): a filled-in value can be drawn by the field's appearance with
                     no /V entry, so presence is the safe test
     xfa             the document is an XFA form (document-level)
@@ -68,6 +73,10 @@ DRAWN_CHARS = 20  # a drawn_text page has fewer characters than this...
 DRAWN_PAINTS = 1000  # ...and at least this many path paints, with no covering picture
 LOW_DPI = 150  # the covering picture's lower dpi figure, at its placed size
 TURN_CHARS = 20  # text counted at a right angle to upright reads sideways when there is this much of it, and more
+STAMP_CHARS = 50  # a covered page's body shows fewer characters than this to be a picture, and turned text on it this
+# many or more to read sideways: a stamp or a scrap of words is not body text, nor the page's reading direction
+EDGE_BAND = 0.08  # text within this share of the page's height of its top or bottom edge (of its width of its left or
+# right edge, for text running up or down the page) is a header, a footer or a margin stamp, not body text
 TURN_TOLERANCE = 30  # degrees either side of a right angle in which text counts as running at that angle
 
 # --- the kinds, in the order every surface lists them ------------------------------------------------------------------
@@ -214,7 +223,7 @@ def entry(raw) -> Optional[dict]:
             'cover': number(raw.get('cover'), 1.0, 3) or 0.0, 'dpi': number(raw.get('dpi'), MAX_DPI, 1),
             'paints': count(raw.get('paints')), 'turn': _turn(raw.get('turn')),
             'rotate': rotate, 'wide': raw.get('wide') is True,
-            'widgets': count(raw.get('widgets'))}
+            'widgets': count(raw.get('widgets')), 'body': count(raw.get('body'))}
 
 
 # --- the rules ---------------------------------------------------------------------------------------------------------
@@ -239,11 +248,13 @@ def all_hidden(facts: dict) -> bool:
 
 def reads_sideways(facts: dict, picture: bool) -> bool:
     """Rule A5: the page as shown does not read upright - most of its text counted at a right angle runs at 90, 180 or
-    270 degrees once /Rotate is applied (at least TURN_CHARS of it, on a page whose text pypdf reads - at least
-    TURN_CHARS characters: codes shown in a font no reader can map count nothing), or it is a picture page shown wider
+    270 degrees once /Rotate is applied (at least TURN_CHARS of it - STAMP_CHARS on a covered page, where a turned stamp
+    is not the page's direction - on a page whose text pypdf reads, at least TURN_CHARS characters: codes shown in a
+    font no reader can map count nothing; text in the edge bands is never counted), or it is a picture page shown wider
     than tall."""
     upright, turned = facts['turn'][0], sum(facts['turn'][1:])
-    if turned >= TURN_CHARS and turned > upright and facts['chars'] >= TURN_CHARS:
+    least = STAMP_CHARS if covered(facts) else TURN_CHARS  # on a covered page, a turned stamp is not its direction
+    if turned >= least and turned > upright and facts['chars'] >= TURN_CHARS:
         return True
     return picture and facts['wide']
 
@@ -254,7 +265,7 @@ def page_kinds(facts: dict) -> list:
         return []
     cover = covered(facts)
     hidden = hides_text(facts)
-    picture = cover and facts['chars'] < PICTURE_CHARS and not hidden
+    picture = cover and facts['chars'] < PICTURE_CHARS and not hidden and facts['body'] < STAMP_CHARS
     drawn = not cover and facts['chars'] < DRAWN_CHARS and facts['paints'] >= DRAWN_PAINTS
     low = (picture or hidden) and cover and facts['dpi'] is not None and facts['dpi'] < LOW_DPI
     return [kind for kind, on in ((PICTURE, picture), (DRAWN_TEXT, drawn), (HIDDEN_TEXT, hidden),
@@ -1009,7 +1020,8 @@ class _Visitor:
         if shown_at is None:
             return
         a, b, _c, _d, x, y = shown_at
-        if a or b:
+        edge = self._edge(x, y, a, b)
+        if (a or b) and not edge:  # a header, a footer or a margin stamp never says which way the page reads
             angle = (math.degrees(math.atan2(b, a)) - self.rotate) % 360  # as shown: /Rotate turns it clockwise
             quarter = int(((angle + 45) % 360) // 90)
             if abs((angle - quarter * 90 + 180) % 360 - 180) <= TURN_TOLERANCE:
@@ -1020,7 +1032,22 @@ class _Visitor:
             if len(self.runs) >= TEXT_RUNS:
                 self.broken = True
             else:
-                self.runs.append((x, y, shown))
+                self.runs.append((x, y, shown, edge))
+
+    def _edge(self, x, y, a, b) -> bool:
+        """Whether text shown from (x, y) in the direction (a, b) - default user space - lies in the page's edge band
+        (EDGE_BAND): text running across the page near its top or bottom edge (a header, a footer, a fax line), text
+        running up or down it near its left or right edge (a stamp up the margin)."""
+        if self.box is None or not (a or b):
+            return False
+        left, bottom, right, top = self.box
+        if not (left <= x <= right and bottom <= y <= top):
+            return False
+        if abs(a) >= abs(b):
+            band = EDGE_BAND * (top - bottom)
+            return y - bottom <= band or top - y <= band
+        band = EDGE_BAND * (right - left)
+        return x - left <= band or right - x <= band
 
     def _build(self, operator, operands):
         """A path construction operator: a rectangle (re), a straight subpath (m, then l) - kept, for a clip - or a
@@ -1141,11 +1168,11 @@ class _Visitor:
         if stencil or keyed or soft or self.state.masked or self.state.fill < 1 or not self.runs:
             return  # a stencil, a keyed or a see-through image lets what is under it show
         kept = []
-        for x, y, shown in self.runs:
-            if left <= x <= right and bottom <= y <= top:
-                self.hidden += shown
+        for run in self.runs:
+            if left <= run[0] <= right and bottom <= run[1] <= top:
+                self.hidden += run[2]
             else:
-                kept.append((x, y, shown))
+                kept.append(run)
         self.compared += len(self.runs)
         self.runs = kept
         if self.compared > COMPARISONS:
@@ -1167,10 +1194,12 @@ class _Visitor:
             if self.rotate in (90, 270):
                 width, height = height, width
             wide = width > height
-        return {'n': number_, 'read': True, 'chars': int(chars), 'hidden': int(min(self.hidden, chars)),
+        hidden = int(min(self.hidden, chars))
+        body = sum(run[2] for run in self.runs if not run[3])  # the shown text outside the edge bands
+        return {'n': number_, 'read': True, 'chars': int(chars), 'hidden': hidden,
                 'cover': float(cover), 'dpi': float(dpi) if dpi is not None else None, 'paints': int(self.paints),
                 'turn': [int(item) for item in self.turn], 'rotate': int(self.rotate), 'wide': bool(wide),
-                'widgets': int(widgets)}
+                'widgets': int(widgets), 'body': int(min(body, chars - hidden))}
 
 
 def _clipped(clip, shape):

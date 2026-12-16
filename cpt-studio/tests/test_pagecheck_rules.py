@@ -46,6 +46,7 @@ class ThresholdTests(SimpleTestCase):
         self.assertEqual((pc.DRAWN_CHARS, pc.DRAWN_PAINTS), (20, 1000))
         self.assertEqual(pc.LOW_DPI, 150)
         self.assertEqual((pc.TURN_CHARS, pc.TURN_TOLERANCE), (20, 30))
+        self.assertEqual((pc.STAMP_CHARS, pc.EDGE_BAND), (50, 0.08))
 
     def test_the_kinds_states_and_errors_are_fixed_words(self):
         self.assertEqual(pc.KINDS, ('picture', 'drawn_text', 'hidden_text', 'low_resolution', 'sideways', 'form_fields',
@@ -67,6 +68,13 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'turn': [200, 0, 0, 0]}), [])  # letterhead under real text
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.549}), [])  # not covering: a half-page figure
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.55}), ['picture'])  # a scan inside 89-point margins
+
+    def test_picture_needs_its_shown_text_to_be_a_band_or_a_stamp_never_body_text(self):
+        # refutation D976 (MEDIUM): 143 characters of body text on a letterhead picture are not a picture of a page
+        self.assertEqual(kinds(**{**SCAN, 'chars': 143, 'turn': [143, 0, 0, 0], 'body': 143}), [])
+        self.assertEqual(kinds(**{**SCAN, 'chars': 143, 'turn': [143, 0, 0, 0], 'body': 0}), ['picture'])  # a band
+        self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 49}), ['picture'])  # a stamp
+        self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 50}), [])
 
     def test_hidden_text_behind_a_picture_is_hidden_text_not_picture(self):
         self.assertEqual(kinds(**OCR), ['hidden_text'])
@@ -112,6 +120,10 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**{**SCAN, 'wide': True}), ['picture', 'sideways'])
         self.assertEqual(kinds(**{**OCR, 'wide': True}), ['hidden_text'])  # its text says upright
         self.assertEqual(kinds(**{**OCR, 'wide': True, 'turn': [0, 1400, 0, 0]}), ['hidden_text', 'sideways'])
+        # refutation D976 (LOW): on a covered page a turned stamp is not its direction; turned body text past one is
+        self.assertEqual(kinds(**{**SCAN, 'chars': 39, 'turn': [0, 39, 0, 0]}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'chars': 50, 'turn': [0, 50, 0, 0]}), ['picture', 'sideways'])
+        self.assertEqual(kinds(chars=20, turn=[0, 20, 0, 0]), ['sideways'])  # a typed page: TURN_CHARS, as before
 
     def test_form_fields_is_presence(self):
         self.assertEqual(kinds(widgets=1), ['form_fields'])
