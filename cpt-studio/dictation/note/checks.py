@@ -270,8 +270,10 @@ rows share, said on their own (a leg), to those words (`opener`, stored on the r
 decides what prints bold: Evaluation.cell_strong - only in a labelled table answer read by eye; only a dictated, unmerged
 cell; only a run every position of which, first to last, this cell alone prints (one unbroken run inside its own
 cell); for a value cell only where the table check's CHECKED record stands before every act of his, names no dispute
-of the cell and gives the checker's own run of that value (its `runs`, dictation.note.labels.value_runs) as exactly the
-same two positions - the second reading's agreement, read with no new send; for the first column only a run that opens
+of the cell and gives the checker's own run of that value (its `runs`, dictation.note.labels.value_runs) as the same
+two positions, each compared with the same trim (D957: a run's last word moved back over the cell's trailing words the
+trim drops, so runs differing only by a trailing lone ',' agree - the Dictation refutation's refute:false-green) - the
+second reading's agreement, read with no new send; for the first column only a run that opens
 the cell and is not the whole of it (no checker reading); at least one of its words left by the trim; and its words
 fitting their column in the faces they print in. Anything else prints the cell plain, exactly as release 4.4 printed
 it, and NOTHING about a mark raises Unreadable, opens an item, changes a word, a position, a claim, a dispute or an act.
@@ -1868,8 +1870,11 @@ class Evaluation:
           aside inside it, taken out by an act, or used twice makes it plain;
         - a value column's only while a CHECKED table check record stands before every act of his
           (`table_check_first`), names no dispute of this cell, and its checker's run for this cell (the record's
-          `runs`) is exactly (first, last) - where the two readings differ the cell prints plain (fail-closed: plain
-          while the check is out, was not made, or was read after an act - and every row is then a must-act item);
+          `runs`) is (first, last), the two compared with the same trim (D957; the Dictation refutation's
+          refute:false-green: _same_run moves a run's last word back over the cell's trailing words the trim drops, so
+          runs that differ only by a trailing lone ',' agree) - where the two readings differ the cell prints plain
+          (fail-closed: plain while the check is out, was not made, or was read after an act - and every row is then a
+          must-act item);
         - the first column's (the side emphasis) only when the run opens the cell, and is not the whole cell (the
           likeliest misuse: a row's own name marked); it has no checker reading;
         - at least one word of the run survives the trim (a lone mark word at its end is not drawn);
@@ -1889,6 +1894,7 @@ class Evaluation:
                for position in range(first, last + 1)):
             return None
         ordered = sorted(sentence.positions)
+        kept = trim_end(self.transcript.words[position].text for position in ordered)
         if opener:
             if first != ordered[0]:
                 return None
@@ -1896,9 +1902,8 @@ class Evaluation:
             check = self.table_check
             if check is None or check['state'] != TABLE_CHECKED or not self.table_check_first \
                     or any(dispute['sentence'] == sentence.id for dispute in check['disputes']) \
-                    or check['runs'].get(sentence.id) != (first, last):
+                    or not _same_run(check['runs'].get(sentence.id), (first, last), ordered, len(kept)):
                 return None
-        kept = trim_end(self.transcript.words[position].text for position in ordered)
         i, j = ordered.index(first), ordered.index(last)
         if i >= len(kept):
             return None  # nothing of the run survives the trim
@@ -1923,10 +1928,14 @@ class Evaluation:
         return False
 
     def _record_could_bold(self, result) -> bool:
-        """Whether a table check record's `runs` name, for some cell, exactly the run its writer's mark names (D958): such
-        a record could make a value cell bold, so a superseded one is never counted silent (fail-closed)."""
+        """Whether a table check record's `runs` name, for some cell, the run its writer's mark names (D958): such a
+        record could make a value cell bold, so a superseded one is never counted silent (fail-closed). Read before the
+        claim, when no cell holds its positions yet, so with a rule WIDER than cell_strong's trimmed comparison
+        (_same_run): the same first word, and every word between the two last ones nothing but END_MARKS (the
+        Dictation refutation's refute:false-green) - every pair cell_strong finds agreeing is such a pair."""
         runs = result.get('runs') or {}
-        return any(runs.get(sentence.id) is not None and runs.get(sentence.id) == self._resolved(sentence.value_run)
+        words = self.transcript.words
+        return any(_could_agree(runs.get(sentence.id), self._resolved(sentence.value_run), words)
                    for key in self.template.section_keys for item in self.sections[key] if item.row
                    for sentence in item.sentences)
 
@@ -5080,6 +5089,42 @@ def _stored_run(raw):
     if isinstance(raw, (list, tuple)) and len(raw) == 2 and all(isinstance(label, str) and label for label in raw):
         return raw[0], raw[1]
     return None
+
+
+def _to_last_kept(run, ordered, kept):
+    """D957 on both sides of the bold comparison (the Dictation refutation's refute:false-green, LOW): ``run`` (first,
+    last) with its last position moved back to the cell's last word the trim leaves - ``ordered`` the cell's printed
+    positions, ``kept`` how many of them trim_end leaves - when every transcript position after that word up to
+    ``last`` is one of the cell's words the trim drops (nothing but END_MARKS, D957/D958); any other run as it is: a
+    run past the cell, over a word the cell does not print, or over a mark word inside the cell (one the trim keeps)."""
+    if run is None or not kept or kept >= len(ordered):
+        return run
+    first, last = run
+    tail, dropped = ordered[kept - 1], set(ordered[kept:])
+    if first <= tail < last and all(position in dropped for position in range(tail + 1, last + 1)):
+        return first, tail
+    return run
+
+
+def _same_run(one, other, ordered, kept) -> bool:
+    """cell_strong's agreement of the checker's run ``one`` and the writer's mark ``other`` (each (first, last) or None)
+    in a cell of printed positions ``ordered``, ``kept`` of which the trim leaves: both given and equal once each is
+    moved back over the cell's trailing words the trim drops (_to_last_kept), so two runs that print the same words
+    agree, and nothing else does."""
+    return one is not None and other is not None \
+        and _to_last_kept(tuple(one), ordered, kept) == _to_last_kept(tuple(other), ordered, kept)
+
+
+def _could_agree(one, other, words) -> bool:
+    """_record_could_bold's rule (read before the claim, so with no cell's positions): ``one`` and ``other`` (each
+    (first, last) or None) given, the same first position, and every transcript word strictly after the smaller last
+    up to the larger one nothing but END_MARKS - WIDER than _same_run (every pair it finds agreeing is such a pair), so
+    a record that could make a cell bold is never counted silent."""
+    if one is None or other is None or one[0] != other[0]:
+        return False
+    low, high = sorted((one[1], other[1]))
+    return all(0 <= position < len(words) and not words[position].text.rstrip(END_MARKS)
+               for position in range(low + 1, high + 1))
 
 
 def _judgement(text, asked) -> str:

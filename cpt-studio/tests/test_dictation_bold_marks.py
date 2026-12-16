@@ -326,13 +326,17 @@ class AValidMarkTests(BoldCase):
                 self.assertFalse(note_document.rule_above(rows[0]))
 
     def test_a_lone_mark_word_at_the_tail_is_not_drawn_and_a_run_of_nothing_else_prints_plain(self):
+        """A lone ',' word at a cell's end prints nothing (the trim), so it is never drawn; and the two readings are
+        compared with the same trim (D957; the Dictation refutation's refute:false-green, LOW): runs that differ only by
+        that trailing word - the writer's with it and the checker's without, or the other way - agree, and draw the run
+        the cell prints."""
         texts = TEXTS[:3] + ('mid thigh about 5 mm reflux up to 3 seconds with Valsalva ,',) + TEXTS[4:]
         rows = (ROWS[0], ('S4', dict(ROWS[1][1], reflux='reflux up to 3 seconds with Valsalva ,')), ROWS[2])
         heard = dict(HEARD)
-        for mark, drawn in (('up to 3 seconds with Valsalva ,', 'up to 3 seconds with Valsalva'),
-                            (',', '')):
-            with self.subTest(mark=mark):
-                marks, heard[(1, 'reflux')] = dict(MARKS), mark
+        full, cut = 'up to 3 seconds with Valsalva ,', 'up to 3 seconds with Valsalva'
+        for mark, said, drawn in ((full, full, cut), (',', ',', ''), (full, cut, cut), (cut, full, cut)):
+            with self.subTest(mark=mark, heard=said):
+                marks, heard[(1, 'reflux')] = dict(MARKS), said
                 marks[(1, 'reflux')] = mark
                 note = Note(marks=marks, heard=heard, texts=texts, rows=rows)
                 evaluation = note.evaluate()
@@ -340,6 +344,24 @@ class AValidMarkTests(BoldCase):
                 _, sentence = cell_of(evaluation, 1, 'reflux')
                 self.assertEqual(evaluation.sentence_text(sentence), 'reflux up to 3 seconds with Valsalva')
                 self.assertEqual(plain_view(evaluation), plain_view(note.evaluate(marks=False)))
+
+
+    def test_runs_differing_by_a_mark_word_the_trim_keeps_inside_the_cell_print_plain(self):
+        """The comparison's trim moves a run's last word back over the cell's TRAILING words the trim drops, and nothing
+        else: a lone ',' inside the cell, which prints, is a word of the run like any other - a writer's run ending
+        before it and a checker's ending on it differ, and the cell prints plain."""
+        texts = TEXTS[:3] + ('mid thigh about 5 mm reflux up to 3 seconds , with Valsalva.',) + TEXTS[4:]
+        rows = (ROWS[0], ('S4', dict(ROWS[1][1], reflux='reflux up to 3 seconds , with Valsalva.')), ROWS[2])
+        marks, heard = dict(MARKS), dict(HEARD)
+        marks[(1, 'reflux')], heard[(1, 'reflux')] = 'up to 3 seconds', 'up to 3 seconds ,'
+        note = Note(marks=marks, heard=heard, texts=texts, rows=rows)
+        self.assertEqual(note.found, [])
+        evaluation = note.evaluate()
+        self.assertEqual(bold_words(evaluation)[(1, 'reflux')], '')
+        self.assertEqual(bold_words(evaluation)[(1, 'diameter')], 'about 5 mm')  # the control: its neighbour agrees
+        heard[(1, 'reflux')] = 'up to 3 seconds'
+        self.assertEqual(bold_words(Note(marks=marks, heard=heard, texts=texts, rows=rows).evaluate())[(1, 'reflux')],
+                         'up to 3 seconds')  # and the same run heard alike prints bold
 
 
 class TheWritersMarksReadTests(BoldCase):
@@ -641,6 +663,28 @@ class SilentRecordTests(BoldCase):
         self.assertEqual(superseded.silent_checks, 1)
         both_plain = note.evaluate([('edit', 1, note.record(runs=None)), ('edit', 2, note.record(runs=None))])
         self.assertEqual(both_plain.silent_checks, 2)
+
+    def test_a_superseded_record_whose_run_differs_from_a_mark_only_by_a_trailing_mark_word_is_never_silent(self):
+        """The comparison's trim on a superseded record too (the Dictation refutation's refute:false-green, LOW): its
+        run of a cell that differs from the writer's mark only by the cell's trailing lone ',' could make that cell bold,
+        so it is never counted silent (fail-closed) - read before the claim, the rule there is the wider one: the same
+        first word, and every word between the two last ones nothing but END_MARKS."""
+        texts = TEXTS[:3] + ('mid thigh about 5 mm reflux up to 3 seconds with Valsalva ,',) + TEXTS[4:]
+        rows = (ROWS[0], ('S4', dict(ROWS[1][1], reflux='reflux up to 3 seconds with Valsalva ,')), ROWS[2])
+        marks, heard = dict(MARKS), dict(HEARD)
+        marks[(1, 'reflux')], heard[(1, 'reflux')] = 'up to 3 seconds with Valsalva', 'up to 3 seconds with Valsalva ,'
+        note = Note(marks=marks, heard=heard, texts=texts, rows=rows)
+        _, cell = cell_of(note.written, 1, 'reflux')
+        only = {cell.id: note.runs[cell.id]}  # the record's one run: the checker's, its trailing ',' included
+        self.assertEqual(only[cell.id][-1], at(texts, 'S4', ',')[0])
+        alone = note.evaluate([('edit', 1, note.record(runs=only))])
+        self.assertEqual(bold_words(alone)[(1, 'reflux')], 'up to 3 seconds with Valsalva')  # it bolds as the latest
+        self.assertEqual(alone.silent_checks, 0)
+        superseded = note.evaluate([('edit', 1, note.record(runs=only)), ('edit', 2, note.record(runs=None))])
+        self.assertEqual(superseded.silent_checks, 1)  # the later record alone is silent
+        never = note.evaluate([('edit', 1, note.record(runs={cell.id: [only[cell.id][0], only[cell.id][1] - 2]})),
+                               ('edit', 2, note.record(runs=None))])
+        self.assertEqual(never.silent_checks, 2)  # the control: a run cut short by a word could bold nothing
 
 
 class AFindingSaidAcrossTwoCellsTests(BoldCase):
