@@ -343,6 +343,23 @@ def clear_layer(alpha: float = 0.0, *, mode: int = 0, scan: bool = True, lines: 
     return one_page(content, resources, objects={5: gray_image(2550, 3300)})
 
 
+def clipped(clip: bytes, *, placed: bytes = b'612 0 0 792 0 0', pixels=(2550, 3300), typed: int = 0) -> bytes:
+    """``typed`` typed lines, then a picture placed by ``placed`` (a cm's six numbers) under the clip the operators
+    ``clip`` build and set, inside q ... Q - a cropped picture as a word processor writes one: at its full size, clipped
+    to the crop (refutation D976)."""
+    content = (typed_ops(typed) + b' ' if typed else b'') + b'q ' + clip + b' ' + placed + b' cm /Im1 Do Q'
+    return one_page(content, b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>', objects={5: gray_image(*pixels)})
+
+
+def cropped_form(bbox: bytes = b'[300 300 400 400]', *, typed: int = 0) -> bytes:
+    """A full-page picture inside a Form XObject whose /BBox (form space; an identity /Matrix) crops it."""
+    content = (typed_ops(typed) + b' ' if typed else b'') + b'q /Fm1 Do Q'
+    return one_page(content, b'<< /XObject << /Fm1 5 0 R >> ' + HELVETICA + b' >>', objects={
+        5: stream(b'/Type /XObject /Subtype /Form /BBox ' + bbox + b' /Resources << /XObject << /Im1 6 0 R >> >>',
+                  b'612 0 0 792 0 0 cm /Im1 Do'),
+        6: gray_image(2550, 3300)})
+
+
 def form_with_matrix(width: int = 2550, height: int = 3300) -> bytes:
     """A scan inside a Form XObject whose /Matrix scales the unit square to the page: the page paints only the form."""
     return one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> >>', objects={

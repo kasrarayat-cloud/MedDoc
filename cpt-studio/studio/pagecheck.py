@@ -540,8 +540,13 @@ CLOCK_EVERY = 256  # operations between two looks at the soft deadline
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 SHOW_TEXT = (b'Tj', b"'", b'"', b'TJ')
 PAINTS = (b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*')
+PATH_ENDS = PAINTS + (b'n',)  # what ends a path - and sets the clip a W or W* asked for
 HIDDEN_MODES = (3, 7)  # text render modes that paint nothing
+CLIP_MODES = (4, 5, 6, 7)  # text render modes that add the glyphs to the clip (at ET)
 COORDINATE_LIMIT = 1e7  # a page box coordinate beyond this is not a page
+# a clip that is not a known rectangle (a curve, several rectangles, a turned one, glyphs): an image painted under it
+# neither covers nor hides, since where it shows is not known
+CLIP_UNKNOWN = 'unknown'
 
 
 class _Deadline(Exception):
@@ -762,6 +767,8 @@ class _State(NamedTuple):
     stroke: float = 1.0  # the stroking alpha (/CA): text stroked with it
     masked: bool = False  # a soft mask (/SMask in the graphics state) is in force
     width: int = 1  # bytes per character code of the current font
+    clip: object = None  # the clip: None (none set), a (left, bottom, right, top) box in default user space - with no
+    # area, nothing shows - or CLIP_UNKNOWN
 
 
 class _Visitor:
@@ -783,6 +790,9 @@ class _Visitor:
         self.saved, self.frames, self.dos = [], [], []
         self.runs, self.hidden, self.turn, self.paints, self.pictures = [], 0, [0, 0, 0, 0], 0, []
         self.compared, self.calls, self.broken, self.late = 0, 0, False, False
+        # the current path, for a clip (not part of the graphics state): at most two pieces, ('re', (x, y, w, h)),
+        # ('lines', [points]) or ('odd',), in user space; whether W or W* asked for it to clip; text in a clip mode
+        self.path, self.clipping, self.text_clip = [], False, False
 
     # -- the two callbacks ---------------------------------------------------------------------------------------------
 
@@ -857,8 +867,22 @@ class _Visitor:
             self._graphics_state(operands)
         elif operator in SHOW_TEXT:
             self._show(operator, operands, tm)
-        elif operator in PAINTS:
-            self.paints += 1
+        elif operator in PATH_ENDS:
+            if operator != b'n':
+                self.paints += 1
+            if self.clipping:
+                self.state = self.state._replace(clip=_clipped(self.state.clip, self._path_box()))
+            self.path, self.clipping = [], False
+        elif operator in (b'm', b'l', b'c', b'v', b'y', b're'):
+            self._build(operator, operands)
+        elif operator in (b'W', b'W*'):
+            self.clipping = True
+        elif operator == b'BT':
+            self.text_clip = False
+        elif operator == b'ET':
+            if self.text_clip:  # the glyphs shown in a clip mode became the clip: not a known rectangle
+                self.state = self.state._replace(clip=CLIP_UNKNOWN)
+            self.text_clip = False
         elif operator == b'INLINE IMAGE':
             settings = operands.get('settings') if isinstance(operands, dict) else None
             if isinstance(settings, dict):
@@ -917,6 +941,8 @@ class _Visitor:
         shown = sum(self._codes(item) for item in items)
         if shown <= 0:
             return
+        if self.state.mode in CLIP_MODES:
+            self.text_clip = True
         shown_at = _mult(_matrix(tm) or IDENTITY, self.state.matrix)
         if shown_at is None:
             return
@@ -933,6 +959,37 @@ class _Visitor:
                 self.broken = True
             else:
                 self.runs.append((x, y, shown))
+
+    def _build(self, operator, operands):
+        """A path construction operator: a rectangle (re), a straight subpath (m, then l) - kept, for a clip - or a
+        curve, which makes the path a shape that is not a known rectangle."""
+        numbers = [_real(item) for item in operands] if isinstance(operands, list) else []
+        if operator == b're' and len(numbers) >= 4 and None not in numbers[:4]:
+            piece = ('re', tuple(numbers[:4]))
+        elif operator == b'm' and len(numbers) >= 2 and None not in numbers[:2]:
+            piece = ('lines', [tuple(numbers[:2])])
+        elif (operator == b'l' and len(numbers) >= 2 and None not in numbers[:2] and self.path
+              and self.path[-1][0] == 'lines' and len(self.path[-1][1]) < 6):
+            self.path[-1][1].append(tuple(numbers[:2]))
+            return
+        else:
+            piece = ('odd',)
+        self.path = (self.path + [piece])[:2] if len(self.path) < 2 else [('odd',), ('odd',)]
+
+    def _path_box(self):
+        """The current path as a clip: a box in default user space when it is one rectangle (re, or a straight subpath
+        of four corners) that the current matrix keeps upright; else CLIP_UNKNOWN."""
+        if len(self.path) != 1:
+            return CLIP_UNKNOWN
+        piece = self.path[0]
+        if piece[0] == 're':
+            x, y, w, h = piece[1]
+            corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+        elif piece[0] == 'lines' and (len(piece[1]) == 4 or (len(piece[1]) == 5 and piece[1][4] == piece[1][0])):
+            corners = piece[1][:4]  # four corners, the fifth (when given) back at the first
+        else:
+            return CLIP_UNKNOWN
+        return _upright_box(corners, self.state.matrix)
 
     def _unseen(self) -> bool:
         """Whether text shown now paints nothing: render mode 3 or 7, or every way its mode paints it - filling (modes
@@ -966,7 +1023,13 @@ class _Visitor:
         resources = _resolve(target.get('/Resources'))
         self.frames.append((self.resources, self.state, len(self.saved)))
         self.resources = resources if isinstance(resources, dict) else self.resources
-        self.state = self.state._replace(matrix=_mult(own, self.state.matrix) or self.state.matrix)
+        matrix = _mult(own, self.state.matrix) or self.state.matrix
+        clip = self.state.clip
+        bbox = _rect(target.get('/BBox'))  # a form's content is clipped to its box, through its matrix
+        if bbox is not None:
+            corners = [(bbox[0], bbox[1]), (bbox[2], bbox[1]), (bbox[2], bbox[3]), (bbox[0], bbox[3])]
+            clip = _clipped(clip, _upright_box(corners, matrix))
+        self.state = self.state._replace(matrix=matrix, clip=clip)
         return True
 
     def _close_form(self):
@@ -980,13 +1043,17 @@ class _Visitor:
         alpha channel is written with a soft mask, and a watermark over a typed page is never a picture, whose text the
         picture rule's PICTURE_CHARS already counts); one painted at fill alpha 0 shows nothing and counts for nothing.
         Only an opaque one (no soft mask, alpha 1, neither a stencil nor colour-keyed) hides the text painted before it
-        where it lies."""
-        if self.box is None or self.state.fill <= 0:
+        where it lies. Where it lies is where it shows: its place within the clip (a cropped picture is written at its
+        full size and clipped to its crop); under a clip that is not a known rectangle it neither covers nor hides."""
+        clip = self.state.clip
+        if self.box is None or self.state.fill <= 0 or clip == CLIP_UNKNOWN:
             return
         a, b, c, d, e, f = self.state.matrix
         xs, ys = (e, e + a, e + c, e + a + c), (f, f + b, f + d, f + b + d)
         left, bottom = max(min(xs), self.box[0]), max(min(ys), self.box[1])
         right, top = min(max(xs), self.box[2]), min(max(ys), self.box[3])
+        if clip is not None:
+            left, bottom, right, top = max(left, clip[0]), max(bottom, clip[1]), min(right, clip[2]), min(top, clip[3])
         page_width, page_height = self.box[2] - self.box[0], self.box[3] - self.box[1]
         if right <= left or top <= bottom:
             return
@@ -1030,6 +1097,34 @@ class _Visitor:
                 'cover': float(cover), 'dpi': float(dpi) if dpi is not None else None, 'paints': int(self.paints),
                 'turn': [int(item) for item in self.turn], 'rotate': int(self.rotate), 'wide': bool(wide),
                 'widgets': int(widgets)}
+
+
+def _clipped(clip, shape):
+    """The clip ``clip`` (None, a box or CLIP_UNKNOWN) once intersected with ``shape`` (a box or CLIP_UNKNOWN): a box
+    with no area where they do not meet."""
+    if clip == CLIP_UNKNOWN or shape == CLIP_UNKNOWN:
+        return CLIP_UNKNOWN
+    if clip is None:
+        return shape
+    return (max(clip[0], shape[0]), max(clip[1], shape[1]), min(clip[2], shape[2]), min(clip[3], shape[3]))
+
+
+def _upright_box(corners, matrix):
+    """The box (left, bottom, right, top) the four ``corners`` of a rectangle make through ``matrix`` when it keeps
+    them an upright rectangle (no turn but a quarter one, no skew); else CLIP_UNKNOWN - as for a number that is not
+    finite."""
+    a, b, c, d, e, f = matrix
+    points = [(x * a + y * c + e, x * b + y * d + f) for x, y in corners]
+    if not all(math.isfinite(value) for point in points for value in point):
+        return CLIP_UNKNOWN
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    box = (min(xs), min(ys), max(xs), max(ys))
+    slack = 1e-6 * max(1.0, *(abs(value) for value in box))
+    corners_ = {(left, bottom) for left in (box[0], box[2]) for bottom in (box[1], box[3])}
+    on_corner = all(any(abs(x - cx) <= slack and abs(y - cy) <= slack for cx, cy in corners_) for x, y in points)
+    flat = box[0] == box[2] or box[1] == box[3]  # a rectangle with no area: nothing shows through it
+    distinct = flat or len({(round(x / slack), round(y / slack)) for x, y in points}) == 4
+    return box if on_corner and distinct else CLIP_UNKNOWN
 
 
 def _count_value(value) -> Optional[int]:

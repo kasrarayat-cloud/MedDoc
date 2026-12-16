@@ -201,6 +201,35 @@ class KindTests(SimpleTestCase):
         self.assertEqual((warned, first(raw)['hidden']), ({}, 0))
         self.assertEqual(checked(corpus.clear_layer(1.0, mode=3))[2], {'hidden_text': [1]})
 
+    def test_a_cropped_picture_covers_and_hides_only_where_it_shows(self):
+        # refutation D976 (MEDIUM): clipping paths were ignored, so a cropped picture counted at its full size
+        # (1) a typed page, then a full-width picture clipped to a 160 x 120 point box: all of the text is seen
+        raw, _made, warned = checked(corpus.clipped(b'400 60 160 120 re W n', placed=b'612 0 0 400 0 0',
+                                                    pixels=(1920, 1255), typed=40))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['cover']), ({}, 0, 0.0))
+        # (2) two typed lines and a full-page photo clipped to a 100-point box: not a picture of a page
+        self.assertEqual(checked(corpus.clipped(b'300 300 100 100 re W n', typed=2))[2], {})
+        # a clip of the whole page - a rectangle, or a straight subpath of its four corners - lets a scan cover
+        self.assertEqual(checked(corpus.clipped(b'0 0 612 792 re W* n'))[2], {'picture': [1]})
+        self.assertEqual(checked(corpus.clipped(b'0 0 m 612 0 l 612 792 l 0 792 l h W n'))[2], {'picture': [1]})
+        self.assertEqual(checked(corpus.clipped(b'q 0 0 10 10 re W n Q'))[2], {'picture': [1]})  # given up by Q
+        # a form's /BBox crops what it paints
+        self.assertEqual(first(checked(corpus.cropped_form())[0])['cover'], 0.0)
+        self.assertEqual(checked(corpus.cropped_form(b'[0 0 612 792]'))[2], {'picture': [1]})
+
+    def test_under_a_clip_that_is_not_a_known_rectangle_a_picture_neither_covers_nor_hides(self):
+        turned = b'0.7071 0.7071 -0.7071 0.7071 306 0 cm 0 0 600 600 re W n'
+        for name, clip, placed in (('a curve', b'306 396 m 400 500 450 600 500 396 c h W n', b'612 0 0 792 0 0'),
+                                   ('two rectangles', b'0 0 300 792 re 312 0 300 792 re W n', b'612 0 0 792 0 0'),
+                                   ('a turned rectangle', turned, b'1400 0 0 1400 -700 -700'),
+                                   ('glyphs (render mode 7)', b'BT /F1 40 Tf 7 Tr 100 400 Td (CLIP) Tj ET',
+                                    b'612 0 0 792 0 0')):
+            with self.subTest(clip=name):
+                raw, _made, warned = checked(corpus.clipped(clip, placed=placed, typed=40))
+                self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
+                self.assertLessEqual(first(raw)['hidden'], 4)  # the typed lines are not hidden (only 'CLIP' itself)
+                self.assertEqual(checked(corpus.clipped(clip, placed=placed))[2], {})
+
     def test_scan_strips_a_scan_inside_a_form_and_inline_images(self):
         self.assertEqual(checked(corpus.scan(strips=10))[2], {'picture': [1]})
         raw, _made, warned = checked(corpus.form_with_matrix())
