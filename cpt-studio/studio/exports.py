@@ -547,7 +547,7 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         # the state this report is made from (D-X-84), read BEFORE the snapshot: what the report prints is then never
         # older than what it records, and anything committed later - a withdrawal or an install in flight now - makes
         # the next request make it again (customer.changed_since)
-        made_from = customer.report_state(locked.pk, round_)
+        made_from = customer.report_state(locked.pk, round_, fmt)  # release 4.5: a PDF's names its page check
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
         made_from['offers'] = snap['release_3']['offers']

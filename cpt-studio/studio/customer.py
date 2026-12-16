@@ -1357,7 +1357,14 @@ MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_
 # as current: release 1's reuse rule (C5) would otherwise hand out a PDF without the line from the main download button.
 
 
-def report_state(encounter_id, round_=None) -> dict:
+# Release 4.5: the formats whose report prints something of the page check - the PDF alone (the Excel file prints
+# nothing of it: physician_xlsx.REPORT_LEFT_OUT), so only a PDF's state names the check (report_state's 'pages') and
+# only a PDF is judged by it (changed_since): an Excel file never goes stale, nor is charged again, for a check it never
+# printed (the page-warnings refutation, D976)
+PAGE_MARKED_FORMATS = ('pdf',)
+
+
+def report_state(encounter_id, round_=None, fmt=None) -> dict:
     """What a report of the document made now is made from (D-X-84), besides its round - read in the export's
     transaction before its snapshot (studio.exports.create):
 
@@ -1371,11 +1378,12 @@ def report_state(encounter_id, round_=None) -> dict:
                 now - the code's own constant, so it moves only with a release): a report made before release 3.1
                 carries none, and one made before the line's words changed (the AMA's own wording, another year)
                 carries the earlier words, so either is made again (changed_since)
-        pages   release 4.5 - only when the report prints something of ``round_``'s page check (the round reported:
-                page_mark of its own page_facts and stored rows, already loaded, so no statement): a mark of everything
-                it prints of the check - the check's words, each noted line's note and its quotes' short words - so a
-                report release 4.4 made of that round after a switch-back - which carries none - or one made with other
-                words is made again; every other report's state is as before
+        pages   release 4.5 - only for a PDF (``fmt`` in PAGE_MARKED_FORMATS: an Excel file prints nothing of it) and
+                only when the report prints something of ``round_``'s page check (the round reported: page_mark of its
+                own page_facts and stored rows, already loaded, so no statement): a mark of everything it prints of the
+                check - the check's words, each noted line's note and its quotes' short words - so a report release 4.4
+                made of that round after a switch-back - which carries none - or one made with other words is made
+                again; every other report's state is as before
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
@@ -1385,7 +1393,7 @@ def report_state(encounter_id, round_=None) -> dict:
             n=Count('pk'), newest=Max('pk'))
     lists = sorted(release_model.objects.values_list('version', flat=True)) if release_model is not None else []
     made = {'acts': [acts['n'], acts['newest']], 'lists': lists, 'notice': ama.AMA_LINE}
-    pages = page_mark(round_)
+    pages = page_mark(round_) if fmt in PAGE_MARKED_FORMATS else None
     if pages is not None:
         made['pages'] = pages
     return made
@@ -1424,7 +1432,8 @@ def changed_since(export, step=None) -> bool:
     which carries no state at all: it was made before release 3.1, so without the line (refutation round 1's time marks,
     which judged it before, can no longer make it current). Release 4.5: what it printed of the round's page check is
     not what a report prints now (report_state's 'pages' against with_changed_after's pages_now: both absent, None,
-    for a round whose check a report prints nothing of - so no report of such a round goes stale). False for an export
+    for a round whose check a report prints nothing of - so no report of such a round goes stale) - for a PDF alone
+    (PAGE_MARKED_FORMATS: an Excel file prints nothing of the check, so it is never judged by it). False for an export
     read without the marks: judged as before."""
     if not hasattr(export, 'made_from'):
         return False
@@ -1433,7 +1442,8 @@ def changed_since(export, step=None) -> bool:
         return True
     if made.get('notice') != ama.AMA_LINE:  # release 3.1 (R4-7): drawn without the AMA's line, or with other words
         return True
-    if hasattr(export, 'pages_now') and made.get('pages') != export.pages_now:  # release 4.5: its page check's words
+    if (getattr(export, 'fmt', None) in PAGE_MARKED_FORMATS and hasattr(export, 'pages_now')
+            and made.get('pages') != export.pages_now):  # release 4.5: what a PDF printed of its page check
         return True
     if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
         return True

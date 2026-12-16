@@ -13,7 +13,7 @@ from unittest import mock
 
 from django.test import TestCase
 
-from studio import audit, customer, exports, jobs, models, pagecheck, physician_report, state
+from studio import audit, customer, exports, jobs, models, pagecheck, physician_report, physician_xlsx, state
 from tests.support import rounds as r
 from tests.test_physician_report_r3 import (ROUND_ICD10, T0, USER, decided, encounter_double, flat, listed_reports,
                                             recorded_state, round_double)
@@ -213,6 +213,38 @@ class ReportStateTests(r.CustomerCase, TestCase):
                 self.assertEqual(listed_reports(self.client, enc), [('draft', True)])
                 again, answer = self.post(enc)
                 self.assertEqual((again, answer['id']), (200, str(earlier.pk)))
+
+    def approved(self, facts):
+        enc = self.written(facts)
+        for line, code in (('L1', '45385'), ('L2', '45380'), ('L3', '45378')):
+            self.assertEqual(self.decide(enc, line, code, 'approve').status_code, 201)
+        return enc
+
+    def test_an_excel_file_never_names_the_check_nor_goes_stale_for_it(self):
+        # refutation D976 (LOW): report_state added 'pages' whatever the format and changed_since compared it for every
+        # export, so an approved Excel file release 4.4 made of a warned round (its state naming no check) was listed
+        # earlier after the install, and the next request made - and charged - another file with the same cells
+        enc = self.approved(FACTS)
+        round_ = state.latest_round(enc)
+        export = models.ExportArtifact.objects.create(
+            encounter=enc, round=round_, kind=APPROVED, fmt=exports.XLSX, filename='CPT-Studio-approved-r44.xlsx',
+            content=b'PK synthetic', sha256='1' * 64, created_by=self.reviewer)
+        made = customer.report_state(enc.pk)  # no round: what release 4.4's report_state recorded
+        audit.record(self.ws, customer.EXPORT_MADE, encounter=enc, actor=self.reviewer, export=str(export.pk),
+                     round=str(round_.pk), number=round_.number, kind=APPROVED, fmt=exports.XLSX,
+                     writer=physician_xlsx.WRITER, **{customer.MADE_FROM: {**made, 'offers': None}})
+        self.assertEqual(listed_reports(self.client, enc), [('approved', True)])
+        status, answer = self.post(enc, kind=APPROVED, fmt='xlsx')
+        self.assertEqual((status, answer['id']), (200, str(export.pk)))  # answered as stored: never charged again
+        # a PDF of the same round names the check, and an Excel file made now does not
+        status, made_pdf = self.post(enc, kind=APPROVED, fmt='pdf')
+        self.assertEqual((status, recorded_state(made_pdf['id'])['pages']), (201, customer.page_mark(round_)))
+        other = self.approved(FACTS)
+        status, made_xlsx = self.post(other, kind=APPROVED, fmt='xlsx')
+        self.assertEqual(status, 201)
+        self.assertNotIn('pages', recorded_state(made_xlsx['id']))
+        self.assertNotIn('pages', customer.report_state(other.pk, state.latest_round(other), exports.XLSX))
+        self.assertIn('pages', customer.report_state(other.pk, state.latest_round(other), exports.PDF))
 
     def test_the_excel_file_prints_nothing_of_it(self):
         enc = self.written(FACTS)
