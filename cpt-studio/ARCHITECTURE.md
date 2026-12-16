@@ -167,6 +167,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `studio/jobs.py`, `studio/management/commands/run_worker.py` | the job runner, the worker and the coding stage (5.2) |
 | `studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js` | the bulk upload: a batch's files, each one's date of service read before its round 1, the person's dates (5.13) |
 | `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the Word package and its conversion, `docx_package.py` (5.12) |
+| `studio/pagecheck.py` | release 4.5's page check: the rules, the words, and the bounded parse the coding stage runs (5.3b) |
 | `studio/converter_server.py` | the Word converter service, and the worker's side of it (5.12) |
 | `studio/state.py` | the encounter's derived state (5.6) |
 | `studio/decisions.py` | decisions, answers and retries (5.7) |
@@ -198,7 +199,8 @@ The coding path (migration 0016, additive):
   the `context` it was coded with (`{service_date, insurance, answers: [{question, answer}]}`), `state` (`queued`,
   `running`, `done`, `failed`, `cancelled`), its `reader_run` and `checker_run`, their parsed results, the combined
   `codes`, `questions`, `problems` and `citations`, `failure_kind` and the customer's `error` sentence, and for a Word
-  document the PDF it was converted to (`view_pdf_storage_name`, `view_pdf_sha256`).
+  document the PDF it was converted to (`view_pdf_storage_name`, `view_pdf_sha256`); release 4.5 adds `page_facts`
+  (migration 0032, nullable: the page check of the PDF it sends, 5.3b).
 - `CodingAnswer` (immutable) - a member's answer to a question a round asked (at most 2,000 characters).
 - `CodeDecision` (immutable, append-only) - `approve`, `reject` or `revoke` on one code line of one round (its `line`,
   `L1`.. or `M1`.., and the `code` it holds), by a reviewer of a kind, with the attestation an approval carries; ordered
@@ -263,7 +265,8 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
 - `document.py` - the original as the API reads it: a PDF as a base64 document block with citations; a Word file
   converted to PDF (5.12: its package checked and edited, then LibreOffice in a bounded child of 70 s with a memory cap,
   a throwaway home and profile and no inherited environment, in the converter service in production), then sent as a
-  PDF - or refused, with nothing sent (5.12); text and pastes as a text document block. No local PDF parsing.
+  PDF - or refused, with nothing sent (5.12); text and pastes as a text document block. No local PDF parsing changes
+  what is sent: release 4.5's page check (5.3b) reads the same bytes in the worker, for warnings only.
 - `prompts.py` - the reader's and checker's instructions; the practice's date of service, insurance and earlier answers
   travel in the user text, outside the document; the checker also gets the reader's code list and the reader's
   questions with their ids. Each question is written once, in the answer's top-level `questions`, with an id (the
@@ -381,6 +384,29 @@ chose, nor on a round begun before the switch. `CPT_STUDIO_SPECIALTY_CHECK`: `of
 `record` (checked, never stopped; once the switch reads `on`, a decision it recorded for a document not yet coded is
 applied from the reads already paid for) or `on` (the installer's). A dictated note signed on one of the practice's own
 note types is recorded as that specialty (`specialty.from_template`, the hand-off's call) and not checked.
+
+### 5.3b The page check (release 4.5, D956 row 2 and D967; `studio/pagecheck.py`)
+
+A picture-only page reads right through the API's page picture, but a quote from it carries no citation, so nothing on
+it is verified (D967's paid probes). The code job (`jobs._code`, after the document is prepared and its Word view kept,
+before the specialty check and the coder) records on the round, in `CodingRound.page_facts` (migration 0032, nullable),
+which pages of the PDF it sends cannot have their quotes checked against the file: `picture` (a covering picture and
+little text), `drawn_text` (words drawn as shapes), `hidden_text` (text in render mode 3 or 7, or under an opaque
+covering picture - a scanner's text layer), `low_resolution` (the covering picture under 150 dpi), `sideways` (the page
+as shown does not read upright; `/Rotate` alone never warns), `form_fields` (widgets), and the document's `xfa`. It is
+computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
+child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
+the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most 150 s), with pypdf's plain extraction and an
+operator visitor that keeps its own graphics state; images are measured from their dictionaries, never decoded. The web
+never imports pypdf. What is stored is numbers, booleans and fixed words only - never a word of the document, a name or
+a field value - with the derived warnings and the check's version; a resumed pass, or a later round of the same bytes,
+reuses it. Three states every surface keeps apart: NULL (no check: a paste, a text file, a round not yet at its check, a
+round coded by release 4.4), not checked (with why) and checked or partly checked (warnings possibly empty). The words
+are built once, in `pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and
+diagnosis's `page_note`: a cited line whose every citation page has hidden text; an uncited line whose every quote page
+is a flagged page; an uncited quote naming no page of the file while the file has pages with no text); the page, the
+PDF report and the console print them as given. A failure of the check is logged by its class name and never fails,
+stops or holds the round past its own limits.
 
 ### 5.4 Spend, holds and unknown outcomes
 

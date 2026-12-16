@@ -76,7 +76,7 @@ from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, 
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from . import audit, features, models, state
+from . import audit, features, models, pagecheck, state
 from .storage import OriginalCorrupted, in_practice_folder, read_own_original, store_original
 from .fable import (BUSY, CEILING, CONVERT, DECLINED, DOCUMENT, FAILED, HOLD, STORAGE, TOO_LONG, UNAVAILABLE,
                     UNKNOWN, UNREADABLE)
@@ -172,7 +172,11 @@ STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead t
 # reader's, the checker's and, from release 3, the document search's two (R3-11) - at 960 s each at the slowest rate
 # measured (100 tokens a second, whatever the effort: the bound is max_tokens at that rate), and the document's
 # preparation: 7 x 960 + 70 = 6,790 s (D-F-20: 3,600 s before release 3, which covered the coder's two sends; 5,400 s
-# for release 3's four). Never below the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
+# for release 3's four); release 4.5's page check adds at most its wait for the date stage's PDF turn and its bounded
+# parse (pagecheck.WAIT_SECONDS 150 + pagecheck.SECONDS 45): 6,985 s, still under this threshold (tests hold the sum).
+# A date job's own threshold (settings.STALE_RUNNING_SECONDS) is unchanged: its PDF read may now wait one page check's
+# child (at most 45 s) for the turn, and a job a thread of this process runs is never swept anyway (_live). Never below
+# the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
 # StopBoundTests holds the rule): a worker asked to stop sends neither a check's read nor an answer send
 # (worker_stopping), so a parked worker can still finish only one send in flight, or the coder's two. The worker's own
 # threads are never swept (_live).
@@ -865,6 +869,7 @@ def _code(job, round_):
         log.info('round %s: the document was not sent (%s)', round_.pk, exc.code or exc.detail or exc.failure_kind)
         _fail(round_, exc.failure_kind, text=exc.text, data=exc.recorded())
     _keep_view(round_, document, encounter)
+    _page_check(round_, document)  # release 4.5: the pages' facts, before the specialty check and the coder
     from . import specialty  # here: studio.specialty imports this module
     specialty.gate(job, round_, document, coder)  # D572: the specialty check, before the coder's first request
     context = round_.context or {}
@@ -1843,6 +1848,46 @@ def _keep_view(round_, document, encounter):
                 _fail(round_, DOCUMENT if too_large else STORAGE, document=document)
             return
     _update_round(round_, view_pdf_storage_name=name, view_pdf_sha256=document.sha256)
+
+
+# Release 4.5 (D956 row 2, D967): the page check. Only two worker stages exist (STAGES), so this one call in _code
+# covers every round - an upload's, a batch's, an answers round, a retry, an automatic round and a resumed one; both
+# places that write a round done come after it.
+PAGE_CHECKED_KINDS = ('pdf', 'docx')  # a text file and a paste have no pages to check
+PAGE_REUSE_LIMIT = 20  # earlier rounds of the revision looked at for a record to reuse
+
+
+def _page_check(round_, document):
+    """Record on ``round_`` the page check of the PDF it sends (CodingRound.page_facts; studio.pagecheck): computed
+    here, in the worker, on exactly the bytes the round sends (``document.data``, a frozen Document, so nothing the coder
+    is sent changes), never in the web. A text file or a paste is not checked (NULL). The round's own record stands when
+    it was made for these bytes by this version and can stand (pagecheck.current: a resumed or requeued pass parses
+    nothing); else an earlier round's of the same revision, bytes and version is reused; else the PDF is parsed in a
+    bounded child (pagecheck.facts: dates' limits, the date stage's turn - at most pagecheck.WAIT_SECONDS of waiting,
+    then not checked 'busy'). A Word file's conversion is the round's own, so its facts are this round's. The write goes
+    through _update_round inside a savepoint; whatever fails - the parse, the database - is logged by its class name
+    alone and the round goes on: the check never fails, stops or holds a round past its own limits."""
+    if document.kind not in PAGE_CHECKED_KINDS:
+        return
+    try:
+        if pagecheck.current(round_.page_facts, document.sha256):
+            return
+        found = _reused_page_facts(round_, document.sha256)
+        if found is None:
+            found = pagecheck.record(pagecheck.facts(document.data), document.sha256)
+        with transaction.atomic():
+            _update_round(round_, page_facts=found)
+    except Exception as exc:  # noqa: BLE001 - never the round's failure: its class only (a message can quote a row)
+        log.error('round %s: its pages were not checked (%s)', round_.pk, type(exc).__name__)
+
+
+def _reused_page_facts(round_, sha256):
+    """The newest page check another round of ``round_``'s revision made of the PDF of ``sha256`` with this version,
+    which can stand (pagecheck.current), or None - one statement."""
+    stored = (Round.objects.filter(revision_id=round_.revision_id, page_facts__version=pagecheck.VERSION,
+                                   page_facts__pdf_sha256=sha256)
+              .exclude(pk=round_.pk).order_by('-number').values_list('page_facts', flat=True)[:PAGE_REUSE_LIMIT])
+    return next((item for item in stored if pagecheck.current(item, sha256)), None)
 
 
 def _reused(round_, purpose):
