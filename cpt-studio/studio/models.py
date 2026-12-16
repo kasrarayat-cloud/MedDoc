@@ -1212,6 +1212,13 @@ class CodingRound(models.Model):
     # verified words of the document), read by an operator only through the console's content opening; null for a round
     # the check never decided. Nullable with no database default, so release 4.1's worker leaves it NULL.
     specialty_check = models.JSONField(null=True, blank=True)
+    # Release 4.5 (D956 row 2, D967; migration 0032): the page check of the PDF this round sends (studio.pagecheck,
+    # computed in the worker by studio.jobs._page_check before the specialty check and the coder) - numbers, booleans and
+    # fixed words only, never a word of the document, a name or a field value: {version, pdf_sha256, ok, error, pages,
+    # checked, form, warnings, page}. NULL when there is no check: a paste, a text file, a round not yet at its check, or
+    # a round coded by release 4.4 - which never names the column and leaves it NULL on this schema. Not content, so the
+    # console shows it with content closed.
+    page_facts = models.JSONField(null=True, blank=True)
 
     class Meta:
         ordering = ['number']
