@@ -842,6 +842,18 @@ class AKeptWordSaidOnceIsByteIdenticalTests(AutomaticRowCheck, SimpleTestCase):
                              if shaped['shape'] == checks.TABLE else None, section['key'])
         return review
 
+    def unmarked(self, made):
+        """``made`` (a composition or a review) less each table cell's `strong` - the lead's D958 (release 4.5): every
+        cell names its bold run, and none here prints one ([]: this draft has no mark), so the pins measured before
+        stand for everything else, byte for byte."""
+        made = copy.deepcopy(made)
+        cells = [cell for section in made.get('sections', ()) for block in section.get('blocks', ())
+                 for cell in block.get('cells', ())] + [cell for line in made.get('lines', ())
+                                                        if isinstance(line, dict) for cell in line.get('cells', ())]
+        for cell in cells:
+            self.assertEqual(cell.pop('strong'), [])
+        return made
+
     def test_a_kept_word_said_once_after_the_correction_composes_and_reviews_as_before(self):
         measured = {}
         for name, (made, (start, end)) in once_sessions().items():
@@ -857,8 +869,8 @@ class AKeptWordSaidOnceIsByteIdenticalTests(AutomaticRowCheck, SimpleTestCase):
                     'sentence']
                 for choice, sentence_id in (('put_back', offer), ('leave_out', None)):
                     states.append(decided(made(), start, end, choice, sentence_id))
-            measured[name] = (digest([state.composition for state in states]),
-                              digest([with_keep_this_one(self.review_by_hand(state)) for state in states]))
+            measured[name] = (digest([self.unmarked(state.composition) for state in states]),
+                              digest([self.unmarked(with_keep_this_one(self.review_by_hand(state))) for state in states]))
         print('\nONCE_PINS measured:', measured)
         self.assertEqual(measured, ONCE_PINS)
 

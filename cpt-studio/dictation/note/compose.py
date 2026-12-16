@@ -164,7 +164,8 @@ def load(dictation, *, draft=None):
         checking=checking, labels=given, table_check=table_check)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
-    elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author):
+    elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author) \
+            and not _plain_fits(dictation, draft, evaluation, name_row, author):
         evaluation.note_too_long()  # LOSS-2: told before Sign, never a refusal at it
     # D800 (2)'s revision counts every act and record that changes what the page draws: a table check record that
     # changes nothing (lane B's B6k: Evaluation.silent_checks) leaves an act made on the drawing before it made on the
@@ -190,6 +191,17 @@ def _over_cap(dictation, draft, evaluation, name_row, author) -> bool:
     except Exception as refused:  # noqa: BLE001 - not printable, no zone, no name: Sign's own refusals stand
         log.info('a table note\'s pages were not counted (%s)', type(refused).__name__)
         return False
+
+
+def _plain_fits(dictation, draft, evaluation, name_row, author) -> bool:
+    """The lead's D958 (release 4.5): whether a table note over the page cap prints within it with every cell plain - a
+    note over the cap only because of its bold runs prints them plain (Evaluation.unmark: its digest and drawing made
+    again), so a mark never opens an item. False for a note with no bold run (it is over the cap as it prints); one
+    over the cap either way stays plain, its too_long item standing."""
+    if not evaluation.strong_count:
+        return False
+    evaluation.unmark()
+    return not _over_cap(dictation, draft, evaluation, name_row, author)
 
 
 def compose(dictation) -> dict:

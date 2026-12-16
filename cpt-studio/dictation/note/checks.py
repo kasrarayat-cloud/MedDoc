@@ -259,6 +259,28 @@ checked for merged or missing segments. The per-row content question is kept (ea
 as yes), and the row-start read is not made for such a draft. A draft with no labels record (written before B6b) keeps
 the position grouping below, unchanged.
 
+**Bold value marks** (the lead's D958, release 4.5 - Fable's option (d) of FOLLOWUP-1 and its interim side
+emphasis). Cells stay whole runs: no word moves, nothing is set aside, nothing is asked. For each value cell the writer
+also points to the run of it that states the finding - the number with its unit, or the 'no' with what it denies,
+together with any word that changes or limits it - by the labels of its first and last words (dictation.note.schema's
+`value`, stored on the cell as `value_run`); and for a row whose first cell opens with words that name what the next
+rows share, said on their own (a leg), to those words (`opener`, stored on the row item as `opener_run`). ONE place
+decides what prints bold: Evaluation.cell_strong - only in a labelled table answer read by eye; only a dictated, unmerged
+cell; only a run every position of which, first to last, this cell alone prints (one unbroken run inside its own
+cell); for a value cell only where the table check's CHECKED record stands before every act of his, names no dispute
+of the cell and gives the checker's own run of that value (its `runs`, dictation.note.labels.value_runs) as exactly the
+same two positions - the second reading's agreement, read with no new send; for the first column only a run that opens
+the cell and is not the whole of it (no checker reading); at least one of its words left by the trim; and its words
+fitting their column in the faces they print in. Anything else prints the cell plain, exactly as release 4.4 printed
+it, and NOTHING about a mark raises Unreadable, opens an item, changes a word, a position, a claim, a dispute or an act.
+The composition's row blocks and the review's cells name the run (lane R's STRONG: dictation.render.note_document), the
+PDF and the Word file print it bold - and a side row with a heavier rule above it - and the coding text, the shown text
+and every line stay the plain words. The run is part of what he signs: the digest is note_text.digest (the shown text,
+and its runs only when a cell prints one, so every note without one keeps its digest). A table check record that makes
+a value cell bold changes what the page draws, so it is no silent record (D800 (2)); a note over the PDF's page cap only
+because of its bold runs prints plain (Evaluation.unmark, compose.load) - so no item ever comes from a mark. Old drafts
+and stored answers without marks print exactly as before.
+
 **The list** (N17, V1-D-20). A word the trim takes off an item's end (D957/D958: nothing but END_MARKS, a lone "," or
 "." - never a letter or a digit) stays its sentence's position, printed by it, and is no entry. Every position the
 composed body does not print as a located dictated word is on the list, in exactly one entry: the latest edit of his
@@ -1323,6 +1345,8 @@ class Sentence:
     kept: set = dc_field(default_factory=set)           # of those, the words "kept by you"
     origin: str = 'writer'                              # writer, typed (an edit or keep-as-own), answer, gap
     column: str = NOT_A_CELL                            # a table's cell: its column's key (note-answer@2)
+    value_run: tuple | None = None                      # D958: the writer's (first, last) labels of its finding
+    merged: bool = False                                # D792 (2): the cells of one column merged into this one
 
 
 @dataclass
@@ -1332,6 +1356,7 @@ class Item:
     sentences: list
     origin: str = 'writer'                              # writer, answer (a fact's own item), gap
     row: bool = False                                   # a table's row, its sentences its cells (note-answer@2)
+    opener_run: tuple | None = None                     # D958: the writer's (first, last) labels of its opener
 
 
 @dataclass
@@ -1490,6 +1515,10 @@ class Evaluation:
         # lane B's B6p (the lead's D912 P1): set by the claim - the writer's set-aside entries of a labelled answer whose
         # labels fail, in the answer's order (each asked: ASIDE); by the acts - his KEEP_ASIDE of each (entry id: act id)
         self.aside_failed, self.kept_asides = [], {}
+        # release 4.5 (the lead's D958): whether every cell prints plain (unmark: compose.load's page-cap fallback), how
+        # many cells print a bold run now (_compose), and whether the latest table check record was counted silent by
+        # its content (_read_table_check) - it is not when it makes a value cell bold (build)
+        self.marks_off, self.strong_count, self._latest_silent = False, 0, False
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1564,6 +1593,11 @@ class Evaluation:
         self._claim()
         self._one_cell_a_column()
         self._locate_links_and_facts()
+        if self._latest_silent and self._value_strong(self.printed_map()):
+            # D958 (D800 (2)): the latest table check record makes a value cell bold - what the page draws changes - so
+            # it is no silent record; read on the draft as it stood when the record came, before any act of his, so an
+            # act never moves the revision back
+            self.silent_checks -= 1
         if self.label_mode is not None:  # D828: what the draft printed, and each row's anchor, before any act of his
             self.draft_printed = self.printed_map()
             for key in self.template.section_keys:
@@ -1611,8 +1645,10 @@ class Evaluation:
                 self.sections[key].append(Item(id=item['id'], section=key, row=tabled and item['row'], sentences=[
                     Sentence(id=sentence['id'], kind=DICTATED, writer_text=sentence['text'],
                              raw_sources=list(sentence['sources']), sources=[None] * len(sentence['sources']),
-                             column=sentence['column'] if tabled else NOT_A_CELL)
-                    for sentence in item['sentences']]))
+                             column=sentence['column'] if tabled else NOT_A_CELL,
+                             value_run=_stored_run(sentence.get('value_run')) if tabled else None)
+                    for sentence in item['sentences']], opener_run=_stored_run(item.get('opener_run')) if tabled
+                    else None))
         self.original_items = {key: [item.id for item in items] for key, items in self.sections.items()}
 
     def _claim(self):
@@ -1780,8 +1816,12 @@ class Evaluation:
         self.table_check_first = not any(_his_act(act) and before(act) for act in acts)
         # lane B's B6l (the lead's D893 P2): the latest record read after an act of his opens every printed row - it is
         # never silent; an earlier record (superseded) is counted by its own content, as before
+        # D958: a superseded record whose `runs` could make a value cell bold is no silent record (fail-closed: its
+        # bold when it was the latest is not read again); the latest's bold is read on the claimed draft (build)
         self.silent_checks = sum(1 for edit, result in records if self._silent_check(result)
-                                 and (edit != latest[0] or self.table_check_first))
+                                 and (edit != latest[0] or self.table_check_first)
+                                 and (edit == latest[0] or not self._record_could_bold(result)))
+        self._latest_silent = self.table_check_first and self._silent_check(latest[1])
 
     def _same_words(self, dispute) -> bool:
         """Whether a dispute's two copies say the same words - its answer then changes no printed value, whichever copy
@@ -1799,6 +1839,102 @@ class Evaluation:
         return result['state'] == TABLE_CHECKED and all(
             dispute['answer'] == WRITER_COPY or (self._same_words(dispute) and dispute['answer'] != CHECKER_COPY)
             for dispute in result['disputes'])
+
+    # --- release 4.5's bold value marks and side emphasis (the lead's D958; the module's "Bold value marks")
+    def _resolved(self, run):
+        """The transcript positions (first, last) a stored mark's two labels name in this draft's document, or None:
+        a label that is no label of it, or first after last."""
+        if run is None:
+            return None
+        labels = self._label_table()
+        first, last = labels.get(run[0]), labels.get(run[1])
+        if first is None or last is None or first > last:
+            return None
+        return first, last
+
+    def cell_strong(self, sentence, item, printed=None):
+        """THE ONE PLACE THAT DECIDES BOLD (the lead's D958, release 4.5): (i, j) - the words of ``sentence``, a cell of
+        the row ``item``, that print bold, by their places among the words it prints (print_cell: trimmed) - or None,
+        and then the cell prints plain, as release 4.4 printed it. A missing or invalid mark is never an item: nothing
+        here raises Unreadable or opens one. Bold only when ALL of these hold:
+        - the answer is a labelled table answer read by eye (`labelled`), and no fallback turned bold off (unmark);
+        - the cell is dictated, under a column, not merged from two cells of the writer's (_one_cell_a_column);
+        - its mark - the writer's `value_run` for a value column, the row's `opener_run` for the first column - names
+          two labels of this dictation, first not after last (_resolved);
+        - every position from first to last is printed by this cell and by no other sentence (``printed``: the
+          evaluation's printed map unless given) - so the mark is one unbroken run inside its own cell, and a word set
+          aside inside it, taken out by an act, or used twice makes it plain;
+        - a value column's only while a CHECKED table check record stands before every act of his
+          (`table_check_first`), names no dispute of this cell, and its checker's run for this cell (the record's
+          `runs`) is exactly (first, last) - where the two readings differ the cell prints plain (fail-closed: plain
+          while the check is out, was not made, or was read after an act - and every row is then a must-act item);
+        - the first column's (the side emphasis) only when the run opens the cell, and is not the whole cell (the
+          likeliest misuse: a row's own name marked); it has no checker reading;
+        - at least one word of the run survives the trim (a lone mark word at its end is not drawn);
+        - its words fit their column at some size in the faces they print in (note_pdf.word_sizes with the run), so a
+          bold word never opens a too_wide item the plain cell would not."""
+        if self.marks_off or not self.labelled or not item.row or sentence.kind != DICTATED or not sentence.column \
+                or sentence.merged or not sentence.positions:
+            return None
+        columns = [column for column, _ in self.template.section[item.section]['columns']]
+        opener = sentence.column == columns[0]
+        resolved = self._resolved(item.opener_run if opener else sentence.value_run)
+        if resolved is None:
+            return None
+        first, last = resolved
+        printed = self.printed if printed is None else printed
+        if any(position not in sentence.positions or printed.get(position) != [sentence.id]
+               for position in range(first, last + 1)):
+            return None
+        ordered = sorted(sentence.positions)
+        if opener:
+            if first != ordered[0]:
+                return None
+        else:
+            check = self.table_check
+            if check is None or check['state'] != TABLE_CHECKED or not self.table_check_first \
+                    or any(dispute['sentence'] == sentence.id for dispute in check['disputes']) \
+                    or check['runs'].get(sentence.id) != (first, last):
+                return None
+        kept = trim_end(self.transcript.words[position].text for position in ordered)
+        i, j = ordered.index(first), ordered.index(last)
+        if i >= len(kept):
+            return None  # nothing of the run survives the trim
+        j = min(j, len(kept) - 1)
+        if opener and j >= len(kept) - 1:
+            return None  # the whole cell is no opener
+        width = note_pdf.cell_width(len(columns), columns.index(sentence.column))
+        if note_pdf.word_sizes(' '.join(kept), width, (i, j)) is None:
+            return None
+        return i, j
+
+    def _value_strong(self, printed) -> bool:
+        """Whether a value cell (any cell but a row's first column's) prints a bold run with ``printed`` (D958): only a
+        table check record can make one - the side emphasis needs none - so the latest record is silent only without
+        one (build)."""
+        for key in self.template.section_keys:
+            first = (self.template.section[key]['columns'] or (('',),))[0][0]
+            for item in self.sections[key]:
+                if item.row and any(sentence.column != first and self.cell_strong(sentence, item, printed) is not None
+                                    for sentence in item.sentences):
+                    return True
+        return False
+
+    def _record_could_bold(self, result) -> bool:
+        """Whether a table check record's `runs` name, for some cell, exactly the run its writer's mark names (D958): such
+        a record could make a value cell bold, so a superseded one is never counted silent (fail-closed)."""
+        runs = result.get('runs') or {}
+        return any(runs.get(sentence.id) is not None and runs.get(sentence.id) == self._resolved(sentence.value_run)
+                   for key in self.template.section_keys for item in self.sections[key] if item.row
+                   for sentence in item.sentences)
+
+    def unmark(self):
+        """Print every cell plain (D958): compose.load's page-cap fallback - a note over the PDF's page cap only because
+        of its bold runs prints them plain, so a mark never opens an item. The composition, its lines and its digest are
+        made again; what prints as text, the items and the acts change in nothing."""
+        if self.readable and not self.marks_off:
+            self.marks_off = True
+            self._compose()
 
     def _repins(self, order, found_all, tagged) -> dict:
         """Lane B's B6k (the owner's D889): {order number: the checker's copy} for each cell the table check's referee
@@ -2247,6 +2383,7 @@ class Evaluation:
                     first.raw_sources += sentence.raw_sources
                     first.sources += sentence.sources
                     first.positions |= sentence.positions
+                    first.merged = True  # D958: a merged cell prints no bold run (cell_strong)
                 item.sentences = merged
 
     def _locate_links_and_facts(self):
@@ -2757,12 +2894,21 @@ class Evaluation:
         sections, self.section_printed, self.row_number = [], {}, {}
         self.fixed_lines, self.fixed_line_of, context = [], {}, []
         self.table_rows = []
+        strong_count = 0
         for section in template.sections:
             key, blocks, columns = section['key'], [], section['columns']
             for item in self.sections[key]:
-                # a row's cells name their column (lane R reads a row's cells by it, note_document.row_cells)
-                parts = [{'kind': sentence.kind, 'id': sentence.id, 'text': self.sentence_text(sentence),
-                          **({'column': sentence.column} if item.row else {})} for sentence in item.sentences]
+                # a row's cells name their column (lane R reads a row's cells by it, note_document.row_cells); a cell
+                # printing a bold run names it (D958: cell_strong, the one place that decides it - note_document STRONG)
+                parts = []
+                for sentence in item.sentences:
+                    part = {'kind': sentence.kind, 'id': sentence.id, 'text': self.sentence_text(sentence),
+                            **({'column': sentence.column} if item.row else {})}
+                    strong = self.cell_strong(sentence, item) if item.row else None
+                    if strong is not None and part['text']:
+                        part['strong'] = list(strong)
+                        strong_count += 1
+                    parts.append(part)
                 parts = [part for part in parts if part['text']]
                 if parts:
                     parts += [{'kind': 'fixed', 'id': f'{slot[0]}:{slot[1]}', 'text': line}
@@ -2775,7 +2921,9 @@ class Evaluation:
                             # to every check, so a row whose column two sentences print in is never composed
                             raise Unreadable('composition')
                         texts = note_document.row_cells([column for column, _ in columns], parts)
-                        block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
+                        runs = {part['column']: part['strong'] for part in parts if 'strong' in part}
+                        block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell,
+                                                       'strong': list(runs.get(column, []))}
                                                       for (column, title), cell in zip(columns, texts)])
                         self.row_number[item.id] = 1 + sum(1 for each in blocks if each.get('row'))
                         # BP-10: the row as the check reads it and the note prints it - its one line; and its cells,
@@ -2832,7 +2980,8 @@ class Evaluation:
                     'items': [{'item': block['item'], **({'row': True} if block.get('row') else {}), 'blocks': [
                         {'kind': note_document.SENTENCE if part['kind'] in (DICTATED, TYPED) else note_document.FIXED,
                          'text': part['text'], 'id': part['id'],
-                         **({'column': part['column']} if 'column' in part else {})} for part in block['parts']],
+                         **({'column': part['column']} if 'column' in part else {}),
+                         **({'strong': list(part['strong'])} if 'strong' in part else {})} for part in block['parts']],
                         **({'numbered': False} if section['shape'] == 'numbered' and block['number'] is None else {})}
                         for block in blocks]}
                 if section['shape'] == TABLE:  # lane R's table: its columns (its rows are its first items, above)
@@ -2869,7 +3018,10 @@ class Evaluation:
         except note_document.NotPrintable:
             raise Unreadable('composition') from None
         self.text = '\n'.join(line.text for line in self.shown_lines)
-        self.sha256 = hashlib.sha256(self.text.encode('utf-8')).hexdigest()
+        # D958: what is signed - the shown text, and its bold runs when a cell prints one (note_text.digest, the ONE
+        # digest the page and Sign compare); the shown text's own sha256 for a note with none, as before
+        self.sha256 = note_text.digest(self.shown_lines)
+        self.strong_count = strong_count
         composition.update({'lines': [line.text for line in self.shown_lines if line.kind != note_text.IDENTITY],
                             'text': self.text, 'sha256': self.sha256})
         self.composition = composition
@@ -3483,6 +3635,7 @@ class Evaluation:
                 elif line.kind == note_text.ROW:
                     block = section['blocks'][line.item]  # the row's block: composition items are its blocks, in order
                     shown['cells'] = [{'column': cell['column'], 'title': cell['title'], 'text': cell['text'],
+                                       'strong': list(cell.get('strong', [])),  # D958: [] or [i, j], what is drawn bold
                                        'sentences': [{'id': part['id'], 'text': part['text'],
                                                       'held_by': list(self.holds.get(part['id'], ()))}
                                                      for part in block['parts']
@@ -4898,7 +5051,33 @@ def _table_check_result(op, size):
             return None
         read.append({key: dispute[key] for key in ('sentence', 'table', 'item', 'column', 'answer')}
                     | {'printed': list(printed), 'heard': list(heard)})
-    return {'state': op['state'], 'kind': op.get('kind') or '', 'disputes': read}
+    return {'state': op['state'], 'kind': op.get('kind') or '', 'disputes': read, 'runs': _check_runs(op.get('runs'), size)}
+
+
+def _check_runs(raw, size) -> dict:
+    """The lead's D958 (release 4.5): a table check record's `runs` - for each value cell the checker agreed with, the
+    first and last transcript positions of the checker's own words for that value ({sentence id: [first, last]},
+    dictation.note.labels.value_runs) - as {sentence id: (first, last)}. A record without it (release 4.4's) has none;
+    a malformed one (not that shape, a position outside the transcript's ``size`` words, first after last) gives none
+    at all: it drops the bold runs only, never the record, which a refusal would leave every row asked."""
+    if not isinstance(raw, Mapping):
+        return {}
+    runs = {}
+    for sentence_id, run in raw.items():
+        if not isinstance(sentence_id, str) or not isinstance(run, list) or len(run) != 2 \
+                or any(type(at) is not int for at in run) or not 0 <= run[0] <= run[1] < size:
+            return {}
+        runs[sentence_id] = (run[0], run[1])
+    return runs
+
+
+def _stored_run(raw):
+    """A stored mark (D958: a cell's `value_run`, a row's `opener_run` - dictation.note.schema's two labels, first and
+    last) as (first, last), or None for none or for anything else: a mark never makes a draft unreadable, and an
+    invalid one prints its cell plain."""
+    if isinstance(raw, (list, tuple)) and len(raw) == 2 and all(isinstance(label, str) and label for label in raw):
+        return raw[0], raw[1]
+    return None
 
 
 def _judgement(text, asked) -> str:

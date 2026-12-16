@@ -76,7 +76,10 @@ least one is: words the checker gave to no cell (an opener, a joining word, a na
 a boundary is never a disagreement. Any other cell - the checker heard it in another row or column, or heard none of it
 - is a DISPUTE: the writer's printed copy and the matched checker row's copy of the same column (none when it heard
 none), so every value displaced onto another row's copy is a dispute of its own cell, and the referee is asked which
-spoken copy holds THAT row's value (the row named by its name copy, which both readings share).
+spoken copy holds THAT row's value (the row named by its name copy, which both readings share). Release 4.5 (the lead's
+D958): the record also keeps, for each VALUE cell that agrees, the checker's own words for that value as one run of
+positions (value_runs, `runs`) - the second reading a writer's bold mark is compared with, with no new send and no change
+to the checker's request: a cell prints its run bold only where the two are the same run (dictation.note.checks).
 
 THE REFEREE (build_referee), only when there are disputes, ONE Fable read per note (adapter REFEREE_VERSION): the same
 labelled transcript and definitions, and for each disputed cell its table, its row (by the labelled words that name it),
@@ -814,18 +817,16 @@ def read_check(raw, transcript, template) -> TableRead:
     return TableRead(True, '', tuple(cells))
 
 
-def disputes(evaluation, read) -> list:
-    """THE COMPARISON (see the module): each cell the writer's draft prints (``evaluation``: the draft as stored, no act of
-    his) that does not agree with the checker's ``read`` (a valid TableRead), in the note's order - {sentence, table,
-    item, column, printed, heard}: the cell's id, its table and row, its column, the positions it prints and the positions
-    of its matched checker row's cell of the same column ([] when that row gave no such cell, or no checker row's name
-    shares the writer row's name copy: _named_row). Positions only; nothing here reads what a word means."""
+def _compared(evaluation, read):
+    """THE COMPARISON's one reading (see the module), cell by cell in the note's order: (table key, its first column,
+    the row, the cell, whether it AGREES, the positions of its matched checker row's cell of the same column - () when
+    that row gave no such cell, or no checker row's name shares the writer row's name copy: _named_row) for each
+    dictated cell the writer's draft prints. disputes() and value_runs() read it; positions only."""
     assigned, heard_cells = {}, {}
     for key, number, column, positions in read.cells:
         heard_cells[(key, number, column)] = positions
         for position in positions:
             assigned[position] = (key, number, column)
-    found = []
     for key in evaluation.template.section_keys:
         section = evaluation.template.section[key]
         if section['shape'] != checks.TABLE:
@@ -839,12 +840,35 @@ def disputes(evaluation, read) -> list:
                 if sentence.kind != checks.DICTATED or not sentence.column or not sentence.positions:
                     continue
                 hits = {assigned[position] for position in sentence.positions if position in assigned}
-                if home is not None and hits == {(home[0], home[1], sentence.column)}:
-                    continue  # it agrees: what the checker heard of it is its matched row's cell of its column
+                # it agrees: what the checker heard of it is its matched row's cell of its column
+                agrees = home is not None and hits == {(home[0], home[1], sentence.column)}
                 heard = heard_cells.get((home[0], home[1], sentence.column), ()) if home is not None else ()
-                found.append({'sentence': sentence.id, 'table': key, 'item': item.id, 'column': sentence.column,
-                              'printed': sorted(sentence.positions), 'heard': sorted(heard)})
-    return found
+                yield key, first, item, sentence, agrees, heard
+
+
+def disputes(evaluation, read) -> list:
+    """THE COMPARISON (see the module): each cell the writer's draft prints (``evaluation``: the draft as stored, no act of
+    his) that does not agree with the checker's ``read`` (a valid TableRead), in the note's order - {sentence, table,
+    item, column, printed, heard}: the cell's id, its table and row, its column, the positions it prints and the positions
+    of its matched checker row's cell of the same column ([] when that row gave no such cell, or no checker row's name
+    shares the writer row's name copy: _named_row). Positions only; nothing here reads what a word means."""
+    return [{'sentence': sentence.id, 'table': key, 'item': item.id, 'column': sentence.column,
+             'printed': sorted(sentence.positions), 'heard': sorted(heard)}
+            for key, _first, item, sentence, agrees, heard in _compared(evaluation, read) if not agrees]
+
+
+def value_runs(evaluation, read) -> dict:
+    """The lead's D958 (release 4.5; the build plan's route a - the checker's request does not change): for each VALUE
+    cell (any column but its table's first) the writer's draft prints that AGREES with the checker's ``read``, the
+    checker's own words for that value - its matched row's cell of that column, the words its answer says that value
+    with - as {sentence id: [first, last]}, their first and last transcript positions; only where those words are one
+    unbroken run. dictation.note.checks prints a cell's bold run only where the writer's mark is exactly this run (the
+    two readings agree); a cell the checker heard in pieces, or disputed, has none. Positions only."""
+    runs = {}
+    for _key, first, _item, sentence, agrees, heard in _compared(evaluation, read):
+        if agrees and sentence.column != first and heard and list(heard) == list(range(heard[0], heard[0] + len(heard))):
+            runs[sentence.id] = [heard[0], heard[-1]]
+    return runs
 
 
 def _named_row(key, first, item, assigned):
@@ -930,13 +954,15 @@ def read_referee(raw, found) -> tuple | None:
 
 
 def check_record(*, state, kind='', job=None, run=None, request=None, found=(), answers=None, referee=None,
-                 reused=False, resent=None, refused=None) -> dict:
+                 reused=False, resent=None, refused=None, runs=None) -> dict:
     """The check's record, appended to the draft's act log by nobody (dictation.note.checks.TABLE_CHECK): its state
     (CHECKED, or NOT_CHECKED with the kind of its end), the job, the checker's run and request, each dispute with its
     answer (the referee's, or NO_ANSWER when none stands), and the referee's own {state, kind, run, request} (and
     `reused` when its read was reused). Lane B's B6l: `resent` - each read sent ONCE more and how its first send ended;
-    lane B's B6n: `resend_refused` - each read whose one re-send was refused, and what refused it. Ids, kinds, states,
-    hashes and transcript positions only."""
+    lane B's B6n: `resend_refused` - each read whose one re-send was refused, and what refused it. Release 4.5 (the lead's
+    D958): `runs` - each agreeing value cell's checker run (value_runs), only when there is one; release 4.4 reads no
+    such key, and the checks drop a malformed one, never the record. Ids, kinds, states, hashes and transcript positions
+    only."""
     given = list(answers) if answers is not None else [NO_ANSWER] * len(found)
     made = {'op': TABLE_CHECK, 'state': state, 'kind': kind, 'job': job, 'run': str(run.pk) if run is not None else '',
             'request': request.sha256 if request is not None else '',
@@ -949,6 +975,8 @@ def check_record(*, state, kind='', job=None, run=None, request=None, found=(), 
         made['resent'] = {read: dict(first) for read, first in resent.items()}
     if refused:  # lane B's B6n (R15-IDEN-1, R15-GATE-3): a failed read whose one re-send was refused - never sent
         made['resend_refused'] = {read: dict(first) for read, first in refused.items()}
+    if runs:  # D958: the checker's runs of the value cells it agreed with - what a writer's bold mark is compared with
+        made['runs'] = {sentence: list(run) for sentence, run in runs.items()}
     return made
 
 
@@ -1211,7 +1239,7 @@ def check_table(job, *, now):
                        'run': str(settled.run.pk) if settled.run is not None else '', 'request': asked.sha256}
             answers = given
     made = check_record(state=CHECKED, job=job.pk, run=run, request=request, found=found, answers=answers,
-                        referee=referee, reused=reused, resent=resent, refused=refused)
+                        referee=referee, reused=reused, resent=resent, refused=refused, runs=value_runs(written, read))
     if not _record_check(dictation, draft, job, made):
         return note_stage.NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=ANSWERED_LATE)
     loaded = compose.load(dictation)

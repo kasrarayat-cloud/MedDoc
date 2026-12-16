@@ -160,12 +160,13 @@ class TheTablePrintsTests(AutomaticRowCheck, TablePartitionMixin, TableCase):
 
         def said(sentence_id, text):
             return {'id': sentence_id, 'text': text, 'held_by': []}
+        # each cell names its bold run (the lead's D958): [] - an unlabelled draft's cells print plain
         self.assertEqual(first['cells'], [
-            {'column': 'vein', 'title': 'Vein and segment', 'text': 'Great saphenous vein at the junction',
+            {'column': 'vein', 'title': 'Vein and segment', 'text': 'Great saphenous vein at the junction', 'strong': [],
              'sentences': [said('s3', 'Great saphenous vein at the junction')]},
-            {'column': 'diameter', 'title': 'Diameter', 'text': 'six millimeters',
+            {'column': 'diameter', 'title': 'Diameter', 'text': 'six millimeters', 'strong': [],
              'sentences': [said('s4', 'six millimeters')]},
-            {'column': 'reflux', 'title': 'Reflux', 'text': 'with reflux of two seconds',
+            {'column': 'reflux', 'title': 'Reflux', 'text': 'with reflux of two seconds', 'strong': [],
              'sentences': [said('s5', 'with reflux of two seconds')]}])
         self.assertEqual(rows[2]['section'], 'perforators')
         # an empty cell is drawn empty, every column in its place
