@@ -9,8 +9,8 @@ then compare such quotes with the page. The warnings say which pages, and why:
     picture         a covering picture, under PICTURE_CHARS characters of text and under HIDDEN_CHARS hidden ones
     drawn_text      under DRAWN_CHARS characters, no covering picture, at least DRAWN_PAINTS path paints (words drawn
                     as outlines): the same "no machine-readable text" fact
-    hidden_text     at least HIDDEN_CHARS hidden characters - text in render mode 3 or 7, or painted before an opaque
-                    covering picture that hides it (a scanner's text layer) - with or without a picture
+    hidden_text     at least HIDDEN_CHARS hidden characters - text in render mode 3 or 7 or shown at alpha 0, or painted
+                    before an opaque covering picture that hides it (a scanner's text layer) - with or without a picture
     low_resolution  a picture or hidden_text page whose largest covering picture is under LOW_DPI at its placed size
     sideways        the page as shown does not read upright: its text runs at 90, 180 or 270 degrees once /Rotate is
                     applied, or a picture page shows wider than it is tall. /Rotate is stored but never warns on its own
@@ -768,10 +768,10 @@ class _Visitor:
     """What one page's operations show, followed through visitor_operand_before and visitor_operand_after: the
     graphics state (_State: the matrix, the text render mode, the fill and stroke alpha, a soft mask, the current font's
     code width) saved by q and by each form, the resources of the form being read, the text shown at each right angle,
-    the text hidden (render mode 3 or 7, or under an opaque covering picture painted after it), the path paints, and
-    every image spanning the page - a see-through one (a soft mask, an alpha under 1) counts toward a covering picture
-    but hides nothing, and one painted at alpha 0 shows nothing. It never raises but _Deadline at the page's top level;
-    anything else it cannot follow makes the page unread (``broken``)."""
+    the text hidden (render mode 3 or 7, shown at alpha 0, or under an opaque picture painted after it), the path
+    paints, and every image spanning the page - a see-through one (a soft mask, an alpha under 1) counts toward a
+    covering picture but hides nothing, and one painted at alpha 0 shows nothing. It never raises but _Deadline at the
+    page's top level; anything else it cannot follow makes the page unread (``broken``)."""
 
     def __init__(self, box, rotate, unit, deadline, resources):
         from pypdf.generic import NameObject, TextStringObject
@@ -926,13 +926,23 @@ class _Visitor:
             quarter = int(((angle + 45) % 360) // 90)
             if abs((angle - quarter * 90 + 180) % 360 - 180) <= TURN_TOLERANCE:
                 self.turn[quarter] += shown
-        if self.state.mode in HIDDEN_MODES:
+        if self._unseen():
             self.hidden += shown
         elif self.box is not None and self.box[0] <= x <= self.box[2] and self.box[1] <= y <= self.box[3]:
             if len(self.runs) >= TEXT_RUNS:
                 self.broken = True
             else:
                 self.runs.append((x, y, shown))
+
+    def _unseen(self) -> bool:
+        """Whether text shown now paints nothing: render mode 3 or 7, or every way its mode paints it - filling (modes
+        0, 2, 4, 6) at the fill alpha, stroking (1, 2, 5, 6) at the stroke alpha - at alpha 0 (a text layer made
+        invisible by a transparent graphics state instead of render mode 3)."""
+        mode = self.state.mode
+        if mode in HIDDEN_MODES:
+            return True
+        fills, strokes = mode in (0, 2, 4, 6), mode in (1, 2, 5, 6)
+        return (not fills or self.state.fill <= 0) and (not strokes or self.state.stroke <= 0)
 
     def _do(self, operands) -> bool:
         """An XObject painted: an image is measured; a form opens a frame of its own (its resources, its matrix times

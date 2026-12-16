@@ -188,6 +188,19 @@ class KindTests(SimpleTestCase):
         self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
         self.assertEqual(checked(corpus.washed(1.0, typed_before=40))[2], {'hidden_text': [1]})  # opaque: it hides
 
+    def test_text_shown_at_alpha_0_is_hidden(self):
+        # refutation D976 (LOW): a text layer made invisible by a transparent graphics state (/ca 0 /CA 0) instead of
+        # render mode 3 counted as seen - and its characters kept the scan under it from being called anything
+        raw, _made, warned = checked(corpus.clear_layer(0.0))
+        self.assertEqual(warned, {'hidden_text': [1]})
+        self.assertEqual((first(raw)['hidden'], first(raw)['chars']), (1836, 1836))
+        self.assertEqual(checked(corpus.clear_layer(0.0, scan=False))[2], {'hidden_text': [1]})  # no picture under it
+        self.assertEqual(checked(corpus.clear_layer(0.0, mode=1, scan=False))[2], {'hidden_text': [1]})  # stroked
+        # the controls: half-transparent text is seen; render mode 3 is hidden as before
+        raw, _made, warned = checked(corpus.clear_layer(0.5, scan=False))
+        self.assertEqual((warned, first(raw)['hidden']), ({}, 0))
+        self.assertEqual(checked(corpus.clear_layer(1.0, mode=3))[2], {'hidden_text': [1]})
+
     def test_scan_strips_a_scan_inside_a_form_and_inline_images(self):
         self.assertEqual(checked(corpus.scan(strips=10))[2], {'picture': [1]})
         raw, _made, warned = checked(corpus.form_with_matrix())

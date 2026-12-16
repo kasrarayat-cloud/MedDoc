@@ -332,6 +332,17 @@ def washed(alpha: float, *, typed_before: int = 0, typed_after: int = 0) -> byte
     return one_page(content, resources, objects={5: gray_image(2550, 3300)})
 
 
+def clear_layer(alpha: float = 0.0, *, mode: int = 0, scan: bool = True, lines: int = 40) -> bytes:
+    """``lines`` typed lines shown in render mode ``mode`` at the fill and stroke alpha ``alpha`` (an ExtGState /ca and
+    /CA) - at 0, a text layer nobody sees, as some scanners write one instead of render mode 3 - over a full-page scan
+    (``scan``) or on a page of its own."""
+    content = (b'q 612 0 0 792 0 0 cm /Im1 Do Q ' if scan else b'') + typed_ops(lines, mode=mode, gs=b'G0')
+    alpha_ = repr(float(alpha)).encode()
+    resources = (b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' /ExtGState << /G0 << /Type /ExtGState /ca ' + alpha_
+                 + b' /CA ' + alpha_ + b' >> >> >>')
+    return one_page(content, resources, objects={5: gray_image(2550, 3300)})
+
+
 def form_with_matrix(width: int = 2550, height: int = 3300) -> bytes:
     """A scan inside a Form XObject whose /Matrix scales the unit square to the page: the page paints only the form."""
     return one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> >>', objects={
