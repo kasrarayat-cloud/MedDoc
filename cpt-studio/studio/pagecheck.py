@@ -12,7 +12,8 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     its body shows under STAMP_CHARS characters (a stamp-sized scrap at most); with more body text they
                     say it MAY be one (the second refutation, D983: an e-signature or index line typed on a scan has the
                     facts of a typed page's last lines on a letterhead picture, and the safe side of that tie is a soft
-                    warning on both, never an all-clear on the scan)
+                    warning on both, never an all-clear on the scan) - as they do where only see-through images cover
+                    the page and its body shows DRAWN_CHARS characters or more (a letter's soft-masked template)
     drawn_text      under DRAWN_CHARS characters of text outside its edge bands, no covering picture, at least
                     DRAWN_PAINTS path paints (words drawn as outlines): the same "no machine-readable text" fact
     hidden_text     at least HIDDEN_CHARS hidden characters, and at least as many as its body shows - half of the page's
@@ -263,7 +264,16 @@ def entry(raw) -> Optional[dict]:
             'paints': count(raw.get('paints')), 'turn': _turn(raw.get('turn')),
             'rotate': rotate, 'wide': raw.get('wide') is True,
             'widgets': count(raw.get('widgets')), 'body': count(raw.get('body')),
-            'images': number(raw.get('images'), 1.0, 3)}  # None where not measured (a page with text: bare)
+            'images': number(raw.get('images'), 1.0, 3),  # None where not measured (a page with text: bare)
+            'solid': _solid(raw)}
+
+
+def _solid(raw: dict) -> float:
+    """A page's cover by its pictures that are not see-through, as stored: never over its cover, and its cover where an
+    entry has none (a record made before it was measured holds no see-through picture apart)."""
+    cover = number(raw.get('cover'), 1.0, 3) or 0.0
+    solid = number(raw.get('solid'), 1.0, 3)
+    return cover if solid is None else min(solid, cover)
 
 
 # --- the rules ---------------------------------------------------------------------------------------------------------
@@ -301,9 +311,14 @@ def hides_text(facts: dict) -> bool:
 
 
 def picture_sure(facts: dict) -> bool:
-    """Whether a picture page IS a picture of a page - its body shows under STAMP_CHARS characters (a stamp, a scrap) -
-    rather than one it MAY be (its words hedge: D983)."""
-    return facts['body'] < STAMP_CHARS
+    """Whether a picture page IS a picture of a page - its body shows under STAMP_CHARS characters (a stamp, a scrap),
+    under a covering picture of images that are not see-through, or no body text at all (under DRAWN_CHARS) beside a
+    see-through one - rather than one it MAY be (its words hedge: D983). A see-through picture alone - a letter's
+    template background saved with a soft mask - makes a page beside body text a page that may be a picture, never one
+    that is (the second refutation's LOW), and never nothing: a picture of a page saved with an alpha channel is
+    see-through too, and a typed stamp on it is not body text (D983's principle)."""
+    see_through = facts['solid'] < COVER_AREA <= facts['cover'] and facts['body'] >= DRAWN_CHARS
+    return facts['body'] < STAMP_CHARS and not see_through
 
 
 def all_hidden(facts: dict) -> bool:
@@ -1269,8 +1284,9 @@ class _Visitor:
         figures = [figure for figure in figures if math.isfinite(figure)]
         clear = soft or self.state.masked or self.state.fill < 1  # see-through: what is under it shows
         # (left, bottom, right, top, its lower dpi figure, whether that figure may stand for the covering picture's -
-        # an opaque image's or a stencil mask's, never a see-through overlay's or a colour-keyed one's)
-        seen = (left, bottom, right, top, min(figures) if figures else None, not (clear or keyed))
+        # an opaque image's or a stencil mask's, never a see-through overlay's or a colour-keyed one's -, whether it is
+        # see-through)
+        seen = (left, bottom, right, top, min(figures) if figures else None, not (clear or keyed), clear)
         if len(self.images) < IMAGES:  # every image that shows, for a page with no text (BARE_AREA)
             self.images.append(seen)
         else:
@@ -1299,12 +1315,13 @@ class _Visitor:
     def facts(self, number_: int, chars: int, widgets: int) -> dict:
         if self.broken:
             return {'n': number_, 'read': False}
-        cover, images, dpi, wide = 0.0, None, None, False
+        cover, solid, images, dpi, wide = 0.0, 0.0, None, None, False
         hidden = int(min(self.hidden, chars))
         body = int(min(sum(run[2] for run in self.runs if not run[3]), chars - hidden))  # shown outside the edge bands
         if self.box is not None:
             width, height = self.box[2] - self.box[0], self.box[3] - self.box[1]
             cover = min(_union(self.pictures) / (width * height), 1.0)
+            solid = min(_union([item for item in self.pictures if not item[6]]) / (width * height), 1.0)
             if not hidden and not body:  # no machine-readable text outside the edge bands: images of any size count
                 images = 1.0 if self.crowded else min(_union(self.images) / (width * height), 1.0)
             # the covering picture's resolution is its sharpest image's, whatever the order they were painted in: a
@@ -1322,7 +1339,8 @@ class _Visitor:
         return {'n': number_, 'read': True, 'chars': int(chars), 'hidden': hidden,
                 'cover': float(cover), 'dpi': float(dpi) if dpi is not None else None, 'paints': int(self.paints),
                 'turn': [int(item) for item in self.turn], 'rotate': int(self.rotate), 'wide': bool(wide),
-                'widgets': int(widgets), 'body': body, 'images': float(images) if images is not None else None}
+                'widgets': int(widgets), 'body': body, 'images': float(images) if images is not None else None,
+                'solid': float(solid)}
 
 
 def _clipped(clip, shape):

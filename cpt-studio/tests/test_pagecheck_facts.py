@@ -311,6 +311,33 @@ class KindTests(SimpleTestCase):
         self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
         self.assertEqual(checked(corpus.washed(1.0, typed_before=40))[2], {'hidden_text': [1]})  # opaque: it hides
 
+    def test_a_see_through_picture_beside_body_text_may_be_a_picture_and_never_is_one(self):
+        # the second refutation (D983, LOW): a letter's signature page - "Sincerely," and the signer, 27 characters - on
+        # a full-page template background saved with a soft mask was "a picture of a page", and so was the signer's
+        # line; a see-through picture alone now makes a page beside body text one that may be a picture...
+        block = ((54, 600, 'Sincerely,', 11, 0), (54, 560, 'Made-up Surgeon, MD', 11, 0))
+        raw, made, warned = checked(corpus.scan_lines(*block, pixels=(1275, 1650), soft=True))
+        self.assertEqual((warned, first(raw)['body'], first(raw)['cover']), ({'picture': [1]}, 27, 1.0))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        self.assertEqual(first(raw)['solid'], 0.0)  # no image that is not see-through covers it
+        self.assertIn('page 1, which may be a picture of a page,',
+                      pc.line_note(made, [{'text': 'Made-up Surgeon, MD', 'page': 1}], False)['text'])
+        # ...never nothing (D983's principle: a picture of a page saved with an alpha channel is see-through too, and a
+        # stamp of 33 characters typed on it may be all its text), and surely one with no body text: a stamp under
+        # DRAWN_CHARS, or none - as the same block over an opaque picture is (STAMP_CHARS)
+        raw, made, warned = checked(corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026 BY MADE-UP CLINIC', 10, 0),
+                                                      soft=True))
+        self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 33))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        for name, data in (('a 17-character stamp', corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026', 10, 0),
+                                                                      soft=True)),
+                           ('no text', corpus.scan_lines(soft=True)),
+                           ('the block over an opaque picture', corpus.scan_lines(*block, pixels=(1275, 1650)))):
+            with self.subTest(page=name):
+                raw, made, warned = checked(data)
+                self.assertEqual(warned, {'picture': [1]})
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+
     def test_text_shown_at_alpha_0_is_hidden(self):
         # refutation D976 (LOW): a text layer made invisible by a transparent graphics state (/ca 0 /CA 0) instead of
         # render mode 3 counted as seen - and its characters kept the scan under it from being called anything

@@ -108,6 +108,21 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'turn': [200, 0, 0, 0], 'body': 200}), [])
         self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'hidden': 49, 'turn': [200, 0, 0, 0], 'body': 151}), [])
 
+    def test_a_see_through_picture_alone_makes_a_page_beside_body_text_one_that_may_be_a_picture(self):
+        # the second refutation (D983, LOW): a see-through picture (solid under COVER_AREA, cover over it) is surely a
+        # picture of a page only where the body shows no text (under DRAWN_CHARS); beside body text it may be one
+        def sure(**facts):
+            entry = pc.entry(page(**facts))
+            return pc.page_kinds(entry), pc.picture_sure(entry)
+
+        clear = {**SCAN, 'solid': 0.0}
+        self.assertEqual(sure(**{**clear, 'chars': 27, 'turn': [27, 0, 0, 0]}), (['picture'], False))
+        self.assertEqual(sure(**{**clear, 'chars': 19, 'turn': [19, 0, 0, 0]}), (['picture'], True))
+        self.assertEqual(sure(**clear), (['picture'], True))
+        self.assertEqual(sure(**{**SCAN, 'solid': 0.55, 'chars': 27, 'turn': [27, 0, 0, 0]}), (['picture'], True))
+        self.assertEqual(sure(**{**SCAN, 'chars': 27, 'turn': [27, 0, 0, 0]}), (['picture'], True))  # stored: its cover
+        self.assertEqual(pc.entry(page(**{**SCAN, 'solid': 1.0, 'cover': 0.6}))['solid'], 0.6)  # never over the cover
+
     def test_hidden_text_behind_a_picture_is_hidden_text_not_picture(self):
         self.assertEqual(kinds(**OCR), ['hidden_text'])
         self.assertEqual(kinds(**{**OCR, 'chars': 49, 'hidden': 49}), ['picture'])

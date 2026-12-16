@@ -220,14 +220,16 @@ RELEASE_BANDS = ((36, 776, 'Made-up Health System - Medical Records Release - Pa
                  (36, 20, 'Printed 12/01/2026 14:32 by made-up.user - Request 000000 - Page 3 of 12', 7, 0))
 
 
-def scan_lines(*lines, ocr: int = 0, pixels=(2550, 3300)) -> bytes:
-    """A full-page scan, then ``ocr`` lines of a scanner's text layer over it (render mode 3, from 700 points), then
+def scan_lines(*lines, ocr: int = 0, pixels=(2550, 3300), soft: bool = False) -> bytes:
+    """A full-page scan - with a soft mask of its own when ``soft`` (a picture saved with an alpha channel, a letter's
+    template background) -, then ``ocr`` lines of a scanner's text layer over it (render mode 3, from 700 points), then
     ``lines`` - each (x, y, words, size, render mode) - in Helvetica: a fax or records-release header and footer, an
-    e-signature or index line typed on a scan, a sparse text layer (the second refutation, D983)."""
+    e-signature or index line typed on a scan, a sparse text layer, a signature block (the second refutation, D983)."""
     shown = b' '.join(b'BT /F1 %g Tf %d Tr %g %g Td (%s) Tj ET' % (size, mode, x, y, words.encode())
                       for x, y, words, size, mode in lines)
     content = b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + (typed_ops(ocr, mode=3, top=700) + b' ' if ocr else b'') + shown
-    return one_page(content, b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>', objects={5: gray_image(*pixels)})
+    objects = {5: gray_image(*pixels, b'/SMask 6 0 R ' if soft else b''), **({6: gray_image(*pixels)} if soft else {})}
+    return one_page(content, b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>', objects=objects)
 
 
 def lab_columns(*, dates: bool = False) -> bytes:
