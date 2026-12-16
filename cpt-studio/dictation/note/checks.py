@@ -67,7 +67,9 @@ sources is no test, for a cell prints in transcript order. A sentence that is no
 By the same decision an empty cell of a row - one that prints nothing - takes his own typed words (TYPE_CELL), which
 print as an Edit's do (with the parked check on, the row as it then reads is checked again); so every value of a table
 can be put into its
-right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences printing the words just before
+right cell by his typing it there. A dictated cell that prints nothing only because the trim took all its words (D957/
+D958) prints them under release 4.4, whose replay refuses Type it there, so his words into it are stored as an Edit of
+that cell (validate_op): replayed by its id in every release, the same act. Put it back keeps release 4.2's meaning (the sentences printing the words just before
 and just after the listed ones) - with the parked check on, a cell among them named by its row and column, as it ships
 never a table cell ("Rows checked by eye", below); no act moves dictated words into another cell. His Add a row (ADD_ROW, the lead's D796 (1)) makes a row of his own typed words at a table's end - a value of a
 row the writer never made then has its own row - which, with the parked check on, the check over each row reads.
@@ -5487,7 +5489,20 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('choice')
         if any(cell.column == column and evaluation.sentence_text(cell) for cell in item.sentences):
             raise OpRefused('choice')
-        return 'edit', {'op': TYPE_CELL, 'item': item.id, 'column': column, 'text': typed_text(raw['text'])}
+        text = typed_text(raw['text'])
+        # The Dictation refutation (refute:clinical-text and refute:identity, LOW): a DICTATED cell that prints nothing
+        # only because the trim took every word of it (each nothing but END_MARKS, D957/D958: a lone ',') prints those
+        # words under release 4.4, whose replay ends on a type_cell into a cell that prints anything (Unreadable
+        # ('replay')) - so after a switch-back the draft would be unreadable, his typed words and every act lost to
+        # him. His words there are stored as an EDIT of that cell, which every release replays by its id exactly as this
+        # one replays Type it on a dictated cell (its words taken out by the act, his typed text printed); a held cell
+        # refuses it, as its Edit is refused. A column with no cell, or a cell of no words (N2), keeps type_cell.
+        trimmed = next((cell for cell in item.sentences if cell.column == column and cell.kind == DICTATED
+                        and cell.positions), None)
+        if trimmed is not None:
+            _not_held(evaluation, trimmed.id)
+            return 'edit', {'op': 'edit', 'sentence': trimmed.id, 'text': text}
+        return 'edit', {'op': TYPE_CELL, 'item': item.id, 'column': column, 'text': text}
     if kind == ADD_ROW:
         # D796 (1), the lead's: "Add a row" - a row of his own typed words at the END of a table of the note, one cell a
         # column he typed into (in the table's column order; a column he left blank is no cell), printed as his Type

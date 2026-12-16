@@ -313,6 +313,113 @@ class CellPrintingTests(SimpleTestCase):
                                      [ch.casefold() for ch in words if ch.isalnum()], sentence.id)
 
 
+# Release 4.4's replay of a type_cell, pinned from its source (c17aba6df, dictation/note/checks.py, Evaluation._apply_edit's
+# TYPE_CELL arm: `if cell is not None and self.sentence_text(cell): raise Unreadable('replay')`, its print_cell the words
+# joined by one space, UNTRIMMED): whether it applies ``op`` to the draft as ``evaluation`` holds it before the act - an
+# edit is replayed by its sentence's id there exactly as here. The end-to-end proof under c17aba6df's own code, read from
+# git objects into memory, is the build's probe (r45-build edits/refute-dict/probe_r44_type_it.py).
+def release_4_4_replays(evaluation, op) -> bool:
+    if not isinstance(op, dict) or op.get('op') != checks.TYPE_CELL:
+        return True
+    found = evaluation.find_item(op.get('item'))
+    cell = next((each for each in found[2].sentences if each.column == op.get('column')), None) if found else None
+    if cell is None:
+        return True
+    if cell.kind == checks.TYPED:
+        return not cell.text
+    return not ' '.join(evaluation.transcript.words[p].text for p in sorted(cell.positions))
+
+
+class TypeItOnACellTheTrimEmptiesTests(SimpleTestCase):
+    """The Dictation refutation's refute:clinical-text and refute:identity (LOW): a dictated cell made only of marks the
+    trim takes (a lone ',' and '.': D957/D958) prints nothing, so the page offers Type it - and release 4.4, which prints
+    those marks, ends its replay on a type_cell into a cell that prints anything. After a switch-back the draft holding
+    his typed value - and every act of his on it - could not be shown or signed. His words there are now stored as an
+    EDIT of that cell, which both releases replay by its id, the same act this release replayed Type it as; a column
+    with no cell keeps type_cell; a cell that prints words still refuses Type it; and a held cell refuses it, as its
+    Edit is refused."""
+    TEXTS = ('Venous duplex of the right leg for reflux.',
+             'Um, the common femoral and femoral veins are compressible with no reflux.',
+             'Great saphenous vein at the junction, six millimeters, with reflux of 2.1 seconds,.',
+             'Mid thigh, .5 millimeters , no reflux ; .',
+             'The small saphenous vein is not dilated,',
+             'Perforator at the mid calf, three millimeters, , .',
+             'Reflux in the great saphenous vein.')
+
+    def session(self, set_aside=()):
+        cell = tables.cell
+        raw = tables.tag(tables.table_answer(
+            facts=[tables.fact('legs', 'dictated', ('S1', 'right leg')), tables.fact('extent', 'not_dictated'),
+                   tables.fact('reflux_position', 'not_dictated'),
+                   tables.fact('reflux_times', 'dictated', ('S3', 'reflux of 2.1 seconds,.')),
+                   tables.fact('diameters', 'dictated', ('S3', 'six millimeters,')),
+                   tables.fact('clot_notified', 'not_dictated')],
+            set_aside=[{'segment': 'S2', 'words': 'Um,', 'why': 'filler', 'kept_as': []}] + list(set_aside),
+            tables={'superficial': {'rows': [
+                {'cells': [cell('vein', 'S3', 'Great saphenous vein at the junction,'),
+                           cell('diameter', 'S3', 'six millimeters,'), cell('reflux', 'S3', 'with reflux of 2.1 seconds,.')]},
+                {'cells': [cell('vein', 'S4', 'Mid thigh,'), cell('diameter', 'S4', '.5 millimeters ,'),
+                           cell('reflux', 'S4', 'no reflux ; .')]}]},
+                'perforators': {'rows': [
+                    {'cells': [cell('perforator', 'S6', 'Perforator at the mid calf,'),
+                               cell('diameter', 'S6', 'three millimeters,'), cell('reflux', 'S6', ', .')]}]}}), self.TEXTS)
+        return tables.TableSession(raw, self.TEXTS)
+
+    def perforator(self, evaluation, column):
+        row = next(item for item in evaluation.sections['perforators'] if item.row)
+        return row, next((each for each in row.sentences if each.column == column), None)
+
+    def test_his_words_into_a_cell_the_trim_empties_are_an_edit_of_that_cell_which_release_4_4_replays(self):
+        session = self.session()
+        before = session.evaluation()
+        self.assertTrue(before.readable, before.reason)
+        row, cell = self.perforator(before, 'reflux')
+        self.assertEqual([before.transcript.words[p].text for p in sorted(cell.positions)], [',', '.'])
+        self.assertEqual(before.sentence_text(cell), '')  # the trim empties it: the page offers Type it
+        typed = {'op': 'type_cell', 'item': row.id, 'column': 'reflux', 'text': '1.2 seconds'}
+        self.assertFalse(release_4_4_replays(before, typed))  # the shape release 4.4's replay ends on
+        after = session.do(dict(typed))
+        self.assertEqual(session.acts, [('edit', 1, {'op': 'edit', 'sentence': cell.id, 'text': '1.2 seconds',
+                                                     'claim': checks.TABLE_CLAIM})])
+        self.assertTrue(release_4_4_replays(before, session.acts[0][2]))
+        self.assertTrue(after.readable, after.reason)
+        _, _, made = after.find_sentence(cell.id)
+        self.assertEqual((made.kind, after.sentence_text(made)), (checks.TYPED, '1.2 seconds'))
+        self.assertIn('Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: 1.2 seconds',
+                      checks.printed_lines(after.composition))
+        # this release reads the stored edit exactly as it read the type_cell it stood for: the same note, list and items
+        as_type_cell = checks.evaluate(session.template, session.answer, ns.segs(*session.texts),
+                                       acts=[('edit', 1, dict(typed, claim=checks.TABLE_CLAIM))], typed=session.typed,
+                                       name_to_print=session.name, username=session.username,
+                                       other_templates=session.others, practice_name=session.practice)
+        self.assertTrue(as_type_cell.readable, as_type_cell.reason)
+        for view in (lambda e: e.text, lambda e: e.sha256, lambda e: sorted(e.printed.items()),
+                     lambda e: [(listed['key'], tuple(listed['positions'])) for listed in e.list_entries],
+                     lambda e: sorted(json.dumps(item, sort_keys=True, default=str) for item in e.open)):
+            self.assertEqual(view(after), view(as_type_cell))
+
+    def test_a_column_with_no_cell_keeps_type_cell_and_a_cell_that_prints_words_still_refuses_type_it(self):
+        session = self.session()
+        row, diameter = self.perforator(session.evaluation(), 'diameter')
+        self.assertEqual(session.refused({'op': 'type_cell', 'item': row.id, 'column': 'diameter', 'text': '3 mm'}),
+                         'choice')  # 'three millimeters' prints: its own Edit changes it
+        session.do({'op': 'delete', 'sentence': diameter.id})
+        session.do({'op': 'type_cell', 'item': row.id, 'column': 'diameter', 'text': '3 mm'})
+        self.assertEqual(session.acts[-1], ('edit', 2, {'op': checks.TYPE_CELL, 'item': row.id, 'column': 'diameter',
+                                                        'text': '3 mm', 'claim': checks.TABLE_CLAIM}))
+
+    def test_a_held_cell_the_trim_empties_refuses_type_it_as_its_edit_is_refused(self):
+        aside = {'segment': 'S6', 'words': ',', 'why': 'other', 'kept_as': []}  # the cell's lone ',' set aside too
+        session = self.session(set_aside=[aside])
+        before = session.evaluation()
+        self.assertTrue(before.readable, before.reason)
+        row, cell = self.perforator(before, 'reflux')
+        self.assertTrue(before.holds.get(cell.id), 'its own word is a used entry undecided')
+        self.assertEqual(session.refused({'op': 'edit', 'sentence': cell.id, 'text': '1.2 seconds'}), 'held')
+        self.assertEqual(session.refused({'op': 'type_cell', 'item': row.id, 'column': 'reflux', 'text': '1.2 seconds'}),
+                         'held')
+
+
 class CensusTests(PartitionMixin, SimpleTestCase):
     """Every claim pattern over segments of up to four words from {a, b}, with repeats: each word claimed by sentence
     one, sentence two, a set-aside entry, or nothing, each label's runs its sources (DS-23's census)."""
