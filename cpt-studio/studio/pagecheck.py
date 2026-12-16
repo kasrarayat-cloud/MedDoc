@@ -44,6 +44,15 @@ scrap such as a received stamp at most), images of any size covering BARE_AREA o
 half-letter scan or a screenshot inside a page's margins, a scan written as tiles (the second refutation, D983) - no
 typed page can be mistaken for such a page.
 
+These page rules are heuristics with known gaps (the lead's D988), each of which reads "checked, no warnings": a scan
+covering between BARE_AREA and COVER_AREA of a page (0.25 to 0.55) beside DRAWN_CHARS or more typed characters in its
+body; a scan split into bands; a full-page scan beside a typed index block of PICTURE_CHARS or more characters; a scan
+inside an annotation's appearance or a tiling pattern, which the visitor never walks. One precise, page-independent
+rule covers them, and every other page a rule misses: a code or diagnosis line whose quotes include none the API
+located - no citation at all, the coding review's own quotes only - is noted on every surface (line_note's
+NOTE_UNCITED), whatever the check says and with no check at all. A quote from a page a rule missed carries no citation
+(it is not in the file's text), so its line is noted all the same; a line with one citation is not.
+
 Where it runs (studio.jobs._page_check): in the worker, inside the coding stage, after the document is prepared and
 before the specialty check and the coder, on the exact PDF the round sends (fable.document.Document.data) - in a bounded
 child (studio.bounded, dates' limits) that takes turns with the date stage's own PDF reads (dates._TEXT_TURN). The web
@@ -56,12 +65,19 @@ Three states, never two: None (no check for the round: a paste, a text file, a r
 coded by release 4.4); NOT_CHECKED, with why (the file could not be read, in time or at all - or the record was made by
 another release, whose rules differ, so its kinds are never shown as this one's: the second refutation, D983); CHECKED
 or PARTLY_CHECKED
-(some pages unread, or past MAX_PAGES), whose warnings may be empty. The API keeps None as it is, so a round release
-4.4 coded reads byte for byte as it did; the document page tells it apart all the same (the page-warnings refutation,
-D976): a coded PDF or Word document whose round shown has no check gets CODED_BEFORE_WORDS in its Pages to check
-panel and its review dialog, never the look of a check that found nothing. The PDF report prints nothing of it - a
-report of such a round is the report release 4.4 made, so no stored report goes stale, nor is charged again, at the
-install - and a round whose check could not be stored at all (a database failure, logged) reads the same way.
+(some pages unread, or past MAX_PAGES), whose warnings may be empty. The API keeps None as it is (document.page_check
+null), so a round release 4.4 coded reads byte for byte as it did but for its uncited lines' notes (D988, below); the
+document page tells it apart all the same (the page-warnings refutation, D976): a coded PDF or Word document whose round
+shown has no check gets CODED_BEFORE_WORDS in its Pages to check panel and its review dialog, never the look of a check
+that found nothing. The PDF report prints nothing of the check - and a round whose check could not be stored at all (a
+database failure, logged) reads the same way.
+
+The per-line rule (D988) needs no check, so it reads every round alike - a paste, a text file and a round release 4.4
+coded included: each uncited line's page_note is NOTE_UNCITED (merged with the page's words where a check ran and they
+apply), on the page, in the API and under the line's quotes in the PDF report (the report's mark names it: report_mark).
+So the one change a round release 4.4 coded shows at the install is that note: its cited lines' page_note stays null,
+its page_check null, and a stored report of it is made again only where it has an uncited line - the PDF made now
+prints that line's sentence, the stored one does not.
 """
 from __future__ import annotations
 
@@ -210,14 +226,23 @@ NOTE_SEGMENTS = {
                   '{pages}, which have text that is not shown on the pages,'),
     FORM_FIELDS: ('{pages}, which has form fields,', '{pages}, which have form fields,'),
 }
-NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} and were not checked against the file. Compare them '
-                  'with the {page} before approving.')
+# the per-line rule (the lead's D988): a line whose quotes include none the API located - no citation at all, the coding
+# review's own quotes only - was checked against nothing, whatever its pages say, so it is noted with or without a
+# page check (a paste, a text file, a round release 4.4 coded, a check that did not run). It is page-independent, so it
+# covers what the page rules cannot see (their known gaps: the module docstring). Where an uncited line's pages are
+# flagged too, the one note says both (NOTE_UNCHECKED, NOTE_POSSIBLE), with "not checked" once; {page} is 'pages' when
+# the quotes name more than one
+NOTE_UNCITED = ("The quotes for this {noun} were not found in the file's text, so they were not checked against the "
+                'file. Compare them with the {page} before approving.')
+NOTE_UNCHECKED = ("The quotes for this {noun} come from {segments} and were not found in the file's text, so they were "
+                  'not checked against the file. Compare them with the {page} before approving.')
 NOTE_HIDDEN = ('The quotes for this {noun} were checked against hidden text on {pages}, not against what the {page} '
                '{shows}. Compare them with the {page} before approving.')
 NOTE_HIDDEN_MAYBE = ('The quotes for this {noun} may have been checked against hidden text on {pages} rather than what '
                      'the {page} {shows}. Compare them with the {page} before approving.')  # a page shows text too
-NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and {segments} cannot be checked against '
-                 'the file. Compare the quotes with {that} before approving.')
+NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and the quotes were not found in the '
+                 "file's text, so they were not checked against the file; {segments} could be where they come from. "
+                 'Compare them with {that} before approving.')
 NOUNS = ('code', 'diagnosis')
 # the short words a report appends to a noted quote's locator (studio.physician_report), from the quote's OWN page as
 # its line's note describes that page (refutation D976: one set of words for the whole line called a typed form page a
@@ -505,46 +530,53 @@ def warning_text(kind: str, pages: list, facts: dict) -> str:
 
 
 def line_note(stored, quotes, cited: bool, noun: str = 'code') -> Optional[dict]:
-    """The note on one code or diagnosis line (rule C4), or None: {kinds, pages, text}. ``quotes``: the line's quotes as
-    the page shows them (customer.quotes: [{text, page}]); ``cited``: whether they are the API's citations
-    (customer.cited); ``noun``: 'code' or 'diagnosis'.
+    """The note on one code or diagnosis line (rule C4, and the lead's D988), or None: {kinds, pages, text}. ``stored``:
+    the round's page_facts - None when it has none (a paste, a text file, a round release 4.4 coded); ``quotes``: the
+    line's quotes as the page shows them (customer.quotes: [{text, page}]); ``cited``: whether they are the API's
+    citations (customer.cited: at least one citation); ``noun``: 'code' or 'diagnosis'.
 
     - A cited line: when every citation page has hidden text (its quotes were checked against text the page does not
-      show). Citation pages are the API's own, so they are reliable.
-    - An uncited line (its quotes are the coding review's own, and their pages too): when every quote page is a page of
-      the file flagged picture, drawn_text, hidden_text or form_fields.
-    - An uncited line with a quote that names no page, or no page of the file, while the file has pages with no
-      machine-readable text: those pages, named as where its quotes may come from.
+      show). Citation pages are the API's own, so they are reliable. Never otherwise, and never without a check.
+    - An uncited line (its quotes are the coding review's own, none the API located, and their pages too) is always
+      noted, whatever the check and with none (D988): NOTE_UNCITED - {kinds: [], pages: []}: the note names no page.
+      Where a check ran and its pages say more, the one note says both, "not checked" once:
+      - every quote page is a page of the file flagged picture, drawn_text, hidden_text or form_fields: NOTE_UNCHECKED,
+        its kinds and those pages;
+      - a quote names no page, or no page of the file, while the file has pages with no machine-readable text:
+        NOTE_POSSIBLE, those pages named as where its quotes may come from.
 
     low_resolution and sideways never make a note on their own. A line with no quote has none."""
-    found = readable(stored)
-    if found is None or not found['ok'] or not isinstance(quotes, (list, tuple)) or not quotes:
+    if not isinstance(quotes, (list, tuple)) or not quotes:
         return None
     noun = noun if noun in NOUNS else NOUNS[0]
-    kinds_of = {n: set(facts['kinds']) for n, facts in found['page'].items()}
+    found = readable(stored)
+    checked = found is not None and found['ok']
+    kinds_of = {n: set(facts['kinds']) for n, facts in found['page'].items()} if checked else {}
     numbers = [item.get('page') if isinstance(item, dict) else None for item in quotes]
     pages = sorted({n for n in numbers if _page_number(n) is not None})
     if cited:
-        if not numbers or any(_page_number(n) is None or HIDDEN_TEXT not in kinds_of.get(n, ()) for n in numbers):
+        if not checked or any(_page_number(n) is None or HIDDEN_TEXT not in kinds_of.get(n, ()) for n in numbers):
             return None
         many = len(pages) > 1
         words = NOTE_HIDDEN if all(all_hidden(found['page'][n]) for n in pages) else NOTE_HIDDEN_MAYBE
         return {'kinds': [HIDDEN_TEXT], 'pages': pages,
                 'text': words.format(noun=noun, pages=_pages_named(_runs(pages), many, capital=False),
                                      page='pages' if many else 'page', shows='show' if many else 'shows')}
-    if all(_page_number(n) is not None and n <= found['pages'] for n in numbers):
-        if not all(kinds_of.get(n, set()) & set(NOTE_KINDS) for n in pages):
-            return None
-        kinds = [kind for kind in NOTE_KINDS if any(kind in kinds_of[n] for n in pages)]
-        return {'kinds': kinds, 'pages': pages,
-                'text': NOTE_UNCHECKED.format(noun=noun, segments=_segments(pages, kinds_of, found['page']),
-                                              page='pages' if len(pages) > 1 else 'page')}
-    blank = sorted(n for n, kinds in kinds_of.items() if kinds & set(NO_TEXT_KINDS))
-    if not blank:
-        return None
-    return {'kinds': [kind for kind in NO_TEXT_KINDS if any(kind in kinds_of[n] for n in blank)], 'pages': blank,
-            'text': NOTE_POSSIBLE.format(noun=noun, segments=_segments(blank, kinds_of, found['page']),
-                                         that='those pages' if len(blank) > 1 else 'that page')}
+    if checked and all(_page_number(n) is not None and n <= found['pages'] for n in numbers):
+        if all(kinds_of.get(n, set()) & set(NOTE_KINDS) for n in pages):
+            kinds = [kind for kind in NOTE_KINDS if any(kind in kinds_of[n] for n in pages)]
+            return {'kinds': kinds, 'pages': pages,
+                    'text': NOTE_UNCHECKED.format(noun=noun, segments=_segments(pages, kinds_of, found['page']),
+                                                  page='pages' if len(pages) > 1 else 'page')}
+    elif checked:
+        blank = sorted(n for n, kinds in kinds_of.items() if kinds & set(NO_TEXT_KINDS))
+        if blank:
+            return {'kinds': [kind for kind in NO_TEXT_KINDS if any(kind in kinds_of[n] for n in blank)],
+                    'pages': blank,
+                    'text': NOTE_POSSIBLE.format(noun=noun, segments=_segments(blank, kinds_of, found['page']),
+                                                 that='those pages' if len(blank) > 1 else 'that page')}
+    return {'kinds': [], 'pages': [],
+            'text': NOTE_UNCITED.format(noun=noun, page='pages' if len(pages) > 1 else 'page')}
 
 
 def possible(note) -> bool:
@@ -561,7 +593,9 @@ def quote_words(stored, note, cited: bool) -> dict:
     QUOTE_SHORT_MAYBE for a page that may be a picture), a cited line's CITED_SHORT, or CITED_SHORT_MAYBE where the page
     also shows text (all_hidden) - and {None:
     NOTE_SHORT_POSSIBLE} for a note naming where quotes that name no page of the file may come from (possible). {} for
-    no note. A report and the page never disagree: both are made here, from the same record and the same note."""
+    no note, and for an uncited line's NOTE_UNCITED, which names no page: its sentence is printed under the line's
+    quotes instead (D988). A report and the page never disagree: both are made here, from the same record and the same
+    note."""
     found = readable(stored)
     if found is None or not found['ok'] or not isinstance(note, dict) or not isinstance(note.get('pages'), list):
         return {}
@@ -607,16 +641,22 @@ def prints(check) -> bool:
 
 
 def report_mark(stored, lines=None) -> Optional[str]:
-    """What a report's state records of the round's page check (studio.customer.report_state, D-X-84's rule): None when
-    a report prints nothing of it (prints), so every other report's state is unchanged; else a digest of everything a
-    report prints of it - the check's words and pages, and ``lines``: each noted line's quotes' short words and which
-    quotes take them (studio.customer.page_lines; refutation D976: words that change, here or in a later release, make
-    the report again) - so a report made without them (release 4.4's, after a switch-back) or with other words is made
-    again. A line note's sentence is the page's alone, never printed by the PDF, and never in the digest (D983)."""
+    """What a report's state records of the round's page check and its lines' notes (studio.customer.report_state,
+    D-X-84's rule): None when a report prints nothing of either - no check, or a check of every page that found nothing
+    (prints), and no line printing anything - so every other report's state is unchanged; else a digest of everything a
+    report prints of them - the check's words and pages (None when it prints nothing of the check), and ``lines``: each
+    noted line's quotes' short words and which quotes take them, and an uncited line's note sentence, printed under its
+    quotes (studio.customer.page_lines; refutation D976: words that change, here or in a later release, make the report
+    again; the lead's D988: the per-line rule's sentence is printed, so it is marked) - so a report made without them
+    (release 4.4's, after a switch-back or of a round it coded) or with other words is made again. A cited line's
+    note sentence is the page's alone, never printed by the PDF, and never in the digest (D983)."""
     check = page_check(stored)
-    if not prints(check):
+    shown = prints(check)
+    lines = lines or {}
+    if not shown and not any(isinstance(item, dict) and (item.get('words') or item.get('text'))
+                             for item in lines.values()):
         return None
-    canonical = json.dumps({'check': check, 'lines': lines or {}}, sort_keys=True, ensure_ascii=False,
+    canonical = json.dumps({'check': check if shown else None, 'lines': lines}, sort_keys=True, ensure_ascii=False,
                            separators=(',', ':'))
     return 'pages-' + hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:32]
 

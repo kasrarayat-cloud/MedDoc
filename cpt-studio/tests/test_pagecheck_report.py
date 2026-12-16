@@ -1,10 +1,11 @@
 """Release 4.5's page warnings in the reports (studio.exports, studio.physician_report, studio.physician_pdf;
 studio.customer.report_state): the PDF's Page checks section - drawn only when the round's check prints something, and
-whatever release 3 prints - and the noted quotes' locators carrying the note's short words, from the page's own notes; a
-report of a round with no check, or a check of every page that found nothing, byte for byte as before; the Excel file
-printing nothing of it; and the state a report carries naming the check only when the report prints it, so a report
-release 4.4 made of a checked round after a switch-back is made again and no other report goes stale. Synthetic rounds
-only."""
+whatever release 3 prints - and the noted quotes' locators carrying the note's short words, from the page's own notes;
+an uncited line's note printed under its quotes whatever the check (the lead's D988), never a cited or a mixed line's;
+a report of a round with no check, or a check of every page that found nothing, and no uncited line, byte for byte as
+before; the Excel file printing nothing of it; and the state a report carries naming the check and the notes only when
+the report prints them, so a report release 4.4 made of a checked round, or of a round with an uncited line, is made
+again and no other report goes stale. Synthetic rounds only."""
 import io
 import json
 import zipfile
@@ -39,6 +40,12 @@ OCR = {'chars': 1400, 'hidden': 1400, 'cover': 1.0, 'dpi': 300.0}
 FACTS = stored(page(1), page(2, **SCAN), page(3, **OCR))
 NOTHING_FOUND = stored(page(1), page(2))
 CITED = 'Hidden words the API cited.'
+# the per-line rule's sentence (the lead's D988), printed under an uncited line's quotes
+UNCITED = ("The quotes for this code were not found in the file's text, so they were not checked against the file. "
+           'Compare them with the page before approving.')
+EVERY_LINE_CITED = {'L1': [{'text': 'Scanned words the API cited.', 'page': 2, 'source': 'reader'}],
+                    'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}],
+                    'L3': [{'text': 'Typed words the API cited.', 'page': 1, 'source': 'reader'}]}
 
 
 def codes():
@@ -65,15 +72,38 @@ def doubled(facts, kind=DRAFT, rows=None, citations=None):
 
 
 class PdfTests(TestCase):
-    def test_no_check_or_nothing_found_prints_nothing_byte_for_byte(self):
+    def test_no_check_or_nothing_found_and_every_line_cited_prints_nothing_byte_for_byte(self):
         for kind in (DRAFT, APPROVED):
             with self.subTest(kind=kind):
-                none_snap, none_pdf = doubled(None, kind)
-                empty_snap, empty_pdf = doubled(NOTHING_FOUND, kind)
+                none_snap, none_pdf = doubled(None, kind, citations=EVERY_LINE_CITED)
+                empty_snap, empty_pdf = doubled(NOTHING_FOUND, kind, citations=EVERY_LINE_CITED)
                 self.assertIsNone(none_snap['release_3']['pages'])
                 self.assertIsNone(empty_snap['release_3']['pages'])
                 self.assertEqual(empty_pdf, none_pdf)
                 self.assertNotIn('Page checks', flat(none_pdf))
+                self.assertNotIn("not found in the file's text", flat(none_pdf))
+
+    def test_an_uncited_line_prints_its_note_under_its_quotes_with_no_check_or_nothing_found(self):
+        # the lead's D988: L1 and L3 are the coding review's own quotes (no citation), so each is noted whatever the
+        # check - with no check (a round release 4.4 coded) and with one that found nothing alike, the same report: the
+        # note under the quotes and no Page checks section; L2, cited, is not
+        for kind in (DRAFT, APPROVED):
+            with self.subTest(kind=kind):
+                none_snap, none_pdf = doubled(None, kind)
+                empty_snap, empty_pdf = doubled(NOTHING_FOUND, kind)
+                self.assertEqual(empty_pdf, none_pdf)
+                pages = none_snap['release_3']['pages']
+                self.assertEqual((pages['state'], pages['text'], pages['warnings'], pages['pages']),
+                                 (None, None, [], None))
+                self.assertEqual({line: note['text'] for line, note in pages['notes'].items()},
+                                 {'L1': UNCITED, 'L3': UNCITED})
+                text = flat(none_pdf)
+                self.assertEqual(text.count(UNCITED), 2)
+                self.assertNotIn('Page checks', text)
+                self.assertNotIn('PAGE CHECKS', text.upper())
+                # under each line's quotes, after its locator: L1's quote, then its note, before L2's evidence
+                self.assertLess(text.index('A made-up passage on the scan.'), text.index(UNCITED))
+                self.assertLess(text.index(UNCITED), text.index(CITED))
 
     def test_the_page_checks_section_and_the_noted_quotes(self):
         snap, pdf = doubled(FACTS)
@@ -86,7 +116,13 @@ class PdfTests(TestCase):
         self.assertNotIn('Page 1 · not checked', text)  # a typed page's quote is not noted
         self.assertIn(physician_report.REVIEW_QUOTE, text)  # the existing words survive beside the note's
         notes = snap['release_3']['pages']['notes']
-        self.assertEqual(sorted(notes), ['L1', 'L2'])
+        self.assertEqual(sorted(notes), ['L1', 'L2', 'L3'])  # L3, typed and uncited: the per-line rule (D988)
+        # an uncited line's note is printed under its quotes, merged or alone; a cited line's (L2) never (D983)
+        self.assertIn('The quotes for this code come from page 2, a picture of a page, and were not found in the '
+                      "file's text, so they were not checked against the file. Compare them with the page before "
+                      'approving.', text)
+        self.assertEqual(text.count(UNCITED), 1)  # L3's
+        self.assertNotIn(notes['L2']['text'], text)
 
     def test_each_noted_quote_takes_its_own_pages_words_and_an_uncited_one_is_never_checked(self):
         # refutation D976 (MEDIUM): one set of words, the note's first kind, went on every noted quote - an uncited
@@ -102,7 +138,8 @@ class PdfTests(TestCase):
         text = flat(pdf)
         notes = snap['release_3']['pages']['notes']
         self.assertTrue(notes['L1']['text'].startswith('The quotes for this code come from page 3, a picture of a page '
-                                                       'with hidden text behind it, and were not checked'))
+                                                       "with hidden text behind it, and were not found in the file's "
+                                                       'text, so they were not checked'))
         self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 3 · not checked: page with hidden text', text)
         self.assertNotIn('checked against hidden text', text)  # nothing checked an uncited quote
         self.assertIn('Page 2 · not checked: picture of a page', text)
@@ -146,9 +183,10 @@ class ReportStateTests(r.CustomerCase, TestCase):
         super().setUp()
         self.client = self.client_for(self.reviewer)
 
-    def written(self, facts):
+    def written(self, facts, citations=None):
         enc = self.encounter()
-        round_ = r.write_round(enc, codes=codes(), citations={'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}]})
+        round_ = r.write_round(enc, codes=codes(), citations=citations if citations is not None else {
+            'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}]})
         Round.objects.filter(pk=round_.pk).update(page_facts=facts)
         return enc
 
@@ -170,11 +208,15 @@ class ReportStateTests(r.CustomerCase, TestCase):
                      **{customer.MADE_FROM: {**made, 'offers': None}})
         return export
 
-    def test_the_state_names_the_check_only_when_the_report_prints_it(self):
-        for facts, named in ((FACTS, True), (NOTHING_FOUND, False), (None, False),
-                             (pagecheck.record({'ok': False, 'error': 'encrypted'}, SHA), True)):
-            with self.subTest(facts=facts and facts.get('error') or bool(facts)):
-                enc = self.written(facts)
+    def test_the_state_names_the_check_and_the_notes_only_when_the_report_prints_them(self):
+        # every line cited: named only where the check prints something; an uncited line (codes()' L1 and L3) prints
+        # its note whatever the check (the lead's D988), so the state names it with no check and a clean one too
+        encrypted = pagecheck.record({'ok': False, 'error': 'encrypted'}, SHA)
+        for facts, citations, named in ((FACTS, EVERY_LINE_CITED, True), (NOTHING_FOUND, EVERY_LINE_CITED, False),
+                                        (None, EVERY_LINE_CITED, False), (encrypted, EVERY_LINE_CITED, True),
+                                        (FACTS, None, True), (NOTHING_FOUND, None, True), (None, None, True)):
+            with self.subTest(facts=facts and facts.get('error') or bool(facts), uncited=citations is None):
+                enc = self.written(facts, citations)
                 status, made = self.post(enc)
                 self.assertEqual(status, 201)
                 recorded = recorded_state(made['id'])
@@ -200,15 +242,17 @@ class ReportStateTests(r.CustomerCase, TestCase):
         round_ = state.latest_round(enc)
         mark = customer.page_mark(round_)
         self.assertEqual(mark, pagecheck.report_mark(FACTS, customer.page_lines(round_, FACTS)))
-        self.assertEqual(sorted(customer.page_lines(round_, FACTS)), ['L1', 'L2'])
+        self.assertEqual(sorted(customer.page_lines(round_, FACTS)), ['L1', 'L2', 'L3'])  # L3: the per-line rule
         self.assertNotEqual(mark, pagecheck.report_mark(FACTS))
         with mock.patch.dict(pagecheck.QUOTE_SHORT, {'picture': 'other words'}):
             self.assertNotEqual(customer.page_mark(round_), mark)
 
-    def test_the_mark_never_follows_a_line_notes_sentence_which_the_pdf_never_prints(self):
+    def test_the_mark_never_follows_a_cited_line_notes_sentence_which_the_pdf_never_prints(self):
         # the second refutation (D983, LOW): the mark digested each noted line's sentence, which only the page shows, so
         # a later release rewording a page-only note sentence listed every stored PDF of a warned round as earlier and
-        # charged its next request for a copy that prints the same
+        # charged its next request for a copy that prints the same. A cited line's sentence (L2's, hidden text) is
+        # still the page's alone; an uncited line's (L1's, L3's) is printed under its quotes (the lead's D988), so it is
+        # marked
         enc = self.written(FACTS)
         round_ = state.latest_round(enc)
         mark = customer.page_mark(round_)
@@ -219,23 +263,69 @@ class ReportStateTests(r.CustomerCase, TestCase):
                     if customer.page_note(row, index, FACTS)}
 
         before = notes()
-        self.assertEqual(sorted(before), ['L1', 'L2'])  # L1 uncited on the scan, L2 cited on the hidden text
+        self.assertEqual(sorted(before), ['L1', 'L2', 'L3'])  # L1 on the scan, L3 typed, both uncited; L2 cited
         reworded = {name: getattr(pagecheck, name).replace('before approving.', 'before you approve.')
-                    for name in ('NOTE_UNCHECKED', 'NOTE_HIDDEN', 'NOTE_HIDDEN_MAYBE')}
+                    for name in ('NOTE_HIDDEN', 'NOTE_HIDDEN_MAYBE')}
         with mock.patch.multiple(pagecheck, **reworded):
-            after = notes()
-            self.assertTrue(all(after[line] != before[line] for line in before))  # the page's words did change...
+            self.assertNotEqual(notes()['L2'], before['L2'])  # the page's words did change...
             self.assertEqual(customer.page_mark(round_), mark)  # ...and the report's mark did not
-        self.assertEqual(set(customer.page_lines(round_, FACTS)['L1']), {'possible', 'words'})
+        for name, line in (('NOTE_UNCHECKED', 'L1'), ('NOTE_UNCITED', 'L3')):
+            with self.subTest(printed=name), mock.patch.object(
+                    pagecheck, name, getattr(pagecheck, name).replace('before approving.', 'before you approve.')):
+                self.assertNotEqual(notes()[line], before[line])
+                self.assertNotEqual(customer.page_mark(round_), mark)  # printed, so marked
+        lines = customer.page_lines(round_, FACTS)
+        self.assertEqual((set(lines['L1']), set(lines['L2']), set(lines['L3'])),
+                         ({'possible', 'words', 'text'}, {'possible', 'words'}, {'possible', 'words', 'text'}))
+        self.assertEqual((lines['L1']['text'], lines['L3']['text']), (before['L1'], before['L3']))
 
     def test_no_other_report_goes_stale(self):
         for facts in (None, NOTHING_FOUND):
             with self.subTest(facts=bool(facts)):
-                enc = self.written(facts)
+                enc = self.written(facts, EVERY_LINE_CITED)
                 earlier = self.stored_by_release_44(enc)
                 self.assertEqual(listed_reports(self.client, enc), [('draft', True)])
                 again, answer = self.post(enc)
                 self.assertEqual((again, answer['id']), (200, str(earlier.pk)))
+
+    def test_a_report_release_44_made_of_a_round_with_an_uncited_line_is_made_again(self):
+        # the lead's D988: the per-line rule needs no check, so a round release 4.4 coded (no check) or one whose check
+        # found nothing, with an uncited line, prints that line's note now - a copy release 4.4 stored does not, so it
+        # is listed earlier and the next request makes the report again (counted, as any report made is)
+        for facts in (None, NOTHING_FOUND):
+            with self.subTest(facts=bool(facts)):
+                enc = self.written(facts)
+                earlier = self.stored_by_release_44(enc)
+                self.assertEqual(listed_reports(self.client, enc), [('draft', False)])
+                status, made = self.post(enc)
+                self.assertEqual(status, 201)
+                self.assertNotEqual(made['id'], str(earlier.pk))
+                self.assertIn(UNCITED, flat(models.ExportArtifact.objects.get(pk=made['id']).content))
+                again, answer = self.post(enc)
+                self.assertEqual((again, answer['id']), (200, made['id']))  # answered again: current
+
+    def test_an_uncited_diagnosis_prints_its_note_and_a_cited_or_mixed_line_does_not(self):
+        # the lead's D988 on the real path (stored rows, the report made through the API): with no check, a diagnosis
+        # whose quotes are its coding review's own (D1) is noted under its quotes; a code line with one quote of two
+        # located (L1, mixed) and a cited diagnosis (D2) are not
+        enc = self.encounter()
+        quoted = [{'quote': 'Typed words, first.', 'page': 1}, {'quote': 'Typed words, second.', 'page': 2}]
+        rows = [r.row('45385', 'ready', line='L1', evidence=quoted)]
+        diagnoses = [r.diagnosis_row('D1', 'K63.5', 'ready',
+                                     evidence=[{'quote': 'A typed diagnosis quote.', 'page': 1}]),
+                     r.diagnosis_row('D2', 'K57.30', 'ready', evidence=[{'quote': 'Another typed quote.', 'page': 1}])]
+        cited_ = {line: [{'text': f'Located words of {line}.', 'page': 1, 'source': 'reader'}] for line in ('L1', 'D2')}
+        round_ = r.write_round(enc, codes=rows, citations=cited_, diagnoses=diagnoses,
+                               diagnosis_reference={'service_date_used': None, 'lookups': [], 'cpt_lines': {}})
+        Round.objects.filter(pk=round_.pk).update(context={**round_.context, 'icd10': 'on'})
+        status, made = self.post(enc)
+        self.assertEqual(status, 201)
+        text = flat(models.ExportArtifact.objects.get(pk=made['id']).content)
+        self.assertIn('A typed diagnosis quote.', text)  # the diagnoses are printed (release 3's content)
+        self.assertEqual(text.count("The quotes for this diagnosis were not found in the file's text, so they were not "
+                                    'checked against the file. Compare them with the page before approving.'), 1)
+        self.assertNotIn(UNCITED, text)  # the mixed code line
+        self.assertEqual(recorded_state(made['id'])['pages'], customer.page_mark(state.latest_round(enc)))
 
     def approved(self, facts):
         enc = self.written(facts)
@@ -280,3 +370,4 @@ class ReportStateTests(r.CustomerCase, TestCase):
             words = ' '.join(package.read(name).decode('utf-8', 'replace') for name in package.namelist())
         self.assertNotIn('picture of a page', words)
         self.assertNotIn('not checked:', words)
+        self.assertNotIn('not found in the file', words)  # nor the per-line rule's note on L1 and L3 (D988)

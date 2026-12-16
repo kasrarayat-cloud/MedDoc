@@ -128,6 +128,7 @@ class CodeRow:
     note: str | None = None            # a saved customer-safe explanation, if any
     units_shown: bool = True           # release 3: a diagnosis has no units, so its row draws no units column
     compact_code: bool = False         # release 3: a diagnosis's letter and code (up to ten characters) in a smaller face
+    page_note: str | None = None       # release 4.5 (D988): an uncited line's note, drawn under its quotes
 
 
 @dataclass(frozen=True)
@@ -371,6 +372,7 @@ def _styles() -> dict:
                              borderPadding=(10, 14, 10, 14), spaceBefore=12, spaceAfter=12, leftIndent=14,
                              rightIndent=14, allowWidows=0, allowOrphans=0),
         'note': _style('note', BODY, 10, 14, SECONDARY, spaceBefore=6, spaceAfter=8),
+        'page_note': _style('page_note', BODY, 10, 14, REVIEW_INK, spaceBefore=6, spaceAfter=2),  # release 4.5
         'scope_label': _style('scope_label', BODY_SEMI, 10, 13.5, INK),
         'scope_value': _style('scope_value', BODY, 10, 13.5, SECONDARY, alignment=TA_RIGHT),
         'scope_attention': _style('scope_attention', BODY, 10, 13.5, REVIEW_INK, alignment=TA_RIGHT),
@@ -728,6 +730,8 @@ def _evidence_flow(report: PhysicianReport, s: dict) -> list:
                 # page with a single line under it
                 flow.append(CondPageBreak(long_start))
             flow += block
+        if _present(row.page_note):  # release 4.5 (D988): an uncited line's note, under its quotes as on the page
+            flow.append(_p(markup(row.page_note), s['page_note']))
         if _present(row.note):
             flow.append(_p(markup(row.note), s['note']))
         else:

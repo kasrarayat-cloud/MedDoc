@@ -408,6 +408,33 @@ class BundleCapLineTests(BundleCase, TestCase):
         with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
             record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old) - 1)  # as release 3 refused it
 
+    def test_the_per_line_notes_cost_no_document_its_bundle_with_no_page_check(self):
+        # the lead's D988: an uncited line is noted whatever the check - here a round with none (page_facts NULL, as
+        # release 4.4 coded it), its code and its diagnosis quoted by the coding review alone - and the cap sets the
+        # notes aside with page_note, so a document release 4.4 served at the cap is served at it still
+        enc = self.coded()
+        quoted = [{'quote': 'A made-up passage the coding review typed.', 'page': 1}]
+        round_ = rounds.write_round(enc, codes=[rounds.row('45385', 'ready', evidence=quoted)],
+                                    diagnoses=[rounds.diagnosis_row('D1', 'K63.5', 'ready', evidence=quoted)],
+                                    diagnosis_reference={'service_date_used': None, 'lookups': [], 'cpt_lines': {}})
+        Round.objects.filter(pk=round_.pk).update(page_facts=None, context={**round_.context, 'icd10': 'on'})
+        moment = timezone.now().replace(microsecond=0)
+        record = record_bundle.record_json(enc, self.membership(), now=moment)
+        self.assertIsNone(record['document']['document']['page_check'])
+        per_line = {'code': pagecheck.NOTE_UNCITED.format(noun='code', page='page'),
+                    'diagnosis': pagecheck.NOTE_UNCITED.format(noun='diagnosis', page='page')}
+        for holder in (record['document'], record['rounds'][-1]):
+            self.assertEqual([row['page_note'] for row in holder['codes']],
+                             [{'kinds': [], 'pages': [], 'text': per_line['code']}])
+            self.assertEqual([row['page_note'] for row in holder['diagnoses']],
+                             [{'kinds': [], 'pages': [], 'text': per_line['diagnosis']}])
+        old = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
+        served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old))
+        self.assertEqual(json.loads(unzip(served)['record.json'])['document']['codes'][0]['page_note']['text'],
+                         per_line['code'])  # served with them
+        with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
+            record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old) - 1)  # as release 3 refused it
+
     def test_the_outer_bound_on_its_files_sets_the_line_aside_too(self):
         enc = f.encounter(self.ws, self.reviewer, title='ZZ-TITLE-MARKER-PASTE')
         f.paste(enc, self.reviewer, text='Synthetic repeated note line for the outer bound. ' * 8000)

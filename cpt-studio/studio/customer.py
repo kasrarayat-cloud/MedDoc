@@ -1155,12 +1155,19 @@ def quotes(row, index) -> list:
     return out
 
 
+# Release 4.5 (the lead's D988): a row builder's page_facts when its caller gives none - release 2's exports module's
+# rows (exports.snapshot), which show no note: every page_note None. page_facts None is another thing: the round has
+# no page check (a paste, a text file, a round release 4.4 coded), and its uncited lines are noted all the same.
+UNASKED = object()
+
+
 def page_note(row, index, page_facts, noun: str = 'code', shown_quotes=None) -> Optional[dict]:
-    """Release 4.5: a code's or diagnosis's note on the pages its quotes come from (studio.pagecheck.line_note over its
-    quotes as the page shows them and whether they are citations), or None - always None when the round has no page
-    check (``page_facts`` None: a paste, a text file, a round coded by release 4.4). ``shown_quotes``: quotes(row,
-    index), when the caller has them."""
-    if page_facts is None:
+    """Release 4.5: a code's or diagnosis's note on its quotes (studio.pagecheck.line_note over its quotes as the page
+    shows them and whether they are citations), or None. ``page_facts``: the round's page check - None when it has
+    none (a paste, a text file, a round coded by release 4.4), whose uncited lines are noted all the same: the lead's
+    D988, a line whose quotes include none the API located (cited) is noted whatever the check - or UNASKED (a caller
+    that shows no note): None. ``shown_quotes``: quotes(row, index), when the caller has them."""
+    if page_facts is UNASKED:
         return None
     found = quotes(row, index) if shown_quotes is None else shown_quotes
     return pagecheck.line_note(page_facts, found, cited(row, index), noun)
@@ -1218,13 +1225,14 @@ def _modifiers(value) -> Optional[list]:
 
 
 def code_json(row, index, decision, can_review: bool, *, user=None, round_=None, withdrawn=None,
-              page_facts=None) -> dict:
+              page_facts=UNASKED) -> dict:
     """One code line as the page shows it. ``user``, ``round_`` and ``withdrawn`` (release 3, the lead's decisions-5
     L-12 and decisions-6 U-FIX): who opens the page, the round the line is of and the withdrawn found answers' ids the
     page has already read, passed on to decisions.allowed_actions - which never offers an agent the approval
     decisions.record refuses on a round carrying a found answer CPT Studio withdrew; without them, release 2's list (the
-    exports, which offer no action). ``page_facts`` (release 4.5): the round's page check, for the line's
-    ``page_note`` (page_note: null without it - release 2's exports module, and the reports, call this without it)."""
+    exports, which offer no action). ``page_facts`` (release 4.5): the round's page check (None: it has none), for the
+    line's ``page_note`` (page_note: null when it is not given, UNASKED - release 2's exports module calls this without
+    it, and the reports read the notes of coded_round's rows)."""
     status = row.get('status')
     shown_quotes = quotes(row, index)
     return {'line': row.get('line'), 'code': row.get('code'),
@@ -1245,7 +1253,7 @@ def line_rows(round_) -> list:
             and isinstance(row.get('code'), str) and row.get('status') in CODE_STATUS_LABELS]
 
 
-def round_rows(round_, current, can_review: bool, *, user=None, withdrawn=None, page_facts=None) -> list:
+def round_rows(round_, current, can_review: bool, *, user=None, withdrawn=None, page_facts=UNASKED) -> list:
     """The code lines of a done round (its stored order), each with its current decision; [] for any other round.
     ``user``, ``withdrawn`` and ``page_facts``: code_json's, for the lines of ``round_``."""
     if round_ is None or round_.state != Round.DONE:
@@ -1357,10 +1365,10 @@ MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_
 # as current: release 1's reuse rule (C5) would otherwise hand out a PDF without the line from the main download button.
 
 
-# Release 4.5: the formats whose report prints something of the page check - the PDF alone (the Excel file prints
-# nothing of it: physician_xlsx.REPORT_LEFT_OUT), so only a PDF's state names the check (report_state's 'pages') and
-# only a PDF is judged by it (changed_since): an Excel file never goes stale, nor is charged again, for a check it never
-# printed (the page-warnings refutation, D976)
+# Release 4.5: the formats whose report prints something of the page check and the lines' notes - the PDF alone (the
+# Excel file prints nothing of them: physician_xlsx.REPORT_LEFT_OUT and ROW_LEFT_OUT), so only a PDF's state names them
+# (report_state's 'pages') and only a PDF is judged by them (changed_since): an Excel file never goes stale, nor is
+# charged again, for words it never printed (the page-warnings refutation, D976; the lead's D988)
 PAGE_MARKED_FORMATS = ('pdf',)
 
 
@@ -1379,10 +1387,11 @@ def report_state(encounter_id, round_=None, fmt=None) -> dict:
                 carries none, and one made before the line's words changed (the AMA's own wording, another year)
                 carries the earlier words, so either is made again (changed_since)
         pages   release 4.5 - only for a PDF (``fmt`` in PAGE_MARKED_FORMATS: an Excel file prints nothing of it) and
-                only when the report prints something of ``round_``'s page check (the round reported: page_mark of its
-                own page_facts and stored rows, already loaded, so no statement): a mark of everything it prints of the
-                check - the check's words, each noted line's note and its quotes' short words - so a report release 4.4
-                made of that round after a switch-back - which carries none - or one made with other words is made
+                only when the report prints something of ``round_``'s page check or of its lines' notes (the round
+                reported: page_mark of its own page_facts and stored rows, already loaded, so no statement): a mark of
+                everything it prints of them - the check's words, each noted line's quotes' short words and an uncited
+                line's note sentence (the lead's D988: noted whatever the check, a round release 4.4 coded included) -
+                so a report release 4.4 made of that round - which carries none - or one made with other words is made
                 again; every other report's state is as before
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
@@ -1430,11 +1439,12 @@ def changed_since(export, step=None) -> bool:
     line, and every report is made again once the line's words change; the stored copy stays listed, earlier, and is
     served as stored. A state that cannot be read makes the report again, and so does a report stored before D-X-84,
     which carries no state at all: it was made before release 3.1, so without the line (refutation round 1's time marks,
-    which judged it before, can no longer make it current). Release 4.5: what it printed of the round's page check is
-    not what a report prints now (report_state's 'pages' against with_changed_after's pages_now: both absent, None,
-    for a round whose check a report prints nothing of - so no report of such a round goes stale) - for a PDF alone
-    (PAGE_MARKED_FORMATS: an Excel file prints nothing of the check, so it is never judged by it). False for an export
-    read without the marks: judged as before."""
+    which judged it before, can no longer make it current). Release 4.5: what it printed of the round's page check and
+    its lines' notes is not what a report prints now (report_state's 'pages' against with_changed_after's pages_now:
+    both absent, None, for a round a report prints nothing of them for - so no report of such a round goes stale; a
+    round with an uncited line prints that line's note whatever its check, the lead's D988, so a report release 4.4
+    made of it is made again) - for a PDF alone (PAGE_MARKED_FORMATS: an Excel file prints nothing of them, so it is
+    never judged by them). False for an export read without the marks: judged as before."""
     if not hasattr(export, 'made_from'):
         return False
     made = export.made_from
@@ -1711,32 +1721,37 @@ def rechecked_on_read(round_) -> bool:
 
 
 def page_report(round_, view) -> Optional[dict]:
-    """Release 4.5: what a report of ``round_`` prints of its page check - exports.release_3_snapshot's 'pages',
-    independent of release 3's content - or None when it prints nothing (pagecheck.prints: no check, or a check of every
-    page that found nothing): {state, text, warnings, pages (how many the file has), notes: {line: note}, words: {line:
-    {page: short words}}}, the notes the lines of ``view`` (coded_round's, made with the round's page_facts) carry - the
-    page's own, so the report and the page never disagree - and, for each, the short words each of its quotes takes
-    from its own page (pagecheck.quote_words; refutation D976)."""
+    """Release 4.5: what a report of ``round_`` prints of its page check and its lines' notes -
+    exports.release_3_snapshot's 'pages', independent of release 3's content - or None when it prints nothing: no check,
+    or a check of every page that found nothing (pagecheck.prints), and no uncited line (the lead's D988: a line whose
+    quotes include none the API located is noted whatever the check, its note's sentence printed under its quotes).
+    {state, text, warnings, pages (how many the file has) - each None, or [], with no check -, notes: {line: note},
+    words: {line: {page: short words}}}: the notes the lines of ``view`` (coded_round's, made with the round's
+    page_facts) carry - the page's own, so the report and the page never disagree - and, for each, the short words each
+    of its quotes takes from its own page (pagecheck.quote_words; refutation D976)."""
     facts = getattr(round_, 'page_facts', None)
     check = pagecheck.page_check(facts)
-    if not pagecheck.prints(check):
-        return None
     index = citation_index(round_)
     noted = [row for row in [*view.codes, *view.diagnoses] if row.get('page_note')]
+    uncited = [row for row in noted if not cited(row, index)]  # D988: noted whatever the check, and printed
+    if not pagecheck.prints(check) and not uncited:
+        return None
     notes = {row['line']: row['page_note'] for row in noted}
     words = {row['line']: pagecheck.quote_words(facts, row['page_note'], cited(row, index)) for row in noted}
-    return {'state': check['state'], 'text': check['text'], 'warnings': check['warnings'], 'pages': check['pages'],
-            'notes': notes, 'words': words}
+    found = check or {}
+    return {'state': found.get('state'), 'text': found.get('text'), 'warnings': found.get('warnings') or [],
+            'pages': found.get('pages'), 'notes': notes, 'words': words}
 
 
 def page_lines(round_, page_facts) -> dict:
     """Release 4.5: what a report of ``round_`` prints of each noted line - its code lines' and its diagnoses', from
     the round's own stored rows (no statement) as the page computes their notes (page_note) - for the report's mark
     (page_mark): {line: {'possible': whether the note names where quotes naming no page may come from (which of its
-    quotes take the words), 'words': [[page or None, the quote's short words], ...]}}. Only what the PDF prints: each
-    noted quote's short words after its locator (physician_report._evidence), never the note's sentence, which only
-    the page shows - so a later release rewording a note never makes, nor charges, a report again for words it never
-    printed (the second refutation, D983)."""
+    quotes take the words), 'words': [[page or None, the quote's short words], ...]}}, and for an uncited line its
+    note's sentence ('text'). Only what the PDF prints: each noted quote's short words after its locator
+    (physician_report._evidence), and an uncited line's note under its quotes (the lead's D988) - never a cited line's
+    note sentence, which only the page shows, so a later release rewording one never makes, nor charges, a report again
+    for words it never printed (the second refutation, D983)."""
     index = citation_index(round_)
     out = {}
     for noun, rows in (('code', line_rows(round_)), ('diagnosis', diagnosis_rows(round_))):
@@ -1747,16 +1762,19 @@ def page_lines(round_, page_facts) -> dict:
                 ordered = sorted(words.items(), key=lambda item: (item[0] is not None, item[0] or 0))
                 out[row['line']] = {'possible': pagecheck.possible(note),
                                     'words': [[page, short] for page, short in ordered]}
+                if not cited(row, index):
+                    out[row['line']]['text'] = note['text']
     return out
 
 
 def page_mark(round_) -> Optional[str]:
-    """Release 4.5: what a report's state records of ``round_``'s page check (report_state's 'pages', with_changed_after's
-    pages_now): pagecheck.report_mark of its page_facts and its noted lines (page_lines) - None when a report prints
-    nothing of it, so every other report's state is as before. The round's own loaded columns: no statement."""
-    facts = getattr(round_, 'page_facts', None) if round_ is not None else None
-    if not pagecheck.prints(pagecheck.page_check(facts)):
+    """Release 4.5: what a report's state records of ``round_``'s page check and its lines' notes (report_state's
+    'pages', with_changed_after's pages_now): pagecheck.report_mark of its page_facts and its noted lines (page_lines) -
+    None when a report prints nothing of either, so every other report's state is as before: a round with no uncited
+    line and no check, or a check that found nothing. The round's own loaded columns: no statement."""
+    if round_ is None:
         return None
+    facts = getattr(round_, 'page_facts', None)
     return pagecheck.report_mark(facts, page_lines(round_, facts))
 
 
@@ -1777,8 +1795,9 @@ def with_changed_after(exports_, round_):
             .filter(made_export=Cast(OuterRef('pk'), output_field=CharField()))
             .values(state=KeyTransform(MADE_FROM, 'data'))[:1])
     marks = {'made_from': Subquery(made, output_field=JSONField()),
-             # release 4.5: what a report of this round prints of its page check now - a constant of the round's own
-             # loaded column, carried in the same statement (report_state's 'pages'; None when it prints nothing)
+             # release 4.5: what a report of this round prints of its page check and its lines' notes now - a
+             # constant of the round's own loaded columns, carried in the same statement (report_state's 'pages';
+             # None when it prints nothing)
              'pages_now': Value(page_mark(round_), output_field=CharField())}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
@@ -1940,7 +1959,7 @@ def _reached_row(row, reach) -> dict:
 
 
 def diagnosis_json(row, index, decision, can_review: bool, letter, reference, title, *, user=None, round_=None,
-                   withdrawn=None, reach=None, page_facts=None) -> dict:
+                   withdrawn=None, reach=None, page_facts=UNASKED) -> dict:
     """One diagnosis as the page shows it (R3-15), decided as a code line is (its line names its decision; R3-9).
     ``can_review``: whether the member may act on it - a reviewer; never the live ICD-10 setting (U-Q1, decisions-3).
     ``user``, ``round_`` and ``withdrawn``: code_json's - no approval offered to an agent on a round carrying a found
@@ -1972,7 +1991,7 @@ class CodedRound(NamedTuple):
 
 
 def coded_round(round_, current, can_review: bool, *, savepoint: bool = False, user=None,
-                withdrawn=None, page_facts=None) -> CodedRound:
+                withdrawn=None, page_facts=UNASKED) -> CodedRound:
     """The page's code rows and diagnoses of ``round_`` (R3-15): release 2's code rows (round_rows), each with its
     pointers, the second check's where they differ and its CPT-line fact; and the round's diagnoses, each with its
     letter, its official-list note and its own decision. Shown, and decided, by the round's own ICD-10 mode
@@ -1985,8 +2004,9 @@ def coded_round(round_, current, can_review: bool, *, savepoint: bool = False, u
     and the practice export read the same, so every note is computed as the page computes it (R3-17, D-F-40).
     ``user`` and ``withdrawn`` (the page's: who opens it and the withdrawn found answers' ids it has read) go with
     ``round_`` to every line's and diagnosis's allowed actions (code_json; decisions-5 L-12, decisions-6).
-    ``page_facts`` (release 4.5): the round's page check, for each line's and diagnosis's page_note (None: every note
-    null, as release 2's exports and the reports' own rows read it)."""
+    ``page_facts`` (release 4.5): the round's page check, for each line's and diagnosis's page_note - None when the
+    round has none, whose uncited lines are noted all the same (the lead's D988); not given (UNASKED), every note null,
+    as release 2's exports read their rows."""
     codes = round_rows(round_, current, can_review, user=user, withdrawn=withdrawn, page_facts=page_facts)
     if round_ is None or round_.state != Round.DONE or round_icd10_mode(round_) is None:
         return CodedRound([{**code, 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
@@ -2018,7 +2038,7 @@ def coded_round(round_, current, can_review: bool, *, savepoint: bool = False, u
 
 
 def coded_rows(round_, current, can_review: bool, *, savepoint: bool = False, user=None, withdrawn=None,
-               page_facts=None) -> tuple:
+               page_facts=UNASKED) -> tuple:
     """(codes, diagnoses) the page shows: coded_round's."""
     view = coded_round(round_, current, can_review, savepoint=savepoint, user=user, withdrawn=withdrawn,
                        page_facts=page_facts)

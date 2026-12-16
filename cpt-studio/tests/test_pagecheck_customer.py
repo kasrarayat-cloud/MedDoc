@@ -2,9 +2,12 @@
 in every state - null for no check, not_checked with why, checked with no warning, partly checked - for a running round
 as for a done one; each code's and diagnosis's page_note in every case of rule C4 (a cited line on hidden-text pages, an
 uncited line on flagged pages, a quote naming no page or no page of the file, a line mixing a flagged and an unflagged
-page, low resolution or sideways alone); the payload exactly the contract's (ops/verification/customer-contract.json);
-the record bundle's rounds noted as the page notes them; and not one statement added to a detail or a poll. Synthetic
-rounds only, written in the shape studio.jobs stores."""
+page, low resolution or sideways alone) and of the per-line rule (the lead's D988: an uncited line - no citation at all
+- is noted whatever the check, on a PDF with no warning, a round release 4.4 coded, a paste and a text upload alike; a
+cited line, and a line with one citation among its quotes, is not); the payload exactly the contract's
+(ops/verification/customer-contract.json); the record bundle's rounds noted as the page notes them; the per-line rule's
+words the server's alone; and not one statement added to a detail or a poll. Synthetic rounds only, written in the shape
+studio.jobs stores."""
 import json
 
 from django.db import connection
@@ -12,6 +15,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from studio import customer, models, pagecheck, record_bundle
+from tests.support import coding as f
 from tests.support import rounds as r
 
 Round = models.CodingRound
@@ -43,14 +47,25 @@ def evidence(*pages_):
     return [{'quote': f'A made-up passage {index}.', 'page': number} for index, number in enumerate(pages_)]
 
 
+def uncited(noun='code', page_='page'):
+    """The per-line rule's note on an uncited line, alone (the lead's D988): no kind, no page."""
+    return {'kinds': [], 'pages': [],
+            'text': f"The quotes for this {noun} were not found in the file's text, so they were not checked against "
+                    f'the file. Compare them with the {page_} before approving.'}
+
+
+def cite(line, page_=1):
+    return {line: [{'text': f'Cited words of {line}.', 'page': page_, 'source': 'reader'}]}
+
+
 class PageCheckApiCase(r.CustomerCase, TestCase):
     def setUp(self):
         super().setUp()
         self.client = self.client_for(self.reviewer)
         self.sc = r.scan_customer()
 
-    def written(self, page_facts, codes=(), *, citations=None, state_=Round.DONE, pdf=True, diagnoses=None):
-        enc = self.encounter(pdf=pdf)
+    def written(self, page_facts, codes=(), *, citations=None, state_=Round.DONE, pdf=True, diagnoses=None, enc=None):
+        enc = enc or self.encounter(pdf=pdf)
         round_ = r.write_round(enc, codes=codes, citations=citations, state_=state_, diagnoses=diagnoses,
                                diagnosis_reference={'service_date_used': None, 'lookups': [], 'cpt_lines': {}}
                                if diagnoses is not None else None)
@@ -72,19 +87,24 @@ class PageCheckApiCase(r.CustomerCase, TestCase):
 
 
 class DocumentPageCheckTests(PageCheckApiCase):
-    def test_no_check_is_null_on_the_document_and_every_line(self):
-        for name, enc in (('a paste', self.written(None, [r.row('45385', 'ready')], pdf=False)),
-                          ('a round coded by release 4.4', self.written(None, [r.row('45385', 'ready')]))):
+    def test_no_check_is_null_on_the_document_and_on_every_cited_line(self):
+        # the lead's D988: the check stays null, and a cited line's note too - an uncited line (L1: the coding review's
+        # own quote) is noted by the per-line rule all the same, which needs no check
+        rows = [r.row('45385', 'ready'), r.row('45380', 'ready')]
+        for name, enc in (('a paste', self.written(None, rows, citations=cite('L2'), pdf=False)),
+                          ('a round coded by release 4.4', self.written(None, rows, citations=cite('L2')))):
             with self.subTest(case=name):
                 payload = self.detail(enc)
                 self.assertIsNone(payload['document']['page_check'])
-                self.assertEqual([code['page_note'] for code in payload['codes']], [None])
+                self.assertEqual([code['page_note'] for code in payload['codes']], [uncited(), None])
 
     def test_checked_with_no_warning_is_not_null(self):
-        payload = self.detail(self.written(stored(page(1), page(2)), [r.row('45385', 'ready')]))
+        payload = self.detail(self.written(stored(page(1), page(2)), [r.row('45385', 'ready'), r.row('45380', 'ready')],
+                                           citations=cite('L2')))
         self.assertEqual(payload['document']['page_check'],
                          {'state': 'checked', 'pages': 2, 'text': None, 'warnings': []})
-        self.assertEqual(payload['codes'][0]['page_note'], None)
+        # what each of the page rules' known gaps reads: the uncited line is noted all the same (D988), the cited not
+        self.assertEqual([code['page_note'] for code in payload['codes']], [uncited(), None])
 
     def test_not_checked_and_partly_checked_say_so(self):
         failed = pagecheck.record({'ok': False, 'error': 'time'}, SHA)
@@ -113,7 +133,7 @@ class DocumentPageCheckTests(PageCheckApiCase):
         # pagecheck holds - its own copy pinned to them here
         payload = self.detail(self.written(None, [r.row('45385', 'ready', evidence=evidence(2))]))
         self.assertIsNone(payload['document']['page_check'])
-        self.assertIsNone(payload['codes'][0]['page_note'])
+        self.assertEqual(payload['codes'][0]['page_note'], uncited())  # its uncited line noted all the same (D988)
         app_js = (r.ROOT / 'studio' / 'static' / 'studio' / 'app.js').read_text(encoding='utf-8')
         self.assertIn(f"const CODED_BEFORE = '{pagecheck.CODED_BEFORE_WORDS}';", app_js)
 
@@ -142,15 +162,15 @@ class LineNoteTests(PageCheckApiCase):
         notes = self.notes(self.written(FIVE, codes, citations=citations))
         self.assertEqual(notes['L1'], {'kinds': ['picture'], 'pages': [2],
                                        'text': 'The quotes for this code come from page 2, a picture of a page, and '
-                                               'were not checked against the file. Compare them with the page before '
-                                               'approving.'})
-        self.assertIsNone(notes['L2'])
-        self.assertIsNone(notes['L3'])
+                                               "were not found in the file's text, so they were not checked against "
+                                               'the file. Compare them with the page before approving.'})
+        self.assertEqual(notes['L2'], uncited())  # a typed page: the per-line rule's note alone (D988)
+        self.assertEqual(notes['L3'], uncited(page_='pages'))  # a picture page and a typed one: likewise
         for line in ('L4', 'L5'):
             self.assertEqual((notes[line]['kinds'], notes[line]['pages']), (['picture'], [2, 4]), line)
             self.assertTrue(notes[line]['text'].startswith('Not every quote for this code names a page of this file'))
         self.assertEqual(notes['L6']['kinds'], ['picture'])
-        self.assertIsNone(notes['L7'])
+        self.assertEqual(notes['L7'], uncited())  # sideways names no kind
         self.assertEqual(notes['L8'], {'kinds': ['hidden_text'], 'pages': [3],
                                        'text': 'The quotes for this code were checked against hidden text on page 3, '
                                                'not against what the page shows. Compare them with the page before '
@@ -165,13 +185,67 @@ class LineNoteTests(PageCheckApiCase):
         notes = {item['line']: item['page_note'] for item in payload['diagnoses']}
         self.assertEqual(notes['D1']['pages'], [2])
         self.assertTrue(notes['D1']['text'].startswith('The quotes for this diagnosis come from page 2'))
-        self.assertIsNone(notes['D2'])
+        self.assertEqual(notes['D2'], uncited('diagnosis'))  # a typed page, uncited: the per-line rule (D988)
 
     def test_the_record_bundle_notes_each_round_as_the_page_does(self):
         enc = self.written(FIVE, [r.row('45385', 'ready', evidence=evidence(2))])
         record = record_bundle.record_json(enc, self.membership())
         self.assertEqual(record['rounds'][0]['codes'][0]['page_note'], self.notes(enc)['L1'])
         self.assertEqual(record['document']['document']['page_check'], pagecheck.page_check(FIVE))
+
+    def membership(self):
+        return models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+
+
+class PerLineRuleTests(PageCheckApiCase):
+    """The lead's D988: one precise, page-independent rule beside the page rules, whose known gaps read "checked, no
+    warnings" - a line whose quotes include none the API located is noted, on every kind of document."""
+
+    def text_upload(self):
+        enc = f.encounter(self.ws, self.reviewer, service_date='2026-11-02', insurance='medicare',
+                          title='Synthetic typed note')
+        f.upload(enc, self.reviewer, data=b'Synthetic typed note, uploaded as a text file.\n',
+                 filename='synthetic-note.txt', media_type='text/plain')
+        return enc
+
+    def test_an_uncited_line_is_noted_on_every_kind_of_document_and_a_cited_or_mixed_line_never(self):
+        codes = [r.row('45385', 'ready', evidence=evidence(1)),  # L1 uncited: the coding review's own quote alone
+                 r.row('45380', 'ready', evidence=evidence(1)),  # L2 cited
+                 r.row('45378', 'ready', evidence=evidence(1, 2))]  # L3 mixed: one quote of two located (cited)
+        diagnoses = [r.diagnosis_row('D1', 'K63.5', 'ready', evidence=evidence(1)),  # uncited
+                     r.diagnosis_row('D2', 'K57.30', 'ready', evidence=evidence(1))]  # cited
+        citations = {**cite('L2'), **cite('L3'), **cite('D2')}
+        documents = {'a PDF checked with no warning (what each known gap reads)': (stored(page(1), page(2)), True),
+                     'a PDF coded by release 4.4 (page_facts NULL)': (None, True),
+                     'a paste': (None, False), 'a text upload': (None, 'text')}
+        for name, (facts, pdf) in documents.items():
+            with self.subTest(document=name):
+                enc = self.written(facts, codes, citations=citations, diagnoses=diagnoses, pdf=pdf is True,
+                                   enc=self.text_upload() if pdf == 'text' else None)
+                payload = self.detail(enc)
+                self.assertEqual({code['line']: code['page_note'] for code in payload['codes']},
+                                 {'L1': uncited(), 'L2': None, 'L3': None})
+                self.assertEqual({item['line']: item['page_note'] for item in payload['diagnoses']},
+                                 {'D1': uncited('diagnosis'), 'D2': None})
+                self.assertEqual(payload['document']['page_check'], pagecheck.page_check(facts))
+                if pdf == 'text':
+                    self.assertEqual(payload['document']['media_type'], 'text/plain')
+                # the record bundle's document and its round, noted as the page notes them
+                record = record_bundle.record_json(enc, self.membership())
+                for rows in (record['document']['codes'], record['rounds'][-1]['codes']):
+                    self.assertEqual([row['page_note'] for row in rows], [uncited(), None, None])
+                for rows in (record['document']['diagnoses'], record['rounds'][-1]['diagnoses']):
+                    self.assertEqual([row['page_note'] for row in rows], [uncited('diagnosis'), None])
+
+    def test_the_per_line_rules_words_are_the_servers_alone(self):
+        # "worded on the server once" (D988): the API serves pagecheck's sentence, and the page prints page_note's text
+        # as given - it holds no copy of the words
+        payload = self.detail(self.written(None, [r.row('45385', 'ready', evidence=evidence(1, 2))]))
+        self.assertEqual(payload['codes'][0]['page_note']['text'],
+                         pagecheck.NOTE_UNCITED.format(noun='code', page='pages'))
+        app_js = (r.ROOT / 'studio' / 'static' / 'studio' / 'app.js').read_text(encoding='utf-8')
+        self.assertNotIn('not found in the file', app_js)
+        self.assertIn('const note = text(record(code?.page_note).text);', app_js)
 
     def membership(self):
         return models.Membership.objects.get(user=self.reviewer, workspace=self.ws)

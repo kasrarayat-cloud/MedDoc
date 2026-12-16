@@ -19,7 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from studio import api, client_contract, customer, decisions, exports, jobs, models, state, storage
+from studio import api, client_contract, customer, decisions, exports, jobs, models, pagecheck, state, storage
 from studio.fable import document as fable_document
 from tests.support import coding as f
 from tests.support import rounds as r
@@ -796,16 +796,21 @@ def r3_release_2_view(test, payload) -> dict:
     # release 4.5: the page check of the round shown is its own key (a round coded through the stage carries one of
     # these test bytes, which open in no reader: not checked), set aside as the oracle has it - it builds its document
     # block and code rows with today's document_json and round_rows, without the round's facts; and no line has a note
+    # but the per-line rule's (the lead's D988: a line whose quotes include none the API located, noted whatever the
+    # check - alone here, naming no kind and no page, since the check did not run), set aside as the oracle has it too
     check = view['document']['page_check']
     test.assertTrue(check is None or check['state'] == 'not_checked', check)
     view['document'] = {**view['document'], 'page_check': None}
+    per_line = {pagecheck.NOTE_UNCITED.format(noun='code', page=page) for page in ('page', 'pages')}
     codes = []
     for code in view['codes']:
         code = dict(code)
         test.assertEqual((code.pop('diagnoses'), code.pop('second_check_diagnoses'), code.pop('reference')),
                          ([], None, None))
-        test.assertIsNone(code['page_note'])
-        codes.append(code)
+        note = code['page_note']
+        test.assertTrue(note is None or (note['kinds'], note['pages'], note['text'] in per_line) == ([], [], True),
+                        note)
+        codes.append({**code, 'page_note': None})
     questions = []
     for question in view['questions']:
         question = dict(question)

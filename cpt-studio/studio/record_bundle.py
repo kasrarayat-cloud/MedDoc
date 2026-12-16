@@ -60,9 +60,11 @@ aside with the line and J7's keys (_without_line, LATER_DOCUMENT_KEYS).
 
 Release 4.5 (the page warnings): record.json's document is the app's payload and each round's rows the page's, so the
 document's own block carries page_check, and every code and diagnosis row - the document's and each round's - its
-page_note (null for a round with no page check, a round release 4.4 coded among them). They cost no document its bundle
-either (the page-warnings refutation, D976): the cap sets them aside with the rest (_without_line, LATER_BLOCK_KEYS and
-LATER_LINE_KEYS), so a document release 4.4 served at the cap is served at it still.
+page_note (null for a line with no note: a cited line of a round with no page check, a round release 4.4 coded among
+them; an uncited line's note whatever the check, the lead's D988). They cost no document its bundle either (the
+page-warnings refutation, D976): the cap sets them aside with the rest (_without_line, LATER_BLOCK_KEYS and
+LATER_LINE_KEYS), so a document release 4.4 served at the cap is served at it still, its uncited lines' notes
+included.
 """
 from __future__ import annotations
 
@@ -312,7 +314,8 @@ def bundle(encounter, membership, *, now=None, max_bytes=None) -> bytes:
     Release 4 (lane SV's refutation round 1, SV-r1-0-0): CONTRACT J7's two round keys are set aside with the line, so
     they cost no document its bundle either (a dozen bytes more past the cap) - as is the bulk upload's date_read (the
     lead's D630), and release 4.5's page_check and page_notes (the page-warnings refutation, D976: deflated, a few
-    dozen bytes for a round without a check, a few hundred for one whose notes repeat the check's words)."""
+    dozen bytes for a round without a check, a few hundred for one whose notes repeat the check's words - or the
+    per-line rule's sentence, the lead's D988, on every uncited line of any round)."""
     now = now or timezone.now()
     limit = settings.BUNDLE_MAX_BYTES if max_bytes is None else max_bytes
     files = document_files(encounter)

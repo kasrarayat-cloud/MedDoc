@@ -43,6 +43,12 @@ def stored(*pages_, total=None, **document):
     return pc.record(raw(*pages_, total=total, **document), SHA)
 
 
+# the per-line rule's note on an uncited line (the lead's D988), alone: it names no kind and no page
+UNCITED_NOTE = {'kinds': [], 'pages': [],
+                'text': "The quotes for this code were not found in the file's text, so they were not checked against "
+                        'the file. Compare them with the page before approving.'}
+
+
 class ThresholdTests(SimpleTestCase):
     def test_the_calibrated_thresholds_are_pinned(self):
         self.assertEqual(pc.VERSION, 'cptstudio-page-check@3')
@@ -344,8 +350,9 @@ class WordingTests(SimpleTestCase):
                          'compare them with the page before approving.')
         note = pc.line_note(facts, [{'text': 'w', 'page': 2}, {'text': 'v', 'page': 1}], False)
         self.assertEqual(note['text'], 'The quotes for this code come from page 1, a picture of a page, and page 2, '
-                                       'which may be a picture of a page, and were not checked against the file. '
-                                       'Compare them with the pages before approving.')
+                                       "which may be a picture of a page, and were not found in the file's text, so "
+                                       'they were not checked against the file. Compare them with the pages before '
+                                       'approving.')
         self.assertEqual(pc.quote_words(facts, note, False), {1: 'not checked: picture of a page',
                                                               2: 'not checked: may be a picture of a page'})
         self.assertIsNone(pc.line_note(facts, [{'text': 'w', 'page': 2}], True))  # a citation is the words it shows
@@ -361,10 +368,13 @@ class WordingTests(SimpleTestCase):
 
 class StateTests(SimpleTestCase):
     def test_no_check_is_none_never_an_empty_check(self):
+        # the lead's D988: with no check, an uncited line is noted by the per-line rule alone (no kinds, no pages) - the
+        # check is still none, and a cited line still has no note
         for value in (None, {}, [], 'x', {'version': 'another-check@1', 'ok': True}, {'version': pc.VERSION}):
             with self.subTest(value=value):
                 self.assertIsNone(pc.page_check(value))
-                self.assertIsNone(pc.line_note(value, [{'text': 'x', 'page': 1}], False))
+                self.assertEqual(pc.line_note(value, [{'text': 'x', 'page': 1}], False), UNCITED_NOTE)
+                self.assertIsNone(pc.line_note(value, [{'text': 'x', 'page': 1}], True))
 
     def test_a_record_another_release_made_reads_as_not_checked(self):
         # the second refutation (D983, LOW): the coding stage never reuses an @1 record (current), but every reader
@@ -382,8 +392,9 @@ class StateTests(SimpleTestCase):
                 self.assertEqual(pc.page_check(other), {'state': 'not_checked', 'pages': 2, 'text': why,
                                                         'warnings': []})
                 note = pc.line_note({**other, 'version': pc.VERSION}, [{'text': 'w', 'page': 2}], False)
-                self.assertIsNotNone(note)  # the same record of this release notes the line...
-                self.assertIsNone(pc.line_note(other, [{'text': 'w', 'page': 2}], False))  # ...another's never
+                self.assertEqual(note['kinds'], ['picture'])  # the same record of this release notes the line's page...
+                # ...another's never: the uncited line reads the per-line rule's note alone (D988), naming no page
+                self.assertEqual(pc.line_note(other, [{'text': 'w', 'page': 2}], False), UNCITED_NOTE)
                 self.assertEqual(pc.quote_words(other, note, False), {})
                 self.assertFalse(pc.current(other, SHA))
         self.assertTrue(pc.prints(pc.page_check(inset)))  # a report prints why, as for any check that did not run
@@ -438,10 +449,11 @@ class LineNoteTests(SimpleTestCase):
         return pc.line_note(self.facts, [{'text': 'words', 'page': n} for n in pages_], cited, noun)
 
     def test_an_uncited_line_quoted_from_a_picture_page_reads_as_the_plan_words_it(self):
+        # the lead's D988: the page's words and the per-line rule's in one note, "not checked" once
         self.assertEqual(self.note([2]), {
             'kinds': ['picture'], 'pages': [2],
-            'text': 'The quotes for this code come from page 2, a picture of a page, and were not checked against the '
-                    'file. Compare them with the page before approving.'})
+            'text': "The quotes for this code come from page 2, a picture of a page, and were not found in the file's "
+                    'text, so they were not checked against the file. Compare them with the page before approving.'})
 
     def test_a_cited_line_gets_a_note_only_when_every_citation_page_has_hidden_text(self):
         self.assertEqual(self.note([3], cited=True), {
@@ -466,24 +478,32 @@ class LineNoteTests(SimpleTestCase):
         self.assertEqual(letter['warnings'], [])
         self.assertIsNone(pc.line_note(letter, [{'text': 'A typed sentence.', 'page': 1}], True))
 
-    def test_an_uncited_line_needs_every_quote_page_flagged(self):
-        self.assertIsNone(self.note([2, 1]))
-        self.assertIsNone(self.note([1]))
+    def test_an_uncited_line_names_its_pages_only_when_every_quote_page_is_flagged(self):
+        # the lead's D988: where not every quote page is flagged - a typed page among them, or a typed page alone (the
+        # page rules' known gaps read so) - the line is noted all the same, by the per-line rule alone
+        self.assertEqual(self.note([2, 1]), {'kinds': [], 'pages': [], 'text': (
+            "The quotes for this code were not found in the file's text, so they were not checked against the file. "
+            'Compare them with the pages before approving.')})  # two pages named: "the pages"
+        self.assertEqual(self.note([1]), UNCITED_NOTE)
         self.assertEqual(self.note([2, 4, 5])['kinds'], ['picture', 'drawn_text', 'form_fields'])
         self.assertEqual(self.note([2, 4, 5])['text'],
                          'The quotes for this code come from page 2, a picture of a page, and page 5, which shows its '
-                         'words as drawn shapes, and page 4, which has form fields, and were not checked against the '
-                         'file. Compare them with the pages before approving.')
+                         "words as drawn shapes, and page 4, which has form fields, and were not found in the file's "
+                         'text, so they were not checked against the file. Compare them with the pages before '
+                         'approving.')
         self.assertEqual(self.note([3, 8])['text'],
                          'The quotes for this code come from page 3, a picture of a page with hidden text behind it, '
-                         'and page 8, which has text that is not shown on the page, and were not checked against the '
-                         'file. Compare them with the pages before approving.')
+                         "and page 8, which has text that is not shown on the page, and were not found in the file's "
+                         'text, so they were not checked against the file. Compare them with the pages before '
+                         'approving.')
         self.assertEqual(self.note([2, 6])['text'],
-                         'The quotes for this code come from pages 2 and 6, pictures of pages, and were not checked '
-                         'against the file. Compare them with the pages before approving.')
+                         'The quotes for this code come from pages 2 and 6, pictures of pages, and were not found in '
+                         "the file's text, so they were not checked against the file. Compare them with the pages "
+                         'before approving.')
 
     def test_low_resolution_and_sideways_never_make_a_note_on_their_own(self):
-        self.assertIsNone(self.note([7]))
+        self.assertEqual(self.note([7]), UNCITED_NOTE)  # the per-line rule's alone (D988): sideways names no kind
+        self.assertIsNone(self.note([7], cited=True))
         self.assertEqual(self.note([6])['kinds'], ['picture'])
 
     def test_a_quote_with_no_page_or_an_impossible_page_names_the_pages_with_no_text(self):
@@ -491,20 +511,75 @@ class LineNoteTests(SimpleTestCase):
             with self.subTest(pages=pages_):
                 self.assertEqual(self.note(pages_), {
                     'kinds': ['picture', 'drawn_text'], 'pages': [2, 5, 6],
-                    'text': 'Not every quote for this code names a page of this file, and pages 2 and 6, pictures of '
-                            'pages, and page 5, which shows its words as drawn shapes, cannot be checked against the '
-                            'file. Compare the quotes with those pages before approving.'})
+                    'text': 'Not every quote for this code names a page of this file, and the quotes were not found '
+                            "in the file's text, so they were not checked against the file; pages 2 and 6, pictures "
+                            'of pages, and page 5, which shows its words as drawn shapes, could be where they come '
+                            'from. Compare them with those pages before approving.'})
         plain = stored(page(1), page(2, **OCR), total=2)
-        self.assertIsNone(pc.line_note(plain, [{'text': 'w', 'page': None}], False))  # no page without text
+        # no page without text: the per-line rule's note alone (D988), naming no page
+        self.assertEqual(pc.line_note(plain, [{'text': 'w', 'page': None}], False), UNCITED_NOTE)
 
-    def test_no_quote_no_note_and_a_check_that_did_not_run_notes_nothing(self):
+    def test_no_quote_no_note_and_a_check_that_did_not_run_notes_by_the_per_line_rule_alone(self):
         self.assertIsNone(self.note([]))
+        self.assertIsNone(pc.line_note(None, [], False))  # with no check either: nothing to compare
         failed = pc.record({'ok': False, 'error': 'time'}, SHA)
-        self.assertIsNone(pc.line_note(failed, [{'text': 'w', 'page': 2}], False))
+        self.assertEqual(pc.line_note(failed, [{'text': 'w', 'page': 2}], False), UNCITED_NOTE)  # D988
+        self.assertIsNone(pc.line_note(failed, [{'text': 'w', 'page': 2}], True))
 
     def test_a_diagnosis_line_names_itself(self):
         self.assertTrue(self.note([2], noun='diagnosis')['text'].startswith('The quotes for this diagnosis come from'))
         self.assertTrue(self.note([2], noun='anything')['text'].startswith('The quotes for this code come from'))
+        self.assertEqual(pc.line_note(None, [{'text': 'w', 'page': 1}], False, 'diagnosis')['text'],
+                         "The quotes for this diagnosis were not found in the file's text, so they were not checked "
+                         'against the file. Compare them with the page before approving.')
+
+    def test_the_per_line_rule_notes_every_uncited_line_whatever_the_check_and_never_a_cited_one(self):
+        # the lead's D988: one precise, page-independent rule - a line whose quotes include none the API located (no
+        # citation at all: the coding review's own quotes only) is noted, with or without a check, whatever it found;
+        # a line with at least one citation (cited) never is by this rule, and a line with no quote has nothing to
+        # compare. The page rules' known gaps read "checked, no warnings" (a typed page here), so only this rule notes
+        # a quote from such a page
+        quotes_ = [{'text': 'A quote the coding review typed.', 'page': 1}]
+        typed = stored(page(1), page(2), total=2)  # checked, nothing found: what each known gap reads
+        checks = {'no check (a paste, a text file, a round release 4.4 coded)': None, 'checked, nothing found': typed,
+                  'not checked': pc.record({'ok': False, 'error': 'time'}, SHA),
+                  'another release': {**typed, 'version': 'cptstudio-page-check@2'},
+                  'partly checked, its page unread': stored(page(1, read=False), page(2), total=2)}
+        for name, check in checks.items():
+            with self.subTest(check=name):
+                self.assertEqual(pc.line_note(check, quotes_, False), UNCITED_NOTE)
+                self.assertIsNone(pc.line_note(check, quotes_, True))  # one citation or more: never this note
+                self.assertIsNone(pc.line_note(check, [], False))
+        # the quote's text, its page or none, and a page beyond the file change nothing: it names no page
+        for pages_ in ([None], [7], [1, None]):
+            with self.subTest(pages=pages_):
+                note = pc.line_note(typed, [{'text': 'w', 'page': n} for n in pages_], False)
+                self.assertEqual((note['kinds'], note['pages']), ([], []))
+
+    def test_every_uncited_note_says_not_checked_once(self):
+        # "merge into one note per line without repeating 'not checked'" (D988): the per-line rule's own words in
+        # every note of an uncited line - alone, beside its flagged pages, beside the pages with no text - once
+        clause = "were not found in the file's text, so they were not checked against the file"
+        notes = {'alone': pc.line_note(None, [{'text': 'w', 'page': 1}], False),
+                 'alone, two pages': self.note([1, 7]), 'flagged pages': self.note([2, 4, 5]),
+                 'hidden text behind a picture': self.note([3]), 'no page of the file': self.note([None, 1]),
+                 'a diagnosis': self.note([2], noun='diagnosis')}
+        for name, note in notes.items():
+            with self.subTest(note=name):
+                self.assertEqual(note['text'].count(clause), 1, note['text'])
+                self.assertEqual(note['text'].count('not checked'), 1, note['text'])
+                self.assertEqual(note['text'].count('checked'), 1, note['text'])
+                self.assertTrue(note['text'].endswith(' before approving.'))
+        self.assertNotIn(clause, self.note([3], cited=True)['text'])  # a cited line's note is the page's alone
+
+    def test_the_per_line_rules_note_names_no_page_and_its_quotes_take_no_short_words(self):
+        note = pc.line_note(self.facts, [{'text': 'w', 'page': 1}], False)
+        self.assertEqual(note, UNCITED_NOTE)
+        self.assertFalse(pc.possible(note))
+        self.assertEqual(pc.quote_words(self.facts, note, False), {})  # its sentence is printed under the quotes
+        self.assertEqual(pc.quote_words(None, note, False), {})
+        self.assertFalse(pc.quote_noted(note, 1, 9))
+        self.assertIsNone(pc.quote_short(note, {}, 1, 9))
 
     def words(self, pages_, cited=False):
         return pc.quote_words(self.facts, self.note(pages_, cited), cited)
@@ -553,6 +628,18 @@ class ReportHelperTests(SimpleTestCase):
         self.assertNotEqual(pc.report_mark(stored(page(1, **SCAN), total=2), lines),
                             pc.report_mark(stored(page(1, **SCAN), total=2),
                                            {'L1': {'possible': False, 'words': [[1, 'other words']]}}))
+
+    def test_an_uncited_lines_sentence_is_marked_with_or_without_a_check(self):
+        # the lead's D988: the per-line rule's note is printed under an uncited line's quotes whatever the check, so the
+        # mark names it with no check, and with a check that prints nothing - one mark for both: they print the same
+        lines = {'L1': {'possible': False, 'words': [], 'text': pc.NOTE_UNCITED.format(noun='code', page='page')}}
+        bare = pc.report_mark(None, lines)
+        self.assertRegex(bare, r'^pages-[0-9a-f]{32}$')
+        self.assertEqual(pc.report_mark(stored(page(1)), lines), bare)
+        self.assertNotEqual(pc.report_mark(None, {'L1': {**lines['L1'], 'text': 'Other words.'}}), bare)
+        self.assertNotEqual(pc.report_mark(stored(page(1, **SCAN), total=2), lines), bare)  # the check printed too
+        self.assertIsNone(pc.report_mark(None, {}))
+        self.assertIsNone(pc.report_mark(None, {'L1': {'possible': False, 'words': [], 'text': ''}}))
 
     def test_which_quotes_of_a_noted_line_carry_the_short_words(self):
         facts = stored(page(1), page(2, **SCAN), total=3)
