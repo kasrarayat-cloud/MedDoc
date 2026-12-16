@@ -346,10 +346,11 @@ class AValidMarkTests(BoldCase):
                 self.assertEqual(plain_view(evaluation), plain_view(note.evaluate(marks=False)))
 
 
-    def test_runs_differing_by_a_mark_word_the_trim_keeps_inside_the_cell_print_plain(self):
+    def test_runs_differing_by_a_mark_word_the_trim_keeps_or_past_the_cell_print_plain(self):
         """The comparison's trim moves a run's last word back over the cell's TRAILING words the trim drops, and nothing
         else: a lone ',' inside the cell, which prints, is a word of the run like any other - a writer's run ending
-        before it and a checker's ending on it differ, and the cell prints plain."""
+        before it and a checker's ending on it differ, and the cell prints plain; and a run that goes on past the cell's
+        trailing ',' into a word the cell does not print (a record the loop never writes) differs too."""
         texts = TEXTS[:3] + ('mid thigh about 5 mm reflux up to 3 seconds , with Valsalva.',) + TEXTS[4:]
         rows = (ROWS[0], ('S4', dict(ROWS[1][1], reflux='reflux up to 3 seconds , with Valsalva.')), ROWS[2])
         marks, heard = dict(MARKS), dict(HEARD)
@@ -362,6 +363,18 @@ class AValidMarkTests(BoldCase):
         heard[(1, 'reflux')] = 'up to 3 seconds'
         self.assertEqual(bold_words(Note(marks=marks, heard=heard, texts=texts, rows=rows).evaluate())[(1, 'reflux')],
                          'up to 3 seconds')  # and the same run heard alike prints bold
+        # past the cell: the lone ',' at its end, then the next segment's first word
+        texts = TEXTS[:3] + ('mid thigh about 5 mm reflux up to 3 seconds with Valsalva ,',) + TEXTS[4:]
+        rows = (ROWS[0], ('S4', dict(ROWS[1][1], reflux='reflux up to 3 seconds with Valsalva ,')), ROWS[2])
+        marks[(1, 'reflux')] = heard[(1, 'reflux')] = 'up to 3 seconds with Valsalva'
+        note = Note(marks=marks, heard=heard, texts=texts, rows=rows)
+        _, cell = cell_of(note.written, 1, 'reflux')
+        first = note.runs[cell.id][0]
+        for last, drawn in ((at(texts, 'S4', ',')[0], 'up to 3 seconds with Valsalva'),  # over the ',' alone: agrees
+                            (at(texts, 'S5', 'Right')[0], '')):  # on into a word the cell does not print: differs
+            with self.subTest(last=last):
+                made = note.record(runs=dict(note.runs, **{cell.id: [first, last]}))
+                self.assertEqual(bold_words(note.evaluate([('edit', 1, made)]))[(1, 'reflux')], drawn)
 
 
 class TheWritersMarksReadTests(BoldCase):
@@ -442,17 +455,39 @@ class AnInvalidMarkTests(BoldCase):
                     self.assertPlainAsToday(agreed, base.evaluate([('edit', 1, made)], marks=False))
 
     def test_a_mark_the_stored_answer_holds_malformed_prints_plain_and_reads(self):
+        """Only _stored_run decides here (the Dictation refutation's refute:false-green, LOW: malformed marks naming
+        words outside every cell printed plain by the position rule whatever _stored_run accepted, so its guards were held
+        by nothing): every malformed shape names labels INSIDE the marked cell - row 1's Diameter '6.4 mm' and the
+        row's opener 'Left leg.' - and the record's run for the cell is the run a lenient reading of the shape would make
+        (its first two labels; one label read as a one-word run), so each would print bold the moment _stored_run read
+        it. The well-formed marks beside them, the controls, do print bold."""
         note = Note(marks={})
         today = note.evaluate(marks=False)
-        for bad in (['ab'], ['ab', 7], 'ab', {'first': 'ab', 'last': 'ac'}, ['', ''], None, ['ab', 'ac', 'ad']):
-            with self.subTest(bad=bad):
-                stored = copy.deepcopy(note.plain_draft.stored)
-                items = row_items(stored)
-                items[0]['opener_run'] = bad
-                for sentence in items[0]['sentences']:
-                    sentence['value_run'] = bad
-                draft = aw.Draft(case_of('malformed'), stored=stored)
-                evaluation = draft.evaluate(note.acts())
+        _, cell = cell_of(note.written, 0, 'diameter')
+        six, mm = at(TEXTS, 'S3', '6.4 mm')
+        f, l = tables.label(six), tables.label(mm)
+        f0, l0 = (tables.label(position) for position in at(TEXTS, 'S3', 'Left leg.'))
+
+        def evaluated(value_run, opener_run, run):
+            stored = copy.deepcopy(note.plain_draft.stored)
+            items = row_items(stored)
+            items[0]['opener_run'] = opener_run
+            next(each for each in items[0]['sentences'] if each['column'] == 'diameter')['value_run'] = value_run
+            record = note.record(runs=dict(note.runs, **{cell.id: list(run)}))
+            return aw.Draft(case_of('malformed'), stored=stored).evaluate(note.acts(record=record))
+        for value_run, opener_run, run, drawn in (([f, l], [f0, l0], (six, mm), ('6.4 mm', 'Left leg.')),
+                                                  ([f, f], None, (six, six), ('6.4', ''))):
+            with self.subTest(control=value_run):
+                bold = bold_words(evaluated(value_run, opener_run, run))
+                self.assertEqual((bold[(0, 'diameter')], bold[(0, 'vein')]), drawn)
+        for value_run, opener_run, run in (([f, l, 'x'], [f0, l0, 'x'], (six, mm)), ([f, l, l], [f0, l0, l0], (six, mm)),
+                                           ((f, l, 'x'), (f0, l0, 'x'), (six, mm)),
+                                           ({'first': f, 'last': l}, {'first': f0, 'last': l0}, (six, mm)),
+                                           ([f], [f0], (six, six)), ((f,), (f0,), (six, six)), (f, f0, (six, six)),
+                                           ([f, 7], [f0, 7], (six, six)), ([f, ''], [f0, ''], (six, six)),
+                                           (['', l], ['', l0], (mm, mm)), ([f, None], [f0, None], (six, six))):
+            with self.subTest(bad=value_run):
+                evaluation = evaluated(value_run, opener_run, run)
                 self.assertTrue(evaluation.readable, evaluation.reason)
                 self.assertPlainAsToday(evaluation, today)
 
