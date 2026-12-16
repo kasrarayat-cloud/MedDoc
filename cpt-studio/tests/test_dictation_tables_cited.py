@@ -304,7 +304,8 @@ class TheLabelledAnswerTests(SimpleTestCase):
         for key in built_['properties']['tables']['properties']:
             cell = built_['properties']['tables']['properties'][key]['properties']['rows']['items']['properties'][
                 'cells']['items']
-            self.assertEqual(cell['required'], ['column', 'sources', 'text'])
+            # the citation first; release 4.5 (the lead's D958): the cell's `value` after it, in both orders
+            self.assertEqual(cell['required'], ['column', 'sources', 'text', 'value'])
         self.assertEqual(note_request.forbidden_keys_in(built_), [])
         plain = schema.answer_schema(library.load(*rc.COLONOSCOPY), [])
         self.assertEqual(plain['$defs']['source']['required'], ['segment', 'words'])

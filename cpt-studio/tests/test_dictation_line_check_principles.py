@@ -759,7 +759,7 @@ class TheCheckReadsEachRowTests(AutomaticRowCheck, SimpleTestCase):
                                                                       (perforator, PERFORATOR_ROW)])
         # CELL-4 of B1's refutation: each row is read cell by cell, as its table holds it (title, words; '' if empty)
         self.assertEqual(rows[1]['cells'], [('Vein and segment', 'Mid thigh'), ('Diameter', 'five millimeters'),
-                                            ('Reflux', 'no reflux.')])
+                                            ('Reflux', 'no reflux')])
         params = request.params
         self.assertEqual(set(params), set(note_request_keys()))
         self.assertEqual(params['system'], linecheck.SYSTEM + '\n\n' + linecheck.ROWS_PARAGRAPH)
@@ -767,9 +767,9 @@ class TheCheckReadsEachRowTests(AutomaticRowCheck, SimpleTestCase):
         self.assertEqual([part['type'] for part in content], ['text', 'document', 'document', 'text'])
         self.assertEqual(content[0]['text'], '\n'.join([
             linecheck.ROWS_TITLE, 'R1 | Vein and segment | Great saphenous vein at the junction',
-            'R1 | Diameter | six millimeters', 'R1 | Reflux | with reflux of two seconds.', 'R2 | Vein and segment | Mid thigh',
-            'R2 | Diameter | five millimeters', 'R2 | Reflux | no reflux.', 'R3 | Perforator and site | Perforator at the mid calf',
-            'R3 | Diameter | three millimeters', 'R3 | Reflux | with reflux.']))
+            'R1 | Diameter | six millimeters', 'R1 | Reflux | with reflux of two seconds', 'R2 | Vein and segment | Mid thigh',
+            'R2 | Diameter | five millimeters', 'R2 | Reflux | no reflux', 'R3 | Perforator and site | Perforator at the mid calf',
+            'R3 | Diameter | three millimeters', 'R3 | Reflux | with reflux']))
         self.assertEqual(content[1]['title'], 'Dictation')
         note = content[2]['source']['data'].split('\n')
         self.assertEqual(content[2]['title'], 'Note')
@@ -986,11 +986,11 @@ class TheCheckReadsEachRowTests(AutomaticRowCheck, SimpleTestCase):
         evaluation = session.do(next(c['op'] for c in stretch['choices'] if c['op'] == {'op': 'delete', 'sentence': diameter}))
         checked = rows_checked(session)
         self.assertEqual((checked.table_rows[0]['text'], checked.line_check['state']),
-                         ('Vein and segment: six millimeters.', 'done'))
+                         ('Vein and segment: six millimeters', 'done'))
         session.do({'op': 'delete', 'sentence': vein})
-        evaluation = session.do({'op': 'type_cell', 'item': row.id, 'column': 'diameter', 'text': 'six millimeters.'})
+        evaluation = session.do({'op': 'type_cell', 'item': row.id, 'column': 'diameter', 'text': 'six millimeters'})
         self.assertEqual(evaluation.line_context, checked.line_context, 'the note\'s words are the checked ones')
-        self.assertEqual(evaluation.table_rows[0]['text'], 'Diameter: six millimeters.')
+        self.assertEqual(evaluation.table_rows[0]['text'], 'Diameter: six millimeters')
         self.assertEqual(evaluation.line_check['state'], 'needed', 'a row reading otherwise is checked again')
 
 

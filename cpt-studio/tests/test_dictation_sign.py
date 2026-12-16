@@ -443,7 +443,7 @@ class RowSignTests(AutomaticRowCheck, tables.RouteMixin, SignCase):
         self.act(self.dictation, {'op': 'edit', 'sentence': cell['sentences'][0]['id'], 'text': 'reflux of one second'})
         self.assertEqual(self.row_items(self.dictation), [])
         self.assertRefused(self.sign(), 'check_lines')
-        edited = ROW_2.replace('no reflux.', 'reflux of one second')
+        edited = ROW_2.replace('no reflux', 'reflux of one second')
         self.assertEqual(lc.check_now(self.dictation, self.user, {edited: self.QUOTE}), dm.DictationJob.SUCCEEDED)
         self.assertRefused(self.sign(), 'open')  # the row as it now reads, doubted again: his answer again
         self.act(self.dictation, self.choice(self.row(edited), 'keep_row'))

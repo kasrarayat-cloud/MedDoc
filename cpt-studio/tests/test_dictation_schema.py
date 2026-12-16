@@ -465,11 +465,14 @@ class TheTableSchemaTests(TableCase):
                 self.assertEqual(rows['type'], 'array')
                 self.assertNotIn('minItems', rows)  # a table he dictated nothing for has no row
                 row = rows['items']
-                self.assertEqual((row['required'], list(row['properties'])), (['cells'], ['cells']))
+                # release 4.5 (the lead's D958): a row's `opener`, after its cells
+                self.assertEqual((row['required'], list(row['properties'])), (['cells', 'opener'], ['cells', 'opener']))
                 cells = row['properties']['cells']
                 self.assertEqual((cells['type'], cells['minItems']), ('array', 1))
                 cell = cells['items']
-                self.assertEqual(cell['required'], ['column', 'sources', 'text'])  # B6j: the citation first
+                # B6j: the citation first; D958: a cell's `value` after it, in both orders a writer writes keys in
+                self.assertEqual(cell['required'], ['column', 'sources', 'text', 'value'])
+                self.assertEqual(sorted(cell['required']), cell['required'])
                 self.assertEqual(cell['properties']['column'], {'type': 'string', 'enum': [k for k, _ in columns]})
                 self.assertEqual(cell['properties']['text'], {'type': 'string'})
                 self.assertEqual(cell['properties']['sources'], {'type': 'array', 'minItems': 1,
@@ -657,3 +660,101 @@ class TheTableAnswerIsReadTests(TableCase):
                                (table_text().replace('"filler"', '"turned_off_section"'), 'set_aside')):
             with self.subTest(reason=reason):
                 self.assertUnreadable(broken, reason)
+
+
+# === the bold value marks (release 4.5, the lead's D958) ==============================================================
+MARK = {'type': 'object', 'additionalProperties': False, 'required': ['first', 'last'],
+        'properties': {'first': {'type': 'string'}, 'last': {'type': 'string'}}}
+
+
+def marked_text(values=None, openers=None, raw=None):
+    """The fixture's labelled answer with ``values`` {(table, row, cell index): value} on its cells and ``openers``
+    {(table, row): opener} on its rows, each written exactly as given (a writer's {first, last}, or anything else)."""
+    made = tables.tag(tables.table_answer()) if raw is None else raw
+    for (key, row, cell), value in (values or {}).items():
+        made['tables'][key]['rows'][row]['cells'][cell]['value'] = value
+    for (key, row), opener in (openers or {}).items():
+        made['tables'][key]['rows'][row]['opener'] = opener
+    return json.dumps(made)
+
+
+class TheMarksTests(TableCase):
+    """A cell's `value` and a row's `opener` (the lead's D958): every property required in the schema, and the reader
+    tolerating their absence; a mark stored only when given as two non-empty strings, never making an answer
+    unreadable."""
+
+    def test_every_cell_names_its_value_and_every_row_its_opener_first_and_last_required(self):
+        built = self.built()
+        for key in tables.TABLES:
+            with self.subTest(table=key):
+                row = built['properties']['tables']['properties'][key]['properties']['rows']['items']
+                self.assertEqual(row['properties']['opener'], MARK)
+                self.assertEqual(row['properties']['cells']['items']['properties']['value'], MARK)
+        self.assertEqual(note_request.forbidden_keys_in(built), [])
+        # no name is the review's must-act `marks`, and no other template's schema holds either key
+        self.assertNotIn('"marks"', json.dumps(built))
+        plain = json.dumps(schema.answer_schema(library.load('vein.duplex', 2), self.others))
+        self.assertNotIn('"value"', plain)
+        self.assertNotIn('"opener"', plain)
+
+    def test_a_given_mark_is_stored_on_its_cell_and_its_row_and_an_answer_without_marks_byte_for_byte_as_before(self):
+        given = marked_text(values={('superficial', 0, 1): {'first': 'cg', 'last': 'ch'},
+                                    ('superficial', 1, 2): {'first': 'cn', 'last': 'co'}},
+                            openers={('superficial', 0): {'first': 'by', 'last': 'bz'}})
+        for kwargs in ({}, {'template': self.template, 'other_template_ids': self.others}):
+            with self.subTest(template=bool(kwargs)):
+                before = schema.read_answer(table_text(), **kwargs)
+                stored = schema.read_answer(given, **kwargs)
+                self.assertEqual(stored['schema'], 'note-answer@3')  # the stored name does not move
+                rows = [item for section in stored['sections'] for item in section['items'] if item['row']]
+                self.assertEqual(rows[0]['opener_run'], ['by', 'bz'])
+                self.assertEqual(rows[0]['sentences'][1]['value_run'], ['cg', 'ch'])
+                self.assertEqual(rows[1]['sentences'][2]['value_run'], ['cn', 'co'])
+                self.assertNotIn('opener_run', rows[1])
+                self.assertNotIn('value_run', rows[0]['sentences'][0])
+                # less the marks, the stored answer is the one stored without them, byte for byte
+                for row in rows:
+                    row.pop('opener_run', None)
+                    for sentence in row['sentences']:
+                        sentence.pop('value_run', None)
+                self.assertEqual(schema.answer_sha256(stored), schema.answer_sha256(before))
+        # an answer whose marks all point to nothing stores no mark at all - byte for byte today's
+        empty = {'first': '', 'last': ''}
+        nothing = marked_text(values={('superficial', row, cell): dict(empty) for row in range(2) for cell in range(3)},
+                              openers={('superficial', row): dict(empty) for row in range(2)})
+        self.assertEqual(schema.answer_sha256(schema.read_answer(nothing)),
+                         schema.answer_sha256(schema.read_answer(table_text())))
+
+    def test_a_cell_or_row_without_a_mark_reads_and_anything_else_stores_no_mark_never_unreadable(self):
+        """The reader tolerates the key's absence (the D734 write-again is read with no format forcing it), and stores
+        no mark for anything that is not two non-empty strings - a malformed mark prints its cell plain (the checks)."""
+        before = schema.read_answer(table_text(), template=self.template, other_template_ids=self.others)
+        for bad in ({'first': 'cg'}, {'first': 'cg', 'last': ''}, {'first': '', 'last': 'ch'}, {'first': 1, 'last': 'ch'},
+                    {'first': 'cg', 'last': 'ch', 'why': ''}, 'cg', ['cg', 'ch'], None, 7, {}):
+            with self.subTest(bad=bad):
+                stored = schema.read_answer(marked_text(values={('superficial', 0, 1): bad},
+                                                        openers={('superficial', 0): bad}),
+                                            template=self.template, other_template_ids=self.others)
+                self.assertEqual(schema.answer_sha256(stored), schema.answer_sha256(before))
+        # one cell with a mark beside cells without one: each read as it is
+        mixed = schema.read_answer(marked_text(values={('perforators', 0, 1): {'first': 'dv', 'last': 'dw'}}))
+        rows = [item for section in mixed['sections'] for item in section['items'] if item['row']]
+        self.assertEqual([[sentence.get('value_run') for sentence in row['sentences']] for row in rows],
+                         [[None, None, None], [None, None, None], [None, ['dv', 'dw'], None]])
+        # every other key on a cell or a row is still refused, as before
+        cell = tables.cell('vein', 'S3', 'Great saphenous vein')
+        for name, changed, reason in (
+                ('a cell with another key', {**rows_of(), 'superficial': {'rows': [{'cells': [{**cell, 'mark': ''}]}]}},
+                 'cells'),
+                ('a row with another key', {**rows_of(), 'superficial': {'rows': [{'cells': [cell], 'marks': ''}]}},
+                 'rows')):
+            with self.subTest(name):
+                with self.assertRaises(schema.AnswerUnreadable) as caught:
+                    schema.read_answer(table_text(tables=changed))
+                self.assertEqual(caught.exception.reason, reason)
+
+    def test_a_four_key_answer_and_every_other_templates_schema_are_untouched(self):
+        raw = ns.answer({'procedure': [[ns.sentence(ns.src('S1'))]]})
+        stored = schema.read_answer(json.dumps(raw))
+        self.assertEqual(stored['schema'], 'note-answer@1')
+        self.assertNotIn('value_run', json.dumps(stored))

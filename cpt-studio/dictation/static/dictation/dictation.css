@@ -101,6 +101,7 @@ fieldset.typed legend{font-weight:600;padding:0 6px}
 /* lane B's B1 (BUILD-PLAN 3.7): a table section's rows as one table, as its files print it - thin rules, no fill */
 .note-table{border-collapse:collapse;margin:4px 0 8px}
 .note-table th,.note-table td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.note-table .side>*{border-top:2px solid var(--line)}
 
 .not-in-note{border-top:1px solid var(--line);margin-top:18px}
 .entries{padding-left:22px}

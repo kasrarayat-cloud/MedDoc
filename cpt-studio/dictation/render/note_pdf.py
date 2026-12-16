@@ -1,5 +1,5 @@
-"""The PDF of a signed note, note-pdf@2 (lane R; SPEC 3.8, DS-25 as revision 5 shrinks it; V1-D-3, V1-D-19, V1-D-26;
-lane B's table sections, BUILD-PLAN 3.8 and T5).
+"""The PDF of a signed note, note-pdf@3 (lane R; SPEC 3.8, DS-25 as revision 5 shrinks it; V1-D-3, V1-D-19, V1-D-26;
+lane B's table sections, BUILD-PLAN 3.8 and T5; release 4.5's bold value marks and side emphasis, the lead's D958).
 
 render(document) gives the PDF's bytes, drawn from the note document alone (note_document.verified first: with the print
 zone unavailable no bytes are returned). ReportLab, pinned (requirements.txt), on the physician PDF's own fonts and
@@ -27,6 +27,14 @@ note_document, so markup's filters change nothing in it and the PDF prints exact
   moves a row that fits a page whole to the next page and splits within a row only one that cannot fit a page, which
   then prints across pages, every word in its order - a row too tall for a page never stops a Sign. A note without a
   table prints exactly as version 1 printed it.
+- Version 3 (the lead's D958; note_document's STRONG): a cell's bold run - note_document.cell_pieces, the one split -
+  is drawn in the semibold face (house.BODY_SEMI) by an explicit face around its words, so a run the fallback font
+  draws still nests inside it; the joining words keep the body's face and size. Its words are measured in the face
+  they print in (word_sizes and too_wide take the run), so a bold word too wide for its column prints smaller exactly
+  as a regular one does, and lane N prints a cell plain where its bold words would fit at no size. A row whose first
+  cell has a bold run (note_document.rule_above: a leg said on its own that opens it) has a heavier rule above it
+  (SIDE_RULE), drawn on its own row line, so it falls where the row starts on any page. A note with no bold run prints
+  exactly as version 2 printed it, byte for byte.
 - From page 2, a running header: the identity lines, then the title and the date of service. It is wrapped, never
   shortened: a long name prints whole.
 - The footer of every page: the note's reference, its version and the print zone's date of the signing; "Synthetic data
@@ -57,7 +65,7 @@ from studio import physician_pdf as house
 from .. import printzone
 from . import note_document
 
-VERSION = 'note-pdf@2'
+VERSION = 'note-pdf@3'
 MAX_PAGES = 30
 PAGE_WIDTH, PAGE_HEIGHT = letter  # 612 x 792 points
 MARGIN = 54  # 0.75 inch
@@ -72,6 +80,8 @@ METADATA_TITLE = 'Clinical note'
 # its sides, CELL_TOP from the rule above it and CELL_BOTTOM from the rule below; its heading's row as far from what is
 # above and below it as a heading paragraph is (the heading style's spaceBefore and spaceAfter)
 TABLE_RULE = 0.6
+# version 3 (D958): the heavier rule above a row whose first cell opens with a bold run (note_document.rule_above)
+SIDE_RULE = 1.5
 CELL_SIDE = 4
 CELL_TOP = 2
 CELL_BOTTOM = 3
@@ -242,22 +252,37 @@ def cell_width(columns: int, index: int) -> float:
     return note_document.column_widths(int(CONTENT_WIDTH), columns)[index] - 2 * CELL_SIDE
 
 
-def _word_width(word: str, size: float) -> float:
-    return Paragraph(house.markup(word, house.BODY), _style('measure', house.BODY, size, size)).minWidth()
+def _word_width(word: str, size: float, font: str = house.BODY) -> float:
+    return Paragraph(house.markup(word, font), _style('measure', font, size, size)).minWidth()
 
 
-def word_sizes(text: str, width: float):
+def _faces(text: str, strong) -> list:
+    """Each word of a cell's ``text`` (note_document.cell_words) with the face it prints in: the body's, and the
+    semibold face for the words of its bold run ``strong`` (None: none) - version 3, D958."""
+    return [(word, house.BODY_SEMI if strong is not None and strong[0] <= at <= strong[1] else house.BODY)
+            for at, word in enumerate(note_document.cell_words(text))]
+
+
+def word_sizes(text: str, width: float, strong=None):
     """LOSS-3: [(word, size)], each word of a cell's ``text`` (its words joined by one space: BP-4, or as he typed it)
     with the size it prints at in a column ``width`` points wide - CELL_SIZE when it fits, else the largest half point
     down to MIN_CELL_SIZE at which it fits - or None when a word fits at no size down to MIN_CELL_SIZE (lane N's
-    must-act item before Sign). A cell whose words all fit is measured once and printed exactly as before."""
-    words = text.split(' ')
-    if _word_width(text, CELL_SIZE) <= width:  # the widest word of the cell fits: nothing changes
-        return [(word, CELL_SIZE) for word in words]
+    must-act item before Sign). A cell whose words all fit is measured once and printed exactly as before. With
+    ``strong`` (version 3, D958: the cell's bold run (i, j)) each word is measured in the face it prints in - its run's
+    in the semibold face - so a bold word is never measured narrower than it prints."""
+    if strong is None:
+        words = text.split(' ')
+        if _word_width(text, CELL_SIZE) <= width:  # the widest word of the cell fits: nothing changes
+            return [(word, CELL_SIZE) for word in words]
+        faced = [(word, house.BODY) for word in words]
+    else:
+        faced = _faces(text, strong)
+        if all(_word_width(word, CELL_SIZE, font) <= width for word, font in faced):
+            return [(word, CELL_SIZE) for word, _ in faced]
     sized = []
-    for word in words:
+    for word, font in faced:
         size = CELL_SIZE
-        while _word_width(word, size) > width:
+        while _word_width(word, size, font) > width:
             size -= SIZE_STEP
             if size < MIN_CELL_SIZE:
                 return None
@@ -265,35 +290,48 @@ def word_sizes(text: str, width: float):
     return sized
 
 
-def too_wide(text: str, columns: int, index: int) -> str:
+def too_wide(text: str, columns: int, index: int, strong=None) -> str:
     """The first word of a cell's ``text`` that fits its column (the ``index``-th of ``columns``) at no size down to
-    MIN_CELL_SIZE, or '' - lane N's must-act item before Sign (LOSS-3), so render never meets one."""
+    MIN_CELL_SIZE, or '' - lane N's must-act item before Sign (LOSS-3), so render never meets one. With ``strong``
+    (version 3: its bold run) each word measured in the face it prints in."""
     width = cell_width(columns, index)
-    if word_sizes(text, width) is not None:
+    if word_sizes(text, width, strong) is not None:
         return ''
-    return next(word for word in text.split(' ') if _word_width(word, MIN_CELL_SIZE) > width)
+    return next(word for word, font in _faces(text, strong) if _word_width(word, MIN_CELL_SIZE, font) > width)
 
 
-def _cell(text: str, width: float, styles):
+def _cell(text: str, width: float, styles, strong=None):
     """A cell's paragraph: exactly as before when its words fit; else each word too wide printed at its size
-    (word_sizes), none split. A word that fits at no size is refused (lane N's too_wide item stands before Sign)."""
-    sizes = word_sizes(text, width)
+    (word_sizes), none split. A word that fits at no size is refused (lane N's too_wide item stands before Sign).
+    Version 3 (D958): a cell with a bold run ``strong`` draws its pieces (note_document.cell_pieces) word by word, the
+    run's words in the semibold face by an explicit face around each (so a fallback run nests inside it) and every word
+    at its size; the joining words in the body's face. A cell with no run is drawn exactly as version 2 drew it."""
+    sizes = word_sizes(text, width, strong)
     if sizes is None:
         raise note_document.NotPrintable('a word too wide for its column')
-    if all(size == CELL_SIZE for _, size in sizes):
-        return _p(text, styles['cell'])
-    return Paragraph(' '.join(house.markup(word, house.BODY) if size == CELL_SIZE
-                              else f'<font size="{size:g}">{house.markup(word, house.BODY)}</font>' for word, size in sizes),
-                     styles['cell'])
+    if strong is None:
+        if all(size == CELL_SIZE for _, size in sizes):
+            return _p(text, styles['cell'])
+        return Paragraph(' '.join(house.markup(word, house.BODY) if size == CELL_SIZE
+                                  else f'<font size="{size:g}">{house.markup(word, house.BODY)}</font>'
+                                  for word, size in sizes), styles['cell'])
+    drawn = []
+    for (word, size), (_, font) in zip(sizes, _faces(text, strong)):
+        attributes = (f' face="{font}"' if font != house.BODY else '') + (f' size="{size:g}"' if size != CELL_SIZE
+                                                                          else '')
+        marked = house.markup(word, font)
+        drawn.append(f'<font{attributes}>{marked}</font>' if attributes else marked)
+    return Paragraph(' '.join(drawn), styles['cell'])
 
 
 def _table(section, styles) -> Table:
-    """A table section's table (the module): its heading's row, the column titles' row, then each Row's cells."""
+    """A table section's table (the module): its heading's row, the column titles' row, then each Row's cells (version
+    3: each with its bold run, and a heavier rule above each row note_document.rule_above names)."""
     width = len(section.columns)
     heading = [_p(section.heading, styles['table_heading'])] + [[] for _ in range(width - 1)]
     head = [_p(title, styles['column']) for title in section.columns]
-    rows = [[_cell(text, cell_width(width, at), styles) if text else [] for at, text in enumerate(row.cells)]
-            for row in section.rows]
+    rows = [[_cell(text, cell_width(width, at), styles, row.strong[at] if row.strong else None) if text else []
+             for at, text in enumerate(row.cells)] for row in section.rows]
     # repeatRows (1,): the column titles' row alone is drawn again on each page; ReportLab splits the table neither
     # before nor in it, so the heading stays with the column titles and the first row
     table = _Table([heading, head] + rows, colWidths=note_document.column_widths(int(CONTENT_WIDTH), width),
@@ -320,6 +358,11 @@ def _table(section, styles) -> Table:
         # itself (INNERGRID across the split, its _splitLineCmds) but not a split within a row, and it carries only
         # these 'inrow' rows' commands into every later part of the table ('splitlast' reaches the first part alone)
         ('LINEBELOW', (0, 'inrowsplitstart'), (-1, 'inrowsplitstart'), TABLE_RULE, INK),
+    ] + [
+        # version 3 (D958): the heavier rule above a row a leg said on its own opens (note_document.rule_above) - the
+        # table's row k + 2, after its heading's row and the column titles' row
+        ('LINEABOVE', (0, number + 2), (-1, number + 2), SIDE_RULE, INK)
+        for number, row in enumerate(section.rows) if note_document.rule_above(row)
     ]))
     return table
 

@@ -48,6 +48,22 @@ labelled_answer(stored) of whether it carries tags (@3).
 Enums are compared case-insensitively (SPEC 3.6) and stored in lower case; a table key is a property name, read as
 written. Nothing here reads what a word means.
 
+**Bold value marks: the lead's D958 (release 4.5; Fable's option (d) of FOLLOWUP-1 and its interim side emphasis).** A
+table template's schema gives every cell one more required property, `value` - {first, last}: the labels of the first and
+last words of the one run of that cell that states its finding (the number with its unit, or the 'no' with what it
+denies, with any word that changes or limits it), both "" for none - and every row one more, `opener` - {first, last}
+of the words that name what the next rows share, said on their own (a leg), that open its first cell, both "" for none.
+Each sorts after the cell's citation and the row's cells (`value` after `sources`, `opener` after `cells`), so the
+citation still comes first in both orders a writer writes keys in; no name is `mark` (the review's must-act marks).
+Every property stays required (SPEC 3.6: no optional property, no union), yet the READER TOLERATES THEIR ABSENCE: the
+D734 write-again is read with no format forcing them, and a cell or row without one stores no mark; anything other than
+two non-empty strings stores no mark either, and never makes the answer unreadable. A mark given is stored on its cell as
+`value_run` ([first, last]) and on its row item as `opener_run`, only when given, so an answer without marks stores
+byte for byte as before; the stored name stays note-answer@3 - release 4.4 reads a stored sentence and item by their
+named fields alone and prints a marked draft plain (D958's own rule for a missing mark), while a new name would leave
+such a draft unreadable after a switch-back and would have to be taught to table_answer and labelled_answer. Nothing
+here judges a mark: dictation.note.checks.Evaluation.cell_strong does, on the draft. No other template's schema moves.
+
 **Table sections: the lead's D777 (BUILD-PLAN BP-2 and BP-8, accepted).** DS-D-17 is superseded for templates of the
 format `dictation-template@4` only, because a cell is a sentence: a table cell is answered as a sentence is, with its
 sources (at least one), and stored as one - inside its row, which is an item - so everything that holds a sentence
@@ -70,6 +86,10 @@ STORED_SCHEMA_LABELLED = 'note-answer@3'
 TAGS = 'tags'
 ANSWER_KEYS = ('template_fit', 'sections', 'facts', 'set_aside')
 TABLES = 'tables'  # the fifth key: a table template's answer only
+# the lead's D958 (release 4.5): a cell's and a row's mark in the writer's answer ({first, last}: two labels, "" for none),
+# and the keys a given mark is stored under - on the cell (a stored sentence) and on the row item
+VALUE, OPENER, MARK_KEYS = 'value', 'opener', ('first', 'last')
+VALUE_RUN, OPENER_RUN = 'value_run', 'opener_run'
 NOT_A_CELL = ''  # the `column` of a stored note-answer@2 sentence that is no table's cell
 STATUS = ('dictated', 'partly', 'not_dictated', 'not_applicable')
 # SPEC 3.6's reasons less `turned_off_section` (revision 5: no setting turns a section off in v1)
@@ -198,9 +218,10 @@ def copy_of(value):
 
 def _tables_schema(tables, source_ref) -> dict:
     """`tables` for the template's table sections ``tables``: an object keyed by table section, every key required,
-    each table `{rows: [{cells: [{column, text, sources}]}]}` - a row of at least one cell, a cell of at least one source
-    (a cell is a sentence: D777), its column an enum of ITS OWN table's columns, so the schema itself binds a column to
-    its table, with no union - every object closed and every property required (see the module). ValueError for a table
+    each table `{rows: [{cells: [{column, sources, text, value}], opener}]}` - a row of at least one cell, a cell of at
+    least one source (a cell is a sentence: D777), its column an enum of ITS OWN table's columns, so the schema itself
+    binds a column to its table, with no union; a cell's `value` and a row's `opener` each {first, last} (the lead's
+    D958) - every object closed and every property required (see the module). ValueError for a table
     with no column (an enum of nothing), or a table key the request never carries: the key is an object key of the
     request (dictation.note.request.forbidden_keys_in, its own reading of its own list)."""
     properties = {}
@@ -208,12 +229,15 @@ def _tables_schema(tables, source_ref) -> dict:
         columns = column_keys(section)
         if not columns:
             raise ValueError('A table section needs its columns to build an answer schema.')
-        cell = {'type': 'object', 'additionalProperties': False, 'required': ['column', 'sources', 'text'],
+        # the lead's D958: a cell's `value` and a row's `opener`, each {first, last} - two labels, "" for none
+        mark = {'type': 'object', 'additionalProperties': False, 'required': list(MARK_KEYS),
+                'properties': {key: {'type': 'string'} for key in MARK_KEYS}}
+        cell = {'type': 'object', 'additionalProperties': False, 'required': ['column', 'sources', 'text', VALUE],
                 'properties': {'column': {'type': 'string', 'enum': columns},
                                'sources': {'type': 'array', 'minItems': 1, 'items': source_ref},
-                               'text': {'type': 'string'}}}
-        row = {'type': 'object', 'additionalProperties': False, 'required': ['cells'],
-               'properties': {'cells': {'type': 'array', 'minItems': 1, 'items': cell}}}
+                               'text': {'type': 'string'}, VALUE: copy_of(mark)}}
+        row = {'type': 'object', 'additionalProperties': False, 'required': ['cells', OPENER],
+               'properties': {'cells': {'type': 'array', 'minItems': 1, 'items': cell}, OPENER: copy_of(mark)}}
         properties[field(section, 'key')] = {'type': 'object', 'additionalProperties': False, 'required': ['rows'],
                                              'properties': {'rows': {'type': 'array', 'items': row}}}
     built = {'type': 'object', 'additionalProperties': False, 'required': list(properties), 'properties': properties}
@@ -369,7 +393,7 @@ def read_answer(raw, *, template=None, other_template_ids=None) -> dict:
                 sentences.append({'text': _string(sentence['text'], 'sentences'),
                                   'sources': _sources(sentence['sources'], 'sources', at_least_one=True,
                                                       tagged=tabled)})
-            items.append((False, sentences))
+            items.append((False, sentences, None))
         layout.append((key, items))
     if tabled:  # each table's rows, as items, before its section's sentence items (BP-6)
         for key, rows in _tables(data[TABLES], table_columns, tagged=True):
@@ -379,7 +403,7 @@ def read_answer(raw, *, template=None, other_template_ids=None) -> dict:
                     continue
                 items = []
                 layout.append((key, items))
-            items[:0] = [(True, cells) for cells in rows]
+            items[:0] = [(True, cells, opener) for cells, opener in rows]
     stored_sections = _stored_sections(layout, tabled)
 
     items_of = {section['section']: [item['id'] for item in section['items']] for section in stored_sections}
@@ -425,7 +449,9 @@ def _tables(value, table_columns, *, tagged=False) -> list:
     sources} with at least one source (a cell is a sentence: D777) and a column named - never '', the column of a
     stored sentence that is no cell; the column compared and stored as an enum is. With the template (``table_columns``,
     {table key: its column keys}), exactly its tables, and each cell's column one of its own table's (see the module).
-    A cell is {text, sources, column}, its stored sentence's fields."""
+    A cell is {text, sources, column} and, when its `value` names a mark, `value_run`: its stored sentence's fields; a
+    row is (its cells, its `opener`'s mark or None). The lead's D958: a cell may hold `value` and a row `opener`, or not
+    (the reader tolerates their absence; _mark: a mark only of two non-empty strings, else none - never unreadable)."""
     if not isinstance(value, dict) or not value:
         raise AnswerUnreadable(TABLES)
     if table_columns is not None and set(value) != set(table_columns):
@@ -435,45 +461,61 @@ def _tables(value, table_columns, *, tagged=False) -> list:
         _object(table, ('rows',), TABLES)
         rows = []
         for row in _array(table['rows'], 'rows'):
-            _object(row, ('cells',), 'rows')
+            _object(row, ('cells', OPENER) if isinstance(row, dict) and OPENER in row else ('cells',), 'rows')
             cells = []
             for cell in _array(row['cells'], 'cells'):
-                _object(cell, ('column', 'text', 'sources'), 'cells')
+                _object(cell, ('column', 'text', 'sources', VALUE) if isinstance(cell, dict) and VALUE in cell
+                        else ('column', 'text', 'sources'), 'cells')
                 column = _string(cell['column'], 'cells')
                 column = column.lower() if column.isascii() else column
                 if column == NOT_A_CELL:
                     raise AnswerUnreadable('cells')
                 if table_columns is not None and column not in table_columns[key]:
                     raise AnswerUnreadable('column_unknown')
+                value = _mark(cell.get(VALUE))
                 cells.append({'text': _string(cell['text'], 'cells'),
                               'sources': _sources(cell['sources'], 'sources', at_least_one=True, tagged=tagged),
-                              'column': column})
+                              'column': column, **({VALUE_RUN: value} if value else {})})
             if not cells:
                 raise AnswerUnreadable('cells')
-            rows.append(cells)
+            rows.append((cells, _mark(row.get(OPENER))))
         read.append((key, rows))
     return read
 
 
+def _mark(value):
+    """The lead's D958: a cell's `value` or a row's `opener` as stored - [first, last] when it is exactly {first, last}
+    and both are non-empty strings (two labels: "" is none); None for anything else, which stores no mark and never makes
+    the answer unreadable (see the module)."""
+    if isinstance(value, dict) and set(value) == set(MARK_KEYS) and all(
+            isinstance(value[key], str) and value[key] for key in MARK_KEYS):
+        return [value['first'], value['last']]
+    return None
+
+
 def _stored_sections(layout, tabled) -> list:
-    """The stored `sections` of ``layout`` - [(section key, [(row, [sentence])])], in the answer's order - each item and
-    sentence given its stable id in that order ("i1", "i2", ...; "s1", "s2", ...). A table answer's (note-answer@2) item
-    carries `row` and each of its sentences `column` (NOT_A_CELL for a sentence that is no cell); a four-key answer's
-    carry neither, as note-answer@1 always has."""
+    """The stored `sections` of ``layout`` - [(section key, [(row, [sentence], the row's opener mark or None)])], in the
+    answer's order - each item and sentence given its stable id in that order ("i1", "i2", ...; "s1", "s2", ...). A table
+    answer's (note-answer@2) item carries `row` and each of its sentences `column` (NOT_A_CELL for a sentence that is no
+    cell); a four-key answer's carry neither, as note-answer@1 always has. The lead's D958: a cell's mark is stored as its
+    `value_run` and a row's as its item's `opener_run`, each only when given."""
     stored, item_counter, sentence_counter = [], 0, 0
     for key, items in layout:
         stored_items = []
-        for row, sentences in items:
+        for row, sentences, opener in items:
             stored_sentences = []
             for sentence in sentences:
                 sentence_counter += 1
                 made = {'id': f's{sentence_counter}', 'text': sentence['text'], 'sources': sentence['sources']}
                 if tabled:
                     made['column'] = sentence.get('column', NOT_A_CELL)
+                    if sentence.get(VALUE_RUN):
+                        made[VALUE_RUN] = list(sentence[VALUE_RUN])
                 stored_sentences.append(made)
             item_counter += 1
             if tabled:
-                stored_items.append({'id': f'i{item_counter}', 'row': row, 'sentences': stored_sentences})
+                stored_items.append({'id': f'i{item_counter}', 'row': row, 'sentences': stored_sentences,
+                                     **({OPENER_RUN: list(opener)} if opener else {})})
             else:
                 stored_items.append({'id': f'i{item_counter}', 'sentences': stored_sentences})
         stored.append({'section': key, 'items': stored_items})

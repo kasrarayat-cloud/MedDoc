@@ -262,7 +262,7 @@ class TheOpenerIsNeverARowsTests(AutomaticRowCheck, Case):
         # put back at the head: the left leg's rows read as the left leg's again
         put = session.do(item['choices'][0]['op'])
         printed = [line['text'] for line in put.review()['lines'] if line['kind'] == 'row']
-        self.assertIn('Vein and segment: left leg. small saphenous vein; Diameter: two millimeters; Reflux: reflux yes.',
+        self.assertIn('Vein and segment: left leg. small saphenous vein; Diameter: two millimeters; Reflux: reflux yes',
                       printed)
         self.assertEqual(runs(put), [])
         # his own put back stands where he put it: the head cell is no "joined" item for the deleted row between

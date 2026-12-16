@@ -1662,6 +1662,8 @@ function liveDocument(extra = {}) {
     get hidden() { return el.attr('hidden') !== null; }, set hidden(value) { if (value) el.attrs.hidden = ''; else delete el.attrs.hidden; },
     // a textarea's value is its drawn content, as in a browser (repair 4: R4B-PG-7 reads what a box holds before a redraw)
     value: el.attrs.value || (el.tag === 'textarea' ? el.text : ''), focus() {}, setAttribute(name, value) { el.attrs[name] = String(value); },
+    // an element's own scoped query, as a browser's (release 4.5, D958: the page reads a cell's drawn bold run back)
+    querySelector(selector) { try { return wrap(el.one(selector)); } catch { return null; } },
   } : null);
   // the page's own selectors scoped to #main ('#main button, #main textarea') read the drawing, which is #main's content
   // (repair 3: they matched nothing here before, so the page's read-only drawing was never seen by a test)
@@ -5761,7 +5763,7 @@ test('D640R-2 (D644): a Space released on a box inside the window ends the defer
 // held_by}]}; its text is lane R's row line (note_document.printed_row), written out here by hand. Made-up words only.
 const tableLine = (kind, text, more = {}) => ({ kind, text, field: '', value: '', section: '', item: '', sentences: [],
   fixed: '', cells: [], ...more });
-const tableCell = (column, title, words, id, heldBy = []) => ({ column, title, text: words,
+const tableCell = (column, title, words, id, heldBy = []) => ({ column, title, text: words, strong: [],
   sentences: id ? [{ id, text: words, held_by: heldBy }] : [] });
 const SUPERFICIAL_TITLES = ['Vein and segment', 'Diameter', 'Reflux'];
 const PERFORATOR_TITLES = ['Perforator and site', 'Diameter', 'Reflux'];
@@ -7979,5 +7981,135 @@ test('B6p R17-VIEW-1: in the page\'s own wait no act is on - Discard included, e
   assert.ok(screen.main.innerHTML.includes('id="tableCheck"'), 'the page waits, drawn read only');
   const on = screen.find('button').filter(button => button.attr('disabled') === null).map(button => button.attr('data-action'));
   assert.ok(!on.includes('discard'), 'Discard is not on in the page\'s own wait');
+  D.endAll('test');
+});
+
+// --- release 4.5 (the lead's D958): a cell's bold run drawn, read back and signed ---------------------------------------
+// ONE fixture for the page and the server (tests/frontend/strong-tail.json, held to the server by
+// tests/test_dictation_bold_marks.py): the review lane N serves for the marked test draft (made-up words), the runs lane R
+// names, and the digest of what is signed - the shown text and its runs
+const STRONG = JSON.parse(fs.readFileSync(path.join(__dirname, 'strong-tail.json'), 'utf8'));
+// the fixture's review as the page signs it: its lines, cells, runs and digest exactly the server's, every item answered
+function strongReview() {
+  const review = JSON.parse(JSON.stringify(STRONG.review));
+  return Object.assign(review, { schema: 'dictation-review@1', dictation: DICTATION_ID, draft: 9, revision: 6, signed: false,
+    items: [], open: [], open_count: 0, not_in_note: [], not_in_note_count: 0, used_and_set_aside: [], facts: [],
+    can_sign: true, line_check: { state: 'done', lines: 0, checked: 0 } });
+}
+
+test('D958: a cell\'s bold run is drawn in <strong> inside its own words - the words before it in a plain lead, the words after it plain - its words drawn whole, and a row a leg opens carries the heavier rule', () => {
+  reset();
+  const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+  const review = strongReview();
+  const root = dom(D.noteView(SHELL, tableDetail(review), D.page));
+  const rows = review.lines.filter(line => line.kind === 'row');
+  const drawn = root.all('#noteLines tbody tr');
+  assert.equal(drawn.length, rows.length);
+  let bold = 0;
+  rows.forEach((line, at) => {
+    const spans = drawn[at].all('.cell-text');
+    line.cells.forEach((cell, column) => {
+      const span = spans[column];
+      assert.equal(span.text, cell.text, 'the cell\'s words drawn whole');
+      const strong = span.all('strong');
+      const lead = span.all('.cell-lead');
+      if (!cell.strong.length) {
+        assert.deepEqual([strong.length, lead.length], [0, 0], 'a cell with no run drawn as before');
+        return;
+      }
+      bold += 1;
+      const words = cell.text.split(' ');
+      assert.equal(strong.length, 1);
+      assert.equal(strong[0].text, words.slice(cell.strong[0], cell.strong[1] + 1).join(' '));
+      assert.equal(lead.length ? lead[0].text : '', cell.strong[0] ? `${words.slice(0, cell.strong[0]).join(' ')} ` : '');
+    });
+    assert.equal(drawn[at].attr('class'), line.cells[0].strong.length ? 'side' : null, 'a side row: its heavier rule');
+  });
+  assert.equal(bold, STRONG.runs.length);
+  assert.deepEqual(rows.map(line => line.cells[0].strong.length > 0), [true, false, true]);
+  // what a run is: two whole numbers inside the cell's words - anything else is drawn plain, never guessed
+  for (const strong of [[0], [2, 1], [0, 9], ['0', '1'], [-1, 0], null, [0.5, 1]]) {
+    assert.equal(D.cellRun({ text: 'it is 6.4 mm', strong }), null, JSON.stringify(strong));
+    assert.equal(D.cellWords({ text: 'it is 6.4 mm', strong }), 'it is 6.4 mm');
+  }
+  assert.equal(D.cellWords({ text: 'a <b> & c', strong: [1, 2] }), '<span class="cell-lead">a </span><strong>&lt;b&gt; &amp;</strong> c');
+  // the stylesheet: the heavier rule above a side row and nothing else - no fill, the joining words never greyed or shrunk
+  const css = fs.readFileSync(path.join(STATIC, 'dictation.css'), 'utf8');
+  assert.match(css, /\.note-table \.side>\*\{border-top:2px solid var\(--line\)\}/);
+  assert.doesNotMatch(css, /cell-lead|strong/);
+  const rules = css.match(/[^}]*\.note-table[^{]*\{[^}]*\}/g) || [];
+  assert.ok(rules.every(rule => !/background/.test(rule)), 'no fill');
+});
+
+test('D958 (N12): Sign reads the bold runs back from what it drew and signs the digest of the drawn note and its runs - the very digest the server signs, from one fixture', async () => {
+  const review = strongReview();
+  const { dialog } = await drawnTable(review, { onPost: url => (url.endsWith('/sign')
+    ? { status: 200, body: { dictation: DICTATION_ID, signature: 'sig', state: 'signed', text_sha256: 'x', files: [] } }
+    : { status: 200, body: {} }) });
+  assert.equal(D.drawnNote(review), review.shown_text, 'the text drawn is the plain shown text');
+  assert.deepEqual(D.drawnRuns(review), STRONG.runs, 'the runs read back from the drawing are lane R\'s');
+  const signed = D.signedText(review);
+  assert.equal(signed, `${review.shown_text}\n\u0002${JSON.stringify(STRONG.runs)}`);
+  assert.equal(D.STRONG_TAIL, '\n\u0002');
+  assert.equal(D.textDigest(signed), STRONG.signed_sha256);
+  assert.equal(crypto.createHash('sha256').update(signed, 'utf8').digest('hex'), STRONG.signed_sha256);
+  assert.equal(review.shown_sha256, STRONG.signed_sha256, 'the server\'s own shown_sha256');
+  assert.notEqual(STRONG.signed_sha256, crypto.createHash('sha256').update(review.shown_text, 'utf8').digest('hex'));
+  await D.signNote();
+  assert.equal(dialog.open, true, 'the Sign box names this drawing');
+  await D.signGo();
+  const sign = requests.find(request => request.url.endsWith('/sign'));
+  assert.deepEqual(JSON.parse(sign.body), { shown_sha256: STRONG.signed_sha256 }, 'what is signed holds the runs');
+  D.endAll('test');
+});
+
+test('D958 (N12): a drawing whose bold run is missing, moved onto other words or not where its lead says signs nothing the server signs', async () => {
+  const review = strongReview();
+  const { dialog, screen } = await drawnTable(review);
+  const html = screen.main.innerHTML;
+  const cell = '<span class="cell-lead">it is </span><strong>6.4 mm</strong>';
+  assert.ok(html.includes(cell), 'the first row\'s Diameter drawn with its run');
+  const changes = {
+    'every run drawn plain': [source => source.replace(/<\/?strong>/g, ''), 'another digest'],
+    'a run moved onto the word after it': [source => source.replace(cell, '<span class="cell-lead">it is 6.4 </span><strong>mm</strong>'),
+      'another digest'],
+    'a run grown over its lead': [source => source.replace(cell, '<span class="cell-lead">it </span><strong>is 6.4 mm</strong>'),
+      'another digest'],
+    'a lead that is not the words before its run': [source => source.replace(cell, '<span class="cell-lead">it </span>is <strong>6.4 mm</strong>'),
+      'not the note'],
+  };
+  for (const [name, [change, kind]] of Object.entries(changes)) {
+    const changed = change(html);
+    assert.notEqual(changed, html, `${name}: the drawing changed`);
+    screen.main.innerHTML = changed;
+    assert.equal(D.drawnNote(review), review.shown_text, `${name}: the words drawn are the note's`);
+    const signed = D.signedText(review);
+    if (kind === 'not the note') {
+      assert.equal(signed, null, name);
+      requests.length = 0;
+      screen.state.error = {};
+      await D.signNote();
+      await D.signGo();
+      assert.equal(dialog.open, false, `${name}: no Sign box`);
+      assert.equal(screen.state.error.noteError, D.NOT_DRAWN_TEXT, `${name}: said`);
+      assert.equal(requests.filter(request => request.url.endsWith('/sign')).length, 0, `${name}: nothing signed`);
+    } else {
+      assert.notEqual(D.textDigest(signed), STRONG.signed_sha256, `${name}: the server refuses its digest (changed)`);
+    }
+  }
+  screen.main.innerHTML = html;
+  assert.equal(D.textDigest(D.signedText(review)), STRONG.signed_sha256, 'the drawing as made signs the server\'s digest');
+  D.endAll('test');
+});
+
+test('D958: a review whose cells carry no run (release 4.4\'s) is drawn and signed exactly as before', async () => {
+  const review = resolvedTable(TABLE_REVIEW());
+  for (const line of review.lines) for (const cell of line.cells) delete cell.strong;
+  const { screen } = await drawnTable(review);
+  assert.equal(screen.find('#noteLines strong').length, 0);
+  assert.equal(screen.find('#noteLines tr.side').length, 0);
+  assert.deepEqual(D.drawnRuns(review), []);
+  assert.equal(D.signedText(review), review.shown_text);
+  assert.equal(D.textDigest(D.signedText(review)), review.shown_sha256);
   D.endAll('test');
 });

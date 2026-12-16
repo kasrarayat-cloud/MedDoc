@@ -157,12 +157,12 @@ class OneCellAColumnTests(AutomaticRowCheck, SimpleTestCase):
     def test_cell_1_a_no_given_to_the_next_rows_reflux_as_a_cell_of_its_own_breaks_that_row(self):
         """CELL-1: "no" (row 1's, S3) given to row 2's Reflux as a second cell before "reflux of two seconds." (S4).
         Moved to the lead's D805 (B4): the "no" lies in row 1's part of the dictation, so row 2's Reflux never claims it -
-        it prints "reflux of two seconds." and the "no" stays on the list where it was said - and row 2 breaks: a
+        it prints "reflux of two seconds" and the "no" stays on the list where it was said - and row 2 breaks: a
         must-act item that stays one after every other part is answered and a check doubts no row."""
         two = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                          cell('reflux', 'S3', 'no'), cell('reflux', 'S4', 'reflux of two seconds.')]}
         work = session(answer([copy.deepcopy(self.ROW_1), two]))
-        self.assertRowBreaks(work.evaluation(), 2, 'reflux', 'reflux of two seconds.')
+        self.assertRowBreaks(work.evaluation(), 2, 'reflux', 'reflux of two seconds')
         evaluation = answered(work)
         evaluation = rows_checked(work)  # the check over each row doubts nothing
         self.assertEqual(evaluation.line_check['state'], 'done')
@@ -173,7 +173,7 @@ class OneCellAColumnTests(AutomaticRowCheck, SimpleTestCase):
         one = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                          multi('reflux', ('S3', 'no'), ('S4', 'reflux of two seconds.'))]}
         self.assertRowBreaks(session(answer([copy.deepcopy(self.ROW_1), one])).evaluation(), 2, 'reflux',
-                             'reflux of two seconds.')
+                             'reflux of two seconds')
 
     def test_cell_1_p5_the_leg_said_for_the_next_rows_given_a_row_down_is_joined_and_nothing_signs(self):
         """CELL-1's P5 (the leg opener moved a row down): "Left leg." (S5) given as a second Vein cell of the right
@@ -212,7 +212,7 @@ class OneCellAColumnTests(AutomaticRowCheck, SimpleTestCase):
         two = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'point five millimeters,'),
                          cell('diameter', 'S4', 'five'), cell('reflux', 'S4', 'reflux 2.5 seconds.')]}
         evaluation = session(answer([copy.deepcopy(self.ROW_1), two], texts=SPLIT), SPLIT).evaluation()
-        self.assertOneCellAsSpoken(evaluation, 2, 'diameter', 'five point five millimeters,')
+        self.assertOneCellAsSpoken(evaluation, 2, 'diameter', 'five point five millimeters')
         self.assertNotIn('point five millimeters, five', '\n'.join(row_lines(evaluation)))
 
     def test_b1_false_1s_variant_no_reflux_stored_as_reflux_then_no_prints_as_spoken(self):
@@ -222,7 +222,7 @@ class OneCellAColumnTests(AutomaticRowCheck, SimpleTestCase):
         row_2 = {'cells': [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters'),
                            cell('reflux', 'S4', 'reflux of two seconds.')]}
         evaluation = session(answer([reversed_no, row_2])).evaluation()
-        self.assertOneCellAsSpoken(evaluation, 1, 'reflux', 'no reflux.')
+        self.assertOneCellAsSpoken(evaluation, 1, 'reflux', 'no reflux')
         self.assertNotIn('reflux. no', '\n'.join(row_lines(evaluation)))
 
     def test_b1_false_1s_control_a_value_split_in_the_order_spoken_is_one_cell_and_nothing_is_asked(self):
@@ -230,7 +230,7 @@ class OneCellAColumnTests(AutomaticRowCheck, SimpleTestCase):
                               cell('diameter', 'S4', 'point five millimeters,'), cell('reflux', 'S4', 'reflux 2.5 seconds.')]}
         evaluation = session(answer([copy.deepcopy(self.ROW_1), in_order], texts=SPLIT), SPLIT).evaluation()
         held = cells_of(evaluation, 2, 'diameter')
-        self.assertEqual([evaluation.sentence_text(each) for each in held], ['five point five millimeters,'])
+        self.assertEqual([evaluation.sentence_text(each) for each in held], ['five point five millimeters'])
         self.assertFalse(joined(evaluation, held[0].id))
         self.assertNotIn(held[0].id, {item.get('sentence') for item in evaluation.open})
 
@@ -263,7 +263,7 @@ class TheReaderStoresTheWritersCellsAsGivenTests(AutomaticRowCheck, SimpleTestCa
         self.assertEqual((reflux.writer_text, reflux.raw_sources),
                          ('reflux of no two seconds.', [src('S4', 'reflux of'), src('S3', 'no'), src('S4', 'two seconds.')]))
         # D805 (B4, moved): S3's "no" lies outside the row's window - never claimed by its Reflux; the row breaks
-        self.assertEqual(evaluation.sentence_text(reflux), 'reflux of two seconds.')
+        self.assertEqual(evaluation.sentence_text(reflux), 'reflux of two seconds')
         self.assertIn(row.id, stretched(evaluation), 'S3\'s "no" said with another row: a must-act item')
 
 
@@ -293,7 +293,7 @@ class AStoredRowGivingOneColumnTwoCellsIsHeldAsOneTests(AutomaticRowCheck, Simpl
         self.assertEqual([each.column for each in row.sentences], ['vein', 'diameter', 'reflux'], 'one cell a column')
         # D805 (B4, moved): the second Reflux cell's "no" (S3) is said outside the row's window: never claimed, the row
         # breaks
-        self.assertEqual(held.sentence_text(row.sentences[2]), 'reflux of two seconds.')
+        self.assertEqual(held.sentence_text(row.sentences[2]), 'reflux of two seconds')
         self.assertIn(row.id, stretched(held))
 
 
@@ -400,7 +400,7 @@ class TheWalkHoldsOneCellAColumnTests(AutomaticRowCheck, ReplayedTableWalk):
         # traced to row 1's segment (a G edge): both rows and both segments are ONE flagged question asking the "no"
         stretch = [item for item in items.values() if item['kind'] == checks.QUESTION]
         self.assertEqual(len(stretch), 1, f'row 2 broken, one must-act item: {sorted(items)}')
-        self.assertEqual((reflux['text'], len(reflux['sentences'])), ('reflux of two seconds.', 1))
+        self.assertEqual((reflux['text'], len(reflux['sentences'])), ('reflux of two seconds', 1))
         sentence_id = reflux['sentences'][0]['id']
         self.assertEqual(stretch[0]['label'], checks.QUESTION_LABELS['conflict'])
         self.assertIn(checks.FLAG_WORDS['given_other_segment'], stretch[0]['detail'])
@@ -459,8 +459,8 @@ def table_session(superficial=None, perforators=None, *, sections=None):
 ROW_1_CELLS = [cell('vein', 'S3', 'Great saphenous vein at the junction'), cell('diameter', 'S3', 'six millimeters'),
                cell('reflux', 'S3', 'with reflux of two seconds.')]
 ROW_1_LINE = ('Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of '
-              'two seconds.')
-ROW_2_LINE = 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.'
+              'two seconds')
+ROW_2_LINE = 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux'
 
 
 def offers_of(evaluation, start, end):
@@ -514,7 +514,7 @@ class EveryTableValueGoesIntoItsOwnCellTests(AutomaticRowCheck, SimpleTestCase):
         work = table_session([ROW_1_CELLS, [cell('vein', 'S4', 'Mid thigh'), cell('diameter', 'S4', 'five millimeters')]])
         row_2 = rows(work.evaluation())[1]
         after = work.do(type_it(row_2, 'reflux', 'no reflux.'))
-        self.assertEqual(row_lines(after)[1], ROW_2_LINE)
+        self.assertEqual(row_lines(after)[1], ROW_2_LINE + '.')  # his typed 'no reflux.' prints as typed
 
     def test_cell_2_p2_a_diameter_written_under_reflux_goes_to_its_own_column_by_his_edit_and_type_it(self):
         work = table_session([[cell('vein', 'S3', 'Great saphenous vein at the junction'),
@@ -528,7 +528,7 @@ class EveryTableValueGoesIntoItsOwnCellTests(AutomaticRowCheck, SimpleTestCase):
         reflux = cells_of(doubted, 1, 'reflux')[0]
         work.do({'op': 'edit', 'sentence': reflux.id, 'text': 'with reflux of two seconds.'})
         after = work.do(type_it(row_1, 'diameter', 'six millimeters'))
-        self.assertEqual(row_lines(after)[0], ROW_1_LINE)
+        self.assertEqual(row_lines(after)[0], ROW_1_LINE + '.')  # his Edit typed its Reflux, period and all
         self.assertNotIn(f'row:{row_1.id}', {item['id'] for item in after.open}, 'the finding was of the row as it read')
         self.assertEqual(after.line_check['state'], 'needed', 'the row as it now reads is checked before Sign')
         answered(work)  # the diameters question, whose dictated words his Edit took out of the note, asked again
@@ -541,7 +541,7 @@ class EveryTableValueGoesIntoItsOwnCellTests(AutomaticRowCheck, SimpleTestCase):
         perforator = rows(work.evaluation(), 'perforators')[0]
         after = work.do(type_it(perforator, 'diameter', 'three millimeters'))
         self.assertIn('Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with '
-                      'reflux.', row_lines(after))
+                      'reflux', row_lines(after))
 
     def test_a_row_left_out_whole_goes_back_by_4_2s_put_it_back_only(self):
         """LOSS-1's variants A and B and the first repair's A1: a row the writer left out whole has no row of its own
@@ -659,7 +659,7 @@ class TheWalkTypesEachTableValueIntoItsOwnCellTests(AutomaticRowCheck, ReplayedT
         self.assertEqual(self.row_lines_of(detail['review'])[1]['text'], ROW_2_LINE)
         signed, word = self.signed_rows(dictation, detail, self.drawn(detail))
         self.assertEqual(signed[1], ROW_2_LINE)
-        self.assertEqual(word[2], ['Mid thigh', 'five millimeters', 'no reflux.'])
+        self.assertEqual(word[2], ['Mid thigh', 'five millimeters', 'no reflux'])
 
 
 class TheContractNamesTypeItTests(SimpleTestCase):
@@ -755,6 +755,7 @@ class TheRowCheckReadsEachRowCellByCellTests(AutomaticRowCheck, SimpleTestCase):
     ': ' never make a row whose values all sit in one cell read as a correctly parted row. On B1 the check was sent one
     line a row, and the misplaced row's request was byte for byte the request of the row parted right."""
     TEXT = 'Great saphenous vein at the junction; Diameter: six millimeters; Reflux: none.'
+    PRINTED = 'Great saphenous vein at the junction; Diameter: six millimeters; Reflux: none'  # its cell: the trim
 
     def setUp(self):
         library._loaded.clear()
@@ -772,14 +773,14 @@ class TheRowCheckReadsEachRowCellByCellTests(AutomaticRowCheck, SimpleTestCase):
     def test_each_row_is_sent_cell_by_cell_and_a_row_held_in_one_cell_is_never_sent_as_a_parted_one(self):
         lumped, rows = self.requested([cell('vein', 'S3', self.TEXT)])
         listed = lumped.params['messages'][0]['content'][0]['text'].split('\n')
-        self.assertEqual(listed[1:4], [f'R1 | Vein and segment | {self.TEXT}', 'R1 | Diameter |', 'R1 | Reflux |'])
-        self.assertEqual(rows[0]['cells'], [('Vein and segment', self.TEXT), ('Diameter', ''), ('Reflux', '')])
+        self.assertEqual(listed[1:4], [f'R1 | Vein and segment | {self.PRINTED}', 'R1 | Diameter |', 'R1 | Reflux |'])
+        self.assertEqual(rows[0]['cells'], [('Vein and segment', self.PRINTED), ('Diameter', ''), ('Reflux', '')])
         parted, _ = self.requested([cell('vein', 'S3', 'Great saphenous vein at the junction;'),
                                     cell('diameter', 'S3', 'Diameter: six millimeters;'),
                                     cell('reflux', 'S3', 'Reflux: none.')])
         self.assertEqual(parted.params['messages'][0]['content'][0]['text'].split('\n')[1:4],
-                         ['R1 | Vein and segment | Great saphenous vein at the junction;',
-                          'R1 | Diameter | Diameter: six millimeters;', 'R1 | Reflux | Reflux: none.'])
+                         ['R1 | Vein and segment | Great saphenous vein at the junction',
+                          'R1 | Diameter | Diameter: six millimeters', 'R1 | Reflux | Reflux: none'])
         self.assertNotEqual(lumped.sha256, parted.sha256)
 
 
@@ -796,7 +797,7 @@ class ARowsDoubtQuotesHisDictationTests(AutomaticRowCheck, SimpleTestCase):
     def test_a_rows_quote_of_its_own_line_or_another_line_of_the_note_is_no_dictated_quote(self):
         from tests.test_dictation_line_check_principles import row_items, row_session, rows_checked, shown_rows
         from tests.test_dictation_tables import ROW_1, ROW_2
-        for quote in (ROW_2, 'Reflux: no reflux.', ROW_1):  # its own line, a part of it, another row's line
+        for quote in (ROW_2, 'Reflux: no reflux', ROW_1):  # its own line, a part of it, another row's line
             with self.subTest(quote=quote):
                 work = row_session()
                 evaluation = rows_checked(work, {'i4': quote})
@@ -826,9 +827,13 @@ ROW_TEXT_PINS = {'ROWS_TITLE': '2e0254914c9395ca2c08ee47ef179ce13861225d3ff89d42
                  # re-keyed by the lead's D811 (3) (lane B's B5): D807's clause replaced by the content question
                  'ROWS_PARAGRAPH': '28ee2d668879e6aa199dc9e24f87af81363edeb55fa7cf7ee9aef3e0dc7a82c1'}
 # re-keyed by the lead's D811 (3) (lane B's B5): ROWS_PARAGRAPH's D807 clause replaced (this fixture has no row item, so
-# no content question is asked of it: the only change is that paragraph's), measured by the test below
-TABLE_CHECK_REQUEST_PINS = {'rows': 'e43a2adf55610bd2aa7c6e48214e81b0737bd00da832bd7473f0b7c29944c738',
-                            'lines and rows': 'e5c2849ebb6eca467f3bac3833fbb248e23493053521d109af0b8a99d16d83c7'}
+# no content question is asked of it: the only change is that paragraph's), measured by the test below. MOVED with
+# the lead's D957/D958 (release 4.5, the trim): both requests list each dictated cell, and their Note document
+# prints each row, with no , ; : . at an item's end - re-measured by the test below; the r45 build's repin probe showed the
+# old pins measure release 4.4's print functions exactly and every changed string is its old self less those marks.
+# Its refutation is release 4.5's (the trim's), never a re-pin alone.
+TABLE_CHECK_REQUEST_PINS = {'rows': 'd823ddafea15092d4b53ba2dfcae9ec60b30e50f601cfd8431167eb0ddeefb55',
+                            'lines and rows': '1394b033545d372ff0e7d8027d2a621d5a2002c7cf6ef4651c72d3d08bf1538f'}
 
 
 # The lead's D803 (2) (B4): ONE sentence added to the check's row paragraph, word for word as the lead wrote it - pinned

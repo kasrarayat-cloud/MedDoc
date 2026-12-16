@@ -26,10 +26,15 @@ below); with the parked check on, a table's cells are no part of that order (the
 below): they claim after it, by the anchored row rule.
 
 **What prints** (N3, V1-D-2: every v1 section is exact). A dictated sentence prints its words - located and "kept by
-you" - in transcript order, joined by one space; the first character upper-cased when it is a lower-case letter whose
-capital is one character; one period added when the last character is not ".", "?" or "!". Nothing else changes, so a
-dictated "?", "%" or "#" prints. The writer's own `text` never prints, except through the doctor's "keep as my own" (N2),
-which makes the sentence his typed sentence, as an edit does.
+you" - in transcript order, joined by one space, after THE TRIM (the lead's D957 and D958, release 4.5, Fable's rule:
+trim_end - the marks , ; : . at the very END of the whole item, repeated until none is left, a word that is nothing but
+them dropped with its joining space; never a mark at its start or inside, never any other character, so ".5" keeps its
+point and "2.1 seconds,." prints "2.1 seconds"); the first character upper-cased when it is a lower-case letter whose
+capital is one character; one period added when the last character is not ".", "?" or "!" - and none to an item the
+trim leaves empty, which prints nothing. Nothing else changes, so a dictated "?", "!", "%" or "#" prints. What he typed
+(an Edit, Type it, keep as my own, a typed answer) prints as stored, never trimmed (typed_text). The writer's own `text`
+never prints, except through the doctor's "keep as my own" (N2), which makes the sentence his typed sentence, as an
+edit does.
 
 **Tables** (the lead's D777; BUILD-PLAN 3.5). A table template's answer is stored as note-answer@2
 (dictation.note.schema; since lane B's B6j, the lead's D885 (1), as note-answer@3, its every source and set-aside entry
@@ -38,9 +43,11 @@ read as it always was, with no tags): each row an item of its section (`row`), e
 every rule here holds a cell exactly as it holds a sentence: located (N2), claimed in the one order (a table's rows are
 its section's first items, as stored), one run (N15), printed or on the list in exactly one entry (N17), used twice when
 two print one word (N6), printable (N11), edited, deleted, put back and kept as his own by its id. Only what prints
-differs: a cell prints its located words joined by one space and nothing else - no capital, no period added (BP-4:
-print_cell). A table section composes as lane R reads one (dictation.render.note_document: its columns, its rows, then
-what was said there that is no row's values and its fixed lines, BP-6), each row printed as one line (BP-11:
+differs: a cell prints its located words, after the same trim (trim_end, D957/D958), joined by one space and nothing
+else - no capital, no period added (BP-4: print_cell) - so no cell ends in , ; : or . (an abbreviation's last full stop
+included: "a.m." prints "a.m"), and a cell that is nothing but such marks prints nothing. A table section composes as
+lane R reads one (dictation.render.note_document: its columns, its rows, then what was said there that is no row's
+values and its fixed lines, BP-6), each row printed as one line (BP-11:
 note_document.printed_row, the ONE row line - printed_sentences prints it, the review's row lines carry it with their
 cells). A required table with nothing in it is a gap as any required section is; an optional one is left out. With
 the parked check on, D609's check before Sign reads each row as it prints too (BP-10: dictation.note.linecheck) -
@@ -60,7 +67,9 @@ sources is no test, for a cell prints in transcript order. A sentence that is no
 By the same decision an empty cell of a row - one that prints nothing - takes his own typed words (TYPE_CELL), which
 print as an Edit's do (with the parked check on, the row as it then reads is checked again); so every value of a table
 can be put into its
-right cell by his typing it there. Put it back keeps release 4.2's meaning (the sentences printing the words just before
+right cell by his typing it there. A dictated cell that prints nothing only because the trim took all its words (D957/
+D958) prints them under release 4.4, whose replay refuses Type it there, so his words into it are stored as an Edit of
+that cell (validate_op): replayed by its id in every release, the same act. Put it back keeps release 4.2's meaning (the sentences printing the words just before
 and just after the listed ones) - with the parked check on, a cell among them named by its row and column, as it ships
 never a table cell ("Rows checked by eye", below); no act moves dictated words into another cell. His Add a row (ADD_ROW, the lead's D796 (1)) makes a row of his own typed words at a table's end - a value of a
 row the writer never made then has its own row - which, with the parked check on, the check over each row reads.
@@ -252,11 +261,37 @@ checked for merged or missing segments. The per-row content question is kept (ea
 as yes), and the row-start read is not made for such a draft. A draft with no labels record (written before B6b) keeps
 the position grouping below, unchanged.
 
-**The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
-list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
-that edit); else the first set-aside entry of the writer that covers it (its reason; must-act, one by one); else a run of
-unclaimed words in one segment ("not placed in the note", N6; must-act) - but, with the parked check on, the words of a
-table's part are its row item's (D811 (2), above): one item, no one-by-one answer; the entry names that item (`within`)
+**Bold value marks** (the lead's D958, release 4.5 - Fable's option (d) of FOLLOWUP-1 and its interim side
+emphasis). Cells stay whole runs: no word moves, nothing is set aside, nothing is asked. For each value cell the writer
+also points to the run of it that states the finding - the number with its unit, or the 'no' with what it denies,
+together with any word that changes or limits it - by the labels of its first and last words (dictation.note.schema's
+`value`, stored on the cell as `value_run`); and for a row whose first cell opens with words that name what the next
+rows share, said on their own (a leg), to those words (`opener`, stored on the row item as `opener_run`). ONE place
+decides what prints bold: Evaluation.cell_strong - only in a labelled table answer read by eye; only a dictated, unmerged
+cell; only a run every position of which, first to last, this cell alone prints (one unbroken run inside its own
+cell); for a value cell only where the table check's CHECKED record stands before every act of his, names no dispute
+of the cell and gives the checker's own run of that value (its `runs`, dictation.note.labels.value_runs) as the same
+two positions, each compared with the same trim (D957: a run's last word moved back over the cell's trailing words the
+trim drops, so runs differing only by a trailing lone ',' agree - the Dictation refutation's refute:false-green) - the
+second reading's agreement, read with no new send; for the first column only a run that opens
+the cell and is not the whole of it (no checker reading); at least one of its words left by the trim; and its words
+fitting their column in the faces they print in. Anything else prints the cell plain, exactly as release 4.4 printed
+it, and NOTHING about a mark raises Unreadable, opens an item, changes a word, a position, a claim, a dispute or an act.
+The composition's row blocks and the review's cells name the run (lane R's STRONG: dictation.render.note_document), the
+PDF and the Word file print it bold - and a side row with a heavier rule above it - and the coding text, the shown text
+and every line stay the plain words. The run is part of what he signs: the digest is note_text.digest (the shown text,
+and its runs only when a cell prints one, so every note without one keeps its digest). A table check record that makes
+a value cell bold changes what the page draws, so it is no silent record (D800 (2)); a note over the PDF's page cap only
+because of its bold runs prints plain (Evaluation.unmark, compose.load) - so no item ever comes from a mark. Old drafts
+and stored answers without marks print exactly as before.
+
+**The list** (N17, V1-D-20). A word the trim takes off an item's end (D957/D958: nothing but END_MARKS, a lone "," or
+"." - never a letter or a digit) stays its sentence's position, printed by it, and is no entry. Every position the
+composed body does not print as a located dictated word is on the list, in exactly one entry: the latest edit of his
+that took it out of a sentence ("removed by your edit", decided by that edit); else the first set-aside entry of the
+writer that covers it (its reason; must-act, one by one); else a run of unclaimed words in one segment ("not placed in
+the note", N6; must-act) - but, with the parked check on, the words of a table's part are its row item's (D811 (2),
+above): one item, no one-by-one answer; the entry names that item (`within`)
 and is drawn answered when every item holding a word of it is (as it ships no part exists and `within` is always ''). An undecided entry holds the sentences its Put it
 back would offer - the one printing the nearest printed
 dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
@@ -816,10 +851,35 @@ def loose_surface(word: str) -> str:
     return unicodedata.normalize('NFC', unicodedata.normalize('NFC', word).casefold()).rstrip(TRAILING_MARKS)
 
 
+# The lead's D957 and D958 (release 4.5; Fable's rule on the table cells' look, its part 3): the marks the very END of a
+# printed item loses - comma, semicolon, colon, full stop - and no other, so a '?', '!', '…', '%', '+', '-', '/' or a
+# quote prints. Not TRAILING_MARKS: that set reads a copy against a citation (loose_surface); this one prints.
+END_MARKS = ',;:.'
+
+
+def trim_end(words) -> list:
+    """D957/D958: ``words`` (the transcript's own, each a run of non-space characters, in order) with END_MARKS taken
+    off the very end of the whole item, repeated until none is left: while words remain, the last word loses the
+    END_MARKS at its end; a word left with nothing (a lone ',' is a word) is dropped, its joining space with it, and the
+    word before it is trimmed the same way; the first word that keeps a character ends it. Never a mark at an item's
+    start or inside it ('.5' keeps its point, '2.1' its decimal mark), never any other character, so never a letter or
+    a digit. The ONE trim: print_words and print_cell print what it leaves, so every reader of a printed item reads it
+    trimmed."""
+    kept = list(words)
+    while kept:
+        last = kept[-1].rstrip(END_MARKS)
+        if last:
+            kept[-1] = last
+            break
+        kept.pop()
+    return kept
+
+
 def print_words(words) -> str:
-    """N3: ``words`` (the transcript's own, in transcript order) joined by one space, the first character's case and at
-    most one closing period the only changes."""
-    text = ' '.join(words)
+    """N3: ``words`` (the transcript's own, in transcript order) trimmed at the end (trim_end: , ; : . there only) and
+    joined by one space, the first character's case and at most one closing period the only other changes; an item the
+    trim leaves empty prints '' and gets no period."""
+    text = ' '.join(trim_end(words))
     if not text:
         return ''
     first = text[0]
@@ -834,8 +894,9 @@ def print_words(words) -> str:
 
 def print_cell(words) -> str:
     """BP-4 (the lead's D777), beside N3: a table's cell prints ``words`` (the transcript's own, in transcript order)
-    joined by one space and nothing else - no capital, no period added; N3's two changes stay for sentences."""
-    return ' '.join(words)
+    trimmed at the end (trim_end, D957/D958: , ; : . there only) and joined by one space, and nothing else - no capital,
+    no period added; N3's two changes stay for sentences. So a cell never ends in , ; : or . ('a.m.' prints 'a.m')."""
+    return ' '.join(trim_end(words))
 
 
 def _xml_char(ch: str) -> bool:
@@ -1288,6 +1349,8 @@ class Sentence:
     kept: set = dc_field(default_factory=set)           # of those, the words "kept by you"
     origin: str = 'writer'                              # writer, typed (an edit or keep-as-own), answer, gap
     column: str = NOT_A_CELL                            # a table's cell: its column's key (note-answer@2)
+    value_run: tuple | None = None                      # D958: the writer's (first, last) labels of its finding
+    merged: bool = False                                # D792 (2): the cells of one column merged into this one
 
 
 @dataclass
@@ -1297,6 +1360,7 @@ class Item:
     sentences: list
     origin: str = 'writer'                              # writer, answer (a fact's own item), gap
     row: bool = False                                   # a table's row, its sentences its cells (note-answer@2)
+    opener_run: tuple | None = None                     # D958: the writer's (first, last) labels of its opener
 
 
 @dataclass
@@ -1455,6 +1519,10 @@ class Evaluation:
         # lane B's B6p (the lead's D912 P1): set by the claim - the writer's set-aside entries of a labelled answer whose
         # labels fail, in the answer's order (each asked: ASIDE); by the acts - his KEEP_ASIDE of each (entry id: act id)
         self.aside_failed, self.kept_asides = [], {}
+        # release 4.5 (the lead's D958): whether every cell prints plain (unmark: compose.load's page-cap fallback), how
+        # many cells print a bold run now (_compose), and whether the latest table check record was counted silent by
+        # its content (_read_table_check) - it is not when it makes a value cell bold (build)
+        self.marks_off, self.strong_count, self._latest_silent = False, 0, False
 
     # --- lookups
     def find_sentence(self, sentence_id):
@@ -1529,6 +1597,11 @@ class Evaluation:
         self._claim()
         self._one_cell_a_column()
         self._locate_links_and_facts()
+        if self._latest_silent and self._value_strong(self.printed_map()):
+            # D958 (D800 (2)): the latest table check record makes a value cell bold - what the page draws changes - so
+            # it is no silent record; read on the draft as it stood when the record came, before any act of his, so an
+            # act never moves the revision back
+            self.silent_checks -= 1
         if self.label_mode is not None:  # D828: what the draft printed, and each row's anchor, before any act of his
             self.draft_printed = self.printed_map()
             for key in self.template.section_keys:
@@ -1576,8 +1649,10 @@ class Evaluation:
                 self.sections[key].append(Item(id=item['id'], section=key, row=tabled and item['row'], sentences=[
                     Sentence(id=sentence['id'], kind=DICTATED, writer_text=sentence['text'],
                              raw_sources=list(sentence['sources']), sources=[None] * len(sentence['sources']),
-                             column=sentence['column'] if tabled else NOT_A_CELL)
-                    for sentence in item['sentences']]))
+                             column=sentence['column'] if tabled else NOT_A_CELL,
+                             value_run=_stored_run(sentence.get('value_run')) if tabled else None)
+                    for sentence in item['sentences']], opener_run=_stored_run(item.get('opener_run')) if tabled
+                    else None))
         self.original_items = {key: [item.id for item in items] for key, items in self.sections.items()}
 
     def _claim(self):
@@ -1745,8 +1820,12 @@ class Evaluation:
         self.table_check_first = not any(_his_act(act) and before(act) for act in acts)
         # lane B's B6l (the lead's D893 P2): the latest record read after an act of his opens every printed row - it is
         # never silent; an earlier record (superseded) is counted by its own content, as before
+        # D958: a superseded record whose `runs` could make a value cell bold is no silent record (fail-closed: its
+        # bold when it was the latest is not read again); the latest's bold is read on the claimed draft (build)
         self.silent_checks = sum(1 for edit, result in records if self._silent_check(result)
-                                 and (edit != latest[0] or self.table_check_first))
+                                 and (edit != latest[0] or self.table_check_first)
+                                 and (edit == latest[0] or not self._record_could_bold(result)))
+        self._latest_silent = self.table_check_first and self._silent_check(latest[1])
 
     def _same_words(self, dispute) -> bool:
         """Whether a dispute's two copies say the same words - its answer then changes no printed value, whichever copy
@@ -1764,6 +1843,109 @@ class Evaluation:
         return result['state'] == TABLE_CHECKED and all(
             dispute['answer'] == WRITER_COPY or (self._same_words(dispute) and dispute['answer'] != CHECKER_COPY)
             for dispute in result['disputes'])
+
+    # --- release 4.5's bold value marks and side emphasis (the lead's D958; the module's "Bold value marks")
+    def _resolved(self, run):
+        """The transcript positions (first, last) a stored mark's two labels name in this draft's document, or None:
+        a label that is no label of it, or first after last."""
+        if run is None:
+            return None
+        labels = self._label_table()
+        first, last = labels.get(run[0]), labels.get(run[1])
+        if first is None or last is None or first > last:
+            return None
+        return first, last
+
+    def cell_strong(self, sentence, item, printed=None):
+        """THE ONE PLACE THAT DECIDES BOLD (the lead's D958, release 4.5): (i, j) - the words of ``sentence``, a cell of
+        the row ``item``, that print bold, by their places among the words it prints (print_cell: trimmed) - or None,
+        and then the cell prints plain, as release 4.4 printed it. A missing or invalid mark is never an item: nothing
+        here raises Unreadable or opens one. Bold only when ALL of these hold:
+        - the answer is a labelled table answer read by eye (`labelled`), and no fallback turned bold off (unmark);
+        - the cell is dictated, under a column, not merged from two cells of the writer's (_one_cell_a_column);
+        - its mark - the writer's `value_run` for a value column, the row's `opener_run` for the first column - names
+          two labels of this dictation, first not after last (_resolved);
+        - every position from first to last is printed by this cell and by no other sentence (``printed``: the
+          evaluation's printed map unless given) - so the mark is one unbroken run inside its own cell, and a word set
+          aside inside it, taken out by an act, or used twice makes it plain;
+        - a value column's only while a CHECKED table check record stands before every act of his
+          (`table_check_first`), names no dispute of this cell, and its checker's run for this cell (the record's
+          `runs`) is (first, last), the two compared with the same trim (D957; the Dictation refutation's
+          refute:false-green: _same_run moves a run's last word back over the cell's trailing words the trim drops, so
+          runs that differ only by a trailing lone ',' agree) - where the two readings differ the cell prints plain
+          (fail-closed: plain while the check is out, was not made, or was read after an act - and every row is then a
+          must-act item);
+        - the first column's (the side emphasis) only when the run opens the cell, and is not the whole cell (the
+          likeliest misuse: a row's own name marked); it has no checker reading;
+        - at least one word of the run survives the trim (a lone mark word at its end is not drawn);
+        - its words fit their column at some size in the faces they print in (note_pdf.word_sizes with the run), so a
+          bold word never opens a too_wide item the plain cell would not."""
+        if self.marks_off or not self.labelled or not item.row or sentence.kind != DICTATED or not sentence.column \
+                or sentence.merged or not sentence.positions:
+            return None
+        columns = [column for column, _ in self.template.section[item.section]['columns']]
+        opener = sentence.column == columns[0]
+        resolved = self._resolved(item.opener_run if opener else sentence.value_run)
+        if resolved is None:
+            return None
+        first, last = resolved
+        printed = self.printed if printed is None else printed
+        if any(position not in sentence.positions or printed.get(position) != [sentence.id]
+               for position in range(first, last + 1)):
+            return None
+        ordered = sorted(sentence.positions)
+        kept = trim_end(self.transcript.words[position].text for position in ordered)
+        if opener:
+            if first != ordered[0]:
+                return None
+        else:
+            check = self.table_check
+            if check is None or check['state'] != TABLE_CHECKED or not self.table_check_first \
+                    or any(dispute['sentence'] == sentence.id for dispute in check['disputes']) \
+                    or not _same_run(check['runs'].get(sentence.id), (first, last), ordered, len(kept)):
+                return None
+        i, j = ordered.index(first), ordered.index(last)
+        if i >= len(kept):
+            return None  # nothing of the run survives the trim
+        j = min(j, len(kept) - 1)
+        if opener and j >= len(kept) - 1:
+            return None  # the whole cell is no opener
+        width = note_pdf.cell_width(len(columns), columns.index(sentence.column))
+        if note_pdf.word_sizes(' '.join(kept), width, (i, j)) is None:
+            return None
+        return i, j
+
+    def _value_strong(self, printed) -> bool:
+        """Whether a value cell (any cell but a row's first column's) prints a bold run with ``printed`` (D958): only a
+        table check record can make one - the side emphasis needs none - so the latest record is silent only without
+        one (build)."""
+        for key in self.template.section_keys:
+            first = (self.template.section[key]['columns'] or (('',),))[0][0]
+            for item in self.sections[key]:
+                if item.row and any(sentence.column != first and self.cell_strong(sentence, item, printed) is not None
+                                    for sentence in item.sentences):
+                    return True
+        return False
+
+    def _record_could_bold(self, result) -> bool:
+        """Whether a table check record's `runs` name, for some cell, the run its writer's mark names (D958): such a
+        record could make a value cell bold, so a superseded one is never counted silent (fail-closed). Read before the
+        claim, when no cell holds its positions yet, so with a rule WIDER than cell_strong's trimmed comparison
+        (_same_run): the same first word, and every word between the two last ones nothing but END_MARKS (the
+        Dictation refutation's refute:false-green) - every pair cell_strong finds agreeing is such a pair."""
+        runs = result.get('runs') or {}
+        words = self.transcript.words
+        return any(_could_agree(runs.get(sentence.id), self._resolved(sentence.value_run), words)
+                   for key in self.template.section_keys for item in self.sections[key] if item.row
+                   for sentence in item.sentences)
+
+    def unmark(self):
+        """Print every cell plain (D958): compose.load's page-cap fallback - a note over the PDF's page cap only because
+        of its bold runs prints them plain, so a mark never opens an item. The composition, its lines and its digest are
+        made again; what prints as text, the items and the acts change in nothing."""
+        if self.readable and not self.marks_off:
+            self.marks_off = True
+            self._compose()
 
     def _repins(self, order, found_all, tagged) -> dict:
         """Lane B's B6k (the owner's D889): {order number: the checker's copy} for each cell the table check's referee
@@ -2212,6 +2394,7 @@ class Evaluation:
                     first.raw_sources += sentence.raw_sources
                     first.sources += sentence.sources
                     first.positions |= sentence.positions
+                    first.merged = True  # D958: a merged cell prints no bold run (cell_strong)
                 item.sentences = merged
 
     def _locate_links_and_facts(self):
@@ -2722,12 +2905,21 @@ class Evaluation:
         sections, self.section_printed, self.row_number = [], {}, {}
         self.fixed_lines, self.fixed_line_of, context = [], {}, []
         self.table_rows = []
+        strong_count = 0
         for section in template.sections:
             key, blocks, columns = section['key'], [], section['columns']
             for item in self.sections[key]:
-                # a row's cells name their column (lane R reads a row's cells by it, note_document.row_cells)
-                parts = [{'kind': sentence.kind, 'id': sentence.id, 'text': self.sentence_text(sentence),
-                          **({'column': sentence.column} if item.row else {})} for sentence in item.sentences]
+                # a row's cells name their column (lane R reads a row's cells by it, note_document.row_cells); a cell
+                # printing a bold run names it (D958: cell_strong, the one place that decides it - note_document STRONG)
+                parts = []
+                for sentence in item.sentences:
+                    part = {'kind': sentence.kind, 'id': sentence.id, 'text': self.sentence_text(sentence),
+                            **({'column': sentence.column} if item.row else {})}
+                    strong = self.cell_strong(sentence, item) if item.row else None
+                    if strong is not None and part['text']:
+                        part['strong'] = list(strong)
+                        strong_count += 1
+                    parts.append(part)
                 parts = [part for part in parts if part['text']]
                 if parts:
                     parts += [{'kind': 'fixed', 'id': f'{slot[0]}:{slot[1]}', 'text': line}
@@ -2740,7 +2932,9 @@ class Evaluation:
                             # to every check, so a row whose column two sentences print in is never composed
                             raise Unreadable('composition')
                         texts = note_document.row_cells([column for column, _ in columns], parts)
-                        block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell}
+                        runs = {part['column']: part['strong'] for part in parts if 'strong' in part}
+                        block.update(row=True, cells=[{'column': column, 'title': title, 'text': cell,
+                                                       'strong': list(runs.get(column, []))}
                                                       for (column, title), cell in zip(columns, texts)])
                         self.row_number[item.id] = 1 + sum(1 for each in blocks if each.get('row'))
                         # BP-10: the row as the check reads it and the note prints it - its one line; and its cells,
@@ -2797,7 +2991,8 @@ class Evaluation:
                     'items': [{'item': block['item'], **({'row': True} if block.get('row') else {}), 'blocks': [
                         {'kind': note_document.SENTENCE if part['kind'] in (DICTATED, TYPED) else note_document.FIXED,
                          'text': part['text'], 'id': part['id'],
-                         **({'column': part['column']} if 'column' in part else {})} for part in block['parts']],
+                         **({'column': part['column']} if 'column' in part else {}),
+                         **({'strong': list(part['strong'])} if 'strong' in part else {})} for part in block['parts']],
                         **({'numbered': False} if section['shape'] == 'numbered' and block['number'] is None else {})}
                         for block in blocks]}
                 if section['shape'] == TABLE:  # lane R's table: its columns (its rows are its first items, above)
@@ -2834,7 +3029,10 @@ class Evaluation:
         except note_document.NotPrintable:
             raise Unreadable('composition') from None
         self.text = '\n'.join(line.text for line in self.shown_lines)
-        self.sha256 = hashlib.sha256(self.text.encode('utf-8')).hexdigest()
+        # D958: what is signed - the shown text, and its bold runs when a cell prints one (note_text.digest, the ONE
+        # digest the page and Sign compare); the shown text's own sha256 for a note with none, as before
+        self.sha256 = note_text.digest(self.shown_lines)
+        self.strong_count = strong_count
         composition.update({'lines': [line.text for line in self.shown_lines if line.kind != note_text.IDENTITY],
                             'text': self.text, 'sha256': self.sha256})
         self.composition = composition
@@ -3448,6 +3646,7 @@ class Evaluation:
                 elif line.kind == note_text.ROW:
                     block = section['blocks'][line.item]  # the row's block: composition items are its blocks, in order
                     shown['cells'] = [{'column': cell['column'], 'title': cell['title'], 'text': cell['text'],
+                                       'strong': list(cell.get('strong', [])),  # D958: [] or [i, j], what is drawn bold
                                        'sentences': [{'id': part['id'], 'text': part['text'],
                                                       'held_by': list(self.holds.get(part['id'], ()))}
                                                      for part in block['parts']
@@ -4863,7 +5062,69 @@ def _table_check_result(op, size):
             return None
         read.append({key: dispute[key] for key in ('sentence', 'table', 'item', 'column', 'answer')}
                     | {'printed': list(printed), 'heard': list(heard)})
-    return {'state': op['state'], 'kind': op.get('kind') or '', 'disputes': read}
+    return {'state': op['state'], 'kind': op.get('kind') or '', 'disputes': read, 'runs': _check_runs(op.get('runs'), size)}
+
+
+def _check_runs(raw, size) -> dict:
+    """The lead's D958 (release 4.5): a table check record's `runs` - for each value cell the checker agreed with, the
+    first and last transcript positions of the checker's own words for that value ({sentence id: [first, last]},
+    dictation.note.labels.value_runs) - as {sentence id: (first, last)}. A record without it (release 4.4's) has none;
+    a malformed one (not that shape, a position outside the transcript's ``size`` words, first after last) gives none
+    at all: it drops the bold runs only, never the record, which a refusal would leave every row asked."""
+    if not isinstance(raw, Mapping):
+        return {}
+    runs = {}
+    for sentence_id, run in raw.items():
+        if not isinstance(sentence_id, str) or not isinstance(run, list) or len(run) != 2 \
+                or any(type(at) is not int for at in run) or not 0 <= run[0] <= run[1] < size:
+            return {}
+        runs[sentence_id] = (run[0], run[1])
+    return runs
+
+
+def _stored_run(raw):
+    """A stored mark (D958: a cell's `value_run`, a row's `opener_run` - dictation.note.schema's two labels, first and
+    last) as (first, last), or None for none or for anything else: a mark never makes a draft unreadable, and an
+    invalid one prints its cell plain."""
+    if isinstance(raw, (list, tuple)) and len(raw) == 2 and all(isinstance(label, str) and label for label in raw):
+        return raw[0], raw[1]
+    return None
+
+
+def _to_last_kept(run, ordered, kept):
+    """D957 on both sides of the bold comparison (the Dictation refutation's refute:false-green, LOW): ``run`` (first,
+    last) with its last position moved back to the cell's last word the trim leaves - ``ordered`` the cell's printed
+    positions, ``kept`` how many of them trim_end leaves - when every transcript position after that word up to
+    ``last`` is one of the cell's words the trim drops (nothing but END_MARKS, D957/D958); any other run as it is: a
+    run past the cell, over a word the cell does not print, or over a mark word inside the cell (one the trim keeps)."""
+    if run is None or not kept or kept >= len(ordered):
+        return run
+    first, last = run
+    tail, dropped = ordered[kept - 1], set(ordered[kept:])
+    if first <= tail < last and all(position in dropped for position in range(tail + 1, last + 1)):
+        return first, tail
+    return run
+
+
+def _same_run(one, other, ordered, kept) -> bool:
+    """cell_strong's agreement of the checker's run ``one`` and the writer's mark ``other`` (each (first, last) or None)
+    in a cell of printed positions ``ordered``, ``kept`` of which the trim leaves: both given and equal once each is
+    moved back over the cell's trailing words the trim drops (_to_last_kept), so two runs that print the same words
+    agree, and nothing else does."""
+    return one is not None and other is not None \
+        and _to_last_kept(tuple(one), ordered, kept) == _to_last_kept(tuple(other), ordered, kept)
+
+
+def _could_agree(one, other, words) -> bool:
+    """_record_could_bold's rule (read before the claim, so with no cell's positions): ``one`` and ``other`` (each
+    (first, last) or None) given, the same first position, and every transcript word strictly after the smaller last
+    up to the larger one nothing but END_MARKS - WIDER than _same_run (every pair it finds agreeing is such a pair), so
+    a record that could make a cell bold is never counted silent."""
+    if one is None or other is None or one[0] != other[0]:
+        return False
+    low, high = sorted((one[1], other[1]))
+    return all(0 <= position < len(words) and not words[position].text.rstrip(END_MARKS)
+               for position in range(low + 1, high + 1))
 
 
 def _judgement(text, asked) -> str:
@@ -5273,7 +5534,20 @@ def _validated(evaluation: Evaluation, raw) -> tuple:
             raise OpRefused('choice')
         if any(cell.column == column and evaluation.sentence_text(cell) for cell in item.sentences):
             raise OpRefused('choice')
-        return 'edit', {'op': TYPE_CELL, 'item': item.id, 'column': column, 'text': typed_text(raw['text'])}
+        text = typed_text(raw['text'])
+        # The Dictation refutation (refute:clinical-text and refute:identity, LOW): a DICTATED cell that prints nothing
+        # only because the trim took every word of it (each nothing but END_MARKS, D957/D958: a lone ',') prints those
+        # words under release 4.4, whose replay ends on a type_cell into a cell that prints anything (Unreadable
+        # ('replay')) - so after a switch-back the draft would be unreadable, his typed words and every act lost to
+        # him. His words there are stored as an EDIT of that cell, which every release replays by its id exactly as this
+        # one replays Type it on a dictated cell (its words taken out by the act, his typed text printed); a held cell
+        # refuses it, as its Edit is refused. A column with no cell, or a cell of no words (N2), keeps type_cell.
+        trimmed = next((cell for cell in item.sentences if cell.column == column and cell.kind == DICTATED
+                        and cell.positions), None)
+        if trimmed is not None:
+            _not_held(evaluation, trimmed.id)
+            return 'edit', {'op': 'edit', 'sentence': trimmed.id, 'text': text}
+        return 'edit', {'op': TYPE_CELL, 'item': item.id, 'column': column, 'text': text}
     if kind == ADD_ROW:
         # D796 (1), the lead's: "Add a row" - a row of his own typed words at the END of a table of the note, one cell a
         # column he typed into (in the table's column order; a column he left blank is no cell), printed as his Type

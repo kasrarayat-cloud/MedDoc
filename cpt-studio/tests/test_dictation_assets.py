@@ -70,8 +70,12 @@ RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # labels were not read said in the Sign box; R5-ACTS-3, the grid's held Delete said held to a screen reader - 218 run;
 # 218 since lane B's B6c five, the lead's D833 (B): beside each table the dictation with each row's words marked
 # (four), the Sign box's sentence for a note that prints a table (one); D784's, D818 (D)'s and D828 (5)'s tests now
-# hold that the check names no table row and no read not made is drawn - 223 run)
-MIN_DECLARED = 218
+# hold that the check names no table row and no read not made is drawn - 223 run; 253 since release 4.5's four, the
+# lead's D958, on the 249 the file declared at the r45 build's base: a cell's bold run drawn in its own words with a side
+# row's heavier rule, Sign reading the runs back and signing the server's digest from one fixture
+# (tests/frontend/strong-tail.json), a drawing whose run is missing, moved or misplaced signing nothing the server signs,
+# and a review whose cells carry no run drawn and signed as before)
+MIN_DECLARED = 253
 NAMED_TESTS = (
     # repair 5 (D627): nothing ever covers an open act box, and a click within a double click's reach after the warning
     # closed acts on nothing
@@ -130,6 +134,14 @@ NAMED_TESTS = (
     "A7 (BUILD-PLAN 2.2, 4.4; B2 repair WT-2, D795): an Auto note's review says \"Written as <picker title> (printed "
     "as <printed title>) - Change\"; Change opens his other types, each today's Write it again, saying his changes are "
     "lost; a note chosen by hand draws exactly what it drew",
+    # release 4.5 (the lead's D958): a cell's bold run drawn, read back and signed
+    "D958: a cell's bold run is drawn in <strong> inside its own words - the words before it in a plain lead, the words "
+    'after it plain - its words drawn whole, and a row a leg opens carries the heavier rule',
+    'D958 (N12): Sign reads the bold runs back from what it drew and signs the digest of the drawn note and its runs - '
+    'the very digest the server signs, from one fixture',
+    'D958 (N12): a drawing whose bold run is missing, moved onto other words or not where its lead says signs nothing '
+    'the server signs',
+    "D958: a review whose cells carry no run (release 4.4's) is drawn and signed exactly as before",
 )
 UNSAFE = ('eval(', 'new Function', 'document.write', 'insertAdjacentHTML', 'outerHTML')
 

@@ -58,7 +58,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
         prints its own copy; nothing is used twice (B6l printed the proximal thigh's value in both rows)."""
         texts, draft = slipped(junction_quote='5 seconds')
         written = draft.evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds.'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds'])
         items = n2(written)
         self.assertEqual(list(items), [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '5 seconds')])
         self.assertFalse([item for item in written.open if item['kind'] == 'used_twice'])
@@ -70,7 +70,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
             written.transcript, draft.template)
         self.assertEqual(labels.disputes(written, heard), [])
         after = draft.evaluate([['edit', 1, record([])]])
-        self.assertEqual(cell_texts(after, 'reflux'), ['', '5 seconds.'])
+        self.assertEqual(cell_texts(after, 'reflux'), ['', '5 seconds'])
         self.assertIn(labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '5 seconds'), n2(after))
 
     def test_r14_words_2_b_quotes_exchanged_both_cells_print_nothing_and_both_are_asked(self):
@@ -89,7 +89,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
         tell this right quote on wrong labels from right labels on a slipped quote - R15-WORDS-1)."""
         _, nowhere = slipped(junction_quote='7 seconds')
         written = nowhere.evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds.'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds'])
         self.assertEqual([item['label'] for item in n2(written).values()],
                          [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '7 seconds')])
         texts = grouped('.5', '5')
@@ -100,7 +100,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
                 [cell('vein', source(texts, 'S3', 'proximal thigh')), cell('diameter', source(texts, 'S3', '5 millimeters.')),
                  cell('reflux', source(texts, 'S4', '5 seconds.'))]]
         draft = aw.Draft(case_of('B6m-R14-WORDS-2-own', texts), raw=raw_of(texts, rows))
-        self.assertEqual(cell_texts(draft.evaluate(), 'reflux'), ['', '5 seconds.'], 'nothing guessed: asked')
+        self.assertEqual(cell_texts(draft.evaluate(), 'reflux'), ['', '5 seconds'], 'nothing guessed: asked')
         self.assertEqual([item['label'] for item in n2(draft.evaluate()).values()],
                          [labels_card('Superficial veins, row 1, Reflux', 'Diameters, great', '.5 seconds,')])
 
@@ -117,7 +117,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
                 [cell('vein', source(texts, 'S3', 'proximal thigh')), cell('diameter', source(texts, 'S3', '5 millimeters.')),
                  cell('reflux', source(texts, 'S4', '5 seconds.'))]]
         written = aw.Draft(case_of('B6m-R14-WORDS-2-own-row', texts), raw=raw_of(texts, rows)).evaluate()
-        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds.'])
+        self.assertEqual(cell_texts(written, 'reflux'), ['', '5 seconds'])
         self.assertEqual(list(n2(written)), [labels_card('Superficial veins, row 1, Reflux', '.5 seconds,', '6 millimeters,')])
         self.assertFalse([item for item in written.open if item['kind'] == 'used_twice'], 'one cell prints its words')
 
@@ -140,7 +140,7 @@ class AnInvalidTagNeverPinsAnotherRowsCopyTests(SimpleTestCase):
                     written = aw.Draft(case_of('B6m-apart', texts), raw=raw_of(texts, rows)).evaluate()
                     printed = cell_texts(written, 'reflux')
                     self.assertEqual(printed[0], '', 'never the other row\'s value')
-                    self.assertNotEqual(printed[1], f'{one} seconds,')
+                    self.assertNotEqual(printed[1], f'{one} seconds')
                     # lane B's B6o: each source that prints nothing is named by its own two readings, and only those
                     for item in written.review()['items']:
                         if item['kind'] == 'not_found':
@@ -190,8 +190,8 @@ class R14Words2SignedOneSlipTests(SignedCase):
             expected.append(labels_card('Superficial veins, row 2, Reflux', '5 seconds.', '.5 seconds'))
         self.assertEqual(sorted(self.asked), sorted(expected))
         rows = self.signed_rows(dictation)
-        self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 seconds', '\n'.join(rows))
-        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters.; Reflux: 5 seconds', '\n'.join(rows))
+        self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters; Reflux: .5 seconds', '\n'.join(rows))
+        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters; Reflux: 5 seconds', '\n'.join(rows))
         self.assertEqual(dm.Dictation.objects.get(pk=dictation.pk).state, dm.Dictation.SIGNED)
 
 

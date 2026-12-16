@@ -40,9 +40,9 @@ CONTRACT = json.loads((Path(settings.BASE_DIR) / 'ops' / 'verification' / 'dicta
 
 src = tables.source
 ROW_1 = ('Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of '
-         'two seconds.')
-ROW_2 = 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.'
-PERFORATOR_ROW = 'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.'
+         'two seconds')
+ROW_2 = 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux'
+PERFORATOR_ROW = 'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux'
 SAID_THERE = 'The small saphenous vein is not dilated.'
 LINE_KEYS = {'kind', 'text', 'field', 'value', 'section', 'item', 'sentences', 'fixed', 'cells'}
 
@@ -142,7 +142,7 @@ class TheTablePrintsTests(AutomaticRowCheck, TablePartitionMixin, TableCase):
             row(tables.cell('reflux', 'S4', 'no reflux.'), tables.cell('vein', 'S4', 'Mid thigh'))]))
         evaluation = tables.TableSession(raw).evaluation()
         self.assertEqual(ns.texts_of(evaluation, 'superficial'),
-                         [ROW_1, 'Vein and segment: Mid thigh; Reflux: no reflux.', SAID_THERE])
+                         [ROW_1, 'Vein and segment: Mid thigh; Reflux: no reflux', SAID_THERE])
         self.assertIn('entry', ns.open_kinds(evaluation))  # "five millimeters", in no cell: on the list, must-act
 
     def test_the_review_draws_each_row_line_with_its_cells_and_every_line_carries_every_key(self):
@@ -160,13 +160,14 @@ class TheTablePrintsTests(AutomaticRowCheck, TablePartitionMixin, TableCase):
 
         def said(sentence_id, text):
             return {'id': sentence_id, 'text': text, 'held_by': []}
+        # each cell names its bold run (the lead's D958): [] - an unlabelled draft's cells print plain
         self.assertEqual(first['cells'], [
-            {'column': 'vein', 'title': 'Vein and segment', 'text': 'Great saphenous vein at the junction',
+            {'column': 'vein', 'title': 'Vein and segment', 'text': 'Great saphenous vein at the junction', 'strong': [],
              'sentences': [said('s3', 'Great saphenous vein at the junction')]},
-            {'column': 'diameter', 'title': 'Diameter', 'text': 'six millimeters',
+            {'column': 'diameter', 'title': 'Diameter', 'text': 'six millimeters', 'strong': [],
              'sentences': [said('s4', 'six millimeters')]},
-            {'column': 'reflux', 'title': 'Reflux', 'text': 'with reflux of two seconds.',
-             'sentences': [said('s5', 'with reflux of two seconds.')]}])
+            {'column': 'reflux', 'title': 'Reflux', 'text': 'with reflux of two seconds', 'strong': [],
+             'sentences': [said('s5', 'with reflux of two seconds')]}])
         self.assertEqual(rows[2]['section'], 'perforators')
         # an empty cell is drawn empty, every column in its place
         raw = tables.table_answer(tables=with_tables(superficial=[
@@ -204,7 +205,7 @@ class TheTablePrintsTests(AutomaticRowCheck, TablePartitionMixin, TableCase):
         self.assertEqual(superficial['items'][0], {'item': 'i3', 'row': True, 'blocks': [
             {'kind': 'sentence', 'text': 'Great saphenous vein at the junction', 'id': 's3', 'column': 'vein'},
             {'kind': 'sentence', 'text': 'six millimeters', 'id': 's4', 'column': 'diameter'},
-            {'kind': 'sentence', 'text': 'with reflux of two seconds.', 'id': 's5', 'column': 'reflux'}]})
+            {'kind': 'sentence', 'text': 'with reflux of two seconds', 'id': 's5', 'column': 'reflux'}]})
         self.assertEqual(superficial['items'][2], {'item': 'i5', 'blocks': [
             {'kind': 'sentence', 'text': SAID_THERE, 'id': 's9'}]})
         for key in ('study', 'deep', 'impression'):
@@ -302,7 +303,7 @@ class EachGuardHoldsEachCellTests(AutomaticRowCheck, TablePartitionMixin, TableC
         cell = cell_of(evaluation, 'superficial', 1, 'diameter')
         self.assertIn({'id': f'n2:{cell.id}', 'kind': 'not_found', 'sentence': cell.id}, evaluation.open)
         self.assertEqual(ns.texts_of(evaluation, 'superficial')[0],
-                         'Vein and segment: Great saphenous vein at the junction; Reflux: with reflux of two seconds.')
+                         'Vein and segment: Great saphenous vein at the junction; Reflux: with reflux of two seconds')
         self.assertPartition(evaluation)  # "six millimeters", in no cell now: on the list, must-act
         after = session.do({'op': 'keep_own', 'sentence': cell.id})  # N2's resolution: the writer's words, his own
         self.assertEqual(ns.texts_of(after, 'superficial')[0], ROW_1.replace('six millimeters', 'sixty millimeters'))
@@ -603,8 +604,8 @@ class TheNoteDocumentReadsATableTests(TableCase):
                 self.assertIsInstance(table, note_document.TableSection)
                 self.assertEqual(table.columns, ('Vein and segment', 'Diameter', 'Reflux'))
                 self.assertEqual([row_.cells for row_ in table.rows], [
-                    ('Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'),
-                    ('Mid thigh', 'five millimeters', 'no reflux.')])
+                    ('Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds'),
+                    ('Mid thigh', 'five millimeters', 'no reflux')])
                 self.assertEqual([row_.text for row_ in table.rows], [ROW_1, ROW_2])
                 self.assertEqual([p.text for item in table.items for p in item.paragraphs], [SAID_THERE])
                 deep = next(section for section in sections if section.key == 'deep')

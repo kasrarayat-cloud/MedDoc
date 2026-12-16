@@ -337,7 +337,7 @@ class EachChoiceHasItsOwnIdTests(Sayings):
         self.assertEqual(pressed['op']['sentence'], row2.id)
         after = self.evaluate(case, self.act(case, [], pressed['op']))
         row1, row2 = (next(cell for cell in row.sentences if cell.column == 'reflux') for row in self.rows(after))
-        self.assertEqual((after.sentence_text(row1), after.sentence_text(row2)), ('', 'reflux 2 seconds.'))
+        self.assertEqual((after.sentence_text(row1), after.sentence_text(row2)), ('', 'reflux 2 seconds'))
 
     def test_l3_three_rows_each_button_its_own_row(self):
         case = spec((STUDY_TEXT, 'Junction reflux 2 seconds, mid thigh, knee 6 millimeters.'),
@@ -352,7 +352,7 @@ class EachChoiceHasItsOwnIdTests(Sayings):
             after = self.evaluate(case, self.act(case, [], choice['op']))
             kept = [after.sentence_text(next(cell for cell in row.sentences if cell.column == 'diameter'))
                     for row in self.rows(after)]
-            self.assertEqual(kept, ['6 millimeters.' if number == at else '' for number in range(3)])
+            self.assertEqual(kept, ['6 millimeters' if number == at else '' for number in range(3)])
 
     def test_a_note_without_a_table_the_second_sentences_button_keeps_the_words_there(self):
         """Release 4.2's own shape: two findings cite one dictated run - the second sentence's choice is its own and

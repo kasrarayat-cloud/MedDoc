@@ -166,10 +166,10 @@ class TheTableShipsAsWrittenTests(Fresh):
         self.assertTrue(evaluation.readable, evaluation.reason)
         first, second = rows_of(evaluation)
         self.assertEqual(cells_of(evaluation, first), {'vein': 'Great saphenous vein at the junction',
-                                                       'diameter': 'six millimeters.',
-                                                       'reflux': 'reflux of three seconds.'})
+                                                       'diameter': 'six millimeters',
+                                                       'reflux': 'reflux of three seconds'})
         self.assertEqual(cells_of(evaluation, second), {'vein': 'Mid thigh', 'diameter': 'five millimeters',
-                                                        'reflux': 'with reflux of two seconds.'})
+                                                        'reflux': 'with reflux of two seconds'})
         review = evaluation.review()
         self.assertEqual(entries(review), [(25, 29, checks.UNPLACED, [checks.LEAVE_OUT], False)],
                          "only the return's own words are asked: once, by themselves")
@@ -190,8 +190,8 @@ class TheTableShipsAsWrittenTests(Fresh):
                             located.update(next(run for run in found if set(run) <= sentence.positions))
                         with self.subTest(cell=sentence.id):
                             self.assertEqual(sentence.positions, located)
-                            self.assertEqual(evaluation.sentence_text(sentence),
-                                             evaluation.words_of(located).rstrip())
+                            self.assertEqual(evaluation.sentence_text(sentence),  # less the trim's end marks
+                                             evaluation.words_of(located).rstrip(checks.END_MARKS + ' '))
 
     def test_a_cell_whose_words_are_said_nowhere_it_names_prints_nothing_and_is_flagged(self):
         raw = return_answer()
