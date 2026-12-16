@@ -526,16 +526,32 @@ sent), and every sentence below is the server's - the page and the PDF report pr
   pages..."). Where the check cannot tell, it warns: a picture under a clip it does not follow shape for shape counts
   over the clip's whole box. A null `page_check` on a coded PDF or Word document is a round coded before page checks:
   the document page says its pages were not checked.
+- The page rules are heuristics, and these known gaps read "checked, no warnings" (the lead's D988): a scan covering
+  0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page scan
+  beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern.
+  They are limits the per-line rule below covers: a quote from such a page is not in the file's text, so it carries no
+  citation and its line is noted all the same.
 - `codes[].page_note` and `diagnoses[].page_note`: null, or `{kinds, pages, text}` for a line whose quotes may not
-  have been checked against the file - a cited line whose every citation page has hidden text ("The quotes for this
-  code were checked against hidden text on page 3, not against what the page shows..."; "may have been checked" where
-  a page shows text too); an uncited line whose every
-  quote page is a page of the file that is a picture, drawn text, hidden text or form fields ("The quotes for this
-  code come from page 2, a picture of a page, and were not checked against the file. Compare them with the page
-  before approving."; "page 2, which may be a picture of a page," for a page that may be one); or an uncited quote that
-  names no page of the file while the file has pages with no text,
-  those pages named. `low_resolution` and `sideways` never make a note on their own. One note per line: its quotes
-  share it.
+  have been checked against the file. The per-line rule (the lead's D988), one precise rule that reads no page: a line
+  whose quotes include none the API located - no citation at all, the coding review's own quotes only - is always
+  noted, whatever `page_check` says and with none (a paste, a text file, a round coded by release 4.4, a check that
+  did not run): "The quotes for this code were not found in the file's text, so they were not checked against the file.
+  Compare them with the page before approving." ("this diagnosis" on a diagnosis; "the pages" where its quotes name
+  more than one), `kinds` [] and `pages` [] - the note names no page. Where a check found more, the one note says both,
+  "not checked" once: an uncited line whose every quote page is a page of the file that is a picture, drawn text,
+  hidden text or form fields ("The quotes for this code come from page 2, a picture of a page, and were not found in
+  the file's text, so they were not checked against the file. Compare them with the page before approving."; "page 2,
+  which may be a picture of a page," for a page that may be one), its `kinds` and those `pages`; an uncited quote that
+  names no page of the file while the file has pages with no text ("Not every quote for this code names a page of
+  this file, and the quotes were not found in the file's text, so they were not checked against the file; page 2, a
+  picture of a page, could be where they come from. Compare them with that page before approving."), those pages. A
+  line with at least one citation never takes the per-line note - only a cited line whose every citation page has
+  hidden text is noted ("The quotes for this code were checked against hidden text on page 3, not against what the page
+  shows..."; "may have been checked" where a page shows text too). A line with no quote has no note. `low_resolution`
+  and `sideways` never make a note on their own. One note per line: its quotes share it. A round coded by release 4.4
+  keeps `page_check` null and every cited line's note null; its uncited lines take the per-line note. The PDF report
+  prints an uncited line's note, as given, under its quotes (a cited line's only as its quotes' short words), so a
+  report release 4.4 made of a round with an uncited line is listed as earlier, and made again on its next request.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
