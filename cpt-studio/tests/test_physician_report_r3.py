@@ -8,9 +8,11 @@ Held here:
   Release 3.1 (R4-7) changed every report in two ways - the AMA's line on every page and the ® mark where the report
   names the CPT® code set - so the oracle is release 2's own modules with exactly those changes applied, as written
   here (RELEASE_31_PDF, RELEASE_31_REPORT): the parity holds today's report to release 2's bytes and those changes.
-  Release 4.5 (the lead's D988) prints an uncited line's note under its quotes whatever the round's page check, so a
-  report with such a line is release 2's but for those notes: with them set aside it is release 2's bytes, and each is
-  printed (assert_release_2s_but_for_the_notes);
+  Release 4.5's per-line note (the lead's D988: a line whose quotes include none the API located is noted, with no page
+  check too) is the page's and the API's alone - the PDF labels every such quote the coding review's quotation, not
+  checked against the document, already, so it prints nothing of the note (the lead's D991) - and the parity holds
+  byte for byte for rounds with uncited lines, which the API notes (assert_uncited_noted_by_the_api_alone), as for a
+  round with every line cited;
 - what a report adds, @4: the Diagnoses section (letters A.. in the coding review's order; the approved report lists the
   approved diagnoses only, re-lettered among themselves, and prints "not approved" for a pointer to one that is not), each
   code line's letters with the second check's where they differ and its CPT-line fact, the official-list note as the page
@@ -195,32 +197,30 @@ def flat(data: bytes) -> str:
 
 def uncited_lines(round_) -> set:
     """Release 4.5 (the lead's D988): the code lines of ``round_`` whose quotes include none the API located - each
-    takes the per-line note, printed under its quotes whatever the round's page check (none, on these doubles)."""
+    takes the per-line note on the page and in the API, with no page check too (none, on these doubles)."""
     index = customer.citation_index(round_)
     return {row['line'] for row in customer.line_rows(round_)
             if customer.quotes(row, index) and not customer.cited(row, index)}
 
 
-def without_page_part(snap) -> dict:
-    """``snap`` with release 4.5's page part set aside (its 'pages': the check and the lines' notes): what release 2's
-    report is compared with, release 4.5's per-line notes being the one thing it adds to a report of no release-3
-    content with no page check (the lead's D988)."""
-    return {**snap, 'release_3': {**snap['release_3'], 'pages': None}}
+UNCITED_START = "The quotes for this code were not found in the file's text, so they were not checked against the "
 
 
-def assert_release_2s_but_for_the_notes(test, snap, round_, made, theirs, encounter):
-    """``made`` (today's PDF of ``snap``) is release 2's (``theirs``) but for release 4.5's per-line notes (D988): with
-    them set aside it is release 2's bytes; the snapshot prints of the page part only the uncited lines' notes (no check
-    on these rounds), and each printed line's note is in the PDF as many times as such lines are printed."""
-    pages = snap['release_3']['pages'] or {'state': None, 'text': None, 'warnings': [], 'notes': {}}
-    test.assertEqual((pages['state'], pages['text'], pages['warnings']), (None, None, []))
-    test.assertEqual(set(pages['notes']), uncited_lines(round_))
-    test.assertEqual(physician_report.render(without_page_part(snap), encounter=encounter, round_=round_), theirs)
-    printed = [pages['notes'][item['line']]['text'] for item in snap['items'] if item['line'] in pages['notes']]
-    text = flat(made)
-    for sentence in set(printed):
-        test.assertEqual(text.count(sentence), printed.count(sentence), sentence)
-    test.assertEqual(made == theirs, not printed)
+def assert_uncited_noted_by_the_api_alone(test, snap, round_):
+    """Release 4.5 (the lead's D988 and D991): the per-line note is the page's and the API's, never the PDF's - so the
+    byte-for-byte parity beside it is not vacuous: every uncited line of ``round_`` takes the note in the API
+    (code_json's page_note with the round's page_facts, none on these rounds: the rule alone, no kind, no page), no
+    cited line does, and the snapshot prints nothing of the page part ('pages' None, as release 4.4's report of such a
+    round)."""
+    index = customer.citation_index(round_)
+    facts = getattr(round_, 'page_facts', None)
+    notes = {row['line']: customer.code_json(row, index, None, False, page_facts=facts)['page_note']
+             for row in customer.line_rows(round_)}
+    test.assertEqual({line for line, note in notes.items() if note}, uncited_lines(round_))
+    for line in uncited_lines(round_):
+        test.assertEqual((notes[line]['kinds'], notes[line]['pages']), ([], []))
+        test.assertTrue(notes[line]['text'].startswith(UNCITED_START), notes[line]['text'])
+    test.assertIsNone(snap['release_3']['pages'])
 
 
 def round_icd10_double(round_):
@@ -236,9 +236,9 @@ ROUND_ICD10 = getattr(jobs, 'round_icd10', None) or round_icd10_double
 
 class ReleaseTwoParityTests(TestCase):
     """A round with no release-3 content: the snapshot's release-2 keys and the PDF are release 2's, byte for byte - with
-    release 3.1's line and marks (RELEASE_31_PDF, RELEASE_31_REPORT) and, under an uncited line's quotes, release 4.5's
-    per-line note (D988), and nothing else - and the report says @3. The round doubles carry release 2's context (no
-    ICD-10 mode) and the encounter no found answer."""
+    release 3.1's line and marks (RELEASE_31_PDF, RELEASE_31_REPORT) and nothing else - and the report says @3: with an
+    uncited line too, whose release 4.5 per-line note (the lead's D988) the page and the API show and the PDF never
+    prints (D991). The round doubles carry release 2's context (no ICD-10 mode) and the encounter no found answer."""
 
     def rounds(self):
         quote = 'A 9 mm polyp in the sigmoid colon was removed with a cold snare.'
@@ -257,12 +257,24 @@ class ReleaseTwoParityTests(TestCase):
             ('typed answers only, with ICD-10 off', round_double(codes[:1], context={
                 'service_date': '2026-10-03', 'insurance': 'commercial',
                 'answers': [{'question': 'Was the cecum reached?', 'answer': 'Yes.'}]}), {'L1': decided()}),
+            # release 4.5 (D991): a round with every quoted line cited, beside the three above with uncited lines
+            ('every line cited', round_double(codes[:2], citations={
+                'L1': [{'text': quote, 'page': 1, 'source': 'reader'}],
+                'L2': [{'text': 'Two biopsies of the sigmoid colon were taken.', 'page': 1, 'source': 'reader'}]}),
+             current),
         ]
 
     def test_a_report_with_no_release_3_content_is_release_2s_byte_for_byte(self):
+        # release 4.5 (the lead's D991): repair 3 of the per-line rule (D988) printed an uncited line's note under its
+        # quotes, so this parity held only with the notes set aside; the PDF prints none of it again - each uncited
+        # quote already reads "The coding review's quotation, not checked against the document" - so a report of a
+        # round with an uncited line is release 2's bytes exactly, as release 4.4's was, and the API still notes it
         r2_exports, r2_report = oracle('exports'), oracle('physician_report')
         now = T0 + timedelta(hours=1)
-        for name, round_, current in self.rounds():
+        rounds = self.rounds()
+        self.assertTrue([name for name, round_, _ in rounds if uncited_lines(round_)])
+        self.assertEqual([name for name, round_, _ in rounds if not uncited_lines(round_)], ['every line cited'])
+        for name, round_, current in rounds:
             for kind in (DRAFT, APPROVED):
                 with self.subTest(case=name, kind=kind), mock.patch.object(jobs, 'round_icd10', ROUND_ICD10, create=True):
                     encounter = encounter_double()
@@ -271,9 +283,10 @@ class ReleaseTwoParityTests(TestCase):
                     self.assertIs(snap['release_3']['shown'], False)
                     self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
                     made = physician_report.render(snap, encounter=encounter, round_=round_)
-                    assert_release_2s_but_for_the_notes(self, snap, round_, made, r2_report.render(
-                        expected, encounter=encounter, round_=round_), encounter)
+                    self.assertEqual(made, r2_report.render(expected, encounter=encounter, round_=round_))
+                    assert_uncited_noted_by_the_api_alone(self, snap, round_)
                     self.assertIn('cpt-studio-customer-export@3', flat(made))
+                    self.assertNotIn("not found in the file's text", flat(made))
 
     def test_the_oracle_is_release_2s_own_files(self):
         for name, blob in BLOBS.items():
@@ -295,9 +308,8 @@ class ReleaseTwoParityTests(TestCase):
             with self.subTest(kind=kind), mock.patch.object(jobs, 'round_icd10', ROUND_ICD10, create=True):
                 encounter = encounter_double()
                 expected = r2_exports.snapshot(encounter, round_, current, kind, USER, now)
-                # release 4.5's per-line notes (D988) set aside: they are not release 3.1's, and are held above
-                made = physician_report.render(without_page_part(exports.snapshot(encounter, round_, current, kind,
-                                                                                  USER, now)),
+                # the round's uncited lines' per-line notes (D988) are not printed (D991): nothing to set aside
+                made = physician_report.render(exports.snapshot(encounter, round_, current, kind, USER, now),
                                                encounter=encounter, round_=round_)
                 theirs = own.render(expected, encounter=encounter, round_=round_)
                 self.assertNotEqual(made, theirs)
@@ -357,8 +369,9 @@ class ReleaseTwoParityStoredRowsTests(r.CustomerCase, TestCase):
                     expected = r2_exports.snapshot(enc, round_, current, kind, self.reviewer, now)
                     self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
                     made = physician_report.render(snap, encounter=enc, round_=round_)
-                    assert_release_2s_but_for_the_notes(self, snap, round_, made, r2_report.render(
-                        expected, encounter=enc, round_=round_), enc)
+                    # release 4.5 (D991): byte for byte again - the uncited L1's per-line note is the API's alone
+                    self.assertEqual(made, r2_report.render(expected, encounter=enc, round_=round_))
+                    assert_uncited_noted_by_the_api_alone(self, snap, round_)
                     self.assertIn('cpt-studio-customer-export@3', flat(made))
 
     ACCEPTED = dict(outcome='answered', answer='Two biopsies.', value='yes',
@@ -391,8 +404,8 @@ class ReleaseTwoParityStoredRowsTests(r.CustomerCase, TestCase):
         expected = r2_exports.snapshot(enc, round_, current, APPROVED, self.reviewer, now)
         self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
         made = physician_report.render(snap, encounter=enc, round_=round_)
-        assert_release_2s_but_for_the_notes(self, snap, round_, made, r2_report.render(
-            expected, encounter=enc, round_=round_), enc)
+        self.assertEqual(made, r2_report.render(expected, encounter=enc, round_=round_))  # D991: exactly, as before
+        assert_uncited_noted_by_the_api_alone(self, snap, round_)
         self.assertIn('cpt-studio-customer-export@3', flat(made))
 
 
@@ -844,12 +857,14 @@ class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
                 status, made, _text = report_request(self.client, enc, kind)
                 self.assertEqual(status, 201)
                 # round 2 offers no found answer of its own: the answer step changes nothing its draft prints; release
-                # 3.1 (R4-7; its refutation, complete-0): the AMA's line it was drawn with; release 4.5 (the lead's
-                # D988): its uncited line's note, which the PDF prints whatever the round's page check (none here)
+                # 3.1 (R4-7; its refutation, complete-0): the AMA's line it was drawn with. Release 4.5 (the lead's
+                # D991): no 'pages' - the round has no page check, and its uncited line's per-line note (D988) is the
+                # page's and the API's alone, never printed, so never in a report's state (repair 3 had marked it)
                 self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None,
-                                                        'notice': ama.AMA_LINE,
-                                                        'pages': customer.page_mark(state.latest_round(enc))})
-                self.assertIsNotNone(customer.page_mark(state.latest_round(enc)))
+                                                        'notice': ama.AMA_LINE})
+                round_ = state.latest_round(enc)
+                self.assertTrue(uncited_lines(round_))
+                self.assertIsNone(customer.page_mark(round_))
         self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('approved', True)])
 
     def test_a_report_stored_before_its_state_was_recorded_is_made_again_with_the_line(self):

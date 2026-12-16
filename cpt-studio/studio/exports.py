@@ -190,12 +190,12 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
                     how: where its first date came from), or None
         shown       whether any of it is printed: false, and the report is release 2's (U-Q4), with release 3.1's line
                     and marks alone besides (R4-7)
-        pages       release 4.5 (customer.page_report): what it prints of the round's page check and its lines'
-                    notes - the sentences, each line's note and the short words each of its quotes takes from its own
-                    page - or None when it prints nothing; printed whatever 'shown' says, as its own section, on the
-                    noted quotes' locators and, for an uncited line, its note under its quotes (the lead's D988: noted
-                    whatever the check), so a report of a round with no check, or none found, and no uncited line is
-                    byte for byte as before
+        pages       release 4.5 (customer.page_report): what it prints of the round's page check - the sentences,
+                    each line's note and the short words each of its quotes takes from its own page - or None when it
+                    prints nothing; printed whatever 'shown' says, as its own section and on the noted quotes'
+                    locators, so a report of a round with no check, or none found, is byte for byte as before, with an
+                    uncited line or without (the per-line rule's note, the lead's D988, is the page's and the API's
+                    alone: D991)
         offers      whether what the report prints follows the answer step, and which way: the draft, whether it lists
                     what the round offers of the answers found (True; False with the answer step off), None when the
                     round offers none either way; the approved report, when its answers section lists answers typed

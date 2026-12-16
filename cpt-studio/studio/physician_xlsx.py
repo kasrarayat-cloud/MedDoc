@@ -126,7 +126,7 @@ REPORT_LEFT_OUT = ('identity_line', 'eyebrow', 'codes_heading', 'codes_side_note
                    'page_checks_title', 'page_checks_side_note', 'page_checks')
 ROW_PLACED = ('code', 'label', 'details', 'units', 'evidence_ref')
 ROW_CHECKED = ('caption', 'status', 'units_shown', 'compact_code')
-ROW_LEFT_OUT = ('evidence', 'note', 'page_note')  # release 4.5 (D988): an uncited line's note stays the PDF's
+ROW_LEFT_OUT = ('evidence', 'note')
 
 # Every fixed problem name the shape check, the cell rules and the gate give: what Refused carries and what
 # exports.render_xlsx logs (logged_name). Never a value.

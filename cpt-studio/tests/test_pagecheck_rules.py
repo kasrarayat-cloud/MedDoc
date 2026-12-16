@@ -576,7 +576,9 @@ class LineNoteTests(SimpleTestCase):
         note = pc.line_note(self.facts, [{'text': 'w', 'page': 1}], False)
         self.assertEqual(note, UNCITED_NOTE)
         self.assertFalse(pc.possible(note))
-        self.assertEqual(pc.quote_words(self.facts, note, False), {})  # its sentence is printed under the quotes
+        # a report prints nothing of it (the lead's D991): no short words, and its sentence is the page's and the API's
+        self.assertEqual(pc.quote_words(self.facts, note, False), {})
+        self.assertFalse(pc.reported(note))
         self.assertEqual(pc.quote_words(None, note, False), {})
         self.assertFalse(pc.quote_noted(note, 1, 9))
         self.assertIsNone(pc.quote_short(note, {}, 1, 9))
@@ -629,17 +631,31 @@ class ReportHelperTests(SimpleTestCase):
                             pc.report_mark(stored(page(1, **SCAN), total=2),
                                            {'L1': {'possible': False, 'words': [[1, 'other words']]}}))
 
-    def test_an_uncited_lines_sentence_is_marked_with_or_without_a_check(self):
-        # the lead's D988: the per-line rule's note is printed under an uncited line's quotes whatever the check, so the
-        # mark names it with no check, and with a check that prints nothing - one mark for both: they print the same
-        lines = {'L1': {'possible': False, 'words': [], 'text': pc.NOTE_UNCITED.format(noun='code', page='page')}}
-        bare = pc.report_mark(None, lines)
-        self.assertRegex(bare, r'^pages-[0-9a-f]{32}$')
-        self.assertEqual(pc.report_mark(stored(page(1)), lines), bare)
-        self.assertNotEqual(pc.report_mark(None, {'L1': {**lines['L1'], 'text': 'Other words.'}}), bare)
-        self.assertNotEqual(pc.report_mark(stored(page(1, **SCAN), total=2), lines), bare)  # the check printed too
-        self.assertIsNone(pc.report_mark(None, {}))
-        self.assertIsNone(pc.report_mark(None, {'L1': {'possible': False, 'words': [], 'text': ''}}))
+    def test_a_report_prints_nothing_of_the_per_line_rules_note_alone_so_the_mark_never_names_it(self):
+        # the lead's D991: repair 3 printed the per-line rule's note (D988) under an uncited line's quotes and marked it
+        # with or without a check, so every PDF release 4.4 stored of a round it coded with an uncited line went stale
+        # at the install, for a sentence REVIEW_QUOTE already says on each such quote. A report prints a line's note as
+        # its quotes' short words alone (reported: a note a page rule made, with its kinds and pages), never the rule's
+        # note alone (kinds [], no page) - and the mark is None whenever the check prints nothing, whatever the lines
+        typed = stored(page(1), page(2), total=2)
+        alone = pc.line_note(None, [{'text': 'w', 'page': 1}], False)
+        self.assertEqual(alone, UNCITED_NOTE)
+        for check in (None, typed, pc.record({'ok': False, 'error': 'time'}, SHA)):
+            self.assertFalse(pc.reported(pc.line_note(check, [{'text': 'w', 'page': 1}], False)))
+        flagged = stored(page(1), page(2, **SCAN), total=2)
+        merged = pc.line_note(flagged, [{'text': 'w', 'page': 2}], False)  # its page's words and the rule's clause
+        self.assertTrue(pc.reported(merged))
+        self.assertEqual(pc.quote_words(flagged, merged, False), {2: 'not checked: picture of a page'})
+        possible = pc.line_note(flagged, [{'text': 'w', 'page': None}], False)
+        self.assertTrue(pc.reported(possible) and pc.possible(possible))
+        self.assertTrue(pc.reported(pc.line_note(stored(page(1, **OCR)), [{'text': 'w', 'page': 1}], True)))
+        for value in (None, {}, {'kinds': []}, {'kinds': None, 'pages': [1]}, 'note'):
+            self.assertFalse(pc.reported(value))
+        # the check prints nothing: no mark, whatever the lines (repair 3 marked a line's 'text' here)
+        lines = {'L1': {'possible': False, 'words': [], 'text': alone['text']}}
+        for check in (None, typed):
+            self.assertIsNone(pc.report_mark(check, lines))
+            self.assertIsNone(pc.report_mark(check, {'L1': {'possible': False, 'words': [[1, 'not checked: x']]}}))
 
     def test_which_quotes_of_a_noted_line_carry_the_short_words(self):
         facts = stored(page(1), page(2, **SCAN), total=3)

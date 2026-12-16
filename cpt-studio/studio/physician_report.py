@@ -225,16 +225,6 @@ def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, wo
     return tuple(out)
 
 
-def _quotes_note(item, index, note) -> str | None:
-    """Release 4.5 (the lead's D988): what an uncited line prints under its quotes - its note (``note``: the line's
-    page_note as the page shows it, the snapshot's), the server's words as given - or None: a line with a citation,
-    whose note (hidden text) stays in its quotes' short words and only the page shows its sentence (D983), and a line
-    with no note (a line with no quote has none)."""
-    if customer.cited(item, index) or not isinstance(note, dict) or not present(note.get('text')):
-        return None
-    return note['text']
-
-
 def _note(item, kind) -> str | None:
     parts = []
     if present(item['reason']):
@@ -266,7 +256,10 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     r3 = snap.get('release_3') or {}
     shown3 = bool(r3.get('shown'))  # release 3 (R3-17): False builds release 2's report (U-Q4), 3.1's line and marks aside
     extras = (r3.get('lines') or {}) if shown3 else {}
-    # release 4.5: the round's page check, whatever release 3 prints (None: nothing printed, the report as before)
+    # release 4.5: the round's page check, whatever release 3 prints (None: nothing printed, the report as before). A
+    # line's note prints as its quotes' short words alone, never its sentence (D983) - nor the per-line rule's note on
+    # an uncited line (the lead's D988), which customer.page_report leaves out: REVIEW_QUOTE labels each of its quotes
+    # already, so the note would only say it again, and a report of a round release 4.4 coded is release 4.4's (D991)
     checked = r3.get('pages') if isinstance(r3.get('pages'), dict) else None
     noted = (checked.get('notes') or {}) if checked else {}
     worded = (checked.get('words') or {}) if checked else {}  # each noted quote's short words, from its own page
@@ -297,7 +290,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
             code=row.code, caption=row.caption, label=row.label, details=row.details,
             units=str(item['units']) if item['units'] is not None else None, status=row.status,
             evidence_ref=f'Evidence {position:02d}' if evidence else 'No excerpt', evidence=evidence,
-            note=_note(item, kind), page_note=_quotes_note(item, index, noted.get(item['line']))))
+            note=_note(item, kind)))
 
     # release 3 (R3-17): the diagnoses, numbered on from the code rows; none unless the snapshot prints release 3
     dx = (r3.get('diagnoses') or []) if shown3 else []
@@ -507,8 +500,7 @@ def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=No
     evidence = _evidence(item, customer.cited(item, index), text_source, note, pages, words)
     return pdf.CodeRow(code=head, caption=DX_CAPTION, label=label, details=tuple(d for d in details if d),
                        units=None, status=status, evidence_ref=f'Evidence {position:02d}' if evidence else 'No excerpt',
-                       evidence=evidence, note=_note(item, kind), units_shown=False, compact_code=True,
-                       page_note=_quotes_note(item, index, note))
+                       evidence=evidence, note=_note(item, kind), units_shown=False, compact_code=True)
 
 
 def _locator(quote, text_source, prefix='') -> str:

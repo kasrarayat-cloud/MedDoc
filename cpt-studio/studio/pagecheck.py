@@ -49,9 +49,11 @@ covering between BARE_AREA and COVER_AREA of a page (0.25 to 0.55) beside DRAWN_
 body; a scan split into bands; a full-page scan beside a typed index block of PICTURE_CHARS or more characters; a scan
 inside an annotation's appearance or a tiling pattern, which the visitor never walks. One precise, page-independent
 rule covers them, and every other page a rule misses: a code or diagnosis line whose quotes include none the API
-located - no citation at all, the coding review's own quotes only - is noted on every surface (line_note's
+located - no citation at all, the coding review's own quotes only - is noted on the page and in the API (line_note's
 NOTE_UNCITED), whatever the check says and with no check at all. A quote from a page a rule missed carries no citation
-(it is not in the file's text), so its line is noted all the same; a line with one citation is not.
+(it is not in the file's text), so its line is noted all the same; a line with one citation is not. The PDF report
+already labels each such quote the coding review's quotation, not checked against the document (REVIEW_QUOTE), so it
+prints nothing of the rule's note (the lead's D991: below).
 
 Where it runs (studio.jobs._page_check): in the worker, inside the coding stage, after the document is prepared and
 before the specialty check and the coder, on the exact PDF the round sends (fable.document.Document.data) - in a bounded
@@ -69,15 +71,20 @@ or PARTLY_CHECKED
 null), so a round release 4.4 coded reads byte for byte as it did but for its uncited lines' notes (D988, below); the
 document page tells it apart all the same (the page-warnings refutation, D976): a coded PDF or Word document whose round
 shown has no check gets CODED_BEFORE_WORDS in its Pages to check panel and its review dialog, never the look of a check
-that found nothing. The PDF report prints nothing of the check - and a round whose check could not be stored at all (a
-database failure, logged) reads the same way.
+that found nothing. The PDF report prints nothing of the check - a report of such a round is the report release 4.4
+made, so no stored report goes stale, nor is charged again, at the install - and a round whose check could not be
+stored at all (a database failure, logged) reads the same way.
 
 The per-line rule (D988) needs no check, so it reads every round alike - a paste, a text file and a round release 4.4
 coded included: each uncited line's page_note is NOTE_UNCITED (merged with the page's words where a check ran and they
-apply), on the page, in the API and under the line's quotes in the PDF report (the report's mark names it: report_mark).
-So the one change a round release 4.4 coded shows at the install is that note: its cited lines' page_note stays null,
-its page_check null, and a stored report of it is made again only where it has an uncited line - the PDF made now
-prints that line's sentence, the stored one does not.
+apply), on the page and in the API. The PDF report prints no line note's sentence (D983), the rule's included (the
+lead's D991): it labels every uncited quote REVIEW_QUOTE already ("The coding review's quotation, not checked against
+the document": studio.physician_report), so the sentence would only say it again. What a report prints of a line's
+note is its quotes' short words (quote_words), from the kinds and pages a page rule named - a merged note's as before
+the rule, never the rule's clause - and the per-line rule's note alone (kinds [], no page) prints nothing at all
+(reported), so the report's mark (report_mark) never names it. So the one change a round release 4.4 coded shows at the
+install is that note, on the page and in the API: its cited lines' page_note stays null, its page_check null, and its
+PDF report - the stored one and one made now alike - prints nothing of either, so none is made again.
 """
 from __future__ import annotations
 
@@ -231,7 +238,8 @@ NOTE_SEGMENTS = {
 # page check (a paste, a text file, a round release 4.4 coded, a check that did not run). It is page-independent, so it
 # covers what the page rules cannot see (their known gaps: the module docstring). Where an uncited line's pages are
 # flagged too, the one note says both (NOTE_UNCHECKED, NOTE_POSSIBLE), with "not checked" once; {page} is 'pages' when
-# the quotes name more than one
+# the quotes name more than one. These sentences are the page's and the API's: no report prints a line note's sentence
+# (D983), and the rule's note alone prints nothing at all (reported; the lead's D991: REVIEW_QUOTE says it already)
 NOTE_UNCITED = ("The quotes for this {noun} were not found in the file's text, so they were not checked against the "
                 'file. Compare them with the {page} before approving.')
 NOTE_UNCHECKED = ("The quotes for this {noun} come from {segments} and were not found in the file's text, so they were "
@@ -586,6 +594,16 @@ def possible(note) -> bool:
             and note['text'].startswith(NOTE_POSSIBLE.split('{', 1)[0]))
 
 
+def reported(note) -> bool:
+    """Whether a report prints anything of ``note`` (line_note's): a note a page rule made - it names its kinds and the
+    pages they are on, and its quotes take those pages' short words (quote_words) - never the per-line rule's note alone
+    on an uncited line (D988: kinds [], pages []), which names no page and whose sentence would only say again what the
+    report says on each of its quotes (studio.physician_report.REVIEW_QUOTE: "The coding review's quotation, not checked
+    against the document"): the page and the API show it, a report never (the lead's D991). No report prints any line
+    note's sentence (D983); a merged note prints its quotes' short words, never the rule's clause."""
+    return isinstance(note, dict) and isinstance(note.get('kinds'), list) and bool(note['kinds'])
+
+
 def quote_words(stored, note, cited: bool) -> dict:
     """The short words a report appends to the locator of each quote of a line with ``note`` (line_note's of the line,
     made from ``stored`` with ``cited``), as {page: words}: for each page the note names, the words of that page as the
@@ -593,9 +611,9 @@ def quote_words(stored, note, cited: bool) -> dict:
     QUOTE_SHORT_MAYBE for a page that may be a picture), a cited line's CITED_SHORT, or CITED_SHORT_MAYBE where the page
     also shows text (all_hidden) - and {None:
     NOTE_SHORT_POSSIBLE} for a note naming where quotes that name no page of the file may come from (possible). {} for
-    no note, and for an uncited line's NOTE_UNCITED, which names no page: its sentence is printed under the line's
-    quotes instead (D988). A report and the page never disagree: both are made here, from the same record and the same
-    note."""
+    no note, and for an uncited line's NOTE_UNCITED alone, which names no page - a report prints nothing of it
+    (reported; the lead's D991). A report and the page never disagree: both are made here, from the same record and the
+    same note."""
     found = readable(stored)
     if found is None or not found['ok'] or not isinstance(note, dict) or not isinstance(note.get('pages'), list):
         return {}
@@ -641,22 +659,19 @@ def prints(check) -> bool:
 
 
 def report_mark(stored, lines=None) -> Optional[str]:
-    """What a report's state records of the round's page check and its lines' notes (studio.customer.report_state,
-    D-X-84's rule): None when a report prints nothing of either - no check, or a check of every page that found nothing
-    (prints), and no line printing anything - so every other report's state is unchanged; else a digest of everything a
-    report prints of them - the check's words and pages (None when it prints nothing of the check), and ``lines``: each
-    noted line's quotes' short words and which quotes take them, and an uncited line's note sentence, printed under its
-    quotes (studio.customer.page_lines; refutation D976: words that change, here or in a later release, make the report
-    again; the lead's D988: the per-line rule's sentence is printed, so it is marked) - so a report made without them
-    (release 4.4's, after a switch-back or of a round it coded) or with other words is made again. A cited line's
-    note sentence is the page's alone, never printed by the PDF, and never in the digest (D983)."""
+    """What a report's state records of the round's page check (studio.customer.report_state, D-X-84's rule): None when
+    a report prints nothing of it (prints), so every other report's state is unchanged; else a digest of everything a
+    report prints of it - the check's words and pages, and ``lines``: each noted line's quotes' short words and which
+    quotes take them (studio.customer.page_lines; refutation D976: words that change, here or in a later release, make
+    the report again) - so a report made without them (release 4.4's, after a switch-back) or with other words is made
+    again. A line note's sentence is the page's alone, never printed by the PDF, and never in the digest (D983); nor is
+    the per-line rule's note on an uncited line (D988), of which a report prints nothing (reported) - so a round with no
+    check, or a check of every page that found nothing, is marked None whatever its lines, and a PDF release 4.4 stored
+    of a round it coded is never made again, nor charged, for a note it never printed (the lead's D991)."""
     check = page_check(stored)
-    shown = prints(check)
-    lines = lines or {}
-    if not shown and not any(isinstance(item, dict) and (item.get('words') or item.get('text'))
-                             for item in lines.values()):
+    if not prints(check):
         return None
-    canonical = json.dumps({'check': check if shown else None, 'lines': lines}, sort_keys=True, ensure_ascii=False,
+    canonical = json.dumps({'check': check, 'lines': lines or {}}, sort_keys=True, ensure_ascii=False,
                            separators=(',', ':'))
     return 'pages-' + hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:32]
 
