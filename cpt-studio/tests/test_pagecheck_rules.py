@@ -513,18 +513,19 @@ class ReportHelperTests(SimpleTestCase):
     def test_the_report_mark_is_none_when_nothing_prints_and_follows_the_words(self):
         self.assertIsNone(pc.report_mark(None))
         self.assertIsNone(pc.report_mark(stored(page(1))))
-        self.assertIsNone(pc.report_mark(stored(page(1)), {'L1': {'text': 'x', 'words': []}}))  # nothing prints
+        self.assertIsNone(pc.report_mark(stored(page(1)), {'L1': {'possible': False, 'words': []}}))  # nothing prints
         one = pc.report_mark(stored(page(1, **SCAN), total=2))
         self.assertRegex(one, r'^pages-[0-9a-f]{32}$')
         self.assertEqual(one, pc.report_mark(stored(page(1, **SCAN), total=2)))
         self.assertNotEqual(one, pc.report_mark(stored(page(2, **SCAN), total=2)))
         self.assertNotIn('picture', one)
-        # refutation D976: the lines' notes and short words are printed too, so they are marked too
-        lines = {'L1': {'text': 'A note.', 'words': [[1, 'not checked: picture of a page']]}}
+        # refutation D976: the lines' short words are printed too, so they are marked too (never a note's sentence,
+        # which the PDF never prints: D983)
+        lines = {'L1': {'possible': False, 'words': [[1, 'not checked: picture of a page']]}}
         self.assertNotEqual(one, pc.report_mark(stored(page(1, **SCAN), total=2), lines))
         self.assertNotEqual(pc.report_mark(stored(page(1, **SCAN), total=2), lines),
                             pc.report_mark(stored(page(1, **SCAN), total=2),
-                                           {'L1': {'text': 'A note.', 'words': [[1, 'other words']]}}))
+                                           {'L1': {'possible': False, 'words': [[1, 'other words']]}}))
 
     def test_which_quotes_of_a_noted_line_carry_the_short_words(self):
         facts = stored(page(1), page(2, **SCAN), total=3)

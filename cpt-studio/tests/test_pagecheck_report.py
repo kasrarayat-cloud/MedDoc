@@ -205,6 +205,29 @@ class ReportStateTests(r.CustomerCase, TestCase):
         with mock.patch.dict(pagecheck.QUOTE_SHORT, {'picture': 'other words'}):
             self.assertNotEqual(customer.page_mark(round_), mark)
 
+    def test_the_mark_never_follows_a_line_notes_sentence_which_the_pdf_never_prints(self):
+        # the second refutation (D983, LOW): the mark digested each noted line's sentence, which only the page shows, so
+        # a later release rewording a page-only note sentence listed every stored PDF of a warned round as earlier and
+        # charged its next request for a copy that prints the same
+        enc = self.written(FACTS)
+        round_ = state.latest_round(enc)
+        mark = customer.page_mark(round_)
+        index = customer.citation_index(round_)
+
+        def notes():
+            return {row['line']: customer.page_note(row, index, FACTS)['text'] for row in customer.line_rows(round_)
+                    if customer.page_note(row, index, FACTS)}
+
+        before = notes()
+        self.assertEqual(sorted(before), ['L1', 'L2'])  # L1 uncited on the scan, L2 cited on the hidden text
+        reworded = {name: getattr(pagecheck, name).replace('before approving.', 'before you approve.')
+                    for name in ('NOTE_UNCHECKED', 'NOTE_HIDDEN', 'NOTE_HIDDEN_MAYBE')}
+        with mock.patch.multiple(pagecheck, **reworded):
+            after = notes()
+            self.assertTrue(all(after[line] != before[line] for line in before))  # the page's words did change...
+            self.assertEqual(customer.page_mark(round_), mark)  # ...and the report's mark did not
+        self.assertEqual(set(customer.page_lines(round_, FACTS)['L1']), {'possible', 'words'})
+
     def test_no_other_report_goes_stale(self):
         for facts in (None, NOTHING_FOUND):
             with self.subTest(facts=bool(facts)):

@@ -597,9 +597,10 @@ def prints(check) -> bool:
 def report_mark(stored, lines=None) -> Optional[str]:
     """What a report's state records of the round's page check (studio.customer.report_state, D-X-84's rule): None when
     a report prints nothing of it (prints), so every other report's state is unchanged; else a digest of everything a
-    report prints of it - the check's words and pages, and ``lines``: each noted line's note and its quotes' short words
-    (studio.customer.page_lines; refutation D976: words that change, here or in a later release, make the report again)
-    - so a report made without them (release 4.4's, after a switch-back) or with other words is made again."""
+    report prints of it - the check's words and pages, and ``lines``: each noted line's quotes' short words and which
+    quotes take them (studio.customer.page_lines; refutation D976: words that change, here or in a later release, make
+    the report again) - so a report made without them (release 4.4's, after a switch-back) or with other words is made
+    again. A line note's sentence is the page's alone, never printed by the PDF, and never in the digest (D983)."""
     check = page_check(stored)
     if not prints(check):
         return None

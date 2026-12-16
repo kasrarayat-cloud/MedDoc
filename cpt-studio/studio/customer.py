@@ -1732,7 +1732,11 @@ def page_report(round_, view) -> Optional[dict]:
 def page_lines(round_, page_facts) -> dict:
     """Release 4.5: what a report of ``round_`` prints of each noted line - its code lines' and its diagnoses', from
     the round's own stored rows (no statement) as the page computes their notes (page_note) - for the report's mark
-    (page_mark): {line: {'text': the note's words, 'words': [[page or None, the quote's short words], ...]}}."""
+    (page_mark): {line: {'possible': whether the note names where quotes naming no page may come from (which of its
+    quotes take the words), 'words': [[page or None, the quote's short words], ...]}}. Only what the PDF prints: each
+    noted quote's short words after its locator (physician_report._evidence), never the note's sentence, which only
+    the page shows - so a later release rewording a note never makes, nor charges, a report again for words it never
+    printed (the second refutation, D983)."""
     index = citation_index(round_)
     out = {}
     for noun, rows in (('code', line_rows(round_)), ('diagnosis', diagnosis_rows(round_))):
@@ -1741,7 +1745,8 @@ def page_lines(round_, page_facts) -> dict:
             if note:
                 words = pagecheck.quote_words(page_facts, note, cited(row, index))
                 ordered = sorted(words.items(), key=lambda item: (item[0] is not None, item[0] or 0))
-                out[row['line']] = {'text': note['text'], 'words': [[page, short] for page, short in ordered]}
+                out[row['line']] = {'possible': pagecheck.possible(note),
+                                    'words': [[page, short] for page, short in ordered]}
     return out
 
 
