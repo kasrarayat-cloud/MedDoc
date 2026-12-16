@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-09: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-16: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-09';
+const CLIENT_VERSION = 'customer-2026-12-16';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -1870,6 +1870,25 @@ function automaticBanner(doc) {
   return `<p class="found-banner" role="status">${icon('info')}<span>${escapeHtml(`This coding review used ${plural(used, 'answer', 'answers')} found in the document. You can change any of them below.`)}</span></p>`;
 }
 
+// Release 4.5 (the page warnings): the server's sentences, printed as given (studio/pagecheck.py). The document's
+// page check: none (no check), or why it was not made, which pages were not read and each warning.
+function pageCheckLines(doc) {
+  const check = record(doc?.document?.page_check);
+  return check.state ? [text(check.text), ...objects(check.warnings).map(item => text(item.text))].filter(Boolean) : [];
+}
+
+// "Pages to check", shown while the document codes too; no live region, since every poll draws the column again.
+function pagesPanel(doc) {
+  const lines = pageCheckLines(doc);
+  return lines.length ? `<section class="pages-panel" id="pagesPanel" aria-labelledby="pagesTitle"><h2 id="pagesTitle">Pages to check</h2><ul class="notes-list">${lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></section>` : '';
+}
+
+// A line's note on the pages its quotes come from (page_note), after its quotes and outside them.
+function pageNote(code) {
+  const note = text(record(code?.page_note).text);
+  return note ? `<p class="page-note">${icon('info')}<span>${escapeHtml(note)}</span></p>` : '';
+}
+
 // --- the codes ---
 
 // One decision button of one row: named by the row's line (its id and data-line), with the code it decides.
@@ -1881,7 +1900,7 @@ function decisionButton(action, code, position, doc) {
 function codeQuotes(code, doc, position) {
   const quotes = quotesOf(code);
   if (!quotes.length) return '<p class="code-quotes code-quotes-empty">No passage of the document is quoted for this code.</p>';
-  return `<ul class="code-quotes" aria-label="${escapeHtml(`Passages quoted for ${code.code}`)}">${quotes.map((quote, index) => `<li><button type="button" class="code-quote" data-quote="${escapeHtml(quoteKey(code, index, position, doc))}" data-view-page="${quote.page ?? ''}"${quoteTitle(doc)}>${quoteBody(quote)}</button></li>`).join('')}</ul>`;
+  return `<ul class="code-quotes" aria-label="${escapeHtml(`Passages quoted for ${code.code}`)}">${quotes.map((quote, index) => `<li><button type="button" class="code-quote" data-quote="${escapeHtml(quoteKey(code, index, position, doc))}" data-view-page="${quote.page ?? ''}"${quoteTitle(doc)}>${quoteBody(quote)}</button></li>`).join('')}</ul>${pageNote(code)}`;
 }
 
 function decisionLine(code) {
@@ -2018,7 +2037,7 @@ function activityLog(doc, ui = {}) {
 function reviewColumn(doc, ui = {}) {
   const bar = codesOf(doc).length || exportOffered(doc) ? reviewBar(doc) : '';
   const parts = state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('');
-  return `${parts}${progressPanel(doc, /\sdata-keep="/.test(parts) ? { ...ui, still: true } : ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  return `${parts}${progressPanel(doc, /\sdata-keep="/.test(parts) ? { ...ui, still: true } : ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${pagesPanel(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -4646,6 +4665,10 @@ async function openReview(line, action) {
   $('#reviewLine').textContent = diagnosis ? text(code.title) || text(record(code.reference).text) : lineDetail(code);
   $('#reviewStatus').textContent = codeStatus(code).label;
   $('#reviewSummary').textContent = text(code.reason);
+  // release 4.5: the line's page note, or else the document's page warnings
+  const pages = text(record(code.page_note).text) ? [text(code.page_note.text)] : pageCheckLines(state.doc);
+  $('#reviewPages').textContent = pages.join(' ');
+  $('#reviewPages').hidden = !pages.length;
   $('#reviewAcknowledgement').hidden = action !== 'approve';
   $('#reviewAckBox').checked = false;
   $('#reviewAckText').textContent = action === 'approve' ? acknowledgement : '';

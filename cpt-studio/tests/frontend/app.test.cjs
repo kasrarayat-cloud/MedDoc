@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-09 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-16 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -275,7 +275,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-09');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-16');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -2794,7 +2794,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-09', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-16', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -12269,4 +12269,87 @@ test('D809 (5), R16-REMOVAL-1: the second click of one gesture is no choice on t
     await settle(() => stops(calls).length === 2);
     assert.equal(stops(calls).length, 2, 'control: a key is a Stop');
   });
+});
+
+// --- release 4.5: the page warnings (studio/pagecheck.py: the server's words, printed as given) ------------------------
+
+const PAGE_CHECK = {
+  state: 'partly_checked', pages: 260, text: 'Pages 201–260 were not checked.',
+  warnings: [{ kind: 'picture', pages: [2], text: 'Page 2 is a picture of a page. Quotes from it cannot be checked against the file, so compare them with the page before approving.' }],
+};
+const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: 'The quotes for this code come from page 2, a picture of a page, and were not checked against the file. Compare them with the page before approving.' };
+
+function warnedDoc() {
+  const doc = clone(fixture('encounter-needs-review.json'));
+  doc.document.page_check = clone(PAGE_CHECK);
+  doc.codes[1].page_note = clone(PAGE_NOTE);
+  return doc;
+}
+
+test('R4.5: Pages to check stands before the questions, the server\'s sentences as given, with no live region', () => {
+  const html = render(warnedDoc());
+  const panel = dom(html).one('section#pagesPanel');
+  assert.ok(panel, 'the panel is drawn');
+  assert.equal(panel.one('h2#pagesTitle').text, 'Pages to check');
+  assert.deepEqual(panel.all('li').map(item => item.text), [PAGE_CHECK.text, PAGE_CHECK.warnings[0].text]);
+  assert.equal(panel.attr('aria-live'), null);
+  assert.equal(panel.attr('role'), null);
+  const questions = html.indexOf('id="questionsPanel"');
+  assert.ok(questions < 0 || html.indexOf('id="pagesPanel"') < questions);
+  assert.ok(html.indexOf('id="pagesPanel"') < html.indexOf('id="codesList"'));
+});
+
+test('R4.5: no panel for no check or a check that found nothing; a check that did not run says why', () => {
+  for (const check of [null, { state: 'checked', pages: 3, text: null, warnings: [] }]) {
+    const doc = clone(fixture('encounter-needs-review.json'));
+    doc.document.page_check = check;
+    assert.equal(dom(render(doc)).one('#pagesPanel'), null, JSON.stringify(check));
+  }
+  const failed = clone(fixture('encounter-needs-review.json'));
+  const why = 'The pages could not be checked for pictures or hidden text (the file could not be read in time). Compare the quotes with the document before approving.';
+  failed.document.page_check = { state: 'not_checked', pages: null, text: why, warnings: [] };
+  assert.deepEqual(dom(render(failed)).one('#pagesPanel').all('li').map(item => item.text), [why]);
+  // while a round codes, the check is shown before its codes
+  const reading = clone(fixture('encounter-reading.json'));
+  reading.document.page_check = clone(PAGE_CHECK);
+  assert.ok(dom(render(reading)).one('#pagesPanel'));
+});
+
+test('R4.5: a line\'s page note follows its quotes, outside them, and only on that line', () => {
+  const doc = warnedDoc();
+  const page = dom(render(doc));
+  const rows = page.all('li.code-row');
+  const noted = rows.find(row => row.attr('data-line') === doc.codes[1].line);
+  const note = noted.one('p.page-note');
+  assert.ok(note);
+  assert.equal(note.text, PAGE_NOTE.text);
+  assert.equal(note.parent.one('ul.code-quotes') !== null, true, 'beside the quotes');
+  assert.equal(noted.all('.code-quote .quote-text').some(item => item.text.includes('picture of a page')), false, 'never inside a quote');
+  for (const row of rows.filter(item => item !== noted)) assert.equal(row.one('p.page-note'), null, row.attr('data-line'));
+  // the quotes themselves are the server's, unchanged
+  assert.deepEqual(noted.all('.code-quote .quote-text').map(item => item.text), doc.codes[1].quotes.map(quote => quote.text.trim()));
+});
+
+test('R4.5: the review dialog shows the line\'s page note, or else the document\'s page warnings, and nothing without them', async () => {
+  const session = fixture('session.json');
+  await withPage({}, async ({ element }) => {
+    const doc = warnedDoc();
+    Object.assign(app.state, { session, doc, route: null });
+    await app.handleDecision('reject', doc.codes[1].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], [PAGE_NOTE.text, false]);
+    element('#reviewDialog').open = false;
+    await app.handleDecision('reject', doc.codes[0].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden],
+      [`${PAGE_CHECK.text} ${PAGE_CHECK.warnings[0].text}`, false]);
+    element('#reviewDialog').open = false;
+    const plain = clone(fixture('encounter-needs-review.json'));
+    Object.assign(app.state, { doc: plain });
+    await app.handleDecision('reject', plain.codes[0].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], ['', true]);
+  });
+  const shell = dom(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'));
+  const holder = shell.one('dialog#reviewDialog p#reviewPages.review-pages');
+  assert.ok(holder, 'the dialog holds its element');
+  assert.notEqual(holder.parent.attr('class'), 'review-summary');
+  assert.equal(holder.attr('hidden'), '');
 });

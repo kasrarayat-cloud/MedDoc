@@ -43,7 +43,7 @@ HEADER = 'X-CPT-Studio-Client'
 # The build of 2026-12-10 (repair 17b of the bulk upload; the lead's D820 Q2 (8)): the bulk upload's page sends a new act -
 # Bring it back, {id, bring_back: true, press, seen} - and reads a new key of date_read (turns), so its build moves with
 # them: a page of the build of 2026-12-04 (never installed) is told to reload, never answered 400 for an act it lacks.
-# customer-2026-12-09 (Dictation's release of table sections and Auto mode, lane B; the lead's D795
+# The build of 2026-12-09 (Dictation's release of table sections and Auto mode, lane B; the lead's D795
 # after B2's refutation, WT-1 and IDEN-B2-1): the build of Auto's note type named before Sign - the review's
 # "Written as" and the Sign box - and of the tables' row acts, so a Dictation page of the build of 2026-12-03 left
 # open across its install is told to reload and never signs an Auto pick it draws without its type, and after a
@@ -53,7 +53,12 @@ HEADER = 'X-CPT-Studio-Client'
 # lands second keeps its own build, and the installed one is the build before it. So a page of release 4.3 left open
 # across this release's install is told to reload - its Dictation page never signs an Auto pick it draws without
 # its type - and after a switch-back a page of this release meets release 4.3's 409 and reloads into its page.
-VERSION = 'customer-2026-12-09'
+# customer-2026-12-16 (release 4.5's page warnings, the owner's D956 row 2 and D967; studio/pagecheck.py): the build
+# that draws the document's "Pages to check" panel, each line's page note and the review dialog's (document.page_check,
+# page_note), so a page of release 4.4 (the build of 2026-12-09, the installed one) left open across this install is
+# told to reload and never approves a code without being shown that its quotes come from a picture of a page; after a
+# switch-back a page of this release meets release 4.4's 409 and reloads into release 4.4's page.
+VERSION = 'customer-2026-12-16'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 
