@@ -17,7 +17,6 @@ scan is 35 characters (picture), a scanner's hidden text 1,836 (hidden_text), a 
 over a covering picture (nothing), a photo grid 0.0 cover; drawn text is flagged from 1,000 path paints (999 is not).
 """
 import contextlib
-import io
 import json
 import logging
 import math
@@ -25,7 +24,6 @@ import os
 import tempfile
 import threading
 import time
-import importlib.util
 from pathlib import Path
 from unittest import mock
 
@@ -292,7 +290,6 @@ class ContainmentTests(SimpleTestCase):
 
 def telling(data, soft_seconds):
     """A child that writes a marker through a logger, to stderr and to stdout (the capture's positive control)."""
-    import sys
     logging.getLogger('studio.pagecheck').warning('CHILD-MARKER-LOG')
     os.write(2, b'CHILD-MARKER-FD2\n')
     os.write(1, b'CHILD-MARKER-FD1\n')
