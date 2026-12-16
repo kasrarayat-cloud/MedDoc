@@ -270,7 +270,7 @@ class TheRemovedActsEndTheirFindingsTests(AutomaticRowCheck, SimpleTestCase):
         after = keep_rows_as_printed(work)
         self.assertEqual(row_lines(after)[:2], [
             'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: no reflux',
-            'Vein and segment: above knee; Diameter: four millimeters; Reflux: reflux of three seconds.'])
+            'Vein and segment: above knee; Diameter: four millimeters; Reflux: reflux of three seconds'])
         answered(work)
         self.assertTrue(rows_checked(work).can_sign())
 
@@ -316,7 +316,7 @@ class TheRemovedActsEndTheirFindingsTests(AutomaticRowCheck, SimpleTestCase):
         self.assertEqual([(each['column'], each['text']) for each in line['cells'] if not each['text']], [('diameter', '')])
         after = work.do(type_it(rows(emptied)[1], 'diameter', 'four point two millimeters'))
         self.assertEqual(row_lines(after)[1],
-                         'Vein and segment: Below knee; Diameter: four point two millimeters; Reflux: no reflux.')
+                         'Vein and segment: Below knee; Diameter: four point two millimeters; Reflux: no reflux')
 
     def test_false_r2_1_a_cell_the_writer_wrote_in_his_own_words_is_typed_into_and_the_dictated_value_never_deleted(self):
         """FALSE-R2-1: the writer's Diameter '4.2 mm' is found nowhere (N2, it prints nothing) and the dictated 'four
@@ -516,7 +516,7 @@ class TheCellsJoinIsOneRunTests(AutomaticRowCheck, SimpleTestCase):
                 raw, texts = join_answer(s4, cells)
                 work = session(raw, texts)
                 self.assertEqual(work.evaluation().sentence_text(cells_of(work.evaluation(), 2, 'reflux')[0]),
-                                 'reflux of three seconds.')
+                                 'reflux of three seconds')
                 self.assertStaysBroken(
                     work, lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'vein')[0].id, 'text': 'Below the knee'},
                     lambda e: {'op': 'edit', 'sentence': cells_of(e, 2, 'diameter')[0].id, 'text': 'four millimeters'},
@@ -581,7 +581,7 @@ class TheCellsJoinIsOneRunTests(AutomaticRowCheck, SimpleTestCase):
                                                    cell('reflux', 'S3', 'no reflux.')])
         evaluation = session(raw, texts).evaluation()
         self.assertEqual(row_lines(evaluation)[1],
-                         'Vein and segment: Above knee; Diameter: four millimeters; Reflux: reflux four seconds.')
+                         'Vein and segment: Above knee; Diameter: four millimeters; Reflux: reflux four seconds')
         for column in ('vein', 'diameter', 'reflux'):
             self.assertFalse(joined(evaluation, cells_of(evaluation, 2, column)[0].id), column)
 
@@ -595,7 +595,7 @@ class TheCellsJoinIsOneRunTests(AutomaticRowCheck, SimpleTestCase):
             cell('vein', 'S4', 'Below knee'), cell('reflux', 'S4', 'point two millimeters'), cell('reflux', 'S4', 'four'),
             cell('reflux', 'S4', 'no reflux.')]], [ONE_PERFORATOR]), ONE).evaluation()
         reflux = cells_of(evaluation, 2, 'reflux')[0]
-        self.assertEqual(evaluation.sentence_text(reflux), 'four point two millimeters no reflux.')
+        self.assertEqual(evaluation.sentence_text(reflux), 'four point two millimeters no reflux')
         self.assertFalse(joined(evaluation, reflux.id))
         self.assertEqual(unanswerable(evaluation), [])
 
@@ -643,7 +643,7 @@ class TheCellsJoinIsOneRunTests(AutomaticRowCheck, SimpleTestCase):
             cell('vein', 'S4', 'Below knee'), cell('diameter', 'S4', 'point two millimeters,'), cell('diameter', 'S4', 'four'),
             cell('reflux', 'S4', 'no reflux.')]], [ONE_PERFORATOR]), split).evaluation()
         self.assertEqual(row_lines(evaluation)[1],
-                         'Vein and segment: Below knee; Diameter: four point two millimeters,; Reflux: no reflux.')
+                         'Vein and segment: Below knee; Diameter: four point two millimeters; Reflux: no reflux')
 
 
 # --- D792 (3): MERGE-2 - a self-correction's kept words are the occurrence that FOLLOWS its corrected words ----------
@@ -717,8 +717,8 @@ class TheKeptWordsFollowTheCorrectionTests(AutomaticRowCheck, SimpleTestCase):
         self.assertEqual(work.refused({'op': 'decide', 'start': 29, 'end': 30, 'choice': 'keep_this_one'}), 'choice')
         kept = work.do(words_act(evaluation, 29, 30))
         self.assertEqual(row_lines(kept)[:2], [
-            'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: with reflux,',
-            'Vein and segment: above knee; Diameter: seven millimeters; Reflux: no reflux.'])
+            'Vein and segment: Great saphenous vein at the junction; Diameter: seven millimeters; Reflux: with reflux',
+            'Vein and segment: above knee; Diameter: seven millimeters; Reflux: no reflux'])
 
     def test_merge_2_in_a_note_without_a_table_the_kept_words_shown_are_the_copy_said_after_the_correction(self):
         """The same link for every note (release 4.2 linked item 1's copy), moved to the lead's D800 (1): it shows item
@@ -774,10 +774,14 @@ class TheKeptWordsFollowTheCorrectionTests(AutomaticRowCheck, SimpleTestCase):
 # note's review pin MOVED again with the lead's D818 (lane B's B6): its row item's words (where words of another section
 # go, what its own Delete the row leaves out), its open item's carried words and Delete words, its table sections'
 # `starts_unread` ('' here) - measured at B6 by this test itself; its composition and the note without a table unchanged.
+# The table note's pins MOVED with the lead's D957/D958 (release 4.5, the trim): its dictated cells and row lines print
+# with no , ; : . at an item's end - re-measured by this test itself; the r45 build's repin probe showed the old pins
+# measure release 4.4's print functions exactly and every changed string is its old self less those marks (or a
+# digest of such text); the note without a table is pinned as it was, unchanged.
 ONCE_PROSE = 'A polyp of four, I mean, seven millimeters was removed from the rectum.'  # "four," 3, "I mean," 4-5
 ONCE_S3 = 'Great saphenous vein at the junction four, I mean, seven millimeters with reflux of three seconds.'
-ONCE_PINS = {'a table': ('9f6b1c21a176cd86f099d30d9a8e17706285b955f96210603dc4b4f2de227d4b',
-                         '8c5d254025e7a530ead348739dd6766d698e89d2e011d02d96ec669b85a2edaf'),
+ONCE_PINS = {'a table': ('e52585360e4c91d2f1e9019c1a3721fa88dd37dc657c5052e20df04776502c83',
+                         '39ef849da72844fceaa5731593c10ccad6c68829952671b30881d89fce34dbd8'),
              'without a table': ('0b260ecd3a113ed23e1868376c88f6c9714fc286e82db1e999154a633fcd2a9d',
                                  '5e2002aba682f5035f0bdaca85e9e1a228ad8b2a671c212cc650f33551202f44')}
 # The note without a table whose kept words occur twice (PROSE), after Keep the printed one: 731cb2be9's composition,

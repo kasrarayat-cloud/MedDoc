@@ -367,9 +367,9 @@ class RollbackTests(HandOffCase):
 # the signed text prints them (BP-11), written out here
 TABLE_ROWS = [
     'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two '
-    'seconds.',
-    'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
-    'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.',
+    'seconds',
+    'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux',
+    'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux',
 ]
 
 

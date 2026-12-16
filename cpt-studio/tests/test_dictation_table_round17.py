@@ -168,7 +168,7 @@ class P1TheSetAsideEntryWhoseLabelsFailIsAskedTests(SimpleTestCase):
             with self.subTest(failing=name):
                 tags, pointed = shifted(t, 'S4', '5 seconds, no,', how)
                 written = draft(f'sc {name}', t, self_correction(tags)).evaluate()
-                self.assertEqual(cell_texts(written, 'reflux'), ['5 seconds,', '5 seconds.'], 'what prints is unchanged')
+                self.assertEqual(cell_texts(written, 'reflux'), ['5 seconds', '5 seconds'], 'what prints is unchanged')
                 writer = written.answer['set_aside'][0]['id']
                 self.assertEqual(asides(written), [(
                     f'aside:{writer}',
@@ -464,9 +464,10 @@ class SignedSelfCorrectionWhoseLabelsFailTests(SignedAside, SignedCase):
         self.assertEqual(len(self.asked), 1)
         self.assertTrue(self.asked[0].startswith('Self-correction, set aside by the writer: '))
         rows = '\n'.join(self.signed_rows(dictation))
-        self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters,; '
+        self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters; '
                       'Reflux: .5 seconds', rows)
-        self.assertNotIn('Reflux: 5 seconds,', rows, 'never the corrected-away value')
+        self.assertNotIn('at the junction; Diameter: 6 millimeters; Reflux: 5 seconds', rows,
+                         'never the corrected-away value')
 
 
 # --- P3 (R17-IDEN-1): the table check's own refusal carries its additive key; the line check's never does -------------

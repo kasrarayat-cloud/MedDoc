@@ -26,10 +26,15 @@ below); with the parked check on, a table's cells are no part of that order (the
 below): they claim after it, by the anchored row rule.
 
 **What prints** (N3, V1-D-2: every v1 section is exact). A dictated sentence prints its words - located and "kept by
-you" - in transcript order, joined by one space; the first character upper-cased when it is a lower-case letter whose
-capital is one character; one period added when the last character is not ".", "?" or "!". Nothing else changes, so a
-dictated "?", "%" or "#" prints. The writer's own `text` never prints, except through the doctor's "keep as my own" (N2),
-which makes the sentence his typed sentence, as an edit does.
+you" - in transcript order, joined by one space, after THE TRIM (the lead's D957 and D958, release 4.5, Fable's rule:
+trim_end - the marks , ; : . at the very END of the whole item, repeated until none is left, a word that is nothing but
+them dropped with its joining space; never a mark at its start or inside, never any other character, so ".5" keeps its
+point and "2.1 seconds,." prints "2.1 seconds"); the first character upper-cased when it is a lower-case letter whose
+capital is one character; one period added when the last character is not ".", "?" or "!" - and none to an item the
+trim leaves empty, which prints nothing. Nothing else changes, so a dictated "?", "!", "%" or "#" prints. What he typed
+(an Edit, Type it, keep as my own, a typed answer) prints as stored, never trimmed (typed_text). The writer's own `text`
+never prints, except through the doctor's "keep as my own" (N2), which makes the sentence his typed sentence, as an
+edit does.
 
 **Tables** (the lead's D777; BUILD-PLAN 3.5). A table template's answer is stored as note-answer@2
 (dictation.note.schema; since lane B's B6j, the lead's D885 (1), as note-answer@3, its every source and set-aside entry
@@ -38,9 +43,11 @@ read as it always was, with no tags): each row an item of its section (`row`), e
 every rule here holds a cell exactly as it holds a sentence: located (N2), claimed in the one order (a table's rows are
 its section's first items, as stored), one run (N15), printed or on the list in exactly one entry (N17), used twice when
 two print one word (N6), printable (N11), edited, deleted, put back and kept as his own by its id. Only what prints
-differs: a cell prints its located words joined by one space and nothing else - no capital, no period added (BP-4:
-print_cell). A table section composes as lane R reads one (dictation.render.note_document: its columns, its rows, then
-what was said there that is no row's values and its fixed lines, BP-6), each row printed as one line (BP-11:
+differs: a cell prints its located words, after the same trim (trim_end, D957/D958), joined by one space and nothing
+else - no capital, no period added (BP-4: print_cell) - so no cell ends in , ; : or . (an abbreviation's last full stop
+included: "a.m." prints "a.m"), and a cell that is nothing but such marks prints nothing. A table section composes as
+lane R reads one (dictation.render.note_document: its columns, its rows, then what was said there that is no row's
+values and its fixed lines, BP-6), each row printed as one line (BP-11:
 note_document.printed_row, the ONE row line - printed_sentences prints it, the review's row lines carry it with their
 cells). A required table with nothing in it is a gap as any required section is; an optional one is left out. With
 the parked check on, D609's check before Sign reads each row as it prints too (BP-10: dictation.note.linecheck) -
@@ -252,11 +259,13 @@ checked for merged or missing segments. The per-row content question is kept (ea
 as yes), and the row-start read is not made for such a draft. A draft with no labels record (written before B6b) keeps
 the position grouping below, unchanged.
 
-**The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
-list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
-that edit); else the first set-aside entry of the writer that covers it (its reason; must-act, one by one); else a run of
-unclaimed words in one segment ("not placed in the note", N6; must-act) - but, with the parked check on, the words of a
-table's part are its row item's (D811 (2), above): one item, no one-by-one answer; the entry names that item (`within`)
+**The list** (N17, V1-D-20). A word the trim takes off an item's end (D957/D958: nothing but END_MARKS, a lone "," or
+"." - never a letter or a digit) stays its sentence's position, printed by it, and is no entry. Every position the
+composed body does not print as a located dictated word is on the list, in exactly one entry: the latest edit of his
+that took it out of a sentence ("removed by your edit", decided by that edit); else the first set-aside entry of the
+writer that covers it (its reason; must-act, one by one); else a run of unclaimed words in one segment ("not placed in
+the note", N6; must-act) - but, with the parked check on, the words of a table's part are its row item's (D811 (2),
+above): one item, no one-by-one answer; the entry names that item (`within`)
 and is drawn answered when every item holding a word of it is (as it ships no part exists and `within` is always ''). An undecided entry holds the sentences its Put it
 back would offer - the one printing the nearest printed
 dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
@@ -816,10 +825,35 @@ def loose_surface(word: str) -> str:
     return unicodedata.normalize('NFC', unicodedata.normalize('NFC', word).casefold()).rstrip(TRAILING_MARKS)
 
 
+# The lead's D957 and D958 (release 4.5; Fable's rule on the table cells' look, its part 3): the marks the very END of a
+# printed item loses - comma, semicolon, colon, full stop - and no other, so a '?', '!', '…', '%', '+', '-', '/' or a
+# quote prints. Not TRAILING_MARKS: that set reads a copy against a citation (loose_surface); this one prints.
+END_MARKS = ',;:.'
+
+
+def trim_end(words) -> list:
+    """D957/D958: ``words`` (the transcript's own, each a run of non-space characters, in order) with END_MARKS taken
+    off the very end of the whole item, repeated until none is left: while words remain, the last word loses the
+    END_MARKS at its end; a word left with nothing (a lone ',' is a word) is dropped, its joining space with it, and the
+    word before it is trimmed the same way; the first word that keeps a character ends it. Never a mark at an item's
+    start or inside it ('.5' keeps its point, '2.1' its decimal mark), never any other character, so never a letter or
+    a digit. The ONE trim: print_words and print_cell print what it leaves, so every reader of a printed item reads it
+    trimmed."""
+    kept = list(words)
+    while kept:
+        last = kept[-1].rstrip(END_MARKS)
+        if last:
+            kept[-1] = last
+            break
+        kept.pop()
+    return kept
+
+
 def print_words(words) -> str:
-    """N3: ``words`` (the transcript's own, in transcript order) joined by one space, the first character's case and at
-    most one closing period the only changes."""
-    text = ' '.join(words)
+    """N3: ``words`` (the transcript's own, in transcript order) trimmed at the end (trim_end: , ; : . there only) and
+    joined by one space, the first character's case and at most one closing period the only other changes; an item the
+    trim leaves empty prints '' and gets no period."""
+    text = ' '.join(trim_end(words))
     if not text:
         return ''
     first = text[0]
@@ -834,8 +868,9 @@ def print_words(words) -> str:
 
 def print_cell(words) -> str:
     """BP-4 (the lead's D777), beside N3: a table's cell prints ``words`` (the transcript's own, in transcript order)
-    joined by one space and nothing else - no capital, no period added; N3's two changes stay for sentences."""
-    return ' '.join(words)
+    trimmed at the end (trim_end, D957/D958: , ; : . there only) and joined by one space, and nothing else - no capital,
+    no period added; N3's two changes stay for sentences. So a cell never ends in , ; : or . ('a.m.' prints 'a.m')."""
+    return ' '.join(trim_end(words))
 
 
 def _xml_char(ch: str) -> bool:

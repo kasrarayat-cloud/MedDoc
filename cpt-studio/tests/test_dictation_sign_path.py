@@ -558,9 +558,9 @@ class TableSignPathTests(SignPathTests):
     test_a_replayed_upper_endoscopy_signs_v1_d_26s_line_from_lane_ts_template = None
     ROWS = [  # the fixture's three rows as their lines (tests/test_dictation_tables.py's ROW_1, ROW_2, PERFORATOR_ROW)
         'Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two '
-        'seconds.',
-        'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
-        'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux.']
+        'seconds',
+        'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux',
+        'Perforator and site: Perforator at the mid calf; Diameter: three millimeters; Reflux: with reflux']
 
     def replayed(self, name):
         """The table dictation in review: table_answer() replayed for TABLE_SEGMENTS in vein.duplex@3, written by lane
@@ -603,10 +603,10 @@ class TableSignPathTests(SignPathTests):
         # T8: the page drew the two tables as grids (drawn() holds every drawing to the review), each row's cells
         self.assertEqual(page['tables'], [
             {'titles': ['Vein and segment', 'Diameter', 'Reflux'], 'numbers': ['Row 1', 'Row 2'],
-             'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
-                      ['Mid thigh', 'five millimeters', 'no reflux.']]},
+             'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds'],
+                      ['Mid thigh', 'five millimeters', 'no reflux']]},
             {'titles': ['Perforator and site', 'Diameter', 'Reflux'], 'numbers': ['Row 1'],
-             'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
+             'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux']]}])
         self.assertEqual(rows, [line for line in detail['review']['lines'] if line['text'] in self.ROWS])
         signed = dm.NoteSignature.objects.get(dictation=dictation).text
         for line in self.ROWS:
@@ -617,10 +617,10 @@ class TableSignPathTests(SignPathTests):
         tables_read = [part for part in self.word_paragraphs(self.downloaded(dictation, 'docx')) if isinstance(part, list)]
         self.assertEqual(tables_read, [
             [['Vein and segment', 'Diameter', 'Reflux'],
-             ['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
-             ['Mid thigh', 'five millimeters', 'no reflux.']],
+             ['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds'],
+             ['Mid thigh', 'five millimeters', 'no reflux']],
             [['Perforator and site', 'Diameter', 'Reflux'],
-             ['Perforator at the mid calf', 'three millimeters', 'with reflux.']]])
+             ['Perforator at the mid calf', 'three millimeters', 'with reflux']]])
 
     def test_t8_a_value_drawn_under_another_column_is_never_signed(self):
         """Lane B's T8 (BUILD-PLAN 3.7; N12) over the real payload of the table note, resolved and checked: the page

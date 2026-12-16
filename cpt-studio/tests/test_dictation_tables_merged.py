@@ -134,7 +134,7 @@ class BothRowsMarkedTests(AutomaticRowCheck, SimpleTestCase):
         row_5 = rows(evaluation)[4]
         self.assertEqual([(choice['label'], choice['text'], choice['op']) for choice in item['choices'][-3:]], [
             ('Keep Superficial veins, row 5', '', {'op': checks.KEEP_STRETCH, 'row': row_5.id,
-                                                   'text': 'Vein and segment: femoral vein; Reflux: reflux no.'}),
+                                                   'text': 'Vein and segment: femoral vein; Reflux: reflux no'}),
             ('Type Superficial veins, row 5, Diameter', 'text', {'op': 'type_cell', 'item': row_5.id,
                                                                 'column': 'diameter'}),
             ('Delete Superficial veins, row 5', '', {'op': 'delete_item', 'item': row_5.id})])
@@ -227,7 +227,7 @@ class BothRowsMarkedTests(AutomaticRowCheck, SimpleTestCase):
 
 # --- 2. ROW ITEMS BY POSITION -------------------------------------------------------------------------------------------
 
-ROW_3_PRINTS = 'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux yes.'
+ROW_3_PRINTS = 'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux yes'
 
 
 class RowItemTests(AutomaticRowCheck, SimpleTestCase):

@@ -226,7 +226,7 @@ class R13Words1AWriterSwapRefereeUnsureTests(SignedCase):
         dictation = self.walked()
         self.assertEqual(len(self.found), 2)
         self.assertEqual(len(self.items), 2, self.items)
-        self.assertTrue(all("'.5 seconds,'" in item['detail'] and "'5 seconds.'" in item['detail'] for item in self.items))
+        self.assertTrue(all("'.5 seconds'" in item['detail'] and "'5 seconds'" in item['detail'] for item in self.items))
         self.assertEqual(sorted(self.kept), sorted(item['id'] for item in self.items), 'signed only after his answer')
         self.assertEqual(self.repinned, {})
         self.assertEqual(len(self.signed_rows(dictation)), 2)
@@ -255,13 +255,13 @@ class R13Words1CCheckerSwapRefereeBTests(SignedCase):
     def test_a_wrong_checker_and_referee_change_no_printed_value_and_the_doctor_is_asked(self):
         dictation = self.walked()
         self.assertEqual(self.repinned, {})
-        self.assertEqual([row[2] for row in self.printed_after], ['.5 seconds,', '5 seconds.'])
+        self.assertEqual([row[2] for row in self.printed_after], ['.5 seconds', '5 seconds'])
         self.assertEqual(len(self.items), 2)
         self.assertEqual(sorted(self.kept), sorted(item['id'] for item in self.items), 'signed only after his answer')
         rows = self.signed_rows(dictation)
-        self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 '
-                      'seconds,', rows)
-        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters.; Reflux: 5 seconds.', rows)
+        self.assertIn('Vein and segment: great saphenous vein at the junction; Diameter: 6 millimeters; Reflux: .5 '
+                      'seconds', rows)
+        self.assertIn('Vein and segment: proximal thigh; Diameter: 5 millimeters; Reflux: 5 seconds', rows)
 
 
 class R13Words2AQuotedSlipTests(SignedCase):
@@ -292,8 +292,8 @@ class R13Words2AQuotedSlipTests(SignedCase):
         self.assertEqual((self.found, self.items), ([], []))
         self.assertEqual(sorted(self.asked), sorted(self.TYPED))
         rows = '\n'.join(self.signed_rows(dictation))
-        self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters,; Reflux: .5 seconds', rows)
-        self.assertIn('proximal thigh; Diameter: 5 millimeters.; Reflux: 5 seconds', rows)
+        self.assertIn('great saphenous vein at the junction; Diameter: 6 millimeters; Reflux: .5 seconds', rows)
+        self.assertIn('proximal thigh; Diameter: 5 millimeters; Reflux: 5 seconds', rows)
 
 
 class R13Words3ValuesShiftedTests(SignedCase):
@@ -376,4 +376,4 @@ class R13Iden1HisActWaitsForTheCheckTests(SignedCase):
         self.assertEqual(self.items, [])
         rows = self.signed_rows(dictation)
         self.assertIn('Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux', rows)
-        self.assertIn('Vein and segment: below knee; Diameter: four millimeters; Reflux: no reflux.', rows)
+        self.assertIn('Vein and segment: below knee; Diameter: four millimeters; Reflux: no reflux', rows)

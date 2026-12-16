@@ -280,11 +280,11 @@ class NoActChangesAValueButTheOneHeNamesTests(AutomaticRowCheck, SimpleTestCase)
             'row 3 keeps its diameter': (lambda: session(filler_table(), FILLER_TEXTS), (29, 30),
                                          lambda e: row_lines(e)[2],
                                          'Vein and segment: below knee; Diameter: nine millimeters; Reflux: with reflux '
-                                         'of three seconds.'),
+                                         'of three seconds'),
             'the second polyp keeps its size': (polyps, (6, 7), lambda e: ns.texts_of(e, 'findings')[0][-30:],
                                                 'and one of five millimeters.'),
             'Reflux keeps its words': (lambda: session(across_table(), ACROSS_TEXTS), (23, 27),
-                                       lambda e: row_lines(e)[0].split('; Reflux: ')[1], 'with reflux of one second.'),
+                                       lambda e: row_lines(e)[0].split('; Reflux: ')[1], 'with reflux of one second'),
         }
         for name, (made, (start, end), read, expected) in cases.items():
             evaluation = made().evaluation()
@@ -307,9 +307,9 @@ class NoActChangesAValueButTheOneHeNamesTests(AutomaticRowCheck, SimpleTestCase)
         before = texts(decided)
         edited = work.do({'op': 'edit', 'sentence': diameter.id, 'text': 'four millimeters'})
         self.assertEqual({sid for sid, words in texts(edited).items() if before.get(sid) != words}, {diameter.id})
-        self.assertEqual(row_lines(edited)[1], 'Vein and segment: above knee; Diameter: four millimeters; Reflux: no reflux,')
+        self.assertEqual(row_lines(edited)[1], 'Vein and segment: above knee; Diameter: four millimeters; Reflux: no reflux')
         self.assertEqual(row_lines(edited)[2], 'Vein and segment: below knee; Diameter: nine millimeters; Reflux: with '
-                                               'reflux of three seconds.')
+                                               'reflux of three seconds')
         polyp = polyps()
         for start, end in ((6, 7), (7, 9), (10, 11)):
             decide(polyp, start, end, 'leave_out')
@@ -325,7 +325,7 @@ class NoActChangesAValueButTheOneHeNamesTests(AutomaticRowCheck, SimpleTestCase)
         item = row_item_of(work.evaluation(), 23, 24)  # D811 (2): row 1's item: its left-out words kept out
         decided = work.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
         self.assertEqual(row_lines(decided)[0], 'Vein and segment: Great saphenous vein at the junction; Diameter: eight '
-                                                'millimeters; Reflux: with reflux of one second.')
+                                                'millimeters; Reflux: with reflux of one second')
         self.assertNotIn('joined', [item['kind'] for item in decided.open])
         self.assertNotIn('joined', [item['kind'] for item in answered(work).open])  # the rest answered, one act each
         checked = rows_checked(work)
@@ -389,9 +389,9 @@ class AKeepThisOneStoredBeforeTheUpgradeIsReadAsNotMadeTests(AutomaticRowCheck, 
         after = table.do({'op': checks.KEEP_PRINTED, 'part': item['part'], 'text': item['text']})
         self.assertNotIn(item['id'], [opened['id'] for opened in after.open])
         self.assertEqual(row_lines(after)[1], 'Vein and segment: above knee; Diameter: nine, millimeters; Reflux: '
-                                              'no reflux,')
+                                              'no reflux')
         self.assertEqual(row_lines(after)[2], 'Vein and segment: below knee; Diameter: nine millimeters; Reflux: with '
-                                              'reflux of three seconds.')
+                                              'reflux of three seconds')
 
 
 NoteRouteCase = ns.make_route_case()

@@ -252,7 +252,7 @@ class TheRulesTests(Surface):
         self.assertFalse(evaluation.by_eye)
         found = evaluation.sections['findings'][0].sentences[0]
         self.assertEqual(sorted(found.positions), [4, 5, 6])
-        self.assertEqual(evaluation.sentence_text(found), 'Polyp 5 millimeters,.')
+        self.assertEqual(evaluation.sentence_text(found), 'Polyp 5 millimeters.')
         self.assertNotIn('same_words', json.dumps(evaluation.review()))
 
 

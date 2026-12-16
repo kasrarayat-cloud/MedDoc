@@ -108,7 +108,7 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(AutomaticRowCheck, SimpleTestCas
                 self.assertFalse(joined(left, diameter.id))
                 self.assertNotIn(diameter.id, {item.get('sentence') for item in left.open})
                 self.assertEqual(row_lines(left)[1],
-                                 'Vein and segment: Below knee; Diameter: four point, two millimeters; Reflux: no reflux.')
+                                 'Vein and segment: Below knee; Diameter: four point, two millimeters; Reflux: no reflux')
                 back = session(raw, FILLER_TEXTS)
                 self.assertEqual(back.refused({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'put_back',
                                                'sentence': diameter.id}), 'choice', 'no one-by-one answer')
@@ -163,7 +163,7 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(AutomaticRowCheck, SimpleTestCas
                 evaluation = work.evaluation()
                 row_2 = rows(evaluation)[1].id
                 diameter = cells_of(evaluation, 2, 'diameter')[0]
-                self.assertEqual(evaluation.sentence_text(diameter), 'four point,')
+                self.assertEqual(evaluation.sentence_text(diameter), 'four point')
                 self.assertFalse(joined(evaluation, diameter.id))
                 self.assertIn(row_2, broken_rows(evaluation), 'another sentence prints the word after its first words')
                 left = work.do({'op': 'decide', 'start': 34, 'end': 35, 'choice': 'leave_out'})
@@ -186,7 +186,7 @@ class ASetAsideWordNoLongerBreaksACellsRunTests(AutomaticRowCheck, SimpleTestCas
         row_2 = rows(evaluation)[1].id
         diameter = cells_of(evaluation, 2, 'diameter')[0]
         said = next(item for item in evaluation.sections['superficial'] if not item.row).sentences[0]
-        self.assertEqual((evaluation.sentence_text(diameter), evaluation.sentence_text(said)), ('', 'Four point,.'))
+        self.assertEqual((evaluation.sentence_text(diameter), evaluation.sentence_text(said)), ('', 'Four point.'))
         self.assertNotIn('used_twice', {item['kind'] for item in evaluation.open})
         self.assertIn(row_2, broken_rows(evaluation))
         item = next(item for item in evaluation.review()['items'] if item['kind'] == checks.STRETCH)

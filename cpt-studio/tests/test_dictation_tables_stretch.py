@@ -413,10 +413,10 @@ class TheItemTests(AutomaticRowCheck, SimpleTestCase):
             "reflux' out of the note. "
             "Superficial veins, row 4: you dictated 'small saphenous vein calf three millimeters.'. "
             "Reflux 'no.' was said with Superficial veins, row 3. "
-            "It prints now: 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.'. "
-            "Keep the row prints: 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.; Reflux: "
-            "no.'. "
-            "Delete the row takes 'Vein and segment: small saphenous vein calf; Diameter: three millimeters.' out of the "
+            "It prints now: 'Vein and segment: small saphenous vein calf; Diameter: three millimeters'. "
+            "Keep the row prints: 'Vein and segment: small saphenous vein calf; Diameter: three millimeters; Reflux: "
+            "no'. "
+            "Delete the row takes 'Vein and segment: small saphenous vein calf; Diameter: three millimeters' out of the "
             "note."))
         reflux_3, reflux_4 = cell_of(evaluation, 3, 'reflux'), cell_of(evaluation, 4, 'reflux')
         self.assertEqual([(choice['label'], choice['text'], choice['op']) for choice in item['choices']], [
@@ -425,7 +425,7 @@ class TheItemTests(AutomaticRowCheck, SimpleTestCase):
             ('Type Superficial veins, row 3, Reflux', 'text', {'op': 'edit', 'sentence': reflux_3.id}),
             ('Delete Superficial veins, row 3', '', {'op': 'delete_item', 'item': row_3.id}),
             ('Keep Superficial veins, row 4', '', {'op': 'keep_stretch', 'row': row_4.id, 'text': (
-                'Vein and segment: small saphenous vein calf; Diameter: three millimeters.; Reflux: no.')}),
+                'Vein and segment: small saphenous vein calf; Diameter: three millimeters; Reflux: no')}),
             ('Type Superficial veins, row 4, Reflux', 'text', {'op': 'type_cell', 'item': row_4.id, 'column': 'reflux'}),
             ('Delete Superficial veins, row 4, Reflux', '', {'op': 'delete', 'sentence': reflux_4.id}),
             ('Delete Superficial veins, row 4', '', {'op': 'delete_item', 'item': row_4.id})])
@@ -460,7 +460,7 @@ class TheItemTests(AutomaticRowCheck, SimpleTestCase):
         kept = work.do(keep)
         self.assertEqual(broken(kept), [5], "the femoral row: its part's words print in row 1 now")
         self.assertEqual(row_lines(kept)[0], keep['text'])
-        self.assertEqual(kept.sentence_text(cell_of(kept, 1, 'diameter')), 'seven millimeters.')
+        self.assertEqual(kept.sentence_text(cell_of(kept, 1, 'diameter')), 'seven millimeters')
         self.assertEqual({s.id: kept.sentence_text(s) for row in rows(kept)[1:] for s in row.sentences}, others)
         self.assertEqual(work.refused(keep), 'missing', 'pressed twice: row 1 is answered')
         changed = work.do({'op': 'edit', 'sentence': cell_of(kept, 1, 'reflux').id, 'text': 'reflux yes'})
@@ -523,7 +523,7 @@ class TheItemTests(AutomaticRowCheck, SimpleTestCase):
         keep = next(choice['op'] for choice in item['choices'] if choice['op']['op'] == checks.KEEP_STRETCH)
         kept = work.do(keep)
         self.assertEqual(broken(kept), [5])
-        self.assertEqual(row_lines(kept)[0], 'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no.')
+        self.assertEqual(row_lines(kept)[0], 'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no')
 
     def test_an_out_of_order_rows_item_never_says_its_own_words_were_said_with_another_row(self):
         """13, the item's words (B4's attack): a row that could not be placed was said in its own part, which the item
@@ -536,13 +536,13 @@ class TheItemTests(AutomaticRowCheck, SimpleTestCase):
         self.assertEqual(details[femoral], (
             "Superficial veins, a row that prints nothing now: its Vein and segment could not be placed in the order of "
             "this table's rows. You dictated 'femoral vein six millimeters reflux no.'. It prints nothing now. Keep the "
-            "row prints: 'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no.'. Delete the row "
+            "row prints: 'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no'. Delete the row "
             "takes nothing out of the note."))
         self.assertEqual(details[junction], (
             "Superficial veins, a row that prints nothing now: its Vein and segment could not be placed in the order of "
             "this table's rows. You dictated 'right leg. great saphenous vein junction seven millimeters reflux yes.'. It "
             "prints nothing now. Keep the row prints: 'Vein and segment: right leg. great saphenous vein junction; "
-            "Diameter: seven millimeters; Reflux: reflux yes.'. Delete the row takes nothing out of the note."))
+            "Diameter: seven millimeters; Reflux: reflux yes'. Delete the row takes nothing out of the note."))
         # the control: the femoral row given the junction's 'reflux yes.' - said outside its own part - keeps that line
         traded = base()
         traded[0], traded[4] = traded[4], traded[0]
@@ -580,11 +580,11 @@ class TheItemTests(AutomaticRowCheck, SimpleTestCase):
         self.assertEqual(broken(evaluation), [])
         self.assertEqual(evaluation.review()['not_in_note'], [])
         self.assertEqual(row_lines(evaluation), [
-            'Vein and segment: right leg. great saphenous vein junction; Diameter: seven millimeters; Reflux: reflux yes.',
-            'Vein and segment: great saphenous vein thigh; Diameter: five millimeters; Reflux: reflux no.',
-            'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux no.',
-            'Vein and segment: small saphenous vein calf; Diameter: three millimeters; Reflux: reflux yes.',
-            'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no.'])
+            'Vein and segment: right leg. great saphenous vein junction; Diameter: seven millimeters; Reflux: reflux yes',
+            'Vein and segment: great saphenous vein thigh; Diameter: five millimeters; Reflux: reflux no',
+            'Vein and segment: great saphenous vein knee; Diameter: four millimeters; Reflux: reflux no',
+            'Vein and segment: small saphenous vein calf; Diameter: three millimeters; Reflux: reflux yes',
+            'Vein and segment: femoral vein; Diameter: six millimeters; Reflux: reflux no'])
 
     def test_keep_the_row_claims_its_own_parts_copy_before_one_said_for_another_row(self):
         """(e) "where said" first (B4's attack): row 1's 'reflux no.' was also given to a sentence, which claims first -

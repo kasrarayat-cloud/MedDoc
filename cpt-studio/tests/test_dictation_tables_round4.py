@@ -354,7 +354,7 @@ class AnUnplacedRowIsItsOwnTests(AutomaticRowCheck, SimpleTestCase):
         self.assertNotIn('six millimeters', detail)
         self.assertNotIn('was said with', detail)
         self.assertIn("Keep the row prints: 'Vein and segment: small saphenous vein at the junction; Diameter: four "
-                      "millimeters; Reflux: reflux yes.'", detail)
+                      "millimeters; Reflux: reflux yes'", detail)
         copies = sorted(tuple(copy_) for _sentence, _index, copy_, new in evaluation._said_copies(row) if new)
         self.assertEqual(copies, [(130, 131, 132, 133, 134, 135), (136, 137), (139, 140)])
 
@@ -759,7 +759,7 @@ class DeleteTheRowSaysWhatItLeavesOutTests(AutomaticRowCheck, SimpleTestCase):
         self.assertEqual(work.refused({'op': 'delete_item', 'item': row_2.id}), 'held', "the row line's Delete the row")
         item = item_shown(evaluation, part)
         says = ("Delete the row takes 'Vein and segment: great saphenous vein in the thigh; Diameter: five millimeters; "
-                f"Reflux: reflux no.' out of the note and leaves out every word of its part: '{knee}'.")
+                f"Reflux: reflux no' out of the note and leaves out every word of its part: '{knee}'.")
         self.assertIn(says, item['detail'])
         self.assertEqual(left_items(evaluation)[part]['delete_says'], says)
         delete = next(choice['op'] for choice in item['choices'] if choice['label'] == 'Delete the row')

@@ -142,7 +142,7 @@ class AnotherCardsActNeverClosesADisputeTests(SimpleTestCase):
         # the item says what the row prints NOW (its repetition left out) and what the second reading heard
         details = {item['id']: item['detail'] for item in final.review()['items'] if item['kind'] == 'row'}
         row1 = details[f'row:{note.row_ids(final)[0]}']
-        self.assertIn("Reflux: this row prints 'reflux 3 seconds,'; the second reading heard 'reflux 2 seconds,'.", row1)
+        self.assertIn("Reflux: this row prints 'reflux 3 seconds'; the second reading heard 'reflux 2 seconds'.", row1)
         # his Keep the row of each answers it - and only its own
         for row in note.row_ids(final)[:2]:
             item = next(each for each in note.now().review()['items'] if each['id'] == f'row:{row}')
@@ -240,7 +240,7 @@ class ItsOwnActsAnswerItTests(SimpleTestCase):
         self.assertEqual(emptied.sentence_text(note.cell_of(emptied, 0)), '')
         self.assertEqual(row_items(emptied), [f'row:{rows[0]}', f'row:{rows[1]}'])
         detail = next(item['detail'] for item in emptied.review()['items'] if item['id'] == f'row:{rows[0]}')
-        self.assertIn("Reflux: this row prints nothing there now; the second reading heard 'reflux 2 seconds,'.", detail)
+        self.assertIn("Reflux: this row prints nothing there now; the second reading heard 'reflux 2 seconds'.", detail)
         after = note.press({'op': checks.TYPE_CELL, 'item': rows[0], 'column': 'reflux', 'text': 'reflux 2 seconds'})
         self.assertEqual(row_items(after), [f'row:{rows[1]}'])
 
