@@ -164,14 +164,24 @@ def load(dictation, *, draft=None):
         checking=checking, labels=given, table_check=table_check)
     if not evaluation.readable:
         log.warning('a note draft could not be checked (%s)', evaluation.reason)
-    elif evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author) \
-            and not _plain_fits(dictation, draft, evaluation, name_row, author):
-        evaluation.note_too_long()  # LOSS-2: told before Sign, never a refusal at it
+    else:
+        _page_cap(dictation, draft, evaluation, name_row, author)
     # D800 (2)'s revision counts every act and record that changes what the page draws: a table check record that
     # changes nothing (lane B's B6k: Evaluation.silent_checks) leaves an act made on the drawing before it made on the
     # drawing as it still is
     return Loaded(draft=draft, evaluation=evaluation, print_name=name_row, membership=membership,
                   revision=len(acts) - (evaluation.silent_checks if evaluation.readable else 0))
+
+
+def _page_cap(dictation, draft, evaluation, name_row, author):
+    """LOSS-2 and the lead's D958, in ONE place - load's page-cap step, held whole by its tests (the Dictation
+    refutation's refute:false-green: a test of _plain_fits alone held nothing of this condition): a table note over lane
+    R's page cap prints every cell plain when that fits - its bold runs are why it was over (Evaluation.unmark, inside
+    _plain_fits) - and opens its too_long item only when it is over the cap plain too, told before Sign, never a refusal
+    at it; so no item ever comes from a mark. A note with no table row: nothing (its review is as it was)."""
+    if evaluation.table_rows and _over_cap(dictation, draft, evaluation, name_row, author) \
+            and not _plain_fits(dictation, draft, evaluation, name_row, author):
+        evaluation.note_too_long()  # LOSS-2: told before Sign, never a refusal at it
 
 
 def _over_cap(dictation, draft, evaluation, name_row, author) -> bool:

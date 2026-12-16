@@ -727,29 +727,51 @@ class AFindingSaidAcrossTwoCellsTests(BoldCase):
         self.assertEqual(bold_words(hazard)[(0, 'reflux')], 'reflux beyond 0.5 seconds')
 
 
+def kinds(evaluation):
+    return [item['kind'] for item in evaluation.open]
+
+
 class PageCapTests(BoldCase):
+    """compose._page_cap, compose.load's own page-cap step, held whole (the Dictation refutation's refute:false-green,
+    LOW: the test of _plain_fits alone held nothing of the condition that decides the item - a mutant dropping the plain
+    fallback passed it), lane R's page count (compose._over_cap) stood in for: the note over the cap only while it prints
+    bold, over it either way, or within it. tests/test_dictation_table_check_signed.py's MarkedNoteSignedTests holds
+    compose.load itself to the same three on a marked draft in the database."""
+
     def test_a_note_over_the_page_cap_only_because_of_its_bold_prints_plain_and_opens_no_item(self):
-        note = Note()
-        evaluation = note.evaluate()
+        evaluation = Note().evaluate()
         before = plain_view(evaluation)
+        self.assertEqual(evaluation.strong_count, 8)
         with mock.patch.object(compose, '_over_cap', side_effect=lambda d, dr, ev, n, a: ev.strong_count > 0):
-            self.assertTrue(compose._plain_fits(None, None, evaluation, None, None))
+            compose._page_cap(None, None, evaluation, None, None)
         self.assertTrue(evaluation.marks_off)
         self.assertEqual(evaluation.strong_count, 0)
         self.assertEqual(bold_words(evaluation), {key: '' for key in BOLD})
+        self.assertNotIn('too_long', kinds(evaluation))  # no item ever comes from a mark
         self.assertEqual(plain_view(evaluation), before)
         self.assertEqual(evaluation.sha256, hashlib.sha256(evaluation.text.encode('utf-8')).hexdigest())
-        self.assertNotIn('too_long', [item['kind'] for item in evaluation.open])
-        # over the cap either way: plain, and its too_long item stands (compose.load calls note_too_long)
-        again = note.evaluate()
+
+    def test_a_note_over_the_cap_plain_too_prints_plain_and_opens_its_too_long_item(self):
+        evaluation = Note().evaluate()
         with mock.patch.object(compose, '_over_cap', return_value=True):
-            self.assertFalse(compose._plain_fits(None, None, again, None, None))
-        self.assertEqual(again.strong_count, 0)
-        # a note with no bold run is over the cap as it prints: nothing to fall back to
-        plain = note.evaluate(marks=False)
+            compose._page_cap(None, None, evaluation, None, None)
+        self.assertEqual((evaluation.marks_off, evaluation.strong_count), (True, 0))
+        self.assertEqual(kinds(evaluation).count('too_long'), 1)  # told before Sign
+        # a note with no bold run over the cap: its item, and nothing to fall back to
+        plain = Note().evaluate(marks=False)
         with mock.patch.object(compose, '_over_cap', return_value=True):
-            self.assertFalse(compose._plain_fits(None, None, plain, None, None))
+            compose._page_cap(None, None, plain, None, None)
+        self.assertEqual(kinds(plain).count('too_long'), 1)
         self.assertFalse(plain.marks_off)
+
+    def test_a_note_within_the_cap_keeps_its_bold_and_opens_nothing(self):
+        evaluation = Note().evaluate()
+        with mock.patch.object(compose, '_over_cap', return_value=False) as counted:
+            compose._page_cap(None, None, evaluation, None, None)
+        self.assertEqual(counted.call_count, 1)  # counted once, as it prints
+        self.assertEqual((evaluation.marks_off, evaluation.strong_count), (False, 8))
+        self.assertEqual(bold_words(evaluation), BOLD)
+        self.assertNotIn('too_long', kinds(evaluation))
 
     def test_a_bold_word_wider_than_its_column_prints_plain_never_too_wide(self):
         width = note_pdf.cell_width(3, 1)

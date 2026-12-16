@@ -500,6 +500,40 @@ class MarkedNoteSignedTests(SignedCase):
         self.assertIn('junction', regular)
         self.assertEqual(note_text.VERSION, 'note-text@2')
 
+    def test_load_prints_a_note_over_the_cap_by_its_bold_alone_plain_and_opens_its_item_only_if_plain_is_over(self):
+        """compose.load's own page-cap step on a marked note in review (the Dictation refutation's refute:false-green,
+        LOW: no test held it - a mutant of load dropping the plain fallback put a must-act too_long item on a note that
+        fits plain, and every test stayed green), lane R's page count (compose._over_cap) stood in for: over the cap only
+        while it prints bold - the note load gives prints plain, its digest the shown text's own, and opens no item, and
+        the review the page is served draws no bold; over it plain too - plain, and its too_long item; within it - the
+        bold, no item."""
+        import hashlib
+        from unittest import mock
+        dictation, _template = self.replayed('table')
+        marked = compose.load(dictation).evaluation
+        self.assertGreater(marked.strong_count, 0)
+        self.assertNotIn('too_long', [item['kind'] for item in marked.open])
+        bold_only = mock.patch.object(compose, '_over_cap', side_effect=lambda d, dr, ev, n, a: ev.strong_count > 0)
+        with bold_only:
+            loaded = compose.load(dictation).evaluation
+        self.assertEqual((loaded.marks_off, loaded.strong_count), (True, 0))
+        self.assertNotIn('too_long', [item['kind'] for item in loaded.open])
+        self.assertEqual(loaded.text, marked.text)
+        self.assertEqual(loaded.sha256, hashlib.sha256(loaded.text.encode('utf-8')).hexdigest())
+        with bold_only:
+            review = self.detail(dictation)['review']
+        self.assertFalse(any(cell['strong'] for line in review['lines'] if line['kind'] == 'row' for cell in line['cells']))
+        self.assertEqual(review['shown_sha256'], hashlib.sha256(review['shown_text'].encode('utf-8')).hexdigest())
+        self.assertNotIn('too_long', [item['kind'] for item in review['items']])
+        with mock.patch.object(compose, '_over_cap', return_value=True):
+            over = compose.load(dictation).evaluation
+        self.assertEqual((over.marks_off, over.strong_count), (True, 0))
+        self.assertEqual([item['kind'] for item in over.open].count('too_long'), 1)
+        with mock.patch.object(compose, '_over_cap', return_value=False):
+            within = compose.load(dictation).evaluation
+        self.assertEqual((within.marks_off, within.strong_count), (False, marked.strong_count))
+        self.assertNotIn('too_long', [item['kind'] for item in within.open])
+
     def test_a_page_of_release_4_4_left_open_is_told_to_reload_and_never_signs_or_meets_changed(self):
         """The Dictation refutation's refute:signing (LOW): release 4.4's page (the build of 2026-12-09) signs the shown
         text's own sha256 and never reads a cell's `strong`, so on a marked note - whose digest holds its runs - its every
