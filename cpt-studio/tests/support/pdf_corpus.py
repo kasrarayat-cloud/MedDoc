@@ -478,6 +478,20 @@ def mixed_raster(*, mask_first: bool = False) -> bytes:
                     objects={5: gray_image(850, 1100), 6: stencil_image(2550, 3300)})
 
 
+def overlaid(*, alpha: float = None) -> bytes:
+    """A faxed 100-dpi scan (850 x 1100 on Letter), then a sharp full-page 2550 x 3300 overlay over it - a
+    records-release "COPY" mark - with a soft mask of its own, or painted at the fill alpha ``alpha`` (D983)."""
+    if alpha is None:
+        return one_page(b'q 612 0 0 792 0 0 cm /Im1 Do Q q 612 0 0 792 0 0 cm /Ov Do Q',
+                        b'<< /XObject << /Im1 5 0 R /Ov 6 0 R >> >>', objects={
+                            5: gray_image(850, 1100), 6: gray_image(2550, 3300, b'/SMask 7 0 R '),
+                            7: gray_image(2550, 3300)})
+    return one_page(b'q 612 0 0 792 0 0 cm /Im1 Do Q q /G0 gs 612 0 0 792 0 0 cm /Ov Do Q',
+                    b'<< /XObject << /Im1 5 0 R /Ov 6 0 R >> /ExtGState << /G0 << /Type /ExtGState /ca '
+                    + repr(float(alpha)).encode() + b' >> >> >>', objects={5: gray_image(850, 1100),
+                                                                          6: gray_image(2550, 3300)})
+
+
 def form_with_matrix(width: int = 2550, height: int = 3300) -> bytes:
     """A scan inside a Form XObject whose /Matrix scales the unit square to the page: the page paints only the form."""
     return one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> >>', objects={

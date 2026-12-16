@@ -23,7 +23,8 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     it is nearly all of the page's text (under DRAWN_CHARS shown, bands included); beside text that is
                     shown they say the quotes MAY be (a citation can be the shown words)
     low_resolution  a picture or hidden_text page whose covering picture is under LOW_DPI at its placed size - the
-                    highest figure of the images that make it up (a mixed-raster scan's text layer, not its background)
+                    highest figure of the images that make it up (a mixed-raster scan's text layer, not its background),
+                    of its opaque images and stencil masks while it has one (never a see-through overlay's)
     sideways        the page as shown does not read upright: its text runs at 90, 180 or 270 degrees once /Rotate is
                     applied, or a picture page shows wider than it is tall. /Rotate is stored but never warns on its own
                     (a scanner sets it to turn a sideways scan upright, and the viewer honours it). Text in the page's
@@ -144,8 +145,8 @@ WARNING_WORDS = {
                   '{pages} have form fields. Words typed into them may not be checked against the file, so compare '
                   'quotes from them with the pages before approving.'),
 }
-# picture has a second, soft sentence: for a page that may be a picture of a page - its body shows STAMP_CHARS characters
-# or more (the second refutation, D983)
+# picture has a second, soft sentence: for a page that may be a picture of a page - its body shows STAMP_CHARS
+# characters or more (the second refutation, D983)
 PICTURE_MAYBE_WORDS = (
     '{pages} may be a picture of a page. Quotes from it may not be checked against the file, so compare them with the '
     'page before approving.',
@@ -334,8 +335,8 @@ def page_kinds(facts: dict) -> list:
     drawn = not cover and inner(facts) < DRAWN_CHARS and facts['paints'] >= DRAWN_PAINTS
     low = (picture or hidden) and cover and facts['dpi'] is not None and facts['dpi'] < LOW_DPI
     sideways = reads_sideways(facts, picture and picture_sure(facts))
-    return [kind for kind, on in ((PICTURE, picture), (DRAWN_TEXT, drawn), (HIDDEN_TEXT, hidden),
-                                  (LOW_RESOLUTION, low), (SIDEWAYS, sideways), (FORM_FIELDS, facts['widgets'] > 0)) if on]
+    return [kind for kind, on in ((PICTURE, picture), (DRAWN_TEXT, drawn), (HIDDEN_TEXT, hidden), (LOW_RESOLUTION, low),
+                                  (SIDEWAYS, sideways), (FORM_FIELDS, facts['widgets'] > 0)) if on]
 
 
 def record(raw, pdf_sha256) -> dict:
@@ -692,7 +693,7 @@ IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 SHOW_TEXT = (b'Tj', b"'", b'"', b'TJ')
 PAINTS = (b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*')
 PATH_ENDS = PAINTS + (b'n',)  # what ends a path - and sets the clip a W or W* asked for
-PATH_NUMBERS = {b'm': 2, b'l': 2, b'c': 6, b'v': 4, b'y': 4, b're': 4}  # the numbers each path construction operator takes
+PATH_NUMBERS = {b'm': 2, b'l': 2, b'c': 6, b'v': 4, b'y': 4, b're': 4}  # numbers each path construction operator takes
 HIDDEN_MODES = (3, 7)  # text render modes that paint nothing
 COORDINATE_LIMIT = 1e7  # a page box coordinate beyond this is not a page
 # A clip is followed as its bounding box in default user space - the box of its points through the matrix (a rectangle's
@@ -922,8 +923,8 @@ class _State(NamedTuple):
     stroke: float = 1.0  # the stroking alpha (/CA): text stroked with it
     masked: bool = False  # a soft mask (/SMask in the graphics state) is in force
     width: int = 1  # bytes per character code of the current font
-    clip: object = None  # the clip: None (none set) or its bounding (left, bottom, right, top) box in default user space
-    # - with no area, nothing shows
+    clip: object = None  # the clip: None (none set) or its bounding (left, bottom, right, top) box in default user
+    # space - with no area, nothing shows
 
 
 class _Visitor:
@@ -1239,9 +1240,10 @@ class _Visitor:
     def _image(self, width, height, *, stencil, soft, keyed):
         """An image painted through the current matrix (the unit square): every one that shows is kept, with its lower
         dpi figure, for a page with no text (BARE_AREA); one that spans COVER_SPAN of the page's width or height (a
-        picture of a page inside margins, a scan strip) counts toward a covering picture - a see-through one too (a soft mask, a fill alpha under 1: a picture of a page saved with an
-        alpha channel is written with a soft mask, and a watermark over a typed page is never a picture, whose text the
-        picture rule's PICTURE_CHARS already counts); one painted at fill alpha 0 shows nothing and counts for nothing.
+        picture of a page inside margins, a scan strip) counts toward a covering picture - a see-through one too (a
+        soft mask, a fill alpha under 1: a picture of a page saved with an alpha channel is written with a soft mask,
+        and a watermark over a typed page is never a picture, whose text the picture rule's PICTURE_CHARS already
+        counts); one painted at fill alpha 0 shows nothing and counts for nothing.
         Only an opaque one (no soft mask, alpha 1, neither a stencil nor colour-keyed) hides the text painted before it
         where it lies. Where it lies is where it shows: its extent within the clip's bounding box (a cropped picture is
         written at its full size and clipped to its crop) - more than it shows under a clip that is not an upright
@@ -1261,7 +1263,10 @@ class _Visitor:
         across, down = math.hypot(a, b) * self.unit / 72, math.hypot(c, d) * self.unit / 72
         figures = [pixels / inches for pixels, inches in ((width, across), (height, down)) if pixels and inches > 0]
         figures = [figure for figure in figures if math.isfinite(figure)]
-        seen = (left, bottom, right, top, min(figures) if figures else None)
+        clear = soft or self.state.masked or self.state.fill < 1  # see-through: what is under it shows
+        # (left, bottom, right, top, its lower dpi figure, whether that figure may stand for the covering picture's -
+        # an opaque image's or a stencil mask's, never a see-through overlay's or a colour-keyed one's)
+        seen = (left, bottom, right, top, min(figures) if figures else None, not (clear or keyed))
         if len(self.images) < IMAGES:  # every image that shows, for a page with no text (BARE_AREA)
             self.images.append(seen)
         else:
@@ -1272,7 +1277,7 @@ class _Visitor:
             self.broken = True
             return
         self.pictures.append(seen)
-        if stencil or keyed or soft or self.state.masked or self.state.fill < 1 or not self.runs:
+        if stencil or keyed or clear or not self.runs:
             return  # a stencil, a keyed or a see-through image lets what is under it show
         kept = []
         for run in self.runs:
@@ -1300,9 +1305,12 @@ class _Visitor:
                 images = 1.0 if self.crowded else min(_union(self.images) / (width * height), 1.0)
             # the covering picture's resolution is its sharpest image's, whatever the order they were painted in: a
             # mixed-raster scan paints a low-resolution background and its text as a sharp mask - on a page with no
-            # text and no image spanning it (a scan written as tiles), its images'
+            # text and no image spanning it (a scan written as tiles), its images'. Only an opaque image's or a stencil
+            # mask's figure counts while there is one: a sharp see-through overlay (a records-release "COPY") is not the
+            # page's picture, and would hide a faxed scan's low resolution (the second refutation, D983)
             source = self.pictures or (self.images if images is not None else [])
-            figures = [item[4] for item in source if item[4] is not None]
+            sharp = [item[4] for item in source if item[4] is not None and item[5]]
+            figures = sharp or [item[4] for item in source if item[4] is not None]
             dpi = max(figures) if figures else None
             if self.rotate in (90, 270):
                 width, height = height, width

@@ -136,6 +136,17 @@ class KindTests(SimpleTestCase):
                 raw, _made, warned = checked(corpus.mixed_raster(mask_first=mask_first))
                 self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1]}, 300.0))
 
+    def test_a_see_through_overlay_never_sets_the_scans_resolution(self):
+        # the second refutation (D983, LOW): a sharp see-through overlay counted toward the covering picture and its
+        # figure won, so a faxed 100-dpi scan under a 300-dpi "COPY" overlay lost its low_resolution warning
+        for name, data in (('soft-masked', corpus.overlaid()), ('at alpha 0.25', corpus.overlaid(alpha=0.25))):
+            with self.subTest(overlay=name):
+                raw, _made, warned = checked(data)
+                self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1], 'low_resolution': [1]}, 100.0))
+        # a picture of a page that is see-through itself, with no opaque image beside it, keeps its own figure
+        self.assertEqual(first(checked(corpus.rgba_scan())[0])['dpi'], 300.0)
+        self.assertEqual(first(checked(corpus.washed(0.5))[0])['dpi'], 300.0)
+
     def test_hidden_text_over_a_picture_and_under_it(self):
         for name, data in (('render mode 3', corpus.scan(ocr=40)), ('painted under', corpus.scan(under=40))):
             with self.subTest(name=name):
