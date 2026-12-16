@@ -397,8 +397,10 @@ class KindTests(SimpleTestCase):
         for margin, cover in ((72, 0.626), (89, 0.55)):
             raw, made, warned = checked(corpus.scan(margin=margin))
             self.assertEqual((warned, made['page'][0]['cover']), ({'picture': [1]}, cover), margin)
-        raw, made, warned = checked(corpus.scan(margin=90))  # 432 x 612 points of 612 x 792: under COVER_AREA
-        self.assertEqual((warned, round(first(raw)['cover'], 3)), ({}, 0.545))
+        # 432 x 612 points of 612 x 792: under COVER_AREA, and on a page with no text over BARE_AREA (D983)
+        raw, made, warned = checked(corpus.scan(margin=90))
+        self.assertEqual((warned, round(first(raw)['cover'], 3)), ({'picture': [1]}, 0.545))
+        self.assertEqual(round(first(raw)['images'], 3), 0.545)
 
     def test_a_picture_of_a_page_inside_margins_is_a_picture(self):
         # refutation D976, the HIGH finding: a picture of a page set inside margins spans neither 90% of the width nor
@@ -416,6 +418,36 @@ class KindTests(SimpleTestCase):
         self.assertEqual(checked(corpus.photo_grid())[2], {})
         raw, _made, warned = checked(corpus.figure(0.5))
         self.assertEqual((warned, first(raw)['cover']), ({}, 0.5))
+
+    def test_on_a_page_with_no_text_a_picture_of_a_page_needs_only_bare_area(self):
+        # the second refutation (D983, MEDIUM): on a page with no machine-readable text, a legal-size scan pasted into a
+        # Letter Word file, a Letter scan in an A4 one, Word 2003's 1.25-inch margins, a phone screenshot and a
+        # half-letter scan at its own size covered 0.49 to 0.53 - under COVER_AREA - and got "checked, no warnings"
+        a4 = (595.276, 841.89)
+        for name, data, share in (
+                ('legal scan pasted', corpus.pasted(corpus.WORD_MARGINS['normal'], (2550, 4200)), 0.526),
+                ('Letter scan in an A4 file', corpus.pasted((72, 72, 72, 72), (2550, 3300), pagesize=a4), 0.527),
+                ('1.25-inch margins', corpus.pasted((90, 72, 90, 72), (2550, 3300)), 0.498),
+                ('phone screenshot pasted', corpus.pasted(corpus.WORD_MARGINS['normal'], (1080, 1920)), 0.487),
+                ('half-letter scan', corpus.picture_at((1650, 2550), 108, 90, 396, 612), 0.5),
+                # the first repair's known limits: a landscape photo of a page pasted into Word, and a Letter scan
+                # pasted inside 2-inch margins - which spans 70% of neither side (cover 0.0)
+                ('landscape photo of a page', corpus.pasted(corpus.WORD_MARGINS['normal'], (4032, 3024)), 0.339),
+                ('2-inch margins', corpus.pasted((144, 72, 144, 72), (1950, 2700)), 0.3),
+                # a scan written as tiles (tiff2pdf): no tile spans the page (cover 0.0)
+                ('2 x 2 tiles', corpus.tiles(2, 2), 1.0), ('3 x 3 tiles', corpus.tiles(3, 3), 1.0)):
+            with self.subTest(page=name):
+                raw, made, warned = checked(data)
+                self.assertEqual(warned, {'picture': [1]})
+                self.assertEqual(round(first(raw)['images'], 3), share)
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+        self.assertEqual(first(checked(corpus.tiles(2, 2))[0])['dpi'], 300.0)  # its tiles' resolution
+        # the controls: a half-page figure beside its caption (text: COVER_AREA), a photo of 3 x 2 inches alone (0.064),
+        # a picture cropped to a 100-point box (0.021); a page with text measures no images share at all
+        raw, _made, warned = checked(corpus.figure(0.5))
+        self.assertEqual((warned, first(raw)['cover'], first(raw)['images']), ({}, 0.5, None))
+        self.assertEqual(checked(corpus.picture_at((900, 600), 200, 400, 216, 144))[2], {})
+        self.assertEqual(checked(corpus.cropped_form())[2], {})
 
     def test_a_multi_page_file_names_its_pages(self):
         data = corpus.joined(corpus.typed(), corpus.scan(), corpus.scan(ocr=40), corpus.form(), corpus.scan())

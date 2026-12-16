@@ -46,7 +46,7 @@ def stored(*pages_, total=None, **document):
 class ThresholdTests(SimpleTestCase):
     def test_the_calibrated_thresholds_are_pinned(self):
         self.assertEqual(pc.VERSION, 'cptstudio-page-check@3')
-        self.assertEqual((pc.COVER_SPAN, pc.COVER_AREA), (0.7, 0.55))
+        self.assertEqual((pc.COVER_SPAN, pc.COVER_AREA, pc.BARE_AREA), (0.7, 0.55, 0.25))
         self.assertEqual((pc.PICTURE_CHARS, pc.HIDDEN_CHARS), (200, 50))
         self.assertEqual((pc.DRAWN_CHARS, pc.DRAWN_PAINTS), (20, 1000))
         self.assertEqual(pc.LOW_DPI, 150)
@@ -71,8 +71,21 @@ class KindTests(SimpleTestCase):
         self.assertEqual(kinds(**SCAN), ['picture'])
         self.assertEqual(kinds(**{**SCAN, 'chars': 199, 'turn': [199, 0, 0, 0], 'body': 0}), ['picture'])  # a fax line
         self.assertEqual(kinds(**{**SCAN, 'chars': 200, 'turn': [200, 0, 0, 0]}), [])  # letterhead under real text
-        self.assertEqual(kinds(**{**SCAN, 'cover': 0.549}), [])  # not covering: a half-page figure
+        # not covering: a half-page figure and its caption
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.549, 'chars': 31, 'turn': [31, 0, 0, 0]}), [])
         self.assertEqual(kinds(**{**SCAN, 'cover': 0.55}), ['picture'])  # a scan inside 89-point margins
+
+    def test_on_a_page_with_no_text_images_of_any_size_over_bare_area_are_a_picture(self):
+        # the second refutation (D983, MEDIUM): on a page with no machine-readable text the area bar protects no typed
+        # page, yet a legal-size or A4 scan, a phone screenshot or a half-letter scan inside a page's margins (0.49 to
+        # 0.53 of it) got the all-clear
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.0, 'images': 0.25}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.0, 'images': 0.249}), [])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.526}), ['picture'])  # no images share stored: its cover is a floor
+        # a header or footer band leaves a page bare; one character in its body, or hidden text, does not
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 35, 'body': 0}), ['picture'])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 1, 'body': 1}), [])
+        self.assertEqual(kinds(**{**SCAN, 'cover': 0.5, 'images': 0.5, 'chars': 40, 'hidden': 40}), [])
 
     def test_a_picture_is_sure_beside_a_band_or_a_stamp_and_may_be_one_beside_body_text(self):
         # refutation D976 (MEDIUM): 143 characters of body text on a letterhead picture are not surely a picture of a
@@ -190,8 +203,10 @@ class RecordTests(SimpleTestCase):
 
     def test_every_number_is_finite_and_clamped_and_no_text_survives(self):
         hostile = raw(page(1, chars=float('nan'), hidden=float('inf'), cover=float('nan'), dpi=float('-inf'),
-                           paints=True, turn=[float('inf'), 'ten', None, -5, 99], rotate=45, widgets=2 ** 80),
-                      page(2, chars=-3, hidden='many', cover=7.5, dpi=1e308, paints=3.6, rotate=450, wide='yes'),
+                           paints=True, turn=[float('inf'), 'ten', None, -5, 99], rotate=45, widgets=2 ** 80,
+                           images=float('nan')),
+                      page(2, chars=-3, hidden='many', cover=7.5, dpi=1e308, paints=3.6, rotate=450, wide='yes',
+                           images=7.5),
                       page('3', chars=0), page(0), {'n': 2.0}, total=2 ** 70, fields='a name', xfa='yes')
         made = pc.record(hostile, 'not a sha')
         text = json.dumps(made, allow_nan=False)  # Postgres's JSON refuses NaN: this would raise
@@ -207,6 +222,7 @@ class RecordTests(SimpleTestCase):
         self.assertEqual((second['chars'], second['cover'], second['dpi'], second['paints'], second['wide']),
                          (0, 1.0, pc.MAX_DPI, 4, False))
         self.assertEqual(second['rotate'], 0)  # 450 is not a stored quarter turn
+        self.assertEqual((first['images'], second['images']), (None, 1.0))
         for value in json.loads(text)['page']:
             for key, item in value.items():
                 if key != 'kinds':  # fixed words: the rest are numbers and booleans

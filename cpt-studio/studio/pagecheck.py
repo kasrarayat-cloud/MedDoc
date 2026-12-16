@@ -36,6 +36,9 @@ then compare such quotes with the page. The warnings say which pages, and why:
 A blank page gets nothing. A covering picture is images that each span at least COVER_SPAN of the page's width or
 height and together cover at least COVER_AREA of its area: a picture of a page placed inside margins (an inset scan, a
 scan pasted into a Word file inside its margins) counts, as do scan strips, while a photo grid and a logo never count.
+On a page with no machine-readable text outside its edge bands (no hidden text, nothing in its body), images of any size
+covering BARE_AREA of it are one: a legal-size, A4 or half-letter scan or a screenshot inside a page's margins, a scan
+written as tiles (the second refutation, D983) - no typed page can be mistaken for such a page.
 
 Where it runs (studio.jobs._page_check): in the worker, inside the coding stage, after the document is prepared and
 before the specialty check and the coder, on the exact PDF the round sends (fable.document.Document.data) - in a bounded
@@ -78,6 +81,10 @@ VERSION_PREFIX = 'cptstudio-page-check@'
 COVER_SPAN = 0.7  # an image counts toward a covering picture when it spans this much of the page's width or height
 COVER_AREA = 0.55  # and the counted images together cover this much of the page's area (a Letter scan inside Word's
 # 1-inch margins covers 0.626, inside 0.75 in 0.711; a photo grid's photos span 0.42 x 0.38 each and never count)
+BARE_AREA = 0.25  # on a page with no machine-readable text outside its edge bands, images of any size that cover this
+# much of it are a covering picture (the second refutation, D983: a legal-size or A4 scan, a phone screenshot, a
+# half-letter scan placed inside a Letter page's margins cover 0.49-0.53; a Letter scan pasted inside Word's 2-inch
+# margins 0.30; a scan written as tiles, no tile spanning the page, 1.0)
 PICTURE_CHARS = 200  # a picture page has fewer characters of text than this outside its edge bands
 HIDDEN_CHARS = 50  # a hidden_text page has at least this many hidden characters, and as many as its body shows
 DRAWN_CHARS = 20  # a drawn_text page has fewer characters than this outside its edge bands...
@@ -253,14 +260,27 @@ def entry(raw) -> Optional[dict]:
             'cover': number(raw.get('cover'), 1.0, 3) or 0.0, 'dpi': number(raw.get('dpi'), MAX_DPI, 1),
             'paints': count(raw.get('paints')), 'turn': _turn(raw.get('turn')),
             'rotate': rotate, 'wide': raw.get('wide') is True,
-            'widgets': count(raw.get('widgets')), 'body': count(raw.get('body'))}
+            'widgets': count(raw.get('widgets')), 'body': count(raw.get('body')),
+            'images': number(raw.get('images'), 1.0, 3)}  # None where not measured (a page with text: bare)
 
 
 # --- the rules ---------------------------------------------------------------------------------------------------------
 
 def covered(facts: dict) -> bool:
-    """Whether a page's covering picture covers it (COVER_AREA of its area, from images spanning COVER_SPAN)."""
-    return facts['cover'] >= COVER_AREA
+    """Whether a page's covering picture covers it: COVER_AREA of its area from images spanning COVER_SPAN - or, on a
+    page with no machine-readable text outside its edge bands (bare), BARE_AREA from images of any size (its images
+    share, which is never under its cover)."""
+    if facts['cover'] >= COVER_AREA:
+        return True
+    images = facts['images'] if facts.get('images') is not None else facts['cover']
+    return bare(facts) and images >= BARE_AREA
+
+
+def bare(facts: dict) -> bool:
+    """Whether a page has no machine-readable text outside its edge bands: no hidden text and nothing shown in its body
+    (a header or a footer band at most) - where the area a picture needs to cover is BARE_AREA, for no typed page can
+    be mistaken for it (the second refutation, D983)."""
+    return inner(facts) == 0
 
 
 def inner(facts: dict) -> int:
@@ -662,6 +682,7 @@ STACK_DEPTH = 256  # graphics states saved (q) and not restored, per page
 FORM_DEPTH = 32  # forms open inside one another (cycles and fan-out are pypdf's own limit to keep)
 TEXT_RUNS = 50_000  # text-showing operations whose place is kept, per page, for text a later picture hides
 PICTURES = 1_000  # images spanning the page counted toward a covering picture, per page
+IMAGES = 1_000  # images of any size kept for a page with no text (BARE_AREA), per page; past them it is covered
 COMPARISONS = 5_000_000  # text places compared with pictures, per page
 ANNOTS = 10_000  # annotations looked at, per page
 WALKED_FORMS = 5_000  # forms the visitor walks itself, per page (pypdf's own limit on the forms it reads)
@@ -909,8 +930,9 @@ class _Visitor:
     graphics state (_State: the matrix, the text render mode, the fill and stroke alpha, a soft mask, the current font's
     code width) saved by q and by each form, the resources of the form being read, the text shown at each right angle,
     the text hidden (render mode 3 or 7, shown at alpha 0, or under an opaque picture painted after it), the path
-    paints, and every image spanning the page - a see-through one (a soft mask, an alpha under 1) counts toward a
-    covering picture but hides nothing, and one painted at alpha 0 shows nothing. It never raises but _Deadline at the
+    paints, every image that shows (for a page with no text) and every image spanning the page - a see-through one (a
+    soft mask, an alpha under 1) counts toward a covering picture but hides nothing, and one painted at alpha 0 shows
+    nothing. It never raises but _Deadline at the
     page's top level; anything else it cannot follow makes the page unread (``broken``)."""
 
     def __init__(self, box, rotate, unit, deadline, resources):
@@ -922,6 +944,8 @@ class _Visitor:
         self.state = _State()
         self.saved, self.frames, self.dos = [], [], []
         self.runs, self.hidden, self.turn, self.paints, self.pictures = [], 0, [0, 0, 0, 0], 0, []
+        # every image that shows, whatever its size (IMAGES of them; ``crowded`` past them), for a page with no text
+        self.images, self.crowded = [], False
         self.compared, self.calls, self.broken, self.late = 0, 0, False, False
         # the current path, for a clip (not part of the graphics state): its bounding box in default user space (None
         # before its first point), whether a number of it could not be read (its extent is then not known), and
@@ -1206,9 +1230,9 @@ class _Visitor:
         del self.saved[depth:]
 
     def _image(self, width, height, *, stencil, soft, keyed):
-        """An image painted through the current matrix (the unit square): one that spans COVER_SPAN of the page's
-        width or height (a picture of a page inside margins, a scan strip) counts toward a covering picture, with its
-        lower dpi figure - a see-through one too (a soft mask, a fill alpha under 1: a picture of a page saved with an
+        """An image painted through the current matrix (the unit square): every one that shows is kept, with its lower
+        dpi figure, for a page with no text (BARE_AREA); one that spans COVER_SPAN of the page's width or height (a
+        picture of a page inside margins, a scan strip) counts toward a covering picture - a see-through one too (a soft mask, a fill alpha under 1: a picture of a page saved with an
         alpha channel is written with a soft mask, and a watermark over a typed page is never a picture, whose text the
         picture rule's PICTURE_CHARS already counts); one painted at fill alpha 0 shows nothing and counts for nothing.
         Only an opaque one (no soft mask, alpha 1, neither a stencil nor colour-keyed) hides the text painted before it
@@ -1227,15 +1251,20 @@ class _Visitor:
         page_width, page_height = self.box[2] - self.box[0], self.box[3] - self.box[1]
         if right <= left or top <= bottom:
             return
-        if (right - left) < COVER_SPAN * page_width and (top - bottom) < COVER_SPAN * page_height:
-            return  # a logo, a photo of a grid: never part of a covering picture
-        if len(self.pictures) >= PICTURES:
-            self.broken = True
-            return
         across, down = math.hypot(a, b) * self.unit / 72, math.hypot(c, d) * self.unit / 72
         figures = [pixels / inches for pixels, inches in ((width, across), (height, down)) if pixels and inches > 0]
         figures = [figure for figure in figures if math.isfinite(figure)]
-        self.pictures.append((left, bottom, right, top, min(figures) if figures else None))
+        seen = (left, bottom, right, top, min(figures) if figures else None)
+        if len(self.images) < IMAGES:  # every image that shows, for a page with no text (BARE_AREA)
+            self.images.append(seen)
+        else:
+            self.crowded = True
+        if (right - left) < COVER_SPAN * page_width and (top - bottom) < COVER_SPAN * page_height:
+            return  # a logo, a photo of a grid: never part of a covering picture on a page with text
+        if len(self.pictures) >= PICTURES:
+            self.broken = True
+            return
+        self.pictures.append(seen)
         if stencil or keyed or soft or self.state.masked or self.state.fill < 1 or not self.runs:
             return  # a stencil, a keyed or a see-through image lets what is under it show
         kept = []
@@ -1254,23 +1283,27 @@ class _Visitor:
     def facts(self, number_: int, chars: int, widgets: int) -> dict:
         if self.broken:
             return {'n': number_, 'read': False}
-        cover, dpi, wide = 0.0, None, False
+        cover, images, dpi, wide = 0.0, None, None, False
+        hidden = int(min(self.hidden, chars))
+        body = int(min(sum(run[2] for run in self.runs if not run[3]), chars - hidden))  # shown outside the edge bands
         if self.box is not None:
             width, height = self.box[2] - self.box[0], self.box[3] - self.box[1]
             cover = min(_union(self.pictures) / (width * height), 1.0)
+            if not hidden and not body:  # no machine-readable text outside the edge bands: images of any size count
+                images = 1.0 if self.crowded else min(_union(self.images) / (width * height), 1.0)
             # the covering picture's resolution is its sharpest image's, whatever the order they were painted in: a
-            # mixed-raster scan paints a low-resolution background and its text as a sharp mask
-            figures = [item[4] for item in self.pictures if item[4] is not None]
+            # mixed-raster scan paints a low-resolution background and its text as a sharp mask - on a page with no
+            # text and no image spanning it (a scan written as tiles), its images'
+            source = self.pictures or (self.images if images is not None else [])
+            figures = [item[4] for item in source if item[4] is not None]
             dpi = max(figures) if figures else None
             if self.rotate in (90, 270):
                 width, height = height, width
             wide = width > height
-        hidden = int(min(self.hidden, chars))
-        body = sum(run[2] for run in self.runs if not run[3])  # the shown text outside the edge bands
         return {'n': number_, 'read': True, 'chars': int(chars), 'hidden': hidden,
                 'cover': float(cover), 'dpi': float(dpi) if dpi is not None else None, 'paints': int(self.paints),
                 'turn': [int(item) for item in self.turn], 'rotate': int(self.rotate), 'wide': bool(wide),
-                'widgets': int(widgets), 'body': int(min(body, chars - hidden))}
+                'widgets': int(widgets), 'body': body, 'images': float(images) if images is not None else None}
 
 
 def _clipped(clip, shape):

@@ -149,6 +149,29 @@ def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETT
                     media=b'[0 0 %d %d]' % (int(width), int(height)))
 
 
+def picture_at(pixels, x: float, y: float, width: float, height: float, *, pagesize=LETTER) -> bytes:
+    """A page with one picture of ``pixels`` placed at (``x``, ``y``), ``width`` x ``height`` points, and no text: a
+    half-letter scan at its own size on Letter, a photo alone on a page (the second refutation, D983)."""
+    return one_page(b'q %.3f 0 0 %.3f %.3f %.3f cm /Im1 Do Q' % (width, height, x, y),
+                    b'<< /XObject << /Im1 5 0 R >> >>', objects={5: gray_image(*pixels)},
+                    media=b'[0 0 %d %d]' % (int(pagesize[0]), int(pagesize[1])))
+
+
+def tiles(across: int, down: int, pixels=(2550, 3300)) -> bytes:
+    """A full-page scan written as ``across`` x ``down`` abutting tiles, one image each - as tiff2pdf writes a tiled
+    TIFF - so that no tile spans the page; no text (D983)."""
+    width, height = LETTER[0] / across, LETTER[1] / down
+    ops, names, objects = [], [], {}
+    for row in range(down):
+        for column in range(across):
+            number = 5 + len(objects)
+            ops.append(b'q %.3f 0 0 %.3f %.3f %.3f cm /T%d Do Q'
+                       % (width, height, column * width, row * height, number))
+            names.append(b'/T%d %d 0 R' % (number, number))
+            objects[number] = gray_image(pixels[0] // across, pixels[1] // down)
+    return one_page(b' '.join(ops), b'<< /XObject << ' + b' '.join(names) + b' >> >>', objects=objects)
+
+
 LAST_LINES = ('Attestation: I was present for the entire procedure.',
               'Procedure: colonoscopy with snare polypectomy (45385).',
               'Electronically signed by Made-up Surgeon, MD 10/14/2026')
