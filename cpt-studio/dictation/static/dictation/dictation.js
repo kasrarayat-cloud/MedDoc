@@ -1627,6 +1627,27 @@ function rowText(titles, cells) {
   return cells.map((cell, at) => (cell ? `${titles[at]}${LABEL_SEPARATOR}${cell}` : '')).filter(Boolean).join(ROW_SEPARATOR);
 }
 
+// Release 4.5 (the lead's D958): a cell's bold run as lane N names it - `strong`, [i, j], its words i to j by the one
+// space they are joined with - or null for none (and for anything that is no run inside the cell's words: the page never
+// draws a run of its own). cellWords draws it: the words before it in a plain .cell-lead span, the run in <strong>, the
+// words after it plain - the joining words keep their weight and size, never greyed or shrunk - and drawnRuns reads it
+// back from that drawing, as drawnLines reads each row line back from its cells.
+function cellRun(cell) {
+  const run = cell?.strong;
+  const words = text(cell?.text);
+  if (!words || !Array.isArray(run) || run.length !== 2 || !run.every(Number.isSafeInteger)) return null;
+  return run[0] >= 0 && run[0] <= run[1] && run[1] < words.split(' ').length ? run : null;
+}
+
+function cellWords(cell) {
+  const run = cellRun(cell);
+  if (!run) return escapeHtml(text(cell?.text));
+  const words = text(cell.text).split(' ');
+  const lead = run[0] ? `<span class="cell-lead">${escapeHtml(`${words.slice(0, run[0]).join(' ')} `)}</span>` : '';
+  const after = run[1] + 1 < words.length ? escapeHtml(` ${words.slice(run[1] + 1).join(' ')}`) : '';
+  return `${lead}<strong>${escapeHtml(words.slice(run[0], run[1] + 1).join(' '))}</strong>${after}`;
+}
+
 // The sentences a line holds: a line's own, and on a row line each cell's (a cell is a sentence, acted on by its id).
 function lineSentences(line) {
   return items(line?.sentences).concat(...items(line?.cells).map(cell => items(cell.sentences)));
@@ -2067,11 +2088,13 @@ function tableView(lines, start, end, review, editing) {
         + `<button type="button" class="link" data-action="delete-sentence" data-sentence="${escapeHtml(sentence.id)}">Delete${which(at)}</button>`).join('')
         + (sentences.some(sentence => holders(review, sentence.id).length) ? '<span class="held">Held until you decide the words beside it</span>' : '')
         + (text(cell.text) ? '' : `<button type="button" class="link" data-action="type-cell" data-item="${escapeHtml(item)}" data-column="${escapeHtml(text(cell.column))}">Type it</button>`);
-      return `<td><span class="line-text cell-text">${escapeHtml(text(cell.text))}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
+      return `<td><span class="line-text cell-text">${cellWords(cell)}</span>${acts ? ` <span class="line-actions">${acts}</span>` : ''}</td>`;
     });
     // R5-ACTS-3: a held Delete is said held to a screen reader too - aria-disabled, described by its held words
     const held = rowItemAsks(review, item);
-    rows.push(`<tr data-line="${index}"><th scope="row"><span class="row-tag">Row ${index - start + 1}</span></th>${cells.join('')}`
+    // D958: a row a leg said on its own opens - its first cell's bold run - is drawn with a heavier rule above it (.side)
+    const side = cellRun(items(lines[index].cells)[0]) ? ' class="side"' : '';
+    rows.push(`<tr data-line="${index}"${side}><th scope="row"><span class="row-tag">Row ${index - start + 1}</span></th>${cells.join('')}`
       + '<td><button type="button" class="link" data-action="delete-row" '
       + `data-item="${escapeHtml(item)}"${held ? ` aria-disabled="true" aria-describedby="row-held-${escapeHtml(item)}"` : ''}>`
       + `Delete the row</button>${held ? `<span class="held" id="row-held-${escapeHtml(item)}">${escapeHtml(ROW_ITEM_HELD_TEXT)}</span>` : ''}</td></tr>`);
@@ -3661,7 +3684,7 @@ function showNote(detail, poll = false) {
   // S3) and no Discard, act or Sign of this note in flight
   if (asked && asked.nav === page.nav && asked.id === detail.id && asked.draft === detail.review?.draft && check === 'done'
     && signReady(detail.review) && !dialogOpen() && !$('#discardDialog')?.open && !$('#signDialog')?.open
-    && !discardOut(detail.id) && textDigest(drawnNote(detail.review) ?? '') === asked.pressed) signNote();
+    && !discardOut(detail.id) && textDigest(signedText(detail.review) ?? '') === asked.pressed) signNote();
 }
 
 // The lead's B4 brief (repair 3's left item): while one note act is out (D800 (2) sends no other), the note's other acts
@@ -3905,6 +3928,53 @@ function drawnLines(review) {
   return at === pieces.length ? out : null;
 }
 
+// The bold runs drawn (D958), read back from the drawing - each cell's <strong>, its place among the cell's words by the
+// .cell-lead words drawn before it - as [line, column, i, j]: its row line's place among the note's lines, its cell's
+// column, its first and last word, in the order lane R's note_text.strong_runs names them ([] for none); null when a
+// drawn run is not one run of its cell's words where its lead says. The page's one copy of what the server signs after
+// the shown text, as rowText is of the row line: read from what is drawn, never from the payload.
+function drawnRuns(review) {
+  const spans = $$('#noteLines .line-text');
+  const lines = noteLines(review);
+  const out = [];
+  let at = 0;
+  let whole = true;
+  lines.forEach((line, index) => {
+    if (line.kind !== 'row') {
+      at += 1;
+      return;
+    }
+    const width = items(line.cells).length;
+    if (!sameTable(lines[index - 1], line)) at += width;  // its table's column titles, drawn once before its rows
+    spans.slice(at, at + width).forEach((span, column) => {
+      const strong = span?.querySelector?.('strong');
+      if (!strong) return;
+      const before = String(span.querySelector('.cell-lead')?.textContent ?? '');
+      const bold = String(strong.textContent ?? '');
+      const drawn = String(span.textContent ?? '');
+      const next = drawn.slice(before.length + bold.length);
+      if (!bold || bold.includes('  ') || !drawn.startsWith(before + bold) || (before && !before.endsWith(' '))
+        || (next && !next.startsWith(' '))) whole = false;
+      const first = before ? before.split(' ').length - 1 : 0;
+      out.push([index, column, first, first + bold.split(' ').length - 1]);
+    });
+    at += width;
+  });
+  return whole ? out : null;
+}
+
+// What the Sign carries the digest of (N12; D958: the bold runs are part of what he signs): the drawn note (drawnNote)
+// and - only when a cell is drawn bold - what lane R's note_text.signed_text adds after the shown text: a line break, the
+// character U+0002 (which no printed line holds) and the compact JSON of the runs read back from the drawing (drawnRuns);
+// null when what is drawn is not the note. A note with no bold run signs exactly the drawn note, as before.
+const STRONG_TAIL = '\n\u0002';
+function signedText(review) {
+  const shown = drawnNote(review);
+  const runs = shown === null ? null : drawnRuns(review);
+  if (shown === null || runs === null) return null;
+  return runs.length ? `${shown}${STRONG_TAIL}${JSON.stringify(runs)}` : shown;
+}
+
 // The note exactly as it is on the screen now (ID-1, PAGE-2): the drawn lines (drawnLines) joined by line breaks - or
 // null when what is drawn is not every line of the note, each as the server composed it (a line an open box hides, a
 // line missing, a cell drawn under another title), which nothing may sign. N12's digest is of this text; the server
@@ -3945,11 +4015,11 @@ async function signNote() {
   if (check === 'needed') {
     // D619 (3): his press is what may open the Sign box when the check ends - named now, at the press, over the drawing
     // it was pressed on (LC6-A); any act of his after it cancels it (onClick), and the check's end opens nothing else
-    page.lineCheck = { nav: page.nav, id: page.dictationId, draft: review.draft, pressed: textDigest(drawnNote(review) ?? '') };
+    page.lineCheck = { nav: page.nav, id: page.dictationId, draft: review.draft, pressed: textDigest(signedText(review) ?? '') };
     checkLines(page.lineCheck);
     return;
   }
-  const shown = drawnNote(review);
+  const shown = signedText(review);  // D958: the drawn note, and the bold runs drawn when there are any
   if (shown === null) {
     showError('noteError', NOT_DRAWN_TEXT);
     return;
@@ -3976,7 +4046,7 @@ async function signGo() {
     showError('noteError', EDIT_OPEN_TEXT);
     return;
   }
-  const shown = drawnNote(review);
+  const shown = signedText(review);  // D958: the drawn note, and the bold runs drawn when there are any
   if (shown === null) {
     showError('noteError', NOT_DRAWN_TEXT);
     return;
@@ -4463,6 +4533,8 @@ if (typeof module === 'object' && module.exports) {
     finishingOf, openBox, closeActs, SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, ownType,
     // lane B's B1, step T8 (BUILD-PLAN 3.7): a table section's rows drawn as one table, and read back from it
     rowText, drawnLines, tableView, noteLinesView, cellPlace, lineSentences, rowHeld,
+    // release 4.5 (the lead's D958): a cell's bold run drawn, read back and signed
+    cellRun, cellWords, drawnRuns, signedText, STRONG_TAIL,
     // lane B's B2, step A7 (BUILD-PLAN 2.2, 4.4): Auto on the page
     AUTO, STATE_LABELS, typeChosen, typeView, chooseView, chooseType,
     // lane B's B6c (the lead's D833 (B)): the dictation beside each table, its rows' words marked; the Sign box's sentence

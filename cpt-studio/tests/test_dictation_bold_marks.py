@@ -26,8 +26,10 @@ import types
 import uuid
 import zoneinfo
 from datetime import datetime
+from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.test import SimpleTestCase
 
 from dictation import library
@@ -696,6 +698,32 @@ class RecordedDraftsTests(BoldCase):
                         self.assertEqual(note_text.render(document), note_text.render(document_plain))
         self.assertGreater(seen, 20, 'the recorded labelled table drafts are read')
         self.assertGreater(bolded, 50, 'and their marks print bold')
+
+
+class PageParityTests(BoldCase):
+    """ONE fixture for the page and the server (tests/frontend/strong-tail.json): the review lane N serves for the marked
+    draft, its runs and its signed digest. The server is held to it here; tests/frontend/dictation.test.cjs draws it and
+    holds the page's read-back (drawnRuns) and its Sign's digest to it - so the page's tail and the server's cannot drift
+    apart without one of the two failing."""
+
+    def test_the_server_serves_and_signs_the_fixture_the_page_is_held_to(self):
+        fixture = json.loads((Path(settings.BASE_DIR) / 'tests' / 'frontend' / 'strong-tail.json')
+                             .read_text(encoding='utf-8'))
+        evaluation = Note().evaluate()
+        review = json.loads(json.dumps(evaluation.review()))
+        self.assertEqual(fixture['review'], review)
+        lines = note_text.shown_lines(evaluation.composition, strict=False)
+        self.assertEqual(fixture['runs'], note_text.strong_runs(lines))
+        self.assertEqual(len(fixture['runs']), 8)
+        self.assertEqual(fixture['signed_sha256'], evaluation.sha256)
+        self.assertEqual(fixture['signed_sha256'], review['shown_sha256'])
+        self.assertEqual(fixture['signed_sha256'], hashlib.sha256(
+            (review['shown_text'] + '\n\u0002' + json.dumps(fixture['runs'], separators=(',', ':'))).encode('utf-8'))
+            .hexdigest())
+        # the runs as the page draws them: each from a row line's cell, its column the cell's place in that line
+        rows = {at: line for at, line in enumerate(review['lines']) if line['kind'] == 'row'}
+        self.assertEqual(fixture['runs'], [[at, column, *cell['strong']] for at, line in rows.items()
+                                           for column, cell in enumerate(line['cells']) if cell['strong']])
 
 
 def _document_xml(data) -> str:
