@@ -148,6 +148,23 @@ def pasted(margins=WORD_MARGINS['normal'], pixels=(1950, 2700), *, pagesize=LETT
                     media=b'[0 0 %d %d]' % (int(width), int(height)))
 
 
+def rgba_scan(pixels=(2550, 3300)) -> bytes:
+    """A picture-only page saved with an alpha channel - a fully opaque RGBA PNG, as a screenshot is - which reportlab
+    writes with a soft mask (/SMask), as Chrome, Quartz and LibreOffice do (refutation D976)."""
+    from PIL import Image
+
+    picture = Image.open(io.BytesIO(png(*pixels))).convert('RGBA')
+    out = io.BytesIO()
+    picture.save(out, format='PNG')
+    buffer, page = _canvas()
+    from reportlab.lib.utils import ImageReader
+
+    page.drawImage(ImageReader(io.BytesIO(out.getvalue())), 0, 0, width=LETTER[0], height=LETTER[1], mask='auto')
+    page.showPage()
+    page.save()
+    return buffer.getvalue()
+
+
 def figure(height_share: float = 0.5, *, caption: str = 'Figure 1: a made-up chart of the week.') -> bytes:
     """A full-width figure over ``height_share`` of the page's height with a caption under it: never a covering picture
     below COVER_AREA (a half-page figure is not a picture of a page)."""
@@ -292,6 +309,27 @@ def one_page(content: bytes, resources: bytes = b'<< >>', *, page_extra: bytes =
              4: stream(b'', content)}
     found.update(objects or {})
     return assemble(found)
+
+
+HELVETICA = b'/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>'
+
+
+def typed_ops(lines: int = 40, *, mode: int = 0, top: int = 738, gs: bytes = b'') -> bytes:
+    """Content operators for ``lines`` typed lines (Helvetica 10 on 12 points, from (54, ``top``)) in render mode
+    ``mode``, under the graphics state named ``gs`` when one is given (resources: HELVETICA, and gs's ExtGState)."""
+    shown = b''.join(b'(%s) Tj T* ' % line.encode() for line in text_lines(lines))
+    text = b'BT /F1 10 Tf 12 TL %d Tr 54 %d Td ' % (mode, top) + shown + b'ET'
+    return b'q /' + gs + b' gs ' + text + b' Q' if gs else text
+
+
+def washed(alpha: float, *, typed_before: int = 0, typed_after: int = 0) -> bytes:
+    """A full-page scan painted at the fill alpha ``alpha`` (an ExtGState /ca: a watermark, or a faded picture), with
+    ``typed_before`` typed lines painted before it (under it) and ``typed_after`` after it (over it)."""
+    content = ((typed_ops(typed_before) + b' ' if typed_before else b'') + b'q /G0 gs 612 0 0 792 0 0 cm /Im1 Do Q'
+               + (b' ' + typed_ops(typed_after) if typed_after else b''))
+    resources = (b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' /ExtGState << /G0 << /Type /ExtGState /ca '
+                 + repr(float(alpha)).encode() + b' >> >> >>')
+    return one_page(content, resources, objects={5: gray_image(2550, 3300)})
 
 
 def form_with_matrix(width: int = 2550, height: int = 3300) -> bytes:

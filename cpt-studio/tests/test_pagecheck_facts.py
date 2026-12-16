@@ -172,6 +172,22 @@ class KindTests(SimpleTestCase):
         self.assertGreater(first(raw)['chars'], 2000)
         self.assertEqual(first(raw)['hidden'], 0)
 
+    def test_a_see_through_picture_counts_toward_covering_and_hides_nothing(self):
+        # refutation D976 (MEDIUM): an image with a soft mask - a fully opaque picture of a page saved with an alpha
+        # channel - never counted toward a covering picture, whatever its mask held
+        self.assertIn(b'/SMask', corpus.rgba_scan())
+        raw, _made, warned = checked(corpus.rgba_scan())
+        self.assertEqual((warned, first(raw)['cover']), ({'picture': [1]}, 1.0))
+        self.assertEqual(checked(corpus.washed(0.5))[2], {'picture': [1]})  # a faded picture of a page
+        # a watermark painted over a typed page: counted, yet its text (PICTURE_CHARS) keeps it from being a picture,
+        # and see-through, it hides none of the text under it
+        raw, _made, warned = checked(corpus.washed(0.3, typed_before=40))
+        self.assertEqual((warned, first(raw)['cover'], first(raw)['hidden']), ({}, 1.0, 0))
+        self.assertGreater(first(raw)['chars'], 1000)
+        raw, _made, warned = checked(corpus.washed(0.0))  # painted at alpha 0: it shows nothing
+        self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
+        self.assertEqual(checked(corpus.washed(1.0, typed_before=40))[2], {'hidden_text': [1]})  # opaque: it hides
+
     def test_scan_strips_a_scan_inside_a_form_and_inline_images(self):
         self.assertEqual(checked(corpus.scan(strips=10))[2], {'picture': [1]})
         raw, _made, warned = checked(corpus.form_with_matrix())

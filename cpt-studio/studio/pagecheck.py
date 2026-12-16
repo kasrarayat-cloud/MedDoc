@@ -44,7 +44,7 @@ import logging
 import math
 import re
 import time
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from . import dates  # Django-free at import: its limits and its PDF turn (the date stage's own reads)
 
@@ -754,13 +754,24 @@ def _page(page, number_: int, deadline: float) -> dict:
     return visitor.facts(number_, chars, _widgets(page))
 
 
+class _State(NamedTuple):
+    """The part of the graphics state the visitor follows, saved by q and by each form."""
+    matrix: tuple = IDENTITY  # the current transformation matrix
+    mode: int = 0  # the text render mode
+    fill: float = 1.0  # the non-stroking alpha (/ca): text filled and images painted with it
+    stroke: float = 1.0  # the stroking alpha (/CA): text stroked with it
+    masked: bool = False  # a soft mask (/SMask in the graphics state) is in force
+    width: int = 1  # bytes per character code of the current font
+
+
 class _Visitor:
     """What one page's operations show, followed through visitor_operand_before and visitor_operand_after: the
-    graphics state (the matrix, the text render mode, whether painting is see-through, the current font's code width)
-    saved by q and by each form, the resources of the form being read, the text shown at each right angle, the text
-    hidden (render mode 3 or 7, or under an opaque covering picture painted after it), the path paints, and every image
-    spanning the page. It never raises but _Deadline at the page's top level; anything else it cannot follow makes the
-    page unread (``broken``)."""
+    graphics state (_State: the matrix, the text render mode, the fill and stroke alpha, a soft mask, the current font's
+    code width) saved by q and by each form, the resources of the form being read, the text shown at each right angle,
+    the text hidden (render mode 3 or 7, or under an opaque covering picture painted after it), the path paints, and
+    every image spanning the page - a see-through one (a soft mask, an alpha under 1) counts toward a covering picture
+    but hides nothing, and one painted at alpha 0 shows nothing. It never raises but _Deadline at the page's top level;
+    anything else it cannot follow makes the page unread (``broken``)."""
 
     def __init__(self, box, rotate, unit, deadline, resources):
         from pypdf.generic import NameObject, TextStringObject
@@ -768,8 +779,7 @@ class _Visitor:
         self.names, self.texts = NameObject, TextStringObject
         self.box, self.rotate, self.unit, self.deadline = box, rotate, unit, deadline
         self.resources = resources if isinstance(resources, dict) else {}
-        # (matrix, render mode, alpha below 1, soft mask, bytes per character code)
-        self.state = (IDENTITY, 0, False, False, 1)
+        self.state = _State()
         self.saved, self.frames, self.dos = [], [], []
         self.runs, self.hidden, self.turn, self.paints, self.pictures = [], 0, [0, 0, 0, 0], 0, []
         self.compared, self.calls, self.broken, self.late = 0, 0, False, False
@@ -823,7 +833,6 @@ class _Visitor:
     # -- the operations ----------------------------------------------------------------------------------------------
 
     def _operation(self, operator, operands, tm):
-        matrix, mode, faint, masked, width = self.state
         if operator == b'q':
             if len(self.saved) >= STACK_DEPTH:
                 self.broken = True
@@ -835,15 +844,15 @@ class _Visitor:
                 self.state = self.saved.pop()
         elif operator == b'cm':
             given = _matrix(operands)
-            product = _mult(given, matrix) if given is not None else None
+            product = _mult(given, self.state.matrix) if given is not None else None
             if product is not None:  # one that cannot be followed is left out (pypdf's own extractor resets instead)
-                self.state = (product, mode, faint, masked, width)
+                self.state = self.state._replace(matrix=product)
         elif operator == b'Tr':
             given = operands[0] if isinstance(operands, list) and operands else None
             if type(given) is not bool and isinstance(given, int) and 0 <= given <= 7:
-                self.state = (matrix, int(given), faint, masked, width)
+                self.state = self.state._replace(mode=int(given))
         elif operator == b'Tf':
-            self.state = (matrix, mode, faint, masked, self._code_width(operands))
+            self.state = self.state._replace(width=self._code_width(operands))
         elif operator == b'gs':
             self._graphics_state(operands)
         elif operator in SHOW_TEXT:
@@ -871,17 +880,19 @@ class _Visitor:
         return 2 if isinstance(font, dict) and font.get('/Subtype') == '/Type0' else 1
 
     def _graphics_state(self, operands):
-        matrix, mode, faint, masked, width = self.state
         found = self._named('/ExtGState', operands)
         if not isinstance(found, dict):
             return
-        if '/ca' in found:
-            alpha = _real(_resolve(found.get('/ca')))
-            faint = alpha is not None and alpha < 1
+        changed = {}
+        for key, field in (('/ca', 'fill'), ('/CA', 'stroke')):
+            if key in found:
+                alpha = _real(_resolve(found.get(key)))
+                if alpha is not None:  # an alpha that is not a number is left as it was, as a viewer ignores it
+                    changed[field] = min(max(alpha, 0.0), 1.0)
         if '/SMask' in found:
             mask = _resolve(found.get('/SMask'))
-            masked = mask is not None and mask != '/None'
-        self.state = (matrix, mode, faint, masked, width)
+            changed['masked'] = mask is not None and mask != '/None'
+        self.state = self.state._replace(**changed)
 
     def _codes(self, value) -> int:
         """Character codes in one shown string, spaces left out where the font's codes are single bytes."""
@@ -893,8 +904,7 @@ class _Visitor:
             raw = bytes(value)
         else:
             return 0
-        width = self.state[4]
-        return len(raw) // 2 if width == 2 else len(raw) - raw.count(b' ')
+        return len(raw) // 2 if self.state.width == 2 else len(raw) - raw.count(b' ')
 
     def _show(self, operator, operands, tm):
         items = operands if isinstance(operands, list) else []
@@ -907,7 +917,7 @@ class _Visitor:
         shown = sum(self._codes(item) for item in items)
         if shown <= 0:
             return
-        shown_at = _mult(_matrix(tm) or IDENTITY, self.state[0])
+        shown_at = _mult(_matrix(tm) or IDENTITY, self.state.matrix)
         if shown_at is None:
             return
         a, b, _c, _d, x, y = shown_at
@@ -916,7 +926,7 @@ class _Visitor:
             quarter = int(((angle + 45) % 360) // 90)
             if abs((angle - quarter * 90 + 180) % 360 - 180) <= TURN_TOLERANCE:
                 self.turn[quarter] += shown
-        if self.state[1] in HIDDEN_MODES:
+        if self.state.mode in HIDDEN_MODES:
             self.hidden += shown
         elif self.box is not None and self.box[0] <= x <= self.box[2] and self.box[1] <= y <= self.box[3]:
             if len(self.runs) >= TEXT_RUNS:
@@ -944,10 +954,9 @@ class _Visitor:
             return False
         own = _matrix(_resolve(target.get('/Matrix'))) or IDENTITY
         resources = _resolve(target.get('/Resources'))
-        matrix, mode, faint, masked, width = self.state
         self.frames.append((self.resources, self.state, len(self.saved)))
         self.resources = resources if isinstance(resources, dict) else self.resources
-        self.state = (_mult(own, matrix) or matrix, mode, faint, masked, width)
+        self.state = self.state._replace(matrix=_mult(own, self.state.matrix) or self.state.matrix)
         return True
 
     def _close_form(self):
@@ -956,13 +965,15 @@ class _Visitor:
 
     def _image(self, width, height, *, stencil, soft, keyed):
         """An image painted through the current matrix (the unit square): one that spans COVER_SPAN of the page's
-        width or height (a picture of a page inside margins, a scan strip) and is not see-through counts toward a
-        covering picture, with its lower dpi figure; one that is also opaque hides the text painted before it where it
-        lies."""
-        if self.box is None:
+        width or height (a picture of a page inside margins, a scan strip) counts toward a covering picture, with its
+        lower dpi figure - a see-through one too (a soft mask, a fill alpha under 1: a picture of a page saved with an
+        alpha channel is written with a soft mask, and a watermark over a typed page is never a picture, whose text the
+        picture rule's PICTURE_CHARS already counts); one painted at fill alpha 0 shows nothing and counts for nothing.
+        Only an opaque one (no soft mask, alpha 1, neither a stencil nor colour-keyed) hides the text painted before it
+        where it lies."""
+        if self.box is None or self.state.fill <= 0:
             return
-        matrix, _mode, faint, masked, _width = self.state
-        a, b, c, d, e, f = matrix
+        a, b, c, d, e, f = self.state.matrix
         xs, ys = (e, e + a, e + c, e + a + c), (f, f + b, f + d, f + b + d)
         left, bottom = max(min(xs), self.box[0]), max(min(ys), self.box[1])
         right, top = min(max(xs), self.box[2]), min(max(ys), self.box[3])
@@ -971,8 +982,6 @@ class _Visitor:
             return
         if (right - left) < COVER_SPAN * page_width and (top - bottom) < COVER_SPAN * page_height:
             return  # a logo, a photo of a grid: never part of a covering picture
-        if faint or masked or soft:
-            return  # see-through (a watermark): it covers nothing
         if len(self.pictures) >= PICTURES:
             self.broken = True
             return
@@ -980,8 +989,8 @@ class _Visitor:
         figures = [pixels / inches for pixels, inches in ((width, across), (height, down)) if pixels and inches > 0]
         figures = [figure for figure in figures if math.isfinite(figure)]
         self.pictures.append((left, bottom, right, top, min(figures) if figures else None))
-        if stencil or keyed or not self.runs:
-            return  # a stencil or a keyed image lets what is under it show
+        if stencil or keyed or soft or self.state.masked or self.state.fill < 1 or not self.runs:
+            return  # a stencil, a keyed or a see-through image lets what is under it show
         kept = []
         for x, y, shown in self.runs:
             if left <= x <= right and bottom <= y <= top:
