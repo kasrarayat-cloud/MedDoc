@@ -271,18 +271,57 @@ class KindTests(SimpleTestCase):
         self.assertEqual(first(checked(corpus.cropped_form())[0])['cover'], 0.0)
         self.assertEqual(checked(corpus.cropped_form(b'[0 0 612 792]'))[2], {'picture': [1]})
 
-    def test_under_a_clip_that_is_not_a_known_rectangle_a_picture_neither_covers_nor_hides(self):
+    def test_under_a_clip_that_is_not_an_upright_rectangle_a_picture_counts_within_its_bounding_box(self):
+        # the second refutation (D983, HIGH): a clip that was not a known rectangle dropped the picture altogether, so a
+        # picture-only page under a turned clip - showing over 0.68 of the page - read "checked, no warnings". A clip is
+        # now its bounding box through the matrix (control points included; the page for glyphs): where its shape is
+        # not followed the picture is counted where it may not show, the safe side, never dropped
         turned = b'0.7071 0.7071 -0.7071 0.7071 306 0 cm 0 0 600 600 re W n'
-        for name, clip, placed in (('a curve', b'306 396 m 400 500 450 600 500 396 c h W n', b'612 0 0 792 0 0'),
-                                   ('two rectangles', b'0 0 300 792 re 312 0 300 792 re W n', b'612 0 0 792 0 0'),
-                                   ('a turned rectangle', turned, b'1400 0 0 1400 -700 -700'),
-                                   ('glyphs (render mode 7)', b'BT /F1 40 Tf 7 Tr 100 400 Td (CLIP) Tj ET',
-                                    b'612 0 0 792 0 0')):
+        rounded = (b'18 0 m 594 0 l 612 0 612 0 612 18 c 612 774 l 612 792 612 792 594 792 c 18 792 l 0 792 0 792 '
+                   b'0 774 c 0 18 l 0 0 0 0 18 0 c h W n')  # a page clip with rounded corners
+        page = b'612 0 0 792 0 0'
+        for name, clip, placed, expected in (
+                ('a turned rectangle', turned, b'1400 0 0 1400 -700 -700', {'picture': [1], 'low_resolution': [1]}),
+                ('rounded corners', rounded, page, {'picture': [1]}),
+                ('two rectangles', b'0 0 300 792 re 312 0 300 792 re W n', page, {'picture': [1]}),
+                ('a corner 0.001 pt off', b'0 0 m 612 0 l 612 792 l 0.001 792 l h W n', page, {'picture': [1]}),
+                ('glyphs (render mode 7)', b'BT /F1 40 Tf 7 Tr 100 400 Td (CLIP) Tj ET', page, {'picture': [1]})):
             with self.subTest(clip=name):
+                raw, _made, warned = checked(corpus.clipped(clip, placed=placed))
+                self.assertEqual((warned, first(raw)['cover']), (expected, 1.0))
+                # typed lines painted first lie inside the clip's box: the picture painted over them hides them - so
+                # it does where it shows (the turned picture's own corners lie over most of them, the two columns
+                # over all but a 12-point gap) and, for the glyphs' outlines, where it may not: counted over, the
+                # safe side (a page called hidden text, never a scan's layer read as typed text)
                 raw, _made, warned = checked(corpus.clipped(clip, placed=placed, typed=40))
-                self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
-                self.assertLessEqual(first(raw)['hidden'], 4)  # the typed lines are not hidden (only 'CLIP' itself)
-                self.assertEqual(checked(corpus.clipped(clip, placed=placed))[2], {})
+                self.assertEqual(list(warned)[0], 'hidden_text')
+                self.assertEqual(first(raw)['hidden'], first(raw)['chars'])
+        # a curve whose box spans neither 70% of the page's width nor of its height is not a picture of a page, and
+        # hides none of the typed lines outside its box
+        curve = b'306 396 m 400 500 450 600 500 396 c h W n'
+        self.assertEqual(checked(corpus.clipped(curve))[2], {})
+        raw, _made, warned = checked(corpus.clipped(curve, typed=40))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['cover']), ({}, 0, 0.0))
+
+    def test_a_page_turned_by_pypdfs_own_merge_or_placed_under_a_turned_matrix_is_a_picture(self):
+        # the second refutation (D983, HIGH): pypdf's own merge_transformed_page writes its clip inside the turn, so a
+        # scan turned half a degree, a scan over its own text layer and a 146-dpi scan read "checked, no warnings", as
+        # did a scan kept in a form placed under a cm turned 0.3 degrees (\includegraphics[angle], imposition)
+        raw, _made, warned = checked(corpus.merged(corpus.scan(), 0.5))
+        self.assertEqual((warned, first(raw)['cover']), ({'picture': [1]}, 1.0))
+        self.assertAlmostEqual(first(raw)['dpi'], 300.0, places=3)
+        raw, made, warned = checked(corpus.merged(corpus.scan(under=40), 0.5))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['chars']), ({'hidden_text': [1]}, 1836, 1836))
+        self.assertIn('checked against hidden text on page 1',
+                      pc.line_note(made, [{'text': 'A cited sentence.', 'page': 1}], True)['text'])
+        self.assertEqual(checked(corpus.merged(corpus.scan((1240, 1604)), 0.5))[2],
+                         {'picture': [1], 'low_resolution': [1]})
+        raw, _made, warned = checked(corpus.turned_form(0.3))
+        self.assertEqual((warned, first(raw)['cover']), ({'picture': [1]}, 1.0))
+        # the controls: no turn, and a quarter turn (a 792 x 612 picture on a 612 x 792 page covers 0.773)
+        self.assertEqual(checked(corpus.merged(corpus.scan(), 0))[2], {'picture': [1]})
+        raw, _made, warned = checked(corpus.turned_form(90))
+        self.assertEqual((warned, round(first(raw)['cover'], 3)), ({'picture': [1]}, 0.773))
 
     def test_scan_strips_a_scan_inside_a_form_and_inline_images(self):
         self.assertEqual(checked(corpus.scan(strips=10))[2], {'picture': [1]})

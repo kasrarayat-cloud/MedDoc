@@ -6,6 +6,7 @@ tests/test_bulk_refute2.py builds a scan - and crafted bytes for what reportlab 
 an inline image, cyclic forms, broken numbers, a scan pasted into a Word file inside its margins). Every
 word is invented; no real document is read. Imports nothing of Django, so a calibration run can load it by path."""
 import io
+import math
 import zlib
 
 LETTER = (612.0, 792.0)
@@ -468,6 +469,35 @@ def form_without_resources(resources: bytes = b'', *, cyclic: bool = False, widt
     return one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> >>', objects={
         5: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] ' + resources,
                   (b'/Fm1 Do ' if cyclic else b'') + inline)})
+
+
+def merged(data: bytes, degrees: float) -> bytes:
+    """The first page of ``data`` merged onto a blank Letter page, turned ``degrees`` about its centre, by pypdf's own
+    PageObject.merge_transformed_page - which writes the merged content's clip (its crop box) inside the turn, as a
+    deskew or an imposition tool writes one (the second refutation, D983)."""
+    from pypdf import PageObject, PdfReader, PdfWriter, Transformation
+
+    source = PdfReader(io.BytesIO(data)).pages[0]
+    page = PageObject.create_blank_page(width=LETTER[0], height=LETTER[1])
+    page.merge_transformed_page(source, Transformation().translate(-306, -396).rotate(degrees).translate(306, 396))
+    writer = PdfWriter()
+    writer.add_page(page)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def turned_form(degrees: float, pixels=(2550, 3300)) -> bytes:
+    """A full-page scan kept in a Form XObject (/BBox the page, no /Matrix) and placed under a cm turned ``degrees``
+    about the page's centre, as \\includegraphics[angle=...] or an imposition tool places a page (D983)."""
+    turn = math.radians(degrees)
+    a, b, c, d = math.cos(turn), math.sin(turn), -math.sin(turn), math.cos(turn)
+    e, f = 306 - (a * 306 + c * 396), 396 - (b * 306 + d * 396)
+    return one_page(b'q %.6f %.6f %.6f %.6f %.4f %.4f cm /Fm1 Do Q' % (a, b, c, d, e, f),
+                    b'<< /XObject << /Fm1 5 0 R >> >>', objects={
+                        5: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] '
+                                  b'/Resources << /XObject << /Im1 6 0 R >> >>', b'q 612 0 0 792 0 0 cm /Im1 Do Q'),
+                        6: gray_image(*pixels)})
 
 
 def cyclic_forms() -> bytes:

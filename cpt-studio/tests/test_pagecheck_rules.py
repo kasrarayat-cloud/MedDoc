@@ -40,7 +40,7 @@ def stored(*pages_, total=None, **document):
 
 class ThresholdTests(SimpleTestCase):
     def test_the_calibrated_thresholds_are_pinned(self):
-        self.assertEqual(pc.VERSION, 'cptstudio-page-check@2')
+        self.assertEqual(pc.VERSION, 'cptstudio-page-check@3')
         self.assertEqual((pc.COVER_SPAN, pc.COVER_AREA), (0.7, 0.55))
         self.assertEqual((pc.PICTURE_CHARS, pc.HIDDEN_CHARS), (200, 50))
         self.assertEqual((pc.DRAWN_CHARS, pc.DRAWN_PAINTS), (20, 1000))
