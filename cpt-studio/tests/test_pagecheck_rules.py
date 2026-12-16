@@ -169,6 +169,13 @@ class RecordTests(SimpleTestCase):
         self.assertEqual((broken['ok'], broken['error']), (False, 'unreadable'))
         self.assertEqual(pc.record(raw(), SHA)['ok'], True)  # a file of no page: nothing to check, nothing unread
 
+    def test_a_page_an_answer_skips_is_unread_and_one_past_the_parse_is_left_out(self):
+        made = stored(page(2, **SCAN), page(4), total=5)  # pages 1 and 3 never reported: not read
+        self.assertEqual([(item['n'], item['read']) for item in made['page']], [(1, False), (2, True), (3, False)])
+        self.assertEqual((made['checked'], pc.page_check(made)['text']), (2, 'Pages 1, 3 and 5 were not checked.'))
+        past = stored(page(1), {**page(1), 'n': 201}, total=300)  # the parse never reads past MAX_PAGES
+        self.assertEqual((past['checked'], [item['n'] for item in past['page']]), (1, []))
+
     def test_a_page_beyond_the_count_or_named_twice_is_left_out(self):
         made = stored(page(2, **SCAN), page(2, chars=0), page(9, **SCAN), total=3)
         self.assertEqual(made['warnings'], [{'kind': 'picture', 'pages': [2]}])

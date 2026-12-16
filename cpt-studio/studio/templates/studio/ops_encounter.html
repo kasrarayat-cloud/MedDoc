@@ -190,6 +190,7 @@
     <tr><th>Codes and questions</th><td>{{ item.code_count }} code line(s) · {% if item.diagnosis_count is not None %}{{ item.diagnosis_count }} diagnosis line{{ item.diagnosis_count|pluralize }} · {% elif item.icd10_mode %}diagnoses not listed (the round is not done) · {% else %}diagnoses not listed (ICD-10-CM off) · {% endif %}{{ item.question_count }} question(s)</td></tr>
     <tr><th>Revision</th><td class="mono">{{ item.round.revision_id }}</td></tr>
     {% if item.round.view_pdf_sha256 %}<tr><th>Converted PDF read</th><td class="mono">sha256 {{ item.round.view_pdf_sha256 }}</td></tr>{% endif %}
+    <tr><th>Page check</th><td>{% if item.page_check %}<span class="flag{% if item.page_check.state != 'checked' %} warn{% endif %}">{{ item.page_check.state }}</span>{% if item.page_check.pages is not None %} · {{ item.page_check.pages }} page{{ item.page_check.pages|pluralize }}{% endif %}{% for kind, pages in item.page_check.warnings %} · {{ kind }}{% if pages %} p. {{ pages }}{% endif %}{% empty %} · no warning{% endfor %}{% if item.page_check.text %}<br>{{ item.page_check.text }}{% endif %}<br><span class="mono">{{ item.page_check.version }} · sha256 {{ item.page_check.pdf_sha256|default:"-" }}</span>{% else %}none (a paste, a text file, or a round not checked: not yet at its check, or coded before release 4.5){% endif %}</td></tr>
   </tbody>
 </table></div>
 {% if content and item.answers %}

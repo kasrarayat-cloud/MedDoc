@@ -244,7 +244,7 @@ def record(raw, pdf_sha256) -> dict:
     seen, kept, flagged = set(), [], {}
     for item in raw.get('page') if isinstance(raw.get('page'), list) else ():
         facts = entry(item)
-        if facts is None or facts['n'] in seen or facts['n'] > pages:
+        if facts is None or facts['n'] in seen or facts['n'] > min(pages, MAX_PAGES):
             continue
         seen.add(facts['n'])
         kinds = page_kinds(facts)
@@ -252,6 +252,11 @@ def record(raw, pdf_sha256) -> dict:
             flagged.setdefault(kind, []).append(facts['n'])
         if kinds or not facts['read']:
             kept.append({**facts, 'kinds': kinds})
+    # the parse looks at pages 1, 2, ... in order: a page an answer skips before the last it names was not read, so the
+    # readers' arithmetic (the pages read and unread are the first ones; the rest were never looked at) always holds
+    for missing in sorted(set(range(1, max(seen, default=0) + 1)) - seen):
+        seen.add(missing)
+        kept.append({**entry({'n': missing, 'read': False}), 'kinds': []})
     kept.sort(key=lambda item: item['n'])
     checked = len(seen) - sum(1 for item in kept if not item['read'])
     if pages and not checked:  # not one page could be read: the file was not checked, in time or at all

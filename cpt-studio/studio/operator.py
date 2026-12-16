@@ -60,8 +60,8 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (audit, billing, bulk, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
-               security_events, sessions, specialty, spend, state)
+from . import (audit, billing, bulk, customer, hosts, jobs, models, pagecheck, paging, read_audit, request_meta,
+               second_factor, security_events, sessions, specialty, spend, state)
 from .fable import pricing
 from .fable import result as fable_result
 from .fable import specialty as fable_specialty
@@ -394,6 +394,21 @@ def run_view(run, *, content=False) -> dict:
             'error': run.error if content else ''}
 
 
+def page_check_view(round_):
+    """Release 4.5 (studio.pagecheck): a round's page check as its card shows it, with the content closed - it holds no
+    document content (numbers, booleans and fixed words) -: the state, the file's page count, each warning's kind and
+    pages, why it was not made or which pages were not read (the page's own sentence), the check's version and the PDF's
+    sha256. None when the round has no check (a paste, a text file, a round not yet at its check or coded by release
+    4.4), which the card says apart from a check that could not be made."""
+    stored = getattr(round_, 'page_facts', None)
+    check = pagecheck.page_check(stored)
+    if check is None:
+        return None
+    return {'state': check['state'], 'pages': check['pages'], 'text': check['text'],
+            'warnings': [(item['kind'], pagecheck.pages_phrase(item['pages'])) for item in check['warnings']],
+            'version': stored.get('version'), 'pdf_sha256': stored.get('pdf_sha256')}
+
+
 def round_view(round_, *, content=False) -> dict:
     """A round's card: its metadata always - trigger, state, failure kind, times, cost, revision, the converted PDF's
     sha256, the counts of its codes, questions and answers, and each run's card - and, with ``content`` (release 1, C2),
@@ -421,7 +436,9 @@ def round_view(round_, *, content=False) -> dict:
             # release 3 (R3-12): an automatic round is labelled "automatic, after round N" wherever rounds and their runs
             # are listed - N its round's number (one statement, for an automatic round only)
             'automatic_after': (models.CodingRound.objects.filter(pk=round_.automatic_from_id)
-                                .values_list('number', flat=True).first() if round_.automatic_from_id else None)}
+                                .values_list('number', flat=True).first() if round_.automatic_from_id else None),
+            # release 4.5: the page check, shown with the content closed (page_check_view; the round's own column)
+            'page_check': page_check_view(round_)}
     if not content:
         return view
     done = round_.state == models.CodingRound.DONE
