@@ -224,6 +224,18 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   not a marker ends the section it is in, as END does, so the quote after it goes to the document and never to the line
   before it, a code line's above all; a line led by no such word ("Diagnosis: polyp", "The diagnosis is K63.5.") ends
   nothing, and an answer whose only marker-like lines are its own exact markers reads as release 2 reads it.
+
+The anesthesia block (ruling R1, the owner's D960; the anesthesia build's S2, its plan's section 5). Read only in a
+round marked 'anesthesia@1' - combine and listing take ``anesthesia`` (studio.jobs passes the round's own mark, never
+the live workspace) - so every other round reads exactly as before. Each reader code and each missed code carries an
+"anesthesia" block, its fields and their values prompts.ANESTHESIA_FIELDS' (anesthesia_block reads them). Read
+leniently, as the diagnoses are: a block missing, or one that cannot be read, puts its line at needs_review with CPT
+Studio's own reason (ANESTHESIA_UNREAD) and keeps what was written in the round's problems (ANESTHESIA_WRITTEN); it never
+makes an answer Unreadable, and it never changes the line. A block that reads is copied onto its row as written, its
+absent fields null; a line's minutes stay in its block and its units as it wrote them (the plan's settlement a: nothing
+moves minutes into units, and no time unit is computed). The listing the checker is given carries each line's block as
+the reader wrote it. A review's correct_anesthesia is not read at this revision: what a review states of a block, and the
+holds on a block's times, are a later step's (the plan's section 6).
 """
 from __future__ import annotations
 
@@ -232,10 +244,12 @@ import json
 import math
 import re
 import unicodedata
+from datetime import date
 from typing import Any, NamedTuple, Optional
 
-from .prompts import (CHECKER_MARK, DIAGNOSIS_LISTING_KEYS, DX_MARK, DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK,
-                      LISTING_KEYS, LISTING_KEYS_DX, MISSED_MARK, READER_MARK)
+from .prompts import (ANESTHESIA_BLOCK, ANESTHESIA_FIELDS, ANESTHESIA_KINDS, ANESTHESIA_PROVIDERS, ANESTHETIC_MODES,
+                      CHECKER_MARK, DIAGNOSIS_LISTING_KEYS, DX_MARK, DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK,
+                      LISTING_KEYS, LISTING_KEYS_ANES, LISTING_KEYS_DX, MISSED_MARK, READER_MARK)
 
 READY, NEEDS_ANSWER, NOT_SUPPORTED, NEEDS_REVIEW = 'ready', 'needs_answer', 'not_supported', 'needs_review'
 READER_STATUSES = (READY, NEEDS_ANSWER, NOT_SUPPORTED)
@@ -375,6 +389,17 @@ CORRECTION_LABEL = '{line} correction'
 LIST_CORRECTED = ("The coding review listed {listed}, which the official ICD-10-CM list does not accept for this date of "
                   "service; the code shown is the second check's, so it needs your review.")
 LIST_NO_FACT = 'The official ICD-10-CM list gave no fact for this code, so it was not checked.'
+# The anesthesia build's S2 (ruling R1, the owner's D960; the plan's section 5): CPT Studio's own reason, under
+# 'studio_reason', on a line of an anesthesia round whose block is missing or cannot be read (combine with anesthesia) -
+# unless the line carries one already - and the entry the round's problems keep of what it wrote, the block's JSON as
+# written ('null' for none)
+ANESTHESIA_UNREAD = "The reply's anesthesia details for this line are missing or could not be read."
+ANESTHESIA_WRITTEN = '{line} {code} anesthesia details as written: {written}'
+_LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
+_CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
+_ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
+# the block's fields that may be null, read as null when absent; kind, provider, segments and mode may not
+_ANESTHESIA_NULLABLE = ('add_on_to', 'date', 'minutes', 'physical_status', 'procedure')
 
 
 # The CPT book's marks before a code: "+" an add-on, "#" a resequenced code, at most one of each, in either order.
@@ -536,7 +561,7 @@ def read_checker(message: object) -> dict:
     return parsed
 
 
-def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
+def listing(reader: dict, *, diagnoses: bool = False, anesthesia: bool = False) -> dict[str, list[dict]]:
     """What the checker is given of the reader's answer (FIX-SPEC 1; D370): {'lines': each reader line's line, code,
     units, modifiers and status as the customer is shown them, the ids it names (question_ids, as read: the id of each
     question object it writes among them) and - only when it wrote one without an id, as in today's shape - its own
@@ -549,7 +574,12 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
     line, code as read, status as written, question ids, and a question text written without an id), the questions they
     define on themselves with an id joining 'questions' after the code lines'; and, from release 3.2 (fix 2's second
     half, D-R32-T3 (b)), 'problems': the reader's documentation problems as combine reads them (_problems), which the
-    checker's user text gives after the questions."""
+    checker's user text gives after the questions.
+
+    With ``anesthesia`` (ruling R1, the anesthesia build's S2: a round marked 'anesthesia@1', whose diagnoses are read
+    too): each line also carries its anesthesia block exactly as the reader wrote it, under ANESTHESIA_BLOCK
+    (LISTING_KEYS_ANES; None when it wrote none) - the plan's section 5, so the checker checks times, providers and modes
+    against the reader's own; without it every listing is what it was."""
     questions, listed_by = [], {}
     for asked in _asked(reader, 'reader'):
         questions.append({'id': asked.id, 'question': asked.text, 'affects': asked.affects})
@@ -568,10 +598,10 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
             if line['line'] not in entry['affects']:
                 entry['affects'].append(line['line'])
 
-    lines, keys = [], LISTING_KEYS_DX if diagnoses else LISTING_KEYS
+    lines, keys = [], LISTING_KEYS_ANES if anesthesia else LISTING_KEYS_DX if diagnoses else LISTING_KEYS
     for line, item in zip(_reader_lines(reader), reader.get('codes') or ()):
         values = {**line, 'status': line['listed_status'], 'question_ids': line['refs'].ids,
-                  'diagnosis_pointers': item.get('diagnosis_pointers', [])}
+                  'diagnosis_pointers': item.get('diagnosis_pointers', []), ANESTHESIA_BLOCK: item.get(ANESTHESIA_BLOCK)}
         listed = {key: values[key] for key in keys}
         own = [entry.text for entry in line['asked'] if entry.id is None]
         if own:
@@ -598,7 +628,7 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
 # --- the combination --------------------------------------------------------------------------------------------------
 
 def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_read: bool = True,
-            reader_read: bool = False) -> dict[str, list]:
+            reader_read: bool = False, anesthesia: bool = False) -> dict[str, list]:
     """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
     (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
@@ -615,8 +645,20 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     _unread_status's (the lead's D-X-134: a D line the reader ruled not_supported stays not_supported when its answer
     read exactly, and is what the round read exactly makes it when it did not; every other D and E row is
     needs_review), with CPT Studio's reason under 'studio_reason' (SECTIONS_UNREAD) beside the reader's reason and the
-    second check, which are kept as read; codes, questions and problems are those the round reads either way."""
-    return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read)[0]
+    second check, which are kept as read; codes, questions and problems are those the round reads either way.
+
+    ``anesthesia`` (ruling R1, the anesthesia build's S2: a round marked 'anesthesia@1', studio.jobs passes the round's
+    own mark): each code row - the reader's lines and the checker's missed codes - also carries its block under
+    ANESTHESIA_BLOCK, as anesthesia_block reads it from that line's own item: the precedent of the pointers copied onto
+    the rows above, read leniently as the diagnoses are. A block missing, or one that cannot be read - no object, a key
+    outside the plan's fields, a field outside its values -, leaves None there, puts the line at needs_review with CPT
+    Studio's own reason (ANESTHESIA_UNREAD, under 'studio_reason' unless the line carries one already, as a line D-R32-1
+    held does) and keeps what was written in the round's problems (ANESTHESIA_WRITTEN, after the diagnoses'): it never
+    makes the answer Unreadable, and it changes nothing else of the line - its code, units, modifiers, reason, quotes,
+    question and second check are as without it. Applied last, so no later rule readies a line it held. Without it a
+    block is never read, and every row is what it was."""
+    return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
+                        anesthesia=anesthesia)[0]
 
 
 def asked_about(reader: dict, checker: dict) -> list[str]:
@@ -632,7 +674,7 @@ def asked_about(reader: dict, checker: dict) -> list[str]:
 
 
 def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read: bool = True,
-                 reader_read: bool = False) -> tuple[dict, list]:
+                 reader_read: bool = False, anesthesia: bool = False) -> tuple[dict, list]:
     """(combine's dict, the labels asked_about gives - none without ``diagnoses``): combine's body, so that the lines
     the round asks about are read where the hold reads them."""
     lines, missed = _reader_lines(reader), _missed_lines(checker)
@@ -742,6 +784,16 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # release 3.2 (D-R32-5 (b) as amended by the final fix's refutation, the lead's D519): the lines the reader
         # listed that asks() holds, whatever their status - asked_about's, never stored
         asked = [row['line'] for row in rows if row['listed_by'] == 'reader' and asks(row['line'])]
+    if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block onto its row, read leniently - last
+        missed_items = checker.get('missed_codes') if isinstance(checker.get('missed_codes'), list) else []
+        for row, item in zip(codes, list(reader.get('codes') or ()) + missed_items):
+            written = item.get(ANESTHESIA_BLOCK)
+            row[ANESTHESIA_BLOCK] = anesthesia_block(written)
+            if row[ANESTHESIA_BLOCK] is None:  # missing or unreadable: to a person, the line otherwise as it was
+                row['status'] = NEEDS_REVIEW
+                row.setdefault('studio_reason', ANESTHESIA_UNREAD)
+                out['problems'].append(ANESTHESIA_WRITTEN.format(line=row['line'], code=row['code'],
+                                                                 written=json.dumps(written, ensure_ascii=False)))
     return out, asked
 
 
@@ -2075,3 +2127,63 @@ def _evidence(value: object) -> list[dict[str, Any]]:
         return []
     return [{'quote': item['quote'], 'page': _int(item.get('page'))} for item in value
             if isinstance(item, dict) and isinstance(item.get('quote'), str)]
+
+
+def anesthesia_block(value: object) -> Optional[dict]:
+    """A line's anesthesia block (the anesthesia build plan, section 5; ruling R1) as read - read only in an anesthesia
+    round (combine and listing with ``anesthesia``) - or None when ``value`` is not one: an object holding no key but
+    ANESTHESIA_FIELDS, kind, provider and mode each one of its values (ANESTHESIA_KINDS, ANESTHESIA_PROVIDERS,
+    ANESTHETIC_MODES), segments a list of {start, stop} objects, each HH:MM, add_on_to a reader line's label (L<n>) or
+    null, date YYYY-MM-DD and a day of the calendar or null, minutes a whole number of zero or more or null,
+    physical_status text that is not blank (as written) or null, and procedure {quote: text that is not blank, page: a
+    whole number of one or more, or null} or null - a field that may be null read as null when it is absent. Lenient as
+    the diagnoses are (D-F-6): it never makes an answer Unreadable, and it converts nothing - a block that reads is the
+    block as written, every field present; minutes stay minutes and never become units (the plan's settlement a)."""
+    if not isinstance(value, dict) or not set(value) <= set(ANESTHESIA_FIELDS):
+        return None
+    if any(field not in value for field in ANESTHESIA_FIELDS if field not in _ANESTHESIA_NULLABLE):
+        return None
+    block = {field: value.get(field) for field in ANESTHESIA_FIELDS}
+    segments = block['segments']
+    if not (block['kind'] in ANESTHESIA_KINDS and block['provider'] in ANESTHESIA_PROVIDERS
+            and block['mode'] in ANESTHETIC_MODES
+            and (block['add_on_to'] is None
+                 or isinstance(block['add_on_to'], str) and _LINE_LABEL.fullmatch(block['add_on_to']))
+            and (block['date'] is None or _iso_day(block['date']))
+            and isinstance(segments, list) and all(_segment(item) for item in segments)
+            and (block['minutes'] is None or type(block['minutes']) is int and block['minutes'] >= 0)
+            and (block['physical_status'] is None
+                 or isinstance(block['physical_status'], str) and block['physical_status'].strip())
+            and (block['procedure'] is None or _procedure(block['procedure']))):
+        return None
+    procedure = block['procedure']
+    return {**block, 'segments': [{'start': item['start'], 'stop': item['stop']} for item in segments],
+            'procedure': None if procedure is None else {'quote': procedure['quote'], 'page': procedure.get('page')}}
+
+
+def _iso_day(value: object) -> bool:
+    """A date written YYYY-MM-DD that is a day of the calendar."""
+    if not isinstance(value, str) or not _ISO_DAY.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _segment(value: object) -> bool:
+    """A segment of anesthesia time: exactly {start, stop}, each HH:MM (whether stop comes after start, and the
+    segments' order, are the holds' - the plan's section 6, a later step)."""
+    return (isinstance(value, dict) and set(value) == {'start', 'stop'}
+            and all(isinstance(value[key], str) and _CLOCK.fullmatch(value[key]) for key in ('start', 'stop')))
+
+
+def _procedure(value: object) -> bool:
+    """The procedure a code was chosen from: {quote, page}, the quote text that is not blank, the page a whole number
+    of one or more, or null or absent."""
+    if not isinstance(value, dict) or not set(value) <= {'quote', 'page'}:
+        return False
+    page = value.get('page')
+    return (isinstance(value.get('quote'), str) and bool(value['quote'].strip())
+            and (page is None or type(page) is int and page >= 1))

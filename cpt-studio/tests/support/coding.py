@@ -159,6 +159,26 @@ def dx_review(line, code='K63.5', verdict='agree', *, status='ready', reason='Th
             'question_ids': list(question_ids)}
 
 
+# The anesthesia build's S2 (ruling R1, the owner's D960): a line's anesthesia block as the anesthesia texts' contract
+# gives it (prompts.ANESTHESIA_FIELDS, each in its values), and a code line carrying one. Synthetic: the times, roles,
+# codes and statuses are test values for the shape, never coding advice
+ANESTHESIA_QUOTE = 'screening colonoscopy under monitored anesthesia care'
+
+
+def anesthesia(kind='time', *, provider='crna', add_on_to=None, date='2026-10-05', segments=(('08:02', '08:29'),),
+               minutes=27, physical_status='P2', mode='mac', procedure=ANESTHESIA_QUOTE, page=1):
+    """An anesthesia block, every field present (``procedure`` None writes null; else {quote, page})."""
+    return {'kind': kind, 'provider': provider, 'add_on_to': add_on_to, 'date': date,
+            'segments': [{'start': start, 'stop': stop} for start, stop in segments], 'minutes': minutes,
+            'physical_status': physical_status, 'mode': mode,
+            'procedure': None if procedure is None else {'quote': procedure, 'page': page}}
+
+
+def anesthetized(row, block=None):
+    """A code line (code(), a missed code) carrying ``block`` - anesthesia() by default - under "anesthesia"."""
+    return {**row, 'anesthesia': anesthesia() if block is None else block}
+
+
 def code(code='45385', status='ready', *, units=1, modifiers=(), reason='The note documents it.', question=None):
     return {'code': code, 'units': units, 'modifiers': list(modifiers), 'status': status, 'reason': reason,
             'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question': question}

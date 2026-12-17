@@ -660,7 +660,11 @@ RELEASE_3_BLOBS = {
     # it only narrows the adoption; no coder request's bytes move and no pin moves; the answer step's requests move
     # only in a round whose askable question names a D line that now keeps the code listed - no pinned request is such
     # a round; it was 078fedaa)
-    'studio/fable/result.py': '48d05bc1e85e2eec06c43c0c5f14d47cf073638d',
+    # (the anesthesia build's S2, 2026-12-17, ruling R1 on the owner's D960: anesthesia_block, the lenient reading of
+    # a line's anesthesia block, and combine's and listing's ``anesthesia``, read only in a round marked anesthesia@1 -
+    # without it every function reads as before (tests/test_anesthesia_result.py); no coder request's bytes move and no
+    # pin moves; it was 48d05bc1)
+    'studio/fable/result.py': '3ca9fca54bde627e4043f429da241ae2cbd89e4b',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
