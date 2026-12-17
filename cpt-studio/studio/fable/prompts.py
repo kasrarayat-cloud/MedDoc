@@ -171,7 +171,7 @@ lead's D592, after the mandatory refutation), so READER_SYSTEM_DX's JSON is the 
 
 Ruling R1 (the owner's D960; the anesthesia build's S2, its plan's sections 4 and 5): READER_SYSTEM_ANES and
 CHECKER_SYSTEM_ANES, the texts a round marked 'anesthesia@1' is sent in place of the DX pair (studio.jobs: the round's
-own mark, from the first round to the automatic one), each the matching DX text rebuilt at import by checked
+own mark, on every path that codes a round), each the matching DX text rebuilt at import by checked
 replacement (anchored: every anchor found exactly once, or the import fails) - the plan's A1-A8 in its words and, for
 the checker, A1-A8 as checks and its base-units sentence; and the output contract their JSON shapes give (each reader
 code and missed code carries an "anesthesia" block, each review a "correct_anesthesia"), read by studio.fable.result.
@@ -188,7 +188,12 @@ S2's words: any trainee's part joins A5's facts the office answers, in both text
 trainee's; A1 and the checker's agree sentence say that the anesthesia code is chosen from the procedure done and where,
 which the note of the procedure sent with the record may show, while the anesthetic, its times and the role of the
 clinician come only from the anesthesia record; and A8, in both texts, says minutes are a whole number on a line paid by
-anesthesia time and null on any other line, the shapes keeping their number.
+anesthesia time and null on any other line, the shapes keeping their number. S2's third clinical re-attack amended
+them once more (R3-CLIN-1, the lead's D1057), by checked replacement of the second repair's words: the facts the office
+answers are one named set, the direction facts, named in full once in each text, in A5, and every other sentence that
+refers to them - the reader's needs_answer meaning, the checker's pricing-modifier check - refers to that whole set by
+its name, so no sentence lists a subset and each of the four gets the same order. They stay 'anesthesia@1' by the
+lead's decision (D1057): pair A is paid on b3625ffa's texts, and the lead records which revision each paid read used.
 """
 from __future__ import annotations
 
@@ -704,6 +709,26 @@ _A8_MINUTES_NULL = ('give its minutes in its anesthesia details, a whole number,
 _A8_CHECKS_MINUTES = 'its minutes belong in its anesthesia details and its units are null:'
 _A8_CHECKS_MINUTES_NULL = ('its minutes belong in its anesthesia details, a whole number, and its units are null; on '
                            'any other line, minutes are null:')
+# S2's third clinical re-attack (the lead's D1057; the texts stay 'anesthesia@1' by his decision - pair A is paid on
+# b3625ffa's texts, and he records which revision each paid read used), R3-CLIN-1: the facts the office answers are one
+# named set, the direction facts - who personally performed, directed or supervised, the most cases directed at once,
+# whether every condition of medical direction was met, and any trainee's part (R2-CLIN-3) - named in full once in each
+# text, in A5, and every other sentence that refers to them refers to that whole set by its name: the reader's
+# needs_answer meaning and the checker's pricing-modifier check, which named three of the four (so a line resting on a
+# trainee's part was given two opposite orders). Each an (anchor, replacement) applied by anchored() to the words S2's
+# second repair left, every anchor found exactly once at import: A5's facts as _A5_SENT names them, the needs_answer
+# meaning's as _NEEDS_ANSWER_END_ANES names them, and the pricing-modifier check's as _ANESTHESIA_CHECKS_SENT does
+_DIRECTION_FACTS_NAME = 'the direction facts'
+_DIRECTION_FACTS = ("who personally performed, directed or supervised the anesthesia, the most cases directed at once "
+                    "across all patients and payers, whether every condition of medical direction was met, and any "
+                    "trainee's part")
+_DIRECTION_FACTS_NAMED = f'{_DIRECTION_FACTS_NAME} ({_DIRECTION_FACTS})'
+_NEEDS_ANSWER_FACTS = ('who personally performed, directed or supervised the anesthesia, the most cases directed at '
+                       'once and whether every condition of medical direction was met')
+_PRICING_FACTS = ('facts the office has not answered - who personally performed, directed or supervised the '
+                  'anesthesia, the most cases directed at once across all patients and payers, or whether every '
+                  'condition of medical direction was met - and')
+_PRICING_FACTS_NAMED = f'{_DIRECTION_FACTS_NAME} before the office answers them, and'
 
 
 def anchored(text: str, swaps) -> str:
@@ -727,8 +752,11 @@ _A8_SENT = anchored(_A8, [(_A8_MINUTES, _A8_MINUTES_NULL)])
 # _ASK with A5 in place of its release sentence (principle 7.4.11, "a question, not a default", is _ASK's first sentence,
 # kept), and _CLAIM's paragraph A7 - each one constant both anesthesia texts read, as both DX texts read _ASK and _CLAIM;
 # but the reader's A5 ends at its question, the order after it being its status meanings' (S2-CLIN-2: _ASK_ANES_READER)
-_ASK_ANES = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_SENT)])
-_A5_READER = anchored(_A5_SENT, [(_A5_ORDER, '.')])
+# S2's third clinical re-attack (R3-CLIN-1): A5 as both texts send it - the second repair's words with the direction
+# facts named as one set, in full, here alone (anchored, its anchor found exactly once at import)
+_A5_NAMED = anchored(_A5_SENT, [(_DIRECTION_FACTS, _DIRECTION_FACTS_NAMED)])
+_ASK_ANES = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_NAMED)])
+_A5_READER = anchored(_A5_NAMED, [(_A5_ORDER, '.')])
 _ASK_ANES_READER = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_READER)])
 _CLAIM_ANES = _A7
 # the reader's anesthesia paragraph, and the checker's checks: A1-A6 rewritten as checks (A5's direction facts among
@@ -769,6 +797,11 @@ _A8_CHECKS = ("On a line paid by anesthesia time, its minutes belong in its anes
 # change applied by anchored() (R2-CLIN-4, minutes' null)
 _ANESTHESIA_CHECKS_SENT = anchored(_ANESTHESIA_CHECKS, [(_AGREE_SOURCE, _AGREE_SOURCE_SENT)])
 _A8_CHECKS_SENT = anchored(_A8_CHECKS, [(_A8_CHECKS_MINUTES, _A8_CHECKS_MINUTES_NULL)])
+# S2's third clinical re-attack (R3-CLIN-1): the checks as the checker's text sends them, the pricing-modifier check
+# referring to the direction facts by their name, and the reader's needs_answer meaning the same - the whole set, never
+# three of the four (each anchored, its anchor found exactly once at import)
+_ANESTHESIA_CHECKS_NAMED = anchored(_ANESTHESIA_CHECKS_SENT, [(_PRICING_FACTS, _PRICING_FACTS_NAMED)])
+_NEEDS_ANSWER_END_NAMED = anchored(_NEEDS_ANSWER_END_ANES, [(_NEEDS_ANSWER_FACTS, _DIRECTION_FACTS_NAME)])
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     (_DOCUMENT_SENTENCE, _A1_SENT),
@@ -780,13 +813,13 @@ READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
     ('\n}\n\nQuestions. Write every question once', f'\n}}\n\n{_A8_SENT}\n\nQuestions. Write every question once'),
-    (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_ANES),
+    (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_NAMED),
     (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
 ])
 CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     (_ASK, _ASK_ANES),
     (_CLAIM, _CLAIM_ANES),
-    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_CHECKS_SENT}\n\n'),
+    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_CHECKS_NAMED}\n\n'),
     ('      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{CORRECT_ANESTHESIA}": {_ANESTHESIA_SHAPE}\n    }}'),

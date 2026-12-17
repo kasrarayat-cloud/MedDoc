@@ -34,6 +34,13 @@ anesthesia texts, READER_SYSTEM_ANES and CHECKER_SYSTEM_ANES (studio/fable/promp
   anesthesia record (R2-CLIN-4); and A8, in both texts, says minutes are a whole number on a line paid by anesthesia
   time and null on any other line, the shapes keeping their number. The texts stay 'anesthesia@1' - no paid read had
   been sent - and are re-pinned on purpose; S2's tests that pinned the sentences these replace are amended on purpose.
+- S2's third clinical re-attack (the lead's D1057; ThirdRefutationRepairTests), R3-CLIN-1: the facts the office answers
+  are one named set, the direction facts, named in full once in each text, in A5, and every other sentence that refers
+  to them - the reader's needs_answer meaning, the checker's pricing-modifier check - refers to that whole set by its
+  name, so no sentence lists a subset and each of the four gets the same order; each change the second repair's words
+  with exactly one checked replacement, every anchor asserted once at import. The texts stay 'anesthesia@1' by the
+  lead's decision (pair A is paid on b3625ffa's texts; he records which revision each paid read used) and are
+  re-pinned on purpose; the tests that pinned the sentences these replace are amended on purpose, each place saying so.
 
 Synthetic: nothing is sent. The texts are read as the coder is sent them.
 """
@@ -189,6 +196,40 @@ DOCUMENT_KIND_DX = "short description, for example 'EGD and colonoscopy procedur
 DOCUMENT_KIND_ANES = 'short description of the document'
 # the direction facts' order A5's clause gave, which the reader's status meanings now carry
 A5_ORDER = ', and a line that depends on them needs an answer until the office answers.'
+# S2's third clinical re-attack (the lead's D1057), R3-CLIN-1: the facts the office answers are one named set, the
+# direction facts, named in full once in each text (in A5) and referred to whole, by that name, by the reader's
+# needs_answer meaning and the checker's pricing-modifier check - the words above as the texts now send them, written
+# out here, each the second repair's with exactly one change (ThirdRefutationRepairTests checks the change is that one)
+DIRECTION_FACTS_NAME = 'the direction facts'
+DIRECTION_FACTS = ("who personally performed, directed or supervised the anesthesia, the most cases directed at once "
+                   "across all patients and payers, whether every condition of medical direction was met, and any "
+                   "trainee's part")
+A5_NAMED = ("Once the office has nothing to add, decide it yourself and don't ask it again, except the direction facts "
+            '(who personally performed, directed or supervised the anesthesia, the most cases directed at once across '
+            "all patients and payers, whether every condition of medical direction was met, and any trainee's part): "
+            'never read these from the record, even when it seems to say; ask them in one question, and a line that '
+            'depends on them needs an answer until the office answers.')
+A5_READER_NAMED = ("Once the office has nothing to add, decide it yourself and don't ask it again, except the direction "
+                   'facts (who personally performed, directed or supervised the anesthesia, the most cases directed at '
+                   'once across all patients and payers, whether every condition of medical direction was met, and any '
+                   "trainee's part): never read these from the record, even when it seems to say; ask them in one "
+                   'question.')
+# the needs_answer meaning's three facts, and the pricing-modifier check's, as the second repair left them
+NEEDS_ANSWER_FACTS = ('who personally performed, directed or supervised the anesthesia, the most cases directed at once '
+                      'and whether every condition of medical direction was met')
+NEEDS_ANSWER_NAMED = ('"needs_answer": the code depends on a fact the document does not settle, until the office has '
+                      'nothing to add - or, for the direction facts, until the office answers them; the questions its '
+                      '"question_ids" name say what.')
+PRICING = ('Disagree with a pricing modifier that rests on facts the office has not answered - who personally '
+           'performed, directed or supervised the anesthesia, the most cases directed at once across all patients and '
+           'payers, or whether every condition of medical direction was met - and with a line that depends on them and '
+           'is ready before the office answers,')
+PRICING_NAMED = ('Disagree with a pricing modifier that rests on the direction facts before the office answers them, '
+                 'and with a line that depends on them and is ready before the office answers,')
+# the checks the checker's text sends: the second repair's with the pricing-modifier check's change alone (its anchor
+# found once: ThirdRefutationRepairTests)
+CHECKS_NAMED = (CHECKS_SENT[:CHECKS_SENT.find(PRICING)] + PRICING_NAMED
+                + CHECKS_SENT[CHECKS_SENT.find(PRICING) + len(PRICING):])
 # the block's provider: the role of the clinician the line is for, as the record names them (S2-CLIN-3, D1055) - no
 # trainee's among its values (R2-CLIN-3, the lead's Clarification 2: no line is ever for a trainee)
 PROVIDER_ROLE = 'the role of the clinician this line is for, as the record names them'
@@ -221,10 +262,12 @@ UNCHANGED = {
 # the two texts anesthesia@1 sends, pinned: a change to either once a paid read has been sent is a change of mode
 # (anesthesia@2, ruling R1). Re-pinned on purpose by S2's clinical refutation, before any paid read (they were b32549be
 # and 8cfdf123), so they stay anesthesia@1; and again by S2's second clinical refutation, still before any paid read (the
-# lead's Clarification 2; they were 66a867eb and 0277f559)
+# lead's Clarification 2; they were 66a867eb and 0277f559); and again by S2's third clinical re-attack (R3-CLIN-1), still
+# anesthesia@1 by the lead's decision (D1057: pair A is paid on b3625ffa's texts, and he records which revision each
+# paid read used; they were e729883e and 5a269dcc)
 ANESTHESIA_TEXTS = {
-    'READER_SYSTEM_ANES': 'e729883e6e3a81806728e13d634108bb62e18a26fbb6fb0865d200835eafc8d5',
-    'CHECKER_SYSTEM_ANES': '5a269dccc7684f6981d56a8811c852d5383ae5956a7f0d8ef7b6f0ecaacf859e',
+    'READER_SYSTEM_ANES': '0c057dd8dfc120499a4f7dc8cda82af06229a05a55553804046cc5d82fa64258',
+    'CHECKER_SYSTEM_ANES': 'e86d52f26699999713dc0dc2c6779ef913bb5c0de6cc579d742e0e18bba49043',
 }
 # a modifier as a claim writes it (two capitals or a capital and a digit), a CPT code's shape, and an example's words
 MODIFIER_WORD = re.compile(r'(?<![A-Za-z0-9])(?:[A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])(?![A-Za-z0-9])')
@@ -255,7 +298,7 @@ def shape_line(key: str) -> str:
 def reader_rebuilt() -> str:
     return rebuilt(prompts.READER_SYSTEM_DX, [
         (DOCUMENT_SENTENCE, A1_SENT),
-        (prompts._ASK, ask_anes(A5_READER_SENT)),
+        (prompts._ASK, ask_anes(A5_READER_NAMED)),
         (prompts._CLAIM, A7),
         (f'\n\n{prompts._INTERPRETATION}\n\n', f'\n\n{prompts._INTERPRETATION}\n\n{A2} {A3} {A4} {A6}\n\n'),
         (f'"document_kind": "{DOCUMENT_KIND_DX}"', f'"document_kind": "{DOCUMENT_KIND_ANES}"'),
@@ -263,16 +306,16 @@ def reader_rebuilt() -> str:
          '"diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
          f'      {shape_line("anesthesia")}\n    }}'),
         ('\n}\n\nQuestions.', f'\n}}\n\n{A8_SENT}\n\nQuestions.'),
-        (NEEDS_ANSWER_DX, NEEDS_ANSWER_ANES),
+        (NEEDS_ANSWER_DX, NEEDS_ANSWER_NAMED),
         (ONCE_SENTENCE, ONCE_ANES),
     ])
 
 
 def checker_rebuilt() -> str:
     return rebuilt(prompts.CHECKER_SYSTEM_DX, [
-        (prompts._ASK, ask_anes(A5_SENT)),
+        (prompts._ASK, ask_anes(A5_NAMED)),
         (prompts._CLAIM, A7),
-        (f'\n\n{prompts._INTERPRETATION}\n\n', f'\n\n{prompts._INTERPRETATION}\n\n{CHECKS_SENT}\n\n'),
+        (f'\n\n{prompts._INTERPRETATION}\n\n', f'\n\n{prompts._INTERPRETATION}\n\n{CHECKS_NAMED}\n\n'),
         ('"correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
          '"correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
          f'      {shape_line("correct_anesthesia")}\n    }}'),
@@ -303,8 +346,9 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
 
     def test_the_plan_s_words_are_in_each_text_once(self):
         # A1, A5 and A8 as S2's second clinical refutation amended them (the module's _A1, _A5 and _A8 stay S2's words,
-        # each amended by one checked replacement: SecondRefutationRepairTests)
-        for name, text in (('A1', A1_SENT), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5_READER_SENT), ('A6', A6),
+        # each amended by one checked replacement: SecondRefutationRepairTests) - A5 as its third clinical re-attack
+        # named the direction facts in it (ThirdRefutationRepairTests; amended on purpose)
+        for name, text in (('A1', A1_SENT), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5_READER_NAMED), ('A6', A6),
                            ('A7', A7), ('A8', A8_SENT)):
             with self.subTest(part=name):
                 self.assertEqual(prompts.READER_SYSTEM_ANES.count(text), 1)
@@ -314,14 +358,15 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
                 self.assertEqual(getattr(prompts, f'_{name}'), text)
         # the checker reads A5 and A7 as the reader does (the shared constants) - A5 with the clause the reader's status
         # meanings carry instead (S2-CLIN-2) - and the base-units sentence alone
-        for text, count in ((A5_SENT, 1), (A7, 1), (BASE_UNITS, 1), (A1_SENT, 0), (A2, 0), (A3, 0), (A4, 0), (A6, 0),
-                            (A8_SENT, 0), (A5_READER_SENT, 0)):
+        for text, count in ((A5_NAMED, 1), (A7, 1), (BASE_UNITS, 1), (A1_SENT, 0), (A2, 0), (A3, 0), (A4, 0), (A6, 0),
+                            (A8_SENT, 0), (A5_READER_NAMED, 0)):
             with self.subTest(checker=text[:40]):
                 self.assertEqual(prompts.CHECKER_SYSTEM_ANES.count(text), count)
-        self.assertEqual(prompts.READER_SYSTEM_ANES.count(A5_SENT), 0)
+        self.assertEqual(prompts.READER_SYSTEM_ANES.count(A5_NAMED), 0)
         self.assertNotIn(BASE_UNITS, prompts.READER_SYSTEM_ANES)  # the reader is never told base units (settlement c)
-        # S2's own A1, A5 and A8 are sent by neither text: each was replaced, never added to
-        for text in (A1, A5, A5_READER, A8, CHECKS, A8_CHECKS):
+        # S2's own A1, A5 and A8 are sent by neither text: each was replaced, never added to - nor the second repair's A5,
+        # checks and needs_answer meaning, which named three of the four direction facts (R3-CLIN-1)
+        for text in (A1, A5, A5_READER, A8, CHECKS, A8_CHECKS, A5_SENT, A5_READER_SENT, CHECKS_SENT, NEEDS_ANSWER_ANES):
             with self.subTest(replaced=text[:40]):
                 self.assertNotIn(text, prompts.READER_SYSTEM_ANES)
                 self.assertNotIn(text, prompts.CHECKER_SYSTEM_ANES)
@@ -336,22 +381,22 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
         self.assertNotIn('(a procedure report or visit note)', prompts.READER_SYSTEM_ANES)
         self.assertIn('List each diagnosis once.', prompts.READER_SYSTEM_ANES)  # the diagnoses' order stays
         # A5 stands where the release sentence stood: between the ask and what not to ask - the reader's ending at its
-        # question
-        for text, a5 in ((prompts.READER_SYSTEM_ANES, A5_READER_SENT), (prompts.CHECKER_SYSTEM_ANES, A5_SENT)):
+        # question (A5 naming the direction facts: R3-CLIN-1, amended on purpose)
+        for text, a5 in ((prompts.READER_SYSTEM_ANES, A5_READER_NAMED), (prompts.CHECKER_SYSTEM_ANES, A5_NAMED)):
             self.assertIn(f"don't decide it yourself. {a5} Don't ask about what the code set", text)
 
     def test_principle_7_4_11_stays_the_ask_sentence_s_first(self):
         self.assertTrue(prompts._ASK.startswith(ASK_FIRST))
         self.assertTrue(prompts._ASK_ANES.startswith(ASK_FIRST))
-        for text, a5 in ((prompts.READER_SYSTEM_ANES, A5_READER_SENT), (prompts.CHECKER_SYSTEM_ANES, A5_SENT)):
+        for text, a5 in ((prompts.READER_SYSTEM_ANES, A5_READER_NAMED), (prompts.CHECKER_SYSTEM_ANES, A5_NAMED)):
             self.assertTrue(ask_anes(a5).startswith(ASK_FIRST))
             self.assertEqual(text.count(ask_anes(a5)), 1)
             self.assertEqual(text.count(ASK_FIRST), 1)
-        self.assertEqual(prompts._ASK_ANES, ask_anes(A5_SENT))
+        self.assertEqual(prompts._ASK_ANES, ask_anes(A5_NAMED))  # R3-CLIN-1 (amended on purpose)
 
     def test_the_new_paragraphs_stand_in_their_places(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
-        for text, paragraph in ((reader, f'{A2} {A3} {A4} {A6}'), (checker, CHECKS_SENT)):
+        for text, paragraph in ((reader, f'{A2} {A3} {A4} {A6}'), (checker, CHECKS_NAMED)):
             parts = text.split('\n\n')
             at = parts.index(paragraph)
             self.assertEqual(parts[at - 1], prompts._INTERPRETATION)
@@ -479,11 +524,12 @@ class OutputContractTests(SimpleTestCase):
 class HouseStyleTests(SimpleTestCase):
     def new_words(self) -> dict:
         """What this step wrote in its own words: the checker's checks (but the plan's base-units sentence), its A8,
-        and the shape's values; the sentences S2's clinical refutation wrote in the reader; and those its second
-        wrote in both texts."""
-        return {'checks': CHECKS_SENT.replace(BASE_UNITS, ''), 'A8 checks': A8_CHECKS_SENT, 'shape': json.dumps(SHAPE),
-                'needs_answer': NEEDS_ANSWER_ANES, 'once': ONCE_ANES, 'document_kind': DOCUMENT_KIND_ANES,
-                'A1 source': A1_SOURCE_SENT, 'agree': AGREE_SENT, 'A5 trainee': A5_SENT, 'A8 minutes': A8_SENT}
+        and the shape's values; the sentences S2's clinical refutation wrote in the reader; those its second wrote in
+        both texts; and those its third clinical re-attack wrote (R3-CLIN-1), each as the texts send it."""
+        return {'checks': CHECKS_NAMED.replace(BASE_UNITS, ''), 'A8 checks': A8_CHECKS_SENT, 'shape': json.dumps(SHAPE),
+                'needs_answer': NEEDS_ANSWER_NAMED, 'once': ONCE_ANES, 'document_kind': DOCUMENT_KIND_ANES,
+                'A1 source': A1_SOURCE_SENT, 'agree': AGREE_SENT, 'A5 trainee': A5_SENT, 'A8 minutes': A8_SENT,
+                'A5 named': A5_NAMED, 'pricing named': PRICING_NAMED}
 
     def test_no_sentence_this_step_wrote_names_a_modifier_a_code_or_an_example(self):
         for name, text in self.new_words().items():
@@ -498,7 +544,8 @@ class HouseStyleTests(SimpleTestCase):
     def test_the_plan_s_words_name_no_modifier_or_code_and_a3_alone_gives_an_example(self):
         for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5), ('A5 reader', A5_READER),
                            ('A6', A6), ('A7', A7), ('A8', A8), ('base units', BASE_UNITS), ('A1 sent', A1_SENT),
-                           ('A5 sent', A5_SENT), ('A5 reader sent', A5_READER_SENT), ('A8 sent', A8_SENT)):
+                           ('A5 sent', A5_SENT), ('A5 reader sent', A5_READER_SENT), ('A8 sent', A8_SENT),
+                           ('A5 named', A5_NAMED), ('A5 reader named', A5_READER_NAMED)):
             with self.subTest(part=name):
                 self.assertEqual(MODIFIER_WORD.findall(text), [])
                 self.assertEqual(CODE_WORD.findall(text), [])
@@ -521,11 +568,13 @@ class RefutationRepairTests(SimpleTestCase):
 
     def test_s2_clin_2_the_reader_gives_the_direction_facts_order_once_in_its_status_meanings(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
-        # the needs_answer meaning carries A5's exception, in the status meanings' paragraph, after ready's
-        self.assertEqual(reader.count(NEEDS_ANSWER_ANES), 1)
+        # the needs_answer meaning carries A5's exception, in the status meanings' paragraph, after ready's - the
+        # direction facts referred to by their name, the whole set (S2's third clinical re-attack, R3-CLIN-1; amended on
+        # purpose: it named three of the four)
+        self.assertEqual(reader.count(NEEDS_ANSWER_NAMED), 1)
         self.assertNotIn(NEEDS_ANSWER_DX, reader)
         (paragraph,) = [part for part in reader.split('\n\n') if part.startswith('Status meanings. ')]
-        self.assertIn(f'and a human coder can approve it. {NEEDS_ANSWER_ANES} "not_supported": ', paragraph)
+        self.assertIn(f'and a human coder can approve it. {NEEDS_ANSWER_NAMED} "not_supported": ', paragraph)
         # said once: the reader's A5 ends at its question, so no other sentence orders a line's status for them
         self.assertEqual(reader.count('until the office answers'), 1)
         self.assertNotIn(A5_ORDER, reader)
@@ -544,12 +593,12 @@ class RefutationRepairTests(SimpleTestCase):
         self.assertIn('and its details - the anesthetic, its times and the role of the clinician the line is for, as the '
                       'record names them - come only from the anesthesia record;', checker)
         # the checker disputes a pricing modifier resting on the direction facts the office has not answered, never a
-        # role the record names; no sentence calls reading a provider from the record a fault
-        self.assertIn('Disagree with a pricing modifier that rests on facts the office has not answered - who '
-                      'personally performed, directed or supervised the anesthesia, the most cases directed at once '
-                      'across all patients and payers, or whether every condition of medical direction was met - and '
-                      'with a line that depends on them and is ready before the office answers, never with the role of '
-                      'the clinician a line is for, as the record names them;', checker)
+        # role the record names; no sentence calls reading a provider from the record a fault - the direction facts
+        # referred to by their name, the whole set (S2's third clinical re-attack, R3-CLIN-1; amended on purpose: the
+        # sentence named three of the four)
+        self.assertIn('Disagree with a pricing modifier that rests on the direction facts before the office answers '
+                      'them, and with a line that depends on them and is ready before the office answers, never with '
+                      'the role of the clinician a line is for, as the record names them;', checker)
         for text in (reader, checker):
             with self.subTest(text=text[:40]):
                 self.assertNotIn('reads from the record who personally performed', text)
@@ -618,14 +667,15 @@ class SecondRefutationRepairTests(SimpleTestCase):
 
     def test_r2_clin_3_a5_adds_any_trainee_s_part_in_both_texts_said_once_and_no_value_is_a_trainee_s(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
-        for text, a5 in ((reader, A5_READER_SENT), (checker, A5_SENT)):
+        for text, a5 in ((reader, A5_READER_NAMED), (checker, A5_NAMED)):
             with self.subTest(text=text[:40]):
-                # A5's facts the office answers, never read from the record: the trainee's part last among them
+                # A5's facts the office answers, never read from the record: the trainee's part last among them - the
+                # set named the direction facts (S2's third clinical re-attack, R3-CLIN-1; amended on purpose)
                 self.assertEqual(text.count(a5), 1)
-                self.assertIn("whether every condition of medical direction was met, and any trainee's part: never read "
+                self.assertIn("whether every condition of medical direction was met, and any trainee's part): never read "
                               'these from the record, even when it seems to say; ask them in one question', text)
-                # said once: A5 alone names it - the needs_answer meaning and the pricing-modifier sentence keep the
-                # three direction facts they name
+                # said once: A5 alone names it - the needs_answer meaning and the pricing-modifier sentence refer to
+                # the whole set by its name (R3-CLIN-1; amended on purpose: they named three of the four)
                 self.assertEqual(text.count('trainee'), 1)
                 (said,) = [sentence for sentence in sentences(text) if 'trainee' in sentence]
                 self.assertTrue(said.startswith('Once the office has nothing to add, decide it yourself'))
@@ -634,7 +684,7 @@ class SecondRefutationRepairTests(SimpleTestCase):
                     self.assertEqual(block['provider'], f'{PROVIDER_ROLE}: {PROVIDER_VALUES}')
                 for value in ('resident', 'student'):
                     self.assertNotIn(value, text)
-        self.assertIn(NEEDS_ANSWER_ANES, reader)
+        self.assertIn(NEEDS_ANSWER_NAMED, reader)
         self.assertEqual(prompts.ANESTHESIA_PROVIDERS,
                          ('anesthesiologist', 'crna', 'anesthesiologist_assistant', 'not_documented'))
 
@@ -688,7 +738,8 @@ class SecondRefutationRepairTests(SimpleTestCase):
                 self.assertEqual(before.count(anchor), 1)
                 self.assertEqual(before.replace(anchor, replacement), after)
                 self.assertEqual(getattr(prompts, name), after)
-        self.assertEqual(prompts._A5_READER, A5_READER_SENT)
+        # the reader's A5 as the third clinical re-attack sends it, named (R3-CLIN-1; amended on purpose)
+        self.assertEqual(prompts._A5_READER, A5_READER_NAMED)
 
     def test_an_s2_sentence_that_loses_or_repeats_its_anchor_fails_the_import(self):
         source = SOURCE.read_text(encoding='utf-8')
@@ -716,6 +767,110 @@ class SecondRefutationRepairTests(SimpleTestCase):
                                                 '"disagree with a line that says its minutes belong in its anesthesia '
                                                 'details and its units are null: and with a line that gives them '
                                                 'otherwise, and '),
+        }
+        for case, (name, old, new) in cases.items():
+            with self.subTest(case=case):
+                changed = edited(name, old, new)
+                self.assertNotEqual(changed, source)
+                with self.assertRaises(AssertionError) as caught:
+                    built_from(changed)
+                self.assertIn('the anesthesia texts are built on', str(caught.exception))
+
+
+class ThirdRefutationRepairTests(SimpleTestCase):
+    """S2's third clinical re-attack (the lead's D1057), R3-CLIN-1, on the texts as sent: the facts the office answers -
+    who personally performed, directed or supervised the anesthesia, the most cases directed at once across all patients
+    and payers, whether every condition of medical direction was met, and any trainee's part - are one set, the
+    direction facts, named in full once in each text, in A5, and every other sentence that refers to them refers to that
+    whole set by its name, so each of the four gets the same order. Each test fails on the texts the second repair left
+    (the fails-before run: the needs_answer meaning and the pricing-modifier check named three of the four, so a line
+    resting on a trainee's part was given two orders) and on the mutation that puts three back. Every change is the
+    second repair's words with exactly one checked replacement, made at import."""
+
+    MEMBERS = ('who personally performed, directed or supervised the anesthesia',
+               'the most cases directed at once across all patients and payers',
+               'whether every condition of medical direction was met', "any trainee's part")
+    # the words any sentence naming one of the four, apart from the set, would hold
+    MEMBER_WORDS = ('personally performed', 'supervised', 'cases directed', 'medical direction', 'trainee')
+
+    def test_r3_clin_1_the_set_is_named_in_full_once_in_each_text_in_a5(self):
+        for text, a5 in ((prompts.READER_SYSTEM_ANES, A5_READER_NAMED), (prompts.CHECKER_SYSTEM_ANES, A5_NAMED)):
+            with self.subTest(text=text[:40]):
+                self.assertEqual(text.count(a5), 1)
+                self.assertEqual(text.count(f'{DIRECTION_FACTS_NAME} ({DIRECTION_FACTS}): never read these from the '
+                                            'record, even when it seems to say; ask them in one question'), 1)
+                for member in self.MEMBERS:  # each of the four once in the text, in the set's one naming
+                    self.assertIn(member, DIRECTION_FACTS)
+                    self.assertEqual(text.count(member), 1, member)
+                for words in self.MEMBER_WORDS:  # and no sentence names one apart from the set
+                    self.assertEqual(text.count(words), 1, words)
+                (naming,) = [sentence for sentence in sentences(text)
+                             if any(words in sentence for words in self.MEMBER_WORDS)]
+                self.assertTrue(naming.startswith('Once the office has nothing to add, decide it yourself'), naming)
+
+    def test_r3_clin_1_every_other_sentence_refers_to_the_whole_set_by_its_name(self):
+        reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
+        # the reader's needs_answer meaning and the checker's pricing-modifier check: the set by its name, no member
+        for text, sentence in ((reader, NEEDS_ANSWER_NAMED), (checker, PRICING_NAMED)):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertEqual(text.count(sentence), 1)
+                self.assertIn(DIRECTION_FACTS_NAME, sentence)
+                self.assertEqual([words for words in self.MEMBER_WORDS if words in sentence], [])
+                self.assertEqual(text.count(DIRECTION_FACTS_NAME), 2)  # A5's naming, and this sentence
+        # every sentence that orders a line until, or before, the office answers refers to the set by its name - A5's
+        # own among them, which names it in full
+        for text in (reader, checker):
+            for sentence in sentences(text):
+                if 'office answers' in sentence or 'office has not answered' in sentence:
+                    with self.subTest(sentence=sentence[:60]):
+                        self.assertIn(DIRECTION_FACTS_NAME, sentence)
+        # the second repair's sentences that named three of the four are sent by neither text
+        for gone in (NEEDS_ANSWER_ANES, PRICING, NEEDS_ANSWER_FACTS, 'facts the office has not answered'):
+            with self.subTest(gone=gone[:40]):
+                self.assertNotIn(gone, reader)
+                self.assertNotIn(gone, checker)
+
+    def test_each_change_is_the_second_repair_s_words_with_exactly_one_checked_replacement(self):
+        for name, before, anchor, replacement, after in (
+                ('_A5_NAMED', A5_SENT, DIRECTION_FACTS, f'{DIRECTION_FACTS_NAME} ({DIRECTION_FACTS})', A5_NAMED),
+                ('_ANESTHESIA_CHECKS_NAMED', CHECKS_SENT, PRICING, PRICING_NAMED, CHECKS_NAMED)):
+            with self.subTest(part=name):
+                self.assertEqual(before.count(anchor), 1)
+                self.assertEqual(before.replace(anchor, replacement), after)
+                self.assertEqual(getattr(prompts, name), after)
+        self.assertEqual(NEEDS_ANSWER_ANES.count(NEEDS_ANSWER_FACTS), 1)
+        self.assertEqual(NEEDS_ANSWER_ANES.replace(NEEDS_ANSWER_FACTS, DIRECTION_FACTS_NAME), NEEDS_ANSWER_NAMED)
+        self.assertEqual(prompts._NEEDS_ANSWER_END_NAMED,
+                         'nothing to add - or, for the direction facts, until the office answers them; the questions')
+        # the module's own anchors, each found once in the words it amends, and the second repair's words kept
+        for words, anchor in ((prompts._A5_SENT, prompts._DIRECTION_FACTS),
+                              (prompts._NEEDS_ANSWER_END_ANES, prompts._NEEDS_ANSWER_FACTS),
+                              (prompts._ANESTHESIA_CHECKS_SENT, prompts._PRICING_FACTS)):
+            with self.subTest(anchor=anchor[:40]):
+                self.assertEqual(words.count(anchor), 1)
+        self.assertEqual((prompts._DIRECTION_FACTS_NAME, prompts._DIRECTION_FACTS),
+                         (DIRECTION_FACTS_NAME, DIRECTION_FACTS))
+        self.assertEqual((prompts._A5_SENT, prompts._ANESTHESIA_CHECKS_SENT), (A5_SENT, CHECKS_SENT))
+        self.assertEqual((prompts._A5_READER, prompts._ASK_ANES), (A5_READER_NAMED, ask_anes(A5_NAMED)))
+
+    def test_an_anchor_the_set_is_named_on_that_is_lost_or_repeated_fails_the_import(self):
+        source = SOURCE.read_text(encoding='utf-8')
+
+        def edited(name, old, new):  # ``old`` replaced once inside the assignment of ``name``, which runs to the next
+            # line that starts at the margin
+            start = source.index(f'\n{name} = (')
+            end = re.compile(r'^\S', re.M).search(source, start + 2).start()
+            at = source.index(old, start)
+            self.assertLess(at, end)
+            return source[:at] + new + source[at + len(old):]
+        cases = {
+            "A5's facts lost": ('_DIRECTION_FACTS', 'the most cases directed at once ', 'the most cases directed '),
+            "the needs_answer meaning's facts lost": ('_NEEDS_ANSWER_FACTS', 'the most cases directed at ',
+                                                      'the most cases directed, at '),
+            # the anchor cut to 'the office', which the checks hold twice
+            "the pricing-modifier check's facts found twice": (
+                '_PRICING_FACTS', "'condition of medical direction was met - and')",
+                "'condition of medical direction was met - and')[6:16]"),
         }
         for case, (name, old, new) in cases.items():
             with self.subTest(case=case):
