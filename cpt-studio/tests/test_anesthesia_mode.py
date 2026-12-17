@@ -26,7 +26,7 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
-from studio import jobs, models, state
+from studio import decisions, jobs, models, state
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result
@@ -242,17 +242,98 @@ class SentTheAnesthesiaPairTests(ModeCase):
         self.assertNotIn('anesthesia', json.dumps(gi_round.codes))
 
     @ALL_ON
-    def test_a_reader_answer_with_no_block_holds_every_line_and_fails_nothing(self):
-        # the shared fake answering an anesthesia round with DX answers - no block on any line: every line to a person
+    def test_a_reader_answer_with_no_block_holds_its_ready_line_keeps_the_other_and_fails_nothing(self):
+        # the shared fake answering an anesthesia round with DX answers - no block on any line: the ready line L1 to a
+        # person, and the line L2 waiting on its question still waiting (S2's clinical refutation, S2-CLIN-1: S2 pinned
+        # both to needs_review here, which promoted L2; replaced on purpose), each with CPT Studio's reason
         enc, rev, user = self.document()
         fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX)),
                            checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)))
         round_, fake = self.code_job(self.made(enc, rev, user), fake)
         self.assertEqual(systems(fake), ANES)
+        self.assertEqual([item['status'] for item in r.READER_DX['codes']], ['ready', 'needs_answer'])
         self.assertEqual([(row['status'], row['studio_reason'], row['anesthesia']) for row in round_.codes],
-                         [('needs_review', result.ANESTHESIA_UNREAD, None)] * 2)
+                         [('needs_review', result.ANESTHESIA_UNREAD, None),
+                          ('needs_answer', result.ANESTHESIA_UNREAD, None)])
         self.assertEqual(round_.problems[-2:], [f"L{number} {item['code']} anesthesia details as written: null"
                                                 for number, item in enumerate(r.READER_DX['codes'], start=1)])
+        self.assertEqual(models.Encounter.objects.get(pk=enc.pk).state, state.AWAITING_ANSWER)
+
+
+# S2's clinical refutation, S2-CLIN-1: the lens's job-path probe (verify-s2-clinical/test_probe_s2_e2e.py), kept as a
+# regression test. Synthetic values in the code shape, never coding advice
+TIME, CANDIDATE, OTHER = '00812', '00811', '00813'
+DIRECTION = ('Who personally performed, directed or supervised the anesthesia, the most cases directed at once, and '
+             'was every condition of medical direction met?')
+
+
+class UnreadBlockThroughTheJobTests(ModeCase):
+    """Round 1 as ruling R3 (e) makes it, through the shipped job path: L1 a time line waiting on the direction question
+    (a pricing modifier written before the office answered), L2 a candidate the reader rules not_supported (A2), L3 a
+    ready line; the checker agrees with each exactly. With unread blocks - L1's minutes with a unit, none on L2 or L3 -
+    the ready line alone goes to a person: the encounter still awaits the office's answer, and decisions.record refuses
+    to approve L1 or L2, exactly as for the same answers with blocks that read."""
+
+    @staticmethod
+    def answers(block_on_time, block_on_candidate, block_on_ready):
+        lines = [{'code': TIME, 'units': None, 'modifiers': ['QK', 'P2'], 'status': 'needs_answer',
+                  'question_ids': ['Q1'], 'block': block_on_time},
+                 {'code': CANDIDATE, 'units': None, 'modifiers': [], 'status': 'not_supported', 'question_ids': [],
+                  'block': block_on_candidate},
+                 {'code': OTHER, 'units': None, 'modifiers': ['P2'], 'status': 'ready', 'question_ids': [],
+                  'block': block_on_ready}]
+        items = []
+        for line in lines:
+            block = line.pop('block')
+            item = {**line, 'reason': 'Synthetic.', 'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                    'diagnosis_pointers': ['D1']}
+            items.append(item if block is None else {**item, 'anesthesia': block})
+        reader = f.reader_result(items, diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')],
+                                 questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}])
+        reviews = [{**r.review(f'L{number}', item['code'], 'agree', status=item['status']), 'correct_units': None,
+                    'correct_modifiers': list(item['modifiers']), 'correct_diagnosis_pointers': ['D1']}
+                   for number, item in enumerate(items, start=1)]
+        checker = f.checker_result(reviews, diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+
+    def approving(self, enc, user, round_, line, code):
+        """decisions.record's answer to an approval of ``line`` by ``user``: the Refused (status, message), or None when
+        it was recorded."""
+        membership = models.Membership.objects.get(user=user, workspace=self.ws)
+        try:
+            decisions.record(enc, user, membership, round_number=round_.number, line=line, code=code,
+                             action=decisions.APPROVE, acknowledgement=decisions.acknowledgement_for(user))
+        except decisions.Refused as exc:
+            return exc.status, exc.message
+        return None
+
+    def coded_with(self, fake):
+        enc, rev, user = self.document()
+        round_, fake = self.code_job(self.made(enc, rev, user), fake)
+        self.assertEqual(jobs.round_anesthesia(round_), MODE)
+        self.assertEqual(systems(fake), ANES)
+        return models.Encounter.objects.get(pk=enc.pk), round_, user
+
+    @ALL_ON
+    def test_an_unread_block_holds_the_ready_line_alone_and_approval_is_refused_as_with_blocks_that_read(self):
+        for name, blocks in (('unread', ({**f.anesthesia(), 'minutes': '27 min'}, None, None)),
+                             ('read', (f.anesthesia(), f.anesthesia(), f.anesthesia()))):
+            with self.subTest(blocks=name):
+                enc, round_, user = self.coded_with(self.answers(*blocks))
+                rows = {row['line']: row for row in round_.codes}
+                self.assertEqual([(row['line'], row['status']) for row in round_.codes],
+                                 [('L1', 'needs_answer'), ('L2', 'not_supported'),
+                                  ('L3', 'needs_review' if name == 'unread' else 'ready')])
+                self.assertEqual(rows['L1']['modifiers'], ['QK', 'P2'])  # the line as written, never changed
+                self.assertEqual({line: rows[line].get('studio_reason') for line in rows},
+                                 dict.fromkeys(rows, result.ANESTHESIA_UNREAD if name == 'unread' else None))
+                self.assertEqual(enc.state, state.AWAITING_ANSWER)
+                self.assertEqual(self.approving(enc, user, round_, 'L1', TIME),
+                                 (409, decisions.NOT_DECIDABLE['needs_answer']))
+                self.assertEqual(self.approving(enc, user, round_, 'L2', CANDIDATE),
+                                 (409, decisions.NOT_DECIDABLE['not_supported']))
+                self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
 
 
 class EveryPathSendsThePairTests(ModeCase):

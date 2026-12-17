@@ -229,8 +229,10 @@ The anesthesia block (ruling R1, the owner's D960; the anesthesia build's S2, it
 round marked 'anesthesia@1' - combine and listing take ``anesthesia`` (studio.jobs passes the round's own mark, never
 the live workspace) - so every other round reads exactly as before. Each reader code and each missed code carries an
 "anesthesia" block, its fields and their values prompts.ANESTHESIA_FIELDS' (anesthesia_block reads them). Read
-leniently, as the diagnoses are: a block missing, or one that cannot be read, puts its line at needs_review with CPT
-Studio's own reason (ANESTHESIA_UNREAD) and keeps what was written in the round's problems (ANESTHESIA_WRITTEN); it never
+leniently, as the diagnoses are: a block missing, or one that cannot be read, holds a ready line - it goes to
+needs_review - and leaves a line of any other status as it was (S2's clinical refutation, S2-CLIN-1: a hold only moves a
+line toward a person, so it never makes a needs_answer or not_supported line one a member can approve), each with CPT
+Studio's own reason (ANESTHESIA_UNREAD) and what was written kept in the round's problems (ANESTHESIA_WRITTEN); it never
 makes an answer Unreadable, and it never changes the line. A block that reads is copied onto its row as written, its
 absent fields null; a line's minutes stay in its block and its units as it wrote them (the plan's settlement a: nothing
 moves minutes into units, and no time unit is computed). The listing the checker is given carries each line's block as
@@ -391,8 +393,8 @@ LIST_CORRECTED = ("The coding review listed {listed}, which the official ICD-10-
 LIST_NO_FACT = 'The official ICD-10-CM list gave no fact for this code, so it was not checked.'
 # The anesthesia build's S2 (ruling R1, the owner's D960; the plan's section 5): CPT Studio's own reason, under
 # 'studio_reason', on a line of an anesthesia round whose block is missing or cannot be read (combine with anesthesia) -
-# unless the line carries one already - and the entry the round's problems keep of what it wrote, the block's JSON as
-# written ('null' for none)
+# unless the line carries one already - whatever its status (a ready one held, any other kept: S2-CLIN-1), and the entry
+# the round's problems keep of what it wrote, the block's JSON as written ('null' for none)
 ANESTHESIA_UNREAD = "The reply's anesthesia details for this line are missing or could not be read."
 ANESTHESIA_WRITTEN = '{line} {code} anesthesia details as written: {written}'
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
@@ -651,7 +653,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     own mark): each code row - the reader's lines and the checker's missed codes - also carries its block under
     ANESTHESIA_BLOCK, as anesthesia_block reads it from that line's own item: the precedent of the pointers copied onto
     the rows above, read leniently as the diagnoses are. A block missing, or one that cannot be read - no object, a key
-    outside the plan's fields, a field outside its values -, leaves None there, puts the line at needs_review with CPT
+    outside the plan's fields, a field outside its values -, leaves None there; a ready line goes to needs_review, and a
+    line of any other status keeps it (S2's clinical refutation, S2-CLIN-1: a needs_answer line stays needs_answer, its
+    question still to be answered, and a not_supported line stays not_supported, so the encounter's state and the
+    decisions a member may record are those of the same line with a block that reads); each such line carries CPT
     Studio's own reason (ANESTHESIA_UNREAD, under 'studio_reason' unless the line carries one already, as a line D-R32-1
     held does) and keeps what was written in the round's problems (ANESTHESIA_WRITTEN, after the diagnoses'): it never
     makes the answer Unreadable, and it changes nothing else of the line - its code, units, modifiers, reason, quotes,
@@ -789,8 +794,10 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         for row, item in zip(codes, list(reader.get('codes') or ()) + missed_items):
             written = item.get(ANESTHESIA_BLOCK)
             row[ANESTHESIA_BLOCK] = anesthesia_block(written)
-            if row[ANESTHESIA_BLOCK] is None:  # missing or unreadable: to a person, the line otherwise as it was
-                row['status'] = NEEDS_REVIEW
+            if row[ANESTHESIA_BLOCK] is None:  # missing or unreadable: the line otherwise as it was
+                if row['status'] == READY:  # S2's clinical refutation, S2-CLIN-1: a ready line alone moves, to a
+                    # person; a needs_answer or not_supported line keeps its status, never promoted to a decidable one
+                    row['status'] = NEEDS_REVIEW
                 row.setdefault('studio_reason', ANESTHESIA_UNREAD)
                 out['problems'].append(ANESTHESIA_WRITTEN.format(line=row['line'], code=row['code'],
                                                                  written=json.dumps(written, ensure_ascii=False)))

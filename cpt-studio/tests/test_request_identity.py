@@ -669,7 +669,10 @@ RELEASE_3_BLOBS = {
     # a line's anesthesia block, and combine's and listing's ``anesthesia``, read only in a round marked anesthesia@1 -
     # without it every function reads as before (tests/test_anesthesia_result.py); no coder request's bytes move and no
     # pin moves; it was 48d05bc1)
-    'studio/fable/result.py': '3ca9fca54bde627e4043f429da241ae2cbd89e4b',
+    # (S2's clinical refutation, S2-CLIN-1, 2026-12-17: an unread anesthesia block holds a ready line alone and keeps
+    # every other status - combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was
+    # 3ca9fca5)
+    'studio/fable/result.py': '107ac82ceb99e48121390aef70ca8e442f3d35a5',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

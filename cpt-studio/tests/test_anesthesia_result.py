@@ -5,7 +5,10 @@
   holds exactly the plan's fields, each in its values; None for anything else - a missing field that may not be null, a
   key outside the fields, a value outside its values, no object.
 - combine with ``anesthesia``: each code row - the reader's lines and the checker's missed codes - carries its block. A
-  missing or unreadable block puts the line at needs_review with CPT Studio's own reason, keeps what was written in the
+  missing or unreadable block holds a ready line (to needs_review) and keeps every other status - S2's clinical
+  refutation, S2-CLIN-1: a needs_answer line stays needs_answer and a not_supported line not_supported, so the
+  encounter's state and the decisions a member may record are those of a block that reads (S2's test that pinned every
+  status to needs_review is replaced on purpose) -, gives the line CPT Studio's own reason, keeps what was written in the
   round's problems, never makes the answer Unreadable and changes nothing else of the line. A time line's minutes stay in
   the block and its units as written: nothing moves minutes into units (the plan's settlement a).
 - listing with ``anesthesia``: each line carries its block as the reader wrote it, and the checker's user text holds it
@@ -19,9 +22,11 @@
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
 import json
+from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 
+from studio import decisions, state
 from studio.fable import prompts
 from studio.fable import result
 from tests.support import coding as f
@@ -30,6 +35,14 @@ from tests.support import rounds as r
 TIME = '00812'  # synthetic test values in the code shape, never coding advice
 CANDIDATE, BLOCK, QUALIFYING, MISSED = '00811', '64488', '99100', '01996'
 DX = [f.diagnosis('Z12.11', 'ready', reason='The visit is a screening colonoscopy.')]
+# the direction facts' question a line waits on (ruling R3 (e)): synthetic words
+DIRECTION = ('Who personally performed, directed or supervised the anesthesia, the most cases directed at once, and was '
+             'every condition of medical direction met?')
+# blocks no revision reads: none written, null, minutes with a unit, a key outside the fields, no object, a mode outside
+# its values
+UNREAD_BLOCKS = (('missing', None), ('null', 'null'), ('minutes with a unit', {**f.anesthesia(), 'minutes': '27 min'}),
+                 ('a key outside the fields', {**f.anesthesia(), 'time_units': 1.8}), ('no object', 'MAC 08:02-08:29'),
+                 ('a mode outside its values', f.anesthesia(mode='MAC')))
 
 
 def coded(code, status, block=None, *, units=None, modifiers=(), question=None):
@@ -60,6 +73,19 @@ def stripped(answer, key='codes'):
 
 def without(row, *keys):
     return {key: value for key, value in row.items() if key not in keys}
+
+
+def carrying(line, block):
+    """``line`` carrying ``block`` as UNREAD_BLOCKS names it: None writes no block at all, 'null' a JSON null."""
+    if block is None:
+        return line
+    return {**line, 'anesthesia': None if block == 'null' else block}
+
+
+def derived(combined):
+    """The encounter's state a round of ``combined``'s rows gives, with no decision recorded (studio.state.derive)."""
+    return state.derive(SimpleNamespace(state='done', failure_kind='', codes=combined['codes'],
+                                        diagnoses=combined['diagnoses']), current={})
 
 
 class AnesthesiaBlockTests(SimpleTestCase):
@@ -159,24 +185,24 @@ class CombineTests(SimpleTestCase):
         for key in ('questions', 'problems', 'diagnoses'):
             self.assertEqual(combined[key], plain[key])
 
-    def test_a_missing_or_unreadable_block_puts_the_line_at_needs_review_and_keeps_what_was_written(self):
-        for name, block in (('missing', None), ('null', 'null'), ('minutes as text', {**f.anesthesia(), 'minutes': '27'}),
-                            ('a key outside the fields', {**f.anesthesia(), 'time_units': 1.8}),
-                            ('no object', 'MAC 08:02-08:29'), ('a mode outside its values', f.anesthesia(mode='MAC'))):
-            for status in ('ready', 'needs_answer', 'not_supported'):
+    def test_a_missing_or_unreadable_block_holds_a_ready_line_and_keeps_every_other_status(self):
+        # S2's clinical refutation, S2-CLIN-1 (S2's test here pinned all three statuses to needs_review - the promotion -
+        # and is replaced on purpose): a hold only moves a line toward a person. A ready line goes to needs_review; a
+        # needs_answer line keeps waiting on its question and a not_supported line stays not_supported - each with CPT
+        # Studio's reason and what was written kept in the problems, as a held line has them
+        for name, block in UNREAD_BLOCKS:
+            for status, shown in (('ready', 'needs_review'), ('needs_answer', 'needs_answer'),
+                                  ('not_supported', 'not_supported')):
                 with self.subTest(block=name, status=status):
-                    line = f.code(TIME, status, units=None, modifiers=['QZ'], reason='A synthetic reason.')
-                    if block == 'null':
-                        line = {**line, 'anesthesia': None}
-                    elif block is not None:
-                        line = {**line, 'anesthesia': block}
+                    line = carrying(f.code(TIME, status, units=None, modifiers=['QZ'], reason='A synthetic reason.'),
+                                    block)
                     good = coded(CANDIDATE, 'not_supported')
                     reader, checker = round_of([line, good])
                     combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
                     plain = result.combine(stripped(reader), checker, diagnoses=True)
                     row, other = combined['codes']
                     self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
-                                     ('needs_review', result.ANESTHESIA_UNREAD, None))
+                                     (shown, result.ANESTHESIA_UNREAD, None))
                     # the line is otherwise exactly as it was: code, units, modifiers, reason, quotes, its question,
                     # its second check
                     self.assertEqual(without(row, 'status', 'studio_reason', 'anesthesia'),
@@ -186,6 +212,51 @@ class CombineTests(SimpleTestCase):
                     written = json.dumps(line.get('anesthesia'), ensure_ascii=False)
                     self.assertEqual(combined['problems'], plain['problems'] + [f'L1 {TIME} anesthesia details as '
                                                                                   f'written: {written}'])
+
+    def test_a_line_the_second_check_disputes_stays_with_a_person(self):
+        # a line combine already gives a person (its review disagrees) keeps needs_review with an unread block, the
+        # reason added beside its second check
+        for status in ('ready', 'needs_answer', 'not_supported'):
+            for name, block in UNREAD_BLOCKS:
+                with self.subTest(status=status, block=name):
+                    line = carrying(f.code(TIME, status, units=None, reason='A synthetic reason.'), block)
+                    reader = f.reader_result([line], diagnoses=DX)
+                    checker = f.checker_result([{**r.review('L1', TIME, 'disagree', status=status),
+                                                 'correct_units': None, 'correct_modifiers': []}],
+                                               diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+                    (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+                    (plain,) = result.combine(stripped(reader), checker, diagnoses=True)['codes']
+                    self.assertEqual((plain['status'], row['status'], row['studio_reason'], row['anesthesia']),
+                                     ('needs_review', 'needs_review', result.ANESTHESIA_UNREAD, None))
+
+    def test_the_encounter_s_state_and_the_decisions_allowed_are_those_of_a_block_that_reads(self):
+        # S2-CLIN-1 where it did its harm: a line waiting on the direction question (a pricing modifier written before
+        # the office answered) and a candidate both reads ruled not_supported (A2) - with an unread block the encounter
+        # still awaits the office's answer, and neither line can be approved or rejected; a ready line alone is held
+        questions = [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}]
+        for name, block in UNREAD_BLOCKS:
+            with self.subTest(block=name):
+                waiting = {**f.code(TIME, 'needs_answer', units=None, modifiers=['QK', 'P2']), 'question_ids': ['Q1']}
+                candidate = f.code(CANDIDATE, 'not_supported', units=None)
+                lines = {'read': [f.anesthetized(waiting), f.anesthetized(candidate)],
+                         'unread': [carrying(waiting, block), carrying(candidate, block)]}
+                found = {}
+                for kind, items in lines.items():
+                    reader = f.reader_result(items, diagnoses=DX, questions=questions)
+                    checker = f.checker_result([agreeing(f'L{number}', item) for number, item in enumerate(items, 1)],
+                                               diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+                    combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                    found[kind] = (derived(combined), [(row['line'], row['status']) for row in combined['codes']],
+                                   [decisions.allowed_actions(row, None, True) for row in combined['codes']])
+                self.assertEqual(found['unread'], found['read'])
+                self.assertEqual(found['read'], (state.AWAITING_ANSWER,
+                                                 [('L1', 'needs_answer'), ('L2', 'not_supported')], [[], []]))
+        # the control: a ready line with an unread block is held, so it is decided by a person, not left ready
+        ready = [f.anesthetized(f.code(TIME, 'ready', units=None)), carrying(f.code(CANDIDATE, 'ready', units=None), None)]
+        reader, checker = round_of(ready)
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([row['status'] for row in combined['codes']], ['ready', 'needs_review'])
+        self.assertEqual(derived(combined), state.NEEDS_REVIEW)
 
     def test_a_missed_code_s_block_is_read_the_same_way(self):
         good = f.anesthetized(r.missed(MISSED, units=None), f.anesthesia('no_time', segments=(), minutes=None))
