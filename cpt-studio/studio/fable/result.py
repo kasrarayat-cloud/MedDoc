@@ -272,7 +272,11 @@ question, so every question the DX round asks names what it names there (R3-CLIN
 it, waits on CPT Studio's own question. The reorder of R3-CLIN-3 had lost this fallback: a waiting line whose review
 wrote the second check's question on itself, with no id, was asked nothing, the never-asked hold fired, and the line
 went to a person with no question for the office to answer. Every line that is not waiting, every question the DX round
-asks and every hold are as in a DX round.
+asks and every hold are as in a DX round. R4-CLIN-2 (the lens's R4BI-1): the never-asked hold drops only the questions
+about the waiting lines it holds, and nothing else (_without_held) - it read the round's questions again from the
+final statuses, which also dropped CPT Studio's own question about a D or E line that SECTIONS_UNREAD had moved off
+needs_answer, a question the DX round of the same reads asks; a question naming a held line and another line keeps the
+other, and the questions kept are numbered again by their places.
 """
 from __future__ import annotations
 
@@ -729,7 +733,9 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     reviews that belong to it write on themselves, when no question names it by its affects or a line's own "question"
     text and the text is none of the round's questions yet, is asked about it as a question of the checker's, after the
     DX round's questions (_review_questions), and the never-asked hold counts it as asked; a text the DX round asks
-    already is never folded into that question."""
+    already is never folded into that question. R4-CLIN-2: the never-asked hold drops only the questions about the
+    lines it holds (_without_held), never reading the questions again - so a D or E line ``sections_read`` False moved
+    off needs_answer keeps the question the DX round of the same reads asks about it."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -878,14 +884,16 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                                                         for question in out['questions']):
         # R2-CLIN-1 and R2-CLIN-2 (Clarification 2): a round made before the office answered anything (round 1;
         # R3-CLIN-4, the lead's D1057) that asked the office nothing - no question of the reader's or the checker's,
-        # only CPT Studio's own - holds its waiting lines for a person, with CPT Studio's reason; the
-        # questions are read again without them, so none of CPT Studio's own is left about a line that no longer waits.
-        # What a line or a review shows as its question is unchanged: no question of theirs exists for an id to name,
-        # and CPT Studio's own is never shown on a line
+        # only CPT Studio's own - holds its waiting lines for a person, with CPT Studio's reason; the questions about
+        # them alone are dropped and nothing else (S2's fourth repair, R4-CLIN-2: _without_held), so none of CPT
+        # Studio's own is left about a line that no longer waits, while a D or E line SECTIONS_UNREAD moved off
+        # needs_answer keeps the question the DX round of the same reads asks about it. What a line or a review shows
+        # as its question is unchanged: no question of theirs exists for an id to name, and CPT Studio's own is never
+        # shown on a line
         for row in codes:
             if row['line'] in waiting:
                 row.update(status=NEEDS_REVIEW, studio_reason=DIRECTION_UNASKED)
-        out['questions'] = _questions(reader, checker, rows, every, about, matched).out()
+        out['questions'] = _without_held(out['questions'], waiting, questions.codes)
     elif waiting:
         # each waiting line needs an answer - in an answered round too, whatever it asked (R3-CLIN-4) -, carrying no
         # HELD_WHILE_AGREEING (that sentence says a person decides it); what its reviews wrote on themselves that the
@@ -1747,6 +1755,25 @@ def _review_questions(codes: list[dict], waiting: set, matched: dict[str, list[d
                  if _folded(own.text) not in asked]
         if texts:
             out[row['line']] = texts
+    return out
+
+
+def _without_held(stored: list[dict], held: set, codes: dict[str, str]) -> list[dict]:
+    """S2's fourth repair, R4-CLIN-2 (the lead's decision), read only in an anesthesia round the never-asked hold holds:
+    the round's questions as stored (``stored``: the DX reading's, built before any line of it moved) without the lines
+    the hold holds for a person (``held``) - a question that named those lines alone is dropped, and one that names
+    another line too keeps that line, its codes those of the lines it keeps - and nothing else: every other question,
+    CPT Studio's own about a D or E line that SECTIONS_UNREAD moved off needs_answer among them, is the DX round's,
+    only its id given again by its place (q1, q2.. in order, as every round's stored ids are). ``codes``: each line's
+    code (_Questions.codes). Reading the questions again from the final statuses, as the hold did before, dropped those
+    too."""
+    out = []
+    for question in stored:
+        lines = [label for label in question['lines'] if label not in held]
+        if question['lines'] and not lines:
+            continue
+        out.append({**question, 'id': f'q{len(out) + 1}', 'lines': lines,
+                    'codes': list(dict.fromkeys(codes[label] for label in lines))})
     return out
 
 

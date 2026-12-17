@@ -46,7 +46,11 @@
   the question its own review writes on itself with no id, when no question names the line, is asked about it as a
   question of the checker's naming that waiting line alone, after the DX round's questions, and the never-asked hold
   counts it as asked; a text the DX round asks already is never folded into that question (R3-CLIN-3 stands).
-  ReadAsADxRoundTests' reading is amended on purpose to allow those questions, and no other.
+  ReadAsADxRoundTests' reading is amended on purpose to allow those questions, and no other. R4-CLIN-2
+  (TheNeverAskedHoldDropsOnlyItsOwnLinesQuestionsTests: the lens's P1 and p5 kept as regression tests): the never-asked
+  hold drops only the questions about the waiting lines it holds, so a diagnosis SECTIONS_UNREAD moved off needs_answer
+  keeps the question the DX round asks about it; ReadAsADxRoundTests' corpus is read with its diagnosis sections read
+  exactly and not, and the reader's answer read exactly and not (extended on purpose).
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -745,13 +749,15 @@ class ReadAsADxRoundTests(SimpleTestCase):
                     if isinstance(entry, dict) and isinstance(entry.get('question'), str)}
         return out
 
-    def assert_read_as_a_dx_round(self, reader, checker, answered=False):
-        """The anesthesia round's combination - made after an office answer when ``answered`` (R3-CLIN-4) - is the DX
-        round's but for the waiting lines' statuses and reasons, CPT Studio's own questions about them, and the
-        questions their own reviews wrote on themselves that the DX round does not ask (R4-CLIN-1): (the anesthesia
-        round's, the DX round's, the waiting lines)."""
-        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)
-        dx = result.combine(reader, checker, diagnoses=True)
+    def assert_read_as_a_dx_round(self, reader, checker, answered=False, sections_read=True, reader_read=False):
+        """The anesthesia round's combination - made after an office answer when ``answered`` (R3-CLIN-4), its
+        diagnosis sections read exactly or not (``sections_read``, ``reader_read``: studio.jobs passes both; S2's fourth
+        repair, R4-CLIN-2) - is the DX round's of the same reads but for the waiting lines' statuses and reasons, CPT
+        Studio's own questions about them, and the questions their own reviews wrote on themselves that the DX round
+        does not ask (R4-CLIN-1): (the anesthesia round's, the DX round's, the waiting lines)."""
+        reads = {'sections_read': sections_read, 'reader_read': reader_read}
+        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered, **reads)
+        dx = result.combine(reader, checker, diagnoses=True, **reads)
         waiting = self.waiting_of(reader, checker)
         self.assertEqual((anes['diagnoses'], anes['problems']), (dx['diagnoses'], dx['problems']))
         self.assertEqual([row['line'] for row in anes['codes']], [row['line'] for row in dx['codes']])
@@ -793,8 +799,8 @@ class ReadAsADxRoundTests(SimpleTestCase):
             if row['status'] == 'needs_answer':
                 self.assertTrue(any(row['line'] in question['lines'] for question in anes['questions']), row['line'])
         # asked_about - what studio.jobs gives the official list - is the lines the anesthesia round's hold read as asked
-        self.assertEqual(result._combination(reader, checker, diagnoses=True, anesthesia=True, answered=answered)[1],
-                         result.asked_about(reader, checker))
+        self.assertEqual(result._combination(reader, checker, diagnoses=True, anesthesia=True, answered=answered,
+                                             **reads)[1], result.asked_about(reader, checker))
         return anes, dx, waiting
 
     def s5(self, review_question):
@@ -884,14 +890,17 @@ class ReadAsADxRoundTests(SimpleTestCase):
             yield (lines, kind, asked, missed, extra, dx), reader, checker
 
     def test_every_round_of_the_corpus_is_read_as_a_dx_round_but_for_its_waiting_lines(self):
-        # each round read as made before any office answer and, R3-CLIN-4, as an answered round
+        # each round read as made before any office answer and, R3-CLIN-4, as an answered round - and (S2's fourth
+        # repair, R4-CLIN-2; extended on purpose: the lens's probe 6 read the corpus with the defaults only) each with
+        # its diagnosis sections read exactly or not, the reader's answer read exactly or not, as studio.jobs passes them
         cases = moved = 0
         for spec, reader, checker in self.corpus():
             cases += 1
-            for answered in (False, True):
-                with self.subTest(spec=spec, answered=answered):
-                    anes, dx, waiting = self.assert_read_as_a_dx_round(reader, checker, answered)
-                    if not answered:
+            for answered, sections_read, reader_read in itertools.product((False, True), repeat=3):
+                with self.subTest(spec=spec, answered=answered, sections_read=sections_read, reader_read=reader_read):
+                    anes, dx, waiting = self.assert_read_as_a_dx_round(reader, checker, answered, sections_read,
+                                                                       reader_read)
+                    if not answered and sections_read and not reader_read:  # combine's defaults, as before
                         moved += any(without(mine, 'anesthesia') != theirs
                                      for mine, theirs in zip(anes['codes'], dx['codes']))
         # the corpus reaches the rule: rounds where a waiting line differs from the DX round's, and many where none does
@@ -1120,6 +1129,68 @@ class ReviewQuestionOfAWaitingLineTests(SimpleTestCase):
         self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
                          [(self.ASKED, [], 'reader'), (result.UNASKED_QUESTION.format(code=TIME), ['L1'], 'studio')])
         self.assertEqual(combined['codes'][0]['status'], 'needs_answer')
+
+
+class TheNeverAskedHoldDropsOnlyItsOwnLinesQuestionsTests(SimpleTestCase):
+    """S2's fourth repair, R4-CLIN-2 (the lead's decision; the lens's R4BI-1): the never-asked hold read the round's
+    questions again from the final statuses, so CPT Studio's own question about a D or E line that SECTIONS_UNREAD moved
+    off needs_answer - a question the DX round of the same reads asks - was dropped too. It drops only the questions
+    about the waiting lines it holds, nothing else. The lens's probes P1 (verify-r4-clinical/test_probe_r4_parity.py)
+    and p5 (verify-r4-byte-identity/p5_never_asked_reread.py) kept as regression tests, over sections_read True and
+    False, reader_read True and False, answered True and False. Synthetic values in the code shape, never coding
+    advice."""
+
+    @staticmethod
+    def round_of(diagnosis_code):
+        """L1 waits (listed needs_answer), the diagnosis needs an answer, no question is written, and the checker agrees
+        with both, stating needs_answer."""
+        waiting = {'code': TIME, 'units': None, 'modifiers': ['QX', 'P2'], 'status': 'needs_answer',
+                   'reason': 'Synthetic.', 'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                   'question_ids': [], 'diagnosis_pointers': ['D1'], 'anesthesia': f.anesthesia()}
+        reader = f.reader_result([waiting], diagnoses=[f.diagnosis(diagnosis_code, 'needs_answer')], questions=[])
+        checker = f.checker_result([{**r.review('L1', TIME, 'agree', status='needs_answer'), 'correct_units': None,
+                                     'correct_modifiers': ['QX', 'P2'], 'correct_diagnosis_pointers': ['D1'],
+                                     'question_ids': []}],
+                                   diagnosis_reviews=[f.dx_review('D1', diagnosis_code, status='needs_answer')])
+        return reader, checker
+
+    def test_p1_and_p5_the_diagnosis_keeps_the_dx_round_s_question_whatever_its_sections_read(self):
+        for code in ('K63.5', 'Z12.11'):  # P1's diagnosis, p5's
+            reader, checker = self.round_of(code)
+            for sections_read, reader_read, answered in itertools.product((True, False), repeat=3):
+                with self.subTest(code=code, sections_read=sections_read, reader_read=reader_read, answered=answered):
+                    reads = {'sections_read': sections_read, 'reader_read': reader_read}
+                    anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered, **reads)
+                    dx = result.combine(reader, checker, diagnoses=True, **reads)
+                    about_d1 = [without(q, 'id') for q in dx['questions'] if q['lines'] == ['D1']]
+                    self.assertEqual(about_d1, [{'text': result.UNASKED_QUESTION.format(code=code), 'lines': ['D1'],
+                                                 'codes': [code], 'source': 'studio'}])
+                    self.assertEqual(anes['diagnoses'], dx['diagnoses'])
+                    (row,) = anes['codes']
+                    if answered:  # the waiting line waits on CPT Studio's own question, exactly as in the DX round
+                        self.assertEqual((row['status'], row.get('studio_reason')), ('needs_answer', None))
+                        self.assertEqual(anes['questions'], dx['questions'])
+                    else:  # held for a person; its own question dropped, the diagnosis's kept and renumbered
+                        self.assertEqual((row['status'], row['studio_reason']),
+                                         ('needs_review', result.DIRECTION_UNASKED))
+                        self.assertEqual(anes['questions'], [{'id': 'q1', **about_d1[0]}])
+                    # the D line SECTIONS_UNREAD moved to a person keeps its question, as in the DX round
+                    self.assertEqual([(d['status'], d.get('studio_reason')) for d in anes['diagnoses']],
+                                     [('needs_answer', None)] if sections_read
+                                     else [('needs_review', result.SECTIONS_UNREAD)])
+
+    def test_a_question_the_held_line_shares_keeps_the_other_line(self):
+        # CPT Studio's own question about the held line and a diagnosis written with the same code (no ICD-10-CM shape:
+        # kept as written) is one question; the hold drops the held line from it and keeps the diagnosis, as the DX
+        # round names it
+        reader, checker = self.round_of(TIME)
+        dx = result.combine(reader, checker, diagnoses=True)
+        self.assertEqual([(q['text'], q['lines']) for q in dx['questions']],
+                         [(result.UNASKED_QUESTION.format(code=TIME), ['L1', 'D1'])])
+        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual(anes['codes'][0]['studio_reason'], result.DIRECTION_UNASKED)
+        self.assertEqual(anes['questions'], [{'id': 'q1', 'text': result.UNASKED_QUESTION.format(code=TIME),
+                                              'lines': ['D1'], 'codes': [TIME], 'source': 'studio'}])
 
 
 class ListingTests(SimpleTestCase):

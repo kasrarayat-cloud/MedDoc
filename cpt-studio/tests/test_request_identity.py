@@ -709,7 +709,11 @@ RELEASE_3_BLOBS = {
     # the line and the text is none of the round's questions yet, asked about it as a question of the checker's after
     # the DX round's questions, and counted by the never-asked hold; combine with ``anesthesia`` only; no coder
     # request's bytes move and no pin moves; it was 2daed2a2)
-    'studio/fable/result.py': '20a7b2011f97891e10803d84ba76e0128682c74d',
+    # (S2's fourth repair, R4-CLIN-2, 2026-12-17, the lead's decision: the never-asked hold drops only the questions
+    # about the waiting lines it holds, and nothing else - a D or E line SECTIONS_UNREAD moved off needs_answer keeping
+    # the question the DX round of the same reads asks; combine with ``anesthesia`` only; no coder request's bytes move
+    # and no pin moves; it was 20a7b201)
+    'studio/fable/result.py': '0c19ce7ffe6762f60381421374fa3176c1e5ee72',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
