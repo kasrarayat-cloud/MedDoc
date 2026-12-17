@@ -29,9 +29,17 @@
   release 2 does (S2's test that a disputed line goes to a person stands for every non-anesthesia round, beside its
   anesthesia counterpart). And no provider value is a trainee's: 'resident' and 'student' read as no block (R2-CLIN-3).
   Where a test of S2's first repair met these decisions it is amended on purpose, each place saying so.
+- S2's third clinical re-attack (the lead's D1057; the rulings' Clarification 3). Read as a DX round (R3-CLIN-3;
+  ReadAsADxRoundTests: the lens's combine probe S5 and its control kept as regression tests, then a generated corpus):
+  waiting stays waiting changes nothing else - in an anesthesia round the diagnoses, every line that is not waiting
+  and every question of the reader's or the checker's come out exactly as in a DX round given the same reads, a
+  review carrying its own question text included, so the D519 hold of a reader's question naming no line holds what
+  it holds there; only the waiting lines' statuses and reasons differ, a waiting line no question names asked about
+  by CPT Studio's own question; asked_about and combine read the round alike.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
+import itertools
 import json
 import sys
 from types import SimpleNamespace
@@ -662,6 +670,183 @@ class WaitingStaysWaitingTests(SimpleTestCase):
                          ('needs_review', result.DIRECTION_UNASKED, None))
         self.assertEqual(combined['problems'][-1], f'L1 {TIME} anesthesia details as written: '
                                                    + json.dumps(line['anesthesia'], ensure_ascii=False))
+
+
+class ReadAsADxRoundTests(SimpleTestCase):
+    """S2's third clinical re-attack, R3-CLIN-3 (the lead's D1057; the rulings' Clarification 3): waiting stays waiting
+    changes nothing else. In an anesthesia round the diagnoses, every line that is not waiting and every question of
+    the reader's or the checker's come out exactly as in a DX round given the same reads - a review carrying its own
+    question text included -; only the waiting lines' statuses and reasons differ, a waiting line no question names
+    asked about by CPT Studio's own question; asked_about and combine read the round alike. The lens's combine probe S5
+    (verify-r3-clinical/test_probe_r3_combine.py) and its control kept as regression tests, then a generated corpus
+    read both ways. Synthetic values in the code shape, never coding advice."""
+
+    @staticmethod
+    def line(code, status, kind='time', question=None, question_ids=()):
+        """A reader line - or, given to the checker, a missed code - of ``kind``, its block readable."""
+        timed = kind == 'time'
+        return {'code': code, 'units': None if timed else 1, 'modifiers': ['QK', 'P2'] if timed else ['P2'],
+                'status': status, 'reason': 'Synthetic.', 'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                'question': question, 'question_ids': list(question_ids), 'diagnosis_pointers': ['D1'],
+                'anesthesia': f.anesthesia(kind=kind, minutes=27 if timed else None,
+                                           segments=(('08:02', '08:29'),) if timed else ())}
+
+    @staticmethod
+    def review(label, item, verdict, *, status=None, question=None, question_ids=()):
+        """A review of ``label`` stating the line's own units and modifiers, ``status`` (the line's own by default) and,
+        when given, its own question text."""
+        return {**r.review(label, item['code'], verdict, status=status or item['status'], question=question),
+                'correct_units': item['units'], 'correct_modifiers': list(item['modifiers']),
+                'correct_diagnosis_pointers': ['D1'], 'question_ids': list(question_ids)}
+
+    @staticmethod
+    def waiting_of(reader, checker):
+        """The waiting lines by Clarification 2's rule, read here apart from combine: a reader line listed
+        needs_answer or whose own review (its line and its code) states needs_answer, and a missed code listed
+        needs_answer."""
+        reviews = [item for item in checker.get('reviews') or () if isinstance(item, dict)]
+        out = set()
+        for number, item in enumerate(reader.get('codes') or (), start=1):
+            own = [review for review in reviews if review.get('line') == f'L{number}' and review.get('code') == item['code']]
+            if item['status'] == 'needs_answer' or any(review.get('correct_status') == 'needs_answer' for review in own):
+                out.add(f'L{number}')
+        return out | {f'M{number}' for number, item in enumerate(checker.get('missed_codes') or (), start=1)
+                      if item['status'] == 'needs_answer'}
+
+    def assert_read_as_a_dx_round(self, reader, checker):
+        """The anesthesia round's combination is the DX round's but for the waiting lines' statuses and reasons, and
+        CPT Studio's own questions about them: (the anesthesia round's, the DX round's, the waiting lines)."""
+        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        dx = result.combine(reader, checker, diagnoses=True)
+        waiting = self.waiting_of(reader, checker)
+        self.assertEqual((anes['diagnoses'], anes['problems']), (dx['diagnoses'], dx['problems']))
+        self.assertEqual([row['line'] for row in anes['codes']], [row['line'] for row in dx['codes']])
+        for mine, theirs in zip(anes['codes'], dx['codes']):
+            if mine['line'] in waiting:  # its status and reason alone differ
+                self.assertEqual(without(mine, 'anesthesia', 'status', 'studio_reason'),
+                                 without(theirs, 'status', 'studio_reason'))
+                self.assertIn((mine['status'], mine.get('studio_reason')),
+                              (('needs_answer', None), ('needs_review', result.DIRECTION_UNASKED)))
+            else:
+                self.assertEqual(without(mine, 'anesthesia'), theirs)
+        # every question of the reader's or the checker's is the DX round's - its id, text, lines and codes, in order -
+        # and CPT Studio's own questions about no waiting line are the DX round's too (their ids aside: a round that
+        # asked nothing reads its questions again without the lines it holds for a person, which renumbers them)
+        def coders(out):
+            return [question for question in out['questions'] if question['source'] != 'studio']
+
+        def apart(out):
+            return [without(question, 'id') for question in out['questions']
+                    if question['source'] == 'studio' and not set(question['lines']) & waiting]
+        self.assertEqual(coders(anes), coders(dx))
+        self.assertEqual(apart(anes), apart(dx))
+        # no line waits on nothing: each needs_answer line is named by a question the office can answer
+        for row in anes['codes'] + anes['diagnoses']:
+            if row['status'] == 'needs_answer':
+                self.assertTrue(any(row['line'] in question['lines'] for question in anes['questions']), row['line'])
+        # asked_about - what studio.jobs gives the official list - is the lines the anesthesia round's hold read as asked
+        self.assertEqual(result._combination(reader, checker, diagnoses=True, anesthesia=True)[1],
+                         result.asked_about(reader, checker))
+        return anes, dx, waiting
+
+    def s5(self, review_question):
+        """The lens's probe S5: the reader asks the direction question naming no line, L1 waits on it and L2 is a
+        ready block line; the checker disputes L1, writing ``review_question`` on its review (the same words, or
+        None), and agrees with L2. Release 3.2 (D519): a question the reader writes that names no line holds every
+        ready line."""
+        waiting = self.line(TIME, 'needs_answer')
+        ready = self.line(BLOCK, 'ready', kind='separate')
+        reader = f.reader_result([waiting, ready], diagnoses=[f.diagnosis('Z12.11', 'ready')],
+                                 questions=[{'id': 'Q1', 'question': DIRECTION}])
+        checker = f.checker_result([self.review('L1', waiting, 'disagree', status='needs_answer',
+                                                question=review_question),
+                                    self.review('L2', ready, 'agree')],
+                                   diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return reader, checker
+
+    def test_s5_a_review_s_own_question_moves_no_question_and_no_hold(self):
+        # the lens's probe S5: the waiting rule asked the disputing review's own text about L1, which folded into the
+        # reader's question and made it name L1 - so it no longer named no line, and D519's hold let L2 and the
+        # diagnosis stay ready where a DX round of the same reads holds them for a person
+        reader, checker = self.s5(DIRECTION)
+        anes, dx, waiting = self.assert_read_as_a_dx_round(reader, checker)
+        self.assertEqual(waiting, {'L1'})
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in anes['codes'] + anes['diagnoses']],
+                         [('L1', 'needs_answer', None), ('L2', 'needs_review', result.HELD_WHILE_AGREEING),
+                          ('D1', 'needs_review', result.HELD_WHILE_AGREEING)])
+        self.assertEqual([(row['line'], row['status']) for row in dx['codes'] + dx['diagnoses']],
+                         [('L1', 'needs_review'), ('L2', 'needs_review'), ('D1', 'needs_review')])
+        # the reader's question names no line, as in the DX round; L1 waits on CPT Studio's own, after it
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in anes['questions']],
+                         [(DIRECTION, [], 'reader'), (result.UNASKED_QUESTION.format(code=TIME), ['L1'], 'studio')])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in dx['questions']], [(DIRECTION, [], 'reader')])
+        self.assertEqual(anes['codes'][0]['second_check']['question'], DIRECTION)  # shown beside the line, as read
+        self.assertEqual(result.asked_about(reader, checker), ['L1', 'L2', 'D1'])
+        self.assertEqual(derived(anes), state.AWAITING_ANSWER)
+        self.assertEqual([decisions.allowed_actions(row, None, True) for row in anes['codes']],
+                         [[], ['approve', 'reject']])
+
+    def test_s5_control_without_the_review_s_own_question(self):
+        reader, checker = self.s5(None)
+        anes, _dx, _waiting = self.assert_read_as_a_dx_round(reader, checker)
+        self.assertEqual([(row['line'], row['status']) for row in anes['codes'] + anes['diagnoses']],
+                         [('L1', 'needs_answer'), ('L2', 'needs_review'), ('D1', 'needs_review')])
+
+    # the generated corpus: L1's review, the round's questions, a missed code, a stray review and the diagnosis, each
+    # of every kind, over one or two reader lines
+    REVIEW_KINDS = {  # L1's review: (verdict, the status it states - None the line's own -, its own question)
+        'none': None, 'agree': ('agree', None, None), 'disagree': ('disagree', None, None),
+        'agree needs_answer': ('agree', 'needs_answer', None), 'disagree needs_answer': ('disagree', 'needs_answer', None),
+        'agree, the question': ('agree', None, DIRECTION), 'disagree, the question': ('disagree', 'needs_answer', DIRECTION),
+        'disagree, another question': ('disagree', None, 'Who placed the block?')}
+    QUESTION_KINDS = ('none', 'top L1', 'top no line', 'on the line', 'ids Q1', 'checker C1')
+    MISSED_KINDS = ('none', 'ready', 'needs_answer', 'needs_answer Q1')
+    EXTRA_KINDS = ('none', 'unmatched', 'unplaced')
+
+    def corpus(self):
+        statuses = [(status,) for status in ('ready', 'needs_answer', 'not_supported')]
+        statuses += [(status, 'ready') for status in ('ready', 'needs_answer', 'not_supported')]
+        statuses += [('ready', 'needs_answer')]
+        for lines, kind, asked, missed, extra, dx in itertools.product(statuses, self.REVIEW_KINDS, self.QUESTION_KINDS,
+                                                                    self.MISSED_KINDS, self.EXTRA_KINDS,
+                                                                    ('ready', 'waiting')):
+            items = [self.line((TIME, BLOCK)[number], status, ('time', 'separate')[number],
+                               question=DIRECTION if asked == 'on the line' and number == 0 else None,
+                               question_ids=['Q1'] if asked == 'ids Q1' and number == 0 else ())
+                     for number, status in enumerate(lines)]
+            questions = {'top L1': [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}],
+                         'ids Q1': [{'id': 'Q1', 'question': DIRECTION}],
+                         'top no line': [{'id': 'Q1', 'question': DIRECTION}]}.get(asked, [])
+            spec = self.REVIEW_KINDS[kind]
+            reviews = [] if spec is None else [self.review('L1', items[0], spec[0], status=spec[1], question=spec[2])]
+            reviews += [self.review(f'L{number}', item, 'agree') for number, item in enumerate(items[1:], start=2)]
+            if extra != 'none':
+                reviews.append({**self.review('L9', items[0], 'agree'), 'code': TIME if extra == 'unmatched' else '00999'})
+            checker_questions = []
+            if asked == 'checker C1' and reviews:
+                reviews[0] = {**reviews[0], 'question_ids': ['C1']}
+                checker_questions = [{'id': 'C1', 'question': DIRECTION, 'affects': ['L1']}]
+            missed_codes = [] if missed == 'none' else [
+                self.line(MISSED, 'ready' if missed == 'ready' else 'needs_answer', 'no_time',
+                          question_ids=['Q1'] if missed == 'needs_answer Q1' else ())]
+            diagnosis = (f.diagnosis('Z12.11', 'ready') if dx == 'ready' else f.diagnosis('K63.5', 'needs_answer'))
+            reader = f.reader_result(items, diagnoses=[diagnosis], questions=questions)
+            checker = f.checker_result(reviews, missed=missed_codes, questions=checker_questions,
+                                       diagnosis_reviews=[f.dx_review('D1', diagnosis['code'], status=diagnosis['status'])])
+            yield (lines, kind, asked, missed, extra, dx), reader, checker
+
+    def test_every_round_of_the_corpus_is_read_as_a_dx_round_but_for_its_waiting_lines(self):
+        cases = moved = 0
+        for spec, reader, checker in self.corpus():
+            cases += 1
+            with self.subTest(spec=spec):
+                anes, dx, waiting = self.assert_read_as_a_dx_round(reader, checker)
+                moved += any(without(mine, 'anesthesia') != theirs for mine, theirs in zip(anes['codes'], dx['codes']))
+        # the corpus reaches the rule: rounds where a waiting line differs from the DX round's, and many where none does
+        self.assertEqual(cases, 7 * len(self.REVIEW_KINDS) * len(self.QUESTION_KINDS) * len(self.MISSED_KINDS)
+                         * len(self.EXTRA_KINDS) * 2)
+        self.assertGreater(moved, cases // 4)
+        self.assertLess(moved, cases)
 
 
 class ListingTests(SimpleTestCase):

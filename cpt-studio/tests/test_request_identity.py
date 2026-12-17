@@ -694,7 +694,12 @@ RELEASE_3_BLOBS = {
     # anesthesia round a waiting line stays waiting whatever the second check says, a missed code listed needs_answer
     # among them, and a round that asked the office nothing holds them for a person (DIRECTION_UNASKED) - combine with
     # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 4d5da3e6)
-    'studio/fable/result.py': '15b65084a0eaefdc393815971b9dc986e95226b9',
+    # (S2's third clinical re-attack, R3-CLIN-3, 2026-12-17, the lead's D1057: an anesthesia round's waiting rule
+    # applied after every rule a DX round applies, so its diagnoses, every line not waiting and every question of the
+    # reader's or the checker's are a DX round's given the same reads - a waiting line no question names asked about by
+    # CPT Studio's own question, never by a review's own text -, and asked_about and combine read it alike; combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 15b65084)
+    'studio/fable/result.py': '4caa173f28634866e3f23077c9e213808833fd44',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
