@@ -18,9 +18,10 @@ anesthesia beside any other slug and nothing else; and R1's source test, as S1's
 written once, in studio/fable/anesthesia.py (Django-free), outside the two specialties' enumerations that cannot import
 it (settings' literal, provisioning's SPECIALTIES); studio.features and the specialty check read that one copy; and no
 other module of studio/, cptstudio/ or dictation/ holds the slug, in any case, or the name ANESTHESIA - none exempt, the
-round's context key ('anesthesia_mode') no second constant equal to the slug - the reader shown to catch each form on
-written examples and on the tree's own holders, and each former blind spot shown red, before its answer about the tree
-is believed.
+round's context key ('anesthesia_mode') no second constant equal to the slug, and the one word more the anesthesia
+texts' output contract needs (its JSON field, prompts.ANESTHESIA_BLOCK) assigned once and compared nowhere - the reader
+shown to catch each form on written examples and on the tree's own holders, and each former blind spot shown red, before
+its answer about the tree is believed.
 
 The source test: no module of studio/ or cptstudio/ but studio/features.py (and cptstudio/settings.py, which defines
 them) reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, in any form a read takes - an attribute of that name on any
@@ -100,12 +101,18 @@ ANESTHESIA_HOLDERS = {
                                   "(i)), from the practice's own slugs - the module is Django-free and is told the "
                                   'practice, never its workspace'),
     'studio/features.py': 'the one copy, which anesthesia_for and mixes_anesthesia (ruling R2) read',
+    'studio/fable/prompts.py': ("ANESTHESIA_BLOCK, the coder's JSON field the anesthesia build's plan names with the same "
+                                'word (its section 5) - a key of an answer and of a stored row, never a slug'),
 }
 # the modules that may write the slug as a literal: the one copy, and the two enumerations that cannot import it
 LITERAL_HOLDERS = {ONE_COPY, 'cptstudio/settings.py', 'studio/management/commands/provision.py'}
 # and a module that may write the category's name alone, exactly as written - never the slug, in any case: SUBJECTS'
 # name of the row (provision.SPECIALTIES' name, held equal by tests/test_specialty_requests.py)
 NAME_HOLDERS = {'studio/fable/specialty.py': 'Anesthesia'}
+# and the module that may write the word once more, as the output contract's field name (the build plan's section 5:
+# the JSON key of a line's anesthesia block): only as the value of this one constant, assigned once, which nothing in
+# the trees compares with anything (field_compared) - so it can never stand in for the slug
+FIELD_NAME = ('studio/fable/prompts.py', 'ANESTHESIA_BLOCK')
 # the trees R1's source test reads: the product's (studio/, cptstudio/) and Dictation's, which starts coding encounters
 # (dictation/handoff.py; S1's refutation, F2)
 ANESTHESIA_TREES = ('studio', 'cptstudio', 'dictation')
@@ -188,6 +195,22 @@ def slug_literals(source: str, name=None) -> list:
                   and node.value.casefold() == ANESTHESIA and node.value != name)
 
 
+def field_assignments(source: str) -> list:
+    """The lines of ``source`` that assign FIELD_NAME's constant the slug's word at the module's level, alone."""
+    return [node.lineno for node in ast.parse(source).body
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == FIELD_NAME[1] and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str) and node.value.value.casefold() == ANESTHESIA]
+
+
+def field_compared(source: str) -> list:
+    """The lines of ``source`` where a comparison reads FIELD_NAME's constant (by its name, or as an attribute)."""
+    return sorted({node.lineno for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Compare)
+                   for part in ast.walk(node)
+                   if (isinstance(part, ast.Name) and part.id == FIELD_NAME[1])
+                   or (isinstance(part, ast.Attribute) and part.attr == FIELD_NAME[1])})
+
+
 @functools.lru_cache(maxsize=None)
 def _file_violations(path: str, text: str) -> tuple:
     """slug_violations' findings in one module, read once per text (the trees are read whole many times over)."""
@@ -196,8 +219,15 @@ def _file_violations(path: str, text: str) -> tuple:
     if found and path not in ANESTHESIA_HOLDERS:
         out.append(f'{path}: holds the slug ({", ".join(found)}) - ask studio.features.anesthesia_for instead')
     literals = slug_literals(text, NAME_HOLDERS.get(path))
+    if path == FIELD_NAME[0]:
+        assigned = field_assignments(text)
+        if len(assigned) != 1:
+            out.append(f'{path}: assigns {FIELD_NAME[1]} the word {len(assigned)} times, not once')
+        literals = [line for line in literals if line not in assigned]
     if literals and path not in LITERAL_HOLDERS:
         out.append(f'{path}: writes the slug as a literal (lines {literals}) - a second copy of it')
+    out += [f'{path}: compares {FIELD_NAME[1]} (line {line}) - a field name, never a slug'
+            for line in field_compared(text)]
     if path in ANESTHESIA_HOLDERS and not found:
         out.append(f'{path}: listed as a holder and holds none')
     return tuple(out)
@@ -724,6 +754,18 @@ class AnesthesiaOneReaderTests(SimpleTestCase):
         self.assertNotEqual(named[check], files[check])
         self.assertTrue(any(item.startswith(f'{check}: writes the slug as a literal') for item in slug_violations(named)),
                         slug_violations(named))
+        # (5) the output contract's field name compared with a slug, or the word assigned in prompts.py a second time
+        console = 'studio/console.py'
+        compared = {**files, console: files[console]
+                    + '\nRED = lambda workspace: workspace.category.slug == prompts.ANESTHESIA_BLOCK\n'}
+        self.assertTrue(any(item.startswith(f'{console}: compares ANESTHESIA_BLOCK') for item in slug_violations(compared)),
+                        slug_violations(compared))
+        contract = FIELD_NAME[0]
+        again = {**files, contract: files[contract] + "\nSLUG = 'anesthesia'\n"}
+        self.assertTrue(any(item.startswith(f'{contract}: writes the slug as a literal') for item in slug_violations(again)),
+                        slug_violations(again))
+        twice = {**files, contract: files[contract] + "\nANESTHESIA_BLOCK = 'anesthesia'\n"}
+        self.assertIn(f'{contract}: assigns ANESTHESIA_BLOCK the word 2 times, not once', slug_violations(twice))
         # (4) the one copy written twice, or not at all
         self.assertIn(f'{ONE_COPY}: writes the slug 2 times, not once',
                       slug_violations({**files, ONE_COPY: files[ONE_COPY] + "\nAGAIN = 'anesthesia'\n"}))

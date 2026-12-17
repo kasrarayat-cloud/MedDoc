@@ -541,7 +541,11 @@ RELEASE_3_BLOBS = {
     # texts main's but for D-R41-3's paragraph; every ICD-10-on reader and checker request moves again (82 values each),
     # re-measured twice in two fresh processes on two test databases (r4a, r4b), equal value for value; every
     # answer-step and flags-off request kept; it was 3ebd5a4b)
-    'studio/fable/prompts.py': 'f79d59b50d25bb79ffbf2a517a9ff639c86ca88c',
+    # (the anesthesia build's S2, 2026-12-17, ruling R1 on the owner's D960: READER_SYSTEM_ANES and CHECKER_SYSTEM_ANES,
+    # each the DX text rebuilt by checked replacement at import, and the output contract they give - appended at the
+    # module's end, the DX texts, release 2's and every constant they read unchanged (tests/test_anesthesia_prompts.py
+    # holds their sha256 as measured before): no pinned request moves; it was f79d59b5)
+    'studio/fable/prompts.py': '75dff84f6356ed1a4ae65ac9ee9edc3db91ff75d',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
     # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no

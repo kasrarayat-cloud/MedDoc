@@ -1693,7 +1693,9 @@ class NeedsAnswerMeaningTests(SimpleTestCase):
 
     def test_no_other_text_holds_the_seven_words(self):
         # neither checker text (each has no status-meanings paragraph), nor release 2's texts, nor the answer step's:
-        # every text constant of prompts.py and answers.py holds the words only if it is READER_SYSTEM_DX, once
+        # every text constant of prompts.py and answers.py holds the words only if it is READER_SYSTEM_DX, once - or
+        # READER_SYSTEM_ANES, READER_SYSTEM_DX rebuilt with the anesthesia build's parts, its status meanings kept
+        # (ruling R1; tests/test_anesthesia_prompts.py)
         read = 0
         for module in (prompts, answers):
             for name, value in sorted(vars(module).items()):
@@ -1701,7 +1703,7 @@ class NeedsAnswerMeaningTests(SimpleTestCase):
                     read += 1
                     with self.subTest(name=f'{module.__name__}.{name}'):
                         self.assertEqual(value.count('until the office has nothing to add'),
-                                         int(module is prompts and name == 'READER_SYSTEM_DX'))
+                                         int(module is prompts and name in ('READER_SYSTEM_DX', 'READER_SYSTEM_ANES')))
         self.assertGreater(read, 10)  # the check read the texts, not an empty set
 
 
