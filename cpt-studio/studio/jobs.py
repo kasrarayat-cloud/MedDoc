@@ -52,6 +52,15 @@ practitioner PTP edits of its code pairs and its codes' practitioner MUEs (_with
 F-r1-0-0 and F-r1-0-2). A round coded with ICD-10 off never carries the key, so its context and both its
 requests stay release 2's; nor does one made with the switch off, whose requests are as before. The reader is never
 told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
+
+The anesthesia mode (ruling R1, the owner's D960; the anesthesia build's S1). A round made in an anesthesia workspace
+(studio.features.anesthesia_for, asked in modes_for from the one read of the workspace with its category) with ICD-10
+on keeps ANESTHESIA_MODE ('anesthesia@1') in its context under ANESTHESIA_KEY, fixed when the round is made, as its
+ICD-10 mode is (context_snapshot); round_anesthesia reads it back from the round alone, never from the live workspace or
+the settings, so what reads it treats a round as it was made. A round made with ICD-10 off, or in any other workspace,
+never carries the key, so its context and both its requests are as before. At this revision nothing here reads the
+mark: an anesthesia round is sent the requests any round with its ICD-10 mode is sent. The anesthesia texts are a
+later step's, sent by this mark, and a change to them makes 'anesthesia@2' (ruling R1).
 """
 from __future__ import annotations
 
@@ -127,6 +136,12 @@ ICD10_KEY = 'icd10'
 # kept only in a round coded with ICD-10 on, and only when the mode is 'checker'
 CMS_FACTS_CHECKER = 'checker'
 CMS_FACTS_KEY = 'cms_facts'
+# Ruling R1 (the owner's D960): the anesthesia mode a new round is made with, the modes a round can be coded with, and
+# the round's context key that keeps the mode - only in a round made in an anesthesia workspace with ICD-10 on
+# (context_snapshot; round_anesthesia). A later change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
+ANESTHESIA_MODE = 'anesthesia@1'
+ANESTHESIA_MODES = (ANESTHESIA_MODE,)
+ANESTHESIA_KEY = 'anesthesia'
 # Release 3 (D-X-65, R3-14; lane A): the date of service a member corrected, the key of Encounter.user_values the answers
 # endpoint writes and of a round's context (context_snapshot) - only in a round coded with an ICD-10 mode
 CORRECTED_DATE_KEY = 'service_date_corrected'
@@ -301,7 +316,10 @@ def context_snapshot(encounter) -> dict:
     context exactly. Release 3 (lane A2's refutation round 1, the class of guess-3 and compliance-1): an answer that is a
     passage he chose in a conflict (chosen_from: its text the passage's fixed rendering, document text) is stored on
     one line (prompts._one_line), as the found block writes its values, so no document text starts a line of release
-    2's answers block; every other answer - release 2's, his own words - exactly as typed."""
+    2's answers block; every other answer - release 2's, his own words - exactly as typed. Ruling R1 (the owner's D960):
+    with an ICD-10 mode, and only in an anesthesia workspace (modes_for: studio.features.anesthesia_for),
+    ANESTHESIA_MODE under ANESTHESIA_KEY, read back by round_anesthesia from the round, never from the live workspace;
+    no other round carries the key."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
@@ -311,7 +329,7 @@ def context_snapshot(encounter) -> dict:
                'answers': [{'question': answer.question,
                             'answer': answer.answer if answer.chosen_from_id is None else prompts._one_line(answer.answer)}
                            for answer in answers]}
-    icd10, cms_facts = modes_for(encounter)
+    icd10, cms_facts, anesthesia = modes_for(encounter)
     if icd10 in ICD10_MODES:
         context[ICD10_KEY] = icd10
         corrected = values.get(CORRECTED_DATE_KEY)
@@ -319,6 +337,8 @@ def context_snapshot(encounter) -> dict:
             context[CORRECTED_DATE_KEY] = corrected
         if cms_facts == CMS_FACTS_CHECKER:  # release 3.2 (D503): only with ICD-10 on, so release 2's context holds
             context[CMS_FACTS_KEY] = _cms_facts_entry(context)
+        if anesthesia:  # ruling R1 (D960): only with ICD-10 on, as the CMS facts, so every other round's context holds
+            context[ANESTHESIA_KEY] = ANESTHESIA_MODE
     found = found_answers_in_force(encounter.pk)
     if found:  # D-X-65: the key only when one is in force, so a round with none keeps release 2's context
         context[FOUND_KEY] = [{'found_answer': str(row.pk), 'question': row.question, 'reading': row.answer,
@@ -365,12 +385,14 @@ def icd10_mode_for(encounter) -> str:
 
 
 def modes_for(encounter) -> tuple:
-    """(the ICD-10 mode, the CMS reference facts' mode) in force now for ``encounter``'s workspace: icd10_mode_for's,
-    and - release 3.2, D503 - studio.features.cms_facts_for's ('off' or 'checker', within the same scope), from the one
-    read of the workspace with its category, so a round's snapshot costs no statement more for it."""
+    """(the ICD-10 mode, the CMS reference facts' mode, whether it is an anesthesia workspace) in force now for
+    ``encounter``'s workspace: icd10_mode_for's, - release 3.2, D503 - studio.features.cms_facts_for's ('off' or
+    'checker', within the same scope), and - ruling R1, the owner's D960 - studio.features.anesthesia_for's (True or
+    False, whatever the switches say: context_snapshot keeps it only with ICD-10 on), from the one read of the workspace
+    with its category, so a round's snapshot costs no statement more for either."""
     workspace = models.Workspace.objects.select_related('category').get(pk=encounter.workspace_id)
     icd10, _auto_answer = features.for_workspace(workspace)
-    return icd10, features.cms_facts_for(workspace)
+    return icd10, features.cms_facts_for(workspace), features.anesthesia_for(workspace)
 
 
 def round_icd10(round_) -> Optional[str]:
@@ -379,6 +401,18 @@ def round_icd10(round_) -> Optional[str]:
     context = round_.context if isinstance(round_.context, dict) else {}
     icd10 = context.get(ICD10_KEY)
     return icd10 if isinstance(icd10, str) and icd10 in ICD10_MODES else None
+
+
+def round_anesthesia(round_) -> Optional[str]:
+    """The anesthesia mode ``round_`` is coded with (ruling R1, the owner's D960): its context's ANESTHESIA_KEY when
+    that is one of ANESTHESIA_MODES and the round has an ICD-10 mode (round_icd10) - context_snapshot keeps the mode
+    only with ICD-10 on, and a round without one is coded as release 2 codes it -; None for every other round. Read
+    from the round's own context, never the live workspace or the settings."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    mode = context.get(ANESTHESIA_KEY)
+    if not isinstance(mode, str) or mode not in ANESTHESIA_MODES or round_icd10(round_) is None:
+        return None
+    return mode
 
 
 def _judge_unjudged(locked):

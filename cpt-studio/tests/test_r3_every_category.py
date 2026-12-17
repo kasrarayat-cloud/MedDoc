@@ -115,8 +115,9 @@ class EveryCategoryTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content[:300])
         return response.json()
 
-    def assert_both(self, ws):
-        """A document of ``ws`` coded with ICD-10 and the answer step, and its page showing both."""
+    def assert_both(self, ws, *, anesthesia=False):
+        """A document of ``ws`` coded with ICD-10 and the answer step, and its page showing both; marked 'anesthesia@1'
+        when ``anesthesia`` (ruling R1: an anesthesia practice's round made with ICD-10 on), else never."""
         self.assertEqual(features.for_workspace(models.Workspace.objects.select_related('category').get(pk=ws.pk)),
                          ('checker', 'show'))
         enc, user, round_, fake = self.code(ws)
@@ -132,6 +133,9 @@ class EveryCategoryTests(TestCase):
         self.assertNotIn('SYNTHETIC FACTS', texts[0])
         self.assertIn('SYNTHETIC FACTS', texts[1])
         self.assertEqual(round_.context.get('icd10'), 'checker')
+        # ruling R1 (the owner's D960): the mark on an anesthesia practice's round alone; at this revision it changes
+        # none of the requests checked above
+        self.assertEqual(round_.context.get('anesthesia'), 'anesthesia@1' if anesthesia else None)
         self.assertEqual([(row['line'], row['code']) for row in round_.diagnoses or []], DIAGNOSES)
         self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['valid'] * len(DIAGNOSES))
         self.assertEqual(set(round_.diagnosis_reference or {}), {'service_date_used', 'lookups', 'cpt_lines'})
@@ -158,6 +162,7 @@ class EveryCategoryTests(TestCase):
         self.assertEqual([request.params['system'] for _role, request in fake.calls],
                          [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM])
         self.assertNotIn('icd10', round_.context)
+        self.assertNotIn('anesthesia', round_.context)  # ruling R1: never without ICD-10
         self.assertIsNone(round_.diagnoses)
         self.assertFalse(Found.objects.filter(round=round_).exists())
         payload = self.page(enc, user)
@@ -184,8 +189,9 @@ class EveryCategoryTests(TestCase):
 
     @EVERY
     def test_an_anesthesia_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both(self):
-        # the owner's D960 (rulings R1 to R3): a sixth category, inside ('all',) as the others are
-        self.assert_both(self.practice(f.ANESTHESIA))
+        # the owner's D960 (rulings R1 to R3): a sixth category, inside ('all',) as the others are - its round marked
+        # 'anesthesia@1', and sent, at this revision, what the others are sent
+        self.assert_both(self.practice(f.ANESTHESIA), anesthesia=True)
 
     @EVERY
     def test_a_practice_of_a_category_added_later_gets_both(self):

@@ -11,6 +11,14 @@ own when the category is loaded with the workspace, and the category's row alone
 never gives refused (a switch, a scope's shape and its content, 'all' beside a slug, in another case, spaced or beside
 an empty member), and every scope it gives answered.
 
+Ruling R1 (the owner's D960): studio.features.anesthesia_for, the one reader of whether a workspace is an anesthesia
+workspace - its category's slug, whole and as written, and nothing else (no setting, name, mark or added specialty),
+with no statement when the category is loaded with the workspace and its row alone when not - and R1's source test:
+outside the specialties' enumerations (settings' literal, provisioning's SPECIALTIES, the specialty check's SUBJECTS
+and its listing) and studio.features itself, no module of studio/ or cptstudio/ holds the anesthesia slug, in any
+case, or the name ANESTHESIA, but studio/jobs.py, once, as the round's context key - the reader shown to catch each
+form on written examples and on studio/features.py before its answer about the tree is believed.
+
 The source test: no module of studio/ or cptstudio/ but studio/features.py (and cptstudio/settings.py, which defines
 them) reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, in any form a read takes - an attribute of that name on any
 object, the name or its CPT_STUDIO_ variable as a string (getattr, os.getenv, a subscript), an import of it, a bare
@@ -72,6 +80,20 @@ NOT_SOURCE = {'__pycache__'}
 SPECIALTIES = ('gastroenterology', 'neurosurgery', 'orthopedic-surgery', 'vascular-surgery-vein',
                'bariatrics-weight-loss', 'anesthesia')
 OFF = ('off', 'off')
+# Ruling R1 (the owner's D960): the anesthesia category's slug, written out here so features.ANESTHESIA is checked
+# against it rather than read by the source test
+ANESTHESIA = 'anesthesia'
+# R1's source test: the modules that may hold the anesthesia slug, and why - the specialties' enumerations, the
+# check's listing and the one reader; studio/jobs.py holds it once more, as the round's context key alone
+# (AnesthesiaOneReaderTests.test_the_job_holds_it_once_as_the_rounds_context_key)
+ANESTHESIA_HOLDERS = {
+    'cptstudio/settings.py': 'SPECIALTY_SLUGS, the slugs as a literal (settings cannot read provisioning: D-X-45)',
+    'studio/management/commands/provision.py': "SPECIALTIES' key and name",
+    'studio/fable/specialty.py': ("SUBJECTS' key and name, and the check's listing (ruling R3 (i)), from the "
+                                  "practice's own slugs - the module is Django-free and is told the practice, "
+                                  'never its workspace'),
+    'studio/features.py': 'ANESTHESIA, which anesthesia_for reads',
+}
 
 
 def specialty_workspace(slug, name=None):
@@ -120,6 +142,25 @@ def feature_reads(source: str) -> list:
             for alias in node.names:
                 if alias.name in FEATURE_SETTINGS or (node.module == 'cptstudio.settings' and alias.name == '*'):
                     found.append(f'line {node.lineno}: import {alias.name} from {node.module}')
+    return found
+
+
+def anesthesia_reads(source: str) -> list:
+    """Every place in ``source`` that holds the anesthesia slug, as 'line N: what': the slug as a string in any case
+    (compared, a query's keyword, a key, a member of a literal, a name such as 'Anesthesia'), or the name ANESTHESIA -
+    studio.features' one copy of it or a module's own - defined, read or imported. A docstring or comment naming
+    anesthesia in prose is not one; nor is a longer string holding the word ('anesthesia@1', 'anesthesiologist'). A
+    reader of the source, and said so: a slug built from pieces at run time escapes it."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.casefold() == ANESTHESIA:
+            found.append(f'line {node.lineno}: {node.value!r}')
+        elif isinstance(node, ast.Attribute) and node.attr == 'ANESTHESIA':
+            found.append(f'line {node.lineno}: .ANESTHESIA')
+        elif isinstance(node, ast.Name) and node.id == 'ANESTHESIA':
+            found.append(f'line {node.lineno}: ANESTHESIA')
+        elif isinstance(node, ast.ImportFrom) and any(alias.name == 'ANESTHESIA' for alias in node.names):
+            found.append(f'line {node.lineno}: import ANESTHESIA from {node.module}')
     return found
 
 
@@ -427,6 +468,136 @@ class OnlyFeaturesReadsTheSwitchesTests(SimpleTestCase):
         readers = {path: found for path, text in sorted(files.items())
                    if path not in READERS_ALLOWED and (found := feature_reads(text))}
         self.assertEqual(readers, {}, 'read through studio.features.for_workspace instead')
+
+
+class AnesthesiaForTests(TestCase):
+    """Ruling R1 (the owner's D960): features.anesthesia_for, the one reader of whether a workspace is an anesthesia
+    workspace - its category's slug, whole and as written, and nothing else; no statement when the category is loaded
+    with the workspace."""
+
+    def setUp(self):
+        self.workspaces = {slug: specialty_workspace(slug) for slug in SPECIALTIES}
+
+    def answered(self, **overrides) -> dict:
+        with override_settings(**overrides):
+            return {slug: features.anesthesia_for(loaded(ws)) for slug, ws in self.workspaces.items()}
+
+    def test_an_anesthesia_workspace_alone_is_one(self):
+        self.assertEqual(self.answered(), {slug: slug == ANESTHESIA for slug in SPECIALTIES})
+        self.assertFalse(features.anesthesia_for(loaded(f.workspace())))  # the test package's own category
+
+    def test_the_slug_is_read_whole_and_as_written(self):
+        # a category named Anesthesia whose slug is not anesthesia's - a part, a prefix, a suffix, another case or
+        # spelling - is no anesthesia workspace
+        for slug in ('anesthesiology', 'anesthesia-pediatric', 'pediatric-anesthesia', 'anesthesi', 'Anesthesia',
+                     'ANESTHESIA', 'anaesthesia', 'sedation'):
+            with self.subTest(slug=slug):
+                category = models.Category.objects.create(slug=slug, name='Anesthesia', profiles_version='synthetic@1')
+                workspace = models.Workspace.objects.create(name='Anesthesia', category=category)
+                self.assertFalse(features.anesthesia_for(loaded(workspace)))
+
+    def test_it_reads_the_categorys_slug_and_nothing_else(self):
+        # never a setting: every switch and every scope the settings give answer alike
+        for overrides in ({}, {'ICD10': 'on', 'AUTO_ANSWER': 'auto'}, {'ICD10': 'checker', 'CMS_FACTS': 'checker'},
+                          {'FEATURE_SPECIALTIES': ('gastroenterology',)}, {'FEATURE_SPECIALTIES': (ANESTHESIA,)},
+                          {'FEATURE_SPECIALTIES': ('all',)}):
+            with self.subTest(overrides=overrides):
+                self.assertEqual(self.answered(**overrides), {slug: slug == ANESTHESIA for slug in SPECIALTIES})
+        # nor the workspace's name, its closed and synthetic marks, the category's name or the practice's added
+        # specialties
+        named_in = loaded(specialty_workspace(ANESTHESIA, name='Gastroenterology'))
+        named_out = loaded(specialty_workspace('gastroenterology', name='Anesthesia'))
+        self.assertEqual((features.anesthesia_for(named_in), features.anesthesia_for(named_out)), (True, False))
+        closed = loaded(self.workspaces[ANESTHESIA])
+        closed.closed_at, closed.synthetic_only, closed.category.name = timezone.now(), False, 'Gastroenterology'
+        closed.added_specialties = ['gastroenterology']
+        self.assertTrue(features.anesthesia_for(closed))
+        renamed = loaded(self.workspaces['gastroenterology'])
+        renamed.category.name, renamed.added_specialties = 'Anesthesia', [ANESTHESIA]
+        self.assertFalse(features.anesthesia_for(renamed))
+
+    def test_no_statement_when_loaded_and_the_categorys_row_alone_when_not(self):
+        unsaved = models.Workspace(name='Synthetic practice with no category')
+        self.assertIsNone(unsaved.category_id)
+        with self.assertNumQueries(0):
+            self.assertFalse(features.anesthesia_for(unsaved))
+        for slug in SPECIALTIES:
+            workspace = loaded(self.workspaces[slug])
+            with self.subTest(slug=slug), self.assertNumQueries(0):
+                features.anesthesia_for(workspace)
+        bare = models.Workspace.objects.get(pk=self.workspaces[ANESTHESIA].pk)
+        with CaptureQueriesContext(connection) as ran:
+            self.assertTrue(features.anesthesia_for(bare))
+        self.assertEqual(len(ran.captured_queries), 1)
+        sql = ran.captured_queries[0]['sql']
+        self.assertIn('"studio_category"', sql)
+        for other in ('"studio_workspace"', '"studio_encounter"', '"studio_membership"', '"studio_codinground"'):
+            self.assertNotIn(other, sql)
+
+    def test_its_slug_is_provisionings_and_the_settings(self):
+        self.assertEqual(features.ANESTHESIA, ANESTHESIA)
+        self.assertEqual(provision.SPECIALTIES[features.ANESTHESIA], ('Anesthesia', 'fable-coding@1'))
+        self.assertIn(features.ANESTHESIA, settings.SPECIALTY_SLUGS)
+        self.assertIn(features.ANESTHESIA, SPECIALTIES)
+
+
+class AnesthesiaOneReaderTests(SimpleTestCase):
+    """Ruling R1's source test, beside R3-1's (risk: a module that tells an anesthesia workspace by its own reading of a
+    category's slug, rather than asking features.anesthesia_for, routes by category outside the named exception)."""
+
+    def test_the_reader_finds_every_form_the_slug_takes(self):
+        reads = {
+            "x = workspace.category.slug == 'anesthesia'\n": 1,
+            "x = slug in ('gastroenterology', 'anesthesia')\n": 1,
+            "x = models.Workspace.objects.filter(category__slug='anesthesia')\n": 1,
+            "x = {'anesthesia': 1}\n": 1,
+            "x = workspace.category.name == 'Anesthesia'\n": 1,
+            'from studio import features\nx = slug == features.ANESTHESIA\n': 1,
+            'from studio.features import ANESTHESIA\nx = slug == ANESTHESIA\n': 2,
+            "ANESTHESIA = 'anesthesia'\n": 2,
+        }
+        for source, count in reads.items():
+            with self.subTest(source=source):
+                self.assertEqual(len(anesthesia_reads(source)), count, anesthesia_reads(source))
+        not_reads = (
+            '"""Prose naming anesthesia and the anesthesia record, never holding the slug."""\n',
+            "# 'anesthesia', in a comment\nx = 1\n",
+            "x = 'anesthesia@1'\n",
+            "x = 'anesthesiologist'\n",
+            'x = features.anesthesia_for(workspace)\n',
+            'x = context.get(ANESTHESIA_KEY)\n',
+        )
+        for source in not_reads:
+            with self.subTest(source=source):
+                self.assertEqual(anesthesia_reads(source), [])
+
+    def test_the_reader_finds_the_slug_in_studio_features(self):
+        # the positive control on real code: the one reader holds it - defined once, and read by anesthesia_for
+        found = anesthesia_reads((ROOT / 'studio' / 'features.py').read_text(encoding='utf-8'))
+        self.assertEqual(sum(item.endswith(": 'anesthesia'") for item in found), 1)
+        self.assertGreaterEqual(sum(item.endswith(': ANESTHESIA') for item in found), 2)
+
+    def test_no_other_module_holds_the_slug(self):
+        files = source_files()
+        # the walk read the tree: the coding path's, the page's and the console's modules among it
+        self.assertLessEqual({'studio/jobs.py', 'studio/specialty.py', 'studio/customer.py', 'studio/fable/prompts.py',
+                              'studio/fable/result.py', 'studio/console.py', *ANESTHESIA_HOLDERS}, set(files))
+        holders = {path: found for path, text in sorted(files.items()) if (found := anesthesia_reads(text))}
+        self.assertEqual(set(holders) - {'studio/jobs.py'}, set(ANESTHESIA_HOLDERS),
+                         'ask studio.features.anesthesia_for instead')
+
+    def test_the_job_holds_it_once_as_the_rounds_context_key(self):
+        source = (ROOT / 'studio' / 'jobs.py').read_text(encoding='utf-8')
+        tree = ast.parse(source)
+        keys = [node for node in tree.body if isinstance(node, ast.Assign)
+                and any(isinstance(target, ast.Name) and target.id == 'ANESTHESIA_KEY' for target in node.targets)]
+        self.assertEqual(len(keys), 1)
+        self.assertEqual(anesthesia_reads(source), [f"line {keys[0].value.lineno}: 'anesthesia'"])
+        # and the job asks the one reader, once: modes_for calls features.anesthesia_for
+        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and node.func.attr == 'anesthesia_for' and isinstance(node.func.value, ast.Name)
+                 and node.func.value.id == 'features']
+        self.assertEqual(len(calls), 1)
 
 
 class SettingsTests(SimpleTestCase):

@@ -9,7 +9,10 @@ tell whether release 3's two features (ICD-10-CM diagnoses, and answers found in
 all (settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
 owner's D459, the lead's D-X-92): then every specialty provisioned here, and any added later, is inside the features'
 scope, and no slug is read. It changes no code and no instruction, and every workspace in scope is sent the same
-requests.
+requests. The second, anesthesia's (ruling R1 on the owner's D960, docs/foundation/rulings/
+2026-12-17-cpt-studio-anesthesia.md): studio.features.anesthesia_for tells an anesthesia workspace, a round made in it
+with ICD-10 on is marked 'anesthesia@1' when it is made (studio.jobs.context_snapshot), and by that mark it is to be
+sent the anesthesia texts; Fable still codes every line, with no code list.
 
 One login serves one workspace until a workspace switcher exists (D390): a run never adds an account to a second
 workspace (an account an earlier installation put in several keeps working there), so nobody is left seeing the wrong

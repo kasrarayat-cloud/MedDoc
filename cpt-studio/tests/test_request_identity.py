@@ -1670,6 +1670,10 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                         self.assertEqual(sent, RELEASE_1_REQUESTS[case])
                 self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10')
                                  .exists())
+                # ruling R1 (the owner's D960): outside the scope ICD-10 is off, so an anesthesia practice's round is
+                # never marked
+                self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws,
+                                                                  context__has_key='anesthesia').exists())
 
     def dx_requests(self, settings_):
         ws = f.workspace('Requests with ICD-10', slug=f.GI)
@@ -1707,6 +1711,23 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
 
     def test_each_request_with_icd10_on_goes_on_the_wire_as_pinned(self):
         self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
+
+    def test_an_anesthesia_practices_round_with_icd10_on_is_marked_and_sent_these_pinned_requests(self):
+        # ruling R1 (the owner's D960), the anesthesia build's S1: a round of an anesthesia practice made with ICD-10 on
+        # is marked 'anesthesia@1' and, at this revision, sent the ICD-10-on requests pinned above, byte for byte -
+        # the anesthesia texts are a later step's, and move this practice's requests alone, never these pins
+        ws = f.workspace('Requests of an anesthesia practice', slug=f.ANESTHESIA)
+        user = f.member(ws)
+        measured = {}
+        with override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)):
+            for case in CASES:
+                calls, final = coded_dx(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                measured[case] = calls
+        self.assert_pinned(measured, R3_ICD10_ON_REQUESTS)
+        rounds = models.CodingRound.objects.filter(encounter__workspace=ws)
+        self.assertEqual([jobs.round_anesthesia(round_) for round_ in rounds], ['anesthesia@1'] * len(CASES))
 
     def test_each_request_with_icd10_checker_is_pinned(self):
         install_pinned_release()
