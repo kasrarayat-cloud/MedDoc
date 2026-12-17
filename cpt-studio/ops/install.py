@@ -4049,6 +4049,16 @@ print(ANSWER + json.dumps({'reads': reads}))
 #     (D-X-108 (4): every undo that hands the rows back to this pair names them, icd10_failed_said, since this
 #     revision cannot resume them either - they keep Retry, a recorded limit of an incident path). A pair whose image
 #     reads the mode (this design or later) resumes them as this revision would;
+#   - ruling R1 (the anesthesia build's S2): whatever kinds the next worker runs, every round coded with an anesthesia
+#     mode the next pair's image does not code (P['anesthesia_modes'], that image's studio.jobs.ANESTHESIA_PAIRS - none
+#     when it could not be asked: fail closed) that is its encounter's latest and could still be resumed is failed as
+#     D-X-102 fails a round (D-X-102 deciding it first), its job with P['anesthesia_note'], counted once as
+#     'anesthesia_failed' and named in 'anesthesia_failed_ids' - so no Resume pairs its paid anesthesia reader with that
+#     pair's DX checker; and when that image codes no anesthesia round at all, every open anesthesia practice
+#     (studio.features.anesthesia_for) is closed - Workspace.closed_at, as dispose --close sets it - before that pair's web
+#     serves ('anesthesia_closed_ids'): it knows neither the anesthesia texts nor ruling R2, so it takes no upload, codes
+#     nothing and changes no specialty there, and reads its documents. It shows the rounds already coded as plain rows
+#     (release 4.5's studio/customer.py code_json reads a key whitelist, never a row's 'anesthesia');
 #   - every coding run still reserved or sending whose round has no open job (an orphan its stage left) is settled the
 #     same way, so the next pair never meets a coding run in flight;
 #   - every stage of another kind the next worker does not run that is queued, running, or cancelled as its encounter's
@@ -4070,7 +4080,7 @@ import uuid
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
-from studio import jobs, models, state
+from studio import features, jobs, models, state
 Job, Run, Round = models.Job, models.ProviderRun, models.CodingRound
 CODE, DATE = jobs.CODE, jobs.DATE
 # a batch document's job kept in the queue past a single upload's deadline (the bulk upload's batch work:
@@ -4088,11 +4098,22 @@ icd10_note = P.get('icd10_note') or failed_note  # a coding job whose round D-X-
 # the lead's D-X-102, failing closed whatever the next worker runs (D-X-108 (1)): only an image that said it reads a
 # round's ICD-10 mode keeps such rounds resumable - "could not be asked" never means "runs no coding jobs"
 dx102 = P.get('icd10_rounds_read') is not True
+# ruling R1 (the anesthesia build's S2): the anesthesia modes the next pair codes, each with its own texts - its image's
+# studio.jobs.ANESTHESIA_PAIRS, read by UNRUNNABLE_STAGES; none when it was not read (fail closed): a resumable round of a
+# mode it does not code is failed (anesthesia_note), and with none at all every open anesthesia practice is closed
+anesthesia_read = ([mode for mode in P['anesthesia_modes'] if isinstance(mode, str)]
+                   if isinstance(P.get('anesthesia_modes'), list) else [])
+anesthesia_note = P.get('anesthesia_note') or icd10_note
 
 
 def fails_by_dx102(round_):  # a round coded with an ICD-10 mode that is its encounter's latest (what a Resume continues)
     return (dx102 and round_ is not None and jobs.round_icd10(round_) is not None
             and jobs.latest_round(round_.encounter) == round_)
+
+
+def fails_by_anesthesia(round_):  # ruling R1: a round of an anesthesia mode the next pair does not code, its latest
+    mode = jobs.round_anesthesia(round_) if round_ is not None else None
+    return mode is not None and mode not in anesthesia_read and jobs.latest_round(round_.encounter) == round_
 
 
 def job_round(job):  # the round a coding job names ('code:<round>' and an optional ':resume:<uuid>')
@@ -4123,6 +4144,7 @@ closed, kinds, encounters, counted = 0, set(), set(), {'unknown': 0, 'not_sent':
 stopped, failed, unknown_jobs, retired, rounds = 0, 0, 0, 0, {'cancelled': 0, 'failed': 0}
 code_failed = 0  # coding jobs whose round a send of it failed: the round failed with that send's kind
 icd10_failed, icd10_failed_ids = 0, []  # the rounds D-X-102 failed, each counted once (D-X-108 (4), (5))
+anesthesia_failed_ids, anesthesia_closed_ids = [], []  # ruling R1: the rounds the anesthesia arm failed; the practices
 with transaction.atomic():
     coding = Job.objects.select_for_update().filter(kind=CODE, state__in=(Job.QUEUED, Job.RUNNING))
     if CODE in kept:  # the next worker runs coding jobs: only this pair's own are closed - and, for a worker with no date
@@ -4151,6 +4173,10 @@ with transaction.atomic():
         # revision's shape is failed instead, its job with the ICD-10 note, counted once, as icd10_failed
         dx = (not kind and round_ is not None and (str(round_.pk) in icd10_failed_ids or (
             round_.state in (Round.QUEUED, Round.RUNNING, Round.CANCELLED) and fails_by_dx102(round_))))
+        # ruling R1: a round that arm leaves resumable, of an anesthesia mode the next pair does not code, the same way -
+        # failed, its job with the anesthesia note, counted once, as anesthesia_failed (D-X-102 decides it first)
+        anes = (not kind and not dx and round_ is not None and (str(round_.pk) in anesthesia_failed_ids or (
+            round_.state in (Round.QUEUED, Round.RUNNING, Round.CANCELLED) and fails_by_anesthesia(round_))))
         if kind == jobs.UNKNOWN:
             job.state, job.error = Job.UNKNOWN, failed_note + (' A request was in flight; its outcome is unknown.'
                                                                if sent else '')
@@ -4160,18 +4186,22 @@ with transaction.atomic():
             code_failed += 1
         elif dx:
             job.state, job.error = Job.FAILED, icd10_note
+        elif anes:
+            job.state, job.error = Job.FAILED, anesthesia_note
         else:
             job.state, job.error = Job.FAILED, code_note
             stopped += 1
         if round_ is not None and round_.state in (Round.QUEUED, Round.RUNNING):
-            Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, jobs.FAILED if dx else kind),
-                                                          'finished_at': now})
-            rounds['failed' if kind or dx else 'cancelled'] += 1
-        elif dx and round_.state == Round.CANCELLED:  # a member's Stop: failed, keeping the time it finished
+            Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, jobs.FAILED if dx or anes
+                                                                                  else kind), 'finished_at': now})
+            rounds['failed' if kind or dx or anes else 'cancelled'] += 1
+        elif (dx or anes) and round_.state == Round.CANCELLED:  # a member's Stop: failed, keeping the time it finished
             Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, jobs.FAILED),
                                                           'finished_at': round_.finished_at or now})
         if dx and str(round_.pk) not in icd10_failed_ids:
             icd10_failed, icd10_failed_ids = icd10_failed + 1, icd10_failed_ids + [str(round_.pk)]
+        if anes and str(round_.pk) not in anesthesia_failed_ids:
+            anesthesia_failed_ids = anesthesia_failed_ids + [str(round_.pk)]
         job.finished_at = now
         job.save(update_fields=['state', 'error', 'finished_at'])
         closed, encounters = closed + 1, encounters | {str(job.encounter_id)}
@@ -4200,6 +4230,41 @@ with transaction.atomic():
                     closed, kinds = closed + 1, kinds | {job.kind}
             icd10_failed, icd10_failed_ids = icd10_failed + 1, icd10_failed_ids + [str(round_.pk)]
             encounters.add(str(round_.encounter_id))
+    # ruling R1 for the rounds no open job of this close named, as D-X-102's just above: a resumable round of an
+    # anesthesia mode the next pair does not code - cancelled or queued, its encounter's latest - is failed, as its own
+    # stage would have failed it when a send of it is unknown or failed, else 'failed'; any coding job open on it closed
+    resumable = (Round.objects.select_for_update().filter(state__in=(Round.CANCELLED, Round.QUEUED))
+                 .filter(context__has_key=jobs.ANESTHESIA_KEY).order_by('created_at', 'pk'))
+    for round_ in resumable:
+        if str(round_.pk) in icd10_failed_ids or str(round_.pk) in anesthesia_failed_ids or not fails_by_anesthesia(round_):
+            continue
+        sent, unsent = settle(Run.objects.filter(purpose__in=list(jobs.PURPOSES), scope__round=str(round_.pk)))
+        counted['unknown'] += sent
+        counted['not_sent'] += unsent
+        own = jobs.abandoned_outcome(round_)
+        kind = own or jobs.FAILED
+        Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, kind),
+                                                      'finished_at': round_.finished_at or now})
+        for job in Job.objects.select_for_update().filter(kind=CODE, encounter_id=round_.encounter_id,
+                                                          state__in=(Job.QUEUED, Job.RUNNING)):
+            named = job_round(job)
+            if named is not None and named.pk == round_.pk:
+                job.state = Job.UNKNOWN if kind == jobs.UNKNOWN else Job.FAILED
+                job.error, job.finished_at = failed_note if own else anesthesia_note, now
+                job.save(update_fields=['state', 'error', 'finished_at'])
+                closed, kinds = closed + 1, kinds | {job.kind}
+        anesthesia_failed_ids = anesthesia_failed_ids + [str(round_.pk)]
+        encounters.add(str(round_.encounter_id))
+    # rulings R1 and R2: a next pair that codes no anesthesia round knows neither the anesthesia texts nor that an
+    # anesthesia practice stands alone (an earlier release's console adds any specialty to any practice: S1's
+    # refutation, SM-1), so every open anesthesia practice is closed (Workspace.closed_at, as dispose --close sets it:
+    # no upload, no coding, no specialty change there - on every revision since release 1 - and its reading stays on)
+    # before that pair's web serves; studio.features.anesthesia_for tells one
+    if not anesthesia_read:
+        for workspace in models.Workspace.objects.filter(closed_at__isnull=True).select_related('category'):
+            if features.anesthesia_for(workspace) and models.Workspace.objects.filter(
+                    pk=workspace.pk, closed_at__isnull=True).update(closed_at=now):
+                anesthesia_closed_ids.append(str(workspace.pk))
     if CODE not in kept:
         # a coding job a member stopped (cancelled) that is its revision's latest stage is one an earlier revision counts
         # as a stage it cannot run (its UNRUNNABLE_STAGES), and its installer's app refuses on one: failed too; its round
@@ -4209,9 +4274,9 @@ with transaction.atomic():
         for job in Job.objects.select_for_update().filter(kind=CODE, state=Job.CANCELLED).order_by('created_at', 'pk'):
             if latest_stage(job):
                 named = job_round(job)
-                failed_here = named is not None and str(named.pk) in icd10_failed_ids
-                error = (icd10_note if failed_here else code_note if named is None or named.state == Round.CANCELLED
-                         else job.error)
+                failed_here = named is not None and str(named.pk) in icd10_failed_ids + anesthesia_failed_ids
+                error = ((anesthesia_note if str(named.pk) in anesthesia_failed_ids else icd10_note) if failed_here
+                         else code_note if named is None or named.state == Round.CANCELLED else job.error)
                 Job.objects.filter(pk=job.pk).update(state=Job.FAILED, error=error)
                 closed, retired = closed + (1 if failed_here else 0), retired + (0 if failed_here else 1)
                 encounters.add(str(job.encounter_id))
@@ -4262,6 +4327,9 @@ print(ANSWER + json.dumps({'closed': closed, 'kinds': sorted(kinds), 'encounters
                            'retired': retired, 'failed': failed,
                            'rounds': rounds, 'icd10_failed': icd10_failed,
                            'icd10_failed_ids': sorted(icd10_failed_ids),
+                           'anesthesia_failed': len(anesthesia_failed_ids),
+                           'anesthesia_failed_ids': sorted(anesthesia_failed_ids),
+                           'anesthesia_closed_ids': sorted(anesthesia_closed_ids),
                            'hazards': dict(sorted(hazards.items())), 'relabel': sorted(coded | swept)}))
 '''
 # The stages this image's worker cannot run (a kind its STAGES does not know) that are queued, running, or cancelled
@@ -4271,7 +4339,10 @@ print(ANSWER + json.dumps({'closed': closed, 'kinds': sorted(kinds), 'encounters
 # STAGES (studio.jobs.claim_next), its startup sweep settles every running stage of any kind, and a member's Review
 # again retires a stage of the earlier pipeline left queued (studio.decisions.retry). Release 3 (the lead's D-X-102):
 # and 'icd10_rounds', whether that image's studio.jobs reads a round's ICD-10 mode (its round_icd10: this design or
-# later) - what stage_kinds_of hands an undo's close, which otherwise fails every resumable round coded with one.
+# later) - what stage_kinds_of hands an undo's close, which otherwise fails every resumable round coded with one. Ruling
+# R1 (the anesthesia build's S2): and 'anesthesia_modes', the anesthesia modes that image's studio.jobs codes with their
+# own texts (its ANESTHESIA_PAIRS; none in an image before it) - the close fails every resumable round of any other
+# mode, and with none closes every open anesthesia practice.
 UNRUNNABLE_STAGES = '''
 from studio import jobs, models
 Job, known, stuck = models.Job, sorted(jobs.STAGES), []
@@ -4285,7 +4356,8 @@ for pk, kind, state, revision_id, encounter_id in rows:
         continue
     stuck.append(kind)
 print(ANSWER + json.dumps({'known': known, 'stuck': len(stuck), 'kinds': sorted(set(stuck)),
-                           'icd10_rounds': hasattr(jobs, 'round_icd10')}))
+                           'icd10_rounds': hasattr(jobs, 'round_icd10'),
+                           'anesthesia_modes': sorted(getattr(jobs, 'ANESTHESIA_PAIRS', {}))}))
 '''
 # The stored state of every encounter this revision codes, recomputed with its own derivation (studio.state.refresh)
 # once its pair has replaced the one before (phase_app; refutation p1, migrate-2: no action recomputes it until one
@@ -4937,7 +5009,10 @@ def close_undone_stages(image_id, env_bytes, since, revision, reason, kinds) -> 
     stored state that pair is to derive (put_back_states). Release 3 (the lead's D-X-102): ``kinds`` as stage_kinds_of
     gives them (StageKinds) say whether the next pair reads a round's ICD-10 mode; when it does not, or that was not
     read - whatever kinds it runs (D-X-108 (1)) -, every resumable round coded with one is failed for that pair's Retry,
-    its job with the ICD-10 note, counted once ('icd10_failed'; D-X-108 (5))."""
+    its job with the ICD-10 note, counted once ('icd10_failed'; D-X-108 (5)). Ruling R1 (the anesthesia build's S2):
+    they say too which anesthesia modes the next pair codes (StageKinds.anesthesia_modes); a resumable round of any
+    other mode is failed the same way, its job with the anesthesia note ('anesthesia_failed'), and when it codes none -
+    or that was not read - every open anesthesia practice is closed before its web serves ('anesthesia_closed_ids')."""
     note = (f'Closed by the installer: {reason} (revision {revision[:12]}), so this stage will not run. Upload the '
             'document again to process it.')
     code_note = (f'Stopped by the installer: {reason} (revision {revision[:12]}). Its round reads stopped; a Resume '
@@ -4950,11 +5025,19 @@ def close_undone_stages(image_id, env_bytes, since, revision, reason, kinds) -> 
     icd10_note = (f'Stopped by the installer: {reason} (revision {revision[:12]}). Its round was coded with ICD-10-CM, '
                   'which the revision the rows go to cannot resume, or whose image could not be asked, so it is closed '
                   'as failed: no Resume continues it on either revision, and a Retry codes the document again.')
+    # ruling R1 (the anesthesia build's S2): a round coded as an anesthesia round that the next pair does not code -
+    # failed for a Retry where anesthesia is coded, never resumed
+    anesthesia_note = (f'Stopped by the installer: {reason} (revision {revision[:12]}). Its round was coded as an '
+                       'anesthesia round, which the revision the rows go to does not code, or whose image could not be '
+                       'asked, so it is closed as failed: no Resume continues it on either revision.')
     return app_script(image_id, env_bytes, CLOSE_STAGES, {'since': since.isoformat(), 'note': note,
                                                           'code_note': code_note, 'failed_note': failed_note,
                                                           'icd10_note': icd10_note, 'kinds': sorted(kinds),
                                                           'icd10_rounds_read': getattr(kinds, 'icd10_rounds_read',
-                                                                                       False) is True},
+                                                                                       False) is True,
+                                                          'anesthesia_note': anesthesia_note,
+                                                          'anesthesia_modes': list(getattr(kinds, 'anesthesia_modes',
+                                                                                           ()))},
                       what=f'Closing the stages revision {revision[:12]} left open')
 
 
@@ -4966,9 +5049,13 @@ class StageKinds(list):
     every resumable round coded with an ICD-10 mode rather than hand it to a pair that would resume it in its own
     shape."""
 
-    def __init__(self, kinds=(), icd10_rounds_read=False):
+    def __init__(self, kinds=(), icd10_rounds_read=False, anesthesia_modes=()):
         super().__init__(kinds)
         self.icd10_rounds_read = icd10_rounds_read is True
+        # ruling R1 (the anesthesia build's S2): the anesthesia modes that image codes with their own texts
+        # (UNRUNNABLE_STAGES' 'anesthesia_modes'), each a string - anything else read as none (fail closed)
+        self.anesthesia_modes = (tuple(sorted(anesthesia_modes)) if isinstance(anesthesia_modes, (list, tuple))
+                                 and all(isinstance(mode, str) for mode in anesthesia_modes) else ())
 
 
 def stage_kinds_of(image_id, env_bytes) -> list:
@@ -4980,7 +5067,8 @@ def stage_kinds_of(image_id, env_bytes) -> list:
         try:
             answer = app_script(image_id, env_bytes, UNRUNNABLE_STAGES, {},
                                 what='Reading the stage kinds the next worker runs')
-            return StageKinds(sorted(answer['known']), answer.get('icd10_rounds') is True)
+            return StageKinds(sorted(answer['known']), answer.get('icd10_rounds') is True,
+                              answer.get('anesthesia_modes') or ())
         except Exception:  # noqa: BLE001 — an undo never stops on this read; it assumes the fewest kinds instead
             pass
     return StageKinds(COMMON_STAGE_KINDS)
@@ -5339,6 +5427,33 @@ def icd10_failed_said(closes) -> str:
             f'Retry codes {"its document" if one else "each document"} again.')
 
 
+def anesthesia_said(closes) -> str:
+    """Ruling R1 (the anesthesia build's S2), as D-X-108 (4) names the ICD-10 rounds: what the closes did for anesthesia
+    (CLOSE_STAGES' 'anesthesia_failed_ids' and 'anesthesia_closed_ids'), named in the message of every undo that hands
+    the rows back to this revision's pair - ' ...', or '' when they did nothing. Both stay so on this revision too: no
+    Resume continues a failed round, and a closed practice is closed for good (Workspace.closed_at is set once: no
+    upload, no coding, no Retry there; its documents stay readable), so a new anesthesia practice is provisioned to code
+    new documents - a recorded limit of an incident path."""
+    rounds = sorted({str(pk) for closed in closes if isinstance(closed, dict)
+                     for pk in (closed.get('anesthesia_failed_ids') if isinstance(closed.get('anesthesia_failed_ids'),
+                                                                                  list) else ())})
+    practices = sorted({str(pk) for closed in closes if isinstance(closed, dict)
+                        for pk in (closed.get('anesthesia_closed_ids') if isinstance(closed.get('anesthesia_closed_ids'),
+                                                                                     list) else ())})
+    said = ''
+    if rounds:
+        said += (f' The close failed {len(rounds)} anesthesia {"round" if len(rounds) == 1 else "rounds"} '
+                 f'({named_ids(rounds)}; anesthesia_failed_ids) for the revision it closed for, which does not code '
+                 f'{"it" if len(rounds) == 1 else "them"}: failed here too, so no Resume continues '
+                 f'{"it" if len(rounds) == 1 else "them"}.')
+    if practices:
+        said += (f' The close closed {len(practices)} anesthesia {"practice" if len(practices) == 1 else "practices"} '
+                 f'({named_ids(practices)}; anesthesia_closed_ids) before that revision served: closed for good, '
+                 'their documents readable and nothing new coded there; provision a new anesthesia practice to code '
+                 'new documents.')
+    return said
+
+
 def kept_serving(image_id, env_bytes, closes, details) -> str:
     """reapply_reverted for an undo whose close set pending saves back and that then leaves this revision's pair to
     serve again - its web keeps serving, neither pair runs for the operator to choose, or rollback-app stopped with this
@@ -5358,7 +5473,7 @@ def kept_serving(image_id, env_bytes, closes, details) -> str:
     if done['asked'] or done['problem']:
         details['reapplied'] = done
     said = f' {done["sentence"][:1].upper()}{done["sentence"][1:]}.' if done['sentence'] else ''
-    return said + icd10_failed_said(closes)  # the lead's D-X-108 (4)
+    return said + icd10_failed_said(closes) + anesthesia_said(closes)  # the lead's D-X-108 (4); ruling R1
 
 
 def not_put_back(closes, why, where='stages_closed.reverted') -> str:
@@ -5371,15 +5486,15 @@ def not_put_back(closes, why, where='stages_closed.reverted') -> str:
     if parts is None:
         return (' A close did not say which unapplied details it set back to their context\'s values, and nothing was '
                 f'put back ({why}): read each close in this receipt, and ask the members of the encounters it names to '
-                'check their details.' + icd10_failed_said(closes))
+                'check their details.' + icd10_failed_said(closes) + anesthesia_said(closes))
     reverted = parts[1]
     if not reverted:
-        return icd10_failed_said(closes)
+        return icd10_failed_said(closes) + anesthesia_said(closes)
     return (f' The unapplied details the close set back on {len(reverted)} '
             f'{"encounter" if len(reverted) == 1 else "encounters"} ({named_ids(reverted)}; context.rollback_reverted, '
             f'each field\'s saved and restored value in {where}) were not put back '
             f'({why}): whichever web serves next, ask each of those members to save the change again there.'
-            + icd10_failed_said(closes))
+            + icd10_failed_said(closes) + anesthesia_said(closes))
 
 
 def possibly_set_back(started_at) -> str:
@@ -9214,7 +9329,8 @@ def undo_switch_back(ctx, failure, reached, *, image_id, env_bytes, plan, parked
         # the lead's D-X-108 (4): this revision's pair resumes, so the rounds B4's close failed under D-X-102 are named
         return (f'{cause}; nothing was switched: {web} kept serving on {live}, this revision\'s worker was '
                 f'{worker_note} and the previous revision\'s web ({INCOMING_WEB}) {removed}'
-                + (f'; {"; ".join(notes)}' if notes else '') + closing + icd10_failed_said([closed.get('first')]))
+                + (f'; {"; ".join(notes)}' if notes else '') + closing + icd10_failed_said([closed.get('first')])
+                + anesthesia_said([closed.get('first')]))
     if reached == 'B8':
         log_tail(ctx, worker, 'worker', 'worker-failed')
         stop_service_container(worker, 'worker')
