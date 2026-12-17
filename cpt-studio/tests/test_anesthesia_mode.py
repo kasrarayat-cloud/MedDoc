@@ -24,7 +24,11 @@ AUTO_ANSWER says (studio.features.for_workspace), so the direction facts are onl
 'auto' and 'show' no finder request is sent, no found answer kept and no automatic round made, the encounter awaits
 the office's answer and no approval is recorded before it, while a gastroenterology practice's round runs the step as
 before (AnswerStepOffTests: the lens's probe J2 kept as a regression test); EveryPathSendsThePairTests' automatic round
-is amended on purpose (an anesthesia workspace makes none). Synthetic data only; nothing is sent."""
+is amended on purpose (an anesthesia workspace makes none). R3-CLIN-4: the never-asked hold applies only in a round
+made before the office answered anything - the round's own context's answers -, so in the answered round a waiting
+line that names no question waits on CPT Studio's own question exactly as a gastroenterology practice's does, the
+encounter awaiting the answer and no approval recorded (AnsweredRoundThroughTheJobTests: the lens's probe J1 kept as
+a regression test). Synthetic data only; nothing is sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -482,6 +486,73 @@ class WaitingStaysWaitingThroughTheJobTests(ModeCase):
         self.assertFalse(any('anesthesia' in row or 'studio_reason' in row for row in round_.codes))
         self.assertEqual(enc.state, state.NEEDS_REVIEW)
         self.assertIsNone(self.approving(enc, user, round_, 'L1', TIME))
+
+
+class AnsweredRoundThroughTheJobTests(ModeCase):
+    """S2's third clinical re-attack, R3-CLIN-4 (the lead's D1057; the rulings' Clarification 3): the never-asked hold
+    applies only in a round made before the office answered anything. The lens's job-path probe J1
+    (verify-r3-clinical/test_probe_r3_jobs.py) kept as a regression test, through the shipped job path: round 1 asks
+    the direction question and the line waits on it; the office answers it; round 2 lists the line needs_answer on round
+    1's question id and writes no question again, the checker agreeing - so round 2 asked the office nothing. The line
+    waits on CPT Studio's own question, the encounter awaits the answer and decisions.record refuses it, exactly as a
+    gastroenterology practice's answered round of the same answers reads it (a DX round's, read alike). Synthetic
+    values in the code shape, never coding advice."""
+
+    ANSWER = 'Dr. A personally performed it; no trainee.'
+
+    @staticmethod
+    def fake(questions):
+        """The reader lists L1 waiting on Q1 - asking ``questions`` - and the checker agrees, naming Q1."""
+        item = {'code': TIME, 'units': None, 'modifiers': ['QK', 'P2'], 'status': 'needs_answer', 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': ['Q1'],
+                'diagnosis_pointers': ['D1'], 'anesthesia': f.anesthesia(provider='anesthesiologist')}
+        reader = f.reader_result([item], diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')],
+                                 questions=questions)
+        review = {**r.review('L1', TIME, 'agree', status='needs_answer'), 'correct_units': None,
+                  'correct_modifiers': ['QK', 'P2'], 'correct_diagnosis_pointers': ['D1'], 'question_ids': ['Q1']}
+        checker = f.checker_result([review], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+
+    def answered(self, ws=None):
+        """Round 1 of a new document of ``ws`` (the anesthesia practice by default), its direction question answered by
+        the office, and round 2 coded: (the encounter read again, round 2, its member)."""
+        enc, rev, user = self.document(ws)
+        first, _fake = self.code_job(self.made(enc, rev, user),
+                                     self.fake([{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}]))
+        self.assertEqual(models.Encounter.objects.get(pk=enc.pk).state, state.AWAITING_ANSWER)
+        (asked,) = decisions.round_questions(first)
+        second = decisions.record_answers(models.Encounter.objects.get(pk=enc.pk), user, [(asked[0], self.ANSWER)])
+        second, fake = self.code_job(second, self.fake([]))  # round 2 writes no question again
+        self.assertEqual((second.number, second.trigger, second.context['answers'][0]['answer']),
+                         (2, Round.ANSWERS, self.ANSWER))
+        return models.Encounter.objects.get(pk=enc.pk), second, user
+
+    @ALL_ON
+    def test_j1_the_answered_round_s_waiting_line_waits_on_cpt_studio_s_own_question(self):
+        enc, second, user = self.answered()
+        self.assertEqual(jobs.round_anesthesia(second), MODE)
+        # the lens's probe J1: DIRECTION_UNASKED held this line for a person in round 2, which a member then approved
+        # though both reads kept it waiting; it waits, on CPT Studio's own question
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in second.codes],
+                         [('L1', 'needs_answer', None)])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in second.questions],
+                         [(result.UNASKED_QUESTION.format(code=TIME), ['L1'], 'studio')])
+        self.assertEqual(enc.state, state.AWAITING_ANSWER)
+        self.assertEqual(WaitingStaysWaitingThroughTheJobTests.approving(enc, user, second, 'L1', TIME),
+                         (409, decisions.NOT_DECIDABLE['needs_answer']))
+        self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+
+    @ALL_ON
+    def test_it_is_read_as_a_gastroenterology_practice_s_answered_round_of_the_same_answers(self):
+        gi = f.workspace('Synthetic digestive care', slug=f.GI)
+        enc, second, _user = self.answered(gi)
+        anes_enc, anes, _anes_user = self.answered()
+        self.assertEqual((jobs.round_anesthesia(second), jobs.round_anesthesia(anes)), (None, MODE))
+        self.assertEqual([{key: value for key, value in row.items() if key != 'anesthesia'} for row in anes.codes],
+                         second.codes)
+        self.assertEqual(anes.questions, second.questions)
+        self.assertEqual((anes_enc.state, enc.state), (state.AWAITING_ANSWER, state.AWAITING_ANSWER))
 
 
 class EveryPathSendsThePairTests(ModeCase):

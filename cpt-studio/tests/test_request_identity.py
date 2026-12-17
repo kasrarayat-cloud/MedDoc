@@ -699,7 +699,12 @@ RELEASE_3_BLOBS = {
     # reader's or the checker's are a DX round's given the same reads - a waiting line no question names asked about by
     # CPT Studio's own question, never by a review's own text -, and asked_about and combine read it alike; combine with
     # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 15b65084)
-    'studio/fable/result.py': '4caa173f28634866e3f23077c9e213808833fd44',
+    # (S2's third clinical re-attack, R3-CLIN-4, 2026-12-17, the lead's D1057: combine's ``answered`` - whether the
+    # office had answered anything when the round was made, studio.jobs passing its context's answers - and the
+    # never-asked hold only when it had not; an answered round's waiting line no question names waits on CPT Studio's
+    # own question as in a DX round; read with ``anesthesia`` only; no coder request's bytes move and no pin moves; it
+    # was 4caa173f)
+    'studio/fable/result.py': '2daed2a2e87ad0d76be22f154562c8bc1e1aff7f',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

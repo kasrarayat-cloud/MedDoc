@@ -257,7 +257,10 @@ among them) and asked_about's lines read alike, and only then are the waiting li
 diagnoses, every line that is not waiting and every question of the reader's or the checker's are a DX round's
 given the same reads, a review's own question text included (asked only where a DX round asks it); a waiting line
 no question names gets CPT Studio's own question, added after the DX round's questions, and a waiting line carries
-no HELD_WHILE_AGREEING, which says a person decides it.
+no HELD_WHILE_AGREEING, which says a person decides it. And the never-asked hold applies only in a round made before
+the office answered anything - round 1; combine's ``answered``, which studio.jobs reads from the round's context
+(R3-CLIN-4) -: in an answered round a waiting line that no question names waits on CPT Studio's own question exactly
+as in a DX round, its encounter awaiting the answer.
 """
 from __future__ import annotations
 
@@ -421,7 +424,9 @@ ANESTHESIA_WRITTEN = '{line} {code} anesthesia details as written: {written}'
 # Studio's own reason, under 'studio_reason', on a line of an anesthesia round that waits for the office's answer
 # (_waiting) in a round that asked the office nothing - no question of the reader's or the checker's (_CODERS, the
 # sources a question of theirs is stored under) - so the line goes to a person: the direction facts were never asked in
-# it (ruling R3 (e): never read from the record, the office's answers alone)
+# it (ruling R3 (e): never read from the record, the office's answers alone). S2's third clinical re-attack
+# (R3-CLIN-4; the lead's D1057): only in a round made before the office answered anything (combine's ``answered``
+# False, round 1); an answered round's waiting line no question names waits on CPT Studio's own question instead
 DIRECTION_UNASKED = ("This code waits for the office's answer, but this coding review asked the office nothing: who "
                      "personally performed, directed or supervised the anesthesia, the most cases directed at once, "
                      "whether every condition of medical direction was met and any trainee's part were never asked in "
@@ -660,7 +665,7 @@ def listing(reader: dict, *, diagnoses: bool = False, anesthesia: bool = False) 
 # --- the combination --------------------------------------------------------------------------------------------------
 
 def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_read: bool = True,
-            reader_read: bool = False, anesthesia: bool = False) -> dict[str, list]:
+            reader_read: bool = False, anesthesia: bool = False, answered: bool = False) -> dict[str, list]:
     """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
     (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
@@ -704,9 +709,12 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     above, the round first read exactly as a DX round reads it - so its diagnoses, every line that is not waiting and
     every question of the reader's or the checker's are a DX round's given the same reads, and asked_about's lines are
     the lines its holds read as asked; only the waiting lines' statuses and reasons differ, a waiting line no question
-    names asked about by CPT Studio's own question, after the DX round's questions."""
+    names asked about by CPT Studio's own question, after the DX round's questions. ``answered`` (R3-CLIN-4, read only
+    with ``anesthesia``): whether the office had answered anything when the round was made - studio.jobs passes whether
+    the round's context holds an office answer -; the never-asked hold applies only when it had not (round 1), and in
+    an answered round a waiting line no question names waits on CPT Studio's own question, as in a DX round."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
-                        anesthesia=anesthesia)[0]
+                        anesthesia=anesthesia, answered=answered)[0]
 
 
 def asked_about(reader: dict, checker: dict) -> list[str]:
@@ -725,7 +733,7 @@ def asked_about(reader: dict, checker: dict) -> list[str]:
 
 
 def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read: bool = True,
-                 reader_read: bool = False, anesthesia: bool = False) -> tuple[dict, list]:
+                 reader_read: bool = False, anesthesia: bool = False, answered: bool = False) -> tuple[dict, list]:
     """(combine's dict, the labels asked_about gives - none without ``diagnoses``): combine's body, so that the lines
     the round asks about are read where the hold reads them."""
     lines, missed = _reader_lines(reader), _missed_lines(checker)
@@ -842,9 +850,10 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
     # diagnoses, every line that is not waiting and every question of the reader's or the checker's are a DX round's,
     # and only the waiting lines' statuses and reasons move. No hold above moves a waiting line again
     waiting = _waiting(lines, missed, matched) if anesthesia else set()
-    if waiting and not any(question['source'] in _CODERS for question in out['questions']):
-        # R2-CLIN-1 and R2-CLIN-2 (Clarification 2): a round that asked the office nothing - no question of the reader's
-        # or the checker's, only CPT Studio's own - holds its waiting lines for a person, with CPT Studio's reason; the
+    if waiting and not answered and not any(question['source'] in _CODERS for question in out['questions']):
+        # R2-CLIN-1 and R2-CLIN-2 (Clarification 2): a round made before the office answered anything (round 1;
+        # R3-CLIN-4, the lead's D1057) that asked the office nothing - no question of the reader's or the checker's,
+        # only CPT Studio's own - holds its waiting lines for a person, with CPT Studio's reason; the
         # questions are read again without them, so none of CPT Studio's own is left about a line that no longer waits.
         # What a line or a review shows as its question is unchanged: no question of theirs exists for an id to name,
         # and CPT Studio's own is never shown on a line
@@ -853,7 +862,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                 row.update(status=NEEDS_REVIEW, studio_reason=DIRECTION_UNASKED)
         out['questions'] = _questions(reader, checker, rows, every, about, matched).out()
     elif waiting:
-        # each waiting line needs an answer, carrying no HELD_WHILE_AGREEING (that sentence says a person decides it);
+        # each waiting line needs an answer - in an answered round too, whatever it asked (R3-CLIN-4) -, carrying no
+        # HELD_WHILE_AGREEING (that sentence says a person decides it);
         # one no question names - by its affects, its own question or an id - gets CPT Studio's own question, as any
         # waiting line does, added after the DX round's questions: a review's own question text is asked only where a
         # DX round asks it (R3-CLIN-3: never folded into another question, which would change what it names)

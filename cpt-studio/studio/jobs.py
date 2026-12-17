@@ -66,8 +66,9 @@ whose answer step studio.features.for_workspace always gives 'off', so _answer_p
 its reader and checker always come from the same mode: a pass that reuses the round's paid reader
 pairs it with the checker of the round's own mode, and a paid reader sent another mode's text fails the round before its
 checker is sent (_same_mode; D-X-54's mixed pair). Its checker's listing carries each reader line's anesthesia block,
-and its combination reads the blocks (studio.fable.result, ``anesthesia``); every other round's requests and rows are
-as before. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
+and its combination reads the blocks (studio.fable.result, ``anesthesia``) and is told whether the office had answered
+anything when the round was made (``answered``: its context's answers; S2's third clinical re-attack, R3-CLIN-4);
+every other round's requests and rows are as before. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
 """
 from __future__ import annotations
 
@@ -1007,8 +1008,11 @@ def _code(job, round_):
     # clinical-0: so combine is told whose reply could be read)
     sections_read = fable_result.diagnosis_sections_read(reader_message, checker_message) if icd10 else True
     reader_read = fable_result.reader_sections_read(reader_message) if icd10 else True
+    # S2's third clinical re-attack (R3-CLIN-4; the lead's D1057): an anesthesia round's never-asked hold applies only
+    # in a round made before the office answered anything - its own context's answers, never the live encounter's
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read,
-                                    reader_read=reader_read, anesthesia=bool(anesthesia))
+                                    reader_read=reader_read, anesthesia=bool(anesthesia),
+                                    answered=bool(context.get('answers')))
     # release 3 (R3-8): the second lookup; release 3.2 (D-R32-5): the official list read on the D lines
     found = _diagnosis_fields(round_, first, combined, checker, sections_read,
                               fable_result.asked_about(reader, checker)) if icd10 else {}
