@@ -4,7 +4,7 @@
 The instrument is WhiteNoise's own compression (whitenoise.compress.Compressor.compress_gzip: gzip at level 9 with no
 name and no time, the .gz collectstatic writes beside each hashed file), release 2's section 8 instrument. Release 2's
 bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this test carries the gate for release 4:
-app.js may grow by 10,800 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000
+app.js may grow by 11,500 B and styles.css by 4,000 B over release 3's files as installed (04cce330) - app.js's 8,000
 B moved to 8,500 B in the open by lane CU's round 2 repair, before its page changes. On main: to 9,100 B by D572's
 specialty check, before its page changes (a measured prototype: +568 B by node's gzip-9, rounded up to 600 B), and to
 9,200 B by that check's REPAIR-1, before its two page repairs (measured: +92 B by node's gzip-9, rounded up to 100 B).
@@ -49,7 +49,13 @@ a document asks the page's parts what stood before anything is written, and a re
 its parts measuring the page - before it writes the heading) moved app.js to 10,800 B in the open, before its page
 change: +140 B by WhiteNoise (94,519 B from 94,379 B) and +136 B by node's gzip-9 (94,736 B from 94,600 B, v22.22.0)
 over 0a1f80fc2's file, which then sat 7 B under the early gate (binding 95,043 B, early 94,843 B: node's measure plus
-D782's 64 B and the rest of a round hundred). The early warning
+D782's 64 B and the rest of a round hundred). Release 4.5's page warnings (the Pages to check panel, each line's page
+note, the review dialog's note) moved app.js to 11,200 B in the open, with its page change: +392 B by WhiteNoise
+(94,936 B from 94,544 B) and +392 B by node's gzip-9 (95,155 B from 94,763 B, v22.22.0) over 897a0891f's file, which
+sat 80 B under the early gate (binding 95,443 B, early 95,243 B). The page-warnings refutation's repair (D976: a coded
+PDF or Word document with no page check says its pages were not checked) moved app.js to 11,500 B in the open, with its
+page change: +270 B by WhiteNoise (95,206 B from 94,936 B) and +265 B by node's gzip-9 (95,420 B from 95,155 B,
+v22.22.0) over f5997ec64's file, which sat 88 B under the early gate (binding 95,743 B, early 95,543 B). The early warning
 is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
 two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
 own file has been measured (from its blob, never from a later tree).
@@ -74,8 +80,8 @@ BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c7
 # release 4, lane CU's first commit; app.js's round 2 repair; main's D572 specialty check and its REPAIR-1; the bulk
 # upload's registry change, its D630 redesign, repair 8's attack, repair 9 and repair 11 (D-X-71's method: each moved in
 # the open, before the change it pays for); then the merge of main's release 4.2 into the bulk upload, both measured
-# there (the module's docstring)
-BUDGETS = {'app.js': 10800, 'styles.css': 4000}
+# there (the module's docstring); release 4.5's page warnings, with its page change, and the repair of its refutation
+BUDGETS = {'app.js': 11500, 'styles.css': 4000}
 # WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)

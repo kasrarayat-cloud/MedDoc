@@ -106,7 +106,9 @@ class PageTests(ConsoleCase):
                      'claude-fable-5-2', '<strong>Coding review</strong>', '<strong>Second check</strong>',
                      'req_synthetic', reader.response_id, 'input 12000',
                      'output 3000', 'Record the reconciliation', 'coding.round_done', 'provider.sending',
-                     'Open the content', 'No patient details.'):
+                     'Open the content', 'No patient details.',
+                     # release 4.5: the page check, no content (these test bytes open in no reader: not checked)
+                     '<th>Page check</th>', 'not_checked', 'cptstudio-page-check@3'):
             with self.subTest(text=text):
                 self.assertIn(text, page)
         for content in ('Synthetic EGD for the console', 'synthetic-note.pdf', 'I read the whole note.',
@@ -438,6 +440,52 @@ class ClosedAndDestroyedTests(ConsoleCase):
         self.assertIn(f'<span class="mono">{str(gone.pk)[:8]}</span> <span class="flag">destroyed</span>', page)
         self.assertNotIn(f'href="/ops/encounters/{gone.pk}"', page)
         self.assertIn(f'href="/ops/encounters/{self.enc.pk}"', page)
+
+class PageCheckCardTests(ConsoleCase):
+    """Release 4.5 (studio.pagecheck): each round's card shows its page check with the content closed - its state, the
+    file's pages, each warning's kind and pages, why it was not made, the version and the PDF's sha256 - and says "none"
+    apart from a check that could not be made; no word of the document."""
+
+    def set_facts(self, facts):
+        Round.objects.filter(pk=self.round.pk).update(page_facts=facts)
+
+    def card(self):
+        page = self.ops.get(f'/ops/encounters/{self.enc.pk}').content.decode('utf-8')
+        start = page.index('<th>Page check</th>')
+        return page[start:page.index('</tr>', start)]
+
+    def test_a_check_that_found_pictures_and_hidden_text(self):
+        from studio import pagecheck
+        scan = {'n': 2, 'read': True, 'chars': 0, 'hidden': 0, 'cover': 1.0, 'dpi': 300.0, 'paints': 0,
+                'turn': [0, 0, 0, 0], 'rotate': 0, 'wide': False, 'widgets': 0}
+        typed = {**scan, 'n': 1, 'chars': 900, 'cover': 0.0, 'dpi': None, 'turn': [900, 0, 0, 0]}
+        ocr = {**scan, 'n': 3, 'chars': 1400, 'hidden': 1400}
+        facts = pagecheck.record({'ok': True, 'pages': 4, 'fields': 0, 'xfa': False, 'late': False,
+                                  'page': [typed, scan, ocr, {**typed, 'n': 4}]}, 'b' * 64)
+        self.set_facts(facts)
+        card = self.card()
+        for text in ('checked', '4 pages', 'picture p. 2', 'hidden_text p. 3', 'cptstudio-page-check@3',
+                     'sha256 ' + 'b' * 64):
+            with self.subTest(text=text):
+                self.assertIn(text, card)
+        self.assertNotIn('partly_checked', card)
+
+    def test_none_is_said_apart_from_a_check_that_could_not_be_made(self):
+        from studio import pagecheck
+        self.set_facts(None)
+        self.assertIn('none (a paste, a text file, or a round not checked', self.card())
+        self.set_facts(pagecheck.record({'ok': False, 'error': 'encrypted'}, 'c' * 64))
+        card = self.card()
+        self.assertIn('not_checked', card)
+        self.assertIn('the file is password-protected', card)
+        self.assertNotIn('none (a paste', card)
+
+    def test_the_card_shows_it_with_the_content_closed_and_holds_no_content(self):
+        card = self.card()
+        for content in ('Synthetic EGD for the console', 'synthetic-note.pdf', 'removed by cold snare'):
+            self.assertNotIn(content, card)
+        self.assertIn('not_checked', card)
+
 
 def open_content(client, encounter, reason='support_request', reference='SR-2026-0042'):
     """Open ``encounter``'s content in ``client``'s session (release 1, C2), as the page's form does."""

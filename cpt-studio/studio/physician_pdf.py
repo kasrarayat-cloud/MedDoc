@@ -187,6 +187,11 @@ class PhysicianReport:
     answers_side_note: str = ''
     answers: tuple[AnswerEntry, ...] = ()
     answers_closing: str = ''                   # the sentence after the answers (the addendum)
+    # Release 4.5 (the page warnings): the round's page check, drawn only when set - whatever release 3 prints - so a
+    # report of a round with no check, or none found, draws what it drew before.
+    page_checks_title: str = ''                 # the Page checks section's heading; '' for none
+    page_checks_side_note: str = ''
+    page_checks: tuple[str, ...] = ()           # its sentences, the server's words as the page shows them
 
 
 _registered = False
@@ -813,6 +818,16 @@ def _answers_flow(report: PhysicianReport, s: dict) -> list:
     return flow
 
 
+def _page_checks_flow(report: PhysicianReport, s: dict) -> list:
+    """Release 4.5: the Page checks section - its heading, then each sentence of the round's page check as a bullet
+    (why it was not made or which pages were not read, then each warning). Nothing when the report has none."""
+    if not report.page_checks_title:
+        return []
+    items = [Paragraph(markup(text), s['note_item'], bulletText='–') for text in report.page_checks if _present(text)]
+    return [Spacer(1, 26), _section_heading(report.page_checks_title, report.page_checks_side_note, s),
+            HorizontalRule(space_before=6, space_after=2), *items]
+
+
 def _story(report: PhysicianReport) -> list:
     s = _styles()
     story: list = [
@@ -836,6 +851,7 @@ def _story(report: PhysicianReport) -> list:
                   _p(markup(report.empty_rows_text), s['empty'])]
     story += _diagnoses_flow(report, s)  # release 3: nothing for a report without diagnoses
     story += _answers_flow(report, s)  # release 3: nothing for a report without answers
+    story += _page_checks_flow(report, s)  # release 4.5: nothing for a report without page checks
     story += _review_flow(report, s)
     story += _record(report, s)
     if report.rows or report.diagnosis_rows:

@@ -60,7 +60,11 @@ function decision(fields, id = 'f6200000-0000-4000-8000-000000000001') {
 // RELEASE 3 (R3-15; D-X-74): whether the contract on disk lists release 3's keys (lane U adds them). Every payload
 // builder then carries them with their empty values, as the server serves an encounter with both features off.
 const RELEASE3 = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys, 'diagnoses');
-const R3_CODE = () => (RELEASE3 ? { diagnoses: [], second_check_diagnoses: null, reference: null } : {});
+// RELEASE 4.5 (the page warnings): whether the contract lists document.page_check - then each code and diagnosis also
+// carries page_note, null for a round with no page check, as the server serves it
+const R45 = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.document.keys, 'page_check');
+const R45_NOTE = () => (R45 ? { page_note: null } : {});
+const R3_CODE = () => (RELEASE3 ? { diagnoses: [], second_check_diagnoses: null, reference: null, ...R45_NOTE() } : {});
 // and whether its round lists found_used (lane U's 0c0e52243: how many answers found in the document the round was
 // coded with, a withdrawn one included - the automatic round's banner says it); 0 for none
 const FOUND_USED = RELEASE3 && Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.round.keys, 'found_used');
@@ -114,7 +118,7 @@ function encounter(overrides = {}) {
     document: { name: 'gi-02.txt', media_type: 'text/plain', size: 10, kind: 'upload',
       original_url: '/api/encounters/e5c1d3a2-1111-4222-8333-944455556666/original',
       view_url: '/api/encounters/e5c1d3a2-1111-4222-8333-944455556666/original?view=1', view_media_type: 'text/plain',
-      converted: false, view_conversion: null },
+      converted: false, view_conversion: null, ...(R45 ? { page_check: null } : {}) },
     context: { service_date: '2026-10-14', insurance: 'medicare' },
     progress: { phase: 'done', busy: false, started_at: null, finished_at: null, server_time: '2026-11-20T10:05:30Z',
       message: '', can_stop: false, can_resume: false, can_retry: true, error: null },
@@ -2734,7 +2738,7 @@ function dx(line, letter, code, title, extra = {}) {
   return { line, letter, code, title, status: 'ready', status_label: 'Ready for approval', reason: `${code} is documented.`,
     second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: 'Mild antral gastritis was seen.', page: 1 }],
     reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-10-14).', checked_on_read: false },
-    decision: null, allowed_actions: ['approve', 'reject'], ...extra };
+    decision: null, allowed_actions: ['approve', 'reject'], ...R45_NOTE(), ...extra };
 }
 
 // A release-3 encounter as the server serves it with both features on: two diagnoses; the first line's pointers; the

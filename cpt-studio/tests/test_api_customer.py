@@ -19,7 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from studio import api, client_contract, customer, decisions, exports, jobs, models, state, storage
+from studio import api, client_contract, customer, decisions, exports, jobs, models, pagecheck, state, storage
 from studio.fable import document as fable_document
 from tests.support import coding as f
 from tests.support import rounds as r
@@ -40,12 +40,14 @@ ENCOUNTER_KEYS = {'id', 'title', 'created_at', 'updated_at', 'state', 'state_lab
 # view_conversion (integrated refutation rounds 1 and 2, viewer-0 and viewer-1: the stored conversion a Word document's
 # view serves)
 DOCUMENT_KEYS = {'name', 'media_type', 'size', 'kind', 'original_url', 'view_url', 'view_media_type', 'converted',
-                 'view_conversion'}
+                 'view_conversion',
+                 'page_check'}  # release 4.5: the page check of the round shown, null when it has none
 PROGRESS_KEYS = {'phase', 'busy', 'started_at', 'finished_at', 'server_time', 'message', 'can_stop', 'can_resume',
                  'can_retry', 'error'}
 CODE_KEYS = {'line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
              'quotes', 'decision', 'allowed_actions',
-             'diagnoses', 'second_check_diagnoses', 'reference'}  # release 3 (R3-15, D-X-74): always present
+             'diagnoses', 'second_check_diagnoses', 'reference',  # release 3 (R3-15, D-X-74): always present
+             'page_note'}  # release 4.5: the line's note on its quotes' pages, null where none
 QUESTION_KEYS = {'id', 'text', 'codes', 'lines', 'found'}
 DOCX_BYTES = b'PK\x03\x04 synthetic word bytes, never opened by the tests'
 CONVERTED = b'%PDF-1.7\n% the synthetic conversion of a Word file\n%%EOF\n'
@@ -179,7 +181,11 @@ class ContractTests(ApiCase):
             'name': 'synthetic-note.pdf', 'media_type': 'application/pdf', 'size': len(f.PDF_BYTES), 'kind': 'upload',
             'original_url': f'/api/encounters/{enc.pk}/original',
             'view_url': f'/api/encounters/{enc.pk}/original?view=1', 'view_media_type': 'application/pdf',
-            'converted': False, 'view_conversion': None})
+            'converted': False, 'view_conversion': None,
+            # release 4.5: the page check the coding stage made of the round's PDF - these test bytes open in no reader
+            'page_check': {'state': 'not_checked', 'pages': None, 'warnings': [],
+                           'text': 'The pages could not be checked for pictures or hidden text (the file could not be '
+                                   'read). Compare the quotes with the document before approving.'}})
         self.assertEqual(payload['context'], {'service_date': '2026-11-02', 'insurance': 'medicare'})
         self.assertEqual([item['text'] for item in payload['activity']],
                          [f'Uploaded by {self.reviewer.label()}.', 'Coding review 1 finished with 2 questions.'])
@@ -528,7 +534,8 @@ class ViewTests(ApiCase):
         self.assertEqual(payload['document'], {
             'name': None, 'media_type': 'text/plain', 'size': len(f.NOTE.encode('utf-8')), 'kind': 'paste',
             'original_url': None, 'view_url': f'/api/encounters/{enc.pk}/original?view=1',
-            'view_media_type': 'text/plain', 'converted': False, 'view_conversion': None})
+            'view_media_type': 'text/plain', 'converted': False, 'view_conversion': None,
+            'page_check': None})  # release 4.5: a paste has no pages to check
         view = self.client.get(payload['document']['view_url'])
         self.assertEqual((view.status_code, view.content.decode('utf-8')), (200, f.NOTE))
         self.assertEqual(view['Content-Type'], 'text/plain; charset=utf-8')
@@ -786,12 +793,24 @@ def r3_release_2_view(test, payload) -> dict:
         # release 4 (lane SV; CONTRACT J7): a round coded with ICD-10 off was coded with no diagnoses and no correction
         test.assertEqual((round_.pop('icd10'), round_.pop('date_correction')), (False, False))
         view['round'] = round_
+    # release 4.5: the page check of the round shown is its own key (a round coded through the stage carries one of
+    # these test bytes, which open in no reader: not checked), set aside as the oracle has it - it builds its document
+    # block and code rows with today's document_json and round_rows, without the round's facts; and no line has a note
+    # but the per-line rule's (the lead's D988: a line whose quotes include none the API located, noted whatever the
+    # check - alone here, naming no kind and no page, since the check did not run), set aside as the oracle has it too
+    check = view['document']['page_check']
+    test.assertTrue(check is None or check['state'] == 'not_checked', check)
+    view['document'] = {**view['document'], 'page_check': None}
+    per_line = {pagecheck.NOTE_UNCITED.format(noun='code')}  # one sentence, whatever pages its quotes name (D995)
     codes = []
     for code in view['codes']:
         code = dict(code)
         test.assertEqual((code.pop('diagnoses'), code.pop('second_check_diagnoses'), code.pop('reference')),
                          ([], None, None))
-        codes.append(code)
+        note = code['page_note']
+        test.assertTrue(note is None or (note['kinds'], note['pages'], note['text'] in per_line) == ([], [], True),
+                        note)
+        codes.append({**code, 'page_note': None})
     questions = []
     for question in view['questions']:
         question = dict(question)

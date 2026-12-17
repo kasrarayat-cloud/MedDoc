@@ -474,7 +474,8 @@ before anything is read.
 ```text
 {id, title, created_at, updated_at, state, state_label,
  permissions: {can_review},
- document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion},
+ document: {name, media_type, size, kind, original_url, view_url, view_media_type, converted, view_conversion,
+            page_check: {state, pages | null, text | null, warnings: [{kind, pages[], text}]} | null},
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
@@ -484,10 +485,11 @@ before anything is read.
           question | null, quotes: [{text, page}],
           decision: {id, action, by, at, note} | null, allowed_actions[],
           diagnoses: [{letter | null, line, code | null}], second_check_diagnoses: [...] | null,
-          reference: {text} | null}],
+          reference: {text} | null, page_note: {kinds[], pages[], text} | null}],
  diagnoses: [{line, letter | null, code, title | null, status, status_label, reason,
               second_check: {agrees, reason}, question | null, quotes: [{text, page}],
-              reference: {state, text, checked_on_read}, decision | null, allowed_actions[]}],
+              reference: {state, text, checked_on_read}, decision | null, allowed_actions[],
+              page_note: {kinds[], pages[], text} | null}],
  questions: [{id, text, codes[], lines[],
               found: {id, state, reading | null, quotes: [{text, page}], options: [{text, page, choice}]} | null}],
  answers: [{question, answer, by, at, kind, id, quotes: [{text, page}], reading | null, withdrawn | null, can_change}],
@@ -498,6 +500,73 @@ before anything is read.
  service_date_corrected: {date, by, at | null} | null,
  can_correct_date}
 ```
+
+Release 4.5 (the page warnings; the owner's D956 row 2 and D967; `studio/pagecheck.py`). A picture-only page reads
+right to the coding service, but a quote from it carries no citation, so nothing on it is checked against the file. The
+worker checks the pages of the PDF each round sends (computed by code, never by a model, and never changing what is
+sent), and every sentence below is the server's - the page and the PDF report print it as given:
+- `document.page_check` is that check for the round shown (the latest, while it codes too: it appears seconds after the
+  upload), or null when there is none - a paste, a text file, a round not yet at its check, or a round coded by release
+  4.4. Else `state` is `checked`, `partly_checked` (some pages unread, or past the first 200: `text` names them, "Pages
+  201–260 were not checked.") or `not_checked` (`text` says why: "The pages could not be checked for pictures or hidden
+  text (the file could not be read in time). Compare the quotes with the document before approving."; a check another
+  release made reads so too: "...(the check was made by another release, whose rules differ)..."); `pages` is how many
+  pages the file has (null when not known); `warnings` - possibly empty - each name a `kind` and its `pages`, with its
+  sentence: `picture` ("Page 2 is a picture of a page. Quotes from it cannot be checked against the file, so compare
+  them with the page before approving." - a picture of a page covering most of it, inside margins too, and on a page
+  with no text but a stamp a quarter of it; under 200 characters of text outside its header and footer bands - and where
+  more than a stamp shows in its body, "Page 2 may be a picture of a page. Quotes from it may not be checked against the
+  file...", as a scan with a typed signature line and a typed page's last lines on a letterhead picture alike read),
+  `drawn_text` (words drawn as shapes), `hidden_text` (text the page does not show - a scanner's text layer behind a
+  picture, or text hidden another way - at least as much as its body shows, which quotes are checked against instead of
+  what the page shows; where the page shows some text too, the sentence says they "may be"), `low_resolution` (a picture
+  under 150 dpi: check numbers and codes), `sideways` (the page as shown does not read upright; a page's rotation flag
+  alone never warns, nor does a stamp up its margin), `form_fields` (words typed into form fields may not be checked)
+  and `xfa` (the document is an XFA form; `pages` []). Pages are grouped ("Pages 2, 5 and 7–9 are pictures of
+  pages..."). Where the check cannot tell, it warns: a picture under a clip it does not follow shape for shape counts
+  over the clip's whole box. A null `page_check` on a coded PDF or Word document is a round coded before page checks:
+  the document page says its pages were not checked.
+- The page rules are heuristics, and these known gaps read "checked, no warnings" (the lead's D988): a scan covering
+  0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page scan
+  beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern.
+  The per-line rule below covers them for a line with no citation at all: a scan with no text layer carries no
+  citation, so a line quoted only from such a page is noted all the same. A line with one citation never takes that
+  note, whatever its pages.
+- UNCOVERED, a known limit no rule of this release notes (the lead's D995): the coding service cites a page's hidden
+  text layer (a scanner's text behind its picture) as it cites the words a page shows, and a cited line is noted only
+  where every citation page is `hidden_text`. A layer that rule misses - under 50 hidden characters, or fewer than the
+  page's body shows (under half of its text outside the header and footer bands) - leaves a line whose quote was cited
+  from it, words the page may not show, with `page_note` null; where the picture rules miss that page too (a
+  full-page scan beside a typed index block, an inset scan on a typed page), it takes no warning either, and the
+  `page_check` of a document of such pages reads checked with no warnings. The check keeps no facts of a read page it
+  did not flag, so covering it needs a new page check, a later release's.
+- `codes[].page_note` and `diagnoses[].page_note`: null, or `{kinds, pages, text}` for a line whose quotes may not
+  have been checked against the file. The per-line rule (the lead's D988), one precise rule that reads no page: a line
+  whose quotes include none the API located - no citation at all, the coding review's own quotes only - is always
+  noted, whatever `page_check` says and with none (a paste, a text file, a round coded by release 4.4, a check that
+  did not run): "The coding service did not locate the quotes for this code in the file, so they were not checked
+  against it. Compare them with the document before approving." ("this diagnosis" on a diagnosis), `kinds` [] and
+  `pages` [] - the note names no page. It says what is known and no more (the lead's D995): the coding service attached
+  no citation to the line - nothing searches the file for its quotes, which a paste or a typed page may hold word for
+  word - and their pages are the coding review's own, so it sends the member to the document. Where a check found
+  more, the one note says both, "not checked" once: an uncited line whose every quote page is a page of the file that
+  is a picture, drawn text, hidden text or form fields ("The quotes for this code come from page 2, a picture of a
+  page, and the coding service did not locate them in the file, so they were not checked against it. Compare them with
+  the page before approving."; "page 2, which may be a picture of a page," for a page that may be one), its `kinds`
+  and those `pages`; an uncited quote that names no page of the file while the file has pages with no text ("Not every
+  quote for this code names a page of this file, and the coding service did not locate the quotes in the file, so they
+  were not checked against it; page 2, a picture of a page, could be where they come from. Compare them with that page
+  before approving."), those pages. A
+  line with at least one citation never takes the per-line note - only a cited line whose every citation page has
+  hidden text is noted ("The quotes for this code were checked against hidden text on page 3, not against what the page
+  shows..."; "may have been checked" where a page shows text too). A line with no quote has no note. `low_resolution`
+  and `sideways` never make a note on their own. One note per line: its quotes share it. A round coded by release 4.4
+  keeps `page_check` null and every cited line's note null; its uncited lines take the per-line note. The PDF report
+  prints no line's note sentence: a noted line's quotes carry their pages' short words after their locators ("not
+  checked: picture of a page"), and the per-line note alone (`kinds` []) prints nothing - the report already labels
+  every uncited quote "The coding review's quotation, not checked against the document" (the lead's D991). So the note
+  never lists a report release 4.4 made of a round it coded as earlier, nor makes it again or counts it toward a limit:
+  such a report prints what one made now prints, with an uncited line or without.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the

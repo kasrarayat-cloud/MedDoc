@@ -167,6 +167,7 @@ for Word files), run as three long-running roles - web, worker and converter - a
 | `studio/jobs.py`, `studio/management/commands/run_worker.py` | the job runner, the worker and the coding stage (5.2) |
 | `studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js` | the bulk upload: a batch's files, each one's date of service read before its round 1, the person's dates (5.13) |
 | `studio/fable/` | the coding step: request, send, document block, prompts, parsing, combination, citations, pricing (5.3); the Word package and its conversion, `docx_package.py` (5.12) |
+| `studio/pagecheck.py` | release 4.5's page check: the rules, the words, and the bounded parse the coding stage runs (5.3b) |
 | `studio/converter_server.py` | the Word converter service, and the worker's side of it (5.12) |
 | `studio/state.py` | the encounter's derived state (5.6) |
 | `studio/decisions.py` | decisions, answers and retries (5.7) |
@@ -198,7 +199,8 @@ The coding path (migration 0016, additive):
   the `context` it was coded with (`{service_date, insurance, answers: [{question, answer}]}`), `state` (`queued`,
   `running`, `done`, `failed`, `cancelled`), its `reader_run` and `checker_run`, their parsed results, the combined
   `codes`, `questions`, `problems` and `citations`, `failure_kind` and the customer's `error` sentence, and for a Word
-  document the PDF it was converted to (`view_pdf_storage_name`, `view_pdf_sha256`).
+  document the PDF it was converted to (`view_pdf_storage_name`, `view_pdf_sha256`); release 4.5 adds `page_facts`
+  (migration 0032, nullable: the page check of the PDF it sends, 5.3b).
 - `CodingAnswer` (immutable) - a member's answer to a question a round asked (at most 2,000 characters).
 - `CodeDecision` (immutable, append-only) - `approve`, `reject` or `revoke` on one code line of one round (its `line`,
   `L1`.. or `M1`.., and the `code` it holds), by a reviewer of a kind, with the attestation an approval carries; ordered
@@ -263,7 +265,8 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
 - `document.py` - the original as the API reads it: a PDF as a base64 document block with citations; a Word file
   converted to PDF (5.12: its package checked and edited, then LibreOffice in a bounded child of 70 s with a memory cap,
   a throwaway home and profile and no inherited environment, in the converter service in production), then sent as a
-  PDF - or refused, with nothing sent (5.12); text and pastes as a text document block. No local PDF parsing.
+  PDF - or refused, with nothing sent (5.12); text and pastes as a text document block. No local PDF parsing changes
+  what is sent: release 4.5's page check (5.3b) reads the same bytes in the worker, for warnings only.
 - `prompts.py` - the reader's and checker's instructions; the practice's date of service, insurance and earlier answers
   travel in the user text, outside the document; the checker also gets the reader's code list and the reader's
   questions with their ids. Each question is written once, in the answer's top-level `questions`, with an id (the
@@ -381,6 +384,73 @@ chose, nor on a round begun before the switch. `CPT_STUDIO_SPECIALTY_CHECK`: `of
 `record` (checked, never stopped; once the switch reads `on`, a decision it recorded for a document not yet coded is
 applied from the reads already paid for) or `on` (the installer's). A dictated note signed on one of the practice's own
 note types is recorded as that specialty (`specialty.from_template`, the hand-off's call) and not checked.
+
+### 5.3b The page check (release 4.5, D956 row 2 and D967; `studio/pagecheck.py`)
+
+A picture-only page reads right through the API's page picture, but a quote from it carries no citation, so nothing on
+it is verified (D967's paid probes). The code job (`jobs._code`, after the document is prepared and its Word view kept,
+before the specialty check and the coder) records on the round, in `CodingRound.page_facts` (migration 0032, nullable),
+which pages of the PDF it sends cannot have their quotes checked against the file: `picture` (a covering picture -
+images spanning 70% of the page's width or height, covering 55% of it together, so a scan inside margins counts, and on
+a page with no text outside its header and footer bands but a scrap (under 20 characters) any images over a quarter of
+it - beside under 200 characters outside those bands; it IS a picture of a page where its body shows a stamp at most,
+and MAY be one beside more body text or beside body text under see-through images alone: soft words, never none),
+`drawn_text` (words drawn as shapes), `hidden_text` (unseen text - render mode 3 or 7, alpha 0, or under an opaque
+picture: a scanner's text layer - at least as much as the body shows, so bands never dilute it), `low_resolution` (the
+covering picture's sharpest opaque image or stencil mask under 150 dpi), `sideways` (the page as shown does not read
+upright; `/Rotate` alone never warns, nor does turned text in a band), `form_fields` (widgets), and the document's
+`xfa`. Every ambiguity resolves to a warning (D983): the visitor follows clipping paths as their bounding boxes (a
+picture covers and hides within that box - more than it shows under a turned or curved clip, never dropped), see-through
+images (they cover, never hide) and forms pypdf never reads (it walks them itself, skipping one it cannot decode and,
+past pypdf's own 5,000, any further one, as pypdf does). A record another release made reads as not checked. It is
+computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
+child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
+the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most 150 s), with pypdf's plain extraction and an
+operator visitor that keeps its own graphics state; images are measured from their dictionaries, never decoded. The web
+never imports pypdf. What is stored is numbers, booleans and fixed words only - never a word of the document, a name or
+a field value - with the derived warnings and the check's version; a resumed pass, or a later round of the same bytes,
+reuses it. Three states every surface keeps apart: NULL (no check: a paste, a text file, a round not yet at its check, a
+round coded by release 4.4), not checked (with why) and checked or partly checked (warnings possibly empty). The API
+keeps NULL as it is (`document.page_check` null for a round release 4.4 coded, as it read); the document page says of a
+coded PDF or Word document with none that its pages were not checked, being coded before page checks
+(`pagecheck.CODED_BEFORE_WORDS`), in its Pages to check panel and review dialog, and the PDF report prints nothing of
+the check (such a report is release 4.4's, so none goes stale at the install). The words are built once, in
+`pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and diagnosis's
+`page_note`); the page, the PDF report (the check's sentences, and a noted quote's short words) and the console print
+them as given. A failure of the check is logged by its class name and never fails, stops or holds the round past its own
+limits.
+
+The page rules are heuristics with known gaps, each of which reads "checked, no warnings" (the lead's D988): a scan
+covering 0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page
+scan beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern
+(the visitor walks neither). The per-line rule covers them for a line with no citation at all - one precise rule that
+reads no page: a code or diagnosis line whose quotes include none the API located (the coding review's own quotes
+only) is noted on the page and in the API's `page_note`, whatever the check says and with no check at all - a paste, a
+text file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The coding
+service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the
+document before approving." - what is known and no more, the lead's D995: no code searches the file for a quote, and the
+quotes' pages are the coding review's own). A scan with no text layer carries no citation, so a line quoted only from
+such a page a rule missed is noted all the same; a line with at least one citation never takes the note, whatever its
+pages. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
+no page of the file may come from, the one note says both, "not checked" once. A cited line is noted only where every
+citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
+short words alone, from the kinds and pages a page rule named - a merged note's exactly as before the per-line rule,
+never the rule's clause - and the per-line note alone (`kinds` []) prints nothing (`pagecheck.reported`; the lead's
+D991): the report labels every uncited quote "The coding review's quotation, not checked against the document"
+already (`physician_report.REVIEW_QUOTE`), so the sentence would only say it again, and the report's mark
+(`pagecheck.report_mark`) never names it. So a round release 4.4 coded changes at the install by its uncited lines'
+notes alone, on the page and in the API; its PDF report prints what release 4.4's printed, so a stored one is never
+made again, nor counted, for them; the Excel file prints none of it either.
+
+UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
+page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line
+is noted only where every citation page is `hidden_text`. A layer that rule misses (under 50 hidden characters, or
+fewer than the page's body shows: under half of its text outside the bands) leaves a line whose quote was cited from
+it - words the page may not show - with no note; where the picture rules miss the page too (a full-page scan beside a
+typed index block, an inset scan on a typed page), it takes no warning either, and a document of such pages reads
+"checked, no warnings": a false all-clear. `pagecheck.record` keeps no facts of a read page it did not flag, so no
+reader can tell such a page afterwards; covering it needs a new check version (hidden counts kept for every page, or a
+soft kind for any hidden layer), a later release's.
 
 ### 5.4 Spend, holds and unknown outcomes
 

@@ -441,7 +441,8 @@ class CustomerFixtureTests(SimpleTestCase):
         docs = self.encounters()
         self.assertEqual(len(docs), 12)
         self.assertEqual(DOCUMENT_KEYS, {'name', 'media_type', 'size', 'kind', 'original_url', 'view_url',
-                                         'view_media_type', 'converted', 'view_conversion'})
+                                         'view_media_type', 'converted', 'view_conversion',
+                                         'page_check'})  # release 4.5
         for name, doc in docs.items():
             with self.subTest(name):
                 self.assertEqual(set(doc), ENCOUNTER_KEYS)

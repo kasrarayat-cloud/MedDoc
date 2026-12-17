@@ -867,8 +867,10 @@ class AmaLineStateTests(ExportCase):
         """A ``kind`` report as release 3 made it: drawn with no line, its state naming none."""
         state_of = customer.report_state
 
-        def release_3_state(encounter_id):
-            return {key: value for key, value in state_of(encounter_id).items() if key != 'notice'}
+        def release_3_state(encounter_id, *args, **kwargs):  # release 4.5's report_state also takes the round
+            # release 3 recorded neither the line (release 3.1) nor the page check (release 4.5)
+            return {key: value for key, value in state_of(encounter_id, *args, **kwargs).items()
+                    if key not in ('notice', 'pages')}
         with mock.patch.object(ama, 'AMA_LINE', ''), mock.patch.object(customer, 'report_state', release_3_state):
             made = self.export(kind)
         self.assertEqual(made.status_code, 201, made.content)

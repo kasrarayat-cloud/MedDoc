@@ -190,6 +190,12 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
                     how: where its first date came from), or None
         shown       whether any of it is printed: false, and the report is release 2's (U-Q4), with release 3.1's line
                     and marks alone besides (R4-7)
+        pages       release 4.5 (customer.page_report): what it prints of the round's page check - the sentences,
+                    each line's note and the short words each of its quotes takes from its own page - or None when it
+                    prints nothing; printed whatever 'shown' says, as its own section and on the noted quotes'
+                    locators, so a report of a round with no check, or none found, is byte for byte as before, with an
+                    uncited line or without (the per-line rule's note, the lead's D988, is the page's and the API's
+                    alone: D991)
         offers      whether what the report prints follows the answer step, and which way: the draft, whether it lists
                     what the round offers of the answers found (True; False with the answer step off), None when the
                     round offers none either way; the approved report, when its answers section lists answers typed
@@ -202,7 +208,8 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
 
     What is shown follows the round's own ICD-10 mode (U-Q1). Ids and counts are never read from an audit row's data:
     the corrected date's who and when are its audit row's actor and time."""
-    view = customer.coded_round(round_, current, False, savepoint=True)
+    view = customer.coded_round(round_, current, False, savepoint=True,
+                                page_facts=getattr(round_, 'page_facts', None))  # release 4.5: each line's note
     diagnoses = [{**item, 'release': view.releases.get(item['line']), 'decided': current.get(item['line']),
                   'decidable': bool(decisions.decidable_code(item))} for item in view.diagnoses]
     approved = [item['line'] for item in diagnoses if item['decidable'] and item['status'] in decisions.DECIDABLE
@@ -255,7 +262,7 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         # the document; its state says which way, so the step's switch makes it again (D-X-84)
         offers = customer.answer_step(encounter.workspace)
     return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
-            'shown': shown, 'offers': offers}
+            'shown': shown, 'offers': offers, 'pages': customer.page_report(round_, view)}
 
 
 def _offered_now(row, round_, found) -> bool:
@@ -542,7 +549,7 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         # the state this report is made from (D-X-84), read BEFORE the snapshot: what the report prints is then never
         # older than what it records, and anything committed later - a withdrawal or an install in flight now - makes
         # the next request make it again (customer.changed_since)
-        made_from = customer.report_state(locked.pk)
+        made_from = customer.report_state(locked.pk, round_, fmt)  # release 4.5: a PDF's names its page check
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
         made_from['offers'] = snap['release_3']['offers']

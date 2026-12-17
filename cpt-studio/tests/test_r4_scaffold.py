@@ -29,6 +29,7 @@ import contextlib
 import html
 import io
 import json
+import logging
 import re
 import signal
 import uuid
@@ -317,6 +318,13 @@ class SourceTests(SimpleTestCase):
 class HookCase(r.CustomerCase, TestCase):
     def setUp(self):
         super().setUp()
+        # release 4.5: a round's coding stage runs the page check, which reads the fixture's f.PDF_BYTES (no PDF
+        # pypdf can parse) and logs the reader's class name at INFO. scripts/ci/verify-cpt-studio.sh judges each
+        # class here by a test line ending '... ok', so that line must carry nothing else; the page check's own
+        # modules test what it logs
+        page_log = logging.getLogger('studio.pagecheck')
+        self.addCleanup(page_log.setLevel, page_log.level)
+        page_log.setLevel(logging.WARNING)
         self.sc = r.scan_customer()
         self.owner = r.f.member(self.ws, role=models.Membership.OWNER)
         self.client = self.client_for(self.reviewer)

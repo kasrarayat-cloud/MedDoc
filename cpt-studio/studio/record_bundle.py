@@ -57,6 +57,14 @@ sets them aside with the line (_without_line, RELEASE_4_ROUND_KEYS).
 The bulk upload (the lead's D630): the document block carries date_read - where a batch's document's date of service came
 from, or why it waits for a person's (null for any other document). It costs no document its bundle: the cap sets it
 aside with the line and J7's keys (_without_line, LATER_DOCUMENT_KEYS).
+
+Release 4.5 (the page warnings): record.json's document is the app's payload and each round's rows the page's, so the
+document's own block carries page_check, and every code and diagnosis row - the document's and each round's - its
+page_note (null for a line with no note: a cited line of a round with no page check, a round release 4.4 coded among
+them; an uncited line's note whatever the check, the lead's D988). They cost no document its bundle either (the
+page-warnings refutation, D976): the cap sets them aside with the rest (_without_line, LATER_BLOCK_KEYS and
+LATER_LINE_KEYS), so a document release 4.4 served at the cap is served at it still, its uncited lines' notes
+included.
 """
 from __future__ import annotations
 
@@ -153,7 +161,8 @@ def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=f
     context = round_.context if isinstance(round_.context, dict) else {}
     current = state.current_decisions(round_) if round_.state == Round.DONE else {}
     # the page's own rows: each code row with its pointers and CPT-line fact, each note computed as the page computes it
-    view = customer.coded_round(round_, current, can_review, savepoint=True, user=user, withdrawn=withdrawn)
+    view = customer.coded_round(round_, current, can_review, savepoint=True, user=user, withdrawn=withdrawn,
+                                page_facts=getattr(round_, 'page_facts', None))  # release 4.5: each round's notes
     named = {item['line']: item['code'] for item in view.diagnoses}
     return {'number': round_.number, 'trigger': round_.trigger, 'state': round_.state,
             'created_at': customer.iso(round_.created_at), 'started_at': customer.iso(round_.started_at),
@@ -246,20 +255,40 @@ def _zipped(entries, now) -> bytes:
 
 RELEASE_4_ROUND_KEYS = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: release 4's keys in the round block
 LATER_DOCUMENT_KEYS = ('date_read',)  # the bulk upload (the lead's D630): a key the document block took after release 3
+LATER_BLOCK_KEYS = ('page_check',)  # release 4.5: a key the document's own block (record.document.document) took
+LATER_LINE_KEYS = ('page_note',)  # release 4.5: a key every code and diagnosis row took, the document's and each round's
+
+
+def _rows_without(rows, keys):
+    """``rows`` (a list of code or diagnosis rows) with ``keys`` set aside from each, every other key in its order."""
+    if not isinstance(rows, list):
+        return rows
+    return [{key: value for key, value in row.items() if key not in keys} if isinstance(row, dict) else row
+            for row in rows]
 
 
 def _without_line(files, record) -> list:
     """A bundle's ``files`` (record.json drawn from ``record``, then NOTICE.txt) as release 3 built them, without the
     AMA's line: no NOTICE.txt, and record.json without its "notice" - and without release 4's keys in its document's
     round block (RELEASE_4_ROUND_KEYS: CONTRACT J7 adds them to the app's payload, which record.json's document is;
-    lane SV's refutation round 1, SV-r1-0-0) and the bulk upload's in the document block (LATER_DOCUMENT_KEYS); every
-    other file the very same bytes."""
+    lane SV's refutation round 1, SV-r1-0-0), the bulk upload's in the document block (LATER_DOCUMENT_KEYS) and release
+    4.5's page_check in the document's own block and page_note on every code and diagnosis row, the document's and
+    each round's (LATER_BLOCK_KEYS, LATER_LINE_KEYS: the page-warnings refutation, D976); every other file the very same
+    bytes."""
     document = {key: value for key, value in record['document'].items() if key not in LATER_DOCUMENT_KEYS}
     if isinstance(document.get('round'), dict):
         document = {**document, 'round': {key: value for key, value in document['round'].items()
                                           if key not in RELEASE_4_ROUND_KEYS}}
-    plain = _json_bytes({key: (document if key == 'document' else value) for key, value in record.items()
-                         if key != 'notice'})
+    if isinstance(document.get('document'), dict):
+        document = {**document, 'document': {key: value for key, value in document['document'].items()
+                                             if key not in LATER_BLOCK_KEYS}}
+    document = {key: (_rows_without(value, LATER_LINE_KEYS) if key in ('codes', 'diagnoses') else value)
+                for key, value in document.items()}
+    rounds = [{key: (_rows_without(value, LATER_LINE_KEYS) if key in ('codes', 'diagnoses') else value)
+               for key, value in item.items()} if isinstance(item, dict) else item
+              for item in record.get('rounds') or ()]
+    plain = _json_bytes({key: (document if key == 'document' else rounds if key == 'rounds' else value)
+                         for key, value in record.items() if key != 'notice'})
     return [(path, plain if path == 'record.json' else data) for path, data in files if path != NOTICE_FILE]
 
 
@@ -284,7 +313,9 @@ def bundle(encounter, membership, *, now=None, max_bytes=None) -> bytes:
     temporary file (deploy/nginx, A3). Release 3's figures are computed only for a bundle the line takes past a bound.
     Release 4 (lane SV's refutation round 1, SV-r1-0-0): CONTRACT J7's two round keys are set aside with the line, so
     they cost no document its bundle either (a dozen bytes more past the cap) - as is the bulk upload's date_read (the
-    lead's D630)."""
+    lead's D630), and release 4.5's page_check and page_notes (the page-warnings refutation, D976: deflated, a few
+    dozen bytes for a round without a check, a few hundred for one whose notes repeat the check's words - or the
+    per-line rule's sentence, the lead's D988, on every uncited line of any round)."""
     now = now or timezone.now()
     limit = settings.BUNDLE_MAX_BYTES if max_bytes is None else max_bytes
     files = document_files(encounter)

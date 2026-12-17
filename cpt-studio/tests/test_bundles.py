@@ -14,6 +14,9 @@ export_workspace command).
 - Release 4 (lane SV; CONTRACT J7): record.json's document is the app's payload, so its round block carries J7's icd10
   and date_correction; the cap sets them aside with the line (lane SV's refutation round 1, SV-r1-0-0). Release 3's
   build is written out here from release 3's own keys (release_3_files), so the pin fails when the payload grows.
+- Release 4.5 (the page warnings): the document's own block carries page_check and every code and diagnosis row its
+  page_note; the cap sets them aside too (the page-warnings refutation, D976) - and release_3_files pins the nested
+  key lists (the document block, a code row, a diagnosis row), so a key added inside a row fails here as well.
 
 Synthetic practices only, on originals and export folders of the tests' own."""
 from __future__ import annotations
@@ -36,7 +39,7 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from studio import ama, audit, bundle_api, jobs, models, rate, read_audit, record_bundle, storage
+from studio import ama, audit, bundle_api, jobs, models, pagecheck, rate, read_audit, record_bundle, storage
 from studio.fable import document as fable_document
 from tests.support import coding as f
 from tests.support import rounds
@@ -265,6 +268,15 @@ RELEASE_3_DOCUMENT = ['id', 'title', 'created_at', 'updated_at', 'state', 'state
 RELEASE_3_ROUND = ['number', 'trigger', 'finished_at', 'automatic', 'found_used']
 RELEASE_4_ROUND = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: added to the document's round block
 LATER_DOCUMENT = ('date_read',)  # the bulk upload (the lead's D630): added to the document block
+# release 3's own nested keys (04cce330, unchanged to release 4.4): the document's own block, a code row, a diagnosis row
+RELEASE_3_BLOCK = ['name', 'media_type', 'size', 'kind', 'original_url', 'view_url', 'view_media_type', 'converted',
+                   'view_conversion']
+RELEASE_3_CODE = ['line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
+                  'quotes', 'decision', 'allowed_actions', 'diagnoses', 'second_check_diagnoses', 'reference']
+RELEASE_3_DIAGNOSIS = ['line', 'letter', 'code', 'title', 'status', 'status_label', 'reason', 'second_check', 'question',
+                       'quotes', 'reference', 'decision', 'allowed_actions']
+RELEASE_45_BLOCK = ('page_check',)  # release 4.5 (the page warnings): added to the document's own block
+RELEASE_45_LINE = ('page_note',)  # release 4.5: added to every code and diagnosis row, the document's and each round's
 
 
 def release_3_files(enc, membership, now) -> list:
@@ -272,7 +284,10 @@ def release_3_files(enc, membership, now) -> list:
     NOTICE.txt, and record.json without its "notice" (release 3.1, R4-7, added both) and without the two keys release 4
     adds to its document's round block (RELEASE_4_ROUND). Lane SV's refutation round 1 (SV-r1-0-0): taken from the live
     record alone, this oracle moved with the payload, so the cap's pin could not fail; what is left must now be release
-    3's own keys (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND), so a key added later fails here instead."""
+    3's own keys (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND), so a key added later fails here instead.
+    Release 4.5 (the page-warnings refutation, D976): the same failure one level down - page_check in the document's
+    own block and page_note on every row moved with the payload - so release 4.5's keys are taken out (RELEASE_45_BLOCK,
+    RELEASE_45_LINE) and the nested key lists pinned too (RELEASE_3_BLOCK, RELEASE_3_CODE, RELEASE_3_DIAGNOSIS)."""
     record = record_bundle.record_json(enc, membership, now=now)
     record.pop('notice')
     for key in LATER_DOCUMENT:
@@ -281,9 +296,22 @@ def release_3_files(enc, membership, now) -> list:
     if round_ is not None:
         for key in RELEASE_4_ROUND:
             del round_[key]
-    shapes = (list(record), list(record['document']), RELEASE_3_ROUND if round_ is None else list(round_))
-    if shapes != (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND):
+    for key in RELEASE_45_BLOCK:
+        del record['document']['document'][key]
+    rows = {'codes': [], 'diagnoses': []}
+    for holder in [record['document'], *record['rounds']]:
+        for kind in rows:
+            for row in holder[kind]:
+                for key in RELEASE_45_LINE:
+                    del row[key]
+                rows[kind].append(list(row))
+    shapes = (list(record), list(record['document']), RELEASE_3_ROUND if round_ is None else list(round_),
+              list(record['document']['document']))
+    if shapes != (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND, RELEASE_3_BLOCK):
         raise AssertionError(f'record.json holds keys release 3 did not write: {shapes}')
+    for kind, expected in (('codes', RELEASE_3_CODE), ('diagnoses', RELEASE_3_DIAGNOSIS)):
+        if any(keys != expected for keys in rows[kind]):
+            raise AssertionError(f'record.json\'s {kind} hold keys release 3 did not write: {rows[kind]}')
     return record_bundle.document_files(enc) + [
         ('record.json', (json.dumps(record, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))]
 
@@ -352,6 +380,60 @@ class BundleCapLineTests(BundleCase, TestCase):
                 self.assertEqual(answer.status_code, status)
                 if status == 200:
                     self.assertEqual(answer.content, served)
+
+    def test_release_4_5s_page_check_and_notes_cost_no_document_its_bundle(self):
+        # the page-warnings refutation (D976, MEDIUM): page_check and every row's page_note counted toward the cap, so a
+        # document release 4.4 served at it was refused (413) after the install. A round with a check that found a
+        # picture page, a code and a diagnosis quoted from it: every new key set, none of them judged
+        enc = self.coded()
+        scan = {'n': 1, 'read': True, 'chars': 0, 'hidden': 0, 'cover': 1.0, 'dpi': 300.0, 'paints': 0,
+                'turn': [0, 0, 0, 0], 'rotate': 0, 'wide': False, 'widgets': 0}
+        facts = pagecheck.record({'ok': True, 'pages': 2, 'fields': 0, 'xfa': False, 'late': False,
+                                  'page': [scan, {**scan, 'n': 2, 'chars': 900, 'cover': 0.0, 'dpi': None,
+                                                  'turn': [900, 0, 0, 0]}]}, 'e' * 64)
+        quoted = [{'quote': 'A made-up passage on the scanned page.', 'page': 1}]
+        round_ = rounds.write_round(enc, codes=[rounds.row('45385', 'ready', evidence=quoted)],
+                                    diagnoses=[rounds.diagnosis_row('D1', 'K63.5', 'ready', evidence=quoted)],
+                                    diagnosis_reference={'service_date_used': None, 'lookups': [], 'cpt_lines': {}})
+        Round.objects.filter(pk=round_.pk).update(page_facts=facts, context={**round_.context, 'icd10': 'on'})
+        moment = timezone.now().replace(microsecond=0)
+        record = record_bundle.record_json(enc, self.membership(), now=moment)
+        self.assertEqual(record['document']['document']['page_check'], pagecheck.page_check(facts))
+        self.assertTrue(record['document']['codes'][0]['page_note'] and record['document']['diagnoses'][0]['page_note'])
+        self.assertTrue(record['rounds'][-1]['diagnoses'][0]['page_note'])
+        old = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
+        served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old))
+        self.assertEqual(json.loads(unzip(served)['record.json'])['document']['codes'][0]['page_note'],
+                         record['document']['codes'][0]['page_note'])  # served with them
+        with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
+            record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old) - 1)  # as release 3 refused it
+
+    def test_the_per_line_notes_cost_no_document_its_bundle_with_no_page_check(self):
+        # the lead's D988: an uncited line is noted whatever the check - here a round with none (page_facts NULL, as
+        # release 4.4 coded it), its code and its diagnosis quoted by the coding review alone - and the cap sets the
+        # notes aside with page_note, so a document release 4.4 served at the cap is served at it still
+        enc = self.coded()
+        quoted = [{'quote': 'A made-up passage the coding review typed.', 'page': 1}]
+        round_ = rounds.write_round(enc, codes=[rounds.row('45385', 'ready', evidence=quoted)],
+                                    diagnoses=[rounds.diagnosis_row('D1', 'K63.5', 'ready', evidence=quoted)],
+                                    diagnosis_reference={'service_date_used': None, 'lookups': [], 'cpt_lines': {}})
+        Round.objects.filter(pk=round_.pk).update(page_facts=None, context={**round_.context, 'icd10': 'on'})
+        moment = timezone.now().replace(microsecond=0)
+        record = record_bundle.record_json(enc, self.membership(), now=moment)
+        self.assertIsNone(record['document']['document']['page_check'])
+        per_line = {'code': pagecheck.NOTE_UNCITED.format(noun='code', page='page'),
+                    'diagnosis': pagecheck.NOTE_UNCITED.format(noun='diagnosis', page='page')}
+        for holder in (record['document'], record['rounds'][-1]):
+            self.assertEqual([row['page_note'] for row in holder['codes']],
+                             [{'kinds': [], 'pages': [], 'text': per_line['code']}])
+            self.assertEqual([row['page_note'] for row in holder['diagnoses']],
+                             [{'kinds': [], 'pages': [], 'text': per_line['diagnosis']}])
+        old = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
+        served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old))
+        self.assertEqual(json.loads(unzip(served)['record.json'])['document']['codes'][0]['page_note']['text'],
+                         per_line['code'])  # served with them
+        with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
+            record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old) - 1)  # as release 3 refused it
 
     def test_the_outer_bound_on_its_files_sets_the_line_aside_too(self):
         enc = f.encounter(self.ws, self.reviewer, title='ZZ-TITLE-MARKER-PASTE')

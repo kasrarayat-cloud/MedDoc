@@ -1,6 +1,8 @@
 """The document block of a coding request (BUILD-SPEC 4.3): the original file as the Anthropic API reads it.
 
-- PDF: a base64 document block with citations, titled with the original file name. No local PDF parsing at all.
+- PDF: a base64 document block with citations, titled with the original file name. No local PDF parsing changes the
+  block: release 4.5's page check (studio.pagecheck, called by studio.jobs._code) reads the same bytes in a bounded
+  child of the worker for its warnings only, and this frozen Document is what is sent either way.
 - DOCX: converted to PDF by LibreOffice, by the one code that converts a Word file (studio.fable.docx_package,
   Django-free: safe_package makes it a package that cannot reach outside itself - SEC-S6, release 1 E1 and E2 - and
   soffice_convert converts that in a bounded child of 70 s, with a memory cap, a throwaway HOME and profile and no

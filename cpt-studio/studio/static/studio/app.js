@@ -1870,6 +1870,31 @@ function automaticBanner(doc) {
   return `<p class="found-banner" role="status">${icon('info')}<span>${escapeHtml(`This coding review used ${plural(used, 'answer', 'answers')} found in the document. You can change any of them below.`)}</span></p>`;
 }
 
+// Release 4.5 (the page warnings): the server's sentences, printed as given (studio/pagecheck.py). The document's
+// page check: why it was not made, which pages were not read and each warning - and for a coded PDF or Word document
+// with none (a round release 4.4 coded: the API keeps its null), CODED_BEFORE, pagecheck.CODED_BEFORE_WORDS, so it never
+// reads as checked and nothing found (the page-warnings refutation, D976).
+const CODED_BEFORE = 'The pages of this document were not checked for pictures or hidden text: it was coded before page checks. Compare the quotes with the document before approving.';
+const CODED_STATES = new Set([...QUEUE_STATES, 'reviewed', 'no_codes']);
+function pageCheckLines(doc) {
+  const check = record(doc?.document?.page_check);
+  if (check.state) return [text(check.text), ...objects(check.warnings).map(item => text(item.text))].filter(Boolean);
+  const type = doc?.document?.media_type, paged = VIEW_KINDS[type] === 'pdf' || type === WORD_MEDIA_TYPE;
+  return doc?.document?.page_check === null && paged && CODED_STATES.has(doc?.state) ? [CODED_BEFORE] : [];
+}
+
+// "Pages to check", shown while the document codes too; no live region, since every poll draws the column again.
+function pagesPanel(doc) {
+  const lines = pageCheckLines(doc);
+  return lines.length ? `<section class="pages-panel" id="pagesPanel" aria-labelledby="pagesTitle"><h2 id="pagesTitle">Pages to check</h2><ul class="notes-list">${lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></section>` : '';
+}
+
+// A line's note on the pages its quotes come from (page_note), after its quotes and outside them.
+function pageNote(code) {
+  const note = text(record(code?.page_note).text);
+  return note ? `<p class="page-note">${icon('info')}<span>${escapeHtml(note)}</span></p>` : '';
+}
+
 // --- the codes ---
 
 // One decision button of one row: named by the row's line (its id and data-line), with the code it decides.
@@ -1881,7 +1906,7 @@ function decisionButton(action, code, position, doc) {
 function codeQuotes(code, doc, position) {
   const quotes = quotesOf(code);
   if (!quotes.length) return '<p class="code-quotes code-quotes-empty">No passage of the document is quoted for this code.</p>';
-  return `<ul class="code-quotes" aria-label="${escapeHtml(`Passages quoted for ${code.code}`)}">${quotes.map((quote, index) => `<li><button type="button" class="code-quote" data-quote="${escapeHtml(quoteKey(code, index, position, doc))}" data-view-page="${quote.page ?? ''}"${quoteTitle(doc)}>${quoteBody(quote)}</button></li>`).join('')}</ul>`;
+  return `<ul class="code-quotes" aria-label="${escapeHtml(`Passages quoted for ${code.code}`)}">${quotes.map((quote, index) => `<li><button type="button" class="code-quote" data-quote="${escapeHtml(quoteKey(code, index, position, doc))}" data-view-page="${quote.page ?? ''}"${quoteTitle(doc)}>${quoteBody(quote)}</button></li>`).join('')}</ul>${pageNote(code)}`;
 }
 
 function decisionLine(code) {
@@ -2018,7 +2043,7 @@ function activityLog(doc, ui = {}) {
 function reviewColumn(doc, ui = {}) {
   const bar = codesOf(doc).length || exportOffered(doc) ? reviewBar(doc) : '';
   const parts = state.parts.map(part => { try { return String(part(doc)); } catch { return ''; } }).join('');
-  return `${parts}${progressPanel(doc, /\sdata-keep="/.test(parts) ? { ...ui, still: true } : ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  return `${parts}${progressPanel(doc, /\sdata-keep="/.test(parts) ? { ...ui, still: true } : ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${pagesPanel(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -4646,6 +4671,11 @@ async function openReview(line, action) {
   $('#reviewLine').textContent = diagnosis ? text(code.title) || text(record(code.reference).text) : lineDetail(code);
   $('#reviewStatus').textContent = codeStatus(code).label;
   $('#reviewSummary').textContent = text(code.reason);
+  // release 4.5: the line's page note, or else the document's page warnings - both where the note names no page (D995)
+  const note = record(code.page_note), noted = text(note.text);
+  const pages = noted && list(note.pages).length ? [noted] : [noted, ...pageCheckLines(state.doc)].filter(Boolean);
+  $('#reviewPages').textContent = pages.join(' ');
+  $('#reviewPages').hidden = !pages.length;
   $('#reviewAcknowledgement').hidden = action !== 'approve';
   $('#reviewAckBox').checked = false;
   $('#reviewAckText').textContent = action === 'approve' ? acknowledgement : '';

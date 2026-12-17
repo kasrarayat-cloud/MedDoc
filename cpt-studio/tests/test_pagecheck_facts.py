@@ -1,0 +1,775 @@
+"""Release 4.5's page check, the bounded parse (studio.pagecheck.facts) over made-up PDFs (tests/support/pdf_corpus.py),
+each through the real bounded child: every kind with its negative controls (a photo grid, a letterhead under real text,
+a landscape table, a text-only page, a blank page); a scan inside a Form XObject with a /Matrix, an inline image (on a
+page with resources and on one without), scan strips, a scanner's hidden text in render mode 3, text painted under the
+picture, a fax header over a scan, an upright scan with /Rotate 90; an encrypted file, a file that is not a PDF, more
+than 200 pages; crafted bytes (infinite and NaN numbers, 2^31 widths, a zero page box, cyclic forms, missing resources, a
+non-numeric Tr, /Rotate and /UserUnit of the wrong kind) - never raising, every number finite, and a word planted in the
+file never in the facts or in anything either process writes to its log, stdout or stderr; the time and memory limits,
+the soft deadline, and the turn shared with the date stage (dates._TEXT_TURN). The PDFs that other tests already build
+are checked too (calibration: their expected kinds are pinned here). Synthetic files only; no network, no database.
+The repair of the page-warnings refutation (D976) adds, each with the refutation's own input: a picture of a page inside
+margins and pasted into a Word file, a see-through picture (a soft mask, a faded one, a watermark, alpha 0), a text
+layer at alpha 0, a cropped picture (rectangular clips, a form's /BBox, clips that are not known rectangles), a form
+pypdf never reads, a mixed-raster scan in either order, a typed letter with a small recognized layer, a typed page on a
+letterhead picture beside header bands and stamps, and a stamp up the margin of an upright scan. The repair of the
+second refutation (D983) adds, each with its own input: clips that are not upright rectangles (turned, curved, two
+columns, glyphs, a corner 0.001 pt off) and pypdf's own merge_transformed_page turned half a degree, a scan in a form
+under a turned cm; a typed line in a scan's body; sparse text layers beside header and footer bands; pages with no text
+(legal, A4, half-letter, a screenshot, tiles); a chart of thousands of marker forms and forms that cannot be read; a
+see-through overlay on a faxed scan; a lab page with turned column heads; a signature page on a see-through template.
+
+Calibration, measured on this corpus (the thresholds are pinned in tests/test_pagecheck_rules.py): a full-page scan
+covers 1.0 of its page; drawn inside margins it covers 0.802 at 36 pt, 0.626 at 72 pt (Word's 1-inch margins, the
+refutation's HIGH finding: 0.0 under the first thresholds), 0.550 at 89 pt and 0.545 at 90 pt, so it is a picture up to
+89 pt margins (COVER_AREA 0.55); a Letter scan pasted into a Word file covers 0.626 (Normal and Moderate margins) and
+0.772 (Narrow), an A4 one 0.612 and 0.756; on a page with no text but a scrap (under DRAWN_CHARS outside the bands)
+any images over BARE_AREA 0.25 cover it (D983): a landscape phone photo of a page pasted there 0.339 to 0.451, a page
+pasted inside 2-inch margins 0.300 (cover 0.0), a legal scan pasted 0.526 - with an 18-character received stamp too -,
+2 x 2 tiles 1.0; a half-page figure beside its caption 0.50 (not covering), a 60% one 0.60 (covering); scans at
+2550x3300, 1700x2200 and 1275x1650 pixels on Letter read
+300, 200 and 150 dpi (not low), 1240x1604 reads 145.8 (low), the API's 952x1232 page picture 112; a fax header over a
+scan is 35 characters (picture), a scanner's hidden text 1,836 (hidden_text), a letterhead page 2,282 visible characters
+over a covering picture (nothing), a photo grid 0.0 cover; drawn text is flagged from 1,000 path paints (999 is not).
+The repair's thresholds: a line 63 points from the top or bottom edge of Letter is in the edge band, at 64 it is body
+(EDGE_BAND 0.08); a covered page's body of 18 to 46 characters (stamps) leaves it surely a picture, and from 50 (65, a
+56-character e-signature line, the three typed lines on a letterhead picture: STAMP_CHARS 50) it may be one, in soft
+words, under 200 characters outside the bands (PICTURE_CHARS; D983); its typed letter reads 112 hidden of 1,482
+characters (under its body's 1,327: not hidden_text), while 148 hidden beside 232 band characters are; its margin
+stamp is left out of the turn (39 characters, turn 0), an upright header is not; a mixed-raster page reads 300 dpi in
+both orders, a faxed scan under a sharp see-through overlay its own 100. The full record: the calibration's own
+results, outside the tree.
+"""
+import contextlib
+import json
+import logging
+import math
+import os
+import tempfile
+import threading
+import time
+from pathlib import Path
+from unittest import mock
+
+from django.test import SimpleTestCase
+
+from studio import bounded, dates
+from studio import pagecheck as pc
+from tests import test_bulk_refute1 as refute1
+from tests import test_bulk_refute2 as refute2
+from tests.support import bulk as bulk_support
+from tests.support import pdf_corpus as corpus
+
+SHA = 'c' * 64
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def checked(data, **limits):
+    """facts() and the record made of it, with the warnings as {kind: pages}."""
+    raw = pc.facts(data, **limits)
+    made = pc.record(raw, SHA)
+    return raw, made, {item['kind']: item['pages'] for item in made['warnings']}
+
+
+def first(raw) -> dict:
+    return raw['page'][0]
+
+
+@contextlib.contextmanager
+def everything_written():
+    """Everything written to stdout, stderr or any logger, by this process and by every child it forks while inside:
+    a file both processes write to (a root handler at DEBUG, and file descriptors 1 and 2). Yields a function that
+    returns what was written."""
+    sink = tempfile.NamedTemporaryFile(mode='w+b', delete=False)
+    sink.close()
+    handler = logging.FileHandler(sink.name)
+    handler.setLevel(logging.DEBUG)
+    root = logging.getLogger()
+    level, disabled = root.level, logging.root.manager.disable
+    saved = [os.dup(1), os.dup(2)]
+    target = os.open(sink.name, os.O_WRONLY | os.O_APPEND)
+    try:
+        logging.disable(logging.NOTSET)
+        root.addHandler(handler)
+        root.setLevel(logging.DEBUG)
+        os.dup2(target, 1)
+        os.dup2(target, 2)
+        yield lambda: Path(sink.name).read_bytes()
+    finally:
+        os.dup2(saved[0], 1)
+        os.dup2(saved[1], 2)
+        for fd in saved + [target]:
+            os.close(fd)
+        root.removeHandler(handler)
+        handler.close()
+        root.setLevel(level)
+        logging.disable(disabled)
+        os.unlink(sink.name)
+
+
+def finite(value) -> bool:
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(finite(item) for item in value.values())
+    if isinstance(value, list):
+        return all(finite(item) for item in value)
+    return True
+
+
+class KindTests(SimpleTestCase):
+    def test_a_typed_page_a_blank_page_and_a_landscape_table_get_nothing(self):
+        for name, data in (('typed', corpus.typed()), ('blank', corpus.blank()),
+                           ('landscape table', corpus.typed(pagesize=corpus.LANDSCAPE))):
+            with self.subTest(name=name):
+                raw, made, warned = checked(data)
+                self.assertEqual((raw['ok'], raw['pages'], warned), (True, 1, {}))
+                self.assertEqual(pc.page_check(made), {'state': 'checked', 'pages': 1, 'text': None, 'warnings': []})
+        self.assertEqual(first(checked(corpus.typed())[0])['turn'][1:], [0, 0, 0])
+
+    def test_a_picture_only_page_is_a_picture(self):
+        raw, made, warned = checked(corpus.scan())
+        self.assertEqual(warned, {'picture': [1]})
+        self.assertEqual((first(raw)['chars'], first(raw)['cover'], first(raw)['dpi']), (0, 1.0, 300.0))
+        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:35], 'Page 1 is a picture of a page. Quot')
+
+    def test_a_low_resolution_scan_is_one_rule(self):
+        self.assertEqual(checked(corpus.scan((1240, 1604)))[2], {'picture': [1], 'low_resolution': [1]})
+        self.assertEqual(checked(corpus.scan((1275, 1650)))[2], {'picture': [1]})  # 150 dpi: not under it
+        self.assertEqual(round(first(checked(corpus.scan((952, 1232)))[0])['dpi'], 1), 112.0)
+
+    def test_a_mixed_raster_scan_reads_at_its_sharpest_image_whatever_the_order(self):
+        # refutation D976 (LOW): the dpi was the largest image's, the first painted of equal ones, so a 100-dpi
+        # background painted before its 300-dpi text mask made the page low resolution, and the other order did not
+        for mask_first in (False, True):
+            with self.subTest(mask_first=mask_first):
+                raw, _made, warned = checked(corpus.mixed_raster(mask_first=mask_first))
+                self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1]}, 300.0))
+
+    def test_a_see_through_overlay_never_sets_the_scans_resolution(self):
+        # the second refutation (D983, LOW): a sharp see-through overlay counted toward the covering picture and its
+        # figure won, so a faxed 100-dpi scan under a 300-dpi "COPY" overlay lost its low_resolution warning
+        for name, data in (('soft-masked', corpus.overlaid()), ('at alpha 0.25', corpus.overlaid(alpha=0.25))):
+            with self.subTest(overlay=name):
+                raw, _made, warned = checked(data)
+                self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1], 'low_resolution': [1]}, 100.0))
+        # a picture of a page that is see-through itself, with no opaque image beside it, keeps its own figure
+        self.assertEqual(first(checked(corpus.rgba_scan())[0])['dpi'], 300.0)
+        self.assertEqual(first(checked(corpus.washed(0.5))[0])['dpi'], 300.0)
+
+    def test_hidden_text_over_a_picture_and_under_it(self):
+        for name, data in (('render mode 3', corpus.scan(ocr=40)), ('painted under', corpus.scan(under=40))):
+            with self.subTest(name=name):
+                raw, made, warned = checked(data)
+                self.assertEqual(warned, {'hidden_text': [1]})
+                self.assertGreaterEqual(first(raw)['hidden'], 1000)
+                self.assertEqual(first(raw)['hidden'], first(raw)['chars'])
+                self.assertIn('hidden text behind it', pc.page_check(made)['warnings'][0]['text'])
+
+    def test_a_typed_page_printed_on_a_letterhead_picture_may_be_a_picture_in_soft_words(self):
+        # refutation D976 (MEDIUM): a covered page with under 200 characters was a picture even when its text was the
+        # page's own body - the last page of a typed note printed on stationery, whose words the API cites; the second
+        # refutation (D983, MEDIUM): those are a scan's facts with a typed line in its body too, so the tie is never an
+        # all-clear - the page may be a picture of a page, and its words say so softly
+        raw, made, warned = checked(corpus.stationery())
+        self.assertEqual(warned, {'picture': [1]})
+        self.assertEqual((first(raw)['chars'], first(raw)['cover'], first(raw)['body']), (143, 1.0, 143))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        self.assertEqual(checked(corpus.stationery(corpus.LAST_LINES * 2))[2], {})  # 286 characters: typed
+        # a header or footer band at an edge, or a stamp-sized scrap mid-page, is not body text: still a picture
+        for name, data in (('a fax header', corpus.scan(header='FAX FROM MADE-UP CLINIC 555-0100 PAGE 1/3')),
+                           ('a line at the top edge', corpus.stationery(corpus.LAST_LINES[:1], top=770, size=8)),
+                           ('a line at the bottom edge', corpus.stationery(corpus.LAST_LINES[2:], top=30, size=8)),
+                           ('a stamp mid-page', corpus.stamped('RECEIVED 12/01/2026', x=250, y=400, angle=0))):
+            with self.subTest(page=name):
+                raw, _made, warned = checked(data)
+                self.assertEqual(warned, {'picture': [1]})
+                self.assertLess(first(raw)['body'], pc.STAMP_CHARS)
+
+    def test_a_scan_with_a_typed_line_in_its_body_may_be_a_picture(self):
+        # the second refutation (D983, MEDIUM): a full-page scan with a typed e-signature line in its body had the
+        # facts of a typed page's last lines on a letterhead picture, and that tie was settled as no warning: the scan
+        # read "checked, no warnings" with its line at 64, 80 or 300 points, and so did one with a coder's line too
+        for y in (64, 80, 300):
+            with self.subTest(y=y):
+                raw, made, warned = checked(corpus.scan_lines((54, y, corpus.SIGNED, 9, 0)))
+                self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 56))
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith(
+                    'Page 1 may be a picture of a page.'))
+        raw, made, warned = checked(corpus.scan_lines((54, 80, corpus.SIGNED, 9, 0), (54, 70, corpus.REVIEWED, 9, 0)))
+        self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 91))
+        self.assertIn('which may be a picture of a page', pc.line_note(made, [{'text': 'w', 'page': 1}], False)['text'])
+        # in the bottom band (60 points) the line is a footer, and the page surely a picture
+        raw, made, warned = checked(corpus.scan_lines((54, 60, corpus.SIGNED, 9, 0)))
+        self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 0))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+
+    def test_band_text_never_dilutes_hidden_text_nor_counts_toward_a_picture_or_drawn_text(self):
+        # the second refutation (D983, MEDIUM): a scan's sparse text layer - three lines, 148 hidden characters - beside
+        # a records-release header and footer (232 characters) was not half of the page's text, and its bands kept it
+        # from being a picture: "checked, no warnings"; with four lines too
+        for lines, hidden in ((3, 148), (4, 192)):
+            with self.subTest(lines=lines):
+                raw, made, warned = checked(corpus.scan_lines(*corpus.RELEASE_BANDS, ocr=lines))
+                self.assertEqual((warned, first(raw)['hidden'], first(raw)['body']), ({'hidden_text': [1]}, hidden, 0))
+                self.assertIn('may have been checked against hidden text on page 1',
+                              pc.line_note(made, [{'text': 'A cited sentence.', 'page': 1}], True)['text'])
+        # a sparse layer (57 hidden) beside a typed line in the body (59) fails the half, and the page falls back to the
+        # picture rule: it may be a picture of a page
+        layer = ((54, 700, 'OPERATIVE NOTE', 12, 3), (54, 680, 'A 9 mm sessile polyp in the sigmoid colon was removed.',
+                                                      10, 3))
+        raw, made, warned = checked(corpus.scan_lines(*layer, (54, 90, corpus.SIGNED + ' CST', 9, 0)))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['body']), ({'picture': [1]}, 57, 59))
+        # (D983, LOW) the bands alone - 232 characters - leave a scan surely a picture, and a 44-character fax footer
+        # under words drawn as outlines leaves them drawn text
+        raw, made, warned = checked(corpus.scan_lines(*corpus.RELEASE_BANDS))
+        self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'picture': [1]}, 232, 0))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+        footer = 'Faxed 12/01/2026 14:32 by Made-up Clinic - Page 1 of 3'
+        raw, _made, warned = checked(corpus.drawn(1500, caption=footer))
+        self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'drawn_text': [1]}, 44, 0))
+
+    def test_a_stamp_turned_up_the_margin_of_an_upright_scan_is_not_sideways(self):
+        # refutation D976 (LOW): a 39-character records stamp printed up the margin of an upright portrait scan made
+        # the page "does not read upright"
+        raw, _made, warned = checked(corpus.stamped())
+        self.assertEqual((first(raw)['chars'], first(raw)['turn'], warned), (39, [0, 0, 0, 0], {'picture': [1]}))
+        # in the page's body too, a stamp-sized turned line is not a covered page's direction
+        raw, _made, warned = checked(corpus.stamped(x=300))
+        self.assertEqual((first(raw)['turn'], warned), ([0, 39, 0, 0], {'picture': [1]}))
+        # the controls: a sideways scan's own text still turns it, as it does a sideways typed page
+        self.assertEqual(checked(corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE, ocr=40, ocr_angle=90))[2],
+                         {'hidden_text': [1], 'sideways': [1]})
+        self.assertEqual(checked(corpus.typed(angle=90))[2], {'sideways': [1]})
+
+    def test_upright_text_in_the_bands_still_reads_upright(self):
+        # the second refutation (D983, LOW): band text was left out of the upright count as well as the turned one, so
+        # a typed lab page - upright header and footer lines, eight column heads printed up the page, two rows of
+        # results - read "Page 1 does not read upright" (turn [51, 69, 0, 0]), with a date column too
+        for dates, upright in ((False, 186), (True, 202)):
+            with self.subTest(dates=dates):
+                raw, _made, warned = checked(corpus.lab_columns(dates=dates))
+                self.assertEqual((warned, first(raw)['turn']), ({}, [upright, 69, 0, 0]))
+        # turned band text still never counts: the stamp up an upright scan's margin turns nothing
+        self.assertEqual(first(checked(corpus.stamped())[0])['turn'], [0, 0, 0, 0])
+
+    def test_a_small_hidden_layer_on_a_typed_page_is_not_hidden_text(self):
+        # refutation D976 (MEDIUM): a typed letter whose card picture a recognize-text pass covered with hidden text
+        # was hidden_text, and every cited line on it "checked against hidden text" - even a citation of typed words
+        raw, made, warned = checked(corpus.recognized_card())
+        self.assertEqual((first(raw)['hidden'], first(raw)['chars'], warned), (112, 1482, {}))
+        self.assertIsNone(pc.line_note(made, [{'text': 'A typed sentence.', 'page': 1}], True))
+
+    def test_a_fax_header_over_a_scan_is_still_a_picture(self):
+        raw, _made, warned = checked(corpus.scan(header='FAX FROM MADE-UP CLINIC 555-0100 PAGE 1/3'))
+        self.assertEqual(warned, {'picture': [1]})
+        self.assertEqual((first(raw)['chars'], first(raw)['hidden']), (35, 0))
+
+    def test_sideways_with_and_without_rotate_and_an_upright_scan_with_rotate_90(self):
+        cases = (('a sideways scan, no /Rotate', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE),
+                  {'picture': [1], 'sideways': [1]}),
+                 ('a portrait scan shown sideways by /Rotate 90', corpus.scan(rotate=90),
+                  {'picture': [1], 'sideways': [1]}),
+                 ('typed text shown sideways by /Rotate 90', corpus.typed(rotate=90), {'sideways': [1]}),
+                 ('typed text upside down by /Rotate 180', corpus.typed(rotate=180), {'sideways': [1]}),
+                 ('typed text running up the page', corpus.typed(angle=90), {'sideways': [1]}),
+                 ('an upright scan with /Rotate 90', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE, rotate=90),
+                  {'picture': [1]}),
+                 ('the same with its scanner text', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE, rotate=90,
+                                                                ocr=40, ocr_angle=90), {'hidden_text': [1]}),
+                 ('a sideways scan with its scanner text', corpus.scan((3300, 2550), pagesize=corpus.LANDSCAPE,
+                                                                      ocr=40, ocr_angle=90),
+                  {'hidden_text': [1], 'sideways': [1]}))
+        for name, data, expected in cases:
+            with self.subTest(name=name):
+                self.assertEqual(checked(data)[2], expected)
+        self.assertEqual(first(checked(corpus.typed(rotate=90))[0])['rotate'], 90)
+
+    def test_form_fields_are_counted_never_read(self):
+        raw, made, warned = checked(corpus.form(value=corpus.PLANTED, name=corpus.PLANTED.lower()))
+        self.assertEqual(warned, {'form_fields': [1]})
+        self.assertEqual((first(raw)['widgets'], raw['fields'], raw['xfa']), (2, 2, False))
+        self.assertNotIn(corpus.PLANTED.lower(), json.dumps(raw).lower())
+        self.assertEqual(made['form'], {'fields': 2, 'xfa': False})
+
+    def test_drawn_text_and_its_boundary(self):
+        self.assertEqual(checked(corpus.drawn(1000))[2], {'drawn_text': [1]})
+        self.assertEqual(checked(corpus.drawn(999))[2], {})
+        self.assertEqual(checked(corpus.drawn(1500, caption='Figure: made-up.'))[2], {'drawn_text': [1]})
+
+    def test_photo_grids_and_letterheads_never_count(self):
+        raw, _made, warned = checked(corpus.photo_grid())
+        self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
+        raw, _made, warned = checked(corpus.letterhead())
+        self.assertEqual((warned, first(raw)['cover']), ({}, 1.0))
+        self.assertGreater(first(raw)['chars'], 2000)
+        self.assertEqual(first(raw)['hidden'], 0)
+
+    def test_a_see_through_picture_counts_toward_covering_and_hides_nothing(self):
+        # refutation D976 (MEDIUM): an image with a soft mask - a fully opaque picture of a page saved with an alpha
+        # channel - never counted toward a covering picture, whatever its mask held
+        self.assertIn(b'/SMask', corpus.rgba_scan())
+        raw, _made, warned = checked(corpus.rgba_scan())
+        self.assertEqual((warned, first(raw)['cover']), ({'picture': [1]}, 1.0))
+        self.assertEqual(checked(corpus.washed(0.5))[2], {'picture': [1]})  # a faded picture of a page
+        # a watermark painted over a typed page: counted, yet its text (PICTURE_CHARS) keeps it from being a picture,
+        # and see-through, it hides none of the text under it
+        raw, _made, warned = checked(corpus.washed(0.3, typed_before=40))
+        self.assertEqual((warned, first(raw)['cover'], first(raw)['hidden']), ({}, 1.0, 0))
+        self.assertGreater(first(raw)['chars'], 1000)
+        raw, _made, warned = checked(corpus.washed(0.0))  # painted at alpha 0: it shows nothing
+        self.assertEqual((warned, first(raw)['cover']), ({}, 0.0))
+        self.assertEqual(checked(corpus.washed(1.0, typed_before=40))[2], {'hidden_text': [1]})  # opaque: it hides
+
+    def test_a_see_through_picture_beside_body_text_may_be_a_picture_and_never_is_one(self):
+        # the second refutation (D983, LOW): a letter's signature page - "Sincerely," and the signer, 27 characters - on
+        # a full-page template background saved with a soft mask was "a picture of a page", and so was the signer's
+        # line; a see-through picture alone now makes a page beside body text one that may be a picture...
+        block = ((54, 600, 'Sincerely,', 11, 0), (54, 560, 'Made-up Surgeon, MD', 11, 0))
+        raw, made, warned = checked(corpus.scan_lines(*block, pixels=(1275, 1650), soft=True))
+        self.assertEqual((warned, first(raw)['body'], first(raw)['cover']), ({'picture': [1]}, 27, 1.0))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        self.assertEqual(first(raw)['solid'], 0.0)  # no image that is not see-through covers it
+        self.assertIn('page 1, which may be a picture of a page,',
+                      pc.line_note(made, [{'text': 'Made-up Surgeon, MD', 'page': 1}], False)['text'])
+        # ...never nothing (D983's principle: a picture of a page saved with an alpha channel is see-through too, and a
+        # stamp of 33 characters typed on it may be all its text), and surely one with no body text: a stamp under
+        # DRAWN_CHARS, or none - as the same block over an opaque picture is (STAMP_CHARS)
+        raw, made, warned = checked(corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026 BY MADE-UP CLINIC', 10, 0),
+                                                      soft=True))
+        self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 33))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        for name, data in (('an 18-character stamp', corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026', 10, 0),
+                                                                      soft=True)),
+                           ('no text', corpus.scan_lines(soft=True)),
+                           ('the block over an opaque picture', corpus.scan_lines(*block, pixels=(1275, 1650)))):
+            with self.subTest(page=name):
+                raw, made, warned = checked(data)
+                self.assertEqual(warned, {'picture': [1]})
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+
+    def test_text_shown_at_alpha_0_is_hidden(self):
+        # refutation D976 (LOW): a text layer made invisible by a transparent graphics state (/ca 0 /CA 0) instead of
+        # render mode 3 counted as seen - and its characters kept the scan under it from being called anything
+        raw, _made, warned = checked(corpus.clear_layer(0.0))
+        self.assertEqual(warned, {'hidden_text': [1]})
+        self.assertEqual((first(raw)['hidden'], first(raw)['chars']), (1836, 1836))
+        self.assertEqual(checked(corpus.clear_layer(0.0, scan=False))[2], {'hidden_text': [1]})  # no picture under it
+        self.assertEqual(checked(corpus.clear_layer(0.0, mode=1, scan=False))[2], {'hidden_text': [1]})  # stroked
+        # the controls: half-transparent text is seen; render mode 3 is hidden as before
+        raw, _made, warned = checked(corpus.clear_layer(0.5, scan=False))
+        self.assertEqual((warned, first(raw)['hidden']), ({}, 0))
+        self.assertEqual(checked(corpus.clear_layer(1.0, mode=3))[2], {'hidden_text': [1]})
+
+    def test_a_cropped_picture_covers_and_hides_only_where_it_shows(self):
+        # refutation D976 (MEDIUM): clipping paths were ignored, so a cropped picture counted at its full size
+        # (1) a typed page, then a full-width picture clipped to a 160 x 120 point box: all of the text is seen
+        raw, _made, warned = checked(corpus.clipped(b'400 60 160 120 re W n', placed=b'612 0 0 400 0 0',
+                                                    pixels=(1920, 1255), typed=40))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['cover']), ({}, 0, 0.0))
+        # (2) two typed lines and a full-page photo clipped to a 100-point box: not a picture of a page
+        self.assertEqual(checked(corpus.clipped(b'300 300 100 100 re W n', typed=2))[2], {})
+        # a clip of the whole page - a rectangle, or a straight subpath of its four corners - lets a scan cover
+        self.assertEqual(checked(corpus.clipped(b'0 0 612 792 re W* n'))[2], {'picture': [1]})
+        self.assertEqual(checked(corpus.clipped(b'0 0 m 612 0 l 612 792 l 0 792 l h W n'))[2], {'picture': [1]})
+        self.assertEqual(checked(corpus.clipped(b'q 0 0 10 10 re W n Q'))[2], {'picture': [1]})  # given up by Q
+        # a form's /BBox crops what it paints
+        self.assertEqual(first(checked(corpus.cropped_form())[0])['cover'], 0.0)
+        self.assertEqual(checked(corpus.cropped_form(b'[0 0 612 792]'))[2], {'picture': [1]})
+
+    def test_under_a_clip_that_is_not_an_upright_rectangle_a_picture_counts_within_its_bounding_box(self):
+        # the second refutation (D983, HIGH): a clip that was not a known rectangle dropped the picture altogether, so a
+        # picture-only page under a turned clip - showing over 0.68 of the page - read "checked, no warnings". A clip is
+        # now its bounding box through the matrix (control points included; the page for glyphs): where its shape is
+        # not followed the picture is counted where it may not show, the safe side, never dropped
+        turned = b'0.7071 0.7071 -0.7071 0.7071 306 0 cm 0 0 600 600 re W n'
+        rounded = (b'18 0 m 594 0 l 612 0 612 0 612 18 c 612 774 l 612 792 612 792 594 792 c 18 792 l 0 792 0 792 '
+                   b'0 774 c 0 18 l 0 0 0 0 18 0 c h W n')  # a page clip with rounded corners
+        page = b'612 0 0 792 0 0'
+        for name, clip, placed, expected in (
+                ('a turned rectangle', turned, b'1400 0 0 1400 -700 -700', {'picture': [1], 'low_resolution': [1]}),
+                ('rounded corners', rounded, page, {'picture': [1]}),
+                ('two rectangles', b'0 0 300 792 re 312 0 300 792 re W n', page, {'picture': [1]}),
+                ('a corner 0.001 pt off', b'0 0 m 612 0 l 612 792 l 0.001 792 l h W n', page, {'picture': [1]}),
+                ('glyphs (render mode 7)', b'BT /F1 40 Tf 7 Tr 100 400 Td (CLIP) Tj ET', page, {'picture': [1]})):
+            with self.subTest(clip=name):
+                raw, _made, warned = checked(corpus.clipped(clip, placed=placed))
+                self.assertEqual((warned, first(raw)['cover']), (expected, 1.0))
+                # typed lines painted first lie inside the clip's box: the picture painted over them hides them - so
+                # it does where it shows (the turned picture's own corners lie over most of them, the two columns
+                # over all but a 12-point gap) and, for the glyphs' outlines, where it may not: counted over, the
+                # safe side (a page called hidden text, never a scan's layer read as typed text)
+                raw, _made, warned = checked(corpus.clipped(clip, placed=placed, typed=40))
+                self.assertEqual(list(warned)[0], 'hidden_text')
+                self.assertEqual(first(raw)['hidden'], first(raw)['chars'])
+        # a curve whose box spans neither 70% of the page's width nor of its height is not a picture of a page, and
+        # hides none of the typed lines outside its box
+        curve = b'306 396 m 400 500 450 600 500 396 c h W n'
+        self.assertEqual(checked(corpus.clipped(curve))[2], {})
+        raw, _made, warned = checked(corpus.clipped(curve, typed=40))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['cover']), ({}, 0, 0.0))
+
+    def test_a_page_turned_by_pypdfs_own_merge_or_placed_under_a_turned_matrix_is_a_picture(self):
+        # the second refutation (D983, HIGH): pypdf's own merge_transformed_page writes its clip inside the turn, so a
+        # scan turned half a degree, a scan over its own text layer and a 146-dpi scan read "checked, no warnings", as
+        # did a scan kept in a form placed under a cm turned 0.3 degrees (\includegraphics[angle], imposition)
+        raw, _made, warned = checked(corpus.merged(corpus.scan(), 0.5))
+        self.assertEqual((warned, first(raw)['cover']), ({'picture': [1]}, 1.0))
+        self.assertAlmostEqual(first(raw)['dpi'], 300.0, places=3)
+        raw, made, warned = checked(corpus.merged(corpus.scan(under=40), 0.5))
+        self.assertEqual((warned, first(raw)['hidden'], first(raw)['chars']), ({'hidden_text': [1]}, 1836, 1836))
+        self.assertIn('checked against hidden text on page 1',
+                      pc.line_note(made, [{'text': 'A cited sentence.', 'page': 1}], True)['text'])
+        self.assertEqual(checked(corpus.merged(corpus.scan((1240, 1604)), 0.5))[2],
+                         {'picture': [1], 'low_resolution': [1]})
+        raw, _made, warned = checked(corpus.turned_form(0.3))
+        self.assertEqual((warned, first(raw)['cover']), ({'picture': [1]}, 1.0))
+        # the controls: no turn, and a quarter turn (a 792 x 612 picture on a 612 x 792 page covers 0.773)
+        self.assertEqual(checked(corpus.merged(corpus.scan(), 0))[2], {'picture': [1]})
+        raw, _made, warned = checked(corpus.turned_form(90))
+        self.assertEqual((warned, round(first(raw)['cover'], 3)), ({'picture': [1]}, 0.773))
+
+    def test_scan_strips_a_scan_inside_a_form_and_inline_images(self):
+        self.assertEqual(checked(corpus.scan(strips=10))[2], {'picture': [1]})
+        raw, _made, warned = checked(corpus.form_with_matrix())
+        self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1]}, 300.0))
+        for data in (corpus.inline_image(), corpus.inline_image_without_resources()):
+            raw, _made, warned = checked(data)
+            self.assertEqual((warned, first(raw)['dpi']), ({'picture': [1], 'low_resolution': [1]}, 10.0))
+
+    def test_a_form_pypdf_never_reads_is_walked_by_the_check_itself(self):
+        # refutation D976 (LOW): pypdf calls no visitor inside a form whose /Resources is missing or empty, so a scan
+        # painted there (an inline image needs no resource) was never seen
+        for name, resources in (('no /Resources', b''), ('empty /Resources', b'/Resources << >> '),
+                                ('the control: /ProcSet only', b'/Resources << /ProcSet [/PDF /ImageB] >> ')):
+            with self.subTest(form=name):
+                raw, _made, warned = checked(corpus.form_without_resources(resources))
+                self.assertEqual((warned, first(raw)['cover'], first(raw)['dpi']),
+                                 ({'picture': [1], 'low_resolution': [1]}, 1.0, 50.0))
+        # a form that paints itself (its inherited resources name it) is walked once, not again
+        raw, _made, warned = checked(corpus.form_without_resources(cyclic=True))
+        self.assertEqual((warned, first(raw)['read']), ({'picture': [1], 'low_resolution': [1]}, True))
+
+    def test_past_the_forms_cap_no_further_form_is_walked_and_the_page_is_still_read(self):
+        # the second refutation (D983, MEDIUM): WALKED_FORMS copied pypdf's number but not what pypdf does at it - pypdf
+        # skips further forms and reads the page on - so a chart of 6,000 marker forms (matplotlib writes each point as
+        # a form with no /Resources) made its page unread: "the file could not be read", a lasting error every later
+        # round reused, and as page 2 of a typed note, "Page 2 was not checked"
+        for points in (6000, 8640):
+            with self.subTest(points=points):
+                raw, made, _warned = checked(corpus.marker_chart(points))
+                self.assertEqual((made['ok'], made['checked'], first(raw)['read']), (True, 1, True))
+                self.assertEqual(first(raw)['paints'], pc.WALKED_FORMS)  # the forms walked up to the cap, no further
+                self.assertEqual(pc.page_check(made)['state'], 'checked')
+        raw, made, _warned = checked(corpus.joined(corpus.typed(40), corpus.marker_chart(6000), corpus.typed(40)))
+        self.assertEqual((made['checked'], pc.page_check(made)['text']), (3, None))
+
+    def test_a_form_whose_own_content_cannot_be_read_is_skipped_and_the_page_read(self):
+        # the second refutation (D983, MEDIUM): a form with no /Resources whose content pypdf cannot decode - an unknown
+        # filter, a form that is no stream, an inline image cut off - is skipped by pypdf, which reads the page; the
+        # walk made the page unread, and the one-page file "could not be read", a lasting error
+        for kind in ('filter', 'dictionary', 'inline'):
+            with self.subTest(form=kind):
+                raw, made, warned = checked(corpus.broken_form(kind))
+                self.assertEqual((made['ok'], first(raw)['read']), (True, True))
+                self.assertEqual((first(raw)['chars'], warned), (1836, {}))
+
+    def test_margins_measured_for_the_calibration(self):
+        self.assertEqual(checked(corpus.scan(margin=36))[2], {'picture': [1]})
+        self.assertEqual(round(first(checked(corpus.scan(margin=36))[0])['cover'], 2), 0.8)
+        for margin, cover in ((72, 0.626), (89, 0.55)):
+            raw, made, warned = checked(corpus.scan(margin=margin))
+            self.assertEqual((warned, made['page'][0]['cover']), ({'picture': [1]}, cover), margin)
+        # 432 x 612 points of 612 x 792: under COVER_AREA, and on a page with no text over BARE_AREA (D983)
+        raw, made, warned = checked(corpus.scan(margin=90))
+        self.assertEqual((warned, round(first(raw)['cover'], 3)), ({'picture': [1]}, 0.545))
+        self.assertEqual(round(first(raw)['images'], 3), 0.545)
+
+    def test_a_picture_of_a_page_inside_margins_is_a_picture(self):
+        # refutation D976, the HIGH finding: a picture of a page set inside margins spans neither 90% of the width nor
+        # of the height, so it covered 0.0 and warned nothing - the very page the warnings exist for
+        # the refutation's own input: a 1950x2700 picture drawn at (72, 72), 468 x 648 points - Word's largest
+        raw, made, warned = checked(corpus.scan((1950, 2700), margin=72))
+        self.assertEqual((warned, round(first(raw)['cover'], 3), first(raw)['dpi']), ({'picture': [1]}, 0.626, 300.0))
+        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:30], 'Page 1 is a picture of a page.')
+        for name, margins in corpus.WORD_MARGINS.items():
+            for pixels in ((1950, 2700), (2480, 3508)):  # a Letter-shaped and an A4-shaped scan, pasted into Word
+                with self.subTest(margins=name, pixels=pixels):
+                    self.assertEqual(checked(corpus.pasted(margins, pixels))[2], {'picture': [1]})
+        self.assertEqual(checked(corpus.scan(margin=72, strips=10))[2], {'picture': [1]})  # an inset scan in strips
+        # the negative controls stay: four photos (0.42 x 0.38 of the page each) and a half-page figure
+        self.assertEqual(checked(corpus.photo_grid())[2], {})
+        raw, _made, warned = checked(corpus.figure(0.5))
+        self.assertEqual((warned, first(raw)['cover']), ({}, 0.5))
+
+    def test_on_a_page_with_no_text_a_picture_of_a_page_needs_only_bare_area(self):
+        # the second refutation (D983, MEDIUM): on a page with no machine-readable text, a legal-size scan pasted into a
+        # Letter Word file, a Letter scan in an A4 one, Word 2003's 1.25-inch margins, a phone screenshot and a
+        # half-letter scan at its own size covered 0.49 to 0.53 - under COVER_AREA - and got "checked, no warnings"
+        a4 = (595.276, 841.89)
+        for name, data, share in (
+                ('legal scan pasted', corpus.pasted(corpus.WORD_MARGINS['normal'], (2550, 4200)), 0.526),
+                ('Letter scan in an A4 file', corpus.pasted((72, 72, 72, 72), (2550, 3300), pagesize=a4), 0.527),
+                ('1.25-inch margins', corpus.pasted((90, 72, 90, 72), (2550, 3300)), 0.498),
+                ('phone screenshot pasted', corpus.pasted(corpus.WORD_MARGINS['normal'], (1080, 1920)), 0.487),
+                ('half-letter scan', corpus.picture_at((1650, 2550), 108, 90, 396, 612), 0.5),
+                # the first repair's known limits: a landscape photo of a page pasted into Word, and a Letter scan
+                # pasted inside 2-inch margins - which spans 70% of neither side (cover 0.0)
+                ('landscape photo of a page', corpus.pasted(corpus.WORD_MARGINS['normal'], (4032, 3024)), 0.339),
+                ('2-inch margins', corpus.pasted((144, 72, 144, 72), (1950, 2700)), 0.3),
+                # a scan written as tiles (tiff2pdf): no tile spans the page (cover 0.0)
+                ('2 x 2 tiles', corpus.tiles(2, 2), 1.0), ('3 x 3 tiles', corpus.tiles(3, 3), 1.0)):
+            with self.subTest(page=name):
+                raw, made, warned = checked(data)
+                self.assertEqual(warned, {'picture': [1]})
+                self.assertEqual(round(first(raw)['images'], 3), share)
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+        self.assertEqual(first(checked(corpus.tiles(2, 2))[0])['dpi'], 300.0)  # its tiles' resolution
+        # a received stamp typed on the pasted scan (18 characters, under DRAWN_CHARS) leaves its page one with no
+        # machine-readable text: still a picture; a 26-character caption makes it a page with text (COVER_AREA)
+        legal = (corpus.WORD_MARGINS['normal'], (2550, 4200))
+        raw, _made, warned = checked(corpus.pasted(*legal, stamp='RECEIVED 12/01/2026'))
+        self.assertEqual(warned, {'picture': [1]})
+        self.assertEqual((first(raw)['body'], round(first(raw)['images'], 3)), (18, 0.526))
+        raw, _made, warned = checked(corpus.pasted(*legal, stamp='Figure 2: chest X-ray, PA view.'))
+        self.assertEqual((warned, first(raw)['body'], first(raw)['images']), ({}, 26, None))
+        # the controls: a half-page figure beside its caption (text: COVER_AREA), a photo of 3 x 2 inches alone (0.064),
+        # a picture cropped to a 100-point box (0.021); a page with text measures no images share at all
+        raw, _made, warned = checked(corpus.figure(0.5))
+        self.assertEqual((warned, first(raw)['cover'], first(raw)['images']), ({}, 0.5, None))
+        self.assertEqual(checked(corpus.picture_at((900, 600), 200, 400, 216, 144))[2], {})
+        self.assertEqual(checked(corpus.cropped_form())[2], {})
+
+    def test_a_multi_page_file_names_its_pages(self):
+        data = corpus.joined(corpus.typed(), corpus.scan(), corpus.scan(ocr=40), corpus.form(), corpus.scan())
+        raw, made, warned = checked(data)
+        self.assertEqual(warned, {'picture': [2, 5], 'hidden_text': [3], 'form_fields': [4]})
+        self.assertEqual([item['n'] for item in made['page']], [2, 3, 4, 5])
+
+
+class FileTests(SimpleTestCase):
+    def test_an_encrypted_file_is_tried_with_an_empty_password_only(self):
+        self.assertEqual(pc.facts(corpus.encrypted()), {'ok': False, 'error': 'encrypted'})
+        raw, _made, warned = checked(corpus.encrypted(user=''))
+        self.assertEqual((raw['ok'], warned), (True, {}))
+
+    def test_a_file_that_is_not_a_pdf(self):
+        for data in (b'hello', b'', 'a string', None, b'PK\x03\x04 a zip'):
+            self.assertEqual(pc.facts(data), {'ok': False, 'error': 'not_a_pdf'})
+        raw = pc.facts(b'%PDF-1.7\n' + corpus.PLANTED.encode() + b' nothing else')
+        self.assertEqual((raw['ok'], raw['error']), (False, 'unreadable'))
+
+    def test_more_than_200_pages_is_partly_checked(self):
+        raw, made, _warned = checked(corpus.typed(lines=5, pages=205))
+        self.assertEqual((raw['pages'], len(raw['page']), made['checked']), (205, 200, 200))
+        self.assertEqual(pc.page_check(made)['state'], 'partly_checked')
+        self.assertEqual(pc.page_check(made)['text'], 'Pages 201–205 were not checked.')
+
+    def test_the_pdfs_other_tests_build_read_as_their_pages_show(self):
+        expected = {
+            'ehr print, form header': (refute2.ehr_print_with_form_header(), {}),
+            'copied-forward, form header': (refute2.copied_forward_dos_with_form_header(), {}),
+            'visit line in a form': (refute2.p1_moved('form xobject'), {}),
+            'visit line rotated (upright majority)': (refute2.p1_moved('rotated'), {}),
+            # a scanned strip of 15% of the page beside no text: not a covering picture (a known limit)
+            'scanned strip, then typed': (refute2.scanned_visit_then_typed_summary(), {}),
+            'filled form': (refute2.filled_form(), {'form_fields': [1]}),
+            'split year': (refute1.split_year_pdf(), {}),
+            'blank': (bulk_support.blank_pdf(), {}),
+            'a typed note': (bulk_support.note('POST-OPERATIVE VISIT (synthetic)', 'Date: 10/14/2026'), {}),
+        }
+        for name, (data, kinds) in expected.items():
+            with self.subTest(name=name):
+                raw, _made, warned = checked(data)
+                self.assertTrue(raw['ok'])
+                self.assertEqual(warned, kinds)
+
+
+class ContainmentTests(SimpleTestCase):
+    def test_crafted_bytes_never_raise_and_every_number_is_finite(self):
+        for name, data in corpus.broken_numbers():
+            with self.subTest(name=name):
+                raw = pc.facts(data)
+                self.assertTrue(finite(raw), raw)
+                json.dumps(pc.record(raw, SHA), allow_nan=False)
+                self.assertNotIn(corpus.PLANTED, json.dumps(raw))
+                for item in raw.get('page', []):
+                    self.assertTrue(all(not isinstance(value, str) for value in item.values()))
+
+    def test_what_the_crafted_pages_read_as(self):
+        found = {name: pc.facts(data) for name, data in corpus.broken_numbers()}
+        self.assertEqual(first(found['infinite matrix'])['cover'], 0.0)  # an image placed by infinities covers nothing
+        self.assertEqual(first(found['zero page box'])['cover'], 0.0)
+        self.assertEqual(first(found['zero page box'])['wide'], False)
+        self.assertEqual(first(found['huge widths'])['cover'], 1.0)
+        self.assertLess(pc.record(found['huge widths'], SHA)['page'][0]['dpi'], math.inf)
+        self.assertEqual(first(found['non-numeric render mode'])['hidden'], 0)
+        for name in ('rotate a name', 'rotate 45', 'rotate infinite'):
+            self.assertEqual(first(found[name])['rotate'], 0, name)
+        for name in ('user unit text', 'user unit zero'):
+            self.assertEqual(first(found[name])['dpi'], 200.0, name)  # read as 1
+        self.assertEqual(first(found['cyclic forms'])['cover'], 1.0)  # pypdf's own cycle guard; the scan still seen
+        self.assertEqual(found['deep saves']['page'], [{'n': 1, 'read': False}])  # past STACK_DEPTH: unread
+        self.assertEqual(first(found['finite numbers past a float'])['cover'], 0.0)  # an overflowing cm is left out
+        self.assertEqual(found["integers past pypdf's number limit"]['error'], 'unreadable')
+
+    def test_a_planted_word_never_reaches_the_facts_or_any_log(self):
+        files = [corpus.planted_everywhere(), corpus.form(value=corpus.PLANTED, name=corpus.PLANTED),
+                 b'%PDF-1.7\n' + corpus.PLANTED.encode() + b'\n1 0 obj << /Type /' + corpus.PLANTED.encode() + b' >>',
+                 *(data for _name, data in corpus.broken_numbers())]
+        with everything_written() as written:
+            answers = [pc.facts(data) for data in files]
+            records = [pc.record(answer, SHA) for answer in answers]
+            with mock.patch.object(pc, '_check', greedy):  # an overrun on the way too
+                failing = pc.facts(files[0], memory_bytes=128 * 1024 * 1024)
+            with mock.patch.object(pc, '_check', telling):
+                pc.facts(files[0])
+            output = written()
+        for marker in (b'CHILD-MARKER-LOG', b'CHILD-MARKER-FD2', b'CHILD-MARKER-FD1'):
+            self.assertIn(marker, output)  # the capture sees what the bounded child writes
+        self.assertEqual(failing, {'ok': False, 'error': 'memory'})
+        self.assertIn(b'PdfStreamError', output)  # the capture works: the class name of the unreadable file is in it
+        self.assertNotIn(corpus.PLANTED.encode(), output)
+        self.assertNotIn(corpus.PLANTED, json.dumps(answers) + json.dumps(records))
+        self.assertEqual(pc.page_check(records[0])['warnings'][0]['kind'], 'picture')
+
+    def test_a_child_error_is_logged_by_its_class_never_its_message(self):
+        with self.assertLogs('studio.pagecheck', level='INFO') as logs:
+            raw = pc.facts(b'%PDF-1.7\n' + corpus.PLANTED.encode())
+        self.assertEqual(raw['error'], 'unreadable')
+        self.assertNotIn(corpus.PLANTED, '\n'.join(logs.output))
+        self.assertEqual(len(logs.output), 1)
+
+    def test_pypdf_is_pinned_at_the_version_the_visitor_was_written_against(self):
+        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.in').read_text().splitlines())
+        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.txt').read_text())
+        import pypdf
+        self.assertEqual(pypdf.__version__, '6.21.4')
+
+
+def telling(data, soft_seconds):
+    """A child that writes a marker through a logger, to stderr and to stdout (the capture's positive control)."""
+    logging.getLogger('studio.pagecheck').warning('CHILD-MARKER-LOG')
+    os.write(2, b'CHILD-MARKER-FD2\n')
+    os.write(1, b'CHILD-MARKER-FD1\n')
+    return {'ok': True, 'pages': 0, 'fields': 0, 'xfa': False, 'page': [], 'late': False}
+
+
+def slow(data, soft_seconds):
+    time.sleep(30)
+    return {'ok': True}
+
+
+def greedy(data, soft_seconds):
+    hoard = []
+    while True:
+        hoard.append(bytearray(64 * 1024 * 1024))
+
+
+class LimitTests(SimpleTestCase):
+    def test_past_its_time_or_its_memory_the_file_is_not_checked(self):
+        with mock.patch.object(pc, '_check', slow):
+            started = time.monotonic()
+            self.assertEqual(pc.facts(corpus.typed(), seconds=1), {'ok': False, 'error': 'time'})
+            self.assertLess(time.monotonic() - started, 10)
+        with mock.patch.object(pc, '_check', greedy):
+            self.assertEqual(pc.facts(corpus.typed(), memory_bytes=128 * 1024 * 1024),
+                             {'ok': False, 'error': 'memory'})
+        self.assertTrue(dates._TEXT_TURN.acquire(blocking=False))  # the turn was given back each time
+        dates._TEXT_TURN.release()
+
+    def test_the_soft_deadline_returns_what_was_read(self):
+        raw = pc.facts(corpus.typed(pages=3), soft_seconds=0)
+        self.assertEqual((raw['ok'], raw['late'], raw['page']), (True, True, [{'n': n, 'read': False} for n in (1, 2, 3)]))
+        made = pc.record(raw, SHA)
+        self.assertEqual((made['ok'], made['error']), (False, 'time'))  # not one page read: not checked, in time
+        real = pc._page
+
+        def then_late(*args):
+            found = real(*args)
+            time.sleep(0.6)  # the deadline passes once page 1 is read
+            return found
+
+        with mock.patch.object(pc, '_page', then_late):
+            part = pc._read(corpus.typed(pages=3), time.monotonic() + 0.5)  # the child's own reading, in-process
+        self.assertEqual([item['read'] for item in part['page']], [True, False, False])
+        self.assertTrue(part['late'])
+        self.assertEqual(pc.page_check(pc.record(part, SHA))['text'], 'Pages 2 and 3 were not checked.')
+
+    def test_a_page_past_the_deadline_mid_page_is_unread(self):
+        visitor = pc._Visitor((0, 0, 612, 792), 0, 1.0, time.monotonic() - 1, {})
+        with self.assertRaises(pc._Deadline):
+            for _ in range(pc.CLOCK_EVERY + 1):
+                visitor.before(b'q', [], None, list(pc.IDENTITY))
+        self.assertTrue(visitor.broken)
+        visitor = pc._Visitor((0, 0, 612, 792), 0, 1.0, time.monotonic() - 1, {})
+        visitor.dos.append(True)  # inside a form, where pypdf would swallow it: no raise, the page is unread
+        for _ in range(pc.CLOCK_EVERY + 1):
+            visitor.before(b'q', [], None, list(pc.IDENTITY))
+        self.assertTrue(visitor.broken)
+        self.assertEqual(visitor.facts(1, 10, 0), {'n': 1, 'read': False})
+
+    def test_the_visitor_never_raises_on_wrong_types(self):
+        visitor = pc._Visitor((0, 0, 612, 792), 0, 1.0, time.monotonic() + 60, {'/XObject': 'not a dict'})
+        for operator, operands in ((b'cm', ['a', 'b']), (b'Tr', [True]), (b'Tf', [None]), (b'Do', [3]),
+                                   (b'TJ', ['x']), (b'"', [1]), (b'INLINE IMAGE', ['not', 'a', 'dict']),
+                                   (b'gs', [{}]), (b'Q', []), (b'Do', None)):
+            visitor.before(operator, operands, None, ['junk'])
+            visitor.after(operator, operands, None, ['junk'])
+        self.assertFalse(visitor.broken)
+        self.assertEqual(visitor.facts(1, 0, 0)['read'], True)
+
+
+class TurnTests(SimpleTestCase):
+    """The date stage's PDF reads and the page check take one turn (dates._TEXT_TURN): one bounded child at a time per
+    worker process, so two children of PDF_TEXT_MEMORY_BYTES never run at once."""
+
+    def test_the_check_waits_for_the_date_stages_turn_and_then_says_busy(self):
+        self.assertTrue(dates._TEXT_TURN.acquire(blocking=False))
+        try:
+            started = time.monotonic()
+            self.assertEqual(pc.facts(corpus.typed(), wait_seconds=0.3), {'ok': False, 'error': 'busy'})
+            self.assertGreaterEqual(time.monotonic() - started, 0.25)
+        finally:
+            dates._TEXT_TURN.release()
+        self.assertEqual(pc.WAIT_SECONDS, 150)
+
+    def test_the_turn_is_held_while_the_child_runs(self):
+        seen = []
+        real = bounded.run_bounded
+
+        def watched(*args, **kwargs):
+            free = dates._TEXT_TURN.acquire(blocking=False)
+            if free:
+                dates._TEXT_TURN.release()
+            seen.append(free)
+            return real(*args, **kwargs)
+
+        with mock.patch.object(bounded, 'run_bounded', watched):
+            self.assertTrue(pc.facts(corpus.typed())['ok'])
+        self.assertEqual(seen, [False])
+
+    def test_the_date_stage_waits_for_a_running_check(self):
+        def held(data, soft_seconds):
+            time.sleep(1.5)
+            return {'ok': True, 'pages': 0, 'fields': 0, 'xfa': False, 'page': [], 'late': False}
+
+        answers = []
+        with mock.patch.object(pc, '_check', held):
+            runner = threading.Thread(target=lambda: answers.append(pc.facts(corpus.typed())))
+            runner.start()
+            time.sleep(0.3)
+            started = time.monotonic()
+            texts = dates.pdf_texts(corpus.typed())
+            waited = time.monotonic() - started
+            runner.join()
+        self.assertTrue(texts['ok'])
+        self.assertGreaterEqual(waited, 0.9)
+        self.assertTrue(answers[0]['ok'])
+
+    def test_the_limits_are_the_date_stages(self):
+        self.assertEqual((pc.MAX_PAGES, pc.SECONDS, pc.MEMORY_BYTES), (200, 45, 768 * 1024 ** 2))
+        self.assertEqual((pc.MAX_PAGES, pc.SECONDS, pc.MEMORY_BYTES),
+                         (dates.PDF_PAGES, dates.PDF_TEXT_SECONDS, dates.PDF_TEXT_MEMORY_BYTES))
+        self.assertEqual(pc.SOFT_SECONDS, 38)
+        self.assertLess(pc.SOFT_SECONDS, pc.SECONDS)

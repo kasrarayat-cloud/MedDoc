@@ -55,6 +55,10 @@ D572 = {
     '0030_workspace_added_specialties': (set(), {'workspace'}, set()),
     '0031_codinground_specialty_check': (set(), {'codinground'}, set()),
 }
+# Release 4.5 (the page check): one nullable column on studio_codinground, and nothing else locked
+R45 = {
+    '0032_codinground_page_facts': (set(), {'codinground'}, set()),
+}
 
 
 def setUpModule():
@@ -198,7 +202,7 @@ class ForeignKeyTargetTests(unittest.TestCase):
         self.assertEqual(problems(found), {})
         # the control: the rule read lane A's migrations, and each locks what it is pinned to
         older = release_2_models(found)
-        for name, (made, release_2, idle) in {**LANE_A, **D572}.items():
+        for name, (made, release_2, idle) in {**LANE_A, **D572, **R45}.items():
             with self.subTest(migration=name):
                 created, locked, unread = locks(found[name])
                 self.assertEqual((created, locked & older, locked - older, unread), (made, release_2, idle, []))
@@ -259,7 +263,7 @@ class ForeignKeyTargetTests(unittest.TestCase):
     def test_each_migration_follows_the_newest_before_it(self):
         found = sources()
         names = sorted(found)
-        for name in (*LANE_A, *D572):
+        for name in (*LANE_A, *D572, *R45):
             with self.subTest(migration=name):
                 self.assertEqual(dependencies(found[name]), [('studio', names[names.index(name) - 1])])
         # one leaf: no two migrations after release 2's last name the same parent

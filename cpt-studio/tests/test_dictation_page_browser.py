@@ -841,10 +841,10 @@ class PageBrowserTests(walk.DictationWalkTests):
         self.assertEqual(result['tables'], walk.sign_path.SignPathTests.tables_of(review))
         self.assertEqual(result['tables'], [
             {'titles': ['Vein and segment', 'Diameter', 'Reflux'], 'numbers': ['Row 1', 'Row 2'],
-             'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds.'],
-                      ['Mid thigh', 'five millimeters', 'no reflux.']]},
+             'rows': [['Great saphenous vein at the junction', 'six millimeters', 'with reflux of two seconds'],
+                      ['Mid thigh', 'five millimeters', 'no reflux']]},
             {'titles': ['Perforator and site', 'Diameter', 'Reflux'], 'numbers': ['Row 1'],
-             'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux.']]}])
+             'rows': [['Perforator at the mid calf', 'three millimeters', 'with reflux']]}])
         rows = [line['text'] for line in review['lines'] if line['kind'] == 'row']
         self.assertFalse(set(rows) & set(result['pieces']), 'no row line is drawn as one string')
         # lane B's B6c (the lead's D833 (B-4)): beside each table, his dictation with each row's words marked
@@ -900,17 +900,17 @@ class PageBrowserTests(walk.DictationWalkTests):
         review = compose.review_payload(dictation)
         self.assertEqual((review['open_count'], review['line_check']['state']), (0, 'done'), review['open'])
         row_2 = [line for line in review['lines'] if line['kind'] == 'row'][1]
-        self.assertEqual([each['text'] for each in row_2['cells']], ['Mid thigh', '', 'no reflux.'])
+        self.assertEqual([each['text'] for each in row_2['cells']], ['Mid thigh', '', 'no reflux'])
         question = next(each for each in compose.load(dictation).evaluation.questions if each['rows'] == [row_2['item']])
         result = self.scenario('typeit', user, id=str(dictation.pk), item=row_2['item'], column='diameter',
                                value='five millimeters', keep=question['id'])
         self.assertEqual(result['kept'], 200, 'the question asked again after Type it: kept as the row now prints')
         self.assertEqual((result['focus'], result['label'], result['in_cell'], result['status']),
                          ('lineEdit', 'Type this cell', True, 200), result)
-        self.assertEqual(result['tables'][0]['rows'][1], ['Mid thigh', 'five millimeters', 'no reflux.'])
+        self.assertEqual(result['tables'][0]['rows'][1], ['Mid thigh', 'five millimeters', 'no reflux'])
         signature = dm.NoteSignature.objects.get(dictation=dictation)
         self.assertEqual(json.loads(result['body']), {'shown_sha256': signature.shown_sha256})
-        self.assertIn('\nVein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.\n', signature.text)
+        self.assertIn('\nVein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux\n', signature.text)
         self.assertTrue(result['signed'].startswith('Signed'), result)
 
     @mock.patch.object(checks, 'AUTOMATIC_ROW_CHECK', True)  # D833 (B): (A)'s check of the table rows - its gate on
@@ -1065,9 +1065,9 @@ class PageBrowserTests(walk.DictationWalkTests):
         600 ms round trip: each lands once - one POST, answered 200; one act more on the server; nothing said - and the
         note holds each of his rows and values once. On 731cb2be9 a double press stored his row twice (ACTS-R3-1)."""
         rows = ['Vein and segment: Great saphenous vein at the junction; Diameter: six millimeters; Reflux: with reflux of two '
-                'seconds.', 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux.',
-                'Vein and segment: Above knee; Diameter: four millimeters; Reflux: no reflux.',
-                'Vein and segment: Below knee; Diameter: four millimeters; Reflux: with reflux of one second.']
+                'seconds', 'Vein and segment: Mid thigh; Diameter: five millimeters; Reflux: no reflux',
+                'Vein and segment: Above knee; Diameter: four millimeters; Reflux: no reflux',
+                'Vein and segment: Below knee; Diameter: four millimeters; Reflux: with reflux of one second']
         user, dictation = self.d800_note(self.d800_raw(whole_rows=False), doubted=rows)
         review = compose.review_payload(dictation)
         doubted = [item['row'] for item in review['open'] if item['kind'] == 'row']

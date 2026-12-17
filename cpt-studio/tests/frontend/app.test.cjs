@@ -341,7 +341,7 @@ test('every customer fixture matches ops/verification/customer-contract.json exa
   const found = contractProblems(planted, CONTRACT.encounter, 'planted');
   assert.deepEqual(found.sort(), [
     'planted.codes[0].second_check.agrees: not boolean: "yes"',
-    'planted.document: keys kind,media_type,name,original_url,preview_type,size,view_conversion,view_media_type,view_url are not converted,kind,media_type,name,original_url,size,view_conversion,view_media_type,view_url',
+    'planted.document: keys kind,media_type,name,original_url,page_check,preview_type,size,view_conversion,view_media_type,view_url are not converted,kind,media_type,name,original_url,page_check,size,view_conversion,view_media_type,view_url',
     'planted.progress.phase: "finished" is not one of queued, reading, checking, answering, done, failed, stopped, earlier',
   ]);
 });
@@ -12268,5 +12268,178 @@ test('D809 (5), R16-REMOVAL-1: the second click of one gesture is no choice on t
     press('[data-action]', { action: 'stop' }, 0);  // control: a key
     await settle(() => stops(calls).length === 2);
     assert.equal(stops(calls).length, 2, 'control: a key is a Stop');
+  });
+});
+
+// --- release 4.5: the page warnings (studio/pagecheck.py: the server's words, printed as given) ------------------------
+
+const PAGE_CHECK = {
+  state: 'partly_checked', pages: 260, text: 'Pages 201–260 were not checked.',
+  warnings: [{ kind: 'picture', pages: [2], text: 'Page 2 is a picture of a page. Quotes from it cannot be checked against the file, so compare them with the page before approving.' }],
+};
+const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: 'The quotes for this code come from page 2, a picture of a page, and the coding service did not locate them in the file, so they were not checked against it. Compare them with the page before approving.' };
+// the per-line rule's note alone (the lead's D988): an uncited line - no citation at all - is noted whatever the check
+const UNCITED_NOTE = { kinds: [], pages: [], text: 'The coding service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the document before approving.' };
+
+function warnedDoc() {
+  const doc = clone(fixture('encounter-needs-review.json'));
+  doc.document.page_check = clone(PAGE_CHECK);
+  doc.codes[1].page_note = clone(PAGE_NOTE);
+  return doc;
+}
+
+test('R4.5: Pages to check stands before the questions, the server\'s sentences as given, with no live region', () => {
+  const html = render(warnedDoc());
+  const panel = dom(html).one('section#pagesPanel');
+  assert.ok(panel, 'the panel is drawn');
+  assert.equal(panel.one('h2#pagesTitle').text, 'Pages to check');
+  assert.deepEqual(panel.all('li').map(item => item.text), [PAGE_CHECK.text, PAGE_CHECK.warnings[0].text]);
+  assert.equal(panel.attr('aria-live'), null);
+  assert.equal(panel.attr('role'), null);
+  const questions = html.indexOf('id="questionsPanel"');
+  assert.ok(questions < 0 || html.indexOf('id="pagesPanel"') < questions);
+  assert.ok(html.indexOf('id="pagesPanel"') < html.indexOf('id="codesList"'));
+});
+
+const CODED_BEFORE = 'The pages of this document were not checked for pictures or hidden text: it was coded before page checks. Compare the quotes with the document before approving.';
+
+test('R4.5: no panel for a check that found nothing, nor for no check on a text, a paste or a document still coding; a check that did not run says why', () => {
+  const nothing = clone(fixture('encounter-needs-review.json'));
+  nothing.document.page_check = { state: 'checked', pages: 3, text: null, warnings: [] };
+  assert.equal(dom(render(nothing)).one('#pagesPanel'), null, 'a check that found nothing');
+  for (const name of ['encounter-awaiting-answer.json', 'encounter-no-codes.json', 'encounter-reading.json', 'encounter-failed.json']) {
+    const doc = clone(fixture(name));  // an uploaded text, a paste, a PDF still coding, a round that failed
+    assert.equal(doc.document.page_check, null, name);
+    assert.equal(dom(render(doc)).one('#pagesPanel'), null, name);
+  }
+  const failed = clone(fixture('encounter-needs-review.json'));
+  const why = 'The pages could not be checked for pictures or hidden text (the file could not be read in time). Compare the quotes with the document before approving.';
+  failed.document.page_check = { state: 'not_checked', pages: null, text: why, warnings: [] };
+  assert.deepEqual(dom(render(failed)).one('#pagesPanel').all('li').map(item => item.text), [why]);
+  // while a round codes, the check is shown before its codes
+  const reading = clone(fixture('encounter-reading.json'));
+  reading.document.page_check = clone(PAGE_CHECK);
+  assert.ok(dom(render(reading)).one('#pagesPanel'));
+});
+
+test('R4.5: a coded PDF or Word document with no page check says its pages were not checked - never the look of a check that found nothing', () => {
+  // the page-warnings refutation (D976): null - a round release 4.4 coded - drew exactly like a check that found nothing
+  for (const name of ['encounter-needs-review.json', 'encounter-ready.json', 'encounter-reviewed.json', 'encounter-word.json']) {
+    const doc = clone(fixture(name));
+    assert.equal(doc.document.page_check, null, name);
+    const panel = dom(render(doc)).one('section#pagesPanel');
+    assert.ok(panel, name);
+    assert.deepEqual(panel.all('li').map(item => item.text), [CODED_BEFORE], name);
+  }
+  const keyless = clone(fixture('encounter-needs-review.json'));
+  delete keyless.document.page_check;
+  assert.equal(dom(render(keyless)).one('#pagesPanel'), null, 'a payload with no key claims nothing');
+});
+
+test('R4.5: a line\'s page note follows its quotes, outside them, and only on that line', () => {
+  const doc = warnedDoc();
+  const page = dom(render(doc));
+  const rows = page.all('li.code-row');
+  const noted = rows.find(row => row.attr('data-line') === doc.codes[1].line);
+  const note = noted.one('p.page-note');
+  assert.ok(note);
+  assert.equal(note.text, PAGE_NOTE.text);
+  assert.equal(note.parent.one('ul.code-quotes') !== null, true, 'beside the quotes');
+  assert.equal(noted.all('.code-quote .quote-text').some(item => item.text.includes('picture of a page')), false, 'never inside a quote');
+  for (const row of rows.filter(item => item !== noted)) assert.equal(row.one('p.page-note'), null, row.attr('data-line'));
+  // the quotes themselves are the server's, unchanged
+  assert.deepEqual(noted.all('.code-quote .quote-text').map(item => item.text), doc.codes[1].quotes.map(quote => quote.text.trim()));
+});
+
+test('R4.5 (D988): an uncited line\'s note follows its quotes and fills the review dialog with no page check - a round release 4.4 coded beside its panel, a text upload with none', async () => {
+  // a coded PDF whose round shown has no check (page_check null): its panel says so, and its uncited line's note is drawn
+  const before = clone(fixture('encounter-needs-review.json'));
+  before.codes[0].page_note = clone(UNCITED_NOTE);
+  const page = dom(render(before));
+  assert.deepEqual(page.one('section#pagesPanel').all('li').map(item => item.text), [CODED_BEFORE]);
+  const rows = page.all('li.code-row');
+  const noted = rows.find(row => row.attr('data-line') === before.codes[0].line);
+  assert.equal(noted.one('p.page-note').text, UNCITED_NOTE.text);
+  for (const row of rows.filter(item => item !== noted)) assert.equal(row.one('p.page-note'), null, row.attr('data-line'));
+  // an uploaded text: no panel at all, and the note all the same
+  const typed = clone(fixture('encounter-awaiting-answer.json'));
+  assert.equal(typed.document.media_type, 'text/plain');
+  typed.codes[1].page_note = clone(UNCITED_NOTE);
+  const typedPage = dom(render(typed));
+  assert.equal(typedPage.one('#pagesPanel'), null);
+  assert.deepEqual(typedPage.all('p.page-note').map(item => item.text), [UNCITED_NOTE.text]);
+  const session = fixture('session.json');
+  await withPage({}, async ({ element }) => {
+    Object.assign(app.state, { session, doc: before, route: null });
+    await app.handleDecision('reject', before.codes[0].line, fakeElement());  // the note names no page: the panel's too
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden],
+      [`${UNCITED_NOTE.text} ${CODED_BEFORE}`, false]);  // the lead's D995
+    element('#reviewDialog').open = false;
+    await app.handleDecision('reject', before.codes[1].line, fakeElement());  // a line with no note: the panel's words
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], [CODED_BEFORE, false]);
+  });
+});
+
+test('R4.5: the review dialog shows the line\'s page note, or else the document\'s page warnings, and nothing without them', async () => {
+  const session = fixture('session.json');
+  await withPage({}, async ({ element }) => {
+    const doc = warnedDoc();
+    Object.assign(app.state, { session, doc, route: null });
+    await app.handleDecision('reject', doc.codes[1].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], [PAGE_NOTE.text, false]);
+    element('#reviewDialog').open = false;
+    await app.handleDecision('reject', doc.codes[0].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden],
+      [`${PAGE_CHECK.text} ${PAGE_CHECK.warnings[0].text}`, false]);
+    element('#reviewDialog').open = false;
+    const unchecked = clone(fixture('encounter-needs-review.json'));  // a PDF coded before page checks
+    Object.assign(app.state, { doc: unchecked });
+    await app.handleDecision('reject', unchecked.codes[0].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], [CODED_BEFORE, false]);
+    element('#reviewDialog').open = false;
+    const plain = clone(fixture('encounter-needs-review.json'));
+    plain.document.page_check = { state: 'checked', pages: 3, text: null, warnings: [] };
+    Object.assign(app.state, { doc: plain });
+    await app.handleDecision('reject', plain.codes[0].line, fakeElement());
+    assert.deepEqual([element('#reviewPages').textContent, element('#reviewPages').hidden], ['', true]);
+  });
+  const shell = dom(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'));
+  const holder = shell.one('dialog#reviewDialog p#reviewPages.review-pages');
+  assert.ok(holder, 'the dialog holds its element');
+  assert.notEqual(holder.parent.attr('class'), 'review-summary');
+  assert.equal(holder.attr('hidden'), '');
+});
+
+test('R4.5 (D995): the review dialog of a line whose note names no page shows the note and the document\'s page warnings', async () => {
+  // the final refutation (refute:false-allclear, LOW): the per-line rule's note (D988: kinds [], pages []) took the
+  // place of the document's warnings, so an uncited line whose quotes name page 1 while their words are on the picture
+  // of page 2 lost "Page 2 is a picture of a page..." at the last step before Approve - its pages are the coding
+  // review's own. A note naming its pages is still shown alone, and a note beside no warning is the note alone
+  const session = fixture('session.json');
+  await withPage({}, async ({ element }) => {
+    const shown = () => [element('#reviewPages').textContent, element('#reviewPages').hidden];
+    const doc = warnedDoc();  // partly checked, page 2 a picture: codes[1] noted on page 2 by a page rule
+    doc.codes[0].page_note = clone(UNCITED_NOTE);
+    Object.assign(app.state, { session, doc, route: null });
+    await app.handleDecision('reject', doc.codes[0].line, fakeElement());
+    assert.deepEqual(shown(), [`${UNCITED_NOTE.text} ${PAGE_CHECK.text} ${PAGE_CHECK.warnings[0].text}`, false]);
+    element('#reviewDialog').open = false;
+    await app.handleDecision('reject', doc.codes[1].line, fakeElement());
+    assert.deepEqual(shown(), [PAGE_NOTE.text, false], 'a note naming its page, alone');
+    element('#reviewDialog').open = false;
+    const failed = clone(fixture('encounter-needs-review.json'));  // a check that did not run says why, after the note
+    const why = 'The pages could not be checked for pictures or hidden text (the file could not be read in time). Compare the quotes with the document before approving.';
+    failed.document.page_check = { state: 'not_checked', pages: null, text: why, warnings: [] };
+    failed.codes[0].page_note = clone(UNCITED_NOTE);
+    Object.assign(app.state, { doc: failed });
+    await app.handleDecision('reject', failed.codes[0].line, fakeElement());
+    assert.deepEqual(shown(), [`${UNCITED_NOTE.text} ${why}`, false]);
+    element('#reviewDialog').open = false;
+    const nothing = clone(fixture('encounter-needs-review.json'));  // a check of every page that found nothing
+    nothing.document.page_check = { state: 'checked', pages: 3, text: null, warnings: [] };
+    nothing.codes[0].page_note = clone(UNCITED_NOTE);
+    Object.assign(app.state, { doc: nothing });
+    await app.handleDecision('reject', nothing.codes[0].line, fakeElement());
+    assert.deepEqual(shown(), [UNCITED_NOTE.text, false], 'no warning: the note alone');
   });
 });
