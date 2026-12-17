@@ -82,8 +82,10 @@ class FeaturesInForce(NamedTuple):
 
 def for_workspace(workspace) -> FeaturesInForce:
     """The (icd10, auto_answer) pair in force in ``workspace``: settings.ICD10 and settings.AUTO_ANSWER for a workspace
-    with a category when settings.FEATURE_SPECIALTIES is ('all',) - every category, present and future, its slug never
-    read (D-X-92) - or when its category's slug is in a scope of slugs; 'off' and 'off' otherwise - and for a workspace
+    with a category when settings.FEATURE_SPECIALTIES is ('all',) - every category, present and future, the scope
+    reading no slug (D-X-92), though the anesthesia exception below reads it whenever AUTO_ANSWER is not 'off' (S2's
+    fourth repair, R4BI-2: this sentence said the slug was never read under ('all',), which R3-CLIN-2 made untrue) - or
+    when its category's slug is in a scope of slugs; 'off' and 'off' otherwise - and for a workspace
     with no category (an unsaved one; a stored workspace always has one), under either scope. In an anesthesia
     workspace (anesthesia_for) auto_answer is 'off' whatever settings.AUTO_ANSWER says, its icd10 as for any other: the
     direction facts are only ever the office's answers, so the answer step never searches an anesthesia record (S2's
