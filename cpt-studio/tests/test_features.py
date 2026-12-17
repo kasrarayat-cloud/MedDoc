@@ -204,11 +204,26 @@ def field_assignments(source: str) -> list:
 
 
 def field_compared(source: str) -> list:
-    """The lines of ``source`` where a comparison reads FIELD_NAME's constant (by its name, or as an attribute)."""
-    return sorted({node.lineno for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Compare)
-                   for part in ast.walk(node)
-                   if (isinstance(part, ast.Name) and part.id == FIELD_NAME[1])
-                   or (isinstance(part, ast.Attribute) and part.attr == FIELD_NAME[1])})
+    """The lines of ``source`` where a comparison reads FIELD_NAME's constant (by its name, or as an attribute) other
+    than as a key - a subscript's key, or the key a .get, .pop or .setdefault is given - so ``row[ANESTHESIA_BLOCK] is
+    None`` compares a row's block, and ``slug == prompts.ANESTHESIA_BLOCK`` or ``str(ANESTHESIA_BLOCK) in slugs``
+    compares the name itself."""
+    lines = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Compare):
+            continue
+        keys = set()
+        for part in ast.walk(node):
+            if isinstance(part, ast.Subscript):
+                keys.update(id(sub) for sub in ast.walk(part.slice))
+            elif (isinstance(part, ast.Call) and isinstance(part.func, ast.Attribute)
+                  and part.func.attr in ('get', 'pop', 'setdefault') and part.args):
+                keys.update(id(sub) for sub in ast.walk(part.args[0]))
+        if any(id(part) not in keys and ((isinstance(part, ast.Name) and part.id == FIELD_NAME[1])
+                                         or (isinstance(part, ast.Attribute) and part.attr == FIELD_NAME[1]))
+               for part in ast.walk(node)):
+            lines.add(node.lineno)
+    return sorted(lines)
 
 
 @functools.lru_cache(maxsize=None)
@@ -766,6 +781,10 @@ class AnesthesiaOneReaderTests(SimpleTestCase):
                         slug_violations(again))
         twice = {**files, contract: files[contract] + "\nANESTHESIA_BLOCK = 'anesthesia'\n"}
         self.assertIn(f'{contract}: assigns ANESTHESIA_BLOCK the word 2 times, not once', slug_violations(twice))
+        # the name used as a key in a comparison reads a row's block, not the name: green; the name itself, red
+        self.assertEqual(field_compared('x = row[ANESTHESIA_BLOCK] is None\ny = item.get(ANESTHESIA_BLOCK) == {}\n'), [])
+        self.assertEqual(field_compared('x = str(prompts.ANESTHESIA_BLOCK) in slugs\ny = ANESTHESIA_BLOCK != slug\n'),
+                         [1, 2])
         # (4) the one copy written twice, or not at all
         self.assertIn(f'{ONE_COPY}: writes the slug 2 times, not once',
                       slug_violations({**files, ONE_COPY: files[ONE_COPY] + "\nAGAIN = 'anesthesia'\n"}))
