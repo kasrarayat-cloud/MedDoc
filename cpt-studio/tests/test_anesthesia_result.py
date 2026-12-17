@@ -1474,3 +1474,28 @@ class SectionWordCostTests(SimpleTestCase):
         for line in ('Anesthesia end: 10:11', 'Stop: 10:11', 'Out of room 10:20.'):
             with self.subTest(line=line):
                 self.assertTrue(result.diagnosis_sections_read(self.message(line), self.checker_message()))
+
+    def test_a_checker_bullet_led_by_a_marker_s_word_leaves_the_diagnoses_unread(self):
+        # S2's fourth repair (D1060; pair A's c1t answered round, checker 9646eb13...): the checker began an analysis
+        # bullet "- **Line role and form:**", which the shared section reader (D-X-83) reads as a marker-like line that
+        # is no marker - so the round's diagnosis sections are unread and every diagnosis goes to a person. The reader is
+        # unchanged, as pinned here; what changes is the texts, which now name the words (test_anesthesia_prompts.py,
+        # FourthRepairTests). The same bullet led by another word ends nothing
+        reader = r.dx_reader_message(f.reader_result([coded(TIME, 'ready')], diagnoses=DX))
+        checker = f.checker_result([agreeing('L1', coded(TIME, 'ready'))], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+
+        def answer(line):
+            blocks = [f.text_block(f'\nREVIEW L1 {TIME}\n'),
+                      f.text_block('The record documents it.', [f.page_cite('08:02', 1)]), f.text_block(f'\n{line}\n'),
+                      f.text_block('\nDXREVIEW D1 Z12.11\n'), f.text_block('A screening.', [f.page_cite(f.DX_QUOTE, 2)]),
+                      f.text_block('\nEND\n')]
+            return r.dx_checker_message(checker, sections=blocks)
+        self.assertTrue(result.diagnosis_sections_read(reader, r.dx_checker_message(checker)))  # its markers alone
+        for line in ('- **Line role and form:** the line is for the anesthesiologist, as the record names her.',
+                     '**Review:** agreed as listed.', '1. Missed: none.', '- *End time* 08:29', '> DX: Z12.11 stands.'):
+            with self.subTest(line=line):
+                self.assertFalse(result.diagnosis_sections_read(reader, answer(line)))
+        for line in ('- **Role and form of the line:** the line is for the anesthesiologist, as the record names her.',
+                     'Agreed with the review above.', '- **Anesthesia end:** 08:29'):
+            with self.subTest(line=line):
+                self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))

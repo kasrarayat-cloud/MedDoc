@@ -194,6 +194,15 @@ answers are one named set, the direction facts, named in full once in each text,
 refers to them - the reader's needs_answer meaning, the checker's pricing-modifier check - refers to that whole set by
 its name, so no sentence lists a subset and each of the four gets the same order. They stay 'anesthesia@1' by the
 lead's decision (D1057): pair A is paid on b3625ffa's texts, and the lead records which revision each paid read used.
+S2's fourth repair amended them again, by checked replacement of the third repair's words: A8's last sentence, in both
+texts, names the section markers' words exactly as the texts' marker formats write them - LINE, DX, REVIEW, MISSED,
+DXREVIEW, DXMISSED and END, read from the marker constants - and says that no analysis line, bullet, label or heading
+may begin with one in any letter case, even after a dash, a number, a bullet or emphasis, unless the line is that
+marker itself (D1060: pair A's c1t answered round, whose checker began a bullet with "Line", which the section reader
+reads as a marker-like line that is no marker, so every diagnosis of that round went to a person - the reader is
+unchanged); and A3's example of another event leaves the reader's text (R4-CLIN-4; the checker's matching check names
+none). They stay 'anesthesia@1' by the lead's decision: the version is fixed at the first install, and no anesthesia@1
+round persists anywhere.
 """
 from __future__ import annotations
 
@@ -584,7 +593,9 @@ def checker_instruction_dx(context: dict, listing: dict, facts: str = '', releas
 # - S2-CLIN-5: A1 is scoped to the anesthesia code and its details; the diagnosis rules stay as they are;
 # - the reader's document_kind gives no example (the DX shape's stays in READER_SYSTEM_DX).
 # No sentence here names a modifier, a code or an example (house style, as release 4.1's), but A3's own "such as", which
-# the plan gives. Fable decides every code: nothing here is a code list, a rule table or a routing by code (D358, D568;
+# the plan gives - and which S2's fourth repair takes out of the text the reader is sent (R4-CLIN-4, below); the
+# section-word sentence names the section markers' words, the texts' own markers, one of which (DX) has a modifier's
+# shape and is none. Fable decides every code: nothing here is a code list, a rule table or a routing by code (D358, D568;
 # tests/test_no_rule_engine.py), and a change to either text once a paid read has been sent makes 'anesthesia@2'
 # (ruling R1).
 
@@ -802,17 +813,38 @@ _A8_CHECKS_SENT = anchored(_A8_CHECKS, [(_A8_CHECKS_MINUTES, _A8_CHECKS_MINUTES_
 # three of the four (each anchored, its anchor found exactly once at import)
 _ANESTHESIA_CHECKS_NAMED = anchored(_ANESTHESIA_CHECKS_SENT, [(_PRICING_FACTS, _PRICING_FACTS_NAMED)])
 _NEEDS_ANSWER_END_NAMED = anchored(_NEEDS_ANSWER_END_ANES, [(_NEEDS_ANSWER_FACTS, _DIRECTION_FACTS_NAME)])
+# S2's fourth repair (the lead's decisions after the third repair's re-attack; the texts stay 'anesthesia@1' - the version
+# is fixed at the first install, and no anesthesia@1 round persists anywhere), each an (anchor, replacement) applied by
+# anchored() to the words the third repair left, every anchor found exactly once at import:
+# - the section-word sentence (D1060; pair A's c1t answered round): A8's last sentence, in both texts, named the class
+#   of word and not the words, and the checker began an analysis bullet "- **Line role and form:** ..." that the shared
+#   section reader (studio.fable.result, D-X-83 - unchanged) reads as a marker-like line that is no marker, so every
+#   diagnosis of that round went to a person. It now names the section markers' words exactly as the texts' marker
+#   formats write them - read from the marker constants above, never written here a second time; every word the
+#   section reader reads as a marker's (result._SECTION_WORDS), in both texts, since it reads them in either answer -
+#   and where none may begin a line;
+_SECTION_WORD = "Begin no analysis line with a section marker's word unless it is the marker."
+_SECTION_WORDS = (READER_MARK, DX_MARK, CHECKER_MARK, MISSED_MARK, DX_REVIEW_MARK, DX_MISSED_MARK, END_MARK)
+_SECTION_WORDS_NAMED = ("No analysis line, bullet, label or heading may begin with a section marker's word - "
+                        + ', '.join(_SECTION_WORDS[:-1]) + f' or {_SECTION_WORDS[-1]} - in any letter case, even after '
+                        'a dash, a number, a bullet or emphasis, unless the line is that marker itself.')
+# - R4-CLIN-4: A3's example of another event a time is never taken from leaves the reader's text (the checker's
+#   matching check names none)
+_A3_EXAMPLE = ' such as the end of surgery or arrival in recovery.'
+_A8_WORDS = anchored(_A8_SENT, [(_SECTION_WORD, _SECTION_WORDS_NAMED)])
+_A8_CHECKS_WORDS = anchored(_A8_CHECKS_SENT, [(_SECTION_WORD, _SECTION_WORDS_NAMED)])
+_ANESTHESIA_READER_TIMES = anchored(_ANESTHESIA_READER, [(_A3_EXAMPLE, '.')])
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     (_DOCUMENT_SENTENCE, _A1_SENT),
     (_ASK, _ASK_ANES_READER),
     (_CLAIM, _CLAIM_ANES),
-    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_READER}\n\n'),
+    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_READER_TIMES}\n\n'),
     (_DOCUMENT_KIND, _DOCUMENT_KIND_ANES),
     ('      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
-    ('\n}\n\nQuestions. Write every question once', f'\n}}\n\n{_A8_SENT}\n\nQuestions. Write every question once'),
+    ('\n}\n\nQuestions. Write every question once', f'\n}}\n\n{_A8_WORDS}\n\nQuestions. Write every question once'),
     (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_NAMED),
     (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
 ])
@@ -826,5 +858,5 @@ CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     ('"question_ids": [], "diagnosis_pointers": []}',
      f'"question_ids": [], "diagnosis_pointers": [], "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}}}'),
     ("\n}\n\nQuestions. The first coder's questions are given",
-     f"\n}}\n\n{_A8_CHECKS_SENT}\n\nQuestions. The first coder's questions are given"),
+     f"\n}}\n\n{_A8_CHECKS_WORDS}\n\nQuestions. The first coder's questions are given"),
 ])
