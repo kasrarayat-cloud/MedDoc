@@ -16,7 +16,10 @@ finder and the answer checker are asked, the found answer, its passage located o
 shows both (GET /api/encounters/<id>, through the real studio.features.for_workspace). The control is the scope gate
 itself: the same documents under a scope of gastroenterology alone are coded and shown as release 2 codes and shows
 them in each of those practices, while a gastroenterology practice's are coded with both - so the cases above can only
-pass because the scope is every category.
+pass because the scope is every category. But for the answer step in an anesthesia practice: S2's third clinical
+re-attack (R3-CLIN-2; the lead's D1057) turns it off there whatever AUTO_ANSWER says, the direction facts being only
+ever the office's answers - so an anesthesia practice's document is coded with ICD-10 (the anesthesia texts) and shown
+its diagnoses, and nothing is searched (its test amended on purpose).
 
 The official lists are stood in for at the four seams studio.jobs names for them, as tests/test_r3_dx_job.py stands
 them in (lane R's shapes, tests.support.rounds.synthetic_fact): no category is read there, and nothing here depends on
@@ -120,13 +123,16 @@ class EveryCategoryTests(TestCase):
 
     def assert_both(self, ws, *, anesthesia=False):
         """A document of ``ws`` coded with ICD-10 and the answer step, and its page showing both; marked 'anesthesia@1'
-        when ``anesthesia`` (ruling R1: an anesthesia practice's round made with ICD-10 on), else never."""
+        when ``anesthesia`` (ruling R1: an anesthesia practice's round made with ICD-10 on), else never - and then its
+        answer step off, nothing searched and no found answer shown (S2's third clinical re-attack, R3-CLIN-2)."""
         self.assertEqual(features.for_workspace(models.Workspace.objects.select_related('category').get(pk=ws.pk)),
-                         ('checker', 'show'))
+                         ('checker', 'off' if anesthesia else 'show'))
         enc, user, round_, fake = self.code(ws)
         self.assertEqual(round_.state, Round.DONE)
-        # the answer step ran: the finder and the answer checker were asked, after the reader and the checker
-        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        # the answer step ran: the finder and the answer checker were asked, after the reader and the checker - but in
+        # an anesthesia practice, where it never runs (R3-CLIN-2)
+        self.assertEqual(fake.roles(), ['reader', 'checker'] if anesthesia
+                         else ['reader', 'checker', 'answer_finder', 'answer_checker'])
         # the ICD-10 parts: the DX texts sent - an anesthesia practice's, the anesthesia texts in their place (ruling
         # R1, the anesthesia build's S2) -, the round's own mode, its diagnoses each with the lists' fact beside it
         self.assertEqual([request.params['system'] for _role, request in fake.calls[:2]],
@@ -147,6 +153,16 @@ class EveryCategoryTests(TestCase):
         self.assertEqual([(row['line'], row['code']) for row in round_.diagnoses or []], DIAGNOSES)
         self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['valid'] * len(DIAGNOSES))
         self.assertEqual(set(round_.diagnosis_reference or {}), {'service_date_used', 'lookups', 'cpt_lines'})
+        if anesthesia:  # nothing searched, so no found answer, kept or shown (R3-CLIN-2)
+            self.assertFalse(Found.objects.filter(round=round_).exists())
+            self.assertEqual(Round.objects.filter(encounter=enc).count(), 1)
+            payload = self.page(enc, user)
+            self.assertEqual(sorted(item['code'] for item in payload['diagnoses']),
+                             sorted(code for _, code in DIAGNOSES))
+            self.assertIs(payload['can_correct_date'], True)
+            self.assertTrue(payload['questions'])
+            self.assertEqual({question['found'] for question in payload['questions']}, {None})
+            return
         # the found answer: accepted, its passage located on its page
         found = list(Found.objects.filter(round=round_))
         self.assertEqual([(row.question_key, row.question, row.outcome, row.verdict, row.accepted) for row in found],
@@ -196,9 +212,11 @@ class EveryCategoryTests(TestCase):
         self.assert_both(self.practice(f.BARIATRICS))
 
     @EVERY
-    def test_an_anesthesia_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both(self):
+    def test_an_anesthesia_practice_is_coded_with_icd10_and_shown_it_its_answer_step_off(self):
         # the owner's D960 (rulings R1 to R3): a sixth category, inside ('all',) as the others are - its round marked
-        # 'anesthesia@1', and sent the anesthesia texts (the build's S2), with both features as every other category
+        # 'anesthesia@1', and sent the anesthesia texts (the build's S2), with ICD-10 as every other category; its answer
+        # step off whatever AUTO_ANSWER says, the direction facts being only ever the office's answers (S2's third
+        # clinical re-attack, R3-CLIN-2; S2's test gave it both features and is amended on purpose)
         self.assert_both(self.practice(f.ANESTHESIA), anesthesia=True)
 
     @EVERY

@@ -13,7 +13,11 @@ an empty member), and every scope it gives answered.
 
 Ruling R1 (the owner's D960): studio.features.anesthesia_for, the one reader of whether a workspace is an anesthesia
 workspace - its category's slug, whole and as written, and nothing else (no setting, name, mark or added specialty),
-with no statement when the category is loaded with the workspace and its row alone when not; R2's mixes_anesthesia,
+with no statement when the category is loaded with the workspace and its row alone when not; S2's third clinical
+re-attack (R3-CLIN-2; the lead's D1057): for_workspace gives an anesthesia workspace auto_answer 'off' whatever
+AUTO_ANSWER says - the answer step never searches an anesthesia record, the direction facts being only ever the
+office's answers - its icd10 and every other workspace's pair as before, the slug read only when the step would
+run (the tests that gave anesthesia the switches' pair amended on purpose); R2's mixes_anesthesia,
 anesthesia beside any other slug and nothing else; and R1's source test, as S1's refutation (F2) left it: the slug is
 written once, in studio/fable/anesthesia.py (Django-free), outside the two specialties' enumerations that cannot import
 it (settings' literal, provisioning's SPECIALTIES); studio.features and the specialty check read that one copy; and no
@@ -333,7 +337,9 @@ class ForWorkspaceTests(TestCase):
                        ('anesthesia', 'gastroenterology'), SPECIALTIES):
             with self.subTest(listed=listed), \
                     override_settings(ICD10=on[0], AUTO_ANSWER=on[1], FEATURE_SPECIALTIES=listed):
-                self.assertEqual(self.in_force(), {slug: on if slug in listed else OFF for slug in SPECIALTIES})
+                # an anesthesia workspace listed: its answer step off (R3-CLIN-2; amended on purpose)
+                self.assertEqual(self.in_force(), {slug: (on if slug != ANESTHESIA else (on[0], 'off')) if slug in listed
+                                                   else OFF for slug in SPECIALTIES})
 
     @override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology', 'orthopedic-surgery'))
     def test_the_scope_is_whole_slugs_never_a_part_or_a_prefix_of_one(self):
@@ -377,19 +383,31 @@ class ForWorkspaceTests(TestCase):
                 pair = (icd10, auto_answer)
                 with self.subTest(icd10=icd10, auto_answer=auto_answer), \
                         override_settings(ICD10=icd10, AUTO_ANSWER=auto_answer, FEATURE_SPECIALTIES=('all',)):
-                    self.assertEqual(self.in_force(), {slug: pair for slug in SPECIALTIES})
+                    # but an anesthesia workspace's answer step, off whatever AUTO_ANSWER says (R3-CLIN-2; amended on
+                    # purpose)
+                    self.assertEqual(self.in_force(), {slug: (icd10, 'off') if slug == ANESTHESIA else pair
+                                                       for slug in SPECIALTIES})
                     self.assertEqual(features.for_workspace(loaded(later)), pair)
                     self.assertEqual(features.for_workspace(loaded(plain)), pair)
                     with self.assertNumQueries(0):
                         self.assertEqual(features.for_workspace(unsaved), OFF)
 
     @override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
-    def test_the_scope_all_reads_no_slug_and_so_costs_no_statement(self):
-        # under ('all',) the category's slug is never read: a workspace whose category was not loaded costs nothing,
-        # and a category's slug or name changes nothing (the scope reads that the workspace has a category, no more)
-        bare = models.Workspace.objects.get(pk=self.workspaces['neurosurgery'].pk)
-        with self.assertNumQueries(0):
-            self.assertEqual(features.for_workspace(bare), ('on', 'show'))
+    def test_the_scope_all_reads_no_slug_but_the_anesthesia_exception_s_with_the_answer_step_on(self):
+        # under ('all',) the scope never reads the category's slug: with the answer step off a workspace whose category
+        # was not loaded costs nothing; with it on, the anesthesia exception reads the slug - that one row, the
+        # category's, and nothing else (S2's third clinical re-attack, R3-CLIN-2: this test, which held it to no
+        # statement with the step on, is amended on purpose) - and a category's slug or name changes nothing else (the
+        # scope reads that the workspace has a category, no more)
+        for auto_answer in ('off', 'show', 'auto'):
+            with self.subTest(auto_answer=auto_answer), override_settings(AUTO_ANSWER=auto_answer):
+                bare = models.Workspace.objects.get(pk=self.workspaces['neurosurgery'].pk)
+                with CaptureQueriesContext(connection) as ran:
+                    self.assertEqual(features.for_workspace(bare), ('on', auto_answer))
+                self.assertEqual(len(ran.captured_queries), 0 if auto_answer == 'off' else 1)
+                for query in ran.captured_queries:
+                    self.assertIn('"studio_category"', query['sql'])
+                    self.assertNotIn('"studio_workspace"', query['sql'])
         renamed = loaded(self.workspaces['orthopedic-surgery'])
         renamed.category.slug, renamed.category.name = 'Gastroenterology ', 'Synthetic renamed'
         self.assertEqual(features.for_workspace(renamed), ('on', 'show'))
@@ -496,8 +514,9 @@ class ForWorkspaceTests(TestCase):
                         answered = self.in_force()
                     except ImproperlyConfigured as refused:
                         self.fail(f'a scope cptstudio/settings.py gives was refused: {refused}')
-                    self.assertEqual(answered,
-                                     {slug: ('checker', 'auto') if slug in listed else OFF for slug in SPECIALTIES})
+                    # an anesthesia workspace listed: its answer step off (R3-CLIN-2; amended on purpose)
+                    self.assertEqual(answered, {slug: (('checker', 'off') if slug == ANESTHESIA else ('checker', 'auto'))
+                                                if slug in listed else OFF for slug in SPECIALTIES})
         # and 'all', which settings.py reads as ('all',): every specialty answered with the switches as set
         try:
             given = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES='all').FEATURE_SPECIALTIES
@@ -509,7 +528,8 @@ class ForWorkspaceTests(TestCase):
                 answered = self.in_force()
             except ImproperlyConfigured as refused:
                 self.fail(f'the scope all, as cptstudio/settings.py gives it, was refused: {refused}')
-        self.assertEqual(answered, {slug: ('checker', 'auto') for slug in SPECIALTIES})
+        self.assertEqual(answered, {slug: ('checker', 'off') if slug == ANESTHESIA else ('checker', 'auto')
+                                    for slug in SPECIALTIES})
 
     @override_settings(ICD10='checker', AUTO_ANSWER='show')
     def test_the_answer_is_the_pair_named_and_in_order(self):
@@ -518,6 +538,39 @@ class ForWorkspaceTests(TestCase):
         self.assertEqual((answer.icd10, answer.auto_answer), ('checker', 'show'))
         icd10, auto_answer = answer
         self.assertEqual((icd10, auto_answer), ('checker', 'show'))
+
+    def test_an_anesthesia_workspace_s_answer_step_is_off_whatever_auto_answer_says(self):
+        # S2's third clinical re-attack (R3-CLIN-2; the lead's D1057): the answer step never searches an anesthesia
+        # record - the direction facts are only ever the office's answers (ruling R3 (e)) - so for_workspace, the one
+        # reader, gives an anesthesia workspace auto_answer 'off' under every AUTO_ANSWER and every scope that holds it,
+        # its icd10 as set; every other workspace's pair is the switches' (or 'off' and 'off' outside the scope)
+        near = models.Category.objects.create(slug='anesthesiology', name='Anesthesia',
+                                              profiles_version='synthetic@1')
+        named_like = models.Workspace.objects.create(name='Synthetic anesthesia group', category=near)
+        for scope in (('all',), ('anesthesia',), ('anesthesia', 'gastroenterology'), ('gastroenterology',)):
+            for icd10 in ('off', 'on', 'checker'):
+                for auto_answer in ('off', 'show', 'auto'):
+                    with self.subTest(scope=scope, icd10=icd10, auto_answer=auto_answer), \
+                            override_settings(ICD10=icd10, AUTO_ANSWER=auto_answer, FEATURE_SPECIALTIES=scope):
+                        inside = scope == ('all',) or ANESTHESIA in scope
+                        self.assertEqual(features.for_workspace(loaded(self.workspaces[ANESTHESIA])),
+                                         (icd10, 'off') if inside else OFF)
+                        for slug in SPECIALTIES:  # every other workspace as before
+                            if slug != ANESTHESIA:
+                                self.assertEqual(features.for_workspace(loaded(self.workspaces[slug])),
+                                                 (icd10, auto_answer) if scope == ('all',) or slug in scope else OFF)
+                        # the slug read whole: a category named Anesthesia whose slug is not anesthesia's keeps it
+                        self.assertEqual(features.for_workspace(loaded(named_like)),
+                                         (icd10, auto_answer) if scope == ('all',) else OFF)
+        # the slug is read only when the step would run: under ('all',) with AUTO_ANSWER 'off', an anesthesia workspace
+        # whose category was not loaded costs nothing; with it on, its category's row alone
+        for auto_answer, statements in (('off', 0), ('show', 1), ('auto', 1)):
+            with self.subTest(statements=auto_answer), \
+                    override_settings(ICD10='checker', AUTO_ANSWER=auto_answer, FEATURE_SPECIALTIES=('all',)):
+                bare = models.Workspace.objects.get(pk=self.workspaces[ANESTHESIA].pk)
+                with CaptureQueriesContext(connection) as ran:
+                    self.assertEqual(features.for_workspace(bare), ('checker', 'off'))
+                self.assertEqual(len(ran.captured_queries), statements)
 
 
 class OnlyFeaturesReadsTheSwitchesTests(SimpleTestCase):

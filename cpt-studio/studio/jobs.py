@@ -61,7 +61,9 @@ the settings, so what reads it treats a round as it was made. A round made with 
 never carries the key, so its context and both its requests are as before. The anesthesia build's S2: a round marked
 with a mode of ANESTHESIA_PAIRS is sent that mode's two texts in place of the DX pair (_pair), wherever a round is
 coded - the first round, the answered round, a Resume, a Retry, Code it, the automatic round all code in _code, by the
-round's own mark - and its reader and checker always come from the same mode: a pass that reuses the round's paid reader
+round's own mark (S2's third clinical re-attack, R3-CLIN-2: no automatic round is made in an anesthesia workspace,
+whose answer step studio.features.for_workspace always gives 'off', so _answer_plan's rule 1 skips it there) - and
+its reader and checker always come from the same mode: a pass that reuses the round's paid reader
 pairs it with the checker of the round's own mode, and a paid reader sent another mode's text fails the round before its
 checker is sent (_same_mode; D-X-54's mixed pair). Its checker's listing carries each reader line's anesthesia block,
 and its combination reads the blocks (studio.fable.result, ``anesthesia``); every other round's requests and rows are

@@ -34,14 +34,23 @@ written once, in studio.fable.anesthesia, outside the specialties' enumerations 
 (settings.SPECIALTY_SLUGS, provision.SPECIALTIES), and that no module but this one and the specialty check reads that
 one copy. Ruling R2 (the same authority): an anesthesia practice stands alone, and mixes_anesthesia(slugs) answers
 whether a practice's specialties would mix anesthesia with another, which studio.specialty refuses; it reads the same
-one copy of the slug.
+one copy of the slug. S2's third clinical re-attack (R3-CLIN-2; the lead's D1057, the rulings' Clarification 3): in an
+anesthesia workspace the answer step never searches the record - for_workspace gives auto_answer 'off' there, whatever
+settings.AUTO_ANSWER says, its icd10 as for any workspace - because the direction facts (who personally performed,
+directed or supervised the anesthesia, the most cases directed at once, whether every condition of medical direction
+was met, any trainee's part) are only ever the office's answers, never read from the record (ruling R3 (e)): a search
+of the record for the round's questions would read them from it, and an automatic round could then make a line ready
+with no office answer. for_workspace stays the one reader of the switches: the answer step, the automatic round, the
+page and the exports all ask it, so none of them is on in an anesthesia workspace.
 
 It issues no database statement of its own: callers load the category with the workspace (select_related('category'),
 or 'workspace__category' from an encounter or a round), so release 2's statement budgets hold (FEATURES-SPEC 2.2). A
 workspace whose category was not loaded makes Django fetch that one row under a scope of slugs, a statement those
 budgets count, and none under ('all',), which needs no more than the workspace's category_id; nothing else is read.
 anesthesia_for reads the category's slug under any scope, so it costs that one row when the category was not loaded,
-and nothing when it was.
+and nothing when it was; for_workspace asks it only when AUTO_ANSWER is 'show' or 'auto' (R3-CLIN-2), so with the
+switch 'off' - as installed - nothing more is read, and under ('all',) with it on a workspace whose category was not
+loaded costs that one row, as under a scope of slugs.
 Nothing happens at import: the web's master imports every module it serves before it forks (tests/test_web_process.py),
 and django.conf.settings is read only when for_workspace is called.
 """
@@ -75,9 +84,12 @@ def for_workspace(workspace) -> FeaturesInForce:
     """The (icd10, auto_answer) pair in force in ``workspace``: settings.ICD10 and settings.AUTO_ANSWER for a workspace
     with a category when settings.FEATURE_SPECIALTIES is ('all',) - every category, present and future, its slug never
     read (D-X-92) - or when its category's slug is in a scope of slugs; 'off' and 'off' otherwise - and for a workspace
-    with no category (an unsaved one; a stored workspace always has one), under either scope. Load the category with
-    the workspace: under a scope of slugs this reads ``workspace.category``, and a category not loaded costs a
-    statement (the module's docstring).
+    with no category (an unsaved one; a stored workspace always has one), under either scope. In an anesthesia
+    workspace (anesthesia_for) auto_answer is 'off' whatever settings.AUTO_ANSWER says, its icd10 as for any other: the
+    direction facts are only ever the office's answers, so the answer step never searches an anesthesia record (S2's
+    third clinical re-attack, R3-CLIN-2; the lead's D1057; the module's docstring). Load the category with the
+    workspace: under a scope of slugs this reads ``workspace.category``, and so does the anesthesia exception when
+    AUTO_ANSWER is not 'off', under either scope; a category not loaded costs a statement (the module's docstring).
 
     ImproperlyConfigured, before anything is read, for what cptstudio/settings.py never gives and only an override in a
     test could: a switch outside its set (ICD10_MODES, AUTO_ANSWER_MODES), or a scope that is neither ('all',) - the
@@ -95,6 +107,11 @@ def for_workspace(workspace) -> FeaturesInForce:
                                    'non-empty tuple of SPECIALTY_SLUGS, each once.')
     if not _in_scope(workspace, scope):
         return FeaturesInForce(FEATURE_OFF, FEATURE_OFF)
+    # S2's third clinical re-attack (R3-CLIN-2; the lead's D1057): never the answer step in an anesthesia workspace -
+    # the direction facts are only ever the office's answers (ruling R3 (e)); asked only when the step would run, so
+    # AUTO_ANSWER 'off' reads nothing more
+    if auto_answer != FEATURE_OFF and anesthesia_for(workspace):
+        auto_answer = FEATURE_OFF
     return FeaturesInForce(icd10, auto_answer)
 
 

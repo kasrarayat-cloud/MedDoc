@@ -18,8 +18,13 @@ tests/test_r3_dx_job.py stands them in. The anesthesia category is made here as 
 'Anesthesia', 'fable-coding@1'). S2's second clinical refutation (the lead's Clarification 2, "waiting stays waiting"):
 through the same path, a waiting line the checker disputes and a missed code it lists needs_answer keep waiting - the
 encounter awaits the office's answer and no approval is recorded - unless the round asked the office nothing, while a
-gastroenterology practice's round reads the same answers as before (WaitingStaysWaitingThroughTheJobTests). Synthetic
-data only; nothing is sent."""
+gastroenterology practice's round reads the same answers as before (WaitingStaysWaitingThroughTheJobTests). S2's third
+clinical re-attack (the lead's D1057), R3-CLIN-2: an anesthesia workspace's answer step is always off, whatever
+AUTO_ANSWER says (studio.features.for_workspace), so the direction facts are only ever the office's answers - with
+'auto' and 'show' no finder request is sent, no found answer kept and no automatic round made, the encounter awaits
+the office's answer and no approval is recorded before it, while a gastroenterology practice's round runs the step as
+before (AnswerStepOffTests: the lens's probe J2 kept as a regression test); EveryPathSendsThePairTests' automatic round
+is amended on purpose (an anesthesia workspace makes none). Synthetic data only; nothing is sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -30,7 +35,7 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
-from studio import decisions, jobs, models, state
+from studio import decisions, features, jobs, models, state
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result
@@ -47,6 +52,7 @@ LISTED_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES
 ALL_OFF = override_settings(ICD10='off', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',))
 GI_ONLY_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
 ALL_AUTO = override_settings(ICD10='on', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('all',))
+ALL_SHOW = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
 ANES = [prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES]
 DX = [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX]
 RELEASE_2 = [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM]
@@ -479,8 +485,9 @@ class WaitingStaysWaitingThroughTheJobTests(ModeCase):
 
 
 class EveryPathSendsThePairTests(ModeCase):
-    """S2: wherever a round is coded - the first round, the answered round, a Retry, a Resume, Code it, the automatic
-    round - a marked round is sent the anesthesia pair, by its own mark."""
+    """S2: wherever a round is coded - the first round, the answered round, a Retry, a Resume, Code it - a marked round
+    is sent the anesthesia pair, by its own mark; and no automatic round is ever made in an anesthesia workspace, its
+    answer step being off whatever AUTO_ANSWER says (S2's third clinical re-attack, R3-CLIN-2)."""
 
     @ALL_ON
     def test_the_answered_round_and_a_retry(self):
@@ -519,19 +526,93 @@ class EveryPathSendsThePairTests(ModeCase):
         self.assertEqual(round_.reader_run_id, reader_run.pk)
 
     @ALL_AUTO
-    def test_the_automatic_round(self):
+    def test_no_automatic_round_is_made_in_an_anesthesia_workspace(self):
+        # S2's test made an automatic round here, from the answer step's found answer, and showed it was sent the
+        # anesthesia pair; the answer step is never run in an anesthesia workspace now (R3-CLIN-2, the lead's D1057), so
+        # none is made (amended on purpose): round 1 is sent the anesthesia pair alone, nothing searched
         enc, rev, user = self.document()
         first = self.made(enc, rev, user)
         fake = self.fake_for(first, answer_finder=f.succeeded(r.finder_message([r.found('q1')])),
                              answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1')])))
         first, fake = self.code_job(first, fake)
-        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
-        self.assertEqual(systems(fake)[:2], ANES)
-        automatic = Round.objects.get(encounter=enc, number=2)
-        self.assertEqual((automatic.automatic_from_id, automatic.trigger, jobs.round_anesthesia(automatic)),
-                         (first.pk, Round.ANSWERS, MODE))
-        automatic, fake = self.code_job(automatic)
-        self.assertEqual(systems(fake), ANES)
+        self.assertEqual((fake.roles(), systems(fake)), (['reader', 'checker'], ANES))
+        self.assertEqual((first.automatic_from_id, first.answer_result), (None, None))
+        self.assertEqual(list(Round.objects.filter(encounter=enc).values_list('number', flat=True)), [1])
+
+
+class AnswerStepOffTests(ModeCase):
+    """S2's third clinical re-attack, R3-CLIN-2 (the lead's D1057; the rulings' Clarification 3): an anesthesia
+    workspace's answer step is always off - studio.features.for_workspace gives it auto_answer 'off' whatever
+    AUTO_ANSWER says - so the direction facts are only ever the office's answers, never read from the record (ruling
+    R3 (e)). The lens's job-path probe J2 (verify-r3-clinical/test_probe_r3_jobs.py) kept as a regression test, with
+    AUTO_ANSWER 'auto' and 'show': round 1 waits on the direction question, and the finder, were it asked, would read
+    an answer to it from the record; no finder request is sent, no found answer kept and no automatic round made, the
+    encounter awaits the office's answer and decisions.record refuses the waiting line. The control: a
+    gastroenterology practice's round of the same answers runs the answer step as before. Synthetic values in the code
+    shape, never coding advice."""
+
+    READING = 'Dr. A medically directed one nurse anesthetist; one case; every condition met.'
+
+    def fake(self):
+        """Round 1 as ruling R3 (e) makes it - L1 waiting on the direction question, the checker agreeing - and a
+        finder and an answer checker that would read that question's answer from the record."""
+        item = {'code': TIME, 'units': None, 'modifiers': ['QK', 'P2'], 'status': 'needs_answer', 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': ['Q1'],
+                'diagnosis_pointers': ['D1'], 'anesthesia': f.anesthesia(provider='anesthesiologist')}
+        reader = f.reader_result([item], diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')],
+                                 questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}])
+        review = {**r.review('L1', TIME, 'agree', status='needs_answer'), 'correct_units': None,
+                  'correct_modifiers': ['QK', 'P2'], 'correct_diagnosis_pointers': ['D1'], 'question_ids': ['Q1']}
+        checker = f.checker_result([review], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        found = r.found('q1', answer=self.READING, value='directed')
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)),
+                           answer_finder=f.succeeded(r.finder_message([found])),
+                           answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1')])))
+
+    def coded(self, ws=None):
+        """Round 1 of a new document of ``ws`` (the anesthesia practice by default) answered by fake(): (the encounter
+        read again, the round, its member, the fake)."""
+        enc, rev, user = self.document(ws)
+        round_, fake = self.code_job(self.made(enc, rev, user), self.fake())
+        return models.Encounter.objects.get(pk=enc.pk), round_, user, fake
+
+    def test_j2_an_anesthesia_workspace_never_searches_the_record_whatever_auto_answer_says(self):
+        # 'show' first: a round 'auto' would make is queued last, so no later subtest's job claims it
+        for name, override in (('show', ALL_SHOW), ('auto', ALL_AUTO)):
+            with self.subTest(auto_answer=name), override:
+                workspace = models.Workspace.objects.select_related('category').get(pk=self.ws.pk)
+                self.assertEqual(features.for_workspace(workspace), ('on', 'off'))
+                enc, round_, user, fake = self.coded()
+                # no finder request: the reader and the checker alone, sent the anesthesia pair
+                self.assertEqual((jobs.round_anesthesia(round_), fake.roles(), systems(fake)),
+                                 (MODE, ['reader', 'checker'], ANES))
+                self.assertIsNone(round_.answer_result)
+                self.assertFalse(models.FoundAnswer.objects.filter(round__encounter=enc).exists())
+                self.assertEqual(list(Round.objects.filter(encounter=enc).values_list('number', flat=True)), [1])
+                # the encounter awaits the office's answer, and the waiting line cannot be approved before it
+                self.assertEqual([(row['line'], row['status']) for row in round_.codes], [('L1', 'needs_answer')])
+                self.assertEqual([(q['text'], q['lines'], q['source']) for q in round_.questions],
+                                 [(DIRECTION, ['L1'], 'reader')])
+                self.assertEqual(enc.state, state.AWAITING_ANSWER)
+                self.assertEqual(WaitingStaysWaitingThroughTheJobTests.approving(enc, user, round_, 'L1', TIME),
+                                 (409, decisions.NOT_DECIDABLE['needs_answer']))
+                self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+                self.assertFalse(models.CodingAnswer.objects.filter(encounter=enc).exists())
+
+    def test_the_control_a_gastroenterology_practice_s_round_runs_the_answer_step_as_before(self):
+        gi = f.workspace('Synthetic digestive care', slug=f.GI)
+        # 'show' first: the automatic round 'auto' makes is queued last, so no later subtest's job claims it
+        for name, override, numbers in (('show', ALL_SHOW, [1]), ('auto', ALL_AUTO, [1, 2])):
+            with self.subTest(auto_answer=name), override:
+                workspace = models.Workspace.objects.select_related('category').get(pk=gi.pk)
+                self.assertEqual(features.for_workspace(workspace), ('on', name))
+                enc, round_, _user, fake = self.coded(gi)
+                self.assertEqual((jobs.round_anesthesia(round_), fake.roles(), systems(fake)[:2]),
+                                 (None, ['reader', 'checker', 'answer_finder', 'answer_checker'], DX))
+                self.assertEqual(models.FoundAnswer.objects.filter(round=round_).count(), 1)
+                # 'auto': the automatic round, made from the found answer; 'show': none
+                self.assertEqual(list(Round.objects.filter(encounter=enc).values_list('number', flat=True)), numbers)
 
 
 class SameModePairTests(ModeCase):
