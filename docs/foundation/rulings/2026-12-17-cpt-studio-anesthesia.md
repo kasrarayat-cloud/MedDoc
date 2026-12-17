@@ -80,3 +80,23 @@ stated. Synthetic data only, until he lifts it.
 which a round already keeps the CMS facts (`studio/jobs.py`, `ICD10_MODES`). The installed value is `checker`
 (`ops/install.py`), so it is the mode live anesthesia rounds will be made with. A round made with ICD-10 `off` is never
 marked.
+
+## Clarification 2, 2026-12-17 (the lead's decisions after S2's refutation rounds, D1055 and D1056; appended, nothing above changed)
+
+- **The provider is a role, never the direction relationship.** A line's provider is the role of the clinician the
+  line is for, as the record names them: anesthesiologist, nurse anesthetist, anesthesiologist assistant, or not
+  documented. Who personally performed, directed or supervised the anesthesia (the relationship the pricing
+  modifiers rest on), the most cases directed at once, whether every condition of medical direction was met, and any
+  trainee's part are the office's answers, never read from the record (R3 (e)). No line is ever for a trainee.
+- **Where the anesthesia code comes from.** The anesthesia code is chosen from the procedure done and where; the
+  procedure may be read from the note of the procedure sent with the record, which is part of anesthesia's work
+  (R3 (i)). The anesthetic, its times and the provider's role come only from the anesthesia record. The diagnosis
+  rules are the other categories' own.
+- **The once-rule.** Each code is listed once, except that when two anesthesia providers each bill the anesthetic,
+  its anesthesia code is listed once for each, on lines of their own.
+- **Waiting stays waiting.** In an anesthesia round, a line that waits for the office's answer stays waiting whatever
+  the second check says, and so does a code the second check adds that it says needs an answer: a disagreement is
+  kept beside the line and never makes it decidable before the office answers (D960: direction is never guessed). A
+  round that asked the office nothing holds such lines for a person, with CPT Studio's reason saying the direction
+  facts were never asked.
+- Nothing has been sent to the paid model, so the texts stay `anesthesia@1`.
