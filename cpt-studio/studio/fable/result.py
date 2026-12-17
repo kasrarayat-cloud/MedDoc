@@ -235,7 +235,8 @@ line toward a person, so it never makes a needs_answer or not_supported line one
 Studio's own reason (ANESTHESIA_UNREAD) and what was written kept in the round's problems (ANESTHESIA_WRITTEN); it never
 makes an answer Unreadable, and it never changes the line. A block that reads is copied onto its row as written, its
 absent fields null; a line's minutes stay in its block and its units as it wrote them (the plan's settlement a: nothing
-moves minutes into units, and no time unit is computed). The listing the checker is given carries each line's block as
+moves minutes into units, and no time unit is computed; minutes written as ASCII digits are stored as their whole
+number, S2-CLIN-4). The listing the checker is given carries each line's block as
 the reader wrote it. A review's correct_anesthesia is not read at this revision: what a review states of a block, and the
 holds on a block's times, are a later step's (the plan's section 6).
 """
@@ -400,6 +401,7 @@ ANESTHESIA_WRITTEN = '{line} {code} anesthesia details as written: {written}'
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
 _CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
 _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
+_DIGITS = re.compile('[0-9]+')  # minutes written as text: ASCII digits alone (S2-CLIN-4)
 # the block's fields that may be null, read as null when absent; kind, provider, segments and mode may not
 _ANESTHESIA_NULLABLE = ('add_on_to', 'date', 'minutes', 'physical_status', 'procedure')
 
@@ -2141,31 +2143,52 @@ def anesthesia_block(value: object) -> Optional[dict]:
     round (combine and listing with ``anesthesia``) - or None when ``value`` is not one: an object holding no key but
     ANESTHESIA_FIELDS, kind, provider and mode each one of its values (ANESTHESIA_KINDS, ANESTHESIA_PROVIDERS,
     ANESTHETIC_MODES), segments a list of {start, stop} objects, each HH:MM, add_on_to a reader line's label (L<n>) or
-    null, date YYYY-MM-DD and a day of the calendar or null, minutes a whole number of zero or more or null,
-    physical_status text that is not blank (as written) or null, and procedure {quote: text that is not blank, page: a
-    whole number of one or more, or null} or null - a field that may be null read as null when it is absent. Lenient as
-    the diagnoses are (D-F-6): it never makes an answer Unreadable, and it converts nothing - a block that reads is the
-    block as written, every field present; minutes stay minutes and never become units (the plan's settlement a)."""
+    null, date YYYY-MM-DD and a day of the calendar or null, minutes a whole number of zero or more or null (_minutes:
+    a JSON integer, or a string of ASCII digits alone - S2's clinical refutation, S2-CLIN-4), physical_status text that
+    is not blank (as written) or null, and procedure {quote: text that is not blank, page: a whole number of one or more,
+    or null} or null - a field that may be null read as null when it is absent. Lenient as the diagnoses are (D-F-6): it
+    never makes an answer Unreadable, and it converts nothing but minutes written as digits, stored as their whole
+    number - a block that reads is the block as written, every field present; minutes stay minutes and never become
+    units (the plan's settlement a)."""
     if not isinstance(value, dict) or not set(value) <= set(ANESTHESIA_FIELDS):
         return None
     if any(field not in value for field in ANESTHESIA_FIELDS if field not in _ANESTHESIA_NULLABLE):
         return None
     block = {field: value.get(field) for field in ANESTHESIA_FIELDS}
-    segments = block['segments']
+    segments, (minutes_read, minutes) = block['segments'], _minutes(block['minutes'])
     if not (block['kind'] in ANESTHESIA_KINDS and block['provider'] in ANESTHESIA_PROVIDERS
             and block['mode'] in ANESTHETIC_MODES
             and (block['add_on_to'] is None
                  or isinstance(block['add_on_to'], str) and _LINE_LABEL.fullmatch(block['add_on_to']))
             and (block['date'] is None or _iso_day(block['date']))
             and isinstance(segments, list) and all(_segment(item) for item in segments)
-            and (block['minutes'] is None or type(block['minutes']) is int and block['minutes'] >= 0)
+            and minutes_read
             and (block['physical_status'] is None
                  or isinstance(block['physical_status'], str) and block['physical_status'].strip())
             and (block['procedure'] is None or _procedure(block['procedure']))):
         return None
     procedure = block['procedure']
     return {**block, 'segments': [{'start': item['start'], 'stop': item['stop']} for item in segments],
+            'minutes': minutes,
             'procedure': None if procedure is None else {'quote': procedure['quote'], 'page': procedure.get('page')}}
+
+
+def _minutes(value: object) -> tuple[bool, Optional[int]]:
+    """(whether ``value`` reads as a block's minutes, the minutes as stored): null or absent, read as None; a whole
+    number of zero or more, written as a JSON integer; or the same written as a string of ASCII digits alone - no sign,
+    decimal point, space, separator or unit (S2's clinical refutation, S2-CLIN-4: the texts' shape had shown minutes as
+    text) - stored as its integer. Anything else does not read, as before; nor does a string of more digits than this
+    interpreter converts (int_max_str_digits), which is never raised from here."""
+    if value is None:
+        return True, None
+    if type(value) is int:
+        return value >= 0, value
+    if isinstance(value, str) and _DIGITS.fullmatch(value):
+        try:
+            return True, int(value)
+        except ValueError:
+            return False, None
+    return False, None
 
 
 def _iso_day(value: object) -> bool:

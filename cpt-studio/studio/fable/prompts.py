@@ -176,7 +176,13 @@ replacement (anchored: every anchor found exactly once, or the import fails) - t
 the checker, A1-A8 as checks and its base-units sentence; and the output contract their JSON shapes give (each reader
 code and missed code carries an "anesthesia" block, each review a "correct_anesthesia"), read by studio.fable.result.
 The DX texts and every constant they read are unchanged, so every other round's requests stay byte-identical. The
-section at the end of this module says what each text replaces and where each new paragraph stands.
+section at the end of this module says what each text replaces and where each new paragraph stands. S2's clinical
+refutation amended both texts before any paid read was sent, so they stay 'anesthesia@1' (the lead's decisions, D1055
+among them): A1 scoped to the anesthesia code and its details, its provider the role of the clinician a line is for, as
+the record names them; the reader's needs_answer meaning carrying A5's exception, said once; one sentence listing each
+code once with the two-provider exception, which A5 no longer repeats; the checker disputing a pricing modifier that
+rests on direction facts the office has not answered, never a role the record names; minutes a number in both shapes;
+and no example in the reader's document_kind.
 """
 from __future__ import annotations
 
@@ -546,16 +552,30 @@ def checker_instruction_dx(context: dict, listing: dict, facts: str = '', releas
 # requests stay byte-identical (tests/test_request_identity.py). The shared sentences the plan names are replaced, never
 # added to: the reader's "(a procedure report or visit note)" sentence by A1; _ASK's release sentence by A5, which
 # carries its own exception, so there are never two opposite orders; _CLAIM by A7; and the reader's "List each code
-# once." by A5's last sentence, which lists a code once for each anesthesia provider (the sentence is taken out of the
-# reader's status meanings, so no text holds both orders). A2, A3, A4 and A6 are a paragraph of their own after the
-# interpretation paragraph, before the ICD-10-CM one (the DX texts' place for a new paragraph), and A8 one after the
-# JSON shape. A1-A8 are the plan's words, character for character; the checker's are A1-A8 rewritten as checks - A5's
-# and A7's reach it as the shared constants reach CHECKER_SYSTEM_DX, with A5's direction facts also a check - and the
-# plan's base-units sentence, word for word: the CMS facts may give base units (the build's S4), and the text is final
-# now, so they need no anesthesia@2. No sentence here names a modifier, a code or an example (house style, as release
-# 4.1's), but A3's own "such as", which the plan gives. Fable decides every code: nothing here is a code list, a rule
-# table or a routing by code (D358, D568; tests/test_no_rule_engine.py), and a change to either text makes
-# 'anesthesia@2' (ruling R1).
+# once." by one sentence that also carries the exception for two anesthesia providers who each bill the anesthetic (the
+# lead's decision on S2's own deviation: no rule said twice, so A5 no longer says it). A2, A3, A4 and A6 are a paragraph
+# of their own after the interpretation paragraph, before the ICD-10-CM one (the DX texts' place for a new paragraph),
+# and A8 one after the JSON shape. A1-A8 are the plan's words, character for character, but A1 and A5 as S2's clinical
+# refutation amended them; the checker's are A1-A8 rewritten as checks - A5's and A7's reach it as the shared constants
+# reach CHECKER_SYSTEM_DX, with A5's direction facts also a check - and the plan's base-units sentence, word for word:
+# the CMS facts may give base units (the build's S4), and the text is final now, so they need no anesthesia@2.
+# S2's clinical refutation (the lead's decisions; made before any paid read was sent, so the texts stay 'anesthesia@1'):
+# - S2-CLIN-2: the reader's needs_answer status meaning carries A5's exception - for the direction facts a line needs an
+#   answer until the office answers them - so the reader's A5 ends at its question and the order is said once; by
+#   checked replacement in the reader alone (READER_SYSTEM_DX's meaning, and the checker, which has none, as they were);
+# - S2-CLIN-3 (the lead's D1055): a block's provider is the role of the clinician the line is for, as the record names
+#   them; who personally performed, directed or supervised, and the concurrency, are the office's answers, never read
+#   from the record - so A1, the shape's provider and the checker's agree and disagree sentences say so, and the checker
+#   disputes a pricing modifier resting on direction facts the office has not answered, never a role the record names;
+#   the assistant's value is written out ('anesthesiologist_assistant'), so no value reads like a modifier's letters;
+# - S2-CLIN-4: both shapes write minutes as a number, unquoted, as the DX shape writes its numbers (the parser reads a
+#   JSON integer or ASCII digits, studio.fable.result.anesthesia_block);
+# - S2-CLIN-5: A1 is scoped to the anesthesia code and its details; the diagnosis rules stay as they are;
+# - the reader's document_kind gives no example (the DX shape's stays in READER_SYSTEM_DX).
+# No sentence here names a modifier, a code or an example (house style, as release 4.1's), but A3's own "such as", which
+# the plan gives. Fable decides every code: nothing here is a code list, a rule table or a routing by code (D358, D568;
+# tests/test_no_rule_engine.py), and a change to either text once a paid read has been sent makes 'anesthesia@2'
+# (ruling R1).
 
 # The output contract (the plan's section 5): the block each reader code and each missed code carries under
 # ANESTHESIA_BLOCK, and each review under CORRECT_ANESTHESIA, its fields in this order, each taking the values given here
@@ -568,22 +588,32 @@ CORRECT_ANESTHESIA = 'correct_anesthesia'
 ANESTHESIA_FIELDS = ('kind', 'provider', 'add_on_to', 'date', 'segments', 'minutes', 'physical_status', 'mode',
                      'procedure')
 ANESTHESIA_KINDS = ('time', 'no_time', 'qualifying', 'separate')
-ANESTHESIA_PROVIDERS = ('anesthesiologist', 'crna', 'aa', 'resident', 'student', 'not_documented')
+# the role of the clinician a line is for, as the record names them (S2-CLIN-3, the lead's D1055): never who personally
+# performed, directed or supervised, which is the office's answer (ruling R3 (e)); the assistant's value written out
+ANESTHESIA_PROVIDERS = ('anesthesiologist', 'crna', 'anesthesiologist_assistant', 'resident', 'student',
+                        'not_documented')
 ANESTHETIC_MODES = ('general', 'spinal', 'epidural', 'peripheral_block', 'mac', 'other', 'not_documented')
 # an anesthesia round's listing: each line also carries its block as the reader wrote it (the plan's section 5: the
 # checker's listing gains the block)
 LISTING_KEYS_ANES = LISTING_KEYS_DX + (ANESTHESIA_BLOCK,)
-_ANESTHESIA_SHAPE = ('{"kind": "' + ' | '.join(ANESTHESIA_KINDS) + '", "provider": "' + ' | '.join(ANESTHESIA_PROVIDERS)
-                     + '", "add_on_to": "L<n> or null", "date": "YYYY-MM-DD or null", "segments": [{"start": "HH:MM", '
-                     '"stop": "HH:MM"}], "minutes": "whole number or null", "physical_status": "as written, or null", '
-                     '"mode": "' + ' | '.join(ANESTHETIC_MODES) + '", "procedure": {"quote": "exact words from the '
+# the block as both texts' shapes give it: the provider described as that role (S2-CLIN-3), and minutes a number written
+# unquoted, as the DX shape writes its numbers (S2-CLIN-4)
+_PROVIDER_ROLE = 'the role of the clinician this line is for, as the record names them'
+_ANESTHESIA_SHAPE = ('{"kind": "' + ' | '.join(ANESTHESIA_KINDS) + '", "provider": "' + _PROVIDER_ROLE + ': '
+                     + ' | '.join(ANESTHESIA_PROVIDERS) + '", "add_on_to": "L<n> or null", "date": "YYYY-MM-DD or null", '
+                     '"segments": [{"start": "HH:MM", "stop": "HH:MM"}], "minutes": 1, "physical_status": "as written, or '
+                     'null", "mode": "' + ' | '.join(ANESTHETIC_MODES) + '", "procedure": {"quote": "exact words from the '
                      'document", "page": 1}}')
 
-# A1-A8 and the base-units sentence, the plan's words character for character (BUILD-PLAN-v1.md, section 4)
+# A1-A8 and the base-units sentence, the plan's words character for character (BUILD-PLAN-v1.md, section 4) - but A1
+# and A5 as S2's clinical refutation amended them, by the lead's decisions: A1's second sentence scoped to the anesthesia
+# code and its details (S2-CLIN-5), its provider the role of the clinician the line is for, as the record names them
+# (S2-CLIN-3, D1055); A5 without its last sentence, which the reader's once sentence carries (no rule said twice)
 _A1 = ("You will receive one document as the original file: an anesthesia record, sometimes with the note of the "
-       "procedure it was for. Code only from the anesthesia record: the anesthetic, its times and its provider. A "
-       "procedure note alone, or a record of sedation given by the doctor doing the procedure, is not one: list no "
-       "anesthesia code from it, and say in documentation_problems what is missing.")
+       "procedure it was for. Take the anesthesia code and its details only from the anesthesia record: the "
+       "anesthetic, its times and the role of the clinician each line is for, as the record names them. A procedure "
+       "note alone, or a record of sedation given by the doctor doing the procedure, is not one: list no anesthesia "
+       "code from it, and say in documentation_problems what is missing.")
 _A2 = ("Choose the anesthesia code from the procedure done and where, by the code descriptors: the specific code first, a "
        "body region's not-otherwise-specified code before the general unlisted one. One anesthetic gets one anesthesia "
        "code, and an add-on only with its primary. When several procedures shared one anesthetic, list every code you "
@@ -599,8 +629,7 @@ _A4 = ("Report physical status and emergency status only as the anesthesia provi
 _A5 = ("Once the office has nothing to add, decide it yourself and don't ask it again, except who personally performed, "
        "directed or supervised the anesthesia, the most cases directed at once across all patients and payers, and "
        "whether every condition of medical direction was met: never read these from the record, even when it seems to "
-       "say; ask them in one question, and a line that depends on them needs an answer until the office answers. When "
-       "two anesthesia providers each bill the anesthetic, list the code once for each, on lines of their own.")
+       "say; ask them in one question, and a line that depends on them needs an answer until the office answers.")
 _A6 = ("Report a block, catheter, line or echocardiogram apart from the anesthesia only for the purpose the record "
        "documents and as the anesthetic mode allows; one that is part of the anesthetic or its monitoring is not "
        "reported. When its purpose, who placed it, whether the surgeon asked for it or whether the anesthetic depended "
@@ -614,13 +643,28 @@ _A8 = ("On a line paid by anesthesia time, give its minutes in its anesthesia de
 _BASE_UNITS = ("For a Medicare claim the facts may give CMS's base units for codes on the lines: check that one "
                "anesthetic carries the listed code with the highest, and say which you compared; base units are never "
                "a line's units.")
-# the DX sentences A1, A5 and A5's last sentence replace (the plan's section 4: replaced, never added to) - _ASK's
-# release sentence read from _ASK itself, from its first words to its full stop, never written here a second time (the
-# owner's sentences have one literal each: tests/test_r3_dx_prompts.py)
+# the DX sentences A1 and A5 replace (the plan's section 4: replaced, never added to) - _ASK's release sentence read
+# from _ASK itself, from its first words to its full stop, never written here a second time (the owner's sentences have
+# one literal each: tests/test_r3_dx_prompts.py)
 _DOCUMENT_SENTENCE = "You will receive one document (a procedure report or visit note) as the original file."
 _RELEASE_SENTENCE = _ASK[_ASK.index('Once the office has nothing to add,'):
                          _ASK.index("don't ask it again.") + len("don't ask it again.")]
+# the reader's "List each code once.", and the one sentence that carries it with the exception for two anesthesia
+# providers who each bill the anesthetic (the lead's decision on S2's own deviation)
 _ONCE_SENTENCE = ' List each code once.'
+_ONCE_SENTENCE_ANES = (' List each code once, except that when two anesthesia providers each bill the anesthetic, its '
+                       'anesthesia code is listed once for each, on lines of their own.')
+# S2-CLIN-2, in the reader alone: its needs_answer meaning from the release on - anchored on its end, so the seven words
+# before it stay READER_SYSTEM_DX's own (tests/test_r3_dx_prompts.py: no other constant holds them) - carrying A5's
+# exception; and A5's clause that said it, which the reader's A5 no longer holds (one order, said once)
+_NEEDS_ANSWER_END = 'nothing to add; the questions'
+_NEEDS_ANSWER_END_ANES = ('nothing to add - or, for who personally performed, directed or supervised the anesthesia, the '
+                          'most cases directed at once and whether every condition of medical direction was met, until '
+                          'the office answers them; the questions')
+_A5_ORDER = ', and a line that depends on them needs an answer until the office answers.'
+# the reader's document_kind: the DX shape's example, and the neutral words in its place
+_DOCUMENT_KIND = "\"short description, for example 'EGD and colonoscopy procedure report'\""
+_DOCUMENT_KIND_ANES = '"short description of the document"'
 
 
 def anchored(text: str, swaps) -> str:
@@ -637,15 +681,20 @@ def anchored(text: str, swaps) -> str:
 
 
 # _ASK with A5 in place of its release sentence (principle 7.4.11, "a question, not a default", is _ASK's first sentence,
-# kept), and _CLAIM's paragraph A7 - each one constant both anesthesia texts read, as both DX texts read _ASK and _CLAIM
+# kept), and _CLAIM's paragraph A7 - each one constant both anesthesia texts read, as both DX texts read _ASK and _CLAIM;
+# but the reader's A5 ends at its question, the order after it being its status meanings' (S2-CLIN-2: _ASK_ANES_READER)
 _ASK_ANES = anchored(_ASK, [(_RELEASE_SENTENCE, _A5)])
+_A5_READER = anchored(_A5, [(_A5_ORDER, '.')])
+_ASK_ANES_READER = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_READER)])
 _CLAIM_ANES = _A7
 # the reader's anesthesia paragraph, and the checker's checks: A1-A6 rewritten as checks (A5's direction facts among
-# them, beside _ASK_ANES), then the plan's base-units sentence
+# them, beside _ASK_ANES - a pricing modifier resting on them disputed until the office answers, never a role the
+# record names: S2-CLIN-3, D1055), then the plan's base-units sentence
 _ANESTHESIA_READER = f'{_A2} {_A3} {_A4} {_A6}'
 _ANESTHESIA_CHECKS = (
-    "Agree with an anesthesia code only when the anesthesia record supports it: the anesthetic, its times and its "
-    "provider; a procedure note alone, or a record of sedation given by the doctor doing the procedure, supports none. "
+    "Agree with an anesthesia code only when the anesthesia record supports it and its details: the anesthetic, its "
+    "times and the role of the clinician the line is for, as the record names them; a procedure note alone, or a record "
+    "of sedation given by the doctor doing the procedure, supports none. "
     "Disagree with an anesthesia code not chosen from the procedure done and where, by the code descriptors: the "
     "specific code first, a body region's not-otherwise-specified code before the general unlisted one. Disagree when "
     "one anesthetic carries more than one anesthesia code, or an add-on is listed without its primary; when several "
@@ -656,10 +705,11 @@ _ANESTHESIA_CHECKS = (
     "Disagree with a physical status or an emergency status other than as the anesthesia provider wrote it, or derived "
     "from diagnoses, the hour or the kind of procedure, and with a qualifying circumstance reported without the record "
     "documenting what it needs, or not on a line of its own; such a line's reason says whether this claim's payer pays "
-    "it, or that it depends on the payer. Disagree with a line that reads from the record who personally performed, "
-    "directed or supervised the anesthesia, the most cases directed at once across all patients and payers, or whether "
-    "every condition of medical direction was met, and with a line that depends on them and is ready before the office "
-    "answers; when two anesthesia providers each bill the anesthetic, the code is listed once for each, on lines of "
+    "it, or that it depends on the payer. Disagree with a pricing modifier that rests on facts the office has not "
+    "answered - who personally performed, directed or supervised the anesthesia, the most cases directed at once across "
+    "all patients and payers, or whether every condition of medical direction was met - and with a line that depends on "
+    "them and is ready before the office answers, never with the role of the clinician a line is for, as the record "
+    "names them; when two anesthesia providers each bill the anesthetic, the code is listed once for each, on lines of "
     "their own. Disagree with a block, catheter, line or echocardiogram reported apart from the anesthesia for a "
     "purpose the record does not document or that the anesthetic mode does not allow, and with one that is part of the "
     "anesthetic or its monitoring; when its purpose, who placed it, whether the surgeon asked for it or whether the "
@@ -674,14 +724,16 @@ _A8_CHECKS = ("On a line paid by anesthesia time, its minutes belong in its anes
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     (_DOCUMENT_SENTENCE, _A1),
-    (_ASK, _ASK_ANES),
+    (_ASK, _ASK_ANES_READER),
     (_CLAIM, _CLAIM_ANES),
     (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_READER}\n\n'),
+    (_DOCUMENT_KIND, _DOCUMENT_KIND_ANES),
     ('      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
     ('\n}\n\nQuestions. Write every question once', f'\n}}\n\n{_A8}\n\nQuestions. Write every question once'),
-    (_ONCE_SENTENCE, ''),
+    (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_ANES),
+    (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
 ])
 CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     (_ASK, _ASK_ANES),

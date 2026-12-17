@@ -3,7 +3,9 @@
 
 - anesthesia_block: the block as written, every field present (an absent field that may be null read as null) when it
   holds exactly the plan's fields, each in its values; None for anything else - a missing field that may not be null, a
-  key outside the fields, a value outside its values, no object.
+  key outside the fields, a value outside its values, no object. S2's clinical refutation: minutes written as ASCII
+  digits alone read as their whole number, as a JSON integer does, and anything else written as text still reads as no
+  block (S2-CLIN-4); the assistant's provider value is written out, 'aa' no longer one (S2-CLIN-3).
 - combine with ``anesthesia``: each code row - the reader's lines and the checker's missed codes - carries its block. A
   missing or unreadable block holds a ready line (to needs_review) and keeps every other status - S2's clinical
   refutation, S2-CLIN-1: a needs_answer line stays needs_answer and a not_supported line not_supported, so the
@@ -22,6 +24,7 @@
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
 import json
+import sys
 from types import SimpleNamespace
 
 from django.test import SimpleTestCase
@@ -131,7 +134,8 @@ class AnesthesiaBlockTests(SimpleTestCase):
                 self.assertIsNone(result.anesthesia_block({**f.anesthesia(), field: None}))
         outside = {
             'kind': ('Time', 'time ', 'anesthesia', 'units', 7, True, ['time']),
-            'provider': ('CRNA', 'nurse', 'anesthesiologist assistant', '', None),
+            'provider': ('CRNA', 'nurse', 'anesthesiologist assistant', 'anesthesiologist-assistant', 'aa', 'AA', '',
+                         None),
             'mode': ('MAC', 'regional', 'block', ''),
             'add_on_to': ('l1', 'L0', 'L01', 'M1', 'D1', '1', 1, ' L1', 'L1 ', ['L1'], ''),
             'date': ('2026-02-30', '2026-1-5', '2026-13-01', '05/10/2026', '20261005', '2026-10-05T08:02', 20261005,
@@ -141,7 +145,10 @@ class AnesthesiaBlockTests(SimpleTestCase):
                          [{'start': '08:60', 'stop': '09:00'}], [{'start': '08:02'}],
                          [{'start': '08:02', 'stop': '08:29', 'minutes': 27}], [{'start': 802, 'stop': 829}],
                          [{'start': '08:02:00', 'stop': '08:29'}], [None]),
-            'minutes': (-1, 27.0, '27', True, [27], 27.5),
+            # minutes as text other than ASCII digits alone: a sign, a decimal point, a unit, a space, a line break, a
+            # separator, an exponent, a base, other scripts' digits (S2-CLIN-4)
+            'minutes': (-1, 27.0, True, [27], 27.5, '-1', '+27', '27.0', '27 min', ' 27', '27 ', '27\n', '', '2_7',
+                        '1,000', '1e3', '0x1B', '\uff12\uff17', '\u0662\u0667', '\u00b2'),
             'physical_status': ('', '  ', 2, ['P2'], {'class': 2}),
             'procedure': ('colonoscopy', {'quote': ''}, {'quote': '   ', 'page': 1}, {'page': 1},
                           {'quote': 'colonoscopy', 'page': 0}, {'quote': 'colonoscopy', 'page': '1'},
@@ -156,6 +163,34 @@ class AnesthesiaBlockTests(SimpleTestCase):
         for value in (None, [], [f.anesthesia()], 'time', 27, True, json.dumps(f.anesthesia())):
             with self.subTest(value=value):
                 self.assertIsNone(result.anesthesia_block(value))
+
+    def test_minutes_written_as_ascii_digits_read_as_their_whole_number(self):
+        # S2's clinical refutation, S2-CLIN-4: the texts' shape showed minutes as text while the reader took a JSON
+        # integer alone - now a whole number reads either way, and is stored as an integer
+        for written, stored in (('27', 27), ('0', 0), ('027', 27), ('480', 480), (27, 27), (0, 0), (None, None)):
+            with self.subTest(minutes=written):
+                read = result.anesthesia_block({**f.anesthesia(), 'minutes': written})
+                self.assertEqual(read, {**f.anesthesia(), 'minutes': stored})
+                self.assertIs(type(read['minutes']), type(stored))
+                self.assertEqual(list(read), list(prompts.ANESTHESIA_FIELDS))
+        self.assertEqual(result.anesthesia_block(without(f.anesthesia(), 'minutes'))['minutes'], None)
+
+    def test_a_digit_string_the_interpreter_cannot_convert_is_no_block_and_raises_nothing(self):
+        limit = sys.get_int_max_str_digits()
+        if not limit:
+            self.skipTest('this interpreter converts digit strings of any length')
+        self.assertIsNone(result.anesthesia_block({**f.anesthesia(), 'minutes': '9' * (limit + 1)}))
+        self.assertEqual(result.anesthesia_block({**f.anesthesia(), 'minutes': '1' + '0' * (limit - 1)})['minutes'],
+                         10 ** (limit - 1))
+
+    def test_the_assistant_s_value_is_written_out(self):
+        # S2's clinical refutation, S2-CLIN-3: the provider is the role of the clinician the line is for, as the record
+        # names them; the assistant's value no longer reads like a modifier's letters
+        self.assertIn('anesthesiologist_assistant', prompts.ANESTHESIA_PROVIDERS)
+        self.assertNotIn('aa', prompts.ANESTHESIA_PROVIDERS)
+        block = f.anesthesia(provider='anesthesiologist_assistant')
+        self.assertEqual(result.anesthesia_block(block), block)
+        self.assertIsNone(result.anesthesia_block(f.anesthesia(provider='aa')))
 
 
 class CombineTests(SimpleTestCase):
@@ -297,6 +332,17 @@ class CombineTests(SimpleTestCase):
                 self.assertEqual((row['units'], row['anesthesia']['minutes']), (units, block['minutes']))
                 self.assertNotIn('time_units', row)
                 self.assertNotIn('time_units', row['anesthesia'])
+
+    def test_minutes_written_as_digits_reach_the_row_as_a_number_and_hold_nothing(self):
+        # S2-CLIN-4: the block reads, so its ready line is not held, and the row keeps the minutes as an integer; the
+        # checker is listed the block exactly as the reader wrote it
+        line = coded(TIME, 'ready', {**f.anesthesia(), 'minutes': '27'})
+        reader, checker = round_of([line])
+        (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        self.assertEqual((row['status'], row['anesthesia']['minutes'], row['units']), ('ready', 27, None))
+        self.assertNotIn('studio_reason', row)
+        listed = result.listing(reader, diagnoses=True, anesthesia=True)
+        self.assertEqual(listed['lines'][0]['anesthesia']['minutes'], '27')
 
     def test_a_line_another_rule_held_keeps_that_rule_s_reason(self):
         # D-R32-1 holds a ready line its review states other units of, with HELD_WHILE_AGREEING, which the page reads as

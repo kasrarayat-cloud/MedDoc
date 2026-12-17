@@ -2,13 +2,21 @@
 anesthesia texts, READER_SYSTEM_ANES and CHECKER_SYSTEM_ANES (studio/fable/prompts.py).
 
 - Each is the matching DX text rebuilt by checked replacement, rebuilt here again from the DX text with the plan's own
-  words - A1-A8 and the base-units sentence, written below as literals taken from the plan, character for character -
-  and the checker's checks, pinned here as words: equal, so every DX sentence the plan does not name is kept in its
-  place, and nothing else was added.
+  words - A1-A8 and the base-units sentence, written below as literals taken from the plan, character for character, but
+  A1 and A5 as S2's clinical refutation amended them - and the checker's checks, pinned here as words: equal, so every
+  DX sentence the plan does not name is kept in its place, and nothing else was added.
 - The shared sentences the plan names are replaced, never added to: the reader's document sentence by A1; _ASK's
   release sentence by A5 (so there are never two opposite orders), principle 7.4.11 staying _ASK's first sentence; _CLAIM
-  by A7; and the reader's "List each code once." by A5's last sentence, the once-for-each-provider order - taken out of
-  the status meanings, so no text holds both.
+  by A7; and the reader's "List each code once." by one sentence carrying the exception for two anesthesia providers
+  who each bill the anesthetic, which A5 no longer says (the lead's decision on S2's own deviation: no rule said twice).
+- S2's clinical refutation, each by checked replacement (RefutationRepairTests, one test a repair): the reader's
+  needs_answer meaning carries A5's exception for the direction facts, the reader's A5 ending at its question - one
+  order, said once (S2-CLIN-2); a block's provider is the role of the clinician the line is for, as the record names
+  them, the checker disputing a pricing modifier that rests on direction facts the office has not answered and never a
+  role the record names, the assistant's value written out (S2-CLIN-3, the lead's D1055); minutes a number in both
+  shapes (S2-CLIN-4); A1 scoped to the anesthesia code and its details, the diagnosis rules as they were (S2-CLIN-5);
+  the reader's document_kind with no example (the DX reader's keeps it). The texts stay 'anesthesia@1': no paid read
+  had been sent.
 - The DX texts, release 2's and every shared constant are byte for byte what they were (their sha256 as measured on the
   tree before this step, 4bb5a39a), so every other round's requests are as before (tests/test_request_identity.py pins
   the requests themselves); the two new texts are pinned by their sha256.
@@ -35,11 +43,15 @@ from studio.fable import prompts
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'studio' / 'fable' / 'prompts.py'
 
-# The plan's words (BUILD-PLAN-v1.md, section 4), character for character
+# The plan's words (BUILD-PLAN-v1.md, section 4), character for character - but A1 and A5 as S2's clinical refutation
+# amended them by the lead's decisions: A1's second sentence scoped to the anesthesia code and its details (S2-CLIN-5),
+# its provider the role of the clinician the line is for, as the record names them (S2-CLIN-3, D1055); A5 without its
+# last sentence (no rule said twice), and the reader's without its needs-answer clause (S2-CLIN-2)
 A1 = ('You will receive one document as the original file: an anesthesia record, sometimes with the note of the '
-      'procedure it was for. Code only from the anesthesia record: the anesthetic, its times and its provider. A '
-      'procedure note alone, or a record of sedation given by the doctor doing the procedure, is not one: list no '
-      'anesthesia code from it, and say in documentation_problems what is missing.')
+      'procedure it was for. Take the anesthesia code and its details only from the anesthesia record: the '
+      'anesthetic, its times and the role of the clinician each line is for, as the record names them. A procedure '
+      'note alone, or a record of sedation given by the doctor doing the procedure, is not one: list no anesthesia '
+      'code from it, and say in documentation_problems what is missing.')
 A2 = ('Choose the anesthesia code from the procedure done and where, by the code descriptors: the specific code '
       "first, a body region's not-otherwise-specified code before the general unlisted one. One anesthetic gets "
       'one anesthesia code, and an add-on only with its primary. When several procedures shared one anesthetic, '
@@ -57,8 +69,11 @@ A5 = ("Once the office has nothing to add, decide it yourself and don't ask it a
       'performed, directed or supervised the anesthesia, the most cases directed at once across all patients and '
       'payers, and whether every condition of medical direction was met: never read these from the record, even '
       'when it seems to say; ask them in one question, and a line that depends on them needs an answer until the '
-      'office answers. When two anesthesia providers each bill the anesthetic, list the code once for each, on '
-      'lines of their own.')
+      'office answers.')
+A5_READER = ("Once the office has nothing to add, decide it yourself and don't ask it again, except who personally "
+             'performed, directed or supervised the anesthesia, the most cases directed at once across all patients '
+             'and payers, and whether every condition of medical direction was met: never read these from the record, '
+             'even when it seems to say; ask them in one question.')
 A6 = ('Report a block, catheter, line or echocardiogram apart from the anesthesia only for the purpose the record '
       'documents and as the anesthetic mode allows; one that is part of the anesthetic or its monitoring is not '
       'reported. When its purpose, who placed it, whether the surgeon asked for it or whether the anesthetic '
@@ -73,10 +88,12 @@ BASE_UNITS = ("For a Medicare claim the facts may give CMS's base units for code
               'anesthetic carries the listed code with the highest, and say which you compared; base units are '
               "never a line's units.")
 
-# the checker's checks - A1-A6 rewritten as checks, then the plan's base-units sentence - and its A8, pinned as words
+# the checker's checks - A1-A6 rewritten as checks, then the plan's base-units sentence - and its A8, pinned as words;
+# the agree sentence and the direction facts' sentence as S2-CLIN-3 (D1055) amended them
 CHECKS = (
-    "Agree with an anesthesia code only when the anesthesia record supports it: the anesthetic, its times and its "
-    "provider; a procedure note alone, or a record of sedation given by the doctor doing the procedure, supports none. "
+    "Agree with an anesthesia code only when the anesthesia record supports it and its details: the anesthetic, its "
+    "times and the role of the clinician the line is for, as the record names them; a procedure note alone, or a record "
+    "of sedation given by the doctor doing the procedure, supports none. "
     "Disagree with an anesthesia code not chosen from the procedure done and where, by the code descriptors: the "
     "specific code first, a body region's not-otherwise-specified code before the general unlisted one. Disagree when "
     "one anesthetic carries more than one anesthesia code, or an add-on is listed without its primary; when several "
@@ -87,10 +104,11 @@ CHECKS = (
     "Disagree with a physical status or an emergency status other than as the anesthesia provider wrote it, or derived "
     "from diagnoses, the hour or the kind of procedure, and with a qualifying circumstance reported without the record "
     "documenting what it needs, or not on a line of its own; such a line's reason says whether this claim's payer pays "
-    "it, or that it depends on the payer. Disagree with a line that reads from the record who personally performed, "
-    "directed or supervised the anesthesia, the most cases directed at once across all patients and payers, or whether "
-    "every condition of medical direction was met, and with a line that depends on them and is ready before the office "
-    "answers; when two anesthesia providers each bill the anesthetic, the code is listed once for each, on lines of "
+    "it, or that it depends on the payer. Disagree with a pricing modifier that rests on facts the office has not "
+    "answered - who personally performed, directed or supervised the anesthesia, the most cases directed at once across "
+    "all patients and payers, or whether every condition of medical direction was met - and with a line that depends on "
+    "them and is ready before the office answers, never with the role of the clinician a line is for, as the record "
+    "names them; when two anesthesia providers each bill the anesthetic, the code is listed once for each, on lines of "
     "their own. Disagree with a block, catheter, line or echocardiogram reported apart from the anesthesia for a "
     "purpose the record does not document or that the anesthetic mode does not allow, and with one that is part of the "
     "anesthetic or its monitoring; when its purpose, who placed it, whether the surgeon asked for it or whether the "
@@ -104,6 +122,25 @@ DOCUMENT_SENTENCE = 'You will receive one document (a procedure report or visit 
 RELEASE_SENTENCE = "Once the office has nothing to add, decide it yourself; don't ask it again."
 CLAIM_START = 'Bill what this clinician did'
 ONCE_SENTENCE = 'List each code once.'
+# S2's clinical refutation, the reader's sentences in place of the DX reader's: its needs_answer meaning carrying A5's
+# exception (S2-CLIN-2; the DX meaning from its release on, and the anesthesia reader's), the one sentence that lists
+# each code once with the two-provider exception (the lead's decision on S2's own deviation), and its document_kind
+# with no example (the DX shape's, and the anesthesia reader's)
+NEEDS_ANSWER_DX = ('"needs_answer": the code depends on a fact the document does not settle, until the office has '
+                   'nothing to add; the questions its "question_ids" name say what.')
+NEEDS_ANSWER_ANES = ('"needs_answer": the code depends on a fact the document does not settle, until the office has '
+                     'nothing to add - or, for who personally performed, directed or supervised the anesthesia, the '
+                     'most cases directed at once and whether every condition of medical direction was met, until the '
+                     'office answers them; the questions its "question_ids" name say what.')
+ONCE_ANES = ('List each code once, except that when two anesthesia providers each bill the anesthetic, its anesthesia '
+             'code is listed once for each, on lines of their own.')
+DOCUMENT_KIND_DX = "short description, for example 'EGD and colonoscopy procedure report'"
+DOCUMENT_KIND_ANES = 'short description of the document'
+# the direction facts' order A5's clause gave, which the reader's status meanings now carry
+A5_ORDER = ', and a line that depends on them needs an answer until the office answers.'
+# the block's provider: the role of the clinician the line is for, as the record names them (S2-CLIN-3, D1055)
+PROVIDER_ROLE = 'the role of the clinician this line is for, as the record names them'
+PROVIDER_VALUES = 'anesthesiologist | crna | anesthesiologist_assistant | resident | student | not_documented'
 # principle 7.4.11, "output a question, not a default": _ASK's first sentence, kept
 ASK_FIRST = ("If a code, its units or modifiers, a diagnosis, or whether to bill a service depends on a fact the note "
              "leaves missing, unclear or contradictory, on the doctor's own judgment, or on a payer or practice rule "
@@ -111,9 +148,9 @@ ASK_FIRST = ("If a code, its units or modifiers, a diagnosis, or whether to bill
 # the block's fields and values (the plan's section 5), written out here so the module's tuples are checked against them
 FIELDS = ['kind', 'provider', 'add_on_to', 'date', 'segments', 'minutes', 'physical_status', 'mode', 'procedure']
 SHAPE = {'kind': 'time | no_time | qualifying | separate',
-         'provider': 'anesthesiologist | crna | aa | resident | student | not_documented',
+         'provider': f'{PROVIDER_ROLE}: {PROVIDER_VALUES}',
          'add_on_to': 'L<n> or null', 'date': 'YYYY-MM-DD or null', 'segments': [{'start': 'HH:MM', 'stop': 'HH:MM'}],
-         'minutes': 'whole number or null', 'physical_status': 'as written, or null',
+         'minutes': 1, 'physical_status': 'as written, or null',
          'mode': 'general | spinal | epidural | peripheral_block | mac | other | not_documented',
          'procedure': {'quote': 'exact words from the document', 'page': 1}}
 # sha256 of the texts and constants that must not move, as measured on the tree before this step (4bb5a39a)
@@ -129,10 +166,12 @@ UNCHANGED = {
     '_LINK': '8243f5df361d0a3badbda2f22b0b3fe951b4e5277b9a62e7d7f71a2b03607bf0',
     '_INTERPRETATION': '5b82913f336a28581cb9661bdfc6d35197aef7ab294da17c6ee3907eae4ed0c1',
 }
-# the two texts anesthesia@1 sends, pinned: a change to either is a change of mode (anesthesia@2, ruling R1)
+# the two texts anesthesia@1 sends, pinned: a change to either once a paid read has been sent is a change of mode
+# (anesthesia@2, ruling R1). Re-pinned on purpose by S2's clinical refutation, before any paid read (they were b32549be
+# and 8cfdf123), so they stay anesthesia@1
 ANESTHESIA_TEXTS = {
-    'READER_SYSTEM_ANES': 'b32549beafb32f055c1f14e448d782923b60b41226a725fb99727d9dc112bd02',
-    'CHECKER_SYSTEM_ANES': '8cfdf1230e8429aef82f1ebd0017fe6bd427eef6d3646f27040b68c982d5ba15',
+    'READER_SYSTEM_ANES': '66a867ebdac489a0e0db95af7908682dbb913c6f27e307a08c3086f3f59a1ec5',
+    'CHECKER_SYSTEM_ANES': '0277f5594722fab79fbf557f5b9e1e2ebe657f029ce6dc49eab34cef4c12129a',
 }
 # a modifier as a claim writes it (two capitals or a capital and a digit), a CPT code's shape, and an example's words
 MODIFIER_WORD = re.compile(r'(?<![A-Za-z0-9])(?:[A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])(?![A-Za-z0-9])')
@@ -152,8 +191,8 @@ def rebuilt(text: str, swaps) -> str:
     return text
 
 
-def ask_anes() -> str:
-    return rebuilt(prompts._ASK, [(RELEASE_SENTENCE, A5)])
+def ask_anes(a5=A5) -> str:
+    return rebuilt(prompts._ASK, [(RELEASE_SENTENCE, a5)])
 
 
 def shape_line(key: str) -> str:
@@ -163,14 +202,16 @@ def shape_line(key: str) -> str:
 def reader_rebuilt() -> str:
     return rebuilt(prompts.READER_SYSTEM_DX, [
         (DOCUMENT_SENTENCE, A1),
-        (prompts._ASK, ask_anes()),
+        (prompts._ASK, ask_anes(A5_READER)),
         (prompts._CLAIM, A7),
         (f'\n\n{prompts._INTERPRETATION}\n\n', f'\n\n{prompts._INTERPRETATION}\n\n{A2} {A3} {A4} {A6}\n\n'),
+        (f'"document_kind": "{DOCUMENT_KIND_DX}"', f'"document_kind": "{DOCUMENT_KIND_ANES}"'),
         ('"diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
          '"diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
          f'      {shape_line("anesthesia")}\n    }}'),
         ('\n}\n\nQuestions.', f'\n}}\n\n{A8}\n\nQuestions.'),
-        (f' {ONCE_SENTENCE}', ''),
+        (NEEDS_ANSWER_DX, NEEDS_ANSWER_ANES),
+        (ONCE_SENTENCE, ONCE_ANES),
     ])
 
 
@@ -208,15 +249,21 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
         self.assertEqual(prompts.CHECKER_SYSTEM_ANES, checker_rebuilt())
 
     def test_the_plan_s_words_are_in_each_text_once(self):
-        for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5), ('A6', A6), ('A7', A7),
+        for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5_READER), ('A6', A6), ('A7', A7),
                            ('A8', A8)):
             with self.subTest(part=name):
                 self.assertEqual(prompts.READER_SYSTEM_ANES.count(text), 1)
+        for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5), ('A6', A6), ('A7', A7),
+                           ('A8', A8)):
+            with self.subTest(constant=name):
                 self.assertEqual(getattr(prompts, f'_{name}'), text)
-        # the checker reads A5 and A7 as the reader does (the shared constants), and the base-units sentence alone
-        for text, count in ((A5, 1), (A7, 1), (BASE_UNITS, 1), (A1, 0), (A2, 0), (A3, 0), (A4, 0), (A6, 0), (A8, 0)):
+        # the checker reads A5 and A7 as the reader does (the shared constants) - A5 with the clause the reader's status
+        # meanings carry instead (S2-CLIN-2) - and the base-units sentence alone
+        for text, count in ((A5, 1), (A7, 1), (BASE_UNITS, 1), (A1, 0), (A2, 0), (A3, 0), (A4, 0), (A6, 0), (A8, 0),
+                            (A5_READER, 0)):
             with self.subTest(checker=text[:40]):
                 self.assertEqual(prompts.CHECKER_SYSTEM_ANES.count(text), count)
+        self.assertEqual(prompts.READER_SYSTEM_ANES.count(A5), 0)
         self.assertNotIn(BASE_UNITS, prompts.READER_SYSTEM_ANES)  # the reader is never told base units (settlement c)
 
     def test_the_named_sentences_are_replaced_never_added_to(self):
@@ -225,19 +272,22 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
                 self.assertNotIn(RELEASE_SENTENCE, text)
                 self.assertNotIn(CLAIM_START, text)
                 self.assertNotIn('Leave out a service the clinician performed', text)  # all of _CLAIM, A7's place
-                self.assertNotIn(ONCE_SENTENCE, text)  # the once-for-each-provider order (A5) alone
+                self.assertNotIn(ONCE_SENTENCE, text)  # the reader's carries the two-provider exception (ONCE_ANES)
         self.assertNotIn('(a procedure report or visit note)', prompts.READER_SYSTEM_ANES)
         self.assertIn('List each diagnosis once.', prompts.READER_SYSTEM_ANES)  # the diagnoses' order stays
-        # A5 stands where the release sentence stood: between the ask and what not to ask
-        for text in (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES):
-            self.assertIn(f"don't decide it yourself. {A5} Don't ask about what the code set", text)
+        # A5 stands where the release sentence stood: between the ask and what not to ask - the reader's ending at its
+        # question
+        for text, a5 in ((prompts.READER_SYSTEM_ANES, A5_READER), (prompts.CHECKER_SYSTEM_ANES, A5)):
+            self.assertIn(f"don't decide it yourself. {a5} Don't ask about what the code set", text)
 
     def test_principle_7_4_11_stays_the_ask_sentence_s_first(self):
         self.assertTrue(prompts._ASK.startswith(ASK_FIRST))
         self.assertTrue(prompts._ASK_ANES.startswith(ASK_FIRST))
-        for text in (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES):
-            self.assertEqual(text.count(prompts._ASK_ANES), 1)
+        for text, a5 in ((prompts.READER_SYSTEM_ANES, A5_READER), (prompts.CHECKER_SYSTEM_ANES, A5)):
+            self.assertTrue(ask_anes(a5).startswith(ASK_FIRST))
+            self.assertEqual(text.count(ask_anes(a5)), 1)
             self.assertEqual(text.count(ASK_FIRST), 1)
+        self.assertEqual(prompts._ASK_ANES, ask_anes())
 
     def test_the_new_paragraphs_stand_in_their_places(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
@@ -315,6 +365,15 @@ class AnchorsAreCheckedAtImportTests(SimpleTestCase):
             # the claim paragraph written twice in the checker
             'the checker\'s claim doubled': ('CHECKER_SYSTEM_DX', '""" + _CLAIM + """',
                                               '""" + _CLAIM + """\n\n""" + _CLAIM + """'),
+            # S2's clinical refutation's anchors in the reader: the needs_answer meaning's end, rewritten (S2-CLIN-2),
+            # and the document_kind example, written twice
+            'the needs_answer meaning\'s end lost': ('READER_SYSTEM_DX', 'nothing to add; the questions',
+                                                     'nothing to add: the questions'),
+            'the document_kind example doubled': (
+                'READER_SYSTEM_DX', '"document_kind": "short description, for example \'EGD and colonoscopy procedure '
+                                    'report\'",',
+                '"document_kind": "short description, for example \'EGD and colonoscopy procedure report\'", "kind": '
+                '"short description, for example \'EGD and colonoscopy procedure report\'",'),
         }
         for name, (literal, old, new) in cases.items():
             with self.subTest(case=name):
@@ -329,7 +388,7 @@ class OutputContractTests(SimpleTestCase):
     def test_the_contract_s_values_are_the_plan_s(self):
         self.assertEqual(list(prompts.ANESTHESIA_FIELDS), FIELDS)
         self.assertEqual(' | '.join(prompts.ANESTHESIA_KINDS), SHAPE['kind'])
-        self.assertEqual(' | '.join(prompts.ANESTHESIA_PROVIDERS), SHAPE['provider'])
+        self.assertEqual(f'{PROVIDER_ROLE}: ' + ' | '.join(prompts.ANESTHESIA_PROVIDERS), SHAPE['provider'])
         self.assertEqual(' | '.join(prompts.ANESTHETIC_MODES), SHAPE['mode'])
         self.assertEqual((prompts.ANESTHESIA_BLOCK, prompts.CORRECT_ANESTHESIA), ('anesthesia', 'correct_anesthesia'))
 
@@ -360,8 +419,9 @@ class OutputContractTests(SimpleTestCase):
 class HouseStyleTests(SimpleTestCase):
     def new_words(self) -> dict:
         """What this step wrote in its own words: the checker's checks (but the plan's base-units sentence), its A8,
-        and the shape's values."""
-        return {'checks': CHECKS.replace(BASE_UNITS, ''), 'A8 checks': A8_CHECKS, 'shape': json.dumps(SHAPE)}
+        and the shape's values; and the sentences S2's clinical refutation wrote in the reader."""
+        return {'checks': CHECKS.replace(BASE_UNITS, ''), 'A8 checks': A8_CHECKS, 'shape': json.dumps(SHAPE),
+                'needs_answer': NEEDS_ANSWER_ANES, 'once': ONCE_ANES, 'document_kind': DOCUMENT_KIND_ANES}
 
     def test_no_sentence_this_step_wrote_names_a_modifier_a_code_or_an_example(self):
         for name, text in self.new_words().items():
@@ -374,10 +434,107 @@ class HouseStyleTests(SimpleTestCase):
                     self.assertNotIn(words, text)
 
     def test_the_plan_s_words_name_no_modifier_or_code_and_a3_alone_gives_an_example(self):
-        for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5), ('A6', A6), ('A7', A7),
-                           ('A8', A8), ('base units', BASE_UNITS)):
+        for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5), ('A5 reader', A5_READER),
+                           ('A6', A6), ('A7', A7), ('A8', A8), ('base units', BASE_UNITS)):
             with self.subTest(part=name):
                 self.assertEqual(MODIFIER_WORD.findall(text), [])
                 self.assertEqual(CODE_WORD.findall(text), [])
                 examples = [words for words in EXAMPLE_WORDS if words in text]
                 self.assertEqual(examples, ['such as'] if name == 'A3' else [])
+
+
+def block_shapes(text: str) -> list:
+    """Each anesthesia block a text's JSON shape gives: the reader's code's, or the checker's review's correct_anesthesia
+    and its missed code's anesthesia."""
+    shape = shape_of(text)
+    if 'codes' in shape:
+        return [shape['codes'][0]['anesthesia']]
+    return [shape['reviews'][0]['correct_anesthesia'], shape['missed_codes'][0]['anesthesia']]
+
+
+class RefutationRepairTests(SimpleTestCase):
+    """S2's clinical refutation, one test a repair, each on the texts as sent: each fails on S2's texts (the fails-before
+    run) and on the mutation that puts its defect back."""
+
+    def test_s2_clin_2_the_reader_gives_the_direction_facts_order_once_in_its_status_meanings(self):
+        reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
+        # the needs_answer meaning carries A5's exception, in the status meanings' paragraph, after ready's
+        self.assertEqual(reader.count(NEEDS_ANSWER_ANES), 1)
+        self.assertNotIn(NEEDS_ANSWER_DX, reader)
+        (paragraph,) = [part for part in reader.split('\n\n') if part.startswith('Status meanings. ')]
+        self.assertIn(f'and a human coder can approve it. {NEEDS_ANSWER_ANES} "not_supported": ', paragraph)
+        # said once: the reader's A5 ends at its question, so no other sentence orders a line's status for them
+        self.assertEqual(reader.count('until the office answers'), 1)
+        self.assertNotIn(A5_ORDER, reader)
+        self.assertIn("ask them in one question. Don't ask about what the code set", reader)
+        # in the reader alone: the DX reader's meaning as it was, and the checker - no status meanings - keeps A5's clause
+        self.assertEqual(prompts.READER_SYSTEM_DX.count(NEEDS_ANSWER_DX), 1)
+        self.assertNotIn('Status meanings.', checker)
+        self.assertEqual(checker.count(A5_ORDER), 1)
+
+    def test_s2_clin_3_the_provider_is_the_role_the_record_names_and_no_sentence_forbids_it(self):
+        reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
+        # A1 and the checker's agree sentence: the role of the clinician the line is for, as the record names them
+        self.assertIn('the anesthetic, its times and the role of the clinician each line is for, as the record names '
+                      'them.', reader)
+        self.assertIn('Agree with an anesthesia code only when the anesthesia record supports it and its details: the '
+                      'anesthetic, its times and the role of the clinician the line is for, as the record names them;',
+                      checker)
+        # the checker disputes a pricing modifier resting on the direction facts the office has not answered, never a
+        # role the record names; no sentence calls reading a provider from the record a fault
+        self.assertIn('Disagree with a pricing modifier that rests on facts the office has not answered - who '
+                      'personally performed, directed or supervised the anesthesia, the most cases directed at once '
+                      'across all patients and payers, or whether every condition of medical direction was met - and '
+                      'with a line that depends on them and is ready before the office answers, never with the role of '
+                      'the clinician a line is for, as the record names them;', checker)
+        for text in (reader, checker):
+            with self.subTest(text=text[:40]):
+                self.assertNotIn('reads from the record who personally performed', text)
+                self.assertNotIn('its provider', text)
+                # the direction facts stay the office's answers, never read from the record (ruling R3 (e))
+                self.assertEqual(text.count('never read these from the record, even when it seems to say'), 1)
+                # each shape's provider: that role, its values the contract's, the assistant's written out
+                for block in block_shapes(text):
+                    self.assertEqual(block['provider'], f'{PROVIDER_ROLE}: {PROVIDER_VALUES}')
+                self.assertEqual(re.findall(r'(?<![A-Za-z_])aa(?![A-Za-z_])', text), [])
+        self.assertEqual(prompts.ANESTHESIA_PROVIDERS, tuple(PROVIDER_VALUES.split(' | ')))
+
+    def test_s2_clin_4_both_shapes_give_minutes_as_a_number(self):
+        for text in (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES):
+            with self.subTest(text=text[:40]):
+                for block in block_shapes(text):
+                    self.assertIs(type(block['minutes']), int)  # unquoted, as the DX shape writes "units": 1
+                    self.assertEqual(block['minutes'], shape_of(prompts.READER_SYSTEM_DX)['codes'][0]['units'])
+                self.assertNotIn('"minutes": "', text)
+
+    def test_s2_clin_5_a1_takes_the_anesthesia_code_and_its_details_alone_from_the_record(self):
+        reader = prompts.READER_SYSTEM_ANES
+        self.assertIn('Take the anesthesia code and its details only from the anesthesia record: ', reader)
+        self.assertNotIn('Code only from the anesthesia record', reader)
+        # the diagnosis rules stay as they are: each text's ICD-10-CM paragraph is its DX text's, the first-listed rule
+        # among them
+        for text, dx in ((reader, prompts.READER_SYSTEM_DX), (prompts.CHECKER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_DX)):
+            with self.subTest(text=text[:40]):
+                (paragraph,) = [part for part in text.split('\n\n') if part.startswith('Also ')]
+                self.assertEqual([part for part in dx.split('\n\n') if part.startswith('Also ')], [paragraph])
+                self.assertEqual(paragraph.count('for a procedure, its reason, or the confirmed postoperative diagnosis '
+                                                 'when it differs'), 1)
+
+    def test_one_sentence_lists_each_code_once_with_the_two_provider_exception(self):
+        # the lead's decision on S2's own deviation: one sentence carries both, where the DX reader's "List each code
+        # once." stands, and A5 no longer says it - no rule said twice, in either text
+        reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
+        self.assertEqual(reader.count(ONCE_ANES), 1)
+        self.assertIn(f'list only close calls, with the reason. {ONCE_ANES} The same meanings hold for each diagnosis.',
+                      reader)
+        self.assertEqual(reader.count('once for each'), 1)
+        self.assertEqual(checker.count('once for each'), 1)  # its checks' own
+        for text in (reader, checker):
+            self.assertNotIn('When two anesthesia providers each bill the anesthetic', text)
+
+    def test_the_reader_s_document_kind_gives_no_example(self):
+        reader = prompts.READER_SYSTEM_ANES
+        self.assertEqual(shape_of(reader)['document_kind'], DOCUMENT_KIND_ANES)
+        self.assertNotIn('EGD', reader)
+        self.assertNotIn('for example', reader)
+        self.assertEqual(shape_of(prompts.READER_SYSTEM_DX)['document_kind'], DOCUMENT_KIND_DX)  # the DX reader's stays
