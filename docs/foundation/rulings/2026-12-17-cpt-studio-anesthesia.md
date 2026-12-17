@@ -100,3 +100,22 @@ marked.
   round that asked the office nothing holds such lines for a person, with CPT Studio's reason saying the direction
   facts were never asked.
 - Nothing has been sent to the paid model, so the texts stay `anesthesia@1`.
+
+## Clarification 3, 2026-12-17 (the lead's decisions after S2's third clinical re-attack, D1057; recorded by the session building the third repair, per AGENTS.md, before its code; appended, nothing above changed)
+
+- **One named set of direction facts.** Who personally performed, directed or supervised the anesthesia, the most
+  cases directed at once across all patients and payers, whether every condition of medical direction was met, and
+  any trainee's part are one set, the direction facts, named in full once in each anesthesia text; every sentence that
+  refers to them refers to that whole set, so each of the four gets the same order (R3-CLIN-1).
+- **No answer step in an anesthesia workspace.** The answer step never searches an anesthesia record:
+  `studio.features.for_workspace` gives `auto_answer` 'off' for an anesthesia workspace whatever `AUTO_ANSWER` says,
+  so the direction facts are only ever the office's answers (R3 (e); R3-CLIN-2).
+- **The diagnoses and every other line as in a DX round.** Waiting stays waiting (Clarification 2) changes nothing
+  else: in an anesthesia round, the diagnoses and every line that is not waiting come out exactly as in a DX round
+  given the same reads; only the waiting lines' statuses and reasons differ (R3-CLIN-3).
+- **The never-asked hold only before any office answer.** Clarification 2's hold of a round that asked the office
+  nothing applies only to a round made before the office answered anything (round 1); in an answered round, a waiting
+  line that no question names waits on CPT Studio's own question, as in a DX round (R3-CLIN-4).
+- R3-CLIN-5 (every CPT Studio reason on a code row shown on the page) goes to S6's list and lands before any release.
+- The texts stay `anesthesia@1`: pair A is paid on b3625ffa's texts beside this repair (D971: paid evidence early),
+  and the lead records which revision of the texts each paid read used.
