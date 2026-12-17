@@ -91,12 +91,15 @@ class EveryCategoryTests(TestCase):
 
     def code(self, ws):
         """Round 1 of a new document of ``ws``, uploaded by a reviewer and coded through the shipped job path with a fake
-        coder that answers every role: (the encounter, the reviewer, the round read again, the fake)."""
+        coder that answers every role - an anesthesia practice's reader and checker with each line's block (ruling R1,
+        the anesthesia build's S2: tests.support.rounds' READER_ANES, CHECKER_ANES): (the encounter, the reviewer, the
+        round read again, the fake)."""
         user = f.member(ws)
         enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare')
         rev = f.upload(enc, user)
-        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX)),
-                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)),
+        anesthesia = ws.category.slug == f.ANESTHESIA
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_ANES if anesthesia else r.READER_DX)),
+                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_ANES if anesthesia else r.CHECKER_DX)),
                            answer_finder=f.succeeded(r.finder_message([r.found('q1')])),
                            answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1')])))
         round_ = jobs.start_round(enc, rev, Round.UPLOAD, user)
@@ -124,18 +127,23 @@ class EveryCategoryTests(TestCase):
         self.assertEqual(round_.state, Round.DONE)
         # the answer step ran: the finder and the answer checker were asked, after the reader and the checker
         self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
-        # the ICD-10 parts: the DX texts sent, the round's own mode, its diagnoses each with the lists' fact beside it
+        # the ICD-10 parts: the DX texts sent - an anesthesia practice's, the anesthesia texts in their place (ruling
+        # R1, the anesthesia build's S2) -, the round's own mode, its diagnoses each with the lists' fact beside it
         self.assertEqual([request.params['system'] for _role, request in fake.calls[:2]],
-                         [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
+                         [prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES] if anesthesia
+                         else [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
         # the one thing 'checker' changes, in every category (studio/jobs.py): the official lists' facts reach the
         # checker's request, never the reader's
         texts = [request.params['messages'][0]['content'][1]['text'] for _role, request in fake.calls[:2]]
         self.assertNotIn('SYNTHETIC FACTS', texts[0])
         self.assertIn('SYNTHETIC FACTS', texts[1])
         self.assertEqual(round_.context.get('icd10'), 'checker')
-        # ruling R1 (the owner's D960): the mark on an anesthesia practice's round alone; at this revision it changes
-        # none of the requests checked above
+        # ruling R1 (the owner's D960): the mark on an anesthesia practice's round alone, by which it was sent the
+        # anesthesia texts; its rows carry their blocks, every other round's none
         self.assertEqual(round_.context.get(jobs.ANESTHESIA_KEY), 'anesthesia@1' if anesthesia else None)
+        self.assertEqual([row.get('anesthesia') for row in round_.codes],
+                         [line['anesthesia'] for line in r.READER_ANES['codes']] if anesthesia else [None, None])
+        self.assertEqual(any('anesthesia' in row for row in round_.codes), anesthesia)
         self.assertEqual([(row['line'], row['code']) for row in round_.diagnoses or []], DIAGNOSES)
         self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['valid'] * len(DIAGNOSES))
         self.assertEqual(set(round_.diagnosis_reference or {}), {'service_date_used', 'lookups', 'cpt_lines'})
@@ -190,7 +198,7 @@ class EveryCategoryTests(TestCase):
     @EVERY
     def test_an_anesthesia_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both(self):
         # the owner's D960 (rulings R1 to R3): a sixth category, inside ('all',) as the others are - its round marked
-        # 'anesthesia@1', and sent, at this revision, what the others are sent
+        # 'anesthesia@1', and sent the anesthesia texts (the build's S2), with both features as every other category
         self.assert_both(self.practice(f.ANESTHESIA), anesthesia=True)
 
     @EVERY

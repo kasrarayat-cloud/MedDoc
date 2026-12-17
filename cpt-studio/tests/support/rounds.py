@@ -216,6 +216,18 @@ CHECKER_DX = f.checker_result(
                        f.dx_review('D2', 'K63.5', 'disagree', reason='The pathology is not final in this document.')],
     missed_diagnoses=[f.diagnosis('K57.30', 'ready', reason='Diverticulosis is stated in the impression.')])
 
+# The anesthesia build's S2 (ruling R1): READER_DX and CHECKER_DX as an anesthesia round's reader and checker answer
+# them - every reader line with its anesthesia block (L1 a time line, its units null; L2 a separate line), each review
+# with the block it states (correct_anesthesia, which S2 does not read). Synthetic: the codes, times and roles are test
+# values for the shape, never coding advice. Stored rows: as READER_DX's, each with its block.
+READER_ANES = {**READER_DX, 'codes': [
+    f.anesthetized({**READER_DX['codes'][0], 'units': None}, f.anesthesia()),
+    f.anesthetized(READER_DX['codes'][1], f.anesthesia('separate', segments=(), minutes=None, mode='general',
+                                                       physical_status=None))]}
+CHECKER_ANES = {**CHECKER_DX, 'reviews': [
+    {**CHECKER_DX['reviews'][0], 'correct_units': None, 'correct_anesthesia': READER_ANES['codes'][0]['anesthesia']},
+    {**CHECKER_DX['reviews'][1], 'correct_anesthesia': READER_ANES['codes'][1]['anesthesia']}]}
+
 
 # A reader and checker pair for a done round: a ready code, a code needing an answer, a code the checker disputes and
 # a code the checker added; quotes cited on pages 1 and 2. Lines: L1 45385, L2 45380, L3 43239, L4 43251, M1 45378.

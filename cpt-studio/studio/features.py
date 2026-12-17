@@ -27,9 +27,9 @@ anesthesia workspace - its category's slug is ANESTHESIA, the one copy of that s
 on keeps context['anesthesia_mode'] = 'anesthesia@1' (studio.jobs.ANESTHESIA_KEY, a key that is not the slug), fixed
 when the round is made and never read from the live workspace - the mark by which it is to be sent the anesthesia reader
 and checker texts. Fable still codes every line, with no code list, per-code rule table or routing by code
-(tests/test_no_rule_engine.py stands), and the five other categories' requests stay byte-identical. At this revision
-nothing on the coding path reads the mark: an anesthesia round is sent the requests any round with its ICD-10 mode is
-sent. tests/test_features.py holds, by reading the source of studio/, cptstudio/ and dictation/, that the slug is
+(tests/test_no_rule_engine.py stands), and the five other categories' requests stay byte-identical. By that mark,
+studio.jobs sends such a round the anesthesia texts in place of the DX pair (the build's S2). tests/test_features.py
+holds, by reading the source of studio/, cptstudio/ and dictation/, that the slug is
 written once, in studio.fable.anesthesia, outside the specialties' enumerations that cannot import it
 (settings.SPECIALTY_SLUGS, provision.SPECIALTIES), and that no module but this one and the specialty check reads that
 one copy. Ruling R2 (the same authority): an anesthesia practice stands alone, and mixes_anesthesia(slugs) answers

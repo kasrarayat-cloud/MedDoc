@@ -74,6 +74,11 @@ outside the scope (refutation round 2, F-r2-repairs-0); the blob table is releas
 change on purpose under D430, each in the commit that changes its file, with that file's own pins (lanes R, C and A).
 CI runs release 2's five tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so none of them is
 renamed.
+
+The anesthesia build's S2 (ruling R1, the owner's D960): a round of an anesthesia practice made with ICD-10 on is sent
+the anesthesia reader's and checker's texts, its checker listed each line's block - pinned in tables of their own
+(ANESTHESIA_ON_REQUESTS, ANESTHESIA_CHECKER_REQUESTS), and no other table moves for them: the five other categories'
+requests are byte for byte as before. S1's test that held such a round to the DX pins is replaced on purpose.
 """
 from __future__ import annotations
 
@@ -1124,6 +1129,22 @@ RELEASE_3_DX_READER = {'document_kind': 'synthetic colonoscopy report',
                                       'affects': ['L2']},
                                      {'id': 'Q2', 'question': 'Does the pathology report confirm the polyp?',
                                       'affects': ['D2']}]}
+# The anesthesia build's S2 (ruling R1, the owner's D960): RELEASE_3_DX_READER as an anesthesia round's reader answers
+# it, each line with its anesthesia block - copied as literals, so an edit to a support module's fixture never moves the
+# anesthesia pins: the checker's request lists each block (the plan's section 5). Synthetic: the codes, times and roles
+# are test values for the shape, never coding advice
+RELEASE_ANES_BLOCKS = (
+    {'kind': 'time', 'provider': 'crna', 'add_on_to': None, 'date': '2026-11-02',
+     'segments': [{'start': '08:02', 'stop': '08:29'}], 'minutes': 27, 'physical_status': 'P2', 'mode': 'mac',
+     'procedure': {'quote': 'removed by cold snare', 'page': 1}},
+    {'kind': 'separate', 'provider': 'anesthesiologist', 'add_on_to': None, 'date': '2026-11-02', 'segments': [],
+     'minutes': None, 'physical_status': None, 'mode': 'general', 'procedure': None},
+    {'kind': 'qualifying', 'provider': 'not_documented', 'add_on_to': 'L1', 'date': None, 'segments': [],
+     'minutes': None, 'physical_status': None, 'mode': 'not_documented', 'procedure': None},
+)
+RELEASE_ANES_READER = {**{key: value for key, value in RELEASE_3_DX_READER.items() if key != 'codes'},
+                       'codes': [{**code, 'anesthesia': block}
+                                 for code, block in zip(RELEASE_3_DX_READER['codes'], RELEASE_ANES_BLOCKS)]}
 # its checker answer decides only the round's final state; it enters no request
 RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdict': 'agree', 'correct_code': code,
                                      'correct_units': 1, 'correct_modifiers': [], 'correct_status': status,
@@ -1625,6 +1646,148 @@ R3_ICD10_CHECKER_WIRE = {
 }
 R3_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
 R3_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+# The anesthesia build's S2 (ruling R1, the owner's D960): label -> each request an anesthesia practice's round made with
+# ICD-10 on, then ICD10=checker over the pinned release (install_pinned_release), is sent - the anesthesia texts, its
+# checker listed each block (coded_anes) - measured 2026-12-17 twice in two fresh processes on two test databases
+# (anes1 and anes2), equal value for value. Pins of their own: no other table moves for them
+ANESTHESIA_ON_REQUESTS = {
+    'paste': (
+        ('reader', '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9',
+         '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9', 2),
+        ('checker', '601a1fe58b2c09013d20bc3949ea9b1401070a71c53fd2d8d7afd5f503d3a7a4',
+         '601a1fe58b2c09013d20bc3949ea9b1401070a71c53fd2d8d7afd5f503d3a7a4', 2),
+    ),
+    'paste-crlf': (
+        ('reader', '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9',
+         '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9', 2),
+        ('checker', '601a1fe58b2c09013d20bc3949ea9b1401070a71c53fd2d8d7afd5f503d3a7a4',
+         '601a1fe58b2c09013d20bc3949ea9b1401070a71c53fd2d8d7afd5f503d3a7a4', 2),
+    ),
+    'pdf': (
+        ('reader', '90054e48f584f63fcb9dc116814b135464b967a59cd26407db226b34c791f659',
+         '43b5e5dd101f062c673ea348fc161baa03db855fe0a34089d7d8b6c0440ec702', 2),
+        ('checker', 'e2bf7ae2ecf2eed34d2302114f99488b10d5d05d7695de10fc695b244564ef15',
+         '11fa71026653a13fdfa84a83e2f3449a9aa539fd57b08579e3fb31a585a57468', 2),
+    ),
+    'txt': (
+        ('reader', '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7',
+         '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7', 2),
+        ('checker', 'a8481d2463c53142f93f994ae1228b1f20d63f587fe53f6822a836a67bb128f3',
+         'a8481d2463c53142f93f994ae1228b1f20d63f587fe53f6822a836a67bb128f3', 2),
+    ),
+    'txt-bom': (
+        ('reader', '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7',
+         '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7', 2),
+        ('checker', 'a8481d2463c53142f93f994ae1228b1f20d63f587fe53f6822a836a67bb128f3',
+         'a8481d2463c53142f93f994ae1228b1f20d63f587fe53f6822a836a67bb128f3', 2),
+    ),
+    'txt-cr': (
+        ('reader', 'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3',
+         'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3', 2),
+        ('checker', 'd451d25548d60bf4a2ca5c92d4f2c3f65bc3a5d05872bed627bac0d0978d8080',
+         'd451d25548d60bf4a2ca5c92d4f2c3f65bc3a5d05872bed627bac0d0978d8080', 2),
+    ),
+    'txt-crlf': (
+        ('reader', 'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3',
+         'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3', 2),
+        ('checker', 'd451d25548d60bf4a2ca5c92d4f2c3f65bc3a5d05872bed627bac0d0978d8080',
+         'd451d25548d60bf4a2ca5c92d4f2c3f65bc3a5d05872bed627bac0d0978d8080', 2),
+    ),
+    'txt-kept': (
+        ('reader', '746a5a6e62e6df060fa58fec3b6d1d780f606b688f8e894287823c5b10c83955',
+         '746a5a6e62e6df060fa58fec3b6d1d780f606b688f8e894287823c5b10c83955', 2),
+        ('checker', '80d24d6bf9ae27d1c98e3c8cb86e4ae7ce6d97469bb02f9f49dbc883117f9bd5',
+         '80d24d6bf9ae27d1c98e3c8cb86e4ae7ce6d97469bb02f9f49dbc883117f9bd5', 2),
+    ),
+    'txt-lf': (
+        ('reader', 'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3',
+         'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3', 2),
+        ('checker', 'd451d25548d60bf4a2ca5c92d4f2c3f65bc3a5d05872bed627bac0d0978d8080',
+         'd451d25548d60bf4a2ca5c92d4f2c3f65bc3a5d05872bed627bac0d0978d8080', 2),
+    ),
+    'txt-nfc': (
+        ('reader', 'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7',
+         'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7', 2),
+        ('checker', 'd52bb69d350fadd56c1a97105c1404e3880b38c6c73f2229f97070c2d760ff31',
+         'd52bb69d350fadd56c1a97105c1404e3880b38c6c73f2229f97070c2d760ff31', 2),
+    ),
+    'txt-nfd': (
+        ('reader', 'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7',
+         'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7', 2),
+        ('checker', 'd52bb69d350fadd56c1a97105c1404e3880b38c6c73f2229f97070c2d760ff31',
+         'd52bb69d350fadd56c1a97105c1404e3880b38c6c73f2229f97070c2d760ff31', 2),
+    ),
+}
+ANESTHESIA_CHECKER_REQUESTS = {
+    'paste': (
+        ('reader', '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9',
+         '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9', 2),
+        ('checker', '73af1010fc6d0eb23846e7628110e72151212400cfdbbe6edd98c710e6293057',
+         '73af1010fc6d0eb23846e7628110e72151212400cfdbbe6edd98c710e6293057', 2),
+    ),
+    'paste-crlf': (
+        ('reader', '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9',
+         '507a794159ba435ef8c54d62ada9d2ad57b65c519730b007321a010a358d9ab9', 2),
+        ('checker', '73af1010fc6d0eb23846e7628110e72151212400cfdbbe6edd98c710e6293057',
+         '73af1010fc6d0eb23846e7628110e72151212400cfdbbe6edd98c710e6293057', 2),
+    ),
+    'pdf': (
+        ('reader', '90054e48f584f63fcb9dc116814b135464b967a59cd26407db226b34c791f659',
+         '43b5e5dd101f062c673ea348fc161baa03db855fe0a34089d7d8b6c0440ec702', 2),
+        ('checker', 'bb9861159efff47ae4d0744e5b3de804551d3293c11184c25634af4eb03f9126',
+         '198e48bf6292ea4532fa81d6f91f72fdcf2cd04504f5929277885a4d4337090e', 2),
+    ),
+    'txt': (
+        ('reader', '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7',
+         '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7', 2),
+        ('checker', '029d5ab435ea428a1d4a31c701a16bf08f9c7b8298398a78a45e63d159802d2c',
+         '029d5ab435ea428a1d4a31c701a16bf08f9c7b8298398a78a45e63d159802d2c', 2),
+    ),
+    'txt-bom': (
+        ('reader', '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7',
+         '4976dcd4dbde216f3ff962ec3eff226e46a096404447df98dab5472e613ed3e7', 2),
+        ('checker', '029d5ab435ea428a1d4a31c701a16bf08f9c7b8298398a78a45e63d159802d2c',
+         '029d5ab435ea428a1d4a31c701a16bf08f9c7b8298398a78a45e63d159802d2c', 2),
+    ),
+    'txt-cr': (
+        ('reader', 'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3',
+         'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3', 2),
+        ('checker', '359ffa1c1efe9bac9724d44e4c5a67fa7aca2ba72f914ce1d68d64da8200545e',
+         '359ffa1c1efe9bac9724d44e4c5a67fa7aca2ba72f914ce1d68d64da8200545e', 2),
+    ),
+    'txt-crlf': (
+        ('reader', 'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3',
+         'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3', 2),
+        ('checker', '359ffa1c1efe9bac9724d44e4c5a67fa7aca2ba72f914ce1d68d64da8200545e',
+         '359ffa1c1efe9bac9724d44e4c5a67fa7aca2ba72f914ce1d68d64da8200545e', 2),
+    ),
+    'txt-kept': (
+        ('reader', '746a5a6e62e6df060fa58fec3b6d1d780f606b688f8e894287823c5b10c83955',
+         '746a5a6e62e6df060fa58fec3b6d1d780f606b688f8e894287823c5b10c83955', 2),
+        ('checker', '26b61e80546faa85bfcd46a38bcf0a3b99ce3eeb4c4540c175bbd8185cedede9',
+         '26b61e80546faa85bfcd46a38bcf0a3b99ce3eeb4c4540c175bbd8185cedede9', 2),
+    ),
+    'txt-lf': (
+        ('reader', 'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3',
+         'b1140be4601d350790fb94c513e787b8a3a8451b812fec5ea03bef3bd68bc5f3', 2),
+        ('checker', '359ffa1c1efe9bac9724d44e4c5a67fa7aca2ba72f914ce1d68d64da8200545e',
+         '359ffa1c1efe9bac9724d44e4c5a67fa7aca2ba72f914ce1d68d64da8200545e', 2),
+    ),
+    'txt-nfc': (
+        ('reader', 'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7',
+         'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7', 2),
+        ('checker', '7abd169d122035828320e990d001facbbe6c38fd19dd2aa32599f694303ad691',
+         '7abd169d122035828320e990d001facbbe6c38fd19dd2aa32599f694303ad691', 2),
+    ),
+    'txt-nfd': (
+        ('reader', 'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7',
+         'c7b4648e685fdbe0b709229a3d20bd1de9b432221211a9c7de29520cbfb279e7', 2),
+        ('checker', '7abd169d122035828320e990d001facbbe6c38fd19dd2aa32599f694303ad691',
+         '7abd169d122035828320e990d001facbbe6c38fd19dd2aa32599f694303ad691', 2),
+    ),
+}
+ANES_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',)}
+ANES_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',)}
 
 
 def coded_dx(ws, user, case) -> tuple:
@@ -1636,6 +1799,21 @@ def coded_dx(ws, user, case) -> tuple:
     revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
     jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
     fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    return list(fake.calls), models.CodingRound.objects.get(encounter=enc).state
+
+
+def coded_anes(ws, user, case) -> tuple:
+    """coded_dx() for a round of an anesthesia practice made with ICD-10 on (ruling R1; the build's S2): the shipped job
+    path answered by RELEASE_ANES_READER - each line with its block - and RELEASE_3_DX_CHECKER. The (role, Request) pairs
+    the coder was sent, in order, and the round's final state."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_ANES_READER)),
                        checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
     with mock.patch.object(fable_client, 'coder', return_value=fake):
         jobs.run_job(jobs.claim_next())
@@ -1720,22 +1898,37 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
     def test_each_request_with_icd10_on_goes_on_the_wire_as_pinned(self):
         self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
 
-    def test_an_anesthesia_practices_round_with_icd10_on_is_marked_and_sent_these_pinned_requests(self):
-        # ruling R1 (the owner's D960), the anesthesia build's S1: a round of an anesthesia practice made with ICD-10 on
-        # is marked 'anesthesia@1' and, at this revision, sent the ICD-10-on requests pinned above, byte for byte -
-        # the anesthesia texts are a later step's, and move this practice's requests alone, never these pins
+    def anes_requests(self, settings_):
+        """The requests an anesthesia practice's rounds are sent under ``settings_`` (coded_anes), each round marked
+        'anesthesia@1' and each send the anesthesia text of its role."""
         ws = f.workspace('Requests of an anesthesia practice', slug=f.ANESTHESIA)
         user = f.member(ws)
         measured = {}
-        with override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)):
+        with override_settings(**settings_):
             for case in CASES:
-                calls, final = coded_dx(ws, user, case)
+                calls, final = coded_anes(ws, user, case)
                 self.assertEqual(final, models.CodingRound.DONE, case)
-                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                self.assertEqual([(role, request.params['system']) for role, request in calls],
+                                 [('reader', prompts.READER_SYSTEM_ANES), ('checker', prompts.CHECKER_SYSTEM_ANES)], case)
                 measured[case] = calls
-        self.assert_pinned(measured, R3_ICD10_ON_REQUESTS)
         rounds = models.CodingRound.objects.filter(encounter__workspace=ws)
         self.assertEqual([jobs.round_anesthesia(round_) for round_ in rounds], ['anesthesia@1'] * len(CASES))
+        return measured
+
+    def test_an_anesthesia_practices_round_with_icd10_on_is_sent_the_anesthesia_texts_as_pinned(self):
+        # ruling R1 (the owner's D960), the anesthesia build's S2: a round of an anesthesia practice made with ICD-10 on
+        # is marked 'anesthesia@1' and sent the anesthesia texts in place of the DX pair - its own pins, measured apart;
+        # S1's test, which held it to the DX pins above, is replaced on purpose, and no other table moves for it
+        measured = self.anes_requests(ANES_ON)
+        self.assert_pinned(measured, ANESTHESIA_ON_REQUESTS)
+        for case, calls in measured.items():  # and none of them is a DX round's request
+            with self.subTest(case=case):
+                self.assertFalse({request.sha256 for _role, request in calls}
+                                 & {pin[1] for pin in R3_ICD10_ON_REQUESTS.get(case, ())})
+
+    def test_an_anesthesia_practices_round_with_icd10_checker_is_sent_the_anesthesia_texts_as_pinned(self):
+        install_pinned_release()
+        self.assert_pinned(self.anes_requests(ANES_CHECKER), ANESTHESIA_CHECKER_REQUESTS)
 
     def test_each_request_with_icd10_checker_is_pinned(self):
         install_pinned_release()

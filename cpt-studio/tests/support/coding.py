@@ -13,7 +13,13 @@ these files and adds to them only after lane C has merged, naming each addition 
 D572 (the specialty check; additions only): the check's three system texts route to three roles of their own
 (studio.fable.specialty's SYSTEM_TEXT, SYSTEM_PAGES and SYSTEM_REFEREE: specialty_text, specialty_pages and
 specialty_ref), read from that module only while it exists, as lane A's are; FakeCoder takes an answer for each; and
-specialty_message builds a read's answer - its reasoning, the cited words, and the fenced JSON."""
+specialty_message builds a read's answer - its reasoning, the cited words, and the fenced JSON.
+
+The anesthesia build's S2 (ruling R1, the owner's D960; additions only): the anesthesia reader's and checker's texts
+(prompts.READER_SYSTEM_ANES, CHECKER_SYSTEM_ANES) route to the reader and the checker, as the DX texts do; anesthesia()
+and anesthetized() build a line's block and a line carrying one, and tests.support.rounds' READER_ANES and CHECKER_ANES
+are READER_DX and CHECKER_DX with every line's block - so an anesthesia round is answered with blocks, and the suite
+exercises its path (the texts sent, the blocks read, listed and copied) with no paid call."""
 from __future__ import annotations
 
 import itertools
@@ -277,9 +283,11 @@ def _specialty_systems() -> dict:
 
 def systems() -> dict:
     """{system text: role} of every send of the coding path (D-X-55): release 2's two, release 3's two ICD-10 texts,
-    lane A's two once its module exists, and the specialty check's three (D572) once its module exists."""
+    the anesthesia build's two (ruling R1: READER_SYSTEM_ANES, CHECKER_SYSTEM_ANES), lane A's two once its module
+    exists, and the specialty check's three (D572) once its module exists."""
     return {prompts.READER_SYSTEM: READER_ROLE, prompts.READER_SYSTEM_DX: READER_ROLE,
-            prompts.CHECKER_SYSTEM: CHECKER_ROLE, prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, **_answer_systems(),
+            prompts.READER_SYSTEM_ANES: READER_ROLE, prompts.CHECKER_SYSTEM: CHECKER_ROLE,
+            prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, prompts.CHECKER_SYSTEM_ANES: CHECKER_ROLE, **_answer_systems(),
             **_specialty_systems()}
 
 

@@ -4,11 +4,19 @@ A round made in an anesthesia workspace with ICD-10 on keeps context['anesthesia
 context_snapshot, from studio.features.anesthesia_for asked in modes_for), and is coded by it - jobs.round_anesthesia
 reads it from the round alone - never by the live workspace or the settings: only a new round takes the mode in force.
 A round made with ICD-10 off, outside the features' scope, or in any other category never carries the key, so its
-context is as before. In S1 an anesthesia round is sent exactly the requests a gastroenterology round is sent (the
-anesthesia texts are S2's), and the snapshot costs no statement more. Through the shipped job path with the shared fake
-coder, the official lists stood in for at jobs' four seams as tests/test_r3_dx_job.py stands them in. The anesthesia
-category is made here as provisioning makes it ('anesthesia', 'Anesthesia', 'fable-coding@1'). Synthetic data only;
-nothing is sent."""
+context is as before, and the snapshot costs no statement more.
+
+The build's S2: a marked round is sent the anesthesia reader and checker texts in place of the DX pair (S1's test that
+it was sent a gastroenterology round's requests is replaced on purpose), on every path to a coded round - the first
+round, the answered round, a Retry, a Resume reusing its paid reader, Code it after the specialty check's stop, the
+automatic round - and its reader and checker always come from the same mode: a paid reader sent another mode's text
+fails the round before any checker is sent, both ways, while every other round's reused reader is read as before. Its
+checker is listed each reader line's block, its rows carry them, and no output schema is sent. Every other round is sent
+its own texts. Through the shipped job path with the shared fake coder, answering an anesthesia round with each line's
+block (tests.support.rounds' READER_ANES, CHECKER_ANES), the official lists stood in for at jobs' four seams as
+tests/test_r3_dx_job.py stands them in. The anesthesia category is made here as provisioning makes it ('anesthesia',
+'Anesthesia', 'fable-coding@1'). Synthetic data only; nothing is sent."""
+import json
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,14 +26,15 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
-from studio import jobs, models
+from studio import jobs, models, state
 from studio.fable import client as fable_client
 from studio.fable import prompts
+from studio.fable import result
 from tests.support import coding as f
 from tests.support import rounds as r
 from tests.test_r3_dx_job import facts_text, lists_answer, not_checked_answer
 
-Round = models.CodingRound
+Round, Run = models.CodingRound, models.ProviderRun
 # the context's key - not the category's slug (S1's refutation, F2) - and the mode a new round is made with (ruling R1)
 KEY, MODE = 'anesthesia_mode', 'anesthesia@1'
 ALL_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',))
@@ -33,6 +42,10 @@ ALL_CHECKER = override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPEC
 LISTED_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('anesthesia',))
 ALL_OFF = override_settings(ICD10='off', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',))
 GI_ONLY_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
+ALL_AUTO = override_settings(ICD10='on', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('all',))
+ANES = [prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES]
+DX = [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX]
+RELEASE_2 = [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM]
 RELEASE_2_KEYS = {'service_date', 'insurance', 'answers'}
 
 
@@ -78,18 +91,43 @@ class ModeCase(TestCase):
         """A new round of ``enc``, queued with its context as it is now (jobs.start_round)."""
         return jobs.start_round(enc, rev, trigger, user)
 
-    def code_job(self, round_):
-        """Run the queued job of ``round_`` with a fake coder answering the texts its own ICD-10 mode sends: (the round
-        read again, done; the fake)."""
-        dx = jobs.round_icd10(round_) is not None
-        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX) if dx else r.reader_message(r.READER)),
-                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX) if dx
-                                               else r.checker_message(r.CHECKER)))
+    @staticmethod
+    def fake_for(round_, **answers):
+        """A fake coder answering the texts ``round_``'s own modes send: an anesthesia round with each line's block
+        (READER_ANES, CHECKER_ANES), a DX round as release 3 answers, any other as release 2."""
+        if jobs.round_anesthesia(round_) is not None:
+            reader, checker = r.dx_reader_message(r.READER_ANES), r.dx_checker_message(r.CHECKER_ANES)
+        elif jobs.round_icd10(round_) is not None:
+            reader, checker = r.dx_reader_message(r.READER_DX), r.dx_checker_message(r.CHECKER_DX)
+        else:
+            reader, checker = r.reader_message(r.READER), r.checker_message(r.CHECKER)
+        return f.FakeCoder(reader=f.succeeded(reader), checker=f.succeeded(checker), **answers)
+
+    def code_job(self, round_, fake=None):
+        """Run the queued job of ``round_`` with ``fake`` - by default one answering the texts its own modes send:
+        (the round read again, done; the fake)."""
+        fake = fake or self.fake_for(round_)
         with mock.patch.object(fable_client, 'coder', return_value=fake):
             jobs.run_job(jobs.claim_next())
         round_.refresh_from_db()
         self.assertEqual(round_.state, Round.DONE)
         return round_, fake
+
+    def stopped(self):
+        """A round of the anesthesia practice made with ICD-10 on whose member pressed Stop while its reader was sending:
+        cancelled, its one run the anesthesia reader's, succeeded (what a Resume reuses)."""
+        enc, rev, user = self.document()
+        round_ = self.made(enc, rev, user)
+
+        def reader(request):
+            jobs.stop_encounter(models.Encounter.objects.get(pk=enc.pk), user)
+            return f.succeeded(r.dx_reader_message(r.READER_ANES))
+        fake = f.FakeCoder(reader=reader)
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual((round_.state, systems(fake)), (Round.CANCELLED, [prompts.READER_SYSTEM_ANES]))
+        return enc, round_
 
     def coded(self, ws=None):
         """Round 1 of a new document of ``ws``, made and run under the settings in force."""
@@ -131,15 +169,14 @@ class MarkedWithIcd10OnTests(ModeCase):
 
 class NewRoundsOnlyTests(ModeCase):
     def test_the_mode_is_fixed_when_the_round_is_made_not_when_it_is_run(self):
-        # made with ICD-10 on, run after it went off: marked, and coded with the DX texts it was made for
+        # made with ICD-10 on, run after it went off: marked, and coded with the anesthesia texts it was made for
         enc, rev, user = self.document()
         with ALL_ON:
             queued = self.made(enc, rev, user)
         with ALL_OFF:
             round_, fake = self.code_job(queued)
         self.assertEqual((round_.context.get(KEY), jobs.round_anesthesia(round_)), (MODE, MODE))
-        self.assertEqual([request.params['system'] for _role, request in fake.calls],
-                         [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
+        self.assertEqual([request.params['system'] for _role, request in fake.calls], ANES)
         # made with ICD-10 off, run after it went on: never marked
         enc, rev, user = self.document()
         with ALL_OFF:
@@ -170,19 +207,172 @@ class NewRoundsOnlyTests(ModeCase):
         self.assertIsNone(jobs.round_anesthesia(third))
 
 
-class TodaysRequestsTests(ModeCase):
-    def test_an_anesthesia_round_is_sent_what_a_gastroenterology_round_is_sent(self):
-        # S1: the mark is recorded and nothing reads it on the coding path - the same document of the two practices is
-        # sent byte-identical requests, with ICD-10 off, on and checker
+def systems(fake) -> list:
+    """The system text of each send ``fake`` was sent, in order."""
+    return [request.params['system'] for _role, request in fake.calls]
+
+
+class SentTheAnesthesiaPairTests(ModeCase):
+    """S2: a marked round is sent the anesthesia pair, every other round its own pair."""
+
+    def test_a_marked_round_is_sent_the_anesthesia_pair_and_every_other_round_its_own(self):
         gi = f.workspace('Synthetic digestive care', slug=f.GI)
-        for override in (ALL_OFF, ALL_ON, ALL_CHECKER):
+        for override, expected in ((ALL_ON, {'anesthesia': ANES, 'gi': DX}), (ALL_CHECKER, {'anesthesia': ANES, 'gi': DX}),
+                                   (ALL_OFF, {'anesthesia': RELEASE_2, 'gi': RELEASE_2})):
             with self.subTest(settings=override.options), override:
-                sent = {}
                 for name, ws in (('anesthesia', self.ws), ('gi', gi)):
                     round_, fake = self.coded(ws)
-                    sent[name] = [(role, request.sha256) for role, request in fake.calls]
-                self.assertEqual([role for role, _sha in sent['gi']], ['reader', 'checker'])
-                self.assertEqual(sent['anesthesia'], sent['gi'])
+                    self.assertEqual(fake.roles(), ['reader', 'checker'])
+                    self.assertEqual(systems(fake), expected[name])
+
+    @ALL_ON
+    def test_its_checker_is_listed_each_block_and_its_rows_carry_them_with_no_schema_sent(self):
+        round_, fake = self.coded()
+        (_r, reader), (_c, checker) = fake.calls
+        text = checker.params['messages'][0]['content'][1]['text']
+        lines = json.loads(text[text.index('(JSON):\n') + len('(JSON):\n'):text.index("\n\nThe first coder's diagnoses")])
+        self.assertEqual([line['anesthesia'] for line in lines], [item['anesthesia'] for item in r.READER_ANES['codes']])
+        self.assertEqual([row['anesthesia'] for row in round_.codes], [item['anesthesia'] for item in r.READER_ANES['codes']])
+        self.assertNotIn('studio_reason', round_.codes[0])
+        # no output schema: the anesthesia requests take exactly the keys a DX round's do
+        gi_round, gi_fake = self.coded(f.workspace('Synthetic digestive care', slug=f.GI))
+        for (_role, request), (_gi_role, gi_request) in zip(fake.calls, gi_fake.calls):
+            self.assertEqual(sorted(request.params), sorted(gi_request.params))
+            self.assertNotIn('output_format', request.params)
+        self.assertNotIn('anesthesia', json.dumps(gi_round.codes))
+
+    @ALL_ON
+    def test_a_reader_answer_with_no_block_holds_every_line_and_fails_nothing(self):
+        # the shared fake answering an anesthesia round with DX answers - no block on any line: every line to a person
+        enc, rev, user = self.document()
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX)),
+                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)))
+        round_, fake = self.code_job(self.made(enc, rev, user), fake)
+        self.assertEqual(systems(fake), ANES)
+        self.assertEqual([(row['status'], row['studio_reason'], row['anesthesia']) for row in round_.codes],
+                         [('needs_review', result.ANESTHESIA_UNREAD, None)] * 2)
+        self.assertEqual(round_.problems[-2:], [f"L{number} {item['code']} anesthesia details as written: null"
+                                                for number, item in enumerate(r.READER_DX['codes'], start=1)])
+
+
+class EveryPathSendsThePairTests(ModeCase):
+    """S2: wherever a round is coded - the first round, the answered round, a Retry, a Resume, Code it, the automatic
+    round - a marked round is sent the anesthesia pair, by its own mark."""
+
+    @ALL_ON
+    def test_the_answered_round_and_a_retry(self):
+        enc, rev, user = self.document()
+        first, _fake = self.code_job(self.made(enc, rev, user))
+        answered, fake = self.code_job(self.made(enc, rev, user, Round.ANSWERS))
+        self.assertEqual((answered.number, answered.trigger, jobs.round_anesthesia(answered), systems(fake)),
+                         (2, Round.ANSWERS, MODE, ANES))
+        Round.objects.filter(pk=answered.pk).update(state=Round.FAILED, failure_kind=jobs.FAILED)
+        jobs.retry(models.Encounter.objects.get(pk=enc.pk), user)
+        retried = jobs.latest_round(enc)
+        retried, fake = self.code_job(retried)
+        self.assertEqual((retried.number, retried.trigger, jobs.round_anesthesia(retried), systems(fake)),
+                         (3, Round.RETRY, MODE, ANES))
+
+    @ALL_ON
+    def test_code_it_after_the_specialty_check_s_stop(self):
+        enc, rev, user = self.document()
+        first, _fake = self.code_job(self.made(enc, rev, user))
+        Round.objects.filter(pk=first.pk).update(state=Round.FAILED, failure_kind=state.SPECIALTY_STOP)
+        jobs.retry(models.Encounter.objects.get(pk=enc.pk), user)  # "Code it": a person at the practice
+        coded = jobs.latest_round(enc)
+        self.assertEqual((coded.trigger, coded.specialty_check['person']['after']), (Round.RETRY, first.number))
+        coded, fake = self.code_job(coded)
+        self.assertEqual((jobs.round_anesthesia(coded), systems(fake)), (MODE, ANES))
+
+    @ALL_ON
+    def test_a_resume_reuses_the_paid_reader_and_sends_the_checker_of_the_round_s_own_mode(self):
+        enc, round_ = self.stopped()
+        fake = self.fake_for(round_)
+        self.assertIsNotNone(jobs.resume(models.Encounter.objects.get(pk=enc.pk), self.user))
+        round_, fake = self.code_job(round_, fake)
+        self.assertEqual((fake.roles(), systems(fake)), (['checker'], [prompts.CHECKER_SYSTEM_ANES]))
+        reader_run = Run.objects.get(scope__round=str(round_.pk), purpose=jobs.READER)
+        self.assertEqual(reader_run.request_body['system'], prompts.READER_SYSTEM_ANES)
+        self.assertEqual(round_.reader_run_id, reader_run.pk)
+
+    @ALL_AUTO
+    def test_the_automatic_round(self):
+        enc, rev, user = self.document()
+        first = self.made(enc, rev, user)
+        fake = self.fake_for(first, answer_finder=f.succeeded(r.finder_message([r.found('q1')])),
+                             answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1')])))
+        first, fake = self.code_job(first, fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        self.assertEqual(systems(fake)[:2], ANES)
+        automatic = Round.objects.get(encounter=enc, number=2)
+        self.assertEqual((automatic.automatic_from_id, automatic.trigger, jobs.round_anesthesia(automatic)),
+                         (first.pk, Round.ANSWERS, MODE))
+        automatic, fake = self.code_job(automatic)
+        self.assertEqual(systems(fake), ANES)
+
+
+class SameModePairTests(ModeCase):
+    """S2 (D-X-54's mixed pair): a round's reader and checker always come from the same mode - a paid reader a pass
+    would reuse that was sent another mode's text fails the round before any checker is sent, both ways."""
+
+    def resumed(self, enc, round_, system):
+        """``round_``'s paid reader recorded as sent ``system``, then the round resumed and run: (the round read again,
+        the fake, what was logged)."""
+        run = Run.objects.get(scope__round=str(round_.pk), purpose=jobs.READER)
+        Run.objects.filter(pk=run.pk).update(request_body={**run.request_body, 'system': system})
+        self.assertIsNotNone(jobs.resume(models.Encounter.objects.get(pk=enc.pk), self.user))
+        fake = self.fake_for(round_)
+        with mock.patch.object(fable_client, 'coder', return_value=fake), \
+                self.assertLogs('studio.jobs', level='ERROR') as logged:
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        return round_, fake, logged
+
+    @ALL_ON
+    def test_a_dx_reader_answer_is_never_paired_with_the_anesthesia_checker(self):
+        enc, round_ = self.stopped()
+        for system in (prompts.READER_SYSTEM_DX, prompts.READER_SYSTEM):
+            with self.subTest(system=system[:40]):
+                round_, fake, logged = self.resumed(enc, round_, system)
+                self.assertEqual((round_.state, round_.failure_kind, fake.calls), (Round.FAILED, jobs.FAILED, []))
+                self.assertIn("another mode's reader text", '\n'.join(logged.output))
+                Round.objects.filter(pk=round_.pk).update(state=Round.CANCELLED, failure_kind='')
+
+    @ALL_ON
+    def test_an_anesthesia_reader_answer_is_never_paired_with_a_dx_checker(self):
+        gi = f.workspace('Synthetic digestive care', slug=f.GI)
+        enc, rev, user = self.document(gi)
+        round_ = self.made(enc, rev, user)
+
+        def reader(request):
+            jobs.stop_encounter(models.Encounter.objects.get(pk=enc.pk), user)
+            return f.succeeded(r.dx_reader_message(r.READER_DX))
+        with mock.patch.object(fable_client, 'coder', return_value=f.FakeCoder(reader=reader)):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.user = user
+        round_, fake, logged = self.resumed(enc, round_, prompts.READER_SYSTEM_ANES)
+        self.assertEqual((round_.state, round_.failure_kind, fake.calls), (Round.FAILED, jobs.FAILED, []))
+
+    @ALL_ON
+    def test_every_other_round_s_reused_reader_is_read_as_before(self):
+        # the control: a DX round whose paid reader was sent an older DX text, as a round of an earlier release's: its
+        # Resume sends the DX checker, as it always has - nothing here reads it
+        gi = f.workspace('Synthetic digestive care', slug=f.GI)
+        enc, rev, user = self.document(gi)
+        round_ = self.made(enc, rev, user)
+
+        def reader(request):
+            jobs.stop_encounter(models.Encounter.objects.get(pk=enc.pk), user)
+            return f.succeeded(r.dx_reader_message(r.READER_DX))
+        with mock.patch.object(fable_client, 'coder', return_value=f.FakeCoder(reader=reader)):
+            jobs.run_job(jobs.claim_next())
+        run = Run.objects.get(scope__round=str(round_.pk), purpose=jobs.READER)
+        Run.objects.filter(pk=run.pk).update(request_body={**run.request_body, 'system': 'An older DX text.'})
+        self.assertIsNotNone(jobs.resume(models.Encounter.objects.get(pk=enc.pk), user))
+        round_.refresh_from_db()
+        round_, fake = self.code_job(round_, self.fake_for(round_))
+        self.assertEqual((fake.roles(), systems(fake)), (['checker'], [prompts.CHECKER_SYSTEM_DX]))
 
 
 class SnapshotStatementTests(ModeCase):

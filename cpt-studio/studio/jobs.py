@@ -58,9 +58,14 @@ The anesthesia mode (ruling R1, the owner's D960; the anesthesia build's S1). A 
 on keeps ANESTHESIA_MODE ('anesthesia@1') in its context under ANESTHESIA_KEY, fixed when the round is made, as its
 ICD-10 mode is (context_snapshot); round_anesthesia reads it back from the round alone, never from the live workspace or
 the settings, so what reads it treats a round as it was made. A round made with ICD-10 off, or in any other workspace,
-never carries the key, so its context and both its requests are as before. At this revision nothing here reads the
-mark: an anesthesia round is sent the requests any round with its ICD-10 mode is sent. The anesthesia texts are a
-later step's, sent by this mark, and a change to them makes 'anesthesia@2' (ruling R1).
+never carries the key, so its context and both its requests are as before. The anesthesia build's S2: a round marked
+with a mode of ANESTHESIA_PAIRS is sent that mode's two texts in place of the DX pair (_pair), wherever a round is
+coded - the first round, the answered round, a Resume, a Retry, Code it, the automatic round all code in _code, by the
+round's own mark - and its reader and checker always come from the same mode: a pass that reuses the round's paid reader
+pairs it with the checker of the round's own mode, and a paid reader sent another mode's text fails the round before its
+checker is sent (_same_mode; D-X-54's mixed pair). Its checker's listing carries each reader line's anesthesia block,
+and its combination reads the blocks (studio.fable.result, ``anesthesia``); every other round's requests and rows are
+as before. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
 """
 from __future__ import annotations
 
@@ -144,6 +149,10 @@ CMS_FACTS_KEY = 'cms_facts'
 ANESTHESIA_MODE = 'anesthesia@1'
 ANESTHESIA_MODES = (ANESTHESIA_MODE,)
 ANESTHESIA_KEY = 'anesthesia_mode'
+# The anesthesia build's S2: each mode a round can be marked with, and the (reader, checker) texts it is sent - read by
+# _pair, and by an undo's close in the image a switch-back hands the rows to (ops/install.py UNRUNNABLE_STAGES'
+# 'anesthesia_modes': a pair whose image codes no round of a mode gets every such round failed, never resumable)
+ANESTHESIA_PAIRS = {ANESTHESIA_MODE: (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES)}
 # Release 3 (D-X-65, R3-14; lane A): the date of service a member corrected, the key of Encounter.user_values the answers
 # endpoint writes and of a round's context (context_snapshot) - only in a round coded with an ICD-10 mode
 CORRECTED_DATE_KEY = 'service_date_corrected'
@@ -415,6 +424,30 @@ def round_anesthesia(round_) -> Optional[str]:
     if not isinstance(mode, str) or mode not in ANESTHESIA_MODES or round_icd10(round_) is None:
         return None
     return mode
+
+
+def _pair(icd10, anesthesia) -> tuple:
+    """(the reader's system text, the checker's) of a round coded with ``icd10`` (round_icd10) and ``anesthesia``
+    (round_anesthesia): release 2's pair with no ICD-10 mode, the DX pair with one, and - ruling R1, the anesthesia
+    build's S2 - the pair of the round's anesthesia mode in place of the DX pair. One pair, from the round's own modes,
+    for both sends of every pass (D-X-54: never a reader of one mode with a checker of another)."""
+    if anesthesia:
+        return ANESTHESIA_PAIRS[anesthesia]
+    if icd10:
+        return prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX
+    return prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM
+
+
+def _same_mode(run, reader_system: str, anesthesia) -> None:
+    """Ruling R1 (the anesthesia build's S2; D-X-54's mixed pair): a paid reader ``run`` a pass reuses was sent the
+    reader text of the round's own mode, wherever an anesthesia text is concerned - in an anesthesia round, its mode's;
+    in any other, none of the anesthesia ones. ValueError otherwise: the coding stage's unexpected error fails the round
+    before its checker is sent, so no checker of one mode is ever sent beside a reader answer of another (a Retry codes a
+    new round). Any other round's reused reader is not read here, so its passes are as before."""
+    sent = run.request_body.get('system') if isinstance(run.request_body, dict) else None
+    texts = {reader for reader, _checker in ANESTHESIA_PAIRS.values()}
+    if sent != reader_system and (anesthesia or sent in texts):
+        raise ValueError("the paid reader of this round was sent another mode's reader text than the round's")
 
 
 def _judge_unjudged(locked):
@@ -910,6 +943,10 @@ def _code(job, round_):
     specialty.gate(job, round_, document, coder)  # D572: the specialty check, before the coder's first request
     context = round_.context or {}
     icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
+    # ruling R1 (the anesthesia build's S2): the round's own anesthesia mark, never the live workspace; its two texts in
+    # place of the DX pair, both from the round's modes (_pair)
+    anesthesia = round_anesthesia(round_)
+    reader_system, checker_system = _pair(icd10, anesthesia)
     # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read from the lists
     # and the round's date alone on the pass that sends the reader; never read with ICD-10 off, whose requests stay
     # release 2's. A later pass that reuses this round's paid reader (a Resume, a requeue) tells its checker the block
@@ -917,6 +954,8 @@ def _code(job, round_):
     # between two passes never gives the checker another release in force than its reader (lane DX repair, request-0;
     # R3-6, D-X-54)
     kept_reader = _reused(round_, READER)
+    if kept_reader is not None:
+        _same_mode(kept_reader, reader_system, anesthesia)  # D-X-54: never a reader of one mode beside another's checker
     if not icd10:
         release = ''
     elif kept_reader is not None:
@@ -924,7 +963,7 @@ def _code(job, round_):
     else:
         release = _icd10_release(_lists_date(round_))
     reader_request = fable_client.build_request(
-        system=prompts.READER_SYSTEM_DX if icd10 else prompts.READER_SYSTEM, document=document,
+        system=reader_system, document=document,
         instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
         effort=settings.CODING_EFFORT)
     reader_run = kept_reader or _send(job, round_, READER, reader_request, coder)
@@ -942,14 +981,13 @@ def _code(job, round_):
     # cms_facts.KeptSourcesChanged) guard what a checker is sent, and a Resume that sends nothing keeps its paid answers
     checker_run = _reused(round_, CHECKER)
     if checker_run is None:
-        if icd10:  # release 3 (R3-6): the DX checker, its facts only with 'checker' (D-F-4)
-            checker_system = prompts.CHECKER_SYSTEM_DX
+        if icd10:  # release 3 (R3-6): the DX checker - or the anesthesia one (R1) -, its facts only with 'checker' (D-F-4)
             facts = _checker_facts(reader, first) if icd10 == ICD10_CHECKER else ''
+            # ruling R1: an anesthesia round's listing carries each reader line's block (the plan's section 5)
             checker_instruction = prompts.checker_instruction_dx(
-                context, fable_result.listing(reader, diagnoses=True),
+                context, fable_result.listing(reader, diagnoses=True, anesthesia=bool(anesthesia)),
                 _with_official(_with_cms_facts(facts, round_, reader), round_, reader, icd10, first), release)
         else:
-            checker_system = prompts.CHECKER_SYSTEM
             checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
         checker_request = fable_client.build_request(system=checker_system, document=document,
                                                      instruction=checker_instruction, effort=settings.CODING_EFFORT)
@@ -968,7 +1006,7 @@ def _code(job, round_):
     sections_read = fable_result.diagnosis_sections_read(reader_message, checker_message) if icd10 else True
     reader_read = fable_result.reader_sections_read(reader_message) if icd10 else True
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read,
-                                    reader_read=reader_read)
+                                    reader_read=reader_read, anesthesia=bool(anesthesia))
     # release 3 (R3-8): the second lookup; release 3.2 (D-R32-5): the official list read on the D lines
     found = _diagnosis_fields(round_, first, combined, checker, sections_read,
                               fable_result.asked_about(reader, checker)) if icd10 else {}
