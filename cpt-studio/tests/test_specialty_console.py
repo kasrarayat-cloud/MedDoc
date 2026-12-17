@@ -15,6 +15,7 @@ from django.conf import settings
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from studio import console, customer, jobs, models, request_meta, specialty
 from studio.fable import specialty as fs
@@ -395,8 +396,10 @@ class AnesthesiaStandsAloneTests(r.CustomerCase, TestCase):
     """Ruling R2 (the owner's D960): an anesthesia practice is never mixed with another specialty. The console's act
     refuses anesthesia added to another practice, and any specialty added to an anesthesia practice, writing nothing and
     auditing nothing; the card offers neither; a column that would mix them is read as not added, so no page names a
-    mixed practice and the check is never asked about one; and a practice of several other specialties - vein and
-    bariatrics - adds and removes as before. The anesthesia category is made as provisioning makes it."""
+    mixed practice and the check is never asked about one - and such an entry, written by another release, is
+    cleared by its REMOVE, every write normalizing the column (S1's refutation, SM-1); and a practice of several other
+    specialties - vein and bariatrics - adds and removes as before. The anesthesia category is made as provisioning
+    makes it."""
 
     def setUp(self):
         super().setUp()
@@ -481,6 +484,40 @@ class AnesthesiaStandsAloneTests(r.CustomerCase, TestCase):
                              ([ANESTHESIA], 'Anesthesia', [(ANESTHESIA, 'Anesthesia')]))
             self.assertNotIn(ANESTHESIA, [slug for slug, _name in specialty.workspace_card(vein)['added']])
             self.assertEqual(specialty.workspace_card(anesthesia)['added'], [])
+
+    def test_a_mixed_entry_another_release_wrote_is_cleared_by_its_remove_and_any_write_normalizes(self):
+        # S1's refutation, SM-1: an earlier release's console, which knows no R2, adds a specialty to an anesthesia
+        # practice. _added hides the entry, and its REMOVE was refused as a specialty the practice does not code, so it
+        # stayed for good. Its REMOVE succeeds now, by its slug, and writes the list as _added reads it
+        models.Workspace.objects.filter(pk=self.anesthesia.pk).update(added_specialties=[GI, BARIATRICS])
+        self.assertEqual(specialty.workspace_card(self.loaded(self.anesthesia))['added'], [])
+        self.assertEqual(self.act(self.anesthesia, 'remove', GI).status_code, 303)
+        self.assertIsNone(self.added(self.anesthesia))  # the other hidden entry goes with the same write
+        removed = models.AuditEvent.objects.filter(event='operator.specialty_removed')
+        self.assertEqual([event.data['category'] for event in removed], [GI])
+        # anesthesia hidden in another practice's column: the same
+        gi = f.workspace('Synthetic digestive care', slug=GI)
+        models.Workspace.objects.filter(pk=gi.pk).update(added_specialties=[ANESTHESIA])
+        self.assertEqual(specialty.change(self.loaded(gi), specialty.REMOVE, ANESTHESIA), [])
+        self.assertIsNone(self.added(gi))
+        # a specialty neither added nor written is refused as before, and nothing is written
+        models.Workspace.objects.filter(pk=gi.pk).update(added_specialties=[VEIN])
+        with self.assertRaises(specialty.ChangeRefused) as caught:
+            specialty.change(self.loaded(gi), specialty.REMOVE, NEURO)
+        self.assertEqual(caught.exception.message, specialty.DOES_NOT_CODE.format(name='Neurosurgery'))
+        self.assertEqual(self.added(gi), [VEIN])
+        # any successful write normalizes the column: what _added reads, with the act applied - an add as a remove
+        models.Workspace.objects.filter(pk=self.vein.pk).update(
+            added_specialties=[BARIATRICS, BARIATRICS, 'synthetic-coding', 7, VEIN, ANESTHESIA])
+        self.assertEqual(specialty.change(self.loaded(self.vein), specialty.ADD, GI), [BARIATRICS, GI])
+        self.assertEqual(self.added(self.vein), [BARIATRICS, GI])
+        # and a closed practice keeps its column: nothing changes there, an entry hidden or not (CLOSED_PRACTICE)
+        models.Workspace.objects.filter(pk=self.anesthesia.pk).update(added_specialties=[NEURO],
+                                                                      closed_at=timezone.now())
+        with self.assertRaises(specialty.ChangeRefused) as caught:
+            specialty.change(self.loaded(self.anesthesia), specialty.REMOVE, NEURO)
+        self.assertEqual(caught.exception.message, specialty.CLOSED_PRACTICE)
+        self.assertEqual(self.added(self.anesthesia), [NEURO])
 
     def test_a_practice_of_several_other_specialties_adds_and_removes_as_before(self):
         models.Workspace.objects.filter(pk=self.vein.pk).update(added_specialties=[BARIATRICS])

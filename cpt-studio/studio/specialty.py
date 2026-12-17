@@ -6,7 +6,7 @@ session and the shell read them at no statement: tests/test_r2_viewer.py). chang
 them all ("A", "A and B", "A, B and C") wherever a page named the one specialty. An anesthesia practice stands alone
 (ruling R2, the owner's D960; studio.features.mixes_anesthesia): change() never adds anesthesia to another practice
 nor any specialty to an anesthesia practice, the console's card offers neither, and an added specialty that would mix
-them is read as not added.
+them is read as not added - and cleared by its REMOVE, the column then written as it is read (S1's refutation, SM-1).
 
 The check runs in the code job, before the coder's first request (gate(), called by studio.jobs._code right after the
 document is prepared): every path to a coded and charged document passes there - an upload's first round, a bulk
@@ -155,6 +155,14 @@ def _added(workspace) -> list:
     return out
 
 
+def _written(workspace) -> list:
+    """The added specialties' column exactly as written - its string items, whatever _added makes of them - [] when it
+    holds no list. Read by change() alone, so a REMOVE can clear an entry _added hides (S1's refutation, SM-1); every
+    other reader reads _added."""
+    value = getattr(workspace, 'added_specialties', None)
+    return [slug for slug in value if isinstance(slug, str)] if isinstance(value, list) else []
+
+
 def held(workspace) -> list:
     """Every specialty ``workspace`` codes: its first (its category's slug), then those added, in the order added."""
     return [workspace.category.slug, *_added(workspace)]
@@ -207,7 +215,13 @@ def change(workspace, act, slug) -> list:
     it; ChangeRefused, writing nothing, for an unknown act or slug, a closed practice, a specialty it already codes, its
     first, or one it does not code - and, by ruling R2 (the owner's D960), any specialty added to an anesthesia practice
     and anesthesia added to any other (features.mixes_anesthesia; the sentence by which side is anesthesia's,
-    features.anesthesia_for). It never stops or starts anything: a document already checked keeps its outcome."""
+    features.anesthesia_for). It never stops or starts anything: a document already checked keeps its outcome.
+
+    What it writes is always the list as _added reads it, with the act applied - so any successful write normalizes the
+    column, and an entry _added reads as not added (another release's, say: an earlier release's console, which knows no
+    R2, adding a specialty to an anesthesia practice) leaves it with the first write. And REMOVE of such an entry -
+    written in the column, hidden by _added - succeeds and writes that list, so an operator can clear it by its slug
+    (S1's refutation, SM-1): it was refused as a specialty the practice does not code, and stayed for good."""
     if act not in (ADD, REMOVE) or not isinstance(slug, str) or slug not in fable_specialty.SUBJECTS:
         raise ChangeRefused(CHOOSE_SPECIALTY, 400)
     if workspace.closed_at is not None:
@@ -224,7 +238,7 @@ def change(workspace, act, slug) -> list:
     else:
         if slug == current[0]:
             raise ChangeRefused(FIRST_STAYS.format(name=workspace.category.name))
-        if slug not in added:
+        if slug not in added and slug not in _written(workspace):  # SM-1: an entry the column holds, hidden by _added
             raise ChangeRefused(DOES_NOT_CODE.format(name=name))
         added = [item for item in added if item != slug]
     Workspace.objects.filter(pk=workspace.pk).update(added_specialties=added or None)
