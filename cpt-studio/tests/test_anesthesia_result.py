@@ -40,6 +40,13 @@
   office had answered anything when the round was made - lets DIRECTION_UNASKED hold a round's waiting lines only when
   it had not (round 1); in an answered round a waiting line that names no question waits on CPT Studio's own question
   exactly as in a DX round, the encounter awaiting the answer.
+- S2's fourth repair (the lead's decisions after the third repair's re-attack). R4-CLIN-1
+  (ReviewQuestionOfAWaitingLineTests: the lens's probes U1-U3, their control C1 and its round asking only about the
+  diagnosis, kept as regression tests): a waiting line is a needs_answer row, so the DX round's fallback applies to it -
+  the question its own review writes on itself with no id, when no question names the line, is asked about it as a
+  question of the checker's naming that waiting line alone, after the DX round's questions, and the never-asked hold
+  counts it as asked; a text the DX round asks already is never folded into that question (R3-CLIN-3 stands).
+  ReadAsADxRoundTests' reading is amended on purpose to allow those questions, and no other.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -683,7 +690,10 @@ class ReadAsADxRoundTests(SimpleTestCase):
     question text included -; only the waiting lines' statuses and reasons differ, a waiting line no question names
     asked about by CPT Studio's own question; asked_about and combine read the round alike. The lens's combine probe S5
     (verify-r3-clinical/test_probe_r3_combine.py) and its control kept as regression tests, then a generated corpus
-    read both ways. Synthetic values in the code shape, never coding advice."""
+    read both ways. S2's fourth repair, R4-CLIN-1 (amended on purpose): a waiting line is a needs_answer row, so after
+    the DX round's questions come the questions its own reviews wrote on themselves that the DX round does not ask -
+    every question the DX round asks is still its own, never folded into (ReviewQuestionOfAWaitingLineTests). Synthetic
+    values in the code shape, never coding advice."""
 
     @staticmethod
     def line(code, status, kind='time', question=None, question_ids=()):
@@ -717,10 +727,29 @@ class ReadAsADxRoundTests(SimpleTestCase):
         return out | {f'M{number}' for number, item in enumerate(checker.get('missed_codes') or (), start=1)
                       if item['status'] == 'needs_answer'}
 
+    @staticmethod
+    def own_texts(reader, checker, label):
+        """The question texts, folded, that the reviews belonging to reader line ``label`` (its line and its code)
+        write on themselves: in "question", or as a question object in their question_ids."""
+        number = int(label[1:]) if label.startswith('L') else 0
+        items = reader.get('codes') or ()
+        if not 0 < number <= len(items):
+            return set()
+        out = set()
+        for review in checker.get('reviews') or ():
+            if review.get('line') != label or review.get('code') != items[number - 1]['code']:
+                continue
+            if isinstance(review.get('question'), str):
+                out.add(result._folded(review['question']))
+            out |= {result._folded(entry['question']) for entry in review.get('question_ids') or ()
+                    if isinstance(entry, dict) and isinstance(entry.get('question'), str)}
+        return out
+
     def assert_read_as_a_dx_round(self, reader, checker, answered=False):
         """The anesthesia round's combination - made after an office answer when ``answered`` (R3-CLIN-4) - is the DX
-        round's but for the waiting lines' statuses and reasons, and CPT Studio's own questions about them: (the
-        anesthesia round's, the DX round's, the waiting lines)."""
+        round's but for the waiting lines' statuses and reasons, CPT Studio's own questions about them, and the
+        questions their own reviews wrote on themselves that the DX round does not ask (R4-CLIN-1): (the anesthesia
+        round's, the DX round's, the waiting lines)."""
         anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)
         dx = result.combine(reader, checker, diagnoses=True)
         waiting = self.waiting_of(reader, checker)
@@ -744,7 +773,20 @@ class ReadAsADxRoundTests(SimpleTestCase):
         def apart(out):
             return [without(question, 'id') for question in out['questions']
                     if question['source'] == 'studio' and not set(question['lines']) & waiting]
-        self.assertEqual(coders(anes), coders(dx))
+        # S2's fourth repair, R4-CLIN-1 (amended on purpose: the third repair held the coders' questions equal): after
+        # the DX round's questions come those the waiting lines' own reviews wrote on themselves that the DX round does
+        # not ask - each the checker's, naming waiting lines alone, its text none of the DX round's and one a review
+        # that belongs to each line it names wrote on itself
+        dx_coders = coders(dx)
+        self.assertEqual(coders(anes)[:len(dx_coders)], dx_coders)
+        dx_texts = {result._folded(question['text']) for question in dx['questions']}
+        for question in coders(anes)[len(dx_coders):]:
+            self.assertEqual(question['source'], 'checker')
+            self.assertTrue(question['lines'])
+            self.assertLessEqual(set(question['lines']), waiting)
+            self.assertNotIn(result._folded(question['text']), dx_texts)
+            for label in question['lines']:
+                self.assertIn(result._folded(question['text']), self.own_texts(reader, checker, label))
         self.assertEqual(apart(anes), apart(dx))
         # no line waits on nothing: each needs_answer line is named by a question the office can answer
         for row in anes['codes'] + anes['diagnoses']:
@@ -927,6 +969,157 @@ class AnsweredRoundTests(SimpleTestCase):
             with self.subTest(diagnoses=diagnoses):
                 self.assertEqual(result.combine(reader, checker, diagnoses=diagnoses, answered=True),
                                  result.combine(reader, checker, diagnoses=diagnoses))
+
+
+class ReviewQuestionOfAWaitingLineTests(SimpleTestCase):
+    """S2's fourth repair, R4-CLIN-1 (the lead's decision after the third repair's re-attack): a waiting line is a
+    needs_answer row, so the DX round's fallback applies to it - when no question names it by its affects or a line's
+    own "question" text, the question its review writes on itself with no id is asked about it, as a question of the
+    checker's naming that waiting line alone, after the DX round's questions, and the never-asked hold counts it as
+    asked. The third repair's reorder had lost it: the line went to a person with DIRECTION_UNASKED and no question the
+    office could answer. The lens's probes U1-U3 and their control C1 (verify-r4-clinical/test_probe_r4_unasked.py) and
+    its round asking the office only about the diagnosis (test_probe_r4_unasked_elif.py) kept as regression tests: the
+    line waits, the office can answer it, no decision can be recorded on it. Every line that is not waiting, every
+    question the DX round asks and every hold stay the DX round's (ReadAsADxRoundTests). Synthetic values in the code
+    shape, never coding advice."""
+
+    ASKED = ("Who personally performed, directed or supervised the anesthesia, the most cases directed at once across all "
+             "patients and payers, whether every condition of medical direction was met, and any trainee's part?")
+
+    @staticmethod
+    def line(status, *, provider='anesthesiologist', question_ids=()):
+        """A round-1 time line of ``status``, its pricing modifier written before the office answered, its block
+        readable."""
+        return {'code': TIME, 'units': None, 'modifiers': ['QK', 'P2'], 'status': status, 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question': None,
+                'question_ids': list(question_ids), 'diagnosis_pointers': ['D1'],
+                'anesthesia': f.anesthesia(provider=provider)}
+
+    @staticmethod
+    def review(label, item, verdict, *, status, question=None, question_ids=()):
+        """A review of ``label`` stating ``status`` and the line's own modifiers, writing ``question`` on itself."""
+        return {**r.review(label, TIME, verdict, status=status, question=question), 'correct_units': None,
+                'correct_modifiers': list(item['modifiers']), 'correct_diagnosis_pointers': ['D1'],
+                'question_ids': list(question_ids)}
+
+    def round_of(self, items, reviews, *, questions=(), checker_questions=(), diagnosis=None):
+        diagnosis = diagnosis or f.diagnosis('Z12.11', 'ready')
+        reader = f.reader_result(items, diagnoses=[diagnosis], questions=list(questions))
+        checker = f.checker_result(reviews, questions=list(checker_questions), diagnosis_reviews=[
+            f.dx_review('D1', diagnosis['code'], status=diagnosis['status'],
+                        question_ids=list(diagnosis.get('question_ids') or ()))])
+        return reader, checker
+
+    def cases(self):
+        """The lens's probes U1-U3: (name, reader, checker), the reader asking the office nothing."""
+        waiting, ready = self.line('needs_answer'), self.line('ready')
+        yield 'U1 a disputing review, its own question text', *self.round_of(
+            [waiting], [self.review('L1', waiting, 'disagree', status='needs_answer', question=self.ASKED)])
+        yield 'U2 a disputing review, a question object without an id in its question_ids', *self.round_of(
+            [waiting], [self.review('L1', waiting, 'disagree', status='needs_answer',
+                                    question_ids=[{'question': self.ASKED}])])
+        yield 'U3 a ready line, an agreeing review stating needs_answer, its own question text', *self.round_of(
+            [ready], [self.review('L1', ready, 'agree', status='needs_answer', question=self.ASKED)])
+
+    def test_u1_to_u3_the_second_check_s_question_on_the_waiting_line_s_review_is_asked_and_the_line_waits(self):
+        for name, reader, checker in self.cases():
+            for answered in (False, True):  # round 1, and an answered round alike
+                with self.subTest(case=name, answered=answered):
+                    combined = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)
+                    (row,) = combined['codes']
+                    self.assertEqual((row['status'], row.get('studio_reason')), ('needs_answer', None))
+                    self.assertEqual(combined['questions'], [{'id': 'q1', 'text': self.ASKED, 'lines': ['L1'],
+                                                              'codes': [TIME], 'source': 'checker'}])
+                    self.assertEqual(derived(combined), state.AWAITING_ANSWER)
+                    self.assertEqual(decisions.allowed_actions(row, None, True), [])
+                    # the line and its second check as read: the review's question shown beside it, as before
+                    self.assertEqual(row['second_check']['question'], self.ASKED)
+                    self.assertEqual(row['modifiers'], ['QK', 'P2'])
+                    # the DX round of the same reads: the disputed line goes to a person, no question asked - a waiting
+                    # line differs only in its status, and in the question that makes it answerable
+                    dx = result.combine(reader, checker, diagnoses=True)
+                    self.assertEqual(dx['codes'][0]['status'], 'needs_review')
+                    self.assertEqual(dx['questions'], [])
+                    self.assertEqual(without(row, 'anesthesia', 'status', 'studio_reason'),
+                                     without(dx['codes'][0], 'status', 'studio_reason'))
+                    self.assertEqual(combined['diagnoses'], dx['diagnoses'])
+
+    def test_c1_control_the_second_check_s_question_written_with_an_id_is_asked_as_before(self):
+        waiting = self.line('needs_answer')
+        reader, checker = self.round_of(
+            [waiting], [self.review('L1', waiting, 'disagree', status='needs_answer', question_ids=['C1'])],
+            checker_questions=[{'id': 'C1', 'question': self.ASKED, 'affects': ['L1']}])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['status'], row.get('studio_reason')) for row in combined['codes']],
+                         [('needs_answer', None)])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
+                         [(self.ASKED, ['L1'], 'checker')])
+
+    def test_a_round_asking_only_about_the_diagnosis_asks_the_review_s_question_about_the_waiting_line(self):
+        # the lens's elif probe: the reader asks the office only whether the lesion was confirmed; the time line waits,
+        # and its disputing review's question is asked about it - not CPT Studio's own question in its place
+        waiting = self.line('needs_answer')
+        diagnosis = f.diagnosis('K63.5', 'needs_answer', question_ids=['Q1'])
+        reader, checker = self.round_of(
+            [waiting], [self.review('L1', waiting, 'disagree', status='needs_answer', question=self.ASKED)],
+            questions=[{'id': 'Q1', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}], diagnosis=diagnosis)
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['line'], row['status']) for row in combined['codes'] + combined['diagnoses']],
+                         [('L1', 'needs_answer'), ('D1', 'needs_answer')])
+        self.assertEqual([(q['id'], q['text'], q['lines'], q['source']) for q in combined['questions']],
+                         [('q1', 'Was the lesion confirmed?', ['D1'], 'reader'), ('q2', self.ASKED, ['L1'], 'checker')])
+
+    def test_a_waiting_line_gets_what_the_dx_round_asks_about_the_same_line_needing_an_answer(self):
+        # the lead's reading: a waiting line IS a needs_answer row. The same line, its review agreeing (a DX round keeps
+        # it needs_answer and its fallback asks the review's question) or disputing (a DX round sends it to a person and
+        # asks nothing): the anesthesia round asks exactly the DX round's question of the agreeing read, both ways
+        waiting = self.line('needs_answer')
+        agreeing = self.round_of([waiting], [self.review('L1', waiting, 'agree', status='needs_answer',
+                                                         question=self.ASKED)])
+        dx_asks = result.combine(*agreeing, diagnoses=True)['questions']
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in dx_asks], [(self.ASKED, ['L1'], 'checker')])
+        for verdict in ('agree', 'disagree'):
+            with self.subTest(verdict=verdict):
+                reader, checker = self.round_of([waiting], [self.review('L1', waiting, verdict, status='needs_answer',
+                                                                        question=self.ASKED)])
+                self.assertEqual(result.combine(reader, checker, diagnoses=True, anesthesia=True)['questions'], dx_asks)
+
+    def test_two_waiting_lines_whose_reviews_write_the_same_words_are_asked_one_question(self):
+        # case 1's shape: two providers each bill the anesthetic, each line waiting, the reader asking nothing; each
+        # disputing review writes the same question on itself - one question naming both lines, as a question that more
+        # than one line depends on is written once
+        lines = [self.line('needs_answer'), self.line('needs_answer', provider='crna')]
+        reader, checker = self.round_of(lines, [
+            self.review(f'L{number}', item, 'disagree', status='needs_answer', question=self.ASKED)
+            for number, item in enumerate(lines, start=1)])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([row['status'] for row in combined['codes']], ['needs_answer', 'needs_answer'])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
+                         [(self.ASKED, ['L1', 'L2'], 'checker')])
+
+    def test_a_waiting_line_a_question_names_by_its_affects_waits_on_it_alone(self):
+        # as in a DX round: a line a question names by today's naming is not asked its reviews' questions too
+        waiting = self.line('needs_answer')
+        reader, checker = self.round_of(
+            [waiting], [self.review('L1', waiting, 'disagree', status='needs_answer', question='Which provider?')],
+            questions=[{'id': 'Q1', 'question': self.ASKED, 'affects': ['L1']}])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
+                         [(self.ASKED, ['L1'], 'reader')])
+        self.assertEqual(combined['codes'][0]['status'], 'needs_answer')
+
+    def test_a_text_the_round_asks_already_is_never_folded_into_that_question(self):
+        # R3-CLIN-3 stands (ReadAsADxRoundTests' S5): the reader asks the same words naming no line, so they are asked
+        # already - the reader's question still names no line, as in the DX round, and the waiting line waits on CPT
+        # Studio's own question, the round having asked the office something
+        waiting = self.line('needs_answer')
+        reader, checker = self.round_of(
+            [waiting], [self.review('L1', waiting, 'disagree', status='needs_answer', question=self.ASKED)],
+            questions=[{'id': 'Q1', 'question': self.ASKED}])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
+                         [(self.ASKED, [], 'reader'), (result.UNASKED_QUESTION.format(code=TIME), ['L1'], 'studio')])
+        self.assertEqual(combined['codes'][0]['status'], 'needs_answer')
 
 
 class ListingTests(SimpleTestCase):

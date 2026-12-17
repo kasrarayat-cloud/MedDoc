@@ -28,7 +28,10 @@ is amended on purpose (an anesthesia workspace makes none). R3-CLIN-4: the never
 made before the office answered anything - the round's own context's answers -, so in the answered round a waiting
 line that names no question waits on CPT Studio's own question exactly as a gastroenterology practice's does, the
 encounter awaiting the answer and no approval recorded (AnsweredRoundThroughTheJobTests: the lens's probe J1 kept as
-a regression test). Synthetic data only; nothing is sent."""
+a regression test). S2's fourth repair, R4-CLIN-1: a waiting line is a needs_answer row, so the question the second
+check writes on the line's own review with no id is asked about it - round 1 waits on it, decisions.record refuses the
+line's approval and the office's answer makes the answered round (ReviewQuestionThroughTheJobTests: the lens's
+job-path probe kept as a regression test). Synthetic data only; nothing is sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -553,6 +556,65 @@ class AnsweredRoundThroughTheJobTests(ModeCase):
                          second.codes)
         self.assertEqual(anes.questions, second.questions)
         self.assertEqual((anes_enc.state, enc.state), (state.AWAITING_ANSWER, state.AWAITING_ANSWER))
+
+
+class ReviewQuestionThroughTheJobTests(ModeCase):
+    """S2's fourth repair, R4-CLIN-1 (the lead's decision): a waiting line is a needs_answer row, so the question the
+    second check writes on its review, with no id, is asked about it. The lens's job-path probe
+    (verify-r4-clinical/test_probe_r4_unasked_job.py) kept as a regression test, through the shipped job path with the
+    shared fake coder: round 1 of an anesthesia record whose reader lists the time line needs_answer and asks nothing,
+    and whose second check disputes the line's guessed pricing modifier and writes the direction question on its own
+    review. The third repair's reorder sent the line to a person with DIRECTION_UNASKED and no question, and a member's
+    approval was recorded before any office answer; now the line waits on that question, the encounter awaits the answer,
+    decisions.record refuses the approval, and the office can answer it - its answer makes the answered round. As
+    installed (ICD10=checker) and with ICD10=on. Synthetic values in the code shape, never coding advice."""
+
+    ASKED = ("Who personally performed, directed or supervised the anesthesia, the most cases directed at once across "
+             "all patients and payers, whether every condition of medical direction was met, and any trainee's part?")
+    ANSWER = 'Dr. A medically directed the nurse anesthetist, one case at a time; every condition was met; no trainee.'
+
+    @classmethod
+    def fake(cls):
+        item = {'code': TIME, 'units': None, 'modifiers': ['QK', 'P2'], 'status': 'needs_answer', 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': [],
+                'diagnosis_pointers': ['D1'], 'anesthesia': f.anesthesia(provider='anesthesiologist')}
+        reader = f.reader_result([item], diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')], questions=[])
+        review = {**r.review('L1', TIME, 'disagree', status='needs_answer', question=cls.ASKED), 'correct_units': None,
+                  'correct_modifiers': ['QK', 'P2'], 'correct_diagnosis_pointers': ['D1'], 'question_ids': []}
+        checker = f.checker_result([review], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+
+    def assert_round_one_waits_and_the_office_can_answer(self):
+        enc, rev, user = self.document()
+        first, coder = self.code_job(self.made(enc, rev, user), self.fake())
+        enc = models.Encounter.objects.get(pk=enc.pk)
+        self.assertEqual((jobs.round_anesthesia(first), systems(coder), first.context['answers']), (MODE, ANES, []))
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in first.codes],
+                         [('L1', 'needs_answer', None)])
+        self.assertEqual(first.codes[0]['second_check']['verdict'], 'disagree')  # the disagreement beside the line
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in first.questions],
+                         [(self.ASKED, ['L1'], 'checker')])
+        self.assertEqual(enc.state, state.AWAITING_ANSWER)
+        self.assertEqual(WaitingStaysWaitingThroughTheJobTests.approving(enc, user, first, 'L1', TIME),
+                         (409, decisions.NOT_DECIDABLE['needs_answer']))
+        self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+        # the office can answer it: the page lists it, about the line, and the answer makes the answered round
+        (asked,) = decisions.round_questions(first)
+        self.assertEqual((asked[1]['text'], asked[1]['lines']), (self.ASKED, ['L1']))
+        second = decisions.record_answers(models.Encounter.objects.get(pk=enc.pk), user, [(asked[0], self.ANSWER)])
+        self.assertEqual((second.number, second.trigger), (2, Round.ANSWERS))
+        self.assertEqual([(item['question'], item['answer']) for item in second.context['answers']],
+                         [(self.ASKED, self.ANSWER)])
+        self.assertEqual(jobs.round_anesthesia(second), MODE)
+
+    @ALL_CHECKER
+    def test_round_one_as_installed_waits_on_the_review_s_question(self):
+        self.assert_round_one_waits_and_the_office_can_answer()
+
+    @ALL_ON
+    def test_round_one_with_icd10_on_waits_on_the_review_s_question(self):
+        self.assert_round_one_waits_and_the_office_can_answer()
 
 
 class EveryPathSendsThePairTests(ModeCase):

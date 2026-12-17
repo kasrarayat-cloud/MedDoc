@@ -261,6 +261,18 @@ no HELD_WHILE_AGREEING, which says a person decides it. And the never-asked hold
 the office answered anything - round 1; combine's ``answered``, which studio.jobs reads from the round's context
 (R3-CLIN-4) -: in an answered round a waiting line that no question names waits on CPT Studio's own question exactly
 as in a DX round, its encounter awaiting the answer.
+
+S2's fourth repair (the lead's decisions after the third repair's re-attack). R4-CLIN-1: a waiting line is a
+needs_answer row, so the DX round's fallback applies to it - when no question names it by its affects or a line's own
+"question" text, what the reviews that belong to it write on themselves is asked about it (_review_questions): each
+such text that is none of the round's questions yet is asked as a question of the checker's naming that waiting line,
+after the DX round's questions (one question a text, so two waiting lines whose reviews write the same words are asked
+it together), and the never-asked hold counts it as asked. A text the DX round asks already is never folded into that
+question, so every question the DX round asks names what it names there (R3-CLIN-3), and the line, if no question names
+it, waits on CPT Studio's own question. The reorder of R3-CLIN-3 had lost this fallback: a waiting line whose review
+wrote the second check's question on itself, with no id, was asked nothing, the never-asked hold fired, and the line
+went to a person with no question for the office to answer. Every line that is not waiting, every question the DX round
+asks and every hold are as in a DX round.
 """
 from __future__ import annotations
 
@@ -712,7 +724,12 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     names asked about by CPT Studio's own question, after the DX round's questions. ``answered`` (R3-CLIN-4, read only
     with ``anesthesia``): whether the office had answered anything when the round was made - studio.jobs passes whether
     the round's context holds an office answer -; the never-asked hold applies only when it had not (round 1), and in
-    an answered round a waiting line no question names waits on CPT Studio's own question, as in a DX round."""
+    an answered round a waiting line no question names waits on CPT Studio's own question, as in a DX round. S2's
+    fourth repair, R4-CLIN-1: a waiting line is a needs_answer row, so the DX round's fallback applies to it - what the
+    reviews that belong to it write on themselves, when no question names it by its affects or a line's own "question"
+    text and the text is none of the round's questions yet, is asked about it as a question of the checker's, after the
+    DX round's questions (_review_questions), and the never-asked hold counts it as asked; a text the DX round asks
+    already is never folded into that question."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -850,7 +867,15 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
     # diagnoses, every line that is not waiting and every question of the reader's or the checker's are a DX round's,
     # and only the waiting lines' statuses and reasons move. No hold above moves a waiting line again
     waiting = _waiting(lines, missed, matched) if anesthesia else set()
-    if waiting and not answered and not any(question['source'] in _CODERS for question in out['questions']):
+    # S2's fourth repair, R4-CLIN-1 (the lead's decision): a waiting line is a needs_answer row, so the DX round's
+    # fallback applies to it (_questions: the question a review that belongs to a needs_answer row writes on itself is
+    # asked about that row when no question names it by its affects or a line's own "question" text) - each such text
+    # that is none of the round's questions yet is asked below, naming that waiting line alone, after the DX round's
+    # questions (_review_questions); one already among them is never folded into it (R3-CLIN-3). The never-asked hold
+    # counts what this asks: a round whose second check wrote the office's question on a waiting line's review asked it
+    own = _review_questions(codes, waiting, matched, questions)
+    if waiting and not answered and not own and not any(question['source'] in _CODERS
+                                                        for question in out['questions']):
         # R2-CLIN-1 and R2-CLIN-2 (Clarification 2): a round made before the office answered anything (round 1;
         # R3-CLIN-4, the lead's D1057) that asked the office nothing - no question of the reader's or the checker's,
         # only CPT Studio's own - holds its waiting lines for a person, with CPT Studio's reason; the
@@ -863,15 +888,18 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         out['questions'] = _questions(reader, checker, rows, every, about, matched).out()
     elif waiting:
         # each waiting line needs an answer - in an answered round too, whatever it asked (R3-CLIN-4) -, carrying no
-        # HELD_WHILE_AGREEING (that sentence says a person decides it);
-        # one no question names - by its affects, its own question or an id - gets CPT Studio's own question, as any
-        # waiting line does, added after the DX round's questions: a review's own question text is asked only where a
-        # DX round asks it (R3-CLIN-3: never folded into another question, which would change what it names)
+        # HELD_WHILE_AGREEING (that sentence says a person decides it); what its reviews wrote on themselves that the
+        # round does not ask yet is asked about it (R4-CLIN-1), after the DX round's questions - one question a text,
+        # so two waiting lines' reviews writing the same words are asked it together, and never folded into a question
+        # the DX round asks, which would change what it names (R3-CLIN-3) -; and one no question names - by its
+        # affects, its own question or an id - gets CPT Studio's own question, as any waiting line does
         for row in codes:
             if row['line'] in waiting:
                 row['status'] = NEEDS_ANSWER
                 if row.get('studio_reason') == HELD_WHILE_AGREEING:
                     del row['studio_reason']
+                for text in own.get(row['line'], ()):
+                    questions.add(text, [row['line']], 'checker')
                 if not questions.names(row['line']):
                     questions.add(UNASKED_QUESTION.format(code=row['code']), [row['line']], 'studio')
         out['questions'] = questions.out()
@@ -1694,6 +1722,32 @@ def _waiting(lines: list[dict], missed: list[dict], matched: dict[str, list[dict
     out = {line['line'] for line in lines if line['listed_status'] == NEEDS_ANSWER
            or any(review['correct_status'] == NEEDS_ANSWER for review in matched[line['line']])}
     return out | {line['line'] for line in missed if line['listed_status'] == NEEDS_ANSWER}
+
+
+def _review_questions(codes: list[dict], waiting: set, matched: dict[str, list[dict]],
+                      questions: _Questions) -> dict[str, list[str]]:
+    """S2's fourth repair, R4-CLIN-1 (the lead's decision), read only in an anesthesia round: {the label of a waiting
+    line: the texts to ask about it, in order} - what the DX round's fallback asks about a needs_answer row (_questions),
+    since a waiting line is one. ``questions``: the round's questions as the DX reading left them. For each waiting line
+    (_waiting) that no question names by today's naming (its affects, or a line's own "question" text), the question
+    texts the reviews that belong to it (``matched``) write on themselves - in "question", or as a question object in
+    their question_ids - each that is none of the round's questions yet, folded as two questions are one; a text written
+    with an id is one of the checker's questions already (_questions), so only those written without one are ever new.
+    A text the round asks already is left to that question and never folded into it, so every question of the DX round
+    names what it names there (S2's third clinical re-attack, R3-CLIN-3); the line then waits on CPT Studio's own
+    question when no question names it. A missed code has no review that belongs to it. Without this, the second check's
+    question written on a waiting line's own review was never asked - the round counting as one that asked the office
+    nothing, so the never-asked hold sent the line to a person with no question for the office to answer."""
+    asked = set(questions.by_text)
+    out = {}
+    for row in codes:
+        if row['line'] not in waiting or questions.names(row['line'], plain=True):
+            continue
+        texts = [own.text for review in matched.get(row['line'], ()) for own in review['asked']
+                 if _folded(own.text) not in asked]
+        if texts:
+            out[row['line']] = texts
+    return out
 
 
 def _second_check(shown: Optional[dict], agrees: bool) -> dict:

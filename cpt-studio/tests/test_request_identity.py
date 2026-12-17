@@ -704,7 +704,12 @@ RELEASE_3_BLOBS = {
     # never-asked hold only when it had not; an answered round's waiting line no question names waits on CPT Studio's
     # own question as in a DX round; read with ``anesthesia`` only; no coder request's bytes move and no pin moves; it
     # was 4caa173f)
-    'studio/fable/result.py': '2daed2a2e87ad0d76be22f154562c8bc1e1aff7f',
+    # (S2's fourth repair, R4-CLIN-1, 2026-12-17, the lead's decision: a waiting line is a needs_answer row, so the DX
+    # round's fallback applies to it - the question its own review writes on itself with no id, when no question names
+    # the line and the text is none of the round's questions yet, asked about it as a question of the checker's after
+    # the DX round's questions, and counted by the never-asked hold; combine with ``anesthesia`` only; no coder
+    # request's bytes move and no pin moves; it was 2daed2a2)
+    'studio/fable/result.py': '20a7b2011f97891e10803d84ba76e0128682c74d',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
