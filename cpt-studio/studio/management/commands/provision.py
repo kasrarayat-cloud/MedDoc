@@ -12,7 +12,8 @@ scope, and no slug is read. It changes no code and no instruction, and every wor
 requests. The second, anesthesia's (ruling R1 on the owner's D960, docs/foundation/rulings/
 2026-12-17-cpt-studio-anesthesia.md): studio.features.anesthesia_for tells an anesthesia workspace, a round made in it
 with ICD-10 on is marked 'anesthesia@1' when it is made (studio.jobs.context_snapshot), and by that mark it is to be
-sent the anesthesia texts; Fable still codes every line, with no code list.
+sent the anesthesia texts; Fable still codes every line, with no code list. An anesthesia practice stands alone
+(ruling R2): it is never mixed with another specialty (studio.specialty.change).
 
 One login serves one workspace until a workspace switcher exists (D390): a run never adds an account to a second
 workspace (an account an earlier installation put in several keeps working there), so nobody is left seeing the wrong

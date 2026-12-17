@@ -3,7 +3,10 @@
 A practice codes its first specialty (Workspace.category, which an earlier release reads alone) and the specialties an
 operator added on its console page (Workspace.added_specialties, one nullable list column on the workspace row, so the
 session and the shell read them at no statement: tests/test_r2_viewer.py). change() is their one writer; label() names
-them all ("A", "A and B", "A, B and C") wherever a page named the one specialty.
+them all ("A", "A and B", "A, B and C") wherever a page named the one specialty. An anesthesia practice stands alone
+(ruling R2, the owner's D960; studio.features.mixes_anesthesia): change() never adds anesthesia to another practice
+nor any specialty to an anesthesia practice, the console's card offers neither, and an added specialty that would mix
+them is read as not added.
 
 The check runs in the code job, before the coder's first request (gate(), called by studio.jobs._code right after the
 document is prepared): every path to a coded and charged document passes there - an upload's first round, a bulk
@@ -39,7 +42,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.utils import timezone
 
-from . import audit, jobs, models, state
+from . import audit, features, jobs, models, state
 from .fable import specialty as fable_specialty
 
 log = logging.getLogger(__name__)
@@ -102,6 +105,10 @@ ALREADY_CODES = 'This practice already codes {name}.'
 FIRST_STAYS = "{name} is this practice's first specialty, so it stays."
 DOES_NOT_CODE = 'This practice does not code {name}.'
 CLOSED_PRACTICE = 'This practice is closed, so its specialties do not change.'
+# ruling R2 (the owner's D960): an anesthesia practice stands alone - the act's two refusals, by which side is
+# anesthesia's
+ANESTHESIA_ALONE = 'An anesthesia practice codes anesthesia alone, so no other specialty is added to it.'
+ANESTHESIA_OWN_PRACTICE = 'Anesthesia is coded by a practice of its own, so it is not added to another practice.'
 OUTCOME_LINES = {
     (OURS, fable_specialty.AGREED): 'Belongs: the two readings agreed.',
     (OURS, fable_specialty.BY_REFEREE): 'Belongs: the referee decided.',
@@ -133,14 +140,17 @@ def mode() -> str:
 
 def _added(workspace) -> list:
     """The specialties ``workspace`` codes beside its first, in the order added: each a slug CPT Studio codes, never the
-    first's, never twice (change() writes nothing else; anything else is read as not added)."""
+    first's, never twice, and never one that would mix anesthesia with another specialty (R2, by
+    features.mixes_anesthesia: nothing is added to an anesthesia practice, and anesthesia to no other). change()
+    writes nothing else; anything else is read as not added."""
     value = getattr(workspace, 'added_specialties', None)
     if not isinstance(value, list):
         return []  # the first alone, and nothing more of the row read (a category's name is all a one-specialty needs)
     first = workspace.category.slug
     out = []
     for slug in value:
-        if isinstance(slug, str) and slug in fable_specialty.SUBJECTS and slug != first and slug not in out:
+        if (isinstance(slug, str) and slug in fable_specialty.SUBJECTS and slug != first and slug not in out
+                and not features.mixes_anesthesia([first, *out, slug])):
             out.append(slug)
     return out
 
@@ -195,7 +205,9 @@ def change(workspace, act, slug) -> list:
     lock and the workspace row's NO KEY UPDATE lock): ``act`` ADD or REMOVE of ``slug``, one of CPT Studio's specialties.
     The first specialty never moves (an earlier release reads it alone). Writes the list (None when empty) and returns
     it; ChangeRefused, writing nothing, for an unknown act or slug, a closed practice, a specialty it already codes, its
-    first, or one it does not code. It never stops or starts anything: a document already checked keeps its outcome."""
+    first, or one it does not code - and, by ruling R2 (the owner's D960), any specialty added to an anesthesia practice
+    and anesthesia added to any other (features.mixes_anesthesia; the sentence by which side is anesthesia's,
+    features.anesthesia_for). It never stops or starts anything: a document already checked keeps its outcome."""
     if act not in (ADD, REMOVE) or not isinstance(slug, str) or slug not in fable_specialty.SUBJECTS:
         raise ChangeRefused(CHOOSE_SPECIALTY, 400)
     if workspace.closed_at is not None:
@@ -206,6 +218,8 @@ def change(workspace, act, slug) -> list:
     if act == ADD:
         if slug in current:
             raise ChangeRefused(ALREADY_CODES.format(name=name))
+        if features.mixes_anesthesia([*current, slug]):  # R2: an anesthesia practice stands alone
+            raise ChangeRefused(ANESTHESIA_ALONE if features.anesthesia_for(workspace) else ANESTHESIA_OWN_PRACTICE)
         added = [*added, slug]
     else:
         if slug == current[0]:
@@ -220,12 +234,14 @@ def change(workspace, act, slug) -> list:
 
 def workspace_card(workspace) -> dict:
     """The console's Specialties card (ops_workspace.html): the first specialty, each added one and the specialties that
-    can still be added - from the row as loaded, no statement."""
+    can still be added - never one that would mix anesthesia with another (R2), so none to an anesthesia practice - from
+    the row as loaded, no statement."""
     added = _added(workspace)
     taken = {workspace.category.slug, *added}
     return {'first': workspace.category.name,
             'added': [(slug, fable_specialty.SUBJECTS[slug][0]) for slug in added],
-            'addable': [(slug, name) for slug, (name, _subjects) in fable_specialty.SUBJECTS.items() if slug not in taken],
+            'addable': [(slug, name) for slug, (name, _subjects) in fable_specialty.SUBJECTS.items()
+                        if slug not in taken and not features.mixes_anesthesia([*taken, slug])],  # R2
             'closed': workspace.closed_at is not None,
             'check': CHECK_LINES[mode()]}  # REPAIR-1, TEN-3: what the check does here, as the switch reads it
 

@@ -19,18 +19,20 @@ either. The scope reads the workspace's category and nothing else - never the do
 date or the workspace's name. It changes no code and no instruction, and every workspace in scope is sent the same
 requests, so it is no coding rule in D358's sense, nor a specialty's own engine or routing in D390 (b)'s (D-F-55).
 
-Ruling R1 (the owner's D960, 2026-12-16, his authority; docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md)
-is the second named exception, after D-F-55's: anesthesia_for(workspace) is the one reader of whether a workspace is an
+Ruling R1 (the owner's D960, 2026-12-16, his authority; docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md) is
+the second named exception, after D-F-55's: anesthesia_for(workspace) is the one reader of whether a workspace is an
 anesthesia workspace - its category's slug is ANESTHESIA, the one copy of that slug the product reads. studio.jobs asks
 it when a round is made (modes_for, from the same read of the workspace with its category): a round made in an
-anesthesia workspace with ICD-10 on keeps context['anesthesia'] = 'anesthesia@1' and is coded by that mark, never by the
-live workspace - the mark by which it is to be sent the anesthesia reader and checker texts. Fable still codes every
-line, with no code list, per-code rule table or routing by code (tests/test_no_rule_engine.py stands), and the five
-other categories' requests stay byte-identical. At this revision nothing on the coding path reads the mark: an
+anesthesia workspace with ICD-10 on keeps context['anesthesia'] = 'anesthesia@1', fixed when the round is made and never
+read from the live workspace - the mark by which it is to be sent the anesthesia reader and checker texts. Fable still
+codes every line, with no code list, per-code rule table or routing by code (tests/test_no_rule_engine.py stands), and
+the five other categories' requests stay byte-identical. At this revision nothing on the coding path reads the mark: an
 anesthesia round is sent the requests any round with its ICD-10 mode is sent. tests/test_features.py holds, by reading
 the source of studio/ and cptstudio/, that no module but this one holds the anesthesia slug, outside the specialties'
 enumerations (settings.SPECIALTY_SLUGS, provision.SPECIALTIES, the specialty check's SUBJECTS and its listing) and the
-round's context key (studio.jobs.ANESTHESIA_KEY).
+round's context key (studio.jobs.ANESTHESIA_KEY). Ruling R2 (the same authority): an anesthesia practice stands alone,
+and mixes_anesthesia(slugs) answers whether a practice's specialties would mix anesthesia with another, which
+studio.specialty refuses; it reads the same one copy of the slug.
 
 It issues no database statement of its own: callers load the category with the workspace (select_related('category'),
 or 'workspace__category' from an encounter or a round), so release 2's statement budgets hold (FEATURES-SPEC 2.2). A
@@ -127,8 +129,9 @@ def _in_scope(workspace, scope) -> bool:
 
 # R1 (the owner's D960; ruling R1, docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md): the anesthesia
 # category's slug - provision.SPECIALTIES' key and one of settings.SPECIALTY_SLUGS, held equal by
-# tests/test_features.py - the one copy the product reads to tell an anesthesia workspace (anesthesia_for). Outside the
-# specialties' enumerations and the round's context key nothing else holds it (tests/test_features.py reads the source).
+# tests/test_features.py - the one copy the product reads to tell an anesthesia workspace (anesthesia_for) and a
+# practice that would mix anesthesia with another specialty (mixes_anesthesia, ruling R2). Outside the specialties'
+# enumerations and the round's context key nothing else holds it (tests/test_features.py reads the source).
 ANESTHESIA = 'anesthesia'
 
 
@@ -142,3 +145,12 @@ def anesthesia_for(workspace) -> bool:
     if workspace.category_id is None:
         return False
     return workspace.category.slug == ANESTHESIA
+
+
+def mixes_anesthesia(slugs) -> bool:
+    """R2 (the owner's D960): whether a practice holding ``slugs`` - its first specialty's and those added, as
+    studio.specialty.held reads them - would mix anesthesia with another specialty: ANESTHESIA among them beside any
+    other slug. studio.specialty refuses it (change, and the console card's addable list) and reads such an added
+    specialty as never added (_added). Pure: it reads no setting and no row."""
+    held = {slug for slug in slugs if isinstance(slug, str)}
+    return ANESTHESIA in held and len(held) > 1

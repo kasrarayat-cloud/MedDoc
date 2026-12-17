@@ -13,7 +13,8 @@ an empty member), and every scope it gives answered.
 
 Ruling R1 (the owner's D960): studio.features.anesthesia_for, the one reader of whether a workspace is an anesthesia
 workspace - its category's slug, whole and as written, and nothing else (no setting, name, mark or added specialty),
-with no statement when the category is loaded with the workspace and its row alone when not - and R1's source test:
+with no statement when the category is loaded with the workspace and its row alone when not; R2's mixes_anesthesia,
+anesthesia beside any other slug and nothing else; and R1's source test:
 outside the specialties' enumerations (settings' literal, provisioning's SPECIALTIES, the specialty check's SUBJECTS
 and its listing) and studio.features itself, no module of studio/ or cptstudio/ holds the anesthesia slug, in any
 case, or the name ANESTHESIA, but studio/jobs.py, once, as the round's context key - the reader shown to catch each
@@ -92,7 +93,7 @@ ANESTHESIA_HOLDERS = {
     'studio/fable/specialty.py': ("SUBJECTS' key and name, and the check's listing (ruling R3 (i)), from the "
                                   "practice's own slugs - the module is Django-free and is told the practice, "
                                   'never its workspace'),
-    'studio/features.py': 'ANESTHESIA, which anesthesia_for reads',
+    'studio/features.py': 'ANESTHESIA, which anesthesia_for and mixes_anesthesia (ruling R2) read',
 }
 
 
@@ -539,6 +540,30 @@ class AnesthesiaForTests(TestCase):
         self.assertEqual(provision.SPECIALTIES[features.ANESTHESIA], ('Anesthesia', 'fable-coding@1'))
         self.assertIn(features.ANESTHESIA, settings.SPECIALTY_SLUGS)
         self.assertIn(features.ANESTHESIA, SPECIALTIES)
+
+
+class MixesAnesthesiaTests(SimpleTestCase):
+    """Ruling R2 (the owner's D960): features.mixes_anesthesia - whether a practice holding these slugs would mix
+    anesthesia with another specialty, which studio.specialty refuses. Pure: a SimpleTestCase, so any statement it made
+    would fail here."""
+
+    def test_anesthesia_beside_any_other_slug_mixes_and_nothing_else_does(self):
+        others = [slug for slug in SPECIALTIES if slug != ANESTHESIA]
+        self.assertFalse(features.mixes_anesthesia([]))
+        self.assertFalse(features.mixes_anesthesia([ANESTHESIA]))
+        self.assertFalse(features.mixes_anesthesia((ANESTHESIA, ANESTHESIA)))
+        self.assertFalse(features.mixes_anesthesia(others))  # every other practice, however many it holds
+        for other in [*others, 'synthetic-coding', 'cardiology']:
+            with self.subTest(other=other):
+                self.assertFalse(features.mixes_anesthesia([other]))
+                self.assertTrue(features.mixes_anesthesia([ANESTHESIA, other]))
+                self.assertTrue(features.mixes_anesthesia([other, ANESTHESIA]))
+        self.assertTrue(features.mixes_anesthesia(['vascular-surgery-vein', 'bariatrics-weight-loss', ANESTHESIA]))
+        # whole slugs as written: one that is not anesthesia's mixes nothing; a value that is no slug is not counted
+        for near in ('Anesthesia', 'anesthesiology', 'anaesthesia', 'anesthesia '):
+            with self.subTest(near=near):
+                self.assertFalse(features.mixes_anesthesia(['gastroenterology', near]))
+        self.assertFalse(features.mixes_anesthesia([ANESTHESIA, None, 7]))
 
 
 class AnesthesiaOneReaderTests(SimpleTestCase):
