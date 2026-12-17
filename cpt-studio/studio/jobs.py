@@ -138,10 +138,12 @@ CMS_FACTS_CHECKER = 'checker'
 CMS_FACTS_KEY = 'cms_facts'
 # Ruling R1 (the owner's D960): the anesthesia mode a new round is made with, the modes a round can be coded with, and
 # the round's context key that keeps the mode - only in a round made in an anesthesia workspace with ICD-10 on
-# (context_snapshot; round_anesthesia). A later change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
+# (context_snapshot; round_anesthesia). A later change to the anesthesia texts makes 'anesthesia@2' (ruling R1). The key
+# is not the category's slug (S1's refutation, F2): no constant here equals it, so none can stand in for
+# studio.features.anesthesia_for (tests/test_features.py reads the source)
 ANESTHESIA_MODE = 'anesthesia@1'
 ANESTHESIA_MODES = (ANESTHESIA_MODE,)
-ANESTHESIA_KEY = 'anesthesia'
+ANESTHESIA_KEY = 'anesthesia_mode'
 # Release 3 (D-X-65, R3-14; lane A): the date of service a member corrected, the key of Encounter.user_values the answers
 # endpoint writes and of a round's context (context_snapshot) - only in a round coded with an ICD-10 mode
 CORRECTED_DATE_KEY = 'service_date_corrected'

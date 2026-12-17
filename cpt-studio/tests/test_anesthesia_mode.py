@@ -1,6 +1,6 @@
 """Ruling R1 (the owner's D960; the anesthesia build plan's S1): the anesthesia mode a round is made with.
 
-A round made in an anesthesia workspace with ICD-10 on keeps context['anesthesia'] = 'anesthesia@1' (studio.jobs.
+A round made in an anesthesia workspace with ICD-10 on keeps context['anesthesia_mode'] = 'anesthesia@1' (studio.jobs.
 context_snapshot, from studio.features.anesthesia_for asked in modes_for), and is coded by it - jobs.round_anesthesia
 reads it from the round alone - never by the live workspace or the settings: only a new round takes the mode in force.
 A round made with ICD-10 off, outside the features' scope, or in any other category never carries the key, so its
@@ -26,7 +26,8 @@ from tests.support import rounds as r
 from tests.test_r3_dx_job import facts_text, lists_answer, not_checked_answer
 
 Round = models.CodingRound
-KEY, MODE = 'anesthesia', 'anesthesia@1'  # the context's key and the mode a new round is made with (ruling R1)
+# the context's key - not the category's slug (S1's refutation, F2) - and the mode a new round is made with (ruling R1)
+KEY, MODE = 'anesthesia_mode', 'anesthesia@1'
 ALL_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',))
 ALL_CHECKER = override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',))
 LISTED_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('anesthesia',))

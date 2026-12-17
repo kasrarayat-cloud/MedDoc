@@ -31,6 +31,10 @@ from typing import Optional
 
 from . import answers as fable_answers
 from . import result as fable_result
+# rulings R1, R2 and R3 (i) (the owner's D960): the anesthesia category's slug, the one copy the product reads
+# (studio.fable.anesthesia, Django-free like this module; studio.features reads the same one) - SUBJECTS' anesthesia row
+# is keyed by it and listed by it alone (listed)
+from .anesthesia import ANESTHESIA
 
 # ProviderRun.purpose of the three reads (14, 15 and 13 of the column's 16 characters). Never in studio.jobs.PURPOSES:
 # the check's runs count against no document's coding ceiling, never block a Resume, a Retry or a switch-back, and are
@@ -85,7 +89,7 @@ SUBJECTS = {
         'obesity and weight loss: medical weight management and its medicines, nutrition and behavior counseling, '
         'endoscopic sleeve and intragastric balloon, sleeve gastrectomy, gastric bypass, duodenal switch, revisions, and '
         'follow-up after weight-loss surgery'),
-    'anesthesia': (
+    ANESTHESIA: (
         'Anesthesia',
         'anesthesia care by an anesthesiologist, nurse anesthetist or anesthesiologist assistant, recorded on an '
         'anesthesia record: general, regional and neuraxial anesthesia, monitored anesthesia care, labor epidurals, and '
@@ -94,10 +98,10 @@ SUBJECTS = {
 }
 # Ruling R3 (i) (the owner's D960; measured first by D987 on release 4.4's code, where an anesthesia record stopped in a
 # GI practice as another specialty's, and with its colonoscopy note as mixed): anesthesia's row is listed only to a
-# practice that holds anesthesia - SUBJECTS' own key, read from the practice's own slugs (listed), since this module is
-# told the practice and never its workspace - so the five other specialties' practices are sent the requests they were
-# sent before, byte for byte (tests/test_specialty_requests.py). An anesthesia practice stands alone (ruling R2).
-ANESTHESIA = 'anesthesia'
+# practice that holds anesthesia - SUBJECTS' own key, ANESTHESIA (studio.fable.anesthesia's one copy), read from the
+# practice's own slugs (listed), since this module is told the practice and never its workspace - so the five other
+# specialties' practices are sent the requests they were sent before, byte for byte (tests/test_specialty_requests.py).
+# An anesthesia practice stands alone (ruling R2).
 
 _RULES = ("Decide only from the care the document itself records: the visit, examination, procedure, study or treatment "
           "it documents as done, with its findings and plan. A past history, a list of medicines or earlier surgeries, "

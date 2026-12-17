@@ -21,18 +21,20 @@ requests, so it is no coding rule in D358's sense, nor a specialty's own engine 
 
 Ruling R1 (the owner's D960, 2026-12-16, his authority; docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md) is
 the second named exception, after D-F-55's: anesthesia_for(workspace) is the one reader of whether a workspace is an
-anesthesia workspace - its category's slug is ANESTHESIA, the one copy of that slug the product reads. studio.jobs asks
-it when a round is made (modes_for, from the same read of the workspace with its category): a round made in an
-anesthesia workspace with ICD-10 on keeps context['anesthesia'] = 'anesthesia@1', fixed when the round is made and never
-read from the live workspace - the mark by which it is to be sent the anesthesia reader and checker texts. Fable still
-codes every line, with no code list, per-code rule table or routing by code (tests/test_no_rule_engine.py stands), and
-the five other categories' requests stay byte-identical. At this revision nothing on the coding path reads the mark: an
-anesthesia round is sent the requests any round with its ICD-10 mode is sent. tests/test_features.py holds, by reading
-the source of studio/ and cptstudio/, that no module but this one holds the anesthesia slug, outside the specialties'
-enumerations (settings.SPECIALTY_SLUGS, provision.SPECIALTIES, the specialty check's SUBJECTS and its listing) and the
-round's context key (studio.jobs.ANESTHESIA_KEY). Ruling R2 (the same authority): an anesthesia practice stands alone,
-and mixes_anesthesia(slugs) answers whether a practice's specialties would mix anesthesia with another, which
-studio.specialty refuses; it reads the same one copy of the slug.
+anesthesia workspace - its category's slug is ANESTHESIA, the one copy of that slug the product reads
+(studio.fable.anesthesia, Django-free, which the specialty check imports too). studio.jobs asks it when a round is made
+(modes_for, from the same read of the workspace with its category): a round made in an anesthesia workspace with ICD-10
+on keeps context['anesthesia_mode'] = 'anesthesia@1' (studio.jobs.ANESTHESIA_KEY, a key that is not the slug), fixed
+when the round is made and never read from the live workspace - the mark by which it is to be sent the anesthesia reader
+and checker texts. Fable still codes every line, with no code list, per-code rule table or routing by code
+(tests/test_no_rule_engine.py stands), and the five other categories' requests stay byte-identical. At this revision
+nothing on the coding path reads the mark: an anesthesia round is sent the requests any round with its ICD-10 mode is
+sent. tests/test_features.py holds, by reading the source of studio/, cptstudio/ and dictation/, that the slug is
+written once, in studio.fable.anesthesia, outside the specialties' enumerations that cannot import it
+(settings.SPECIALTY_SLUGS, provision.SPECIALTIES), and that no module but this one and the specialty check reads that
+one copy. Ruling R2 (the same authority): an anesthesia practice stands alone, and mixes_anesthesia(slugs) answers
+whether a practice's specialties would mix anesthesia with another, which studio.specialty refuses; it reads the same
+one copy of the slug.
 
 It issues no database statement of its own: callers load the category with the workspace (select_related('category'),
 or 'workspace__category' from an encounter or a round), so release 2's statement budgets hold (FEATURES-SPEC 2.2). A
@@ -49,6 +51,13 @@ from typing import NamedTuple
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+
+# R1 (the owner's D960; ruling R1, docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md): the anesthesia
+# category's slug, the one copy the product reads (studio.fable.anesthesia, Django-free, so the specialty check imports
+# the same one) - provision.SPECIALTIES' key and one of settings.SPECIALTY_SLUGS, held equal by tests/test_features.py -
+# read here to tell an anesthesia workspace (anesthesia_for) and a practice that would mix anesthesia with another
+# specialty (mixes_anesthesia, ruling R2). tests/test_features.py reads the source for any other copy.
+from .fable.anesthesia import ANESTHESIA
 
 # The value both features take outside their scope, and the default of both switches (cptstudio/settings.py).
 FEATURE_OFF = 'off'
@@ -126,13 +135,6 @@ def _in_scope(workspace, scope) -> bool:
         return False
     return scope == (settings.FEATURE_SCOPE_ALL,) or workspace.category.slug in scope
 
-
-# R1 (the owner's D960; ruling R1, docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md): the anesthesia
-# category's slug - provision.SPECIALTIES' key and one of settings.SPECIALTY_SLUGS, held equal by
-# tests/test_features.py - the one copy the product reads to tell an anesthesia workspace (anesthesia_for) and a
-# practice that would mix anesthesia with another specialty (mixes_anesthesia, ruling R2). Outside the specialties'
-# enumerations and the round's context key nothing else holds it (tests/test_features.py reads the source).
-ANESTHESIA = 'anesthesia'
 
 
 def anesthesia_for(workspace) -> bool:

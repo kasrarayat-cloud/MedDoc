@@ -14,11 +14,13 @@ an empty member), and every scope it gives answered.
 Ruling R1 (the owner's D960): studio.features.anesthesia_for, the one reader of whether a workspace is an anesthesia
 workspace - its category's slug, whole and as written, and nothing else (no setting, name, mark or added specialty),
 with no statement when the category is loaded with the workspace and its row alone when not; R2's mixes_anesthesia,
-anesthesia beside any other slug and nothing else; and R1's source test:
-outside the specialties' enumerations (settings' literal, provisioning's SPECIALTIES, the specialty check's SUBJECTS
-and its listing) and studio.features itself, no module of studio/ or cptstudio/ holds the anesthesia slug, in any
-case, or the name ANESTHESIA, but studio/jobs.py, once, as the round's context key - the reader shown to catch each
-form on written examples and on studio/features.py before its answer about the tree is believed.
+anesthesia beside any other slug and nothing else; and R1's source test, as S1's refutation (F2) left it: the slug is
+written once, in studio/fable/anesthesia.py (Django-free), outside the two specialties' enumerations that cannot import
+it (settings' literal, provisioning's SPECIALTIES); studio.features and the specialty check read that one copy; and no
+other module of studio/, cptstudio/ or dictation/ holds the slug, in any case, or the name ANESTHESIA - none exempt, the
+round's context key ('anesthesia_mode') no second constant equal to the slug - the reader shown to catch each form on
+written examples and on the tree's own holders, and each former blind spot shown red, before its answer about the tree
+is believed.
 
 The source test: no module of studio/ or cptstudio/ but studio/features.py (and cptstudio/settings.py, which defines
 them) reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, in any form a read takes - an attribute of that name on any
@@ -45,6 +47,7 @@ Synthetic data only; nothing is sent.
 from __future__ import annotations
 
 import ast
+import functools
 import importlib.util
 import itertools
 import os
@@ -84,17 +87,28 @@ OFF = ('off', 'off')
 # Ruling R1 (the owner's D960): the anesthesia category's slug, written out here so features.ANESTHESIA is checked
 # against it rather than read by the source test
 ANESTHESIA = 'anesthesia'
-# R1's source test: the modules that may hold the anesthesia slug, and why - the specialties' enumerations, the
-# check's listing and the one reader; studio/jobs.py holds it once more, as the round's context key alone
-# (AnesthesiaOneReaderTests.test_the_job_holds_it_once_as_the_rounds_context_key)
+# R1's source test: the modules that may hold the anesthesia slug, and why - the one copy, the two specialties'
+# enumerations that cannot import it, and the two modules that read that one copy. No module is exempt (S1's
+# refutation, F2: studio/jobs.py was, while its context key was a second constant equal to the slug; the key is now
+# 'anesthesia_mode', and jobs.py holds no slug at all)
+ONE_COPY = 'studio/fable/anesthesia.py'
 ANESTHESIA_HOLDERS = {
+    ONE_COPY: 'ANESTHESIA, the one copy of the slug the product reads (Django-free, so the specialty check imports it)',
     'cptstudio/settings.py': 'SPECIALTY_SLUGS, the slugs as a literal (settings cannot read provisioning: D-X-45)',
     'studio/management/commands/provision.py': "SPECIALTIES' key and name",
-    'studio/fable/specialty.py': ("SUBJECTS' key and name, and the check's listing (ruling R3 (i)), from the "
-                                  "practice's own slugs - the module is Django-free and is told the practice, "
-                                  'never its workspace'),
-    'studio/features.py': 'ANESTHESIA, which anesthesia_for and mixes_anesthesia (ruling R2) read',
+    'studio/fable/specialty.py': ("SUBJECTS' anesthesia row keyed by the one copy, and the check's listing (ruling R3 "
+                                  "(i)), from the practice's own slugs - the module is Django-free and is told the "
+                                  'practice, never its workspace'),
+    'studio/features.py': 'the one copy, which anesthesia_for and mixes_anesthesia (ruling R2) read',
 }
+# the modules that may write the slug as a literal: the one copy, and the two enumerations that cannot import it
+LITERAL_HOLDERS = {ONE_COPY, 'cptstudio/settings.py', 'studio/management/commands/provision.py'}
+# and a module that may write the category's name alone, exactly as written - never the slug, in any case: SUBJECTS'
+# name of the row (provision.SPECIALTIES' name, held equal by tests/test_specialty_requests.py)
+NAME_HOLDERS = {'studio/fable/specialty.py': 'Anesthesia'}
+# the trees R1's source test reads: the product's (studio/, cptstudio/) and Dictation's, which starts coding encounters
+# (dictation/handoff.py; S1's refutation, F2)
+ANESTHESIA_TREES = ('studio', 'cptstudio', 'dictation')
 
 
 def specialty_workspace(slug, name=None):
@@ -165,6 +179,44 @@ def anesthesia_reads(source: str) -> list:
     return found
 
 
+
+def slug_literals(source: str, name=None) -> list:
+    """The lines of ``source`` that write the anesthesia slug as a string, in any case (anesthesia_reads' first form),
+    in order - but ``name``, a category name written exactly so, when it is given (NAME_HOLDERS)."""
+    return sorted(node.lineno for node in ast.walk(ast.parse(source))
+                  if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                  and node.value.casefold() == ANESTHESIA and node.value != name)
+
+
+@functools.lru_cache(maxsize=None)
+def _file_violations(path: str, text: str) -> tuple:
+    """slug_violations' findings in one module, read once per text (the trees are read whole many times over)."""
+    out = []
+    found = anesthesia_reads(text)
+    if found and path not in ANESTHESIA_HOLDERS:
+        out.append(f'{path}: holds the slug ({", ".join(found)}) - ask studio.features.anesthesia_for instead')
+    literals = slug_literals(text, NAME_HOLDERS.get(path))
+    if literals and path not in LITERAL_HOLDERS:
+        out.append(f'{path}: writes the slug as a literal (lines {literals}) - a second copy of it')
+    if path in ANESTHESIA_HOLDERS and not found:
+        out.append(f'{path}: listed as a holder and holds none')
+    return tuple(out)
+
+
+def slug_violations(files: dict) -> list:
+    """What R1's source test refuses in ``files`` ({path: source}), each as 'path: why': a module outside
+    ANESTHESIA_HOLDERS that holds the slug in any form anesthesia_reads finds; a module outside LITERAL_HOLDERS that
+    writes it as a literal - a second copy, whatever it is named (a context key equal to it among them: S1's refutation,
+    F2); the one copy written other than once; and a module ANESTHESIA_HOLDERS lists that holds nothing, or is not in
+    ``files``, so the list never outlives what it lists."""
+    out = [item for path, text in sorted(files.items()) for item in _file_violations(path, text)]
+    one = slug_literals(files.get(ONE_COPY, ''))
+    if len(one) != 1:
+        out.append(f'{ONE_COPY}: writes the slug {len(one)} times, not once')
+    out += [f'{path}: listed as a holder and not in the tree' for path in ANESTHESIA_HOLDERS if path not in files]
+    return out
+
+
 INSTALLER = ROOT / 'ops' / 'install.py'
 NO_INSTALLER = 'ops/ is not shipped here (the image ships without it, deploy/.dockerignore); a checkout runs this half'
 
@@ -185,10 +237,10 @@ def installer_constants(*names) -> dict:
     return {name: values[0] for name, values in found.items()}
 
 
-def source_files() -> dict:
-    """{path relative to cpt-studio/: text} of every .py under studio/ and cptstudio/."""
+def source_files(tops=('studio', 'cptstudio')) -> dict:
+    """{path relative to cpt-studio/: text} of every .py under ``tops`` (studio/ and cptstudio/ by default)."""
     files = {}
-    for top in ('studio', 'cptstudio'):
+    for top in tops:
         for folder, dirs, names in os.walk(ROOT / top):
             dirs[:] = sorted(name for name in dirs if name not in NOT_SOURCE)
             for name in names:
@@ -536,7 +588,13 @@ class AnesthesiaForTests(TestCase):
             self.assertNotIn(other, sql)
 
     def test_its_slug_is_provisionings_and_the_settings(self):
+        from studio.fable import anesthesia as one_copy
+        from studio.fable import specialty as check
         self.assertEqual(features.ANESTHESIA, ANESTHESIA)
+        # one copy (S1's refutation, F2): the reader and the specialty check read the same object, from one module
+        self.assertIs(features.ANESTHESIA, one_copy.ANESTHESIA)
+        self.assertIs(check.ANESTHESIA, one_copy.ANESTHESIA)
+        self.assertIn(one_copy.ANESTHESIA, check.SUBJECTS)
         self.assertEqual(provision.SPECIALTIES[features.ANESTHESIA], ('Anesthesia', 'fable-coding@1'))
         self.assertIn(features.ANESTHESIA, settings.SPECIALTY_SLUGS)
         self.assertIn(features.ANESTHESIA, SPECIALTIES)
@@ -568,7 +626,9 @@ class MixesAnesthesiaTests(SimpleTestCase):
 
 class AnesthesiaOneReaderTests(SimpleTestCase):
     """Ruling R1's source test, beside R3-1's (risk: a module that tells an anesthesia workspace by its own reading of a
-    category's slug, rather than asking features.anesthesia_for, routes by category outside the named exception)."""
+    category's slug, rather than asking features.anesthesia_for, routes by category outside the named exception). As S1's
+    refutation (F2) left it: one copy of the slug (studio/fable/anesthesia.py), no module exempt, the round's context
+    key no second constant equal to the slug, and Dictation's tree read too - each former blind spot shown red."""
 
     def test_the_reader_finds_every_form_the_slug_takes(self):
         reads = {
@@ -580,6 +640,7 @@ class AnesthesiaOneReaderTests(SimpleTestCase):
             'from studio import features\nx = slug == features.ANESTHESIA\n': 1,
             'from studio.features import ANESTHESIA\nx = slug == ANESTHESIA\n': 2,
             "ANESTHESIA = 'anesthesia'\n": 2,
+            "ANESTHESIA_KEY = 'anesthesia'\n": 1,  # S1's context key: a second constant equal to the slug (F2)
         }
         for source, count in reads.items():
             with self.subTest(source=source):
@@ -589,6 +650,7 @@ class AnesthesiaOneReaderTests(SimpleTestCase):
             "# 'anesthesia', in a comment\nx = 1\n",
             "x = 'anesthesia@1'\n",
             "x = 'anesthesiologist'\n",
+            "x = 'anesthesia_mode'\n",
             'x = features.anesthesia_for(workspace)\n',
             'x = context.get(ANESTHESIA_KEY)\n',
         )
@@ -596,33 +658,77 @@ class AnesthesiaOneReaderTests(SimpleTestCase):
             with self.subTest(source=source):
                 self.assertEqual(anesthesia_reads(source), [])
 
-    def test_the_reader_finds_the_slug_in_studio_features(self):
-        # the positive control on real code: the one reader holds it - defined once, and read by anesthesia_for
-        found = anesthesia_reads((ROOT / 'studio' / 'features.py').read_text(encoding='utf-8'))
-        self.assertEqual(sum(item.endswith(": 'anesthesia'") for item in found), 1)
-        self.assertGreaterEqual(sum(item.endswith(': ANESTHESIA') for item in found), 2)
+    def test_the_reader_finds_the_one_copy_and_its_readers(self):
+        # the positive control on real code: the one copy is written once, and the one reader reads it
+        files = source_files(ANESTHESIA_TREES)
+        (line,) = slug_literals(files[ONE_COPY])
+        self.assertEqual(set(anesthesia_reads(files[ONE_COPY])), {f'line {line}: ANESTHESIA', f"line {line}: 'anesthesia'"})
+        for path in ('studio/features.py', 'studio/fable/specialty.py'):
+            with self.subTest(path=path):
+                found = anesthesia_reads(files[path])
+                self.assertTrue(any(item.endswith('import ANESTHESIA from anesthesia')
+                                    or item.endswith('import ANESTHESIA from fable.anesthesia') for item in found), found)
+                self.assertGreaterEqual(sum(item.endswith(': ANESTHESIA') for item in found), 2)
+                # it reads the one copy, and writes no slug: the check's one literal is its row's name, as written
+                self.assertEqual(slug_literals(files[path], NAME_HOLDERS.get(path)), [])
+                self.assertEqual(len(slug_literals(files[path])), 1 if path in NAME_HOLDERS else 0)
 
     def test_no_other_module_holds_the_slug(self):
-        files = source_files()
-        # the walk read the tree: the coding path's, the page's and the console's modules among it
+        files = source_files(ANESTHESIA_TREES)
+        # the walk read the trees: the coding path's, the page's, the console's and Dictation's modules among them
         self.assertLessEqual({'studio/jobs.py', 'studio/specialty.py', 'studio/customer.py', 'studio/fable/prompts.py',
-                              'studio/fable/result.py', 'studio/console.py', *ANESTHESIA_HOLDERS}, set(files))
-        holders = {path: found for path, text in sorted(files.items()) if (found := anesthesia_reads(text))}
-        self.assertEqual(set(holders) - {'studio/jobs.py'}, set(ANESTHESIA_HOLDERS),
-                         'ask studio.features.anesthesia_for instead')
+                              'studio/fable/result.py', 'studio/console.py', 'dictation/handoff.py',
+                              'dictation/jobs.py', *ANESTHESIA_HOLDERS}, set(files))
+        self.assertEqual(slug_violations(files), [], 'ask studio.features.anesthesia_for instead')
+        holders = {path for path, text in files.items() if anesthesia_reads(text)}
+        self.assertEqual(holders, set(ANESTHESIA_HOLDERS))
 
-    def test_the_job_holds_it_once_as_the_rounds_context_key(self):
+    def test_the_rounds_context_key_is_not_the_slug_and_the_job_asks_the_one_reader(self):
+        from studio import jobs
         source = (ROOT / 'studio' / 'jobs.py').read_text(encoding='utf-8')
-        tree = ast.parse(source)
-        keys = [node for node in tree.body if isinstance(node, ast.Assign)
-                and any(isinstance(target, ast.Name) and target.id == 'ANESTHESIA_KEY' for target in node.targets)]
-        self.assertEqual(len(keys), 1)
-        self.assertEqual(anesthesia_reads(source), [f"line {keys[0].value.lineno}: 'anesthesia'"])
+        self.assertEqual(anesthesia_reads(source), [])  # no form of the slug in the job at all
+        self.assertNotEqual(jobs.ANESTHESIA_KEY.casefold(), features.ANESTHESIA)
+        self.assertEqual(jobs.ANESTHESIA_KEY, 'anesthesia_mode')
         # and the job asks the one reader, once: modes_for calls features.anesthesia_for
+        tree = ast.parse(source)
         calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                  and node.func.attr == 'anesthesia_for' and isinstance(node.func.value, ast.Name)
                  and node.func.value.id == 'features']
         self.assertEqual(len(calls), 1)
+
+    def test_each_former_blind_spot_now_goes_red(self):
+        files = source_files(ANESTHESIA_TREES)
+        self.assertEqual(slug_violations(files), [])  # the tree as it is: green, so each red below is the change's
+        # (1) a second copy of the slug beside the one copy - the specialty check's own, as S1 left it
+        check = 'studio/fable/specialty.py'
+        second = {**files, check: files[check] + "\nANESTHESIA = 'anesthesia'\n"}
+        self.assertTrue(any(item.startswith(f'{check}: writes the slug as a literal') for item in slug_violations(second)),
+                        slug_violations(second))
+        # (2) the round's context key a second constant equal to the slug, in studio/jobs.py, which S1's test exempted
+        jobs_path = 'studio/jobs.py'
+        self.assertEqual(files[jobs_path].count("ANESTHESIA_KEY = 'anesthesia_mode'\n"), 1)
+        keyed = {**files, jobs_path: files[jobs_path].replace("ANESTHESIA_KEY = 'anesthesia_mode'\n",
+                                                              "ANESTHESIA_KEY = 'anesthesia'\n", 1)}
+        found = slug_violations(keyed)
+        self.assertTrue(any(item.startswith(f'{jobs_path}: holds the slug') for item in found), found)
+        self.assertTrue(any(item.startswith(f'{jobs_path}: writes the slug as a literal') for item in found), found)
+        # (3) a Dictation module that holds the slug: red now, and unread by S1's trees (studio/, cptstudio/)
+        handoff = 'dictation/handoff.py'
+        dictated = {**files, handoff: files[handoff] + "\nPRACTICE = 'anesthesia'\n"}
+        self.assertTrue(any(item.startswith(f'{handoff}: holds the slug') for item in slug_violations(dictated)),
+                        slug_violations(dictated))
+        s1_trees = {path: text for path, text in dictated.items() if not path.startswith('dictation/')}
+        self.assertEqual(slug_violations(s1_trees), [])
+        # (1b) the check's name written as the slug - the slug, under another name's cover
+        named = {**files, check: files[check].replace("        'Anesthesia',\n", "        'anesthesia',\n", 1)}
+        self.assertNotEqual(named[check], files[check])
+        self.assertTrue(any(item.startswith(f'{check}: writes the slug as a literal') for item in slug_violations(named)),
+                        slug_violations(named))
+        # (4) the one copy written twice, or not at all
+        self.assertIn(f'{ONE_COPY}: writes the slug 2 times, not once',
+                      slug_violations({**files, ONE_COPY: files[ONE_COPY] + "\nAGAIN = 'anesthesia'\n"}))
+        self.assertIn(f'{ONE_COPY}: writes the slug 0 times, not once',
+                      slug_violations({**files, ONE_COPY: '"""Emptied."""\n'}))
 
 
 class SettingsTests(SimpleTestCase):

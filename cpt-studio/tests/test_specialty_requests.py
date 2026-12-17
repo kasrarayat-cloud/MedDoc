@@ -35,8 +35,10 @@ PASTE = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFinding
 # the module's git blob, pinned here alone (the specification 8.3); it moves only in the commit that changes the module
 # (REPAIR-1 moved it with V-2's repair: the quote's floor, its fold of typographic marks and its whole-word match;
 # REPAIR-2 with L1's shown_quote and L2's word of care; the anesthesia build's S1 with anesthesia's row, listed only to
-# a practice that holds anesthesia, and the guard's listed set - ruling R3 (i) on the owner's D960; it was 34df9ac4)
-BLOBS = {'studio/fable/specialty.py': '1c296fc2b2310165be7a69617b30444773f854f3'}
+# a practice that holds anesthesia, and the guard's listed set - ruling R3 (i) on the owner's D960; it was 34df9ac4;
+# S2, after S1's refutation (F2): the slug read from its one copy, studio/fable/anesthesia.py - SUBJECTS' row keyed by
+# it - and no copy of its own; no instruction and no request moves (TEXT_PINS, IDENTITY_PINS); it was 1c296fc2)
+BLOBS = {'studio/fable/specialty.py': '05ab914976d97e82a841cd44194d8c0079d82e15'}
 # sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one
 TEXT_PINS = {
     'SYSTEM_TEXT':

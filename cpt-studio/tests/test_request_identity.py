@@ -1673,7 +1673,7 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                 # ruling R1 (the owner's D960): outside the scope ICD-10 is off, so an anesthesia practice's round is
                 # never marked
                 self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws,
-                                                                  context__has_key='anesthesia').exists())
+                                                                  context__has_key=jobs.ANESTHESIA_KEY).exists())
 
     def dx_requests(self, settings_):
         ws = f.workspace('Requests with ICD-10', slug=f.GI)

@@ -135,7 +135,7 @@ class EveryCategoryTests(TestCase):
         self.assertEqual(round_.context.get('icd10'), 'checker')
         # ruling R1 (the owner's D960): the mark on an anesthesia practice's round alone; at this revision it changes
         # none of the requests checked above
-        self.assertEqual(round_.context.get('anesthesia'), 'anesthesia@1' if anesthesia else None)
+        self.assertEqual(round_.context.get(jobs.ANESTHESIA_KEY), 'anesthesia@1' if anesthesia else None)
         self.assertEqual([(row['line'], row['code']) for row in round_.diagnoses or []], DIAGNOSES)
         self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['valid'] * len(DIAGNOSES))
         self.assertEqual(set(round_.diagnosis_reference or {}), {'service_date_used', 'lookups', 'cpt_lines'})
@@ -162,7 +162,7 @@ class EveryCategoryTests(TestCase):
         self.assertEqual([request.params['system'] for _role, request in fake.calls],
                          [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM])
         self.assertNotIn('icd10', round_.context)
-        self.assertNotIn('anesthesia', round_.context)  # ruling R1: never without ICD-10
+        self.assertNotIn(jobs.ANESTHESIA_KEY, round_.context)  # ruling R1: never without ICD-10
         self.assertIsNone(round_.diagnoses)
         self.assertFalse(Found.objects.filter(round=round_).exists())
         payload = self.page(enc, user)
