@@ -239,6 +239,18 @@ moves minutes into units, and no time unit is computed; minutes written as ASCII
 number, S2-CLIN-4). The listing the checker is given carries each line's block as
 the reader wrote it. A review's correct_anesthesia is not read at this revision: what a review states of a block, and the
 holds on a block's times, are a later step's (the plan's section 6).
+
+Waiting stays waiting (S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2; the lead's Clarification 2), in a round
+marked 'anesthesia@1' alone: a reader line the reader listed needs_answer stays needs_answer whatever its reviews say,
+and so does a reader line a review that belongs to it marks correct_status needs_answer; a missed code the checker
+listed needs_answer is needs_answer, not release 2's needs_review (_waiting). Each keeps its second check as the
+combination reads it - a disagreement beside the line, shown as before - and the questions name it as they name any
+line (a missed code's question ids among them), a waiting line no question names getting CPT Studio's own
+question; it is never decidable before the office answers, so the encounter awaits the answer and studio.decisions
+refuses it as it refuses any waiting line. A round that asked the office nothing - no question of the reader's or the
+checker's - holds those lines for a person instead: needs_review, with CPT Studio's reason that the direction facts
+were never asked in it (DIRECTION_UNASKED), its questions read again without them. Every other round's combination
+is release 3.2's.
 """
 from __future__ import annotations
 
@@ -398,6 +410,16 @@ LIST_NO_FACT = 'The official ICD-10-CM list gave no fact for this code, so it wa
 # the round's problems keep of what it wrote, the block's JSON as written ('null' for none)
 ANESTHESIA_UNREAD = "The reply's anesthesia details for this line are missing or could not be read."
 ANESTHESIA_WRITTEN = '{line} {code} anesthesia details as written: {written}'
+# S2's second clinical refutation (R2-CLIN-1, R2-CLIN-2; the lead's Clarification 2, "waiting stays waiting"): CPT
+# Studio's own reason, under 'studio_reason', on a line of an anesthesia round that waits for the office's answer
+# (_waiting) in a round that asked the office nothing - no question of the reader's or the checker's (_CODERS, the
+# sources a question of theirs is stored under) - so the line goes to a person: the direction facts were never asked in
+# it (ruling R3 (e): never read from the record, the office's answers alone)
+DIRECTION_UNASKED = ("This code waits for the office's answer, but this coding review asked the office nothing: who "
+                     "personally performed, directed or supervised the anesthesia, the most cases directed at once, "
+                     "whether every condition of medical direction was met and any trainee's part were never asked in "
+                     "it, so this code needs your review.")
+_CODERS = ('reader', 'checker')
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
 _CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
 _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
@@ -662,7 +684,16 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     held does) and keeps what was written in the round's problems (ANESTHESIA_WRITTEN, after the diagnoses'): it never
     makes the answer Unreadable, and it changes nothing else of the line - its code, units, modifiers, reason, quotes,
     question and second check are as without it. Applied last, so no later rule readies a line it held. Without it a
-    block is never read, and every row is what it was."""
+    block is never read, and every row is what it was.
+
+    ``anesthesia`` also keeps waiting lines waiting (S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2; the
+    lead's Clarification 2; module docstring): a reader line listed needs_answer, a reader line a review that belongs
+    to it marks correct_status needs_answer and a missed code listed needs_answer are needs_answer whatever the second
+    check says - set before the questions are read, so one no question names gets CPT Studio's own question, and no
+    later hold moves it - each with its second check as read; in a round that asked the office nothing (no question of
+    the reader's or the checker's), they are needs_review with DIRECTION_UNASKED instead, and the round's questions are
+    read again without them. A block that cannot be read keeps a line's reason (the first CPT Studio gives it) and is
+    kept in the problems."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia)[0]
 
@@ -721,6 +752,13 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
     for line in missed:
         rows.append({**_stored(line), 'status': NEEDS_REVIEW, 'listed_by': 'checker', 'second_check': None})
         shown.append(None)
+    # the anesthesia build's S2, its second clinical refutation (R2-CLIN-1, R2-CLIN-2; the lead's Clarification 2): in
+    # an anesthesia round a line that waits for the office's answer stays waiting whatever the second check says - set
+    # before the questions are read, so a waiting line no question names gets CPT Studio's own, as any waiting line does
+    waiting = _waiting(lines, missed, matched) if anesthesia else set()
+    for row in rows:
+        if row['line'] in waiting:
+            row['status'] = NEEDS_ANSWER
     codes, problems = rows, _problems(reader.get('documentation_problems'))
     if diagnoses:  # release 3 (R3-7): the pointers as written, then the diagnosis lines, combined by the same rule
         missed_items = checker.get('missed_codes') if isinstance(checker.get('missed_codes'), list) else []
@@ -790,6 +828,16 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # release 3.2 (D-R32-5 (b) as amended by the final fix's refutation, the lead's D519): the lines the reader
         # listed that asks() holds, whatever their status - asked_about's, never stored
         asked = [row['line'] for row in rows if row['listed_by'] == 'reader' and asks(row['line'])]
+    if anesthesia and waiting and not any(question['source'] in _CODERS for question in out['questions']):
+        # R2-CLIN-1 and R2-CLIN-2 (Clarification 2): a round that asked the office nothing - no question of the reader's
+        # or the checker's, only CPT Studio's own - holds its waiting lines for a person, with CPT Studio's reason; the
+        # questions are read again without them, so none of CPT Studio's own is left about a line that no longer waits.
+        # What a line or a review shows as its question is unchanged: no question of theirs exists for an id to name,
+        # and CPT Studio's own is never shown on a line. Applied after every hold above, so none of them moves it again
+        for row in codes:
+            if row['line'] in waiting:
+                row.update(status=NEEDS_REVIEW, studio_reason=DIRECTION_UNASKED)
+        out['questions'] = _questions(reader, checker, rows, every, about, matched).out()
     if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block onto its row, read leniently - last
         missed_items = checker.get('missed_codes') if isinstance(checker.get('missed_codes'), list) else []
         for row, item in zip(codes, list(reader.get('codes') or ()) + missed_items):
@@ -1593,6 +1641,21 @@ def _held(listed: object, found: list[dict]) -> bool:
         return any(review.get('correct_status') in (READY, NEEDS_ANSWER) and (review.get('said') or {}).get(
             'correct_code') is not False for review in found)
     return False
+
+
+def _waiting(lines: list[dict], missed: list[dict], matched: dict[str, list[dict]]) -> set:
+    """The anesthesia build's S2, its second clinical refutation (R2-CLIN-1, R2-CLIN-2; the lead's Clarification 2,
+    "waiting stays waiting"), read only in an anesthesia round (combine with ``anesthesia``): the labels of the code
+    lines that wait for the office's answer whatever the second check says - a reader line the reader listed
+    needs_answer, whatever the reviews that belong to it or reach it say; a reader line a review that belongs to it
+    marks correct_status needs_answer, exactly as written (as _held reads it); and a missed code the checker listed
+    needs_answer. Release 2's rule sends a line a review disputes to a person, and every missed code: in an anesthesia
+    round such a line could then be approved before the office answered who directed the anesthesia (the owner's D960:
+    direction is never guessed). A hold toward the office's answer only: the line's code, units, modifiers, reason,
+    quotes and second check are as without it."""
+    out = {line['line'] for line in lines if line['listed_status'] == NEEDS_ANSWER
+           or any(review['correct_status'] == NEEDS_ANSWER for review in matched[line['line']])}
+    return out | {line['line'] for line in missed if line['listed_status'] == NEEDS_ANSWER}
 
 
 def _second_check(shown: Optional[dict], agrees: bool) -> dict:

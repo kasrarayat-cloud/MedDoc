@@ -679,7 +679,11 @@ RELEASE_3_BLOBS = {
     # (S2's clinical refutation, S2-CLIN-4, 2026-12-17: anesthesia_block reads minutes written as ASCII digits as their
     # whole number - read only in an anesthesia round; no coder request's bytes move and no pin moves; it was 107ac82c,
     # then de6294a6 with a second, equal _DIGITS, taken out again)
-    'studio/fable/result.py': '4d5da3e676764ef452b352565429763fff572c54',
+    # (S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2, 2026-12-17, the lead's Clarification 2: in an
+    # anesthesia round a waiting line stays waiting whatever the second check says, a missed code listed needs_answer
+    # among them, and a round that asked the office nothing holds them for a person (DIRECTION_UNASKED) - combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 4d5da3e6)
+    'studio/fable/result.py': '15b65084a0eaefdc393815971b9dc986e95226b9',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

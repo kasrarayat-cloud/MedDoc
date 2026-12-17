@@ -15,7 +15,11 @@ checker is listed each reader line's block, its rows carry them, and no output s
 its own texts. Through the shipped job path with the shared fake coder, answering an anesthesia round with each line's
 block (tests.support.rounds' READER_ANES, CHECKER_ANES), the official lists stood in for at jobs' four seams as
 tests/test_r3_dx_job.py stands them in. The anesthesia category is made here as provisioning makes it ('anesthesia',
-'Anesthesia', 'fable-coding@1'). Synthetic data only; nothing is sent."""
+'Anesthesia', 'fable-coding@1'). S2's second clinical refutation (the lead's Clarification 2, "waiting stays waiting"):
+through the same path, a waiting line the checker disputes and a missed code it lists needs_answer keep waiting - the
+encounter awaits the office's answer and no approval is recorded - unless the round asked the office nothing, while a
+gastroenterology practice's round reads the same answers as before (WaitingStaysWaitingThroughTheJobTests). Synthetic
+data only; nothing is sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -334,6 +338,144 @@ class UnreadBlockThroughTheJobTests(ModeCase):
                 self.assertEqual(self.approving(enc, user, round_, 'L2', CANDIDATE),
                                  (409, decisions.NOT_DECIDABLE['not_supported']))
                 self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+
+
+class WaitingStaysWaitingThroughTheJobTests(ModeCase):
+    """S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2 (the lead's Clarification 2, "waiting stays waiting"):
+    the lens's job-path probes (verify-r2-clinical/test_probe_r2_e2e.py, tests 3 to 5) kept as regression tests. Round 1
+    as ruling R3 (e) makes it, through the shipped job path with the shared fake coder: a line waiting on the direction
+    question whose pricing modifier the checker disputes - as its text orders -, and the second provider's line the
+    checker adds waiting on the same question, keep waiting, so the encounter awaits the office's answer and
+    decisions.record refuses to approve either, exactly as it refuses the waiting line the checker agrees with (the
+    control); a round that asked the office nothing holds them for a person, with CPT Studio's reason. The same answers in
+    a gastroenterology practice's round are read as release 3.2 reads them. Synthetic values in the code shape, never
+    coding advice."""
+
+    DISPUTE = 'The pricing modifier rests on who directed the anesthesia, which the office has not answered.'
+
+    @staticmethod
+    def line(code, status, modifiers, question_ids=(), provider='crna'):
+        """A reader line - or, given to the checker, a missed code - with its block, readable."""
+        return {'code': code, 'units': None, 'modifiers': list(modifiers), 'status': status, 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': list(question_ids),
+                'diagnosis_pointers': ['D1'], 'anesthesia': f.anesthesia(provider=provider)}
+
+    @staticmethod
+    def agreeing(label, line):
+        return {**r.review(label, line['code'], 'agree', status=line['status']), 'correct_units': None,
+                'correct_modifiers': list(line['modifiers']), 'correct_diagnosis_pointers': ['D1'],
+                'question_ids': list(line['question_ids'])}
+
+    def disputing(self, label, line, question_ids=('Q1',)):
+        """The review CHECKER_SYSTEM_ANES orders of a round-1 pricing modifier: disagree, the modifier left out, the
+        line still needing its answer."""
+        return {**r.review(label, line['code'], 'disagree', status='needs_answer', reason=self.DISPUTE),
+                'correct_units': None, 'correct_modifiers': line['modifiers'][1:], 'correct_diagnosis_pointers': ['D1'],
+                'question_ids': list(question_ids)}
+
+    @staticmethod
+    def fake(items, reviews, missed=(), asks=True):
+        reader = f.reader_result(items, diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')],
+                                 questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}] if asks else [])
+        checker = f.checker_result(reviews, missed=list(missed), diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+
+    def coded_with(self, coder, ws=None):
+        """Round 1 of a new document of ``ws`` (the anesthesia practice by default) answered by ``coder``: (the
+        encounter read again, the round, its member, the texts sent)."""
+        enc, rev, user = self.document(ws)
+        round_, coder = self.code_job(self.made(enc, rev, user), coder)
+        return models.Encounter.objects.get(pk=enc.pk), round_, user, systems(coder)
+
+    @staticmethod
+    def approving(enc, user, round_, line, code):
+        """decisions.record's answer to an approval of ``line``: the Refused (status, message), or None when it was
+        recorded."""
+        membership = models.Membership.objects.get(user=user, workspace_id=enc.workspace_id)
+        try:
+            decisions.record(enc, user, membership, round_number=round_.number, line=line, code=code,
+                             action=decisions.APPROVE, acknowledgement=decisions.acknowledgement_for(user))
+        except decisions.Refused as exc:
+            return exc.status, exc.message
+        return None
+
+    def assert_waiting(self, enc, user, round_, lines):
+        """Each of ``lines`` (label, code) needs an answer, the encounter awaits it, and no approval is recorded."""
+        rows = {row['line']: row for row in round_.codes}
+        self.assertEqual([rows[label]['status'] for label, _code in lines], ['needs_answer'] * len(lines))
+        self.assertEqual(enc.state, state.AWAITING_ANSWER)
+        for label, code in lines:
+            self.assertEqual(self.approving(enc, user, round_, label, code),
+                             (409, decisions.NOT_DECIDABLE['needs_answer']))
+        self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+        self.assertEqual(models.Encounter.objects.get(pk=enc.pk).state, state.AWAITING_ANSWER)
+
+    @ALL_ON
+    def test_3_control_the_checker_agrees_with_the_waiting_line(self):
+        waiting = self.line(TIME, 'needs_answer', ['QK', 'P2'], ['Q1'])
+        enc, round_, user, sent = self.coded_with(self.fake([waiting], [self.agreeing('L1', waiting)]))
+        self.assertEqual((jobs.round_anesthesia(round_), sent), (MODE, ANES))
+        self.assert_waiting(enc, user, round_, [('L1', TIME)])
+
+    @ALL_ON
+    def test_4_the_checker_disputes_the_round_one_pricing_modifier_and_the_line_keeps_waiting(self):
+        # R2-CLIN-1: release 2's rule sent the disputed line to a person, who could approve it before the office
+        # answered who directed the anesthesia; it waits, its disagreement beside it as its second check
+        waiting = self.line(TIME, 'needs_answer', ['QK', 'P2'], ['Q1'])
+        enc, round_, user, sent = self.coded_with(self.fake([waiting], [self.disputing('L1', waiting)]))
+        self.assertEqual(sent, ANES)
+        (row,) = round_.codes
+        self.assertEqual(row['modifiers'], ['QK', 'P2'])  # the line as written, never changed
+        self.assertEqual((row['second_check']['agrees'], row['second_check']['verdict'],
+                          row['second_check']['correct_modifiers'], row['second_check']['reason']),
+                         (False, 'disagree', ['P2'], self.DISPUTE))
+        self.assertEqual([(q['text'], q['lines']) for q in round_.questions], [(DIRECTION, ['L1'])])
+        self.assertNotIn('studio_reason', row)
+        self.assert_waiting(enc, user, round_, [('L1', TIME)])
+
+    @ALL_ON
+    def test_5_the_second_provider_s_line_the_checker_adds_waits_on_the_same_question(self):
+        # R2-CLIN-2: the checker lists the second provider's line as a missed code, needs_answer on the reader's
+        # question - stored needs_answer, not release 2's needs_review, the question naming it
+        waiting = self.line(TIME, 'needs_answer', ['QK', 'P2'], ['Q1'], provider='anesthesiologist')
+        missed = self.line(TIME, 'needs_answer', ['QX', 'P2'], ['Q1'])
+        enc, round_, user, sent = self.coded_with(self.fake([waiting], [self.agreeing('L1', waiting)], [missed]))
+        self.assertEqual(sent, ANES)
+        self.assertEqual([(row['line'], row['modifiers'], row['anesthesia']['provider']) for row in round_.codes],
+                         [('L1', ['QK', 'P2'], 'anesthesiologist'), ('M1', ['QX', 'P2'], 'crna')])
+        self.assertEqual([(q['text'], q['lines']) for q in round_.questions], [(DIRECTION, ['L1', 'M1'])])
+        self.assertEqual(round_.codes[1]['question'], DIRECTION)
+        self.assert_waiting(enc, user, round_, [('L1', TIME), ('M1', TIME)])
+
+    @ALL_ON
+    def test_a_round_that_asked_the_office_nothing_holds_the_waiting_lines_for_a_person(self):
+        waiting = self.line(TIME, 'needs_answer', ['QK', 'P2'])
+        missed = self.line(TIME, 'needs_answer', ['QX', 'P2'])
+        coder = self.fake([waiting], [self.disputing('L1', waiting, question_ids=())], [missed], asks=False)
+        enc, round_, user, sent = self.coded_with(coder)
+        self.assertEqual(sent, ANES)
+        self.assertEqual([(row['line'], row['status'], row['studio_reason']) for row in round_.codes],
+                         [('L1', 'needs_review', result.DIRECTION_UNASKED),
+                          ('M1', 'needs_review', result.DIRECTION_UNASKED)])
+        self.assertEqual(round_.questions, [])
+        self.assertEqual(enc.state, state.NEEDS_REVIEW)
+        self.assertIsNone(self.approving(enc, user, round_, 'L1', TIME))  # a person decides it
+
+    @ALL_ON
+    def test_a_gastroenterology_practice_s_round_reads_the_same_answers_as_before(self):
+        # every other category: release 3.2's combination - the disputed line and the missed code go to a person
+        gi = f.workspace('Synthetic digestive care', slug=f.GI)
+        waiting = self.line(TIME, 'needs_answer', ['QK', 'P2'], ['Q1'])
+        missed = self.line(TIME, 'needs_answer', ['QX', 'P2'], ['Q1'])
+        enc, round_, user, sent = self.coded_with(
+            self.fake([waiting], [self.disputing('L1', waiting)], [missed]), gi)
+        self.assertEqual((jobs.round_anesthesia(round_), sent), (None, DX))
+        self.assertEqual([(row['line'], row['status']) for row in round_.codes],
+                         [('L1', 'needs_review'), ('M1', 'needs_review')])
+        self.assertFalse(any('anesthesia' in row or 'studio_reason' in row for row in round_.codes))
+        self.assertEqual(enc.state, state.NEEDS_REVIEW)
+        self.assertIsNone(self.approving(enc, user, round_, 'L1', TIME))
 
 
 class EveryPathSendsThePairTests(ModeCase):
