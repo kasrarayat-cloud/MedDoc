@@ -43,8 +43,12 @@ ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all'
 MODE = 'anesthesia@1'
 # the next pair release 4.5's image is: it runs coding jobs, reads a round's ICD-10 mode, codes no anesthesia round
 RELEASE_4_5 = INSTALL.StageKinds(['code'], True)
-# a next pair of this design: it codes anesthesia@1 with its own texts
-THIS_DESIGN = INSTALL.StageKinds(['code'], True, [MODE])
+
+
+def coding(*modes):
+    """The kinds a next pair of this design or later gives: it runs coding jobs, reads a round's ICD-10 mode and codes
+    ``modes`` with their own texts (built when a test runs, so the module imports on any revision of the installer)."""
+    return INSTALL.StageKinds(['code'], True, list(modes))
 
 
 def since():
@@ -140,14 +144,14 @@ class CloseForAnEarlierPairTests(AnesthesiaCloseCase):
         enc, round_ = self.stopped()
         gi_enc, gi_round = self.stopped(self.gi)  # the control: an ICD-10 round release 4.5 resumes in its own shape
         params, answer = closed_as_the_installer_closes(RELEASE_4_5, since())
-        self.assertEqual((params['icd10_rounds_read'], params['anesthesia_modes']), (True, []))
         round_.refresh_from_db()
         gi_round.refresh_from_db()
         self.assertEqual((round_.state, round_.failure_kind), (Round.FAILED, jobs.FAILED))
         self.assertEqual(gi_round.state, Round.CANCELLED)
-        self.assertEqual((answer['anesthesia_failed'], answer['anesthesia_failed_ids'], answer['icd10_failed']),
+        self.assertEqual((answer.get('anesthesia_failed'), answer.get('anesthesia_failed_ids'), answer['icd10_failed']),
                          (1, [str(round_.pk)], 0))
-        self.assertEqual(answer['anesthesia_closed_ids'], [str(self.ws.pk)])
+        self.assertEqual(answer.get('anesthesia_closed_ids'), [str(self.ws.pk)])
+        self.assertEqual((params['icd10_rounds_read'], params.get('anesthesia_modes')), (True, []))
         self.assertIsNotNone(self.closed_at(self.ws))
         self.assertIsNone(self.closed_at(self.gi))
         self.assertEqual(Job.objects.get(encounter=enc).state, Job.CANCELLED)  # the member's Stop, as it was
@@ -171,20 +175,20 @@ class CloseForAnEarlierPairTests(AnesthesiaCloseCase):
         params, answer = closed_as_the_installer_closes(RELEASE_4_5, since())
         round_.refresh_from_db()
         job = Job.objects.get(encounter=enc)
-        self.assertEqual((round_.state, job.state, job.error), (Round.FAILED, Job.FAILED, params['anesthesia_note']))
-        self.assertEqual((answer['stopped'], answer['anesthesia_failed'], answer['icd10_failed'], answer['rounds']),
+        self.assertEqual((round_.state, job.state, job.error), (Round.FAILED, Job.FAILED, params.get('anesthesia_note')))
+        self.assertEqual((answer['stopped'], answer.get('anesthesia_failed'), answer['icd10_failed'], answer['rounds']),
                          (0, 1, 0, {'cancelled': 0, 'failed': 1}))
         self.assertIn('no Resume continues it on either revision', job.error)
 
     def test_a_next_pair_that_could_not_be_asked_fails_them_by_d_x_102_and_closes_the_practice(self):
         enc, round_ = self.stopped()
         params, answer = closed_as_the_installer_closes(kinds_when_the_image_cannot_be_asked(), since())
-        self.assertEqual((params['icd10_rounds_read'], params['anesthesia_modes']), (False, []))
+        self.assertEqual((params['icd10_rounds_read'], params.get('anesthesia_modes')), (False, []))
         round_.refresh_from_db()
         self.assertEqual(round_.state, Round.FAILED)
         # D-X-102 decides it first (an ICD-10 round), so it is counted once, there
-        self.assertEqual((answer['icd10_failed'], answer['anesthesia_failed']), (1, 0))
-        self.assertEqual(answer['anesthesia_closed_ids'], [str(self.ws.pk)])
+        self.assertEqual((answer['icd10_failed'], answer.get('anesthesia_failed')), (1, 0))
+        self.assertEqual(answer.get('anesthesia_closed_ids'), [str(self.ws.pk)])
 
     def test_a_done_round_and_a_round_not_its_document_s_latest_are_left_as_they_are(self):
         done_enc, done = self.done()
@@ -197,8 +201,8 @@ class CloseForAnEarlierPairTests(AnesthesiaCloseCase):
             self.assertEqual(round_.state, state_)
         done.refresh_from_db()
         self.assertEqual(done.codes, rows)  # its rows, their blocks among them, untouched
-        self.assertEqual(answer['anesthesia_failed'], 0)
-        self.assertEqual(answer['anesthesia_closed_ids'], [str(self.ws.pk)])  # the practice is closed all the same
+        self.assertEqual(answer.get('anesthesia_failed'), 0)
+        self.assertEqual(answer.get('anesthesia_closed_ids'), [str(self.ws.pk)])  # the practice is closed all the same
 
     def test_the_second_close_closes_nothing_more(self):
         enc, round_ = self.stopped()
@@ -206,7 +210,7 @@ class CloseForAnEarlierPairTests(AnesthesiaCloseCase):
         params, answer = closed_as_the_installer_closes(RELEASE_4_5, first)
         closed_at = self.closed_at(self.ws)
         params, again = closed_as_the_installer_closes(RELEASE_4_5, first)  # B7, once this revision's web is drained
-        self.assertEqual((again['anesthesia_failed'], again['anesthesia_closed_ids']), (0, []))
+        self.assertEqual((again.get('anesthesia_failed'), again.get('anesthesia_closed_ids')), (0, []))
         self.assertEqual(self.closed_at(self.ws), closed_at)  # closed once (set once)
 
     def test_the_close_runs_before_the_earlier_web_serves(self):
@@ -221,9 +225,9 @@ class CloseForAPairOfThisDesignTests(AnesthesiaCloseCase):
     def test_a_next_pair_that_codes_the_mode_keeps_both_resumable_and_the_practice_open(self):
         stopped_enc, stopped = self.stopped()
         died_enc, died = self.died()
-        params, answer = closed_as_the_installer_closes(THIS_DESIGN, since())
-        self.assertEqual(params['anesthesia_modes'], [MODE])
-        self.assertEqual((answer['anesthesia_failed'], answer['anesthesia_closed_ids'], answer['icd10_failed']),
+        params, answer = closed_as_the_installer_closes(coding(MODE), since())
+        self.assertEqual(params.get('anesthesia_modes'), [MODE])
+        self.assertEqual((answer.get('anesthesia_failed'), answer.get('anesthesia_closed_ids'), answer['icd10_failed']),
                          (0, [], 0))
         for round_ in (stopped, died):
             round_.refresh_from_db()
@@ -233,18 +237,18 @@ class CloseForAPairOfThisDesignTests(AnesthesiaCloseCase):
     def test_a_next_pair_that_codes_another_mode_alone_fails_the_round_and_keeps_the_practice_open(self):
         # a later pair that codes anesthesia@2 alone resumes no anesthesia@1 round, and keeps ruling R2
         enc, round_ = self.stopped()
-        params, answer = closed_as_the_installer_closes(INSTALL.StageKinds(['code'], True, ['anesthesia@2']), since())
+        params, answer = closed_as_the_installer_closes(coding('anesthesia@2'), since())
         round_.refresh_from_db()
-        self.assertEqual((round_.state, answer['anesthesia_failed'], answer['anesthesia_closed_ids']),
+        self.assertEqual((round_.state, answer.get('anesthesia_failed'), answer.get('anesthesia_closed_ids')),
                          (Round.FAILED, 1, []))
         self.assertIsNone(self.closed_at(self.ws))
 
 
 class TheNextImageSaysWhichModesItCodesTests(AnesthesiaCloseCase):
     def test_this_design_s_image_says_it_codes_anesthesia_at_1_and_an_earlier_one_none(self):
-        self.assertEqual(run_in_image(INSTALL.UNRUNNABLE_STAGES, {})['anesthesia_modes'], [MODE])
+        self.assertEqual(run_in_image(INSTALL.UNRUNNABLE_STAGES, {}).get('anesthesia_modes'), [MODE])
         with mock.patch.dict(jobs.ANESTHESIA_PAIRS, clear=True):  # as an image with no anesthesia texts answers
-            self.assertEqual(run_in_image(INSTALL.UNRUNNABLE_STAGES, {})['anesthesia_modes'], [])
+            self.assertEqual(run_in_image(INSTALL.UNRUNNABLE_STAGES, {}).get('anesthesia_modes'), [])
 
     def test_stage_kinds_of_hands_the_close_the_modes_and_fails_closed(self):
         image = 'sha256:' + 'c' * 64
@@ -258,7 +262,7 @@ class TheNextImageSaysWhichModesItCodesTests(AnesthesiaCloseCase):
                 with mock.patch.object(INSTALL, 'app_script',
                                        side_effect=lambda image_id, env, body, params, **kw: sent.append(params) or {}):
                     INSTALL.close_undone_stages(image, b'', timezone.now(), 'a' * 40, 'a synthetic undo', kinds)
-                self.assertEqual(sent[0]['anesthesia_modes'], list(read))
+                self.assertEqual(sent[0].get('anesthesia_modes'), list(read))
         without = {'known': ['code'], 'stuck': 0, 'kinds': [], 'icd10_rounds': True}  # an image before it
         with mock.patch.object(INSTALL, 'app_script', return_value=without):
             self.assertEqual(INSTALL.stage_kinds_of(image, b'').anesthesia_modes, ())
