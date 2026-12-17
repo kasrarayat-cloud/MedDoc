@@ -401,7 +401,6 @@ ANESTHESIA_WRITTEN = '{line} {code} anesthesia details as written: {written}'
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
 _CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
 _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
-_DIGITS = re.compile('[0-9]+')  # minutes written as text: ASCII digits alone (S2-CLIN-4)
 # the block's fields that may be null, read as null when absent; kind, provider, segments and mode may not
 _ANESTHESIA_NULLABLE = ('add_on_to', 'date', 'minutes', 'physical_status', 'procedure')
 
@@ -2177,8 +2176,9 @@ def _minutes(value: object) -> tuple[bool, Optional[int]]:
     """(whether ``value`` reads as a block's minutes, the minutes as stored): null or absent, read as None; a whole
     number of zero or more, written as a JSON integer; or the same written as a string of ASCII digits alone - no sign,
     decimal point, space, separator or unit (S2's clinical refutation, S2-CLIN-4: the texts' shape had shown minutes as
-    text) - stored as its integer. Anything else does not read, as before; nor does a string of more digits than this
-    interpreter converts (int_max_str_digits), which is never raised from here."""
+    text) - stored as its integer, as _units reads a line's units (the module's one _DIGITS). Anything else does not
+    read, as before; nor does a string of more digits than this interpreter converts (int_max_str_digits), which is
+    never raised from here."""
     if value is None:
         return True, None
     if type(value) is int:
