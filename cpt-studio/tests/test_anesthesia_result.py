@@ -50,7 +50,14 @@
   (TheNeverAskedHoldDropsOnlyItsOwnLinesQuestionsTests: the lens's P1 and p5 kept as regression tests): the never-asked
   hold drops only the questions about the waiting lines it holds, so a diagnosis SECTIONS_UNREAD moved off needs_answer
   keeps the question the DX round asks about it; ReadAsADxRoundTests' corpus is read with its diagnosis sections read
-  exactly and not, and the reader's answer read exactly and not (extended on purpose).
+  exactly and not, and the reader's answer read exactly and not (extended on purpose). R4-CLIN-3 (TheTimeLineFloorTests:
+  the lens's P2 kept as a regression test; the build plan's S5 floor, brought forward): in a round made before any
+  office answer, a time line - the kind its own block declares, never its code - that the DX reading leaves ready or
+  needs_review waits for the office whatever its reviews say: on a question that names it, else on CPT Studio's own,
+  and in a round that asked nothing it goes to a person with DIRECTION_UNASKED; an unread block keeps its own rule, a
+  not_supported line stays, an answered round is read as before. The tests that held such a line ready, or sent it to
+  a person, in round 1 are amended on purpose, each place saying so; ReadAsADxRoundTests counts it among the waiting
+  lines.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -254,7 +261,9 @@ class CombineTests(SimpleTestCase):
         missed = [f.anesthetized(r.missed(MISSED, 'needs_answer', units=None),
                                  f.anesthesia('no_time', segments=(), minutes=None, provider='anesthesiologist'))]
         reader, checker = round_of(items, missed=missed)
-        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        # read as an answered round: S2's fourth repair's floor (R4-CLIN-3) applies only before any office answer, and
+        # round 1's reading is below (amended on purpose)
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
         plain = result.combine(stripped(reader), stripped(checker, 'missed_codes'), diagnoses=True)
         self.assertEqual([row['line'] for row in combined['codes']], ['L1', 'L2', 'L3', 'L4', 'M1'])
         for row, item in zip(combined['codes'], items + missed):
@@ -277,6 +286,17 @@ class CombineTests(SimpleTestCase):
              'lines': ['M1'], 'codes': [MISSED], 'source': 'studio'}])
         for key in ('problems', 'diagnoses'):
             self.assertEqual(combined[key], plain[key])
+        # round 1 (S2's fourth repair, R4-CLIN-3): L1, a time line listed ready, waits for the office too - no question
+        # names it, so on CPT Studio's own question, before M1's -; the qualifying line, a block of no time, stays ready
+        first = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([without(row, 'anesthesia') for row in first['codes']],
+                         [{**plain['codes'][0], 'status': 'needs_answer'}] + plain['codes'][1:4]
+                         + [{**plain['codes'][4], 'status': 'needs_answer'}])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in first['questions']],
+                         [(q['text'], q['lines'], q['source']) for q in plain['questions']]
+                         + [(result.UNASKED_QUESTION.format(code=TIME), ['L1'], 'studio'),
+                            (result.UNASKED_QUESTION.format(code=MISSED), ['M1'], 'studio')])
+        self.assertEqual([row['anesthesia'] for row in first['codes']], [item['anesthesia'] for item in items + missed])
 
     def test_a_missing_or_unreadable_block_holds_a_ready_line_and_keeps_every_other_status(self):
         # S2's clinical refutation, S2-CLIN-1 (S2's test here pinned all three statuses to needs_review - the promotion -
@@ -349,16 +369,21 @@ class CombineTests(SimpleTestCase):
                         reader, checker = self.disputed(status, block, asked=asked)
                         (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
                         unread = result.ANESTHESIA_UNREAD if name != 'a block that reads' else None
-                        if status != 'needs_answer':
+                        if status != 'needs_answer' and unread is not None:
                             expected = ('needs_review', unread)
-                        else:
+                        else:  # S2's fourth repair, R4-CLIN-3 (amended on purpose): a disputed ready or not_supported
+                            # time line whose block reads waits in round 1, as the waiting line does
                             expected = ('needs_answer', unread) if asked else ('needs_review', result.DIRECTION_UNASKED)
                         self.assertEqual((row['status'], row.get('studio_reason')), expected)
                         self.assertEqual((row['second_check']['agrees'], row['second_check']['verdict'],
                                           row['second_check']['correct_status']), (False, 'disagree', status))
                         self.assertEqual(row['anesthesia'], f.anesthesia() if unread is None else None)
-                        if status == 'needs_answer' and asked:
+                        if expected[0] == 'needs_answer':
                             self.assertEqual(decisions.allowed_actions(row, None, True), [])
+                        if status != 'needs_answer':  # an answered round: the disputed line goes to a person, as before
+                            (later,) = result.combine(reader, checker, diagnoses=True, anesthesia=True,
+                                                      answered=True)['codes']
+                            self.assertEqual((later['status'], later.get('studio_reason')), ('needs_review', unread))
 
     def test_the_encounter_s_state_and_the_decisions_allowed_are_those_of_a_block_that_reads(self):
         # S2-CLIN-1 where it did its harm: a line waiting on the direction question (a pricing modifier written before
@@ -382,12 +407,19 @@ class CombineTests(SimpleTestCase):
                 self.assertEqual(found['unread'], found['read'])
                 self.assertEqual(found['read'], (state.AWAITING_ANSWER,
                                                  [('L1', 'needs_answer'), ('L2', 'not_supported')], [[], []]))
-        # the control: a ready line with an unread block is held, so it is decided by a person, not left ready
+        # the control: a ready line with an unread block is held, so it is decided by a person, not left ready - read as
+        # an answered round, where a ready time line whose block reads stays ready (S2's fourth repair, R4-CLIN-3: in
+        # round 1, which here asked the office nothing, it goes to a person too, with DIRECTION_UNASKED; amended on
+        # purpose)
         ready = [f.anesthetized(f.code(TIME, 'ready', units=None)), carrying(f.code(CANDIDATE, 'ready', units=None), None)]
         reader, checker = round_of(ready)
-        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
         self.assertEqual([row['status'] for row in combined['codes']], ['ready', 'needs_review'])
         self.assertEqual(derived(combined), state.NEEDS_REVIEW)
+        first = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['status'], row['studio_reason']) for row in first['codes']],
+                         [('needs_review', result.DIRECTION_UNASKED), ('needs_review', result.ANESTHESIA_UNREAD)])
+        self.assertEqual(derived(first), state.NEEDS_REVIEW)
 
     def test_a_missed_code_s_block_is_read_the_same_way(self):
         good = f.anesthetized(r.missed(MISSED, units=None), f.anesthesia('no_time', segments=(), minutes=None))
@@ -434,9 +466,14 @@ class CombineTests(SimpleTestCase):
         # checker is listed the block exactly as the reader wrote it
         line = coded(TIME, 'ready', {**f.anesthesia(), 'minutes': '27'})
         reader, checker = round_of([line])
-        (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        # read as an answered round: in round 1 a ready time line waits for the office's answer - here, the round
+        # asking nothing, a person (S2's fourth repair, R4-CLIN-3; amended on purpose) - its minutes read the same
+        (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
         self.assertEqual((row['status'], row['anesthesia']['minutes'], row['units']), ('ready', 27, None))
         self.assertNotIn('studio_reason', row)
+        (first,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        self.assertEqual((first['status'], first['studio_reason'], first['anesthesia']['minutes']),
+                         ('needs_review', result.DIRECTION_UNASKED, 27))
         listed = result.listing(reader, diagnoses=True, anesthesia=True)
         self.assertEqual(listed['lines'][0]['anesthesia']['minutes'], '27')
 
@@ -539,9 +576,16 @@ class WaitingStaysWaitingTests(SimpleTestCase):
         def missed_code(status):
             return {**r.missed(TIME, status, units=None, modifiers=['QX', 'P2'], reason='Synthetic.'),
                     'question_ids': ['Q1'], 'diagnosis_pointers': ['D1'], 'anesthesia': f.anesthesia(provider='crna')}
-        for status, shown in (('needs_answer', 'needs_answer'), ('ready', 'needs_review')):
-            with self.subTest(missed=status):
-                combined, state_ = self.outcome(lines, reviews, [missed_code(status)])
+        # S2's fourth repair, R4-CLIN-3 (amended on purpose): the same missed code listed ready is a time line, so in
+        # round 1 it waits too - on the question its ids name -, and goes to a person only in an answered round
+        for status, answered, shown in (('needs_answer', False, 'needs_answer'), ('ready', False, 'needs_answer'),
+                                        ('needs_answer', True, 'needs_answer'), ('ready', True, 'needs_review')):
+            with self.subTest(missed=status, answered=answered):
+                reader = f.reader_result(lines, diagnoses=DX, questions=self.QUESTIONS)
+                checker = f.checker_result(reviews, missed=[missed_code(status)],
+                                           diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+                combined = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)
+                state_ = derived(combined)
                 rows = {row['line']: row for row in combined['codes']}
                 self.assertEqual([(label, row['status']) for label, row in rows.items()],
                                  [('L1', 'needs_answer'), ('M1', shown)])
@@ -552,7 +596,7 @@ class WaitingStaysWaitingTests(SimpleTestCase):
                 self.assertEqual([(q['text'], q['lines']) for q in combined['questions']],
                                  [(DIRECTION, ['L1', 'M1'])])
                 self.assertEqual(decisions.allowed_actions(rows['M1'], None, True),
-                                 [] if status == 'needs_answer' else ['approve', 'reject'])
+                                 [] if shown == 'needs_answer' else ['approve', 'reject'])
                 self.assertEqual(state_, state.AWAITING_ANSWER)
         # every other round: release 2's rule - every missed code is needs_review, the waiting one too
         plain, _state = self.outcome(lines, reviews, [missed_code('needs_answer')], anesthesia=False)
@@ -576,12 +620,19 @@ class WaitingStaysWaitingTests(SimpleTestCase):
                     (plain,) = self.outcome([line], [self.review('L1', line, verdict, ['QZ', 'P2'])],
                                             anesthesia=False)[0]['codes']
                     self.assertEqual(plain['status'], 'needs_review')
-        # the control: a review stating any other status sends the disputed line to a person, as in every round
+        # the control: a review stating any other status sends the disputed line to a person, as in every round - once
+        # the office has answered: in round 1 the disputed line is a time line the DX reading leaves needs_review, so it
+        # waits for the office (S2's fourth repair, R4-CLIN-3; amended on purpose)
         line = self.waiting('crna', ['QZ', 'P2'], status='ready', question_ids=())
         for status in ('ready', 'not_supported', 'Needs_answer', ' needs_answer'):
             with self.subTest(review_status=status):
-                (row,) = self.outcome([line], [self.review('L1', line, 'disagree', ['QZ'], status=status)])[0]['codes']
-                self.assertEqual(row['status'], 'needs_review')
+                reader = f.reader_result([line], diagnoses=DX, questions=self.QUESTIONS)
+                checker = f.checker_result([self.review('L1', line, 'disagree', ['QZ'], status=status)],
+                                           diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+                (later,) = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
+                self.assertEqual(later['status'], 'needs_review')
+                (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+                self.assertEqual((row['status'], row.get('studio_reason')), ('needs_answer', None))
 
     def test_reviews_that_reach_a_waiting_line_from_elsewhere_never_make_it_decidable(self):
         # an unmatched review naming its code, and one placed nowhere, send release 2's line to a person; the line
@@ -601,8 +652,9 @@ class WaitingStaysWaitingTests(SimpleTestCase):
 
     def test_a_round_that_asked_the_office_nothing_holds_its_waiting_lines_for_a_person(self):
         # Clarification 2: a round that asked the office nothing - no question of the reader's or the checker's - holds
-        # every waiting line for a person, with CPT Studio's reason, and asks nothing about them; a ready line agreed to
-        # stays ready, and a waiting diagnosis keeps CPT Studio's own question, as in every round
+        # every waiting line for a person, with CPT Studio's reason, and asks nothing about them - L3, a ready time line
+        # agreed to, among them (S2's fourth repair, R4-CLIN-3; amended on purpose: it stayed ready) -, and a waiting
+        # diagnosis keeps CPT Studio's own question, as in every round
         lines = [self.waiting('anesthesiologist', ['QK', 'P2'], question_ids=()),
                  self.waiting('crna', ['QZ', 'P2'], status='ready', question_ids=()),
                  self.waiting('crna', ['P2'], status='ready', question_ids=())]
@@ -615,7 +667,8 @@ class WaitingStaysWaitingTests(SimpleTestCase):
         combined, state_ = self.outcome(lines, reviews, [missed], questions=[])
         self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in combined['codes']],
                          [('L1', 'needs_review', result.DIRECTION_UNASKED),
-                          ('L2', 'needs_review', result.DIRECTION_UNASKED), ('L3', 'ready', None),
+                          ('L2', 'needs_review', result.DIRECTION_UNASKED),
+                          ('L3', 'needs_review', result.DIRECTION_UNASKED),
                           ('M1', 'needs_review', result.DIRECTION_UNASKED)])
         self.assertEqual(combined['questions'], [])
         self.assertEqual(state_, state.NEEDS_REVIEW)
@@ -626,16 +679,16 @@ class WaitingStaysWaitingTests(SimpleTestCase):
         self.assertEqual([row['modifiers'] for row in combined['codes']],
                          [['QK', 'P2'], ['QZ', 'P2'], ['P2'], ['QX', 'P2']])
         self.assertEqual(combined['codes'][0]['second_check']['verdict'], 'disagree')
-        # the control: the same answers, the round asking the office one question - every waiting line waits, one no
-        # question names asked about by CPT Studio's own question
+        # the control: the same answers, the round asking the office one question - every waiting line waits, L3 among
+        # them (R4-CLIN-3), one no question names asked about by CPT Studio's own question
         combined, state_ = self.outcome(lines, reviews, [missed],
                                         questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}])
         self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in combined['codes']],
-                         [('L1', 'needs_answer', None), ('L2', 'needs_answer', None), ('L3', 'ready', None),
+                         [('L1', 'needs_answer', None), ('L2', 'needs_answer', None), ('L3', 'needs_answer', None),
                           ('M1', 'needs_answer', None)])
         self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
-                         [(DIRECTION, ['L1'], 'reader'), (result.UNASKED_QUESTION.format(code=TIME), ['L2', 'M1'],
-                                                           'studio')])
+                         [(DIRECTION, ['L1'], 'reader'), (result.UNASKED_QUESTION.format(code=TIME),
+                                                           ['L2', 'L3', 'M1'], 'studio')])
         self.assertEqual(state_, state.AWAITING_ANSWER)
         # a question the checker alone asked is the round's question too
         checker_asks = [{**reviews[0], 'question_ids': ['C1']}] + reviews[1:]
@@ -643,6 +696,9 @@ class WaitingStaysWaitingTests(SimpleTestCase):
         checker = f.checker_result(checker_asks, missed=[missed], questions=[
             {'id': 'C1', 'question': DIRECTION, 'affects': ['L1']}], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
         rows = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        self.assertEqual([row['status'] for row in rows], ['needs_answer'] * 4)
+        # an answered round: the ready line agreed to stays ready, every other waits
+        rows = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
         self.assertEqual([row['status'] for row in rows], ['needs_answer', 'needs_answer', 'ready', 'needs_answer'])
         # every other round: release 2's rule, the round asking or not
         plain, _state = self.outcome(lines, reviews, [missed], questions=[], anesthesia=False)
@@ -718,18 +774,28 @@ class ReadAsADxRoundTests(SimpleTestCase):
                 'correct_diagnosis_pointers': ['D1'], 'question_ids': list(question_ids)}
 
     @staticmethod
-    def waiting_of(reader, checker):
+    def waiting_of(reader, checker, dx=None, answered=False):
         """The waiting lines by Clarification 2's rule, read here apart from combine: a reader line listed
         needs_answer or whose own review (its line and its code) states needs_answer, and a missed code listed
-        needs_answer."""
+        needs_answer - and (S2's fourth repair, R4-CLIN-3), in a round made before any office answer, each code line
+        whose block reads and declares a time line that the DX round of the same reads (``dx``) leaves ready or
+        needs_review."""
+        floor = set()
+        if dx is not None and not answered:
+            written = [item.get('anesthesia') for item in reader.get('codes') or ()]
+            written += [item.get('anesthesia') for item in checker.get('missed_codes') or ()]
+            for row, block in zip(dx['codes'], written):
+                read = result.anesthesia_block(block)
+                if read is not None and read['kind'] == 'time' and row['status'] in ('ready', 'needs_review'):
+                    floor.add(row['line'])
         reviews = [item for item in checker.get('reviews') or () if isinstance(item, dict)]
         out = set()
         for number, item in enumerate(reader.get('codes') or (), start=1):
             own = [review for review in reviews if review.get('line') == f'L{number}' and review.get('code') == item['code']]
             if item['status'] == 'needs_answer' or any(review.get('correct_status') == 'needs_answer' for review in own):
                 out.add(f'L{number}')
-        return out | {f'M{number}' for number, item in enumerate(checker.get('missed_codes') or (), start=1)
-                      if item['status'] == 'needs_answer'}
+        return floor | out | {f'M{number}' for number, item in enumerate(checker.get('missed_codes') or (), start=1)
+                              if item['status'] == 'needs_answer'}
 
     @staticmethod
     def own_texts(reader, checker, label):
@@ -758,7 +824,7 @@ class ReadAsADxRoundTests(SimpleTestCase):
         reads = {'sections_read': sections_read, 'reader_read': reader_read}
         anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered, **reads)
         dx = result.combine(reader, checker, diagnoses=True, **reads)
-        waiting = self.waiting_of(reader, checker)
+        waiting = self.waiting_of(reader, checker, dx, answered)
         self.assertEqual((anes['diagnoses'], anes['problems']), (dx['diagnoses'], dx['problems']))
         self.assertEqual([row['line'] for row in anes['codes']], [row['line'] for row in dx['codes']])
         for mine, theirs in zip(anes['codes'], dx['codes']):
@@ -1191,6 +1257,167 @@ class TheNeverAskedHoldDropsOnlyItsOwnLinesQuestionsTests(SimpleTestCase):
         self.assertEqual(anes['codes'][0]['studio_reason'], result.DIRECTION_UNASKED)
         self.assertEqual(anes['questions'], [{'id': 'q1', 'text': result.UNASKED_QUESTION.format(code=TIME),
                                               'lines': ['D1'], 'codes': [TIME], 'source': 'studio'}])
+
+
+class TheTimeLineFloorTests(SimpleTestCase):
+    """S2's fourth repair, R4-CLIN-3 (the lead's decision; the plan's S5 floor under D960's always-ask rule, brought
+    forward): in an anesthesia round made before any office answer, a time line - its block's kind as the line's own
+    block declares it, never its code - that the DX reading leaves ready or needs_review waits for the office, whatever
+    its reviews say and whether or not a review is placed on it: on a question of the round that names it, else on CPT
+    Studio's own question; in a round that asked the office nothing it goes to a person with DIRECTION_UNASKED
+    (Clarification 2). A line whose block does not read keeps the unread block's rule, a not_supported line stays
+    not_supported, and an answered round is read as before. The lens's P2 (verify-r4-clinical/test_probe_r4_parity.py:
+    the second provider's line ready on a guessed pricing modifier, one review stating needs_answer placed on it, naming
+    no line, or naming it with another code) kept as a regression test. Synthetic values in the code shape, never coding
+    advice."""
+
+    DIRECTED = {'id': 'Q1', 'question': 'Who directed the anesthesia?', 'affects': ['L1']}
+    READS = object()  # a block that reads: line()'s default, never one of UNREAD_BLOCKS
+
+    @classmethod
+    def line(cls, status, code=TIME, *, kind='time', modifiers=('QK', 'P2'), provider='anesthesiologist',
+             question_ids=(), block=READS):
+        """A reader line - or, given to the checker, a missed code - of ``kind``, its block readable unless ``block``
+        (as UNREAD_BLOCKS names it: None writes none) is given."""
+        timed = kind == 'time'
+        item = {'code': code, 'units': None if timed else 1, 'modifiers': list(modifiers), 'status': status,
+                'reason': 'Synthetic.', 'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question': None,
+                'question_ids': list(question_ids), 'diagnosis_pointers': ['D1'],
+                'anesthesia': f.anesthesia(kind=kind, provider=provider, minutes=27 if timed else None,
+                                           segments=(('08:02', '08:29'),) if timed else ())}
+        return item if block is cls.READS else carrying(without(item, 'anesthesia'), block)
+
+    @staticmethod
+    def review(label, item, verdict, *, status=None, question=None):
+        return {**r.review(label, item['code'], verdict, status=status or item['status'], question=question),
+                'correct_units': item['units'], 'correct_modifiers': list(item['modifiers']),
+                'correct_diagnosis_pointers': ['D1'], 'question_ids': []}
+
+    @staticmethod
+    def round_of(items, reviews, *, questions=(), missed=(), diagnosis=None):
+        diagnosis = diagnosis or f.diagnosis('Z12.11', 'ready')
+        reader = f.reader_result(items, diagnoses=[diagnosis], questions=list(questions))
+        checker = f.checker_result(reviews, missed=list(missed), diagnosis_reviews=[
+            f.dx_review('D1', diagnosis['code'], status=diagnosis['status'],
+                        question_ids=list(diagnosis.get('question_ids') or ()))])
+        return reader, checker
+
+    def p2(self, how):
+        """The lens's P2: the reader asks the direction question about L1 and lists L2 (the second provider) ready on
+        a guessed pricing modifier; the review of L2 states needs_answer, placed on it or not (``how``)."""
+        items = [self.line('needs_answer', question_ids=['Q1']),
+                 self.line('ready', modifiers=('QX', 'P2'), provider='crna')]
+        second = self.review('L2', items[1], 'disagree', status='needs_answer')
+        if how == 'names no line':
+            second = without(second, 'line')
+        elif how == 'names L2 with another code':
+            second = {**second, 'code': '00813', 'correct_code': '00813'}
+        return self.round_of(items, [self.review('L1', items[0], 'agree', status='needs_answer'), second],
+                             questions=[self.DIRECTED])
+
+    def test_p2_the_second_provider_s_ready_time_line_waits_whether_or_not_a_review_is_placed_on_it(self):
+        for how in ('placed (names L2 and its code)', 'names no line', 'names L2 with another code'):
+            with self.subTest(review=how):
+                reader, checker = self.p2(how)
+                combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in combined['codes']],
+                                 [('L1', 'needs_answer', None), ('L2', 'needs_answer', None)])
+                self.assertEqual([row['modifiers'] for row in combined['codes']], [['QK', 'P2'], ['QX', 'P2']])
+                self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
+                                 [(self.DIRECTED['question'], ['L1'], 'reader'),
+                                  (result.UNASKED_QUESTION.format(code=TIME), ['L2'], 'studio')])
+                self.assertEqual(derived(combined), state.AWAITING_ANSWER)
+                self.assertEqual([decisions.allowed_actions(row, None, True) for row in combined['codes']], [[], []])
+                # an answered round reads it as before: a review placed on L2 stating needs_answer keeps it waiting
+                # (Clarification 2), any other goes to a person, as in a DX round
+                later = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
+                self.assertEqual(later['codes'][1]['status'],
+                                 'needs_answer' if how.startswith('placed') else 'needs_review')
+
+    def test_a_round_that_asked_the_office_nothing_sends_a_ready_time_line_to_a_person(self):
+        ready = self.line('ready')
+        reader, checker = self.round_of([ready], [self.review('L1', ready, 'agree')])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['status'], row['studio_reason']) for row in combined['codes']],
+                         [('needs_review', result.DIRECTION_UNASKED)])
+        self.assertEqual((combined['questions'], derived(combined)), ([], state.NEEDS_REVIEW))
+        # pair A's answered round: once the office has answered, the same ready time line is ready
+        (later,) = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
+        self.assertEqual((later['status'], later.get('studio_reason')), ('ready', None))
+
+    def test_the_floor_reads_the_kind_the_line_declares_never_its_code(self):
+        # the round asks the office about the diagnosis only: a time code declared a separate line stays ready, and
+        # another code declared a time line waits, on CPT Studio's own question
+        items = [self.line('ready', kind='separate', modifiers=('P2',)), self.line('ready', BLOCK)]
+        diagnosis = f.diagnosis('K63.5', 'needs_answer', question_ids=['Q2'])
+        reader, checker = self.round_of(
+            items, [self.review(f'L{number}', item, 'agree') for number, item in enumerate(items, start=1)],
+            questions=[{'id': 'Q2', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}], diagnosis=diagnosis)
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['code'], row['status']) for row in combined['codes']],
+                         [(TIME, 'ready'), (BLOCK, 'needs_answer')])
+        self.assertEqual([(q['text'], q['lines']) for q in combined['questions']],
+                         [('Was the lesion confirmed?', ['D1']), (result.UNASKED_QUESTION.format(code=BLOCK), ['L2'])])
+
+    def test_a_line_whose_block_does_not_read_keeps_the_unread_block_s_rule(self):
+        # the round asks the office about the diagnosis only (a question naming the line would hold it for its own
+        # reason first): a ready line whose block does not read goes to a person with the unread block's reason
+        diagnosis = f.diagnosis('K63.5', 'needs_answer', question_ids=['Q2'])
+        for name, block in UNREAD_BLOCKS:
+            with self.subTest(block=name):
+                ready = self.line('ready', block=block)
+                reader, checker = self.round_of(
+                    [ready], [self.review('L1', ready, 'agree')], diagnosis=diagnosis,
+                    questions=[{'id': 'Q2', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}])
+                (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+                self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
+                                 ('needs_review', result.ANESTHESIA_UNREAD, None))
+
+    def test_a_not_supported_time_line_stays_not_supported(self):
+        # pair A's 00811 shape (A2): a time code considered and ruled not_supported, agreed to - never moved by the floor
+        considered = self.line('not_supported', CANDIDATE, modifiers=())
+        reader, checker = self.round_of([considered], [self.review('L1', considered, 'agree')],
+                                        questions=[self.DIRECTED])
+        (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        self.assertEqual((row['status'], row.get('studio_reason')), ('not_supported', None))
+
+    def test_a_missed_time_code_listed_ready_waits_too(self):
+        # the second check adds the second provider's time line, listed ready on a guessed pricing modifier
+        waiting = self.line('needs_answer', question_ids=['Q1'])
+        missed = self.line('ready', modifiers=('QX', 'P2'), provider='crna')
+        reader, checker = self.round_of([waiting], [self.review('L1', waiting, 'agree')], questions=[self.DIRECTED],
+                                        missed=[missed])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['line'], row['status']) for row in combined['codes']],
+                         [('L1', 'needs_answer'), ('M1', 'needs_answer')])
+        self.assertEqual([(q['text'], q['lines']) for q in combined['questions']],
+                         [(self.DIRECTED['question'], ['L1']), (result.UNASKED_QUESTION.format(code=TIME), ['M1'])])
+        later = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
+        self.assertEqual([row['status'] for row in later['codes']], ['needs_answer', 'needs_review'])
+
+    def test_a_ready_time_line_a_question_names_waits_on_it_alone(self):
+        # pair A's round-1 shape, the second line listed ready: the reader's direction question names both providers'
+        # lines - each waits on it, and no other question is asked
+        items = [self.line('needs_answer', question_ids=['Q1']),
+                 self.line('ready', modifiers=('QX', 'P2'), provider='crna')]
+        reader, checker = self.round_of(
+            items, [self.review(f'L{number}', item, 'agree') for number, item in enumerate(items, start=1)],
+            questions=[{**self.DIRECTED, 'affects': ['L1', 'L2']}])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['status'], row.get('studio_reason')) for row in combined['codes']],
+                         [('needs_answer', None), ('needs_answer', None)])  # no HELD_WHILE_AGREEING: it waits
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
+                         [(self.DIRECTED['question'], ['L1', 'L2'], 'reader')])
+
+    def test_a_ready_time_line_whose_review_writes_a_question_waits_on_it(self):
+        # the floor's line is a waiting line, so R4-CLIN-1's fallback applies to it: the agreeing review's own question
+        ready = self.line('ready')
+        reader, checker = self.round_of([ready], [self.review('L1', ready, 'agree', question='Who directed it?')])
+        combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['status'], row.get('studio_reason')) for row in combined['codes']],
+                         [('needs_answer', None)])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
+                         [('Who directed it?', ['L1'], 'checker')])
 
 
 class ListingTests(SimpleTestCase):

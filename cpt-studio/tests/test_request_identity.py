@@ -713,7 +713,12 @@ RELEASE_3_BLOBS = {
     # about the waiting lines it holds, and nothing else - a D or E line SECTIONS_UNREAD moved off needs_answer keeping
     # the question the DX round of the same reads asks; combine with ``anesthesia`` only; no coder request's bytes move
     # and no pin moves; it was 20a7b201)
-    'studio/fable/result.py': '0c19ce7ffe6762f60381421374fa3176c1e5ee72',
+    # (S2's fourth repair, R4-CLIN-3, 2026-12-17, the lead's decision - the build plan's S5 floor, brought forward: in a
+    # round made before any office answer, a time line - the kind its own block declares, never its code - that the DX
+    # reading leaves ready or needs_review waits for the office as a waiting line does, a person deciding it in a round
+    # that asked nothing; combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was
+    # 0c19ce7f)
+    'studio/fable/result.py': 'f14424d0e9b37d3200265217aafdd2383c9619ff',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

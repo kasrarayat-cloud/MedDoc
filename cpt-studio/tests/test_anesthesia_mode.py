@@ -31,7 +31,9 @@ encounter awaiting the answer and no approval recorded (AnsweredRoundThroughTheJ
 a regression test). S2's fourth repair, R4-CLIN-1: a waiting line is a needs_answer row, so the question the second
 check writes on the line's own review with no id is asked about it - round 1 waits on it, decisions.record refuses the
 line's approval and the office's answer makes the answered round (ReviewQuestionThroughTheJobTests: the lens's
-job-path probe kept as a regression test). Synthetic data only; nothing is sent."""
+job-path probe kept as a regression test). R4-CLIN-3: in round 1 a ready time line waits for the office too, so
+UnreadBlockThroughTheJobTests' ready line whose block reads waits (amended on purpose). Synthetic data only; nothing is
+sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -289,7 +291,8 @@ class UnreadBlockThroughTheJobTests(ModeCase):
     (a pricing modifier written before the office answered), L2 a candidate the reader rules not_supported (A2), L3 a
     ready line; the checker agrees with each exactly. With unread blocks - L1's minutes with a unit, none on L2 or L3 -
     the ready line alone goes to a person: the encounter still awaits the office's answer, and decisions.record refuses
-    to approve L1 or L2, exactly as for the same answers with blocks that read."""
+    to approve L1 or L2, exactly as for the same answers with blocks that read - where L3, a ready time line in round 1,
+    waits for the office's answer too (S2's fourth repair, R4-CLIN-3)."""
 
     @staticmethod
     def answers(block_on_time, block_on_candidate, block_on_ready):
@@ -339,9 +342,15 @@ class UnreadBlockThroughTheJobTests(ModeCase):
             with self.subTest(blocks=name):
                 enc, round_, user = self.coded_with(self.answers(*blocks))
                 rows = {row['line']: row for row in round_.codes}
+                # S2's fourth repair, R4-CLIN-3 (amended on purpose): with blocks that read, L3 - a ready time line in
+                # round 1 - waits for the office's answer too, on CPT Studio's own question (it stayed ready); with an
+                # unread block it keeps the unread block's rule, a person deciding it
                 self.assertEqual([(row['line'], row['status']) for row in round_.codes],
                                  [('L1', 'needs_answer'), ('L2', 'not_supported'),
-                                  ('L3', 'needs_review' if name == 'unread' else 'ready')])
+                                  ('L3', 'needs_review' if name == 'unread' else 'needs_answer')])
+                self.assertEqual([(q['text'], q['lines']) for q in round_.questions],
+                                 [(DIRECTION, ['L1'])] if name == 'unread'
+                                 else [(DIRECTION, ['L1']), (result.UNASKED_QUESTION.format(code=OTHER), ['L3'])])
                 self.assertEqual(rows['L1']['modifiers'], ['QK', 'P2'])  # the line as written, never changed
                 self.assertEqual({line: rows[line].get('studio_reason') for line in rows},
                                  dict.fromkeys(rows, result.ANESTHESIA_UNREAD if name == 'unread' else None))
@@ -350,6 +359,9 @@ class UnreadBlockThroughTheJobTests(ModeCase):
                                  (409, decisions.NOT_DECIDABLE['needs_answer']))
                 self.assertEqual(self.approving(enc, user, round_, 'L2', CANDIDATE),
                                  (409, decisions.NOT_DECIDABLE['not_supported']))
+                if name == 'read':  # the waiting time line is refused as L1 is
+                    self.assertEqual(self.approving(enc, user, round_, 'L3', OTHER),
+                                     (409, decisions.NOT_DECIDABLE['needs_answer']))
                 self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
 
 

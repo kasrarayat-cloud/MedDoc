@@ -276,7 +276,16 @@ asks and every hold are as in a DX round. R4-CLIN-2 (the lens's R4BI-1): the nev
 about the waiting lines it holds, and nothing else (_without_held) - it read the round's questions again from the
 final statuses, which also dropped CPT Studio's own question about a D or E line that SECTIONS_UNREAD had moved off
 needs_answer, a question the DX round of the same reads asks; a question naming a held line and another line keeps the
-other, and the questions kept are numbered again by their places.
+other, and the questions kept are numbered again by their places. R4-CLIN-3 (the lead's decision; the build plan's S5
+floor under D960's always-ask rule, brought forward): in a round made before any office answer, a time line - its
+block's kind as its own block declares it (_timed), never its code - that the DX reading leaves ready or needs_review
+waits for the office too, whatever its reviews say and whether or not a review is placed on it: every rule above treats
+it as a waiting line - it waits on a question of the round that names it, its own reviews' questions among them, else on
+CPT Studio's own question, and in a round that asked the office nothing it goes to a person with DIRECTION_UNASKED
+(Clarification 2). A line whose block does not read keeps the unread block's rule, a not_supported or needs_answer line
+is not moved by it, and an answered round is read as before. No question is read for its words, so the floor never
+decides which question is the direction question: a time line no question names waits on CPT Studio's own question,
+as every waiting line does (R3-CLIN-3, R3-CLIN-4).
 """
 from __future__ import annotations
 
@@ -448,6 +457,12 @@ DIRECTION_UNASKED = ("This code waits for the office's answer, but this coding r
                      "whether every condition of medical direction was met and any trainee's part were never asked in "
                      "it, so this code needs your review.")
 _CODERS = ('reader', 'checker')
+# S2's fourth repair, R4-CLIN-3 (the lead's decision; the plan's S5 floor, brought forward): the kind of a line paid by
+# anesthesia time as its own block declares it (prompts.ANESTHESIA_KINDS) - the floor keys on it, never on a code -
+# checked against the contract at import, so the floor can never key on a kind the texts do not give
+_TIME_KIND = 'time'
+if _TIME_KIND not in ANESTHESIA_KINDS:
+    raise AssertionError(f'the anesthesia contract gives no kind {_TIME_KIND!r}: the floor would read nothing')
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
 _CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
 _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
@@ -735,7 +750,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     DX round's questions (_review_questions), and the never-asked hold counts it as asked; a text the DX round asks
     already is never folded into that question. R4-CLIN-2: the never-asked hold drops only the questions about the
     lines it holds (_without_held), never reading the questions again - so a D or E line ``sections_read`` False moved
-    off needs_answer keeps the question the DX round of the same reads asks about it."""
+    off needs_answer keeps the question the DX round of the same reads asks about it. R4-CLIN-3 (the build plan's S5
+    floor): with ``answered`` False, a time line (_timed: the kind its own block declares, never its code) that the DX
+    reading leaves ready or needs_review waits as a waiting line does - on a question that names it, else on CPT
+    Studio's own; held for a person with DIRECTION_UNASKED in a round that asked the office nothing."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -872,7 +890,19 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
     # exactly as a DX round reads it - its questions attributed, its holds and asked_about's lines read - so the
     # diagnoses, every line that is not waiting and every question of the reader's or the checker's are a DX round's,
     # and only the waiting lines' statuses and reasons move. No hold above moves a waiting line again
+    blocks, written = [], []
+    if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block as written and as read, once - the
+        # floor below reads the kind it declares, and the last step copies it onto the row
+        missed_items = checker.get('missed_codes') if isinstance(checker.get('missed_codes'), list) else []
+        written = [item.get(ANESTHESIA_BLOCK) for item in list(reader.get('codes') or ()) + missed_items]
+        blocks = [anesthesia_block(value) for value in written]
     waiting = _waiting(lines, missed, matched) if anesthesia else set()
+    if anesthesia and not answered:
+        # S2's fourth repair, R4-CLIN-3 (the lead's decision; the plan's S5 floor, brought forward): in a round made
+        # before any office answer a time line - its block's kind as its own block declares it, never its code - that
+        # the DX reading left ready or needs_review waits too, whatever its reviews say and whether or not a review is
+        # placed on it (_timed): every rule below treats it as it treats a waiting line
+        waiting |= _timed(codes, blocks)
     # S2's fourth repair, R4-CLIN-1 (the lead's decision): a waiting line is a needs_answer row, so the DX round's
     # fallback applies to it (_questions: the question a review that belongs to a needs_answer row writes on itself is
     # asked about that row when no question names it by its affects or a line's own "question" text) - each such text
@@ -912,17 +942,15 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                     questions.add(UNASKED_QUESTION.format(code=row['code']), [row['line']], 'studio')
         out['questions'] = questions.out()
     if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block onto its row, read leniently - last
-        missed_items = checker.get('missed_codes') if isinstance(checker.get('missed_codes'), list) else []
-        for row, item in zip(codes, list(reader.get('codes') or ()) + missed_items):
-            written = item.get(ANESTHESIA_BLOCK)
-            row[ANESTHESIA_BLOCK] = anesthesia_block(written)
-            if row[ANESTHESIA_BLOCK] is None:  # missing or unreadable: the line otherwise as it was
+        for row, value, block in zip(codes, written, blocks):
+            row[ANESTHESIA_BLOCK] = block
+            if block is None:  # missing or unreadable: the line otherwise as it was
                 if row['status'] == READY:  # S2's clinical refutation, S2-CLIN-1: a ready line alone moves, to a
                     # person; a needs_answer or not_supported line keeps its status, never promoted to a decidable one
                     row['status'] = NEEDS_REVIEW
                 row.setdefault('studio_reason', ANESTHESIA_UNREAD)
                 out['problems'].append(ANESTHESIA_WRITTEN.format(line=row['line'], code=row['code'],
-                                                                 written=json.dumps(written, ensure_ascii=False)))
+                                                                 written=json.dumps(value, ensure_ascii=False)))
     return out, asked
 
 
@@ -1730,6 +1758,25 @@ def _waiting(lines: list[dict], missed: list[dict], matched: dict[str, list[dict
     out = {line['line'] for line in lines if line['listed_status'] == NEEDS_ANSWER
            or any(review['correct_status'] == NEEDS_ANSWER for review in matched[line['line']])}
     return out | {line['line'] for line in missed if line['listed_status'] == NEEDS_ANSWER}
+
+
+def _timed(codes: list[dict], blocks: list[Optional[dict]]) -> set:
+    """S2's fourth repair, R4-CLIN-3 (the lead's decision after the third repair's re-attack; the plan's S5 floor under
+    D960's always-ask rule, brought forward), read only in an anesthesia round made before any office answer (combine's
+    ``answered`` False): the labels of the code lines - the reader's lines and the checker's missed codes, ``codes`` as
+    the DX reading left them, ``blocks`` their blocks as read, in the same order - whose block reads and declares a line
+    paid by anesthesia time (_TIME_KIND) and whose status is ready or needs_review. Each waits for the office's answer
+    as any waiting line does (_waiting), whatever its reviews say and whether or not a review is placed on it: on a
+    question of the round that names it, else on CPT Studio's own question, and in a round that asked the office
+    nothing it goes to a person with DIRECTION_UNASKED (the lead's Clarification 2) - so a time line with a pricing
+    modifier written before the office answered the direction facts is never decidable in round 1. Keyed on the kind
+    the line's own block declares - Fable's answer -, never on its code: no code family, code list or code rule is read
+    (D956, D358, D568). A line whose block does not read keeps the unread block's own rule (a ready one to a person,
+    ANESTHESIA_UNREAD); a not_supported or needs_answer line is not moved by it. A hold only moves a line toward the
+    office's answer or a person: its code, units, modifiers, reason, quotes and second check are as without it (D390
+    (c))."""
+    return {row['line'] for row, block in zip(codes, blocks)
+            if block is not None and block['kind'] == _TIME_KIND and row['status'] in (READY, NEEDS_REVIEW)}
 
 
 def _review_questions(codes: list[dict], waiting: set, matched: dict[str, list[dict]],
