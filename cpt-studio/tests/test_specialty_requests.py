@@ -34,8 +34,9 @@ TEXT_FILE = 'SYNTHETIC CLINIC NOTE\nReason: heartburn for six months.\nPlan: upp
 PASTE = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFindings: none.\n'
 # the module's git blob, pinned here alone (the specification 8.3); it moves only in the commit that changes the module
 # (REPAIR-1 moved it with V-2's repair: the quote's floor, its fold of typographic marks and its whole-word match;
-# REPAIR-2 with L1's shown_quote and L2's word of care)
-BLOBS = {'studio/fable/specialty.py': '34df9ac4b64f711ff0f9841aa30d4eb9e6884b11'}
+# REPAIR-2 with L1's shown_quote and L2's word of care; the anesthesia build's S1 with anesthesia's row, listed only to
+# a practice that holds anesthesia, and the guard's listed set - ruling R3 (i) on the owner's D960; it was 34df9ac4)
+BLOBS = {'studio/fable/specialty.py': '1c296fc2b2310165be7a69617b30444773f854f3'}
 # sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one
 TEXT_PINS = {
     'SYSTEM_TEXT':
@@ -82,6 +83,39 @@ IDENTITY_PINS = {
         '82f7ea0ca980153f5d73dab46d23b434908f9ede0e80d04b1e45dc0be7e6e893',
 }
 PRACTICES = {'gi': GI_PRACTICE, 'vein+bariatrics': VEIN_BARIATRICS}
+# Ruling R3 (i) (the owner's D960): an anesthesia practice - the one practice told of anesthesia's row and its overlap
+# sentence - pinned apart, so TEXT_PINS and IDENTITY_PINS above, the five other specialties' practices', never move:
+# its two instructions' sha256 and its six request identities (a text file, a paste and PDF_BYTES; read A and read B),
+# measured twice at build
+ANESTHESIA_PRACTICE = [(f.ANESTHESIA, 'Anesthesia')]
+ANESTHESIA_TEXT_PINS = {
+    ('instruction', 'anesthesia', 'cite'):
+        '1a186ad21bd1657c609efdb2c3f6acd67f41725b842a44303708cc22da76d50e',
+    ('instruction', 'anesthesia', 'plain'):
+        '8ea99a320e99210de50ad1bf9b531c201630d99c6b844b1da8563fc6b2f046e8',
+}
+ANESTHESIA_IDENTITY_PINS = {
+    ('text file', 'anesthesia', fs.TEXT):
+        '3e10d46828f26580a4d1c38e5b8f2847462288a7c98a181ffe6cb71b361d8255',
+    ('text file', 'anesthesia', fs.PAGES):
+        'a2b7dfc57dfe25ce11289fc7e55f23f8866e402a9baa641630cbe954ae155aa4',
+    ('paste', 'anesthesia', fs.TEXT):
+        '954c7ade139dc68ed4aea02169ba22aa6596f8a664036c7a7846685e51fea710',
+    ('paste', 'anesthesia', fs.PAGES):
+        'd329b2dce188f9fdf7639e8ad5528745af08049e6a09decf5093a5e76e5543f4',
+    ('pdf', 'anesthesia', fs.TEXT):
+        '9747942f95375804753b4ec7554690255c0f2fc9448750c85c84ba863249a143',
+    ('pdf', 'anesthesia', fs.PAGES):
+        '9417258d343becde693c9818c8d3f6328e80fb40eda4052539b673639c3825da',
+}
+# The plan's words (BUILD-PLAN-v1 section 3), written out here so the module's own constants are checked against them
+ANESTHESIA_ROW = ('anesthesia care by an anesthesiologist, nurse anesthetist or anesthesiologist assistant, recorded '
+                  'on an anesthesia record: general, regional and neuraxial anesthesia, monitored anesthesia care, '
+                  'labor epidurals, and the blocks, lines and pain care the anesthesia team gives - not sedation given '
+                  'by the doctor doing the procedure')
+ANESTHESIA_SENTENCE = ("An anesthesia record is anesthesia's work whatever procedure it was for, and the note of that "
+                       "procedure sent with it is part of that work; a procedure note alone, even one naming its "
+                       "anesthesia or sedation, is the procedure's specialty's.")
 
 
 def sha(text) -> str:
@@ -258,7 +292,8 @@ class PlatformTests(SimpleTestCase):
         self.assertEqual(set(fs.SUBJECTS), set(provision.SPECIALTIES))
         self.assertEqual({slug: name for slug, (name, _subjects) in fs.SUBJECTS.items()},
                          {slug: name for slug, (name, _profiles) in provision.SPECIALTIES.items()})
-        self.assertEqual(list(fs.SUBJECTS), [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS])
+        self.assertEqual(list(fs.SUBJECTS), [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.ANESTHESIA])
+        self.assertEqual(fs.ANESTHESIA, f.ANESTHESIA)  # the row R3 (i) lists only to a practice that holds it
         self.assertEqual(specialty.MODES, settings.SPECIALTY_CHECK_MODES)
         self.assertEqual(settings.SPECIALTY_CHECK, 'off')  # the default: every request of release 4 as it was
         width = models.ProviderRun._meta.get_field('purpose').max_length
@@ -305,3 +340,71 @@ class PlatformTests(SimpleTestCase):
                                 capture_output=True, check=True).stdout.decode()
         found = {line.split('\t', 1)[1].removeprefix('cpt-studio/'): line.split()[2] for line in listed.splitlines()}
         self.assertEqual(found, BLOBS)
+
+
+class AnesthesiaRowTests(SimpleTestCase):
+    """Ruling R3 (i) (the owner's D960; the anesthesia build plan, section 3): anesthesia's row - the plan's words - and
+    one overlap sentence are listed only to a practice that holds anesthesia (fs.listed). Every other practice is told
+    the five rows and the overlap paragraph exactly as before - TEXT_PINS and IDENTITY_PINS above hold that, unchanged -
+    and an anesthesia practice's own texts and identities are pinned apart."""
+
+    FIVE = [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS]
+    OWN_GI = "The practice's specialties:\n- Gastroenterology (id: gastroenterology)\n\n"
+    OWN_ANESTHESIA = "The practice's specialties:\n- Anesthesia (id: anesthesia)\n\n"
+
+    def from_gi(self, gi_text):
+        """An anesthesia practice's text built from a GI practice's: its own line, the sixth row after the fifth, and the
+        overlap sentence after the paragraph - nothing else differs."""
+        self.assertEqual(gi_text.count(self.OWN_GI), 1)
+        self.assertEqual(gi_text.count('\n\n' + fs._OVERLAP), 1)
+        return (gi_text.replace(self.OWN_GI, self.OWN_ANESTHESIA)
+                .replace('\n\n' + fs._OVERLAP,
+                         f'\n- Anesthesia (id: anesthesia): {ANESTHESIA_ROW}\n\n{fs._OVERLAP} {ANESTHESIA_SENTENCE}'))
+
+    def test_the_module_holds_the_plans_words(self):
+        self.assertEqual(fs.SUBJECTS[f.ANESTHESIA], ('Anesthesia', ANESTHESIA_ROW))
+        self.assertEqual(fs._OVERLAP_ANESTHESIA, ANESTHESIA_SENTENCE)
+
+    def test_an_anesthesia_practice_is_told_the_row_and_the_sentence_and_nothing_else_more(self):
+        for cite in (True, False):
+            with self.subTest(cite=cite):
+                self.assertEqual(fs.instruction(ANESTHESIA_PRACTICE, cite=cite),
+                                 self.from_gi(fs.instruction(GI_PRACTICE, cite=cite)))
+        # the referee too (two reads that name no specialty, so their lines read alike in both practices)
+        unsure, missing = fs.Read(verdict='unsure'), fs.Read.missing(None, fs.SHAPE)
+        self.assertEqual(fs.referee_instruction(ANESTHESIA_PRACTICE, unsure, missing),
+                         self.from_gi(fs.referee_instruction(GI_PRACTICE, unsure, missing)))
+        self.assertEqual(list(fs.listed([f.ANESTHESIA])), [*self.FIVE, f.ANESTHESIA])
+
+    def test_no_other_practice_is_told_of_anesthesia(self):
+        practices = [[(slug, fs.SUBJECTS[slug][0])] for slug in self.FIVE]
+        practices += [VEIN_BARIATRICS, [(f.GI, 'Gastroenterology'), (f.BARIATRICS, 'Bariatrics (weight loss)')],
+                      [(f.SYNTHETIC_CATEGORY, 'Synthetic coding')], []]
+        unsure = fs.Read(verdict='unsure')
+        for practice in practices:
+            slugs = [slug for slug, _name in practice]
+            with self.subTest(practice=slugs):
+                self.assertEqual(list(fs.listed(slugs)), self.FIVE)
+                for text in (fs.instruction(practice, cite=True), fs.instruction(practice, cite=False),
+                             fs.referee_instruction(practice, unsure, unsure)):
+                    self.assertNotIn('anesthesia', text.casefold())
+                    self.assertNotIn(ANESTHESIA_SENTENCE, text)
+
+    def test_an_anesthesia_practices_texts_and_identities_are_pinned(self):
+        self.assertEqual(settings.SPECIALTY_CHECK_EFFORT, 'high')  # the effort the pins were measured at
+        for cite, name in ((True, 'cite'), (False, 'plain')):
+            key = ('instruction', 'anesthesia', name)
+            with self.subTest(pin=key):
+                self.assertEqual(sha(fs.instruction(ANESTHESIA_PRACTICE, cite=cite)), ANESTHESIA_TEXT_PINS[key])
+        measured = {}
+        for kind, document in documents().items():
+            for purpose in (fs.TEXT, fs.PAGES):
+                key = (kind, 'anesthesia', purpose)
+                measured[key] = fs.request(document, purpose=purpose, practice=ANESTHESIA_PRACTICE,
+                                           effort='high').sha256
+                with self.subTest(pin=key):
+                    self.assertEqual(measured[key], ANESTHESIA_IDENTITY_PINS[key])  # an empty pin shows the value
+        self.assertEqual(set(measured), set(ANESTHESIA_IDENTITY_PINS))
+        # six identities of their own, none a pin of the other specialties' practices
+        self.assertEqual(len(set(measured.values())), 6)
+        self.assertFalse(set(measured.values()) & set(IDENTITY_PINS.values()))

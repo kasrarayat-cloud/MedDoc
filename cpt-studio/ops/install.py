@@ -351,15 +351,16 @@ PASSAGE_DATA = f'{APP}/studio/reference/data'
 PASSAGE_DATA_IN_IMAGE = '/app/studio/reference/data'
 INITIAL_CREDENTIALS = 'initial-credentials.json'
 AGENT_CREDENTIALS = Path('/home/claude/.cpt-studio/agent-credentials.json')
-# The specialties a workspace may be provisioned for (owner directions 2026-11-22 and 2026-12-03, DECISIONS D390 and
-# D558), as manage.py provision names them. Gastroenterology keeps its credentials files; each other specialty has its
-# own pair, so provisioning one never touches another's. A review agent is opt-in since release 1 (A6): --agent-username
-# names one (the names earlier installs gave them were review-agent, review-agent-neuro and review-agent-ortho; D558's
-# two are review-agent-vein and review-agent-bariatrics, beside owner-vein and owner-bariatrics; one login serves one
-# workspace until a switcher exists).
+# The specialties a workspace may be provisioned for (owner directions 2026-11-22, 2026-12-03 and 2026-12-16, DECISIONS
+# D390, D558 and D960), as manage.py provision names them. Gastroenterology keeps its credentials files; each other
+# specialty has its own pair, so provisioning one never touches another's. A review agent is opt-in since release 1
+# (A6): --agent-username names one (the names earlier installs gave them were review-agent, review-agent-neuro and
+# review-agent-ortho; D558's two are review-agent-vein and review-agent-bariatrics, beside owner-vein and
+# owner-bariatrics; one login serves one workspace until a switcher exists). Anesthesia (D960) is provisioned as the
+# others, a practice of its own (ruling R2).
 SPECIALTY_NAMES = {'gastroenterology': 'Gastroenterology', 'neurosurgery': 'Neurosurgery',
                    'orthopedic-surgery': 'Orthopedic Surgery', 'vascular-surgery-vein': 'Vascular surgery (vein)',
-                   'bariatrics-weight-loss': 'Bariatrics (weight loss)'}
+                   'bariatrics-weight-loss': 'Bariatrics (weight loss)', 'anesthesia': 'Anesthesia'}
 
 
 def credentials_files(specialty: str) -> tuple:

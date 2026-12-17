@@ -36,6 +36,8 @@ NOTE = ('SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFinding
 GI, NEUROSURGERY, ORTHOPEDICS = 'gastroenterology', 'neurosurgery', 'orthopedic-surgery'
 # the owner's D558 (2026-12-03): two more specialties, outside that default scope and inside ('all',) as the others are
 VEIN, BARIATRICS = 'vascular-surgery-vein', 'bariatrics-weight-loss'
+# the owner's D960 (2026-12-16; rulings R1 to R3, 2026-12-17): a sixth, as the others are, and a practice of its own (R2)
+ANESTHESIA = 'anesthesia'
 # no specialty: features.for_workspace answers ('off', 'off') under any scope of slugs, whatever the switches say -
 # inside ('all',) only, as every category is (tests/test_r3_every_category.py)
 SYNTHETIC_CATEGORY = 'synthetic-coding'

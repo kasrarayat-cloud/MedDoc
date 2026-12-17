@@ -5,8 +5,9 @@ With ICD10 'checker' and the scope ('all',) - as ops/install.py installs them fr
 installed ICD10 'on', D-X-90, D-X-92: the merged fix's refutation round 1, F-r1-3-0) - and AUTO_ANSWER 'show' -
 the answer step on, as a reviewed change would turn it on (FEATURES-SPEC 9.9; release 3 installs it 'off', D-X-140) - a
 document of a neurosurgery practice, of an orthopedic-surgery practice, of a vascular-surgery (vein) and of a
-bariatrics (weight loss) practice (the owner's D558, 2026-12-03), and of a practice whose category was added
-later (its slug in no list: settings.SPECIALTY_SLUGS, provision.SPECIALTIES) is coded through the shipped job path
+bariatrics (weight loss) practice (the owner's D558, 2026-12-03), of an anesthesia practice (his D960, 2026-12-16),
+and of a practice whose category was added later (its slug in no list: settings.SPECIALTY_SLUGS,
+provision.SPECIALTIES) is coded through the shipped job path
 (jobs.start_round, then jobs.run_job of the claimed job) with lane C's fake coder (tests.support.coding.FakeCoder,
 D-X-55, which records every send by its role): the reader and the checker are sent the ICD-10 texts, the round is coded
 in the mode 'checker' - ICD-10 on, the checker alone told the official lists' facts, the one thing 'checker' changes
@@ -182,6 +183,11 @@ class EveryCategoryTests(TestCase):
         self.assert_both(self.practice(f.BARIATRICS))
 
     @EVERY
+    def test_an_anesthesia_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both(self):
+        # the owner's D960 (rulings R1 to R3): a sixth category, inside ('all',) as the others are
+        self.assert_both(self.practice(f.ANESTHESIA))
+
+    @EVERY
     def test_a_practice_of_a_category_added_later_gets_both(self):
         # a category no list holds yet - as one added after release 3 - is inside the scope 'all' with no change of it
         self.assertNotIn(ADDED, settings.SPECIALTY_SLUGS)
@@ -194,7 +200,7 @@ class EveryCategoryTests(TestCase):
     def test_the_control_a_scope_of_gastroenterology_alone_leaves_the_others_release_2s(self):
         # the gate itself stays proven: under a scope of slugs a practice outside it is release 2's whatever the
         # switches say, and the listed one has both - the same documents, the same fake coder
-        for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, ADDED):
+        for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.ANESTHESIA, ADDED):
             with self.subTest(slug=slug):
                 self.assert_release_2(self.practice(slug))
         with self.subTest(slug=f.GI):

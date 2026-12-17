@@ -8,14 +8,16 @@ it records is the work of one of the practice's specialties.
 - Each request is the coder's own shape (studio.fable.client.build_request, unchanged: claude-fable-5-2, max_tokens,
   the server-side fallbacks) over the coder's own document block, retitled 'Document' (variant): the file name never
   reaches a read. The effort is the caller's (studio.specialty passes settings.SPECIALTY_CHECK_EFFORT). The
-  instructions hold server data only: the practice's specialties, the five specialties CPT Studio codes with the work
-  each covers (SUBJECTS, descriptions for Fable - nothing here matches them against a document, D568), and for the
-  referee the two verdicts.
+  instructions hold server data only: the practice's specialties, the specialties CPT Studio codes with the work each
+  covers (SUBJECTS, descriptions for Fable - nothing here matches them against a document, D568) as they are listed to
+  the practice (listed: anesthesia's row, with its overlap sentence, only to a practice that holds anesthesia - ruling
+  R3 (i) on the owner's D960 - so every other practice is sent the five rows it was sent before), and for the referee
+  the two verdicts.
 - The guards on an answer (read_answer) are mechanical: the final answer is one fenced JSON object with exactly the keys
-  and nothing after it; the verdict is one of four words; a slug is one this practice or CPT Studio names; and a quote of
-  read A or C counts as the document's words only when it lies inside the document's own text (a text document) or
-  inside a passage the API itself cited from this request's document. No word list, no regular expression over the
-  document: Fable decides; code reads shapes, slugs and citations.
+  and nothing after it; the verdict is one of four words; a slug is one this practice names or one of the specialties
+  listed to it; and a quote of read A or C counts as the document's words only when it lies inside the document's own
+  text (a text document) or inside a passage the API itself cited from this request's document. No word list, no
+  regular expression over the document: Fable decides; code reads shapes, slugs and citations.
 - decide is the house pattern (D566, D567, D578): two reads that agree, or a sure referee siding with one of them;
   every stop that names another specialty rests on words verified in the document; anything else waits for a person.
 
@@ -57,8 +59,10 @@ AGREED, BY_REFEREE, NO_ONE = 'agreed', 'referee', 'none'
 NO_ANSWER = 'no_answer'
 
 # The specialties CPT Studio codes, in their fixed order, each with its name (provision.SPECIALTIES' names, held equal
-# by tests/test_specialty_requests.py) and the work it covers, word for word as the specification gives them. They are
-# descriptions for Fable: no code matches them against a document (D568).
+# by tests/test_specialty_requests.py) and the work it covers, word for word as the specification gives them - the
+# last, anesthesia's, word for word as the anesthesia build plan gives it (the owner's D960; ruling R3 (i)), and listed
+# only to a practice that holds anesthesia (listed). They are descriptions for Fable: no code matches them against a
+# document (D568).
 SUBJECTS = {
     'gastroenterology': (
         'Gastroenterology',
@@ -81,7 +85,19 @@ SUBJECTS = {
         'obesity and weight loss: medical weight management and its medicines, nutrition and behavior counseling, '
         'endoscopic sleeve and intragastric balloon, sleeve gastrectomy, gastric bypass, duodenal switch, revisions, and '
         'follow-up after weight-loss surgery'),
+    'anesthesia': (
+        'Anesthesia',
+        'anesthesia care by an anesthesiologist, nurse anesthetist or anesthesiologist assistant, recorded on an '
+        'anesthesia record: general, regional and neuraxial anesthesia, monitored anesthesia care, labor epidurals, and '
+        'the blocks, lines and pain care the anesthesia team gives - not sedation given by the doctor doing the '
+        'procedure'),
 }
+# Ruling R3 (i) (the owner's D960; measured first by D987 on release 4.4's code, where an anesthesia record stopped in a
+# GI practice as another specialty's, and with its colonoscopy note as mixed): anesthesia's row is listed only to a
+# practice that holds anesthesia - SUBJECTS' own key, read from the practice's own slugs (listed), since this module is
+# told the practice and never its workspace - so the five other specialties' practices are sent the requests they were
+# sent before, byte for byte (tests/test_specialty_requests.py). An anesthesia practice stands alone (ruling R2).
+ANESTHESIA = 'anesthesia'
 
 _RULES = ("Decide only from the care the document itself records: the visit, examination, procedure, study or treatment "
           "it documents as done, with its findings and plan. A past history, a list of medicines or earlier surgeries, "
@@ -111,6 +127,11 @@ SYSTEMS = {TEXT: SYSTEM_TEXT, PAGES: SYSTEM_PAGES, REFEREE: SYSTEM_REFEREE}
 _OVERLAP = ("Work that two specialties share is the practice's when one of the two is the practice's: an endoscopic "
             "weight-loss procedure is both gastroenterology's and bariatrics' work, and spine surgery both "
             "neurosurgery's and orthopedic surgery's.")
+# R3 (i): the overlap paragraph's one more sentence, after it, only where anesthesia's row is listed (_lists) - so a
+# packet of an anesthesia record and the note of its procedure is not read as two notes, one of them another's ("mixed")
+_OVERLAP_ANESTHESIA = ("An anesthesia record is anesthesia's work whatever procedure it was for, and the note of that "
+                       "procedure sent with it is part of that work; a procedure note alone, even one naming its "
+                       "anesthesia or sedation, is the procedure's specialty's.")
 _VERDICT_LIST = ('Answer with one verdict:\n'
                  '- "ours": the care this document records is the work of one of the practice\'s specialties;\n'
                  '- "other": it is the work of a specialty that is not the practice\'s - one of CPT Studio\'s above, or '
@@ -201,13 +222,26 @@ def variant(document, *, citations: bool):
                                stored_block=retitled(document.stored_block))
 
 
+def listed(practice_slugs) -> dict:
+    """The rows of SUBJECTS a practice holding ``practice_slugs`` is told of, in SUBJECTS order: every row but
+    anesthesia's, which is listed only when ``practice_slugs`` hold anesthesia (R3 (i)). The instructions list these
+    (_lists) and the guard on a read's slug checks against them (read_answer)."""
+    held = set(practice_slugs)
+    return {slug: row for slug, row in SUBJECTS.items() if slug != ANESTHESIA or ANESTHESIA in held}
+
+
 def _lists(practice) -> str:
-    """The two lists every instruction starts with: the practice's specialties, then CPT Studio's five with the work
-    each covers, and the overlap paragraph."""
+    """The two lists every instruction starts with: the practice's specialties, then the specialties CPT Studio codes
+    that are listed to it (listed) with the work each covers, and the overlap paragraph - with anesthesia's sentence
+    after it where anesthesia's row is listed (R3 (i)). Any other practice's text is the five rows' and the paragraph's,
+    exactly as before."""
+    practice = list(practice)
     own = '\n'.join(f'- {name} (id: {slug})' for slug, name in practice)
-    every = '\n'.join(f'- {name} (id: {slug}): {subjects}' for slug, (name, subjects) in SUBJECTS.items())
+    rows = listed(slug for slug, _name in practice)
+    every = '\n'.join(f'- {name} (id: {slug}): {subjects}' for slug, (name, subjects) in rows.items())
+    overlap = f'{_OVERLAP} {_OVERLAP_ANESTHESIA}' if ANESTHESIA in rows else _OVERLAP
     return (f"The practice's specialties:\n{own}\n\nThe specialties CPT Studio codes, each with the work it covers:\n"
-            f'{every}\n\n{_OVERLAP}')
+            f'{every}\n\n{overlap}')
 
 
 def instruction(practice, *, cite: bool) -> str:
@@ -328,7 +362,8 @@ def _verified(quote: str, message, document):
 def read_answer(message, *, purpose: str, practice_slugs, document, run=None) -> Read:
     """The guards on one read's final message (the specification, 4.4). ``document``: the read's variant;
     ``practice_slugs``: the slugs the read was asked about. A read that fails the shape or the slug guard is missing; the
-    quote check only sets quote_ok."""
+    quote check only sets quote_ok. Another specialty is one of the rows listed to the practice (listed, R3 (i)), so a
+    practice that does not hold anesthesia never has a read naming it, and every other read is checked as before."""
     ident = _run_id(run)
     parsed, found = _final(fable_result.message_text(message))
     keys = REFEREE_KEYS if purpose == REFEREE else KEYS
@@ -347,7 +382,7 @@ def read_answer(message, *, purpose: str, practice_slugs, document, run=None) ->
     else:
         own_ok = own is None
     if verdict in (OTHER, MIXED):
-        other_ok = other == NONE or (other in SUBJECTS and other not in slugs)
+        other_ok = other == NONE or (other in listed(slugs) and other not in slugs)
     else:
         other_ok = other is None
     if not (own_ok and other_ok):

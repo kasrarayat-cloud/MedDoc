@@ -2390,6 +2390,26 @@ class SpecialtyProvisionTests(TemporaryDirectoryTest):
         self.refused('--phase', 'provision', '--owner-username', 'owner-vein', '--specialty', 'Vascular surgery (vein)',
                      *by)
 
+
+    def test_anesthesia_is_a_specialty_the_installer_provisions_as_the_others(self):
+        # the owner's D960 (2026-12-16; rulings R1 to R3): its own workspace, named after it unless --workspace-name says
+        # otherwise, its own pair of credentials files, and a review agent only when --agent-username names one
+        by = ('--by', 'Ada Lovelace')
+        self.assertEqual(install.SPECIALTY_NAMES['anesthesia'], 'Anesthesia')
+        args = self.parse('--phase', 'provision', '--owner-username', 'owner-anesthesia', '--agent-username',
+                          'review-agent-anesthesia', '--specialty', 'anesthesia', *by)
+        self.assertEqual((args.specialty, args.workspace_name, args.owner_username, args.agent_username),
+                         ('anesthesia', 'Anesthesia', 'owner-anesthesia', 'review-agent-anesthesia'))
+        self.assertIsNone(self.parse('--phase', 'provision', '--owner-username', 'owner-anesthesia', '--specialty',
+                                     'anesthesia', *by).agent_username)
+        self.assertEqual(install.credentials_files('anesthesia'),
+                         ('initial-credentials-anesthesia.json',
+                          Path('/home/claude/.cpt-studio/agent-credentials-anesthesia.json')))
+        for refused in ('Anesthesia', 'anaesthesia', 'anesthesiology'):
+            with self.subTest(refused=refused):
+                self.refused('--phase', 'provision', '--owner-username', 'owner-anesthesia', '--specialty', refused,
+                             *by)
+
     def test_a_vein_provision_writes_only_its_own_files_and_names_its_specialty(self):
         home = self.tmp / 'home'
         home.mkdir(mode=0o700)

@@ -661,9 +661,55 @@ class VeinAndBariatricsProvisionTests(ProvisionCommand, TestCase):
         from django.utils.text import slugify
 
         from studio.management.commands import provision
-        self.assertEqual(sorted(provision.SPECIALTIES), ['bariatrics-weight-loss', 'gastroenterology', 'neurosurgery',
-                                                         'orthopedic-surgery', 'vascular-surgery-vein'])
+        self.assertEqual(sorted(provision.SPECIALTIES), ['anesthesia', 'bariatrics-weight-loss', 'gastroenterology',
+                                                         'neurosurgery', 'orthopedic-surgery',
+                                                         'vascular-surgery-vein'])
         for slug, (name, _) in provision.SPECIALTIES.items():
             with self.subTest(slug=slug):
                 self.assertEqual(slugify(name), slug)
                 self.assertEqual(provision._read(slug), provision._read(name))
+
+
+class AnesthesiaProvisionTests(ProvisionCommand, TestCase):
+    """The owner's D960 (2026-12-16; rulings R1 to R3, 2026-12-17): Anesthesia is a workspace category beside the five,
+    provisioned as they are (D390) - its own category ('anesthesia', 'Anesthesia', 'fable-coding@1') and workspace, an
+    owner and a review agent, and one login serving one workspace - and a practice of its own (R2)."""
+
+    def test_anesthesia_is_its_own_category_and_workspace(self):
+        self.provision('gastroenterology', 'owner1', 'agent1')
+        out = self.provision('anesthesia', 'owner-anesthesia', 'review-agent-anesthesia')
+        workspace = models.Workspace.objects.get(category__slug='anesthesia')
+        self.assertEqual(out, 'created human account owner-anesthesia (owner)\n'
+                              'created agent account review-agent-anesthesia (reviewer)\n'
+                              f'workspace {workspace.pk} (Anesthesia, anesthesia) created\n')
+        self.assertEqual(sorted(models.Category.objects.values_list('slug', 'name', 'profiles_version')),
+                         [('anesthesia', 'Anesthesia', 'fable-coding@1'),
+                          ('gastroenterology', 'Gastroenterology', 'gi-profiles@3')])
+        self.assertEqual((workspace.name, workspace.synthetic_only, workspace.added_specialties),
+                         ('Anesthesia', True, None))
+        self.assertEqual(sorted(workspace.memberships.values_list('user__username', 'role', 'active',
+                                                                  'user__actor_kind')),
+                         [('owner-anesthesia', 'owner', True, 'human'),
+                          ('review-agent-anesthesia', 'reviewer', True, 'agent')])
+        for user in models.User.objects.all():
+            with self.subTest(user=user.username):
+                self.assertEqual(user.memberships.count(), 1)
+        # a second run is idempotent
+        out = self.provision('anesthesia', 'owner-anesthesia', 'review-agent-anesthesia')
+        self.assertIn('kept human account owner-anesthesia (owner)', out)
+        self.assertIn('(Anesthesia, anesthesia) existing', out)
+        self.assertEqual((models.Category.objects.count(), models.Workspace.objects.count()), (2, 2))
+
+    def test_the_anesthesia_name_is_its_own(self):
+        # read by letters and digits, case aside: its slug and spelling variants name it (refutation N7-1-1)
+        for name in ('Anesthesia', 'anesthesia', 'ANESTHESIA', 'Anesthesia.'):
+            with self.subTest(name=name):
+                with self.assertRaises(CommandError) as caught:
+                    self.run_command('--workspace-name', name, '--owner-username', 'drgi', '--owner-password-file',
+                                     self.secret('g', OWNER_PASSWORD))
+                self.assertEqual(str(caught.exception),
+                                 f"{name!r} names the Anesthesia specialty, and this run is for Gastroenterology.")
+        self.assertFalse(models.Workspace.objects.exists())
+        out = self.run_command('--specialty', 'anesthesia', '--workspace-name', 'Lakeshore Anesthesia Group',
+                               '--owner-username', 'own-la', '--owner-password-file', self.secret('la', OWNER_PASSWORD))
+        self.assertIn('(Lakeshore Anesthesia Group, anesthesia) created', out)
