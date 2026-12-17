@@ -73,3 +73,10 @@ At release time, his: the AMA CPT licence, the ASA's relative value guide (which
 units) and HIPAA. NCCI procedure-pair edits are not needed for this release. A certified anesthesia coder to check
 the test answer keys is still open since D960; without one, an independent Fable coder checks them and the limit is
 stated. Synthetic data only, until he lifts it.
+
+## Clarification, 2026-12-17 (after step S1's refutation; appended, nothing above changed)
+
+"With ICD-10 on" in R1 means the ICD-10 feature in force in the workspace: mode `on` or `checker`, the condition under
+which a round already keeps the CMS facts (`studio/jobs.py`, `ICD10_MODES`). The installed value is `checker`
+(`ops/install.py`), so it is the mode live anesthesia rounds will be made with. A round made with ICD-10 `off` is never
+marked.
