@@ -27,7 +27,7 @@
   check as read, the encounter awaiting the answer and no decision allowed on it; a round that asked the office nothing
   holds them for a person, with CPT Studio's reason DIRECTION_UNASKED. Every other round sends them to a person as
   release 2 does (S2's test that a disputed line goes to a person stands for every non-anesthesia round, beside its
-  anesthesia counterpart).
+  anesthesia counterpart). And no provider value is a trainee's: 'resident' and 'student' read as no block (R2-CLIN-3).
   Where a test of S2's first repair met these decisions it is amended on purpose, each place saying so.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
@@ -143,8 +143,9 @@ class AnesthesiaBlockTests(SimpleTestCase):
                 self.assertIsNone(result.anesthesia_block({**f.anesthesia(), field: None}))
         outside = {
             'kind': ('Time', 'time ', 'anesthesia', 'units', 7, True, ['time']),
+            # R2-CLIN-3: no line is ever for a trainee, so a trainee's role is no value
             'provider': ('CRNA', 'nurse', 'anesthesiologist assistant', 'anesthesiologist-assistant', 'aa', 'AA', '',
-                         None),
+                         None, 'resident', 'student', 'Resident', 'trainee'),
             'mode': ('MAC', 'regional', 'block', ''),
             'add_on_to': ('l1', 'L0', 'L01', 'M1', 'D1', '1', 1, ' L1', 'L1 ', ['L1'], ''),
             'date': ('2026-02-30', '2026-1-5', '2026-13-01', '05/10/2026', '20261005', '2026-10-05T08:02', 20261005,
@@ -200,6 +201,23 @@ class AnesthesiaBlockTests(SimpleTestCase):
         block = f.anesthesia(provider='anesthesiologist_assistant')
         self.assertEqual(result.anesthesia_block(block), block)
         self.assertIsNone(result.anesthesia_block(f.anesthesia(provider='aa')))
+
+    def test_no_provider_value_is_a_trainee_s_and_a_line_written_for_one_goes_to_a_person(self):
+        # S2's second clinical refutation, R2-CLIN-3 (the lead's Clarification 2): no line is ever for a trainee - a
+        # trainee's part is the office's answer - so the values are the four roles a line can be for, and a block naming
+        # a trainee does not read: its ready line is held for a person, a waiting line keeps waiting
+        self.assertEqual(prompts.ANESTHESIA_PROVIDERS,
+                         ('anesthesiologist', 'crna', 'anesthesiologist_assistant', 'not_documented'))
+        for provider in ('resident', 'student'):
+            with self.subTest(provider=provider):
+                self.assertIsNone(result.anesthesia_block(f.anesthesia(provider=provider)))
+                ready = coded(TIME, 'ready', f.anesthesia(provider=provider))
+                waiting = coded(CANDIDATE, 'needs_answer', f.anesthesia(provider=provider), question=DIRECTION)
+                reader, checker = round_of([ready, waiting])
+                rows = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+                self.assertEqual([(row['status'], row['studio_reason'], row['anesthesia']) for row in rows],
+                                 [('needs_review', result.ANESTHESIA_UNREAD, None),
+                                  ('needs_answer', result.ANESTHESIA_UNREAD, None)])
 
 
 class CombineTests(SimpleTestCase):

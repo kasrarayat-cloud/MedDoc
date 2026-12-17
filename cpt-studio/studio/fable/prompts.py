@@ -182,7 +182,13 @@ among them): A1 scoped to the anesthesia code and its details, its provider the 
 the record names them; the reader's needs_answer meaning carrying A5's exception, said once; one sentence listing each
 code once with the two-provider exception, which A5 no longer repeats; the checker disputing a pricing modifier that
 rests on direction facts the office has not answered, never a role the record names; minutes a number in both shapes;
-and no example in the reader's document_kind.
+and no example in the reader's document_kind. S2's second clinical refutation amended them again, still before any paid
+read, so they stay 'anesthesia@1' (the lead's Clarification 2, D1055 and D1056), each change by checked replacement of
+S2's words: any trainee's part joins A5's facts the office answers, in both texts, and no provider value is a
+trainee's; A1 and the checker's agree sentence say that the anesthesia code is chosen from the procedure done and where,
+which the note of the procedure sent with the record may show, while the anesthetic, its times and the role of the
+clinician come only from the anesthesia record; and A8, in both texts, says minutes are a whole number on a line paid by
+anesthesia time and null on any other line, the shapes keeping their number.
 """
 from __future__ import annotations
 
@@ -589,9 +595,10 @@ ANESTHESIA_FIELDS = ('kind', 'provider', 'add_on_to', 'date', 'segments', 'minut
                      'procedure')
 ANESTHESIA_KINDS = ('time', 'no_time', 'qualifying', 'separate')
 # the role of the clinician a line is for, as the record names them (S2-CLIN-3, the lead's D1055): never who personally
-# performed, directed or supervised, which is the office's answer (ruling R3 (e)); the assistant's value written out
-ANESTHESIA_PROVIDERS = ('anesthesiologist', 'crna', 'anesthesiologist_assistant', 'resident', 'student',
-                        'not_documented')
+# performed, directed or supervised, which is the office's answer (ruling R3 (e)); the assistant's value written out.
+# S2's second clinical refutation, R2-CLIN-3 (the lead's Clarification 2): no line is ever for a trainee, so 'resident'
+# and 'student' are no values - a trainee's part is the office's answer (A5) - and a block naming either does not read
+ANESTHESIA_PROVIDERS = ('anesthesiologist', 'crna', 'anesthesiologist_assistant', 'not_documented')
 ANESTHETIC_MODES = ('general', 'spinal', 'epidural', 'peripheral_block', 'mac', 'other', 'not_documented')
 # an anesthesia round's listing: each line also carries its block as the reader wrote it (the plan's section 5: the
 # checker's listing gains the block)
@@ -665,6 +672,38 @@ _A5_ORDER = ', and a line that depends on them needs an answer until the office 
 # the reader's document_kind: the DX shape's example, and the neutral words in its place
 _DOCUMENT_KIND = "\"short description, for example 'EGD and colonoscopy procedure report'\""
 _DOCUMENT_KIND_ANES = '"short description of the document"'
+# S2's second clinical refutation (the lead's Clarification 2, D1055 and D1056; made before any paid read was sent, so
+# the texts stay 'anesthesia@1'): each change an (anchor, replacement) applied by anchored() to the words above - A1,
+# A5, A8 and the checker's checks as S2's first refutation left them - every anchor found exactly once at import:
+# - R2-CLIN-3: A5's facts the office answers, never read from the record, add any trainee's part - in both texts,
+#   through A5, and said there alone (the reader's needs_answer meaning and the checker's pricing-modifier sentence keep
+#   the three direction facts they name);
+_A5_FACTS_END = ', and whether every condition of medical direction was met: never read these'
+_A5_FACTS_END_TRAINEE = (", whether every condition of medical direction was met, and any trainee's part: never read "
+                         "these")
+# - R2-CLIN-4: where the anesthesia code comes from - chosen from the procedure done and where, which the note of the
+#   procedure sent with the record may show; the anesthetic, its times and the role of the clinician a line is for
+#   come only from the anesthesia record - in A1 and in the checker's agree sentence, so no sentence is left that a code
+#   chosen from the procedure note's procedure must break;
+_A1_SOURCE = ('Take the anesthesia code and its details only from the anesthesia record: the anesthetic, its times '
+              'and the role of the clinician each line is for, as the record names them.')
+_A1_SOURCE_SENT = ('The anesthesia code is chosen from the procedure done and where, which the note of the procedure '
+                   'sent with the record may show; the anesthetic, its times and the role of the clinician each line '
+                   'is for, as the record names them, come only from the anesthesia record.')
+_AGREE_SOURCE = ('Agree with an anesthesia code only when the anesthesia record supports it and its details: the '
+                 'anesthetic, its times and the role of the clinician the line is for, as the record names them;')
+_AGREE_SOURCE_SENT = ('Agree with an anesthesia code only when it is chosen from the procedure done and where, which '
+                      'the note of the procedure sent with the record may show, and its details - the anesthetic, its '
+                      'times and the role of the clinician the line is for, as the record names them - come only from '
+                      'the anesthesia record;')
+# - minutes' null: the block's description, A8's (and the checker's A8's) - minutes a whole number on a line paid by
+#   anesthesia time, null on any other line; the shapes keep "minutes": 1, a number (S2-CLIN-4).
+_A8_MINUTES = 'give its minutes in its anesthesia details and leave units null.'
+_A8_MINUTES_NULL = ('give its minutes in its anesthesia details, a whole number, and leave units null; on any other '
+                    'line, minutes are null.')
+_A8_CHECKS_MINUTES = 'its minutes belong in its anesthesia details and its units are null:'
+_A8_CHECKS_MINUTES_NULL = ('its minutes belong in its anesthesia details, a whole number, and its units are null; on '
+                           'any other line, minutes are null:')
 
 
 def anchored(text: str, swaps) -> str:
@@ -680,11 +719,16 @@ def anchored(text: str, swaps) -> str:
     return text
 
 
+# S2's second clinical refutation: A1, A5 and A8 as the texts send them - each S2's words above with its change applied
+# by anchored(), every anchor found exactly once at import (R2-CLIN-4, R2-CLIN-3, minutes' null)
+_A1_SENT = anchored(_A1, [(_A1_SOURCE, _A1_SOURCE_SENT)])
+_A5_SENT = anchored(_A5, [(_A5_FACTS_END, _A5_FACTS_END_TRAINEE)])
+_A8_SENT = anchored(_A8, [(_A8_MINUTES, _A8_MINUTES_NULL)])
 # _ASK with A5 in place of its release sentence (principle 7.4.11, "a question, not a default", is _ASK's first sentence,
 # kept), and _CLAIM's paragraph A7 - each one constant both anesthesia texts read, as both DX texts read _ASK and _CLAIM;
 # but the reader's A5 ends at its question, the order after it being its status meanings' (S2-CLIN-2: _ASK_ANES_READER)
-_ASK_ANES = anchored(_ASK, [(_RELEASE_SENTENCE, _A5)])
-_A5_READER = anchored(_A5, [(_A5_ORDER, '.')])
+_ASK_ANES = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_SENT)])
+_A5_READER = anchored(_A5_SENT, [(_A5_ORDER, '.')])
 _ASK_ANES_READER = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_READER)])
 _CLAIM_ANES = _A7
 # the reader's anesthesia paragraph, and the checker's checks: A1-A6 rewritten as checks (A5's direction facts among
@@ -721,9 +765,13 @@ _A8_CHECKS = ("On a line paid by anesthesia time, its minutes belong in its anes
               "disagree with a line that gives them otherwise, and write your reviews and missed codes the same way. "
               "Disagree with modifiers not in claim order: the pricing modifier first, then informational ones, "
               "physical status last. Begin no analysis line with a section marker's word unless it is the marker.")
+# S2's second clinical refutation: the checks and the checker's A8 as the checker's text sends them - each with its
+# change applied by anchored() (R2-CLIN-4, minutes' null)
+_ANESTHESIA_CHECKS_SENT = anchored(_ANESTHESIA_CHECKS, [(_AGREE_SOURCE, _AGREE_SOURCE_SENT)])
+_A8_CHECKS_SENT = anchored(_A8_CHECKS, [(_A8_CHECKS_MINUTES, _A8_CHECKS_MINUTES_NULL)])
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
-    (_DOCUMENT_SENTENCE, _A1),
+    (_DOCUMENT_SENTENCE, _A1_SENT),
     (_ASK, _ASK_ANES_READER),
     (_CLAIM, _CLAIM_ANES),
     (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_READER}\n\n'),
@@ -731,19 +779,19 @@ READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     ('      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
-    ('\n}\n\nQuestions. Write every question once', f'\n}}\n\n{_A8}\n\nQuestions. Write every question once'),
+    ('\n}\n\nQuestions. Write every question once', f'\n}}\n\n{_A8_SENT}\n\nQuestions. Write every question once'),
     (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_ANES),
     (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
 ])
 CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     (_ASK, _ASK_ANES),
     (_CLAIM, _CLAIM_ANES),
-    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_CHECKS}\n\n'),
+    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_CHECKS_SENT}\n\n'),
     ('      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{CORRECT_ANESTHESIA}": {_ANESTHESIA_SHAPE}\n    }}'),
     ('"question_ids": [], "diagnosis_pointers": []}',
      f'"question_ids": [], "diagnosis_pointers": [], "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}}}'),
     ("\n}\n\nQuestions. The first coder's questions are given",
-     f"\n}}\n\n{_A8_CHECKS}\n\nQuestions. The first coder's questions are given"),
+     f"\n}}\n\n{_A8_CHECKS_SENT}\n\nQuestions. The first coder's questions are given"),
 ])
