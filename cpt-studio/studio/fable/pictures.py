@@ -344,8 +344,12 @@ def _cuts(page, height, least, most, room) -> list:
     but the last at such a row, its least even cut spreads none, the least there is, and no row's spread is read; else
     the others' spreads are read (spreads, each row once), the least worst of a cutting of any count is found in one
     pass (_least_worst) and, only where the fewest pages at it pass ``room``, a halving search over those rows'
-    distinct spreads above it finds the least worst within ``room``, each tried by _fewest. Exact integers throughout:
-    each cut is round 3's."""
+    distinct spreads above it finds the least worst within ``room``, each tried by _fewest. Then, where that worst is
+    above 0, of the cuttings at it into the fewest pages, those whose ends' spreads sum least (_fewest_sum, one more
+    pass: repair round 4, the re-attack's R46E-CROSS-1 - once a photo forced the worst up, round 3's cut, chosen top to
+    bottom, could paint itself into a line of text a cutting at the same worst kept whole), each cut at the most even
+    end that keeps them, nearest its aim on a tie (_choose); at a worst of 0 every cut is round 3's. Exact integers
+    throughout."""
     zero, other = [], []  # the page ends at a row of one grey, and the rest, top to bottom
     for first, last in _ends(height, least, most, room):
         for end, flat in zip(range(first, last + 1), one_grey(page, first - 1, last)):
@@ -362,8 +366,7 @@ def _cuts(page, height, least, most, room) -> list:
     else:
         worst = _least_worst(height, least, most, ends, spread)  # the least worst of a cutting of any count
     allowed = [end for end in ends if spread[end] <= worst]
-    fewest = _fewest(height, least, most, allowed)
-    if fewest[0] > room:  # the least worst of any count needs more pages than room: the least within it is more
+    if _fewest(height, least, most, allowed)[0] > room:  # the least worst of any count needs more pages than room
         values = sorted({spread[end] for end in other if spread[end] > worst})
         low, high = 0, len(values) - 1  # the least that fits is one of values[low:high + 1]; values[high] fits
         if room - -(-height // most) < len(values).bit_length():  # fewer pages spare than the halving's passes:
@@ -375,8 +378,8 @@ def _cuts(page, height, least, most, room) -> list:
             else:
                 low = middle + 1
         allowed = [end for end in ends if spread[end] <= values[low]]
-        fewest = _fewest(height, least, most, allowed)
-    return _choose(height, least, most, allowed, fewest, spread)
+    pages, sums = _fewest_sum(height, least, most, allowed, spread)  # then the least sum (repair round 4, R46E-CROSS-1)
+    return _choose(height, least, most, allowed, pages, spread, sums)
 
 
 def _ends(height, least, most, room) -> list:
@@ -475,22 +478,51 @@ def _worst_pass(into, below, starts, stops, least, most, spread, height):
             into[top] = window[0][1]
 
 
-def _choose(height, least, most, allowed, fewest, spread=None) -> list:
+def _fewest_sum(height, least, most, ends, spread) -> tuple:
+    """For row 0 and each of ``ends`` (page ends, ascending), the fewest pages of ``least`` to ``most`` rows the rows
+    from it down can be cut into, every page but the last ending at one of ``ends``, and of the cuttings into that many
+    the least sum of their ends' ``spread`` (repair round 4, R46E-CROSS-1): two lists, pages (math.inf where none) and
+    sums - one pass from the bottom up, as _fewest's, (pages, sum) compared in that order."""
+    pages, sums = [math.inf] * (height + 1), [None] * (height + 1)
+    pages[height] = sums[height] = 0
+    window = collections.deque()  # (page end, (pages, sum) through it), the farthest first, each less than before
+    stops, at = ends + [height], len(ends)
+    for top in reversed([0] + ends):
+        while at >= 0 and stops[at] >= top + least:
+            end = stops[at]
+            at -= 1
+            if pages[end] < math.inf:
+                through = (pages[end], sums[end] + (0 if end == height else spread[end]))
+                while window and window[-1][1] >= through:
+                    window.pop()
+                window.append((end, through))
+        while window and window[0][0] > top + most:
+            window.popleft()
+        if window:
+            pages[top], sums[top] = window[0][1][0] + 1, window[0][1][1]
+    return pages, sums
+
+
+def _choose(height, least, most, allowed, fewest, spread=None, sums=None) -> list:
     """The cuts, top to bottom, of a cutting of ``height`` rows into ``fewest``[0] pages of ``least`` to ``most`` rows,
-    every page but the last ending at one of ``allowed`` (ascending; ``fewest``: _fewest's over them): each at the most
-    even end (by ``spread``; None: every one of none) that still allows them, on a tie the one nearest its aim (the
-    k-th cut aimed at k / count of the height), then the later."""
+    every page but the last ending at one of ``allowed`` (ascending; ``fewest``: _fewest's over them) - and, given
+    ``sums`` (_fewest_sum's), whose ends' spreads sum to ``sums``[0], the least: each at the most even end (by
+    ``spread``; None: every one of none) that still allows them, on a tie the one nearest its aim (the k-th cut aimed at
+    k / count of the height), then the later."""
     count, top, cuts = fewest[0], 0, []
+    left = None if sums is None else sums[0]  # the sum the cuts still to come make
     for index in range(1, count):
         aim = (index * height + count // 2) // count  # where this page would end were the pages one height
         best = None
         for end in allowed[bisect.bisect_left(allowed, top + least):bisect.bisect_right(allowed, top + most)]:
-            if fewest[end] == count - index:
+            if fewest[end] == count - index and (sums is None or sums[end] + spread[end] == left):
                 key = (0 if spread is None else spread[end], abs(end - aim), -end)
                 if best is None or key < best[0]:
                     best = (key, end)
         top = best[1]
         cuts.append(top)
+        if sums is not None:
+            left -= spread[top]
     return cuts
 
 

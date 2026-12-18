@@ -322,18 +322,24 @@ def text_flags(picture) -> list:
 def least_worst(rows, least, most, room):
     """Every cutting of len(``rows``) rows into pages of ``least`` to ``most`` rows, at most ``room`` of them, by brute
     force from the bottom up: for each row a page may begin at, every (worst, pages) of a cutting of the rows from it
-    down - its worst the most a page but the last ends with of ``rows`` (each row's spread), -1 for one page. Returns
-    (the least worst any fitting cutting has, the fewest pages at it, the table), or None where none fits."""
+    down - its worst the most a page but the last ends with of ``rows`` (each row's spread), -1 for one page - with the
+    least sum of its page ends' spreads. Returns (the least worst any fitting cutting has, the fewest pages at it, the
+    least sum at both, the table), or None where none fits."""
     height = len(rows)
-    found = {height: {(-1, 0)}}
+    found = {height: {(-1, 0): 0}}
     for top in range(height - 1, -1, -1):
-        found[top] = {(max(worst, rows[end - 1]) if end < height else worst, pages + 1)
-                      for end in range(top + least, min(top + most, height) + 1) for worst, pages in found[end]}
-    fits = [(worst, pages) for worst, pages in found[0] if pages <= room]
+        found[top] = {}
+        for end in range(top + least, min(top + most, height) + 1):
+            for (worst, pages), total in found[end].items():
+                key = (max(worst, rows[end - 1]) if end < height else worst, pages + 1)
+                total += rows[end - 1] if end < height else 0
+                found[top][key] = min(total, found[top].get(key, total))
+    fits = [(worst, pages, total) for (worst, pages), total in found[0].items() if pages <= room]
     if not fits:
         return None
-    worst = min(worst for worst, _ in fits)
-    return worst, min(pages for each, pages in fits if each == worst), found
+    worst = min(worst for worst, _, _ in fits)
+    pages = min(pages for each, pages, _ in fits if each == worst)
+    return worst, pages, min(total for each, many, total in fits if (each, many) == (worst, pages)), found
 
 
 def page_ends(height, least, most, room) -> set:
@@ -364,19 +370,21 @@ def given_rows(rows, read):
 
 def rule_heights(rows, least, most, room):
     """The pages' heights the cut rule gives len(``rows``) rows whose spreads are ``rows``, pages of ``least`` to
-    ``most`` rows, at most ``room`` of them, by brute force: the least worst (least_worst), the fewest pages at it, each
-    cut top to bottom at the end with the least (spread, distance from its aim, its row taken from the bottom) among
-    those that keep both."""
+    ``most`` rows, at most ``room`` of them, by brute force: the least worst (least_worst), the fewest pages at it, the
+    least sum of the page ends' spreads at both, each cut top to bottom at the end with the least (spread, distance from
+    its aim, its row taken from the bottom) among those that keep all three."""
     height = len(rows)
-    worst, count, found = least_worst(rows, least, most, room)
-    ends, top = [], 0
+    worst, count, total, found = least_worst(rows, least, most, room)
+    ends, top, left = [], 0, total
     for index in range(1, count):
         aim = (index * height + count // 2) // count
         keep = [after for after in range(top + least, min(top + most, height - 1) + 1)
-                if rows[after - 1] <= worst and any(each <= worst and pages == count - index
-                                                    for each, pages in found[after])]
+                if rows[after - 1] <= worst and rows[after - 1] + min(
+                    (sum_ for (each, pages), sum_ in found[after].items() if each <= worst and pages == count - index),
+                    default=math.inf) == left]
         top = min(keep, key=lambda after: (rows[after - 1], abs(after - aim), -after))
         ends.append(top)
+        left -= rows[top - 1]
     return [bottom - top for top, bottom in zip([0] + ends, ends + [height])]
 
 
@@ -960,7 +968,9 @@ class LongPictureTests(SimpleTestCase):
         # ends): of the cuttings into pages of the true width (rounded up) to twice it, at most the pages MAX_PAGES
         # leaves after those before, the cut's worst row - the least even a page ends with - is the least any has, its
         # pages the fewest at that worst, and each cut, top to bottom, the most even of the rows that still allow both,
-        # the nearest its aim on a tie, then the later. Repair round 4 (the re-attack's R46E-TIME-1, the lead's
+        # the nearest its aim on a tie, then the later - and, repair round 4 (the re-attack's R46E-CROSS-1), of the
+        # cuttings at that worst into those pages, one whose page ends' spreads sum least, each cut among the ends that
+        # keep that sum. Repair round 4 (the re-attack's R46E-TIME-1, the lead's
         # D1106): a row's spread is read once at most, and only where it can decide the cut - not where some cutting
         # within the pages left ends every page but the last at a row of one grey (its worst, 0, the least), nor at a
         # row no such cutting can end a page with another after at (page_ends) - and no row is read where nothing is
@@ -992,7 +1002,7 @@ class LongPictureTests(SimpleTestCase):
                     continue
                 heights = [piece.size[1] for piece, _ in pictures.pieces(Image.new('L', (width, height)), before,
                                                                           aspect)]
-                worst, count, found = want
+                worst, count, total, found = want
                 ends = [sum(heights[:index]) for index in range(1, len(heights))]
                 self.assertEqual((max((rows[end - 1] for end in ends), default=-1), len(heights)), (worst, count))
                 decides = [] if worst <= 0 else sorted(end - 1 for end in page_ends(
@@ -1000,14 +1010,16 @@ class LongPictureTests(SimpleTestCase):
                 self.assertEqual(sorted(read), decides)  # each read once, only those
                 if count == 1:
                     self.assertEqual(tested.call_count, 0)
-                top = 0
+                self.assertEqual(sum(rows[end - 1] for end in ends), max(total, 0))  # the least sum (round 4)
+                top, left = 0, total
                 for index, end in enumerate(ends, start=1):
                     aim = (index * height + count // 2) // count
                     keep = [after for after in range(top + least, min(top + most, height - 1) + 1)
-                            if rows[after - 1] <= worst and any(each <= worst and pages == count - index
-                                                                for each, pages in found[after])]
+                            if rows[after - 1] <= worst and rows[after - 1] + min(
+                                (sum_ for (each, pages), sum_ in found[after].items()
+                                 if each <= worst and pages == count - index), default=math.inf) == left]
                     self.assertEqual(end, min(keep, key=lambda after: (rows[after - 1], abs(after - aim), -after)))
-                    top = end
+                    top, left = end, left - rows[end - 1]
                 cut += count > 1
         self.assertGreater((cut, refused), (300, 20))  # the control: both outcomes are tried
 
@@ -1097,6 +1109,33 @@ class LongPictureTests(SimpleTestCase):
                 elif passes.call_count > 2:
                     ways['halving'] += 1
         self.assertTrue(all(ways.values()), ways)  # the control: each way is taken
+
+    def test_once_a_photo_forces_the_worst_up_the_cut_keeps_a_line_whole_at_the_same_worst(self):
+        # the re-attack's R46E-CROSS-1 (the lead's D1106): once a photo forced the least worst cut up, round 3 chose
+        # each cut, top to bottom, at its most even row, and could paint itself into a line of text a cutting at the
+        # same worst kept whole. 100 x 760: a photo across rows 90-299 (each row 40 dark pixels of 100, but row 159 10
+        # and row 164 11), a line of text across rows 355-362 (2 a row), a photo across rows 540-759 (45 a row) - every
+        # cutting cuts that last photo, so every cutting's worst is its rows', and four pages are the fewest. Round 3
+        # took the first photo's most even row (159: a cut at 160), which leaves only a cut at 360 for the next page -
+        # through the line, rows 355-359 above it and 360-362 below. Of the cuttings at that worst into four pages, the
+        # least sum of the page ends' spreads cuts at 165 (row 164 a little less even than 159) and at 365, below the
+        # line, whole
+        rows = [bytes(10 if row == 159 else 11 if row == 164 else 40 if 90 <= row < 300 else 2 if 355 <= row <= 362
+                      else 45 if row >= 540 else 0) for row in range(760)]
+        page = Image.frombytes('L', (100, 760), b''.join(dark + b'\xff' * (100 - len(dark)) for dark in rows))
+        spread = {dark: 255 * 255 * dark * (100 - dark) for dark in (2, 10, 11, 40, 45)}  # k dark pixels of 100
+        made = page_pictures(pictures.pdf_of(formats.PNG, encoded(page, 'PNG')))
+        heights = [item[1][1] for item in made]
+        self.assertEqual(heights, [165, 200, 200, 195])
+        ends = [165, 365, 565]
+        self.assertEqual(pictures.spreads(page, [end - 1 for end in ends]), [spread[11], 0, spread[45]])
+        self.assertFalse(any(355 < end <= 362 for end in ends))  # no cut through the line
+        # the control: four pages are the fewest, and every cutting into four whose first cut is the most even, at 160,
+        # cuts through the line - a page of at most 200 rows from 160 ends by 360, and the last page holds at most 200
+        self.assertEqual(-(-760 // 200), 4)
+        self.assertLess(spread[10], spread[11])  # row 159 the most even of the first photo: round 3's first cut, 160
+        self.assertEqual([second for second in range(260, 361) if second + 200 >= 760 - 200], [360])
+        self.assertLess(spread[11] + 0, spread[10] + spread[2])  # the least sum: 165 and 365 beat 160 and 360
 
     def test_the_cuts_are_aimed_so_no_page_is_a_sliver_or_wider_than_it_is_tall(self):
         # just over three times as tall as wide: two pages, the cut at the gap between lines nearest its aim (half the
