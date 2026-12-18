@@ -203,12 +203,25 @@ class PictureRefused(Exception):
         self.code = code
 
 
-class _Budget:
-    """The rows whose spread one file's cuts may still read (repair round 5, the re-attack's R46F-TIME-1, the lead's
-    D1110): SPREAD_BUDGET at first, less the rows each frame's exact cut reads (_cuts)."""
+class _Record:
+    """One file's record across its builds (pdf_of). ``left``: the rows whose spread its exact cuts may still read
+    - SPREAD_BUDGET at first, less the rows each frame's exact cut reads (_cuts; repair round 5, the re-attack's
+    R46F-TIME-1, the lead's D1110). ``own``: whether pieces cut its last frame as round 2 cuts it - not cut, one page,
+    or by round 2's rule. ``kept``: each frame the first build made as round 2 makes it, with its pages, which a second
+    build takes back unread; ``held``: the frame whose pages the first build is making, with its figures and picture,
+    which a second build begun in it reads no more (repair round 6, the byte fallback: the re-attack's R46G-SCALE-1,
+    the lead's D1115)."""
 
     def __init__(self):
         self.left = SPREAD_BUDGET
+        self.own = True
+        self.kept = {}
+        self.held = None
+
+
+class _PastCap(Exception):
+    """A first build's pages' pictures passed MAX_PDF_BYTES (_pages): it stops there, and pdf_of builds the file
+    again by round 2's rule."""
 
 
 class Page(NamedTuple):
@@ -232,20 +245,34 @@ def pdf_of(fmt: str, data: bytes) -> bytes:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter('error', image.DecompressionBombWarning)
+            record = _Record()
             try:
-                picture = image.open(io.BytesIO(data), formats=[PILLOW_FORMATS[fmt]])
-            except (image.DecompressionBombError, image.DecompressionBombWarning):
-                raise PictureRefused(TOO_MANY_PIXELS, f'a picture larger than {MAX_PIXELS:,} pixels') from None
-            try:
-                pages = list(_pages(image, picture, fmt, data))
-            finally:
-                picture.close()
+                made = _made(image, fmt, data, record)  # the exact cuts
+            except _PastCap:  # its pages' pictures passed MAX_PDF_BYTES: it stopped there
+                made = None
+            if made is None or len(made) > MAX_PDF_BYTES:  # repair round 6 (R46G-SCALE-1): round 2's on every frame
+                made = _made(image, fmt, data, record, exact=False)
     except PictureRefused:
         raise
     except Exception as exc:  # noqa: BLE001 - a picture its own decoder cannot read is refused, never guessed at
         raise PictureRefused(UNREADABLE, f'the picture could not be read ({type(exc).__name__})') from None
     finally:
         image.MAX_IMAGE_PIXELS = previous
+    return made
+
+
+def _made(image, fmt, data, record, exact=True) -> bytes:
+    """The PDF of the picture file ``data`` (pdf_of's): opened by its own format's decoder alone, its pages made
+    (_pages: ``exact``, the exact cut on every frame within its file's budget; else round 2's cut on every frame) and
+    written (pdf)."""
+    try:
+        picture = image.open(io.BytesIO(data), formats=[PILLOW_FORMATS[fmt]])
+    except (image.DecompressionBombError, image.DecompressionBombWarning):
+        raise PictureRefused(TOO_MANY_PIXELS, f'a picture larger than {MAX_PIXELS:,} pixels') from None
+    try:
+        pages = list(_pages(image, picture, fmt, data, record, exact))
+    finally:
+        picture.close()
     if not pages:
         raise PictureRefused(UNREADABLE, 'the picture holds no page')
     return pdf(pages)
@@ -266,16 +293,21 @@ def _pillow(fmt):
     return Image
 
 
-def _pages(image, picture, fmt, data=b''):
+def _pages(image, picture, fmt, data=b'', record=None, exact=True):
     """Each page of ``picture`` as a Page, in order - a TIFF's every page, any other picture's first, a tall one cut
     into pages (pieces) - each size checked before the page is decoded, every page made counted against MAX_PAGES, and
     the encoded size against MAX_PDF_BYTES as it grows. A TIFF's frames (``data``, its bytes) are read ahead for the
     fewest pages each is cut into (_ahead, repair round 4, the re-attack's R46E-BUDGET-1, the lead's D1106): where those
     pass MAX_PAGES together, TOO_MANY_PAGES before any is cut; else each frame is cut within the pages MAX_PAGES leaves
     after the pages made and the fewest the frames read after it need (pieces' ``reserve``), so a frame's extra pages
-    for evenness never take the pages a later frame needs."""
+    for evenness never take the pages a later frame needs. ``record``: its file's (_Record). The first build
+    (``exact``) cuts every frame by the exact rule within its file's budget and stops (_PastCap) at the page whose
+    picture takes the encoded size past MAX_PDF_BYTES, before any more is made; it keeps each frame it made as round 2
+    makes it, and the frame it stops in. A second build (repair round 6, the re-attack's R46G-SCALE-1, the lead's D1115)
+    cuts every frame by round 2's rule - taking back unread the pages the first build kept, and the frame it stopped in
+    without decoding it again - and is refused (TOO_LARGE) where its encoded size passes MAX_PDF_BYTES."""
     total = encoded = made = 0
-    budget = _Budget()  # one a file, spent frame by frame (repair round 5, R46F-TIME-1)
+    record = _Record() if record is None else record
     fewest = _ahead(image, data) if fmt == formats.TIFF else []
     if sum(fewest) > MAX_PAGES:
         raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
@@ -289,25 +321,40 @@ def _pages(image, picture, fmt, data=b''):
             raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
         width, height = picture.size
         total = _counted(width, height, total)
-        # repair round 2 (R46C-2): the page's figures and its turn, read before it is turned upright - Pillow drops a
-        # TIFF page's orientation as it turns it on loading
-        aspect = pixel_aspect(resolution(picture, fmt))
-        if turns(picture):
-            aspect = 1 / aspect  # its width and height trade places, and its figures with them
-        frame = flattened(image, upright(image, picture))
-        # repair round 5 (R46F-WORDS-1): every page cut from it at one pixel scale, a page of its most rows' (scaled)
-        most = _measured(*frame.size, aspect)[1]
-        cut = pieces(frame, made, aspect, sum(fewest[index + 1:]), budget)
-        del frame  # pieces holds it, and lets it go with its last page
-        for piece, box in cut:
+        kept = None if exact else record.kept.pop(index, None)  # its pages as round 2 makes them, the first build's
+        if kept is None:
+            if not exact and record.held is not None and record.held[0] == index:
+                aspect, frame = record.held[1:]  # the frame the first build stopped in, read once
+                record.held = None
+            else:
+                # repair round 2 (R46C-2): the page's figures and its turn, read before it is turned upright - Pillow
+                # drops a TIFF page's orientation as it turns it on loading
+                aspect = pixel_aspect(resolution(picture, fmt))
+                if turns(picture):
+                    aspect = 1 / aspect  # its width and height trade places, and its figures with them
+                frame = flattened(image, upright(image, picture))
+            if exact:
+                record.held = (index, aspect, frame)
+            cut = pieces(frame, made, aspect, sum(fewest[index + 1:]), record, exact)
+            del frame  # pieces holds it (and a first build's record), and lets it go with its last page
+        own = []
+        for item in cut if kept is None else kept:
             made += 1
             if made > MAX_PAGES:
                 raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
-            page = encode(scaled(image, piece, most), box)
+            page = item if kept is not None else encode(scaled(image, item[0]), item[1])
             encoded += len(page.data)
             if encoded > MAX_PDF_BYTES:
+                if exact:
+                    raise _PastCap()  # the first build stops: pdf_of builds the file again by round 2's rule
                 raise PictureRefused(TOO_LARGE, 'pages larger than a request can carry')
+            if exact:
+                own.append(page)
             yield page
+        if exact:
+            record.held = None
+            if record.own:  # made as round 2 makes it: a second build takes these pages back unread
+                record.kept[index] = own
 
 
 def _counted(width, height, total) -> int:
@@ -355,7 +402,7 @@ def _ahead(image, data) -> list:
     return found
 
 
-def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=None):
+def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=None, exact: bool = True):
     """The pages ``page`` (upright, in a mode a PDF picture holds; each of its pixels ``aspect`` as wide as it is tall,
     pixel_aspect's) is made into, in order, each (its picture, its PDF page's size in points, or None for page_size's of
     square pixels): ``page`` itself, unless the longer side of its true shape - its width ``across`` in rows, its height
@@ -375,12 +422,16 @@ def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=No
     cuts' spreads (repair round 4, R46E-CROSS-1); each cut, top to bottom, at the most even row that still allows them,
     on a tie the one nearest its aim (the k-th cut aimed at k / count of the height), then the later - its rows read
     only where they can decide it (_cuts, repair round 4) - unless the rows whose spread it would read pass what
-    ``budget`` (its file's, _Budget; a fresh one where None) has left: then it is cut by round 2's rule, the fewest
-    pages, each at its window's most even row (_fewest_cuts; repair round 5, the re-attack's R46F-TIME-1, the lead's
-    D1110). The next page begins with the row after it and the last holds what is left - no row dropped or repeated -
-    every one drawn at the scale at which a page of ``limit`` rows is PAGE_LONG_SIDE tall."""
+    ``budget`` (its file's, _Record; a fresh one where None) has left, or ``exact`` is False (a second build, pdf_of:
+    repair round 6, the re-attack's R46G-SCALE-1, the lead's D1115): then it is cut by round 2's rule, the fewest pages,
+    each at its window's most even row (_fewest_cuts; repair round 5, the re-attack's R46F-TIME-1, the lead's D1110),
+    and ``budget.own`` says so - as it says of a page not cut, or cut into one. The next page begins with the row after
+    it and the last holds what is left - no row dropped or repeated - every one drawn at the scale at which a page of
+    ``limit`` rows is PAGE_LONG_SIDE tall."""
     width, height = page.size
     across, limit = _measured(width, height, aspect)
+    budget = _Record() if budget is None else budget
+    budget.own = True  # as round 2 cuts it, unless the exact rule cuts it below
     if limit is None:
         yield page, (None if aspect == 1.0 else page_size(width, height, aspect))
         return
@@ -391,8 +442,13 @@ def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=No
     least = width if aspect == 1.0 else math.ceil(across)  # the fewest rows a cut page holds: never wider than tall
     if count * least > height:  # not even the fewest pages each hold its true width (no more pages could either)
         least = 1
-    budget = _Budget() if budget is None else budget
-    cuts = _cuts(page, height, least, limit, room, across, budget) if count > 1 else []
+    cuts = []
+    if count > 1:
+        cuts = _cuts(page, height, least, limit, room, budget) if exact else None
+        if cuts is None:  # past its file's budget, or a second build: round 2's rule
+            cuts = _fewest_cuts(page, height, across, limit)
+        else:
+            budget.own = False
     scale, top = PAGE_LONG_SIDE / limit, 0
     for bottom in cuts + [height]:
         yield page.crop((0, top, width, bottom)), (round(across * scale, 2), round((bottom - top) * scale, 2))
@@ -402,7 +458,8 @@ def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=No
 def _fewest_cuts(page, height, across, limit) -> list:
     """Where round 2's rule cuts ``page``, ``height`` rows of true width ``across`` (repair round 2, the re-attack's
     R46C-1: 2fd19efe's pieces, its code) - for a frame whose rows to read would pass what its file's budget has left
-    (repair round 5, the re-attack's R46F-TIME-1, the lead's D1110): the row each page but the last ends after, top to
+    (repair round 5, the re-attack's R46F-TIME-1, the lead's D1110), and for every frame of a second build (repair round
+    6, the re-attack's R46G-SCALE-1, the lead's D1115): the row each page but the last ends after, top to
     bottom, of the fewest pages of at most ``limit`` rows (``count``), the k-th cut aimed at k / count of its height.
     Each ends with the most even row (most_even) of a window of a CUT_SHARE-th of a page of the most rows around its
     aim, held so that the page passes no limit, is taller than its true width (``least``) and is at least half its aim,
@@ -454,26 +511,27 @@ def _measured(width, height, aspect) -> tuple:
     return across, (CUT_RATIO * width if aspect == 1.0 else max(1, int(CUT_RATIO * across)))
 
 
-def _cuts(page, height, least, most, room, across, budget) -> list:
+def _cuts(page, height, least, most, room, budget):
     """Where pieces cuts ``page``, ``height`` rows into two or more pages of ``least`` to ``most`` rows, at most
-    ``room`` of them: the row each page but the last ends after, top to bottom. Its rows are read only where they can
-    decide the cut (repair round 4, the re-attack's R46E-TIME-1, the lead's D1106: round 3 read every row's spread and
-    halved over them all, and a scan round 2 made in 45 s ran out of its time): only the rows a page with another after
-    it can end at in some cutting within ``room`` (_ends; no other row is in any cutting the rule weighs), and of those
-    first only whether each is of one grey (one_grey: one grey <=> a spread of none). Where some cutting ends every page
-    but the last at such a row, its least even cut spreads none, the least there is, and no row's spread is read; else
-    the others' spreads are read (spreads, each row once) - only where they are no more than ``budget`` (its file's,
-    _Budget) has left, and taken from it; else the page is cut by round 2's rule (_fewest_cuts; repair round 5, the
-    re-attack's R46F-TIME-1, the lead's D1110: a scan round 2 made in 43 s ran out of its time) - and the least worst
-    within ``room`` found: where ``room`` is the fewest pages, in one pass over the cuttings of that many (_least_worst,
-    its layers); else the least worst of a cutting of any count in one pass (_least_worst) and, only where the fewest
-    pages at it pass ``room``, the least worst within ``room`` - in a pass a page ``room`` leaves spare (_least_worst,
-    its layers) where those are fewer than a halving search's passes over those rows' distinct spreads above it, else by
-    that search, each tried by _fewest. Then, where that worst is above 0, of the cuttings at it into the fewest pages,
-    those whose ends' spreads sum least (_fewest_sum, one more pass: repair round 4, the re-attack's R46E-CROSS-1 - once
-    a photo forced the worst up, round 3's cut, chosen top to bottom, could paint itself into a line of text a cutting
-    at the same worst kept whole), each cut at the most even end that keeps them, nearest its aim on a tie (_choose); at
-    a worst of 0 every cut is round 3's. Exact integers throughout."""
+    ``room`` of them: the row each page but the last ends after, top to bottom - or None, where pieces cuts it by round
+    2's rule (below). Its rows are read only where they can decide the cut (repair round 4, the re-attack's R46E-TIME-1,
+    the lead's D1106: round 3 read every row's spread and halved over them all, and a scan round 2 made in 45 s ran out
+    of its time): only the rows a page with another after it can end at in some cutting within ``room`` (_ends; no other
+    row is in any cutting the rule weighs), and of those first only whether each is of one grey (one_grey: one grey <=>
+    a spread of none). Where some cutting ends every page but the last at such a row, its least even cut spreads none,
+    the least there is, and no row's spread is read; else the others' spreads are read (spreads, each row once) - only
+    where they are no more than ``budget`` (its file's, _Record) has left, and taken from it; else None, and pieces cuts
+    the page by round 2's rule (_fewest_cuts; repair round 5, the re-attack's R46F-TIME-1, the lead's D1110: a scan
+    round 2 made in 43 s ran out of its time) - and the least worst within ``room`` found: where ``room`` is the fewest
+    pages, in one pass over the cuttings of that many (_least_worst, its layers); else the least worst of a cutting of
+    any count in one pass (_least_worst) and, only where the fewest pages at it pass ``room``, the least worst within
+    ``room`` - in a pass a page ``room`` leaves spare (_least_worst, its layers) where those are fewer than a halving
+    search's passes over those rows' distinct spreads above it, else by that search, each tried by _fewest. Then, where
+    that worst is above 0, of the cuttings at it into the fewest pages, those whose ends' spreads sum least
+    (_fewest_sum, one more pass: repair round 4, the re-attack's R46E-CROSS-1 - once a photo forced the worst up, round
+    3's cut, chosen top to bottom, could paint itself into a line of text a cutting at the same worst kept whole), each
+    cut at the most even end that keeps them, nearest its aim on a tie (_choose); at a worst of 0 every cut is round
+    3's. Exact integers throughout."""
     zero, other = [], []  # the page ends at a row of one grey, and the rest, top to bottom
     for first, last in _ends(height, least, most, room):
         for end, flat in zip(range(first, last + 1), one_grey(page, first - 1, last)):
@@ -481,8 +539,8 @@ def _cuts(page, height, least, most, room, across, budget) -> list:
     fewest = _fewest(height, least, most, zero)
     if fewest[0] <= room:  # every page but the last can end at a row of one grey: the least worst, 0
         return _choose(height, least, most, zero, fewest)
-    if len(other) > budget.left:  # reading them would pass the file's budget: round 2's cut (repair round 5)
-        return _fewest_cuts(page, height, across, most)
+    if len(other) > budget.left:  # reading them would pass the file's budget: round 2's cut (pieces; repair round 5)
+        return None
     budget.left -= len(other)
     spread = [0] * (height + 1)  # spread[end]: the spread of row end - 1, the last of a page ending there
     for end, value in zip(other, spreads(page, [end - 1 for end in other])):
@@ -784,20 +842,10 @@ def flattened(image, page):
     raise PictureRefused(UNREADABLE, f'a picture in a colour mode this cannot read ({mode})')
 
 
-def scaled(image, page, most=None):
+def scaled(image, page):
     """``page`` scaled down so its longer side is MAX_SIDE pixels (LANCZOS; a two-tone page is scaled as grey), or as it
-    is when it is no longer. A page cut from a picture (``most``: the most rows a page cut from it holds, pieces'
-    ``limit``) whose ``most`` passes both MAX_SIDE and its width is scaled by the one factor that scales a page of its
-    width and ``most`` rows so, its whole pixels rounded up (exact integers), whatever its own height (repair round 5,
-    the re-attack's R46F-WORDS-1, the lead's D1110): every page of such a picture at one pixel scale - 300 an inch of
-    its drawn size (a page of ``most`` rows is PAGE_LONG_SIDE tall) or a pixel's rounding more, none longer than
-    MAX_SIDE - so its pixels do not depend on its cutting. Any other cut page is scaled as before, already at one
-    scale: none where its width and ``most`` are within MAX_SIDE, else each by its width's factor."""
+    is when it is no longer."""
     width, height = page.size
-    if most is not None and most > max(width, MAX_SIDE):  # a cut page whose rows set the scale (repair round 5)
-        size = (-(-width * MAX_SIDE // most), -(-height * MAX_SIDE // most))
-        source = page.convert('L') if page.mode == '1' else page
-        return source.resize(size, image.Resampling.LANCZOS)
     if max(width, height) <= MAX_SIDE:
         return page
     factor = MAX_SIDE / max(width, height)
