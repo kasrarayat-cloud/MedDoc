@@ -137,6 +137,12 @@ JPEG_QUALITY = 90
 # fewest pages, then the least sum of its cuts' spreads (repair round 4, R46E-CROSS-1); one wider than MAX_RATIO times
 # its height is refused
 MAX_RATIO, CUT_RATIO = 3, 2
+# repair round 5 (R46F-TIME-1, the lead's D1110): the rows whose spread one file's cuts may read past the one-grey test,
+# spent frame by frame - a picture at least 1,000 pixels wide within MAX_PIXELS has at most 50,000 rows, so every such
+# picture alone keeps the exact rule; a frame whose rows to read would pass what is left is cut by round 2's rule, each
+# cut in a window of a CUT_SHARE-th of a page of the most rows around its aim (repair round 2, R46C-1; _fewest_cuts)
+SPREAD_BUDGET = 50_000  # rows; set apart, not in a tuple of numbers (tests.test_no_rule_engine reads those as codes)
+CUT_SHARE = 6
 # repair round 2 (R46C-2): a file's two dots-an-inch figures make its pixels as wide as down / across where they are
 # more than ASPECT_SAME times apart (1%) and at most ASPECT_MOST times (a fax's 204 x 98 is 2.08; past 4, no picture of
 # a document - a figure misread); else square
@@ -167,6 +173,14 @@ class PictureRefused(Exception):
     def __init__(self, code, reason):
         super().__init__(reason)
         self.code = code
+
+
+class _Budget:
+    """The rows whose spread one file's cuts may still read (repair round 5, the re-attack's R46F-TIME-1, the lead's
+    D1110): SPREAD_BUDGET at first, less the rows each frame's exact cut reads (_cuts)."""
+
+    def __init__(self):
+        self.left = SPREAD_BUDGET
 
 
 class Page(NamedTuple):
@@ -233,6 +247,7 @@ def _pages(image, picture, fmt, data=b''):
     after the pages made and the fewest the frames read after it need (pieces' ``reserve``), so a frame's extra pages
     for evenness never take the pages a later frame needs."""
     total = encoded = made = 0
+    budget = _Budget()  # one a file, spent frame by frame (repair round 5, R46F-TIME-1)
     fewest = _ahead(image, data) if fmt == formats.TIFF else []
     if sum(fewest) > MAX_PAGES:
         raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
@@ -251,7 +266,8 @@ def _pages(image, picture, fmt, data=b''):
         aspect = pixel_aspect(resolution(picture, fmt))
         if turns(picture):
             aspect = 1 / aspect  # its width and height trade places, and its figures with them
-        for piece, box in pieces(flattened(image, upright(image, picture)), made, aspect, sum(fewest[index + 1:])):
+        for piece, box in pieces(flattened(image, upright(image, picture)), made, aspect, sum(fewest[index + 1:]),
+                                 budget):
             made += 1
             if made > MAX_PAGES:
                 raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
@@ -304,7 +320,7 @@ def _ahead(image, data) -> list:
     return found
 
 
-def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0):
+def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=None):
     """The pages ``page`` (upright, in a mode a PDF picture holds; each of its pixels ``aspect`` as wide as it is tall,
     pixel_aspect's) is made into, in order, each (its picture, its PDF page's size in points, or None for page_size's of
     square pixels): ``page`` itself, unless the longer side of its true shape - its width ``across`` in rows, its height
@@ -323,9 +339,11 @@ def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0):
     of at most it; then the fewest pages that allows, ``count``; then, where ``worst`` is above 0, the least sum of the
     cuts' spreads (repair round 4, R46E-CROSS-1); each cut, top to bottom, at the most even row that still allows them,
     on a tie the one nearest its aim (the k-th cut aimed at k / count of the height), then the later - its rows read
-    only where they can decide it (_cuts, repair round 4). The next page begins with the row after it and the last holds
-    what is left - no row dropped or repeated - every one drawn at the scale at which a page of ``limit`` rows is
-    PAGE_LONG_SIDE tall."""
+    only where they can decide it (_cuts, repair round 4) - unless the rows whose spread it would read pass what
+    ``budget`` (its file's, _Budget; a fresh one where None) has left: then it is cut by round 2's rule, the fewest
+    pages, each at its window's most even row (_fewest_cuts; repair round 5, the re-attack's R46F-TIME-1, the lead's
+    D1110). The next page begins with the row after it and the last holds what is left - no row dropped or repeated -
+    every one drawn at the scale at which a page of ``limit`` rows is PAGE_LONG_SIDE tall."""
     width, height = page.size
     across, limit = _measured(width, height, aspect)
     if limit is None:
@@ -338,11 +356,54 @@ def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0):
     least = width if aspect == 1.0 else math.ceil(across)  # the fewest rows a cut page holds: never wider than tall
     if count * least > height:  # not even the fewest pages each hold its true width (no more pages could either)
         least = 1
-    cuts = _cuts(page, height, least, limit, room) if count > 1 else []
+    budget = _Budget() if budget is None else budget
+    cuts = _cuts(page, height, least, limit, room, across, budget) if count > 1 else []
     scale, top = PAGE_LONG_SIDE / limit, 0
     for bottom in cuts + [height]:
         yield page.crop((0, top, width, bottom)), (round(across * scale, 2), round((bottom - top) * scale, 2))
         top = bottom
+
+
+def _fewest_cuts(page, height, across, limit) -> list:
+    """Where round 2's rule cuts ``page``, ``height`` rows of true width ``across`` (repair round 2, the re-attack's
+    R46C-1: 2fd19efe's pieces, its code) - for a frame whose rows to read would pass what its file's budget has left
+    (repair round 5, the re-attack's R46F-TIME-1, the lead's D1110): the row each page but the last ends after, top to
+    bottom, of the fewest pages of at most ``limit`` rows (``count``), the k-th cut aimed at k / count of its height.
+    Each ends with the most even row (most_even) of a window of a CUT_SHARE-th of a page of the most rows around its
+    aim, held so that the page passes no limit, is taller than its true width (``least``) and is at least half its aim,
+    and that every page after it can be so too."""
+    width = page.size[0]
+    count = -(-height // limit)  # the fewest pages that hold every row: height / limit, rounded up
+    half = max(1, limit // CUT_SHARE) // 2
+    # every page taller than it is wide and at least half its aim, where its rows allow (a picture a few pixels wide)
+    least = min(max(int(across) + 1, -(-height // (2 * count))), height // count)
+    cuts, top = [], 0
+    for index in range(1, count):
+        aim = (index * height + count // 2) // count  # where this page ends and the next begins, rounded
+        low = max(aim - half, top + least, height - (count - index) * limit)
+        high = min(aim + half, top + limit, height - (count - index) * least)
+        top = low + most_even(page.crop((0, low - 1, width, high)))  # its last row: one of rows low - 1 to high - 1
+        cuts.append(top)
+    return cuts
+
+
+def most_even(strip) -> int:
+    """The row of ``strip`` whose grey values spread least - the smallest sum of squared differences from the row's own
+    mean, read from its histogram, in whole numbers - the last such row on a tie (repair round 2, the re-attack's
+    R46C-1; round 2's cut, _fewest_cuts): a gap between lines of text on any background - white, black, a dark mode's
+    near-black, a colour, a soft gradient down the page - where the brightest row (release 4.6's least ink) is a line of
+    text on a dark page."""
+    grey = strip if strip.mode == 'L' else strip.convert('L')
+    width, rows = grey.size
+    best, least = 0, None
+    for row in range(rows):
+        counts = grey.crop((0, row, width, row + 1)).histogram()
+        total = sum(value * count for value, count in enumerate(counts))
+        squares = sum(value * value * count for value, count in enumerate(counts))
+        spread = width * squares - total * total  # width times the row's sum of squared differences from its mean
+        if least is None or spread <= least:
+            best, least = row, spread
+    return best
 
 
 def _measured(width, height, aspect) -> tuple:
@@ -358,7 +419,7 @@ def _measured(width, height, aspect) -> tuple:
     return across, (CUT_RATIO * width if aspect == 1.0 else max(1, int(CUT_RATIO * across)))
 
 
-def _cuts(page, height, least, most, room) -> list:
+def _cuts(page, height, least, most, room, across, budget) -> list:
     """Where pieces cuts ``page``, ``height`` rows into two or more pages of ``least`` to ``most`` rows, at most
     ``room`` of them: the row each page but the last ends after, top to bottom. Its rows are read only where they can
     decide the cut (repair round 4, the re-attack's R46E-TIME-1, the lead's D1106: round 3 read every row's spread and
@@ -366,7 +427,10 @@ def _cuts(page, height, least, most, room) -> list:
     it can end at in some cutting within ``room`` (_ends; no other row is in any cutting the rule weighs), and of those
     first only whether each is of one grey (one_grey: one grey <=> a spread of none). Where some cutting ends every page
     but the last at such a row, its least even cut spreads none, the least there is, and no row's spread is read; else
-    the others' spreads are read (spreads, each row once) and the least worst within ``room`` found: where ``room`` is
+    the others' spreads are read (spreads, each row once) - only where they are no more than ``budget`` (its file's,
+    _Budget) has left, and taken from it; else the page is cut by round 2's rule (_fewest_cuts; repair round 5, the
+    re-attack's R46F-TIME-1, the lead's D1110: a scan round 2 made in 43 s ran out of its time) - and the least worst
+    within ``room`` found: where ``room`` is
     the fewest pages, in one pass over the cuttings of that many (_least_worst, its layers); else the least worst of a
     cutting of any count in one pass (_least_worst) and, only where the fewest pages at it pass ``room``, the least
     worst within ``room`` - in a pass a page ``room`` leaves spare (_least_worst, its layers) where those are fewer than
@@ -384,6 +448,9 @@ def _cuts(page, height, least, most, room) -> list:
     fewest = _fewest(height, least, most, zero)
     if fewest[0] <= room:  # every page but the last can end at a row of one grey: the least worst, 0
         return _choose(height, least, most, zero, fewest)
+    if len(other) > budget.left:  # reading them would pass the file's budget: round 2's cut (repair round 5)
+        return _fewest_cuts(page, height, across, most)
+    budget.left -= len(other)
     spread = [0] * (height + 1)  # spread[end]: the spread of row end - 1, the last of a page ending there
     for end, value in zip(other, spreads(page, [end - 1 for end in other])):
         spread[end] = value
