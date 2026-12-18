@@ -755,7 +755,12 @@ RELEASE_3_BLOBS = {
     # only that line (_Questions.apart) - never folded into a question with the same words, and none folded into
     # it; every other question merges as before; combine with ``anesthesia`` only; no coder request's bytes move
     # and no pin moves; it was f00f4a7f)
-    'studio/fable/result.py': '10759bf8d6bc6f26f668f4262adbfd361832defb',
+    # (S2's seventh repair, R7-CLIN-2 with R6-CLIN-3, 2026-12-18, the lead's D1093 - the rulings' Clarification 6:
+    # CPT Studio's own questions merge only with each other (_Questions.studio, in place of _Questions.apart) - two
+    # waiting lines of one code named by one question again, as before the sixth repair - and never with a
+    # question of the reader's or the checker's, in either direction; the DX round's fallback merges as before;
+    # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 10759bf8)
+    'studio/fable/result.py': 'c7e726790a2304338b798531e368eb48c3221aad',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

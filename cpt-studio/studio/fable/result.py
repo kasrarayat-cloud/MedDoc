@@ -309,6 +309,18 @@ its own in the same words, the page showing each with its own line. Every other 
 reader's, the checker's, the reviews' own and the DX round's fallback, CPT Studio's own question about a
 needs_answer line of the DX reading among them -, so every round that is not an anesthesia round is combined
 exactly as before.
+
+S2's seventh repair (the lead's D1093, the rulings' Clarification 6) narrows that. R7-CLIN-2 with R6-CLIN-3: CPT
+Studio's own questions merge only with each other (_Questions.studio, which replaces _Questions.apart). Two
+waiting lines of one code are named by ONE question in CPT Studio's words, as before the sixth repair: the page
+and the next round show a question's words and codes, never its lines, so two questions in the same words could
+not be told apart (R7-CLIN-2). CPT Studio's own question never merges into a coder's question - the reader's,
+the checker's, a review's own - and a coder's question never merges into one of CPT Studio's (R6-CLIN-3), so
+every question of the reader's or the checker's names what it names in the DX round of the same reads. The DX
+round's fallback merges as before (Clarification 3): its question for a line the reader itself lists
+needs_answer folds into a question in its words as in the DX round, and when it stands as CPT Studio's own, the
+waiting rule's question in the same words names that question's lines and its own together. Every other
+question merges as before, so every round that is not an anesthesia round is combined exactly as before.
 """
 from __future__ import annotations
 
@@ -782,7 +794,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     and problem beside it; a block that cannot be read at all declares no kind and keeps the unread block's rule.
     S2's sixth repair, R6-CLIN-3 (Clarification 5): CPT Studio's own question for a waiting line no question names is
     always its own, naming only that line (_Questions.apart) - never folded into a question with the same words, and
-    none folded into it."""
+    none folded into it. S2's seventh repair narrows that, R7-CLIN-2 with R6-CLIN-3 (Clarification 6): CPT Studio's
+    own questions merge only with each other (_Questions.studio) - one question in CPT Studio's words names every
+    waiting line of its code that no question names, as before the sixth repair -, never with a question of the
+    reader's or the checker's, in either direction."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -961,9 +976,12 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # so two waiting lines' reviews writing the same words are asked it together, and never folded into a question
         # the DX round asks, which would change what it names (R3-CLIN-3) -; and one no question names - by its
         # affects, its own question or an id - gets CPT Studio's own question, as any waiting line does. S2's sixth
-        # repair, R6-CLIN-3 (the lead's D1088, Clarification 5): that question is always its own, naming only that
-        # line (_Questions.apart) - never folded into a question with the same words, the DX round's or another
-        # waiting line's, and none folded into it
+        # repair, R6-CLIN-3 (the lead's D1088, Clarification 5), as its seventh narrows it, R7-CLIN-2 (the lead's
+        # D1093, Clarification 6): that question merges only with CPT Studio's own questions in the same words
+        # (_Questions.studio) - so every waiting line of one code that no question names is named by one question, as
+        # before the sixth repair, the DX round's fallback's among them when it stands as CPT Studio's own -, never
+        # folded into a question of the reader's or the checker's, a review's own among them, and none of theirs
+        # folded into it
         for row in codes:
             if row['line'] in waiting:
                 row['status'] = NEEDS_ANSWER
@@ -972,7 +990,7 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                 for text in own.get(row['line'], ()):
                     questions.add(text, [row['line']], 'checker')
                 if not questions.names(row['line']):
-                    questions.apart(UNASKED_QUESTION.format(code=row['code']), [row['line']], 'studio')
+                    questions.studio(UNASKED_QUESTION.format(code=row['code']), [row['line']])
         out['questions'] = questions.out()
     if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block onto its row, read leniently - last
         for row, value, block in zip(codes, written, blocks):
@@ -2019,6 +2037,7 @@ class _Questions:
             self.by_code.setdefault(_key(self.codes[label]), []).append(label)
         self.entries: list[_Entry] = []
         self.by_text: dict[str, _Entry] = {}
+        self.by_studio: dict[str, _Entry] = {}  # CPT Studio's own questions studio() asked: folded text -> entry
         # whose list -> id (as compared) -> the numbers of the questions carrying it, in the order they were defined
         self.ids: dict[str, dict[str, dict[int, None]]] = {'reader': {}, 'checker': {}}
         self.named_lines: set = set()  # the lines a question names
@@ -2051,14 +2070,25 @@ class _Questions:
         self._name(entry, lines, plain)
         return entry
 
-    def apart(self, text: str, lines: list[str], source: str) -> _Entry:
-        """S2's sixth repair, R6-CLIN-3 (the lead's D1088, the rulings' Clarification 5), called only by an anesthesia
-        round's waiting rule, for CPT Studio's own question about a waiting line: a question asked now as its own,
-        naming ``lines`` alone by today's naming - never the question with the same text (folded), when there is one,
-        and never one a later question with that text is folded into: it is kept out of ``by_text``, the folded-text
-        index today's merge reads. Every other question is asked through add() and merges as before."""
-        entry = _Entry(len(self.entries), text, _folded(text), source)
-        self.entries.append(entry)
+    def studio(self, text: str, lines: list[str]) -> _Entry:
+        """S2's seventh repair, R7-CLIN-2 with R6-CLIN-3 (the lead's D1093, the rulings' Clarification 6; it replaces
+        the sixth repair's apart()), called only by an anesthesia round's waiting rule, for CPT Studio's own question
+        about a waiting line: CPT Studio's own question with this text (folded) - one this rule asked already, or the
+        one the DX round's fallback asked when it stands as CPT Studio's own (its source 'studio') - naming ``lines``
+        too by today's naming, else that question asked now, as CPT Studio's own. CPT Studio's own questions merge
+        only with each other: two waiting lines of one code are named by one question, as before the sixth repair
+        (R7-CLIN-2: the page and the next round show a question's words and codes, never its lines, so two in the
+        same words could not be told apart); it never merges into a question of the reader's or the checker's, a
+        review's own among them, and none of theirs merges into it - one asked here is kept out of ``by_text``, the
+        folded-text index every other question's merge reads, in ``by_studio`` (R6-CLIN-3). Every other question is
+        asked through add() and merges as before, the DX round's fallback among them (Clarification 3)."""
+        folded = _folded(text)
+        entry = self.by_studio.get(folded)
+        if entry is None:
+            entry = self.by_text.get(folded)
+            if entry is None or entry.source != 'studio':
+                entry = self.by_studio[folded] = _Entry(len(self.entries), text, folded, 'studio')
+                self.entries.append(entry)
         self._name(entry, lines, True)
         return entry
 
