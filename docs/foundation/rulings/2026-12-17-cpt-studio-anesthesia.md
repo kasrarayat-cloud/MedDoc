@@ -211,3 +211,23 @@ marked.
 - **A value in a shape the form does not give it is a named gap, as a missing key is** - a list or an object where the
   form gives a code or a word, a single value where it gives a list, a number for a code - never read as another
   value or as nothing; null still means nothing there.
+
+## Clarification 10, 2026-12-18 (the lead's decision D1108, after S2's eleventh re-attack; appended, nothing above changed)
+
+- **A list a gap broke has lost its places from that item on.** In the reader's diagnoses, the checker's missed codes
+  or its missed diagnoses, an item a named gap took (no object, its code left out or in another shape) may hold
+  several lines - a list inside the list, a list of codes, one text naming several codes - or push the later items down
+  a place. So a section marker of that list's letter naming the taken item's line or any later one - a line past the
+  list's end, or one that is there with another code - that no line places is the gap's (Clarification 9), never an
+  unplaced marker. A marker naming a line before that item, or one a line places (its label and its code), reads as
+  before; a quote is still filed under a line only where the marker's label and code are that line's, and a review
+  still belongs only to the line holding its code (D-X-52: an unplaced review reaches every D and E line).
+- **"A value in a shape the form does not give it" means every value the form gives a shape, items included.** An item
+  of a list of words (diagnosis pointers, question ids, modifiers) that is not text - an object, a list, a number,
+  true or false, or null - is a named gap; and a value inside a line's anesthesia block in a shape the form does not
+  give it is a named gap, minutes written as digits included. What reads still reads as before: minutes written as
+  digits are stored as their number (S2-CLIN-4), as units written as digits are (the tenth repair), each with its gap
+  named.
+- Unchanged: null, an empty list or blank text written as a whole value still means nothing there, so a marker naming
+  a line of a list written null or empty cannot be placed, as before; a marker naming no line (L0, D0) leaves the
+  sections unread (D-X-134); Clarification 8's third bullet (correct_status, R9-3).
