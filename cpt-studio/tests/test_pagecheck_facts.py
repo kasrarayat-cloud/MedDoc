@@ -51,7 +51,7 @@ import time
 from pathlib import Path
 from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from studio import bounded, dates
 from studio import pagecheck as pc
@@ -732,7 +732,27 @@ class TurnTests(SimpleTestCase):
             self.assertGreaterEqual(time.monotonic() - started, 0.25)
         finally:
             dates._TEXT_TURN.release()
-        self.assertEqual(pc.WAIT_SECONDS, 150)
+
+    def test_the_wait_for_the_turn_grows_with_the_documents_coded_at_once(self):
+        # the re-attack's R46C-3 (probe_turn_busy.py): the wait was a fixed 150 s, so with the installer's 8 documents
+        # at once 4 of 8 heavy documents' checks were not made (busy), none with 4. It grows as the worker's wait for
+        # the converter does: one child's longest turn (its 45 s clock and 5 s) for each other document - release
+        # 4.5's 150 s at the settings default of 4 - at least one turn
+        for figure, wait in ((4, 150), (8, 350), (2, 50), (1, 50)):
+            with self.subTest(figure=figure), override_settings(CONCURRENT_DOCUMENTS=figure):
+                self.assertEqual(pc.turn_wait_seconds(), wait)
+        self.assertEqual(pc.TURN_SECONDS, pc.SECONDS + 5)
+        # facts waits that long when it is given no wait, then says busy
+        self.assertTrue(dates._TEXT_TURN.acquire(blocking=False))
+        try:
+            with override_settings(CONCURRENT_DOCUMENTS=3), mock.patch.object(pc, 'TURN_SECONDS', 0.2):
+                started = time.monotonic()
+                self.assertEqual(pc.facts(corpus.typed()), {'ok': False, 'error': 'busy'})
+                waited = time.monotonic() - started
+        finally:
+            dates._TEXT_TURN.release()
+        self.assertGreaterEqual(waited, 0.35)  # two turns of 0.2 s
+        self.assertLess(waited, 5)
 
     def test_the_turn_is_held_while_the_child_runs(self):
         seen = []

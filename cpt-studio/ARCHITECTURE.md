@@ -409,7 +409,9 @@ images (they cover, never hide) and forms pypdf never reads (it walks them itsel
 past pypdf's own 5,000, any further one, as pypdf does). A record another release made reads as not checked. It is
 computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
 child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
-the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most 150 s), with pypdf's plain extraction and an
+the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most `turn_wait_seconds()`: one child's 50 s turn
+for each other document coded at once - 150 s at the settings default of 4, 350 s at the installer's 8, as the
+converter's wait grows with the figure; repair round 2, R46C-3), with pypdf's plain extraction and an
 operator visitor that keeps its own graphics state; images are measured from their dictionaries, never decoded. The web
 never imports pypdf. What is stored is numbers, booleans and fixed words only - never a word of the document, a name or
 a field value - with the derived warnings and the check's version; a resumed pass, or a later round of the same bytes,

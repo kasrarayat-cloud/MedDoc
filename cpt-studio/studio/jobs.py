@@ -191,7 +191,9 @@ STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead t
 # measured (100 tokens a second, whatever the effort: the bound is max_tokens at that rate), and the document's
 # preparation: 7 x 960 + 70 = 6,790 s (D-F-20: 3,600 s before release 3, which covered the coder's two sends; 5,400 s
 # for release 3's four); release 4.5's page check adds at most its wait for the date stage's PDF turn and its bounded
-# parse (pagecheck.WAIT_SECONDS 150 + pagecheck.SECONDS 45): 6,985 s, still under this threshold (tests hold the sum).
+# parse (pagecheck.turn_wait_seconds(), one child's 50 s turn for each other document coded at once - 150 s at the
+# settings default of 4, 350 s at the installer's 8 (release 4.6's repair round 2, R46C-3) - + pagecheck.SECONDS
+# 45): 6,985 s at 4 and 7,185 s at 8, still under this threshold (tests hold both sums).
 # A date job's own threshold (settings.STALE_RUNNING_SECONDS) is unchanged: its PDF read may now wait one page check's
 # child (at most 45 s) for the turn, and a job a thread of this process runs is never swept anyway (_live). Never below
 # the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
@@ -2018,10 +2020,10 @@ def _page_check(round_, document):
     is sent changes), never in the web. A text file or a paste is not checked (NULL). The round's own record stands when
     it was made for these bytes by this version and can stand (pagecheck.current: a resumed or requeued pass parses
     nothing); else an earlier round's of the same revision, bytes and version is reused; else the PDF is parsed in a
-    bounded child (pagecheck.facts: dates' limits, the date stage's turn - at most pagecheck.WAIT_SECONDS of waiting,
-    then not checked 'busy'). A Word file's conversion is the round's own, so its facts are this round's. The write goes
-    through _update_round inside a savepoint; whatever fails - the parse, the database - is logged by its class name
-    alone and the round goes on: the check never fails, stops or holds a round past its own limits."""
+    bounded child (pagecheck.facts: dates' limits, the date stage's turn - at most pagecheck.turn_wait_seconds() of
+    waiting, then not checked 'busy'). A Word file's conversion is the round's own, so its facts are this round's. The
+    write goes through _update_round inside a savepoint; whatever fails - the parse, the database - is logged by its
+    class name alone and the round goes on: the check never fails, stops or holds a round past its own limits."""
     if document.kind not in PAGE_CHECKED_KINDS:
         return
     try:

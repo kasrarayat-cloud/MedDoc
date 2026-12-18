@@ -818,7 +818,9 @@ def _segments(pages: list, kinds_of: dict, facts: dict) -> str:
 MAX_PAGES = dates.PDF_PAGES  # the first 200 pages are checked; a longer file is partly checked
 SECONDS = dates.PDF_TEXT_SECONDS  # the child's wall clock (45 s), which bounded.run_bounded keeps
 MEMORY_BYTES = dates.PDF_TEXT_MEMORY_BYTES  # the child's address-space growth (768 MiB)
-WAIT_SECONDS = 150  # the longest wait for the date stage's turn; past it the check is not made (BUSY)
+# one child's longest turn - its wall clock (SECONDS, 45 s) and 5 s to end it and hand the turn on: the longest wait for
+# the date stage's turn is one such turn for each other document the worker codes at once (turn_wait_seconds)
+TURN_SECONDS = 50
 SOFT_SECONDS = 38  # inside the child: past this, what was read is returned and the remaining pages are unread
 STACK_DEPTH = 256  # graphics states saved (q) and not restored, per page
 FORM_DEPTH = 32  # forms open inside one another (cycles and fan-out are pypdf's own limit to keep)
@@ -850,19 +852,33 @@ class _Deadline(Exception):
     """The child's soft deadline passed: the page being read is unread and no further page is read."""
 
 
-def facts(data, *, seconds=SECONDS, memory_bytes=MEMORY_BYTES, wait_seconds=WAIT_SECONDS,
+def turn_wait_seconds() -> int:
+    """The longest wait for the date stage's turn - past it the check is not made (BUSY): one child's longest turn
+    (TURN_SECONDS) for each other document the worker codes at once (settings.CONCURRENT_DOCUMENTS, this one apart; at
+    least one turn), as the worker's wait for the converter grows with the figure (studio.fable.document.
+    converter_wait_seconds). Release 4.5's 150 s at the settings default of 4; 350 s at the installer's 8 (repair round
+    2, the re-attack's R46C-3: 8 heavy documents at once, 4 of their 8 checks were busy at a fixed 150 s, none of 4 at
+    once). Read as a check is made: Django's settings are imported here, so this module stays Django-free at import."""
+    from django.conf import settings
+
+    return TURN_SECONDS * max(1, int(settings.CONCURRENT_DOCUMENTS) - 1)
+
+
+def facts(data, *, seconds=SECONDS, memory_bytes=MEMORY_BYTES, wait_seconds=None,
           soft_seconds=SOFT_SECONDS) -> dict:
     """The check's answer for a PDF's bytes, for ``record``: {'ok': True, 'pages', 'fields', 'xfa', 'page': [one entry
     per page looked at, the first MAX_PAGES], 'late': whether the soft deadline ended the reading} or {'ok': False,
     'error': a fixed word} - not a PDF, encrypted (only an empty password is tried), unreadable, past its time or
-    memory, busy (the date stage's turn was not free within ``wait_seconds``), or failed. Never raises; logs an error's
-    class name only. The worker's call only: pypdf is loaded here, before the fork, so each bounded child inherits
-    it."""
+    memory, busy (the date stage's turn was not free within ``wait_seconds``: turn_wait_seconds() unless given), or
+    failed. Never raises; logs an error's class name only. The worker's call only: pypdf is loaded here, before the
+    fork, so each bounded child inherits it."""
     from . import bounded
     import pypdf  # noqa: F401 - loaded here, in the worker, so the bounded child inherits it (never in the web)
 
     if not isinstance(data, bytes) or data.lstrip()[:5] != b'%PDF-':
         return {'ok': False, 'error': NOT_A_PDF}
+    if wait_seconds is None:
+        wait_seconds = turn_wait_seconds()
     if not dates._TEXT_TURN.acquire(timeout=wait_seconds):
         return {'ok': False, 'error': BUSY}
     try:

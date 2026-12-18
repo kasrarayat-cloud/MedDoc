@@ -117,12 +117,16 @@ class WhereItRunsTests(PageCheckCase):
                 self.assertEqual((round_.state, round_.page_facts), (Round.DONE, None))
 
     def test_the_time_budget_still_covers_a_round(self):
-        # the rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse
+        # the rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse - a wait
+        # that grows with the documents coded at once (release 4.6's repair round 2, R46C-3): at the settings default
+        # of 4 and at the installer's 8 (ops/install.py INSTALLED_FIGURES)
         sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
-        worst = (sends * fable_client.MAX_TOKENS / 100 + docx_package.CONVERT_SECONDS + pagecheck.WAIT_SECONDS
-                 + pagecheck.SECONDS)
-        self.assertEqual(worst, 6985)
-        self.assertLessEqual(worst, jobs.CODE_STALE_SECONDS)
+        for figure, total in ((4, 6985), (8, 7185)):
+            with self.subTest(figure=figure), override_settings(CONCURRENT_DOCUMENTS=figure):
+                worst = (sends * fable_client.MAX_TOKENS / 100 + docx_package.CONVERT_SECONDS
+                         + pagecheck.turn_wait_seconds() + pagecheck.SECONDS)
+                self.assertEqual(worst, total)
+                self.assertLessEqual(worst, jobs.CODE_STALE_SECONDS)
 
 
 class ReuseTests(PageCheckCase):
