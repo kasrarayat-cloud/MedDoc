@@ -1390,6 +1390,49 @@ class LongPictureTests(SimpleTestCase):
                     pictures.pdf_of(formats.TIFF, scan)
                 self.assertEqual((caught.exception.code, sorted(set(loads))), (code, decoded))
 
+    def test_the_read_ahead_stops_at_a_frame_whose_colour_mode_flattened_refuses(self):
+        # repair round 5 (the re-attack's R46F-WORDS-2, the lead's D1110): the read-ahead counted the frames past one
+        # whose colour mode - read from its header, no pixel decoded - flattened refuses (a float 'F'), so a scan whose
+        # frames' fewest pages passed MAX_PAGES only with the frames after it was refused too_many_pages, no frame
+        # decoded, where round 2 decoded the frames before it and refused it unreadable there. The read-ahead now stops
+        # at such a frame (_flattens, the check flattened makes first): round 2's refusal at round 2's frame. Here a
+        # 100 x 1000 frame (five pages at the fewest), the float frame, and 100 x 600 (three more): eight pass six
+        scan = encoded(Image.new('L', (100, 1000), 255), 'TIFF', save_all=True,
+                       append_images=[Image.new('F', (20, 20), 0.5), Image.new('L', (100, 600), 255)])
+        loads, real = [], TiffImagePlugin.TiffImageFile.load
+
+        def spy(image):
+            loads.append(image.tell())
+            return real(image)
+        with mock.patch.object(pictures, 'MAX_PAGES', 6), mock.patch.object(TiffImagePlugin.TiffImageFile, 'load', spy):
+            self.assertEqual(pictures._ahead(Image, scan), [5])  # it stops at the float frame, none decoded
+            self.assertEqual(loads, [])
+            with self.assertRaises(pictures.PictureRefused) as caught:
+                pictures.pdf_of(formats.TIFF, scan)
+        self.assertEqual((caught.exception.code, sorted(set(loads))), (pictures.UNREADABLE, [0, 1]))
+        # one check: for each colour mode a page can have, _flattens says whether flattened refuses a page of it by its
+        # mode - all but one it takes are made into a PDF picture; 'La' (grey with premultiplied alpha, a TIFF's
+        # associated alpha) it takes, and Pillow cannot convert: refused once its pixels are read
+        for mode in ('1', 'L', 'P', 'RGB', 'RGBA', 'RGBX', 'CMYK', 'YCbCr', 'LAB', 'HSV', 'LA', 'La', 'PA', 'RGBa', 'I',
+                     'I;16', 'I;16B', 'I;16L', 'F'):
+            page = Image.new(mode, (2, 2))
+            try:
+                pictures.flattened(Image, page)
+                verdict = 'takes'
+            except pictures.PictureRefused:
+                verdict = 'refuses'
+            except ValueError:
+                verdict = 'fails once read'
+            with self.subTest(mode=mode):
+                self.assertEqual(pictures._flattens(mode, page.info), verdict != 'refuses')
+                self.assertEqual(verdict, 'refuses' if mode == 'F' else 'fails once read' if mode == 'La' else 'takes')
+        # the limit that remains: a frame that fails only once its pixels are read - a 32-bit grey whose values pass 16
+        # bits, an 'La' frame - is counted by the read-ahead, as a frame cut short in its data is
+        self.assertTrue(pictures._flattens('I', {}))
+        with self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.flattened(Image, Image.new('I', (2, 2), 70_000))
+        self.assertEqual(caught.exception.code, pictures.UNREADABLE)
+
     def test_three_times_longer_is_one_page_and_a_panorama_is_refused_with_a_plain_sentence(self):
         for size, pages in (((100, 300), [(100, 300)]), ((100, 301), [(100, 151), (100, 150)]),
                             ((300, 100), [(300, 100)])):

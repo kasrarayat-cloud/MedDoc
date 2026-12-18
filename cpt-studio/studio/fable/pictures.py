@@ -164,6 +164,7 @@ _SQUARES = tuple(level * level for level in _LEVELS)  # a grey level's square, b
 _BAND_ROWS = 1024  # rows read at a time (spreads, one_grey)
 _NARROW = 512  # a row narrower is read from its bytes (spreads)
 _AS_RGB = ('P', 'CMYK', 'YCbCr', 'LAB', 'HSV', 'RGBX')
+_FLATTENS = ('1', 'L', 'RGB', 'I') + _WITH_ALPHA + _AS_RGB  # the modes flattened takes, with 'I;16...' (_flattens)
 
 
 class PictureRefused(Exception):
@@ -300,8 +301,9 @@ def _ahead(image, data) -> list:
     """The fewest pages pieces cuts each frame of the TIFF ``data`` into (1 for one it does not cut), read before any
     is cut from each frame's size, figures and turn alone - no pixel decoded (repair round 4, the re-attack's
     R46E-BUDGET-1, the lead's D1106) - in order, on a picture of its own, up to the first frame _pages would refuse
-    unread (no pixels, too many, too many in all - _counted - or too wide), a seek or a tag that cannot be read (here
-    nothing is refused: _pages meets that frame in its turn, as before), or MAX_PAGES frames."""
+    unread (no pixels, too many, too many in all - _counted - too wide, or a colour mode flattened refuses, read from
+    its header: _flattens, repair round 5, the re-attack's R46F-WORDS-2, the lead's D1110), a seek or a tag that cannot
+    be read (here nothing is refused: _pages meets that frame in its turn, as before), or MAX_PAGES frames."""
     found, total = [], 0
     try:
         picture = image.open(io.BytesIO(data), formats=[PILLOW_FORMATS[formats.TIFF]])
@@ -318,6 +320,8 @@ def _ahead(image, data) -> list:
                     aspect = 1 / aspect
                 total = _counted(width, height, total)
                 across, limit = _measured(width, height, aspect)
+                if not _flattens(picture.mode, picture.info):  # flattened refuses it in its turn (repair round 5)
+                    break
             except Exception:  # noqa: BLE001 - no more frames, or one _pages refuses in its turn: read no further
                 break
             found.append(1 if limit is None else -(-height // limit))
@@ -724,9 +728,18 @@ def upright(image, picture):
     return ImageOps.exif_transpose(picture)
 
 
+def _flattens(mode, info) -> bool:
+    """Whether flattened takes a page of colour ``mode`` (its ``info``, for transparency) - known from a TIFF frame's
+    header before it is decoded (_ahead; repair round 5, the re-attack's R46F-WORDS-2, the lead's D1110); a 32-bit grey
+    ('I') whose values pass 16 bits is refused only once its pixels are read."""
+    return mode in _FLATTENS or mode.startswith('I;16') or 'transparency' in info
+
+
 def flattened(image, page):
     """``page`` in a mode a PDF picture holds: '1', 'L' or 'RGB' (the module's docstring)."""
     mode = page.mode
+    if not _flattens(mode, page.info):
+        raise PictureRefused(UNREADABLE, f'a picture in a colour mode this cannot read ({mode})')
     if mode in ('1', 'L', 'RGB') and 'transparency' not in page.info:
         return page
     if mode in _WITH_ALPHA or 'transparency' in page.info:
