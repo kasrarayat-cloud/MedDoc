@@ -5876,3 +5876,16 @@ test('D558: --workspace names a vein or a weight-loss workspace exactly, its par
       /signed in to the workspace/, 'compared exactly, as provisioning stores a name');
   }
 });
+
+test('D1120: --workspace names an eye workspace exactly, its parentheses and spaces as they are', () => {
+  const name = 'Ophthalmology (eyes)';
+  const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.',
+    workspace: { id: 'w1', name, specialty: name } };
+  assert.equal(walk.parseArgs([...REQUIRED, '--workspace', name]).workspace, name);
+  assert.equal(walk.parseArgs([...REQUIRED, `--workspace=${name}`]).workspace, name);
+  assert.deepEqual(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name }), []);
+  assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: 'Gastroenterology' }).join(),
+    /signed in to the workspace "Ophthalmology \(eyes\)", not "Gastroenterology"/);
+  assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name.toLowerCase() }).join(),
+    /signed in to the workspace/, 'compared exactly, as provisioning stores a name');
+});

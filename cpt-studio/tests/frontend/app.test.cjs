@@ -12026,6 +12026,28 @@ test('D558: a vein and a weight-loss practice are named on the page as the other
   });
 });
 
+test('D1120: an eye practice is named on the page as the other specialties are - the session\'s name alone', async () => {
+  await withSignedInPage({}, async ({ element }) => {
+    const saved = app.state.session;
+    try {
+      const specialty = 'Ophthalmology (eyes)';
+      const base = fixture('session.json');
+      const session = { ...base, workspace: { ...base.workspace, name: specialty, specialty } };
+      app.state.session = session;
+      app.renderSession(session);
+      assert.equal(element('#workspaceName').textContent, specialty);
+      assert.equal(element('#workspaceSubtitle').textContent, `${specialty} practice`);
+      assert.equal(element('#specialty option').textContent, specialty, 'the upload form names the workspace\'s own');
+      // the review heading's eyebrow names it too, in capitals; nothing else on the page decides from it
+      const heading = render(fixture('encounter-ready.json'));
+      assert.ok(heading.includes(`<span class="eyebrow">CODING REVIEW · ${specialty.toUpperCase()}</span>`), specialty);
+      assert.ok(!/Gastroenterology|GASTROENTEROLOGY|Neurosurgery|Orthopedic|Vascular|Bariatrics/.test(heading), specialty);
+    } finally {
+      app.state.session = saved;
+    }
+  });
+});
+
 // --- D572: the specialty check's stop on the page (the build specification 5.6 and 8.8) ---------------------------------
 // A document the check stopped reads "Other specialty?" (amber); its page offers "Code it" (the Retry it is) and "Don't
 // code it", which asks first and posts not-coded only on its button; a document that failed otherwise offers Retry alone,
