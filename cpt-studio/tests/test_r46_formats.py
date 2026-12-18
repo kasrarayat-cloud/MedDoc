@@ -1,0 +1,939 @@
+"""Release 4.6 (R46-F, the owner's D1075: "i want custoemr able to uplado atleast the famous formats"): the common
+upload formats - an old Word (.doc), RTF or OpenDocument text (.odt) file, and photos and scans (JPEG, PNG, HEIC/HEIF,
+TIFF and WebP) - beside PDF, Word (.docx) and plain text.
+
+What is held here, each against made-up bytes built in memory (no real document, no network, no LibreOffice):
+- a file is accepted only when its own bytes agree with its suffix (studio.fable.formats.agrees; the upload's sentence
+  otherwise), the web's upload taking every new format and the bulk upload still PDF files only;
+- a photo or scan becomes PDF pages in a bounded child (studio.fable.pictures, through studio.fable.conversion): upright
+  by its EXIF orientation, a TIFF's every page in order, its size checked against the pixel ceiling before it is decoded
+  (a decompression bomb refused, never decoded), colours a PDF cannot hold converted, a large page scaled down, the
+  same bytes every time; HEIC/HEIF through pillow-heif, refused - never guessed - when the library cannot open it;
+- the PDF reaches release 4.5's page check as a picture page, with its warnings;
+- an old Word, RTF or OpenDocument file is converted by LibreOffice as a Word package is - its import filter named -
+  through the converter service, whose requests name the format while a Word package's stay as they were;
+- the round keeps the PDF as its view while the original stays stored exactly as uploaded; the document's surfaces
+  (the view, the download, the bundle, the console) read every converted kind.
+
+HEIC decoding needs pillow-heif (requirements.txt). Where the test venv does not have it, the one test that decodes a
+real HEIC skips and says why; every other HEIC test - the byte check, the refusal when the library cannot be loaded -
+runs without it."""
+import hashlib
+import io
+import json
+import shutil
+import socket
+import struct
+import sys
+import tempfile
+import threading
+import zipfile
+import zlib
+from pathlib import Path
+from unittest import mock
+
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
+from PIL import Image, ImageDraw, ImageFile, TiffImagePlugin
+from pypdf import PdfReader
+
+from studio import converter_server, customer, jobs, models, operator, pagecheck, record_bundle, storage
+from studio.fable import BUSY, CONVERT, DOCUMENT, conversion, docx_package, formats, pictures
+from studio.fable import document as fable_document
+from tests.support import coding as f
+from tests.support import rounds as r
+
+SYNTHETIC = 'SYNTHETIC NOTE - FICTIONAL - NO PATIENT DATA'
+FAKE_PDF = b'%PDF-1.4\n% a synthetic conversion\n%%EOF\n'
+ODT_TYPE = 'application/vnd.oasis.opendocument.text'
+RTF = (b'{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\f0\\fs24 ' + SYNTHETIC.encode('ascii')
+       + b'\\par}')
+
+
+# --- made-up files ----------------------------------------------------------------------------------------------------
+
+def encoded(image, fmt, **options) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, fmt, **options)
+    return buffer.getvalue()
+
+
+def banded(size=(400, 200), mode='RGB'):
+    """A white picture whose left quarter is black, as stored - before any orientation is applied."""
+    image = Image.new(mode, size, 'white')
+    ImageDraw.Draw(image).rectangle((0, 0, size[0] // 4 - 1, size[1] - 1), fill='black')
+    return image
+
+
+def oriented_jpeg(orientation, size=(400, 200)) -> bytes:
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    return encoded(banded(size), 'JPEG', quality=95, exif=exif.tobytes())
+
+
+def note_picture(size=(850, 1100)):
+    """A white page with a few dark lines of drawn shapes, like a photographed note (no real text)."""
+    image = Image.new('RGB', size, 'white')
+    draw = ImageDraw.Draw(image)
+    width, height = size
+    for row in range(8):
+        top = height * (8 + row * 10) // 100
+        draw.rectangle((width // 12, top, width * (10 - row % 3) // 12, top + max(1, height // 45)), fill=(20, 20, 20))
+    return image
+
+
+def multipage_tiff(pages, orientations=None, compression='tiff_lzw') -> bytes:
+    """A TIFF of ``pages`` (PIL images), each compressed and with its own orientation tag when ``orientations`` names
+    one (each page's own encoderinfo: Pillow writes every page by its own)."""
+    orientations = orientations or [None] * len(pages)
+    for page, orientation in zip(pages, orientations):
+        page.encoderinfo = {'compression': compression, **({'tiffinfo': {0x0112: orientation}} if orientation else {})}
+    return encoded(pages[0], 'TIFF', save_all=True, append_images=pages[1:], **pages[0].encoderinfo)
+
+
+def png_bomb(width=40_000, height=40_000) -> bytes:
+    """A real decompression bomb: a two-tone PNG of ``width`` x ``height`` pixels (1.6 billion by default) whose zeros
+    compress to about 200 KB, written row by row so this test never holds it inflated."""
+    row = b'\x00' * (1 + (width + 7) // 8)
+    packer = zlib.compressobj(9)
+    data = b''.join(packer.compress(row) for _ in range(height)) + packer.flush()
+
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body) & 0xFFFFFFFF)
+    return (formats.PNG_SIGNATURE + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 1, 0, 0, 0, 0))
+            + chunk(b'IDAT', data) + chunk(b'IEND', b''))
+
+
+def cfb(entries, *, shift=9, fat_override=None, first_directory=1, truncate=None) -> bytes:
+    """A minimal OLE2 compound file ([MS-CFB]): its header, one allocation-table sector (sector 0) and the directory
+    from sector 1 on, holding ``entries`` - dicts of name, type (1 storage, 2 stream, 5 root) and the left, right and
+    child entry they name (the root first). No stream data: the directory alone is what the .doc check reads."""
+    size = 1 << shift
+    per_sector = size // 128
+    count = -(-len(entries) // per_sector)
+    fat = [0xFFFFFFFF] * (size // 4)
+    fat[0] = 0xFFFFFFFD  # the allocation table's own sector
+    for sector in range(1, count + 1):
+        fat[sector] = sector + 1 if sector < count else 0xFFFFFFFE
+    for sector, value in (fat_override or {}).items():
+        fat[sector] = value
+    header = bytearray(512)
+    header[0:8] = formats.CFB_SIGNATURE
+    header[24:26] = struct.pack('<H', 0x3E)
+    header[26:28] = struct.pack('<H', 3 if shift == 9 else 4)
+    header[28:30] = b'\xfe\xff'
+    header[30:32] = struct.pack('<H', shift)
+    header[32:34] = struct.pack('<H', 6)
+    header[40:44] = struct.pack('<I', 0 if shift == 9 else count)
+    header[44:48] = struct.pack('<I', 1)
+    header[48:52] = struct.pack('<I', first_directory)
+    header[56:60] = struct.pack('<I', 4096)
+    header[60:64] = struct.pack('<I', 0xFFFFFFFE)
+    header[68:72] = struct.pack('<I', 0xFFFFFFFE)
+    header[76:80] = struct.pack('<I', 0)
+    for index in range(1, 109):
+        header[76 + 4 * index:80 + 4 * index] = struct.pack('<I', 0xFFFFFFFF)
+    directory = bytearray()
+    for entry in entries:
+        raw = bytearray(128)
+        name = (entry['name'] + '\x00').encode('utf-16-le')
+        raw[0:len(name)] = name
+        raw[64:66] = struct.pack('<H', len(name))
+        raw[66] = entry['type']
+        raw[67] = 1  # black
+        for offset, key in ((68, 'left'), (72, 'right'), (76, 'child')):
+            raw[offset:offset + 4] = struct.pack('<I', entry.get(key, 0xFFFFFFFF))
+        raw[116:120] = struct.pack('<I', 0xFFFFFFFE)  # no stream data
+        directory += raw
+    directory += bytes(count * size - len(directory))
+    data = bytes(header) + bytes(size - 512) + b''.join(struct.pack('<I', value) for value in fat) + bytes(directory)
+    return data[:truncate] if truncate else data
+
+
+ROOT = {'name': 'Root Entry', 'type': 5, 'child': 1}
+
+
+def word_97(**kwargs) -> bytes:
+    """A compound file whose root holds CompObj and WordDocument (siblings: the check walks the tree)."""
+    return cfb([ROOT, {'name': 'CompObj', 'type': 2, 'right': 2}, {'name': 'WordDocument', 'type': 2}], **kwargs)
+
+
+def odt(mimetype=ODT_TYPE, *, compress=False, first='mimetype') -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        parts = [('mimetype', mimetype), ('content.xml', f'<document>{SYNTHETIC}</document>'),
+                 ('META-INF/manifest.xml', '<manifest/>')]
+        if first != 'mimetype':
+            parts.insert(0, parts.pop(1))
+        for name, content in parts:
+            method = zipfile.ZIP_DEFLATED if (name != 'mimetype' or compress) else zipfile.ZIP_STORED
+            archive.writestr(zipfile.ZipInfo(name, date_time=(2026, 12, 18, 0, 0, 0)), content, compress_type=method)
+    return buffer.getvalue()
+
+
+def ftyp(major, compatible=(), *, size=None) -> bytes:
+    body = major + b'\x00\x00\x00\x00' + b''.join(compatible)
+    return struct.pack('>I', size or 8 + len(body)) + b'ftyp' + body + b'\x00' * 32
+
+
+def page_pictures(pdf):
+    """Each page of ``pdf``: (its width and height in points, its picture's width and height, colour space, filter, the
+    picture decoded) - read with pypdf, the page check's own reader."""
+    found = []
+    for page in PdfReader(io.BytesIO(pdf)).pages:
+        box = [float(value) for value in page.mediabox]
+        picture = page['/Resources']['/XObject']['/Im0'].get_object()
+        width, height = int(picture['/Width']), int(picture['/Height'])
+        raw = picture._data
+        if picture['/Filter'] == '/DCTDecode':
+            decoded = Image.open(io.BytesIO(raw))
+            decoded.load()
+        else:
+            decoded = Image.frombytes('1', (width, height), zlib.decompress(raw))
+        found.append(((box[2] - box[0], box[3] - box[1]), (width, height), str(picture['/ColorSpace']),
+                      str(picture['/Filter']), decoded))
+    return found
+
+
+def dark_side(picture) -> str:
+    """Which edge of ``picture`` its black band lies along: the quarter strip at that edge is the darkest."""
+    grey = picture.convert('L')
+    width, height = grey.size
+    strips = {'left': (0, 0, width // 4, height), 'right': (width - width // 4, 0, width, height),
+              'top': (0, 0, width, height // 4), 'bottom': (0, height - height // 4, width, height)}
+    means = {side: sum(grey.crop(box).getdata()) / max(1, (box[2] - box[0]) * (box[3] - box[1]))
+             for side, box in strips.items()}
+    return min(means, key=means.get)
+
+
+def heic_bytes():
+    """A HEIC made with pillow-heif, or None when the test venv does not have it (the caller skips, saying why)."""
+    try:
+        import pillow_heif
+    except ImportError:
+        return None
+    pillow_heif.register_heif_opener()
+    return encoded(note_picture((300, 400)), 'HEIF', quality=90)
+
+
+HEIF_ABSENT = ('pillow-heif is not installed in this test venv, so a real HEIC is not decoded here; it is pinned in '
+               'requirements.txt (and requirements-dev.txt reads it), so CI and the image decode one; the HEIC byte '
+               'check and the refusal without the library are tested below either way')
+
+
+# --- the byte checks --------------------------------------------------------------------------------------------------
+
+class FormatAgreementTests(SimpleTestCase):
+    """A file is of its suffix's format only when its own bytes say so (formats.agrees), never by its name alone."""
+
+    def samples(self):
+        return {formats.DOC: word_97(), formats.RTF: RTF, formats.ODT: odt(),
+                formats.JPEG: oriented_jpeg(1), formats.PNG: encoded(banded(), 'PNG'),
+                formats.HEIF: ftyp(b'heic', (b'mif1', b'heic')), formats.TIFF: encoded(banded(), 'TIFF'),
+                formats.WEBP: encoded(banded(), 'WEBP')}
+
+    def test_each_format_agrees_with_its_own_bytes_and_with_no_other_formats(self):
+        samples = self.samples()
+        self.assertEqual(sorted(samples), sorted(formats.FORMATS))
+        for fmt, data in samples.items():
+            for other in formats.FORMATS:
+                with self.subTest(file=fmt, checked_as=other):
+                    self.assertEqual(formats.agrees(other, data), other == fmt)
+        for data in (b'', b'%PDF-1.7 synthetic', f.NOTE.encode(), b'PK\x03\x04 not a zip'):
+            self.assertFalse(any(formats.agrees(fmt, data) for fmt in formats.FORMATS))
+        self.assertFalse(formats.agrees('docx', word_97()))  # a format this module does not name: never
+        self.assertFalse(formats.agrees(formats.PNG, 'not bytes'))
+
+    def test_a_compound_file_is_a_word_document_only_when_its_root_holds_word_document(self):
+        self.assertTrue(formats.agrees(formats.DOC, word_97()))
+        self.assertTrue(formats.agrees(formats.DOC, word_97(shift=12)))  # version 4: 4,096-byte sectors
+        self.assertTrue(formats.agrees(formats.DOC, cfb([ROOT, {'name': 'WordDocument', 'type': 2}])))
+        refused = {
+            'an Excel workbook': cfb([ROOT, {'name': 'Workbook', 'type': 2}]),
+            'WordDocument as a storage': cfb([ROOT, {'name': 'WordDocument', 'type': 1}]),
+            'WordDocument below another storage (an embedded object)': cfb(
+                [ROOT, {'name': 'ObjectPool', 'type': 1, 'child': 2}, {'name': 'WordDocument', 'type': 2}]),
+            'a directory chain that loops': word_97(fat_override={1: 1}),
+            'a directory past the file': word_97(first_directory=99),
+            'a file cut before its directory': word_97(truncate=600),
+            'a sibling that names itself': cfb([ROOT, {'name': 'CompObj', 'type': 2, 'left': 1}]),
+            'a sibling past the directory': cfb([ROOT, {'name': 'CompObj', 'type': 2, 'right': 400}]),
+            'a first entry that is not the root': cfb([{'name': 'WordDocument', 'type': 2, 'child': 1},
+                                                       {'name': 'WordDocument', 'type': 2}]),
+            'another version': word_97()[:26] + b'\x05\x00' + word_97()[28:],
+            'the signature alone': formats.CFB_SIGNATURE + bytes(600),
+        }
+        for why, data in refused.items():
+            with self.subTest(why):
+                self.assertFalse(formats.agrees(formats.DOC, data))
+
+    def test_an_opendocument_file_is_text_only_by_its_first_entry_stored_as_the_text_type(self):
+        self.assertTrue(formats.agrees(formats.ODT, odt()))
+        for why, data in {'a template': odt(ODT_TYPE + '-template'), 'a master document': odt(ODT_TYPE + '-master'),
+                          'a spreadsheet': odt('application/vnd.oasis.opendocument.spreadsheet'),
+                          'the type compressed': odt(compress=True), 'another entry first': odt(first='content.xml'),
+                          'a Word package': open_word_package()}.items():
+            with self.subTest(why):
+                self.assertFalse(formats.agrees(formats.ODT, data))
+
+    def test_a_heif_file_names_an_hevc_brand_and_avif_is_not_one(self):
+        for data in (ftyp(b'heic'), ftyp(b'heix'), ftyp(b'mif1', (b'heic',)), ftyp(b'msf1', (b'hevc',))):
+            self.assertTrue(formats.agrees(formats.HEIF, data), data[:24])
+        for data in (ftyp(b'avif', (b'mif1', b'miaf')), ftyp(b'mif1', (b'avif', b'miaf')), ftyp(b'isom'),
+                     ftyp(b'heic', size=1), ftyp(b'heic', size=9000), b'\x00\x00\x00\x18moov' + bytes(40)):
+            self.assertFalse(formats.agrees(formats.HEIF, data), data[:24])
+
+    def test_the_magic_numbers(self):
+        self.assertTrue(formats.agrees(formats.TIFF, b'MM\x00*' + bytes(8)))
+        self.assertTrue(formats.agrees(formats.TIFF, b'II+\x00' + bytes(8)))  # BigTIFF
+        self.assertFalse(formats.agrees(formats.TIFF, b'II\x00*' + bytes(8)))
+        self.assertFalse(formats.agrees(formats.WEBP, b'RIFF\x00\x00\x00\x00WAVE'))
+        self.assertFalse(formats.agrees(formats.JPEG, b'\xff\xd8'))
+        self.assertFalse(formats.agrees(formats.RTF, b' {\\rtf1'))
+
+
+def open_word_package() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        archive.writestr('[Content_Types].xml', '<Types/>')
+        archive.writestr('word/document.xml', '<w:document/>')
+    return buffer.getvalue()
+
+
+class UploadCheckTests(SimpleTestCase):
+    """storage.media_type_for: each new suffix with bytes of its format, its own media type; bytes of another format, a
+    plain sentence; a PDF, DOCX or TXT checked as before release 4.6."""
+
+    def test_every_new_suffix_with_its_own_bytes_is_its_media_type(self):
+        cases = {'note.doc': (word_97(), 'application/msword'), 'note.rtf': (RTF, 'application/rtf'),
+                 'note.odt': (odt(), ODT_TYPE), 'photo.jpg': (oriented_jpeg(1), 'image/jpeg'),
+                 'photo.JPEG': (oriented_jpeg(6), 'image/jpeg'), 'scan.png': (encoded(banded(), 'PNG'), 'image/png'),
+                 'photo.heic': (ftyp(b'heic'), 'image/heic'), 'photo.HEIF': (ftyp(b'mif1', (b'heic',)), 'image/heif'),
+                 'scan.tif': (encoded(banded(), 'TIFF'), 'image/tiff'),
+                 'scan.tiff': (encoded(banded(), 'TIFF'), 'image/tiff'), 'photo.webp': (encoded(banded(), 'WEBP'),
+                                                                                       'image/webp')}
+        for name, (data, media_type) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(storage.media_type_for(name, data), media_type)
+                self.assertEqual(storage.ALLOWED_SUFFIXES[Path(name).suffix.lower()], media_type)
+
+    def test_bytes_of_another_format_are_refused_with_a_plain_sentence(self):
+        png = encoded(banded(), 'PNG')
+        for name, data, sentence in (
+                ('photo.jpg', png, 'The file is named .jpg but is not a JPEG picture.'),
+                ('scan.png', oriented_jpeg(1), 'The file is named .png but is not a PNG picture.'),
+                ('note.doc', cfb([ROOT, {'name': 'Workbook', 'type': 2}]),
+                 'The file is named .doc but is not a Word document.'),
+                ('note.odt', odt('application/vnd.oasis.opendocument.spreadsheet'),
+                 'The file is named .odt but is not an OpenDocument text document.'),
+                ('note.rtf', f.NOTE.encode(), 'The file is named .rtf but is not an RTF document.'),
+                ('photo.heic', ftyp(b'avif'), 'The file is named .heic but is not a HEIC or HEIF picture.'),
+                ('scan.tiff', png, 'The file is named .tiff but is not a TIFF picture.'),
+                ('photo.webp', png, 'The file is named .webp but is not a WebP picture.')):
+            with self.subTest(name), self.assertRaises(ValidationError) as caught:
+                storage.media_type_for(name, data)
+            self.assertEqual(caught.exception.messages, [sentence])
+        with self.assertRaises(ValidationError) as caught:
+            storage.media_type_for('scan.bmp', b'BM' + bytes(60))
+        self.assertEqual(caught.exception.messages, [storage.UPLOAD_TEXT])
+        self.assertEqual(storage.UPLOAD_TEXT, 'Upload a PDF, Word (DOCX or DOC), RTF, ODT or TXT file, or a photo or '
+                                              'scan (JPG, PNG, HEIC, TIFF or WebP).')
+
+    def test_a_pdf_docx_or_txt_is_checked_by_its_first_eight_bytes_as_before(self):
+        self.assertEqual(storage.media_type_for('note.pdf', b'%PDF-1.7 rest'), 'application/pdf')
+        self.assertEqual(storage.media_type_for('note.docx', b'PK\x03\x04 anything'), fable_document.DOCX)
+        self.assertEqual(storage.media_type_for('note.txt', b'12345678\x00 a NUL past the head'), 'text/plain')
+        for name, data, sentence in (('note.pdf', b'not a pdf', 'The file is named .pdf but is not a PDF document.'),
+                                     ('note.txt', b'1234\x00', 'The file is named .txt but contains binary data.')):
+            with self.subTest(name), self.assertRaises(ValidationError) as caught:
+                storage.media_type_for(name, data)
+            self.assertEqual(caught.exception.messages, [sentence])
+
+    def test_stored_names_and_download_extensions_cover_the_new_suffixes(self):
+        practice = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f'
+        for suffix in formats.SUFFIXES:
+            with self.subTest(suffix):
+                self.assertTrue(storage.STORAGE_NAME_RE.fullmatch(f'{practice}/{"a" * 48}{suffix}'))
+        self.assertIsNone(storage.STORAGE_NAME_RE.fullmatch(f'{practice}/{"a" * 48}.bmp'))
+        self.assertEqual((customer.EXTENSIONS['image/jpeg'], customer.EXTENSIONS['image/tiff'],
+                          customer.EXTENSIONS['application/msword']), ('jpg', 'tiff', 'doc'))
+        self.assertEqual(storage.WORD_TYPES, (fable_document.DOCX, 'application/msword', 'application/rtf', ODT_TYPE))
+        self.assertEqual(set(storage.CONVERTED_TYPES), set(storage.WORD_TYPES) | set(storage.PICTURE_TYPES))
+        self.assertEqual(set(storage.PICTURE_TYPES), {'image/jpeg', 'image/png', 'image/heic', 'image/heif',
+                                                      'image/tiff', 'image/webp'})
+
+
+class SentenceTests(SimpleTestCase):
+    def test_every_new_sentence_a_member_reads_passes_the_customer_denylist(self):
+        from studio import bulk
+        sentences = [storage.UPLOAD_TEXT, bulk.REFUSED_TEXT, customer.ORIGINAL_ONLY,
+                     *fable_document.CONVERT_TEXTS.values(), *fable_document.PICTURE_REFUSED_TEXT.values(),
+                     *fable_document.REFUSED_TEXT.values(),
+                     *(f'The file is named {suffix} but is not {formats.NOUNS[fmt]}.'
+                       for suffix, (fmt, _type) in formats.SUFFIXES.items())]
+        scanner = r.scan_customer()
+        hits = scanner.scan_json({'sentences': sentences}, scanner.scan_context())
+        self.assertEqual([hit for hit in hits if hit['severity'] == 'hard'], [])
+        control = scanner.scan_json({'sentences': ['You have no credit left: buy more tokens.']}, scanner.scan_context())
+        self.assertTrue([hit for hit in control if hit['severity'] == 'hard'])  # the scan's own positive control
+        self.assertEqual(customer.ORIGINAL_ONLY, 'This document has no PDF copy yet. Download the original file '
+                                                 'instead: it can contain links and embedded content.')
+
+
+# --- a photo or scan made into PDF pages ----------------------------------------------------------------------------
+
+class PictureTests(SimpleTestCase):
+    """studio.fable.pictures.pdf_of, called here directly (the bounded child runs it the same way)."""
+
+    def test_each_exif_orientation_is_applied_so_the_page_is_upright(self):
+        # where the stored picture's left band must land once its orientation is applied (EXIF 2.3, tag 274)
+        expected = {1: 'left', 2: 'right', 3: 'right', 4: 'left', 5: 'top', 6: 'top', 7: 'bottom', 8: 'bottom'}
+        for orientation, side in expected.items():
+            with self.subTest(orientation=orientation):
+                (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.JPEG,
+                                                                                   oriented_jpeg(orientation)))
+                self.assertEqual(dark_side(picture), side)
+                self.assertEqual(size, (400, 200) if orientation <= 4 else (200, 400))
+                self.assertEqual(box, (792.0, 396.0) if orientation <= 4 else (396.0, 792.0))
+                self.assertEqual((space, kind), ('/DeviceRGB', '/DCTDecode'))
+
+    def test_every_page_of_a_tiff_is_kept_in_order_each_upright_by_its_own_tag(self):
+        pages = [banded((200, 100), 'L'), banded((220, 100), 'L'), banded((240, 100), 'L')]
+        for index, page in enumerate(pages):  # each page its own grey in its right half, to tell the pages apart
+            ImageDraw.Draw(page).rectangle((page.width // 2, 0, page.width - 1, page.height - 1), fill=120 + 40 * index)
+        data = multipage_tiff(pages, [None, 6, None])
+        made = page_pictures(pictures.pdf_of(formats.TIFF, data))
+        self.assertEqual([item[1] for item in made], [(200, 100), (100, 220), (240, 100)])
+        self.assertEqual([dark_side(item[4]) for item in made], ['left', 'top', 'left'])
+        greys = [item[4].convert('L').getpixel((item[1][0] - 5, item[1][1] - 5)) for item in made]
+        self.assertTrue(all(abs(grey - want) < 12 for grey, want in zip(greys, (120, 160, 200))), greys)
+
+    def test_transparency_lies_on_white_and_cmyk_and_palettes_become_rgb(self):
+        layer = Image.new('RGBA', (300, 300), (0, 0, 0, 0))
+        ImageDraw.Draw(layer).ellipse((60, 60, 240, 240), fill=(220, 0, 0, 255))
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.PNG, encoded(layer, 'PNG')))
+        self.assertEqual(space, '/DeviceRGB')
+        self.assertTrue(all(channel > 245 for channel in picture.getpixel((5, 5))), picture.getpixel((5, 5)))
+        red = picture.getpixel((150, 150))
+        self.assertTrue(red[0] > 180 and red[1] < 50 and red[2] < 50, red)
+        cmyk = encoded(Image.new('CMYK', (120, 80), (0, 255, 255, 0)), 'JPEG', quality=95)
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.JPEG, cmyk))
+        red = picture.getpixel((60, 40))
+        self.assertEqual(space, '/DeviceRGB')
+        self.assertTrue(red[0] > 200 and red[1] < 60 and red[2] < 60, red)
+        palette = Image.new('P', (90, 60), 1)
+        palette.putpalette([255, 0, 0, 0, 0, 0] + [0] * 762)  # index 1 is black, and it is the transparent one
+        palette.info['transparency'] = 1
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.PNG, encoded(palette, 'PNG')))
+        self.assertTrue(all(channel > 245 for channel in picture.getpixel((45, 30))))  # transparent: on white
+        grey = Image.new('LA', (90, 60), (0, 0))
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.PNG, encoded(grey, 'PNG')))
+        self.assertEqual((space, picture.getpixel((45, 30)) > 245), ('/DeviceGray', True))
+
+    def test_deep_grey_becomes_eight_bit_and_two_tone_stays_two_tone_losslessly(self):
+        sixteen = Image.new('I;16', (64, 48), 32768)
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.PNG, encoded(sixteen, 'PNG')))
+        self.assertEqual(space, '/DeviceGray')
+        self.assertTrue(abs(picture.getpixel((32, 24)) - 128) <= 3, picture.getpixel((32, 24)))
+        wide = Image.new('I', (64, 48), 51200)
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.TIFF, encoded(wide, 'TIFF')))
+        self.assertTrue(abs(picture.getpixel((32, 24)) - 200) <= 3, picture.getpixel((32, 24)))
+        two_tone = Image.new('1', (2550, 3300), 1)
+        ImageDraw.Draw(two_tone).rectangle((100, 100, 1200, 160), fill=0)
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.TIFF, encoded(
+            two_tone, 'TIFF', compression='group4')))
+        self.assertEqual((box, size, space, kind), ((612.0, 792.0), (2550, 3300), '/DeviceGray', '/FlateDecode'))
+        self.assertEqual(picture.tobytes(), two_tone.tobytes())  # every pixel as scanned
+        floating = encoded(Image.new('F', (32, 32), 0.5), 'TIFF')
+        with self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.TIFF, floating)
+        self.assertEqual(caught.exception.code, pictures.UNREADABLE)
+
+    def test_a_page_longer_than_the_ceiling_is_scaled_down_to_it(self):
+        with mock.patch.object(pictures, 'MAX_SIDE', 300):
+            made = page_pictures(pictures.pdf_of(formats.PNG, encoded(note_picture((900, 600)), 'PNG')))
+            self.assertEqual(made[0][1], (300, 200))
+            self.assertEqual(page_pictures(pictures.pdf_of(formats.PNG, encoded(banded((200, 100)), 'PNG')))[0][1],
+                             (200, 100))
+            two_tone = encoded(Image.new('1', (600, 400), 1), 'PNG')
+            self.assertEqual(page_pictures(pictures.pdf_of(formats.PNG, two_tone))[0][1:4],
+                             ((300, 200), '/DeviceGray', '/DCTDecode'))
+        self.assertEqual((pictures.MAX_SIDE, pictures.PAGE_LONG_SIDE), (3300, 792))  # 300 pixels an inch on 11 inches
+
+    def test_a_decompression_bomb_is_refused_before_it_is_decoded(self):
+        bomb = png_bomb()
+        self.assertLess(len(bomb), 300_000)  # the positive control: a small file that inflates to 1.6 billion pixels
+        decoded, real = [], ImageFile.ImageFile.load
+
+        def spy(image):
+            decoded.append(image.size)
+            return real(image)
+        with mock.patch.object(ImageFile.ImageFile, 'load', spy):
+            with self.assertRaises(pictures.PictureRefused) as caught:
+                pictures.pdf_of(formats.PNG, bomb)
+            pictures.pdf_of(formats.PNG, encoded(banded(), 'PNG'))  # the spy's own control: a picture it sees decoded
+        self.assertEqual(caught.exception.code, pictures.TOO_MANY_PIXELS)
+        self.assertEqual(decoded and set(decoded), {(400, 200)})  # the bomb never reached the decoder
+        self.assertEqual(Image.MAX_IMAGE_PIXELS, 1024 * 1024 * 1024 // 4 // 3)  # Pillow's own guard is given back
+
+    def test_a_tiffs_later_page_is_checked_before_it_is_decoded_which_pillow_does_not(self):
+        # Pillow checks only a file's first picture: a second page past the ceiling is this module's to refuse
+        large = Image.new('L', (8000, 7000), 255)  # 56 million pixels, compressed to almost nothing
+        data = multipage_tiff([Image.new('L', (100, 100), 0), large])
+        del large
+        self.assertLess(len(data), 1_000_000)
+        frames, real = [], TiffImagePlugin.TiffImageFile.load
+
+        def spy(image):
+            frames.append(image.tell())
+            return real(image)
+        with mock.patch.object(TiffImagePlugin.TiffImageFile, 'load', spy), \
+                self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.TIFF, data)
+        self.assertEqual(caught.exception.code, pictures.TOO_MANY_PIXELS)
+        self.assertEqual(set(frames), {0})  # the first page was decoded, the second never
+
+    def test_the_page_and_size_ceilings_refuse_never_cut_short(self):
+        pages = [Image.new('L', (100, 100), 30 * index) for index in range(6)]
+        with mock.patch.object(pictures, 'MAX_PAGES', 5):
+            self.assertEqual(len(page_pictures(pictures.pdf_of(formats.TIFF, multipage_tiff(pages[:5])))), 5)
+            with self.assertRaises(pictures.PictureRefused) as caught:
+                pictures.pdf_of(formats.TIFF, multipage_tiff(pages))
+            self.assertEqual(caught.exception.code, pictures.TOO_MANY_PAGES)
+        with mock.patch.object(pictures, 'MAX_TOTAL_PIXELS', 25_000), \
+                self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.TIFF, multipage_tiff(pages[:3]))
+        self.assertEqual(caught.exception.code, pictures.TOO_LARGE)
+        with mock.patch.object(pictures, 'MAX_PDF_BYTES', 1000), self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.PNG, encoded(note_picture(), 'PNG'))
+        self.assertEqual(caught.exception.code, pictures.TOO_LARGE)
+        self.assertEqual(pictures.MAX_PAGES, pagecheck.MAX_PAGES)  # every page of a scan is page-checked
+        self.assertEqual(pictures.MAX_PDF_BYTES, docx_package.MAX_PDF_BYTES)
+
+    def test_a_webp_and_an_animation_are_their_first_picture_and_the_same_picture_gives_the_same_bytes(self):
+        frames = [Image.new('RGB', (120, 90), (200, 0, 0)), Image.new('RGB', (120, 90), (0, 0, 200))]
+        animated = encoded(frames[0], 'WEBP', save_all=True, append_images=frames[1:], lossless=True)
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.WEBP, animated))
+        colour = picture.getpixel((60, 45))
+        self.assertTrue(colour[0] > 150 and colour[2] < 80, colour)  # the first frame
+        data = oriented_jpeg(6)
+        first, second = pictures.pdf_of(formats.JPEG, data), pictures.pdf_of(formats.JPEG, data)
+        self.assertEqual(first, second)
+        self.assertTrue(first.startswith(b'%PDF-1.4\n'))
+        for absent in (b'/Info', b'/CreationDate', b'/Producer', b'Exif', b'/ID'):
+            self.assertNotIn(absent, first)
+
+    def test_bytes_that_are_not_their_format_or_cannot_be_read_are_refused(self):
+        png, jpeg = encoded(banded(), 'PNG'), oriented_jpeg(1)
+        for fmt, data in ((formats.JPEG, png), (formats.PNG, jpeg), (formats.JPEG, jpeg[:len(jpeg) // 2]),
+                          (formats.DOC, word_97()), ('gif', b'GIF89a')):
+            with self.subTest(fmt=fmt, head=data[:4]), self.assertRaises(pictures.PictureRefused) as caught:
+                pictures.pdf_of(fmt, data)
+            self.assertEqual(caught.exception.code, pictures.UNREADABLE)
+
+    def test_a_heic_photo_is_made_into_a_page(self):
+        data = heic_bytes()
+        if data is None:
+            self.skipTest(HEIF_ABSENT)
+        self.assertTrue(formats.agrees(formats.HEIF, data))
+        (box, size, space, kind, picture), = page_pictures(pictures.pdf_of(formats.HEIF, data))
+        self.assertEqual((size, space), ((300, 400), '/DeviceRGB'))
+
+    def test_a_heic_photo_is_refused_never_guessed_when_its_library_cannot_be_loaded(self):
+        with mock.patch.dict(sys.modules, {'pillow_heif': None}), \
+                self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.HEIF, ftyp(b'heic', (b'mif1',)))
+        self.assertEqual(caught.exception.code, pictures.UNREADABLE)
+        self.assertIn('the HEIC library could not be loaded', str(caught.exception))
+        self.assertEqual(fable_document.PICTURE_REFUSED_TEXT[pictures.UNREADABLE],
+                         'The photo or scan could not be opened. Save it as a JPEG or a PDF and upload it again.')
+
+
+class PageCheckTests(SimpleTestCase):
+    """The PDF of a photo or scan reaches release 4.5's page check unchanged, as a picture page."""
+
+    def kinds(self, pdf):
+        made = pagecheck.record(pagecheck.facts(pdf), hashlib.sha256(pdf).hexdigest())
+        self.assertTrue(made['ok'], made)
+        return {item['kind']: item['pages'] for item in made['warnings']}
+
+    def test_a_photo_is_a_picture_page_and_a_small_or_wide_one_says_so(self):
+        upright = pictures.pdf_of(formats.JPEG, encoded(note_picture((1700, 2200)), 'JPEG', quality=90))
+        self.assertEqual(self.kinds(upright), {'picture': [1]})  # 200 pixels an inch: no low_resolution
+        small = pictures.pdf_of(formats.PNG, encoded(note_picture((425, 550)), 'PNG'))
+        self.assertEqual(self.kinds(small), {'picture': [1], 'low_resolution': [1]})  # 50 an inch
+        wide = pictures.pdf_of(formats.JPEG, oriented_jpeg(1, (2200, 1700)))
+        self.assertEqual(self.kinds(wide), {'picture': [1], 'sideways': [1]})
+        turned = pictures.pdf_of(formats.JPEG, oriented_jpeg(6, (2200, 1700)))  # the same photo, held upright
+        self.assertEqual(self.kinds(turned), {'picture': [1]})
+        three = pictures.pdf_of(formats.TIFF, multipage_tiff([note_picture((1700, 2200)).convert('L')
+                                                              for _ in range(3)]))
+        self.assertEqual(self.kinds(three), {'picture': [1, 2, 3]})
+
+
+# --- the conversion's child and the converter service -----------------------------------------------------------------
+
+# A stand-in for soffice (never LibreOffice), run as soffice_file runs soffice: it writes, where soffice would, a PDF
+# holding its own argument list, so the test reads what it was told.
+SOFFICE_STAND_IN = """#!{python}
+import json, sys
+args = sys.argv[1:]
+out = args[args.index('--outdir') + 1]
+open(out + '/document.pdf', 'wb').write(b'%PDF-1.4 ' + json.dumps(args).encode() + b'\\n%%EOF\\n')
+"""
+
+
+def office_stand_in(fmt, data, work):
+    """A runner for conversion.convert_in_child's child: the format, the work folder and the bytes, as a 'PDF'."""
+    return b'%PDF-1.4 stand-in ' + fmt.encode() + b' ' + str(Path(work).is_dir()).encode() + b' ' + data[:5]
+
+
+def failing_office(fmt, data, work):
+    raise RuntimeError('the stand-in failed')
+
+
+@override_settings(CONVERTER_SOCKET='', CONVERTER_REQUIRED=False)
+class ConversionTests(SimpleTestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        patcher = mock.patch.object(tempfile, 'tempdir', str(self.folder))  # its own work folders (test_fable_document)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_picture_is_made_in_the_bounded_child_and_a_bomb_refused_there_with_its_reason(self):
+        data = encoded(note_picture((300, 400)), 'PNG')
+        self.assertEqual(conversion.convert_in_child(data, formats.PNG), pictures.pdf_of(formats.PNG, data))
+        with self.assertRaises(conversion.ConversionRefused) as caught:
+            conversion.convert_in_child(png_bomb(), formats.PNG)
+        self.assertEqual(caught.exception.code, pictures.TOO_MANY_PIXELS)
+        with mock.patch.object(pictures, 'pdf_of', side_effect=MemoryError), \
+                self.assertRaises(conversion.ConversionFailed) as caught:
+            conversion.convert_in_child(data, formats.PNG)
+        self.assertIn('memory', str(caught.exception))
+
+    def test_an_office_file_is_converted_by_its_runner_in_a_work_folder_removed_after(self):
+        for fmt, data in ((formats.DOC, word_97()), (formats.RTF, RTF), (formats.ODT, odt())):
+            with self.subTest(fmt):
+                pdf = conversion.convert_in_child(data, fmt, runner=office_stand_in)
+                self.assertEqual(pdf, b'%PDF-1.4 stand-in ' + fmt.encode() + b' True ' + data[:5])
+        with self.assertRaises(conversion.ConversionRefused):  # bytes of another format: the runner is never called
+            conversion.convert_in_child(RTF, formats.DOC, runner=failing_office)
+        with self.assertRaises(conversion.ConversionFailed):
+            conversion.convert_in_child(RTF, formats.RTF, runner=failing_office)
+        with self.assertRaises(conversion.ConversionRefused):
+            conversion.convert_in_child(RTF, 'docx', runner=office_stand_in)
+        self.assertEqual(list(self.folder.iterdir()), [])  # every work folder removed
+
+    def test_libreoffice_is_told_each_formats_import_filter_and_a_word_package_is_told_none(self):
+        stand_in = self.folder / 'soffice-stand-in'
+        stand_in.write_text(SOFFICE_STAND_IN.replace('{python}', sys.executable), encoding='utf-8')
+        stand_in.chmod(0o700)
+        told = {}
+        with mock.patch.object(docx_package, 'SOFFICE', str(stand_in)):
+            for fmt, data in ((formats.DOC, word_97()), (formats.RTF, RTF), (formats.ODT, odt())):
+                pdf = conversion.convert_in_child(data, fmt)  # the real child and soffice_file
+                told[fmt] = json.loads(pdf[len(b'%PDF-1.4 '):pdf.index(b'\n%%EOF')])
+            package = docx_package.soffice_convert(b'PK\x03\x04 a synthetic package')
+        word = json.loads(package[len(b'%PDF-1.4 '):package.index(b'\n%%EOF')])
+        for fmt, name in conversion.LIBREOFFICE_FILTERS.items():
+            with self.subTest(fmt):
+                args = told[fmt]
+                self.assertEqual(args[args.index('--convert-to') - 1], f'--infilter={name}')
+                self.assertEqual(Path(args[-1]).name, f'document.{fmt}')
+                self.assertEqual([arg for arg in args if not arg.startswith(('-env:', '--infilter', '/'))],
+                                 [arg for arg in word if not arg.startswith(('-env:', '/'))])
+        self.assertEqual(conversion.LIBREOFFICE_FILTERS, {'doc': 'MS Word 97', 'rtf': 'Rich Text Format',
+                                                          'odt': 'writer8'})
+        self.assertFalse(any(arg.startswith('--infilter') for arg in word))  # a Word package's command, as before
+        self.assertEqual(Path(word[-1]).name, 'document.docx')
+        self.assertEqual(list(self.folder.iterdir()), [stand_in])
+
+
+class Running:
+    """A ConverterServer on a socket in a temporary folder (tests.test_converter_server's, with an office runner)."""
+
+    def __init__(self, office_runner=None):
+        self.folder = Path(tempfile.mkdtemp())
+        self.path = str(self.folder / 'convert.sock')
+        self.server = converter_server.ConverterServer(self.path, office_runner=office_runner, idle_seconds=0.05)
+        self.thread = threading.Thread(target=self.server.serve_until_stopped, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.draining = True
+        self.thread.join(30)
+        self.server.server_close()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
+def ask(path, header, body=b''):
+    """One raw request on the converter's socket: the answer's header."""
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+
+    def exactly(size):
+        data = b''
+        while len(data) < size:
+            chunk = sock.recv(size - len(data))
+            if not chunk:
+                raise EOFError
+            data += chunk
+        return data
+    try:
+        sock.settimeout(60)
+        sock.connect(path)
+        data = json.dumps(header).encode('ascii')
+        sock.sendall(struct.pack('>I', len(data)) + data + body)
+        return json.loads(exactly(struct.unpack('>I', exactly(4))[0]))
+    finally:
+        sock.close()
+
+
+class ConverterServiceTests(SimpleTestCase):
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        patcher = mock.patch.object(tempfile, 'tempdir', str(folder))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_request_naming_a_format_is_converted_as_in_the_worker_byte_for_byte(self):
+        picture = encoded(note_picture((300, 400)), 'JPEG', quality=90)
+        with Running(office_runner=office_stand_in) as running:
+            pdf = converter_server.request(running.path, picture, total_seconds=120, fmt=formats.JPEG)
+            office = converter_server.request(running.path, RTF, total_seconds=120, fmt=formats.RTF)
+        self.assertEqual(pdf, conversion.convert_in_child(picture, formats.JPEG))
+        self.assertEqual(office, b'%PDF-1.4 stand-in rtf True ' + RTF[:5])
+
+    def test_a_refused_picture_names_its_reason_and_only_a_picture_request_believes_it(self):
+        with Running() as running:
+            with self.assertRaises(converter_server.ConverterFailed) as caught:
+                converter_server.request(running.path, png_bomb(), total_seconds=120, fmt=formats.PNG)
+            answer = ask(running.path, {'op': 'convert', 'size': 6, 'sha256': hashlib.sha256(b'GIF89a').hexdigest(),
+                                        'format': 'gif'}, b'GIF89a')
+        self.assertEqual(caught.exception.code, pictures.TOO_MANY_PIXELS)
+        self.assertEqual(caught.exception.counts, {})
+        self.assertEqual(answer, {'status': 'error', 'kind': 'refused', 'size': 0})  # a format it does not take
+        refused = {'status': 'error', 'kind': 'refused', 'size': 0, 'reason': pictures.TOO_LARGE}
+        self.assertEqual(converter_server._refusal(refused, formats.TIFF), (pictures.TOO_LARGE, {}))
+        self.assertEqual(converter_server._refusal(refused), ('', {}))  # never on a Word package's request
+        self.assertEqual(converter_server._refusal({**refused, 'counts': {}}, formats.TIFF), ('', {}))
+        word = {**refused, 'reason': docx_package.INSERTED_DOCUMENT,
+                'counts': {'documents': 1, 'objects': 0, 'controls': 0, 'fields': 0}}
+        self.assertEqual(converter_server._refusal(word, formats.TIFF), ('', {}))
+        self.assertEqual(converter_server._refusal(word, formats.ODT), ('', {}))
+        self.assertEqual(converter_server._refusal(word)[0], docx_package.INSERTED_DOCUMENT)
+
+    def test_a_word_packages_request_names_no_format_as_every_earlier_worker_sends_it(self):
+        sent = []
+        real_frame = converter_server._frame
+
+        def recorded(header, body=b''):
+            sent.append(dict(header))
+            return real_frame(header, body)
+        with Running() as running, mock.patch.object(converter_server, '_frame', side_effect=recorded):
+            for fmt in (None, formats.PNG):
+                try:
+                    converter_server.request(running.path, b'PK\x03\x04 not a package', total_seconds=60, fmt=fmt)
+                except converter_server.ConverterFailed:
+                    pass
+        requests = [header for header in sent if header.get('op') == 'convert']
+        self.assertEqual([sorted(header) for header in requests],
+                         [['op', 'sha256', 'size'], ['format', 'op', 'sha256', 'size']])
+        self.assertEqual(requests[1]['format'], formats.PNG)
+
+
+# --- the worker's document and the round ------------------------------------------------------------------------------
+
+@override_settings(CONVERTER_SOCKET='', CONVERTER_REQUIRED=False)
+class PrepareTests(SimpleTestCase):
+    def revision(self, data, name, media_type):
+        source = mock.Mock(original_name=name, media_type=media_type, sha256=hashlib.sha256(data).hexdigest())
+        return mock.Mock(kind=models.SourceRevision.UPLOAD, source_file=source)
+
+    def test_a_picture_is_sent_as_the_pdf_made_of_it_naming_its_own_media_type(self):
+        data = encoded(note_picture((300, 400)), 'PNG')
+        made = fable_document.prepare(self.revision(data, 'photo of note.png', 'image/png'), reader=lambda _s: data)
+        self.assertEqual((made.kind, made.title, made.source_sha256), ('image', 'photo of note.png',
+                                                                       hashlib.sha256(data).hexdigest()))
+        self.assertEqual(made.data, pictures.pdf_of(formats.PNG, data))
+        self.assertEqual(made.block['source']['media_type'], 'application/pdf')
+        self.assertEqual(made.stored_block['source']['data'], {
+            '$original_sha256': hashlib.sha256(made.data).hexdigest(), '$original_bytes': len(made.data),
+            '$converted_from': {'media_type': 'image/png', 'sha256': hashlib.sha256(data).hexdigest(),
+                                'bytes': len(data)}})
+
+    def test_each_kind_and_its_sentences(self):
+        self.assertEqual({media_type: fable_document.KINDS[media_type] for media_type in formats.MEDIA_TYPES},
+                         {'application/msword': 'doc', 'application/rtf': 'rtf', ODT_TYPE: 'odt',
+                          'image/jpeg': 'image', 'image/png': 'image', 'image/heic': 'image', 'image/heif': 'image',
+                          'image/tiff': 'image', 'image/webp': 'image'})
+        for media_type, data in (('application/msword', word_97()), ('application/rtf', RTF), (ODT_TYPE, odt())):
+            with self.subTest(media_type):
+                made = fable_document.prepare(self.revision(data, 'note', media_type), reader=lambda _s: data,
+                                              converter=lambda raw: FAKE_PDF)
+                self.assertEqual((made.kind, made.data), (fable_document.KINDS[media_type], FAKE_PDF))
+                self.assertEqual(made.stored_block['source']['data']['$converted_from']['media_type'], media_type)
+                with self.assertRaises(fable_document.DocumentError) as caught:
+                    fable_document.prepare(self.revision(data, 'note', media_type), reader=lambda _s: data,
+                                           converter=lambda raw: b'not a pdf')
+                self.assertEqual((caught.exception.failure_kind, caught.exception.text),
+                                 (CONVERT, fable_document.CONVERT_TEXTS[fable_document.KINDS[media_type]]))
+        self.assertEqual(fable_document.REFUSED_TEXT['image'], 'The photo or scan could not be read.')
+        self.assertEqual(jobs.failure_text(DOCUMENT, mock.Mock(kind='rtf')), 'The RTF file could not be read.')
+
+    def test_a_word_package_is_stored_as_before(self):
+        made = fable_document.prepare(self.revision(b'PK\x03\x04', 'note.docx', fable_document.DOCX),
+                                      reader=lambda _s: b'PK\x03\x04', converter=lambda raw: FAKE_PDF)
+        self.assertEqual(made.stored_block['source']['data']['$converted_from']['media_type'], fable_document.DOCX)
+        self.assertEqual(made.kind, 'docx')
+
+    def test_a_refused_picture_is_told_why_and_a_required_converter_with_no_socket_is_busy(self):
+        with self.assertRaises(fable_document.DocumentError) as caught:
+            fable_document.convert_upload(png_bomb(), 'image/png')
+        self.assertEqual((caught.exception.failure_kind, caught.exception.text),
+                         (CONVERT, 'This photo or scan is too large to read (over 50 million pixels a page). Save it '
+                                   'at a smaller size and upload it again.'))
+        self.assertIn(pictures.TOO_MANY_PIXELS, caught.exception.detail)
+        self.assertEqual(caught.exception.code, '')  # release 2's record of a Word file's refusal is not written
+        with override_settings(CONVERTER_REQUIRED=True), mock.patch.object(conversion, 'convert_in_child') as child, \
+                self.assertRaises(fable_document.DocumentError) as caught:
+            fable_document.convert_upload(RTF, 'application/rtf')
+        self.assertEqual((caught.exception.failure_kind, child.call_count), (BUSY, 0))
+        with override_settings(CONVERTER_SOCKET='/run/synthetic.sock'), \
+                mock.patch.object(converter_server, 'request', return_value=FAKE_PDF) as request:
+            self.assertEqual(fable_document.convert_upload(RTF, 'application/rtf'), FAKE_PDF)
+        self.assertEqual(request.call_args.kwargs['fmt'], formats.RTF)
+        with override_settings(CONVERTER_SOCKET='/run/synthetic.sock'), \
+                mock.patch.object(converter_server, 'request', side_effect=converter_server.ConverterFailed(
+                    'refused', pictures.TOO_MANY_PAGES)), self.assertRaises(fable_document.DocumentError) as caught:
+            fable_document.convert_upload(encoded(banded(), 'TIFF'), 'image/tiff')
+        self.assertEqual(caught.exception.text, 'This scan has more than 200 pages. Split it into smaller files and '
+                                                'upload each one.')
+
+
+class RoundTests(r.CustomerCase, TestCase):
+    """A photo uploaded through the API and coded by the real stage with a fake coder."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = self.client_for(self.reviewer)
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        patcher = mock.patch.object(tempfile, 'tempdir', str(folder))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def upload(self, name, data, **fields):
+        return self.client.post('/api/encounters', {'file': SimpleUploadedFile(name, data),
+                                                    'synthetic_attestation': 'yes', 'service_date': '2026-11-02',
+                                                    'insurance': 'medicare', **fields})
+
+    def test_a_photo_is_coded_from_the_pdf_made_of_it_and_kept_as_uploaded(self):
+        data = encoded(note_picture((1275, 1650)), 'JPEG', quality=90)
+        answer = self.upload('Synthetic note photo.jpg', data)
+        self.assertEqual(answer.status_code, 201, answer.content)
+        enc = models.Encounter.objects.get(pk=answer.json()['id'])
+        source = enc.files.get()
+        self.assertEqual((source.media_type, source.sha256, source.size),
+                         ('image/jpeg', hashlib.sha256(data).hexdigest(), len(data)))
+        self.assertTrue(source.storage_name.endswith('.jpg'))
+        round_ = self.code_round(enc)
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        pdf = pictures.pdf_of(formats.JPEG, data)
+        self.assertEqual(round_.view_pdf_sha256, hashlib.sha256(pdf).hexdigest())
+        self.assertEqual(storage.read_own_original(enc.workspace_id, source), data)  # the original, as uploaded
+        self.assertEqual({item['kind'] for item in round_.page_facts['warnings']}, {'picture'})
+        detail = self.client.get(f'/api/encounters/{enc.pk}').json()['document']
+        self.assertEqual((detail['media_type'], detail['converted'], detail['view_media_type']),
+                         ('image/jpeg', True, 'application/pdf'))
+        self.assertIsNotNone(detail['view_conversion'])
+        self.assertEqual(detail['page_check']['warnings'][0]['kind'], 'picture')
+        view = self.client.get(f'/api/encounters/{enc.pk}/original?view=1')
+        self.assertEqual((view.status_code, view['Content-Type'], b''.join(view)), (200, 'application/pdf', pdf))
+        download = self.client.get(f'/api/encounters/{enc.pk}/original')
+        self.assertEqual((download.status_code, download['Content-Type'], b''.join(download)),
+                         (200, 'image/jpeg', data))
+        names = [path for path, _ in record_bundle.document_files(enc)]
+        self.assertEqual(names, ['original/Synthetic_note_photo.jpg', 'converted/Synthetic_note_photo.pdf'])
+        # a later round reads the stored view back: no second conversion
+        self.start_again(enc)
+        with mock.patch.object(conversion, 'convert_in_child', side_effect=AssertionError('converted again')):
+            again = self.code_round(enc)
+        self.assertEqual((again.state, again.view_pdf_sha256), (models.CodingRound.DONE, round_.view_pdf_sha256))
+
+    def start_again(self, enc):
+        jobs.start_round(enc, enc.current_revision, models.CodingRound.RETRY, self.reviewer)
+
+    def test_an_rtf_file_is_coded_from_its_conversion_and_downloads_as_a_word_document_does(self):
+        answer = self.upload('Synthetic note.rtf', RTF)
+        self.assertEqual(answer.status_code, 201, answer.content)
+        enc = models.Encounter.objects.get(pk=answer.json()['id'])
+        with mock.patch.object(fable_document, 'convert_upload', return_value=FAKE_PDF) as convert:
+            round_ = self.code_round(enc)
+        self.assertEqual((round_.state, convert.call_args.kwargs['media_type']),
+                         (models.CodingRound.DONE, 'application/rtf'))
+        self.assertEqual(round_.view_pdf_sha256, hashlib.sha256(FAKE_PDF).hexdigest())
+        download = self.client.get(f'/api/encounters/{enc.pk}/original')
+        self.assertEqual((download['Content-Type'], b''.join(download)), ('application/pdf', FAKE_PDF))
+        original = self.client.get(f'/api/encounters/{enc.pk}/original?format=original')
+        self.assertEqual((original['Content-Type'], b''.join(original)), ('application/rtf', RTF))
+        from tests.support import operator as ops
+        from tests.test_frontend import PLAIN_STATIC
+        from tests.test_operator_console import open_content
+        console = ops.admin_client(f.user('platform-operator-r46'))
+        open_content(console, enc)
+        with override_settings(STORAGES=PLAIN_STATIC):
+            page = console.get(f'/ops/encounters/{enc.pk}').content.decode()
+        self.assertIn('The converted PDF the coding review read', page)
+        self.assertIn('>The original RTF file</a>', page)
+        self.assertEqual(operator.WORD_NAMES, {'application/rtf': 'RTF file', ODT_TYPE: 'OpenDocument file'})
+
+    def test_a_later_round_of_an_opendocument_file_reads_its_stored_view_back_with_no_word_package_check(self):
+        # release 2's package check reads a Word package's zip: an OpenDocument file is a zip it would refuse, and the
+        # round would then convert it as a Word file - so it is never run on one
+        answer = self.upload('Synthetic note.odt', odt())
+        enc = models.Encounter.objects.get(pk=answer.json()['id'])
+        with mock.patch.object(fable_document, 'convert_upload', return_value=FAKE_PDF):
+            first = self.code_round(enc)
+        self.assertEqual(first.state, models.CodingRound.DONE)
+        self.start_again(enc)
+        with mock.patch.object(fable_document, 'convert_upload', side_effect=AssertionError('converted again')), \
+                mock.patch.object(fable_document, 'convert_docx', side_effect=AssertionError('read as a Word file')), \
+                mock.patch.object(fable_document, 'needs_fresh_conversion',
+                                  side_effect=AssertionError('checked as a Word package')):
+            again = self.code_round(enc)
+        self.assertEqual((again.state, again.view_pdf_sha256), (models.CodingRound.DONE, first.view_pdf_sha256))
+        self.assertEqual(again.view_pdf_storage_name, first.view_pdf_storage_name)
+
+    def test_the_upload_takes_every_new_format_stored_as_uploaded_with_its_own_media_type(self):
+        files = {'note.doc': word_97(), 'note.rtf': RTF, 'note.odt': odt(), 'photo.jpeg': oriented_jpeg(1),
+                 'scan.png': encoded(banded(), 'PNG'), 'photo.heic': ftyp(b'heic'),
+                 'scan.tif': encoded(banded(), 'TIFF'), 'photo.webp': encoded(banded(), 'WEBP')}
+        for name, data in files.items():
+            with self.subTest(name):
+                answer = self.upload(name, data)
+                self.assertEqual(answer.status_code, 201, answer.content)
+                source = models.Encounter.objects.get(pk=answer.json()['id']).files.get()
+                self.assertEqual((source.media_type, source.sha256, source.original_name),
+                                 (storage.ALLOWED_SUFFIXES[Path(name).suffix], hashlib.sha256(data).hexdigest(), name))
+                self.assertEqual(storage.read_own_original(self.ws.pk, source), data)
+
+    def test_a_file_whose_bytes_are_another_format_is_refused_and_the_bulk_upload_takes_pdfs_only(self):
+        refused = self.upload('photo.jpg', encoded(banded(), 'PNG'))
+        self.assertEqual((refused.status_code, refused.json()['error']),
+                         (400, 'The file is named .jpg but is not a JPEG picture.'))
+        structured = self.upload('note.doc', word_97()[:8] + bytes(600))  # the signature, and no Word document
+        self.assertEqual((structured.status_code, structured.json()['error']),
+                         (400, 'The file is named .doc but is not a Word document.'))
+        self.assertEqual(models.Encounter.objects.count(), 0)
+        batch = self.client.post('/api/encounters', {
+            'file': SimpleUploadedFile('photo.jpg', oriented_jpeg(1)), 'synthetic_attestation': 'yes',
+            'batch': '6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b', 'workspace': str(self.ws.pk)})
+        self.assertEqual((batch.status_code, batch.json()['error']),
+                         (400, 'Upload many takes PDF files only: upload any other file on its own.'))
+        self.assertEqual(models.Encounter.objects.count(), 0)

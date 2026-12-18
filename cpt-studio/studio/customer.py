@@ -15,6 +15,8 @@ built from stored rows on each request.
   a Word document the PDF the coding review read (CodingRound.view_pdf_*: the converted file, so the pages the quotes
   name are the pages shown); since release 2 (R2-15) built from view_source (what is shown, read from the rows alone,
   so a re-open the page holds can be answered 304 with no stored file read) and view_bytes (its bytes, checked).
+  Release 4.6 (R46-F): every other kind made into a PDF before it is coded (storage.CONVERTED_TYPES: an old Word, RTF
+  or OpenDocument file, a photo or scan) is shown as a Word document's is, by the PDF the coding review read.
 
 Only the latest round is shown: while it is queued or running, failed or stopped, it has no codes. Every code row is a
 line of its own (FIX-SPEC 1: L1.. the reader's, M1.. the second check's additions), and its decision, quotes and
@@ -79,7 +81,7 @@ from django.utils.crypto import salted_hmac
 from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state
 from .fable import CONVERT, DOCUMENT
 from .fable import result as fable_result
-from .storage import ALLOWED_SUFFIXES, read_own_original
+from .storage import ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, read_own_original
 
 Round, Revision, Export = models.CodingRound, models.SourceRevision, models.ExportArtifact
 PDF, DOCX, TEXT = ALLOWED_SUFFIXES['.pdf'], ALLOWED_SUFFIXES['.docx'], ALLOWED_SUFFIXES['.txt']
@@ -846,8 +848,9 @@ def _root_revision(encounter):
 
 
 def converted_view(encounter):
-    """The newest round of the encounter that stored the PDF its Word document was converted to, or None: the record of
-    what a round read, which the record bundle and the operator's console keep. The doctor's page reads shown_view."""
+    """The newest round of the encounter that stored the PDF its Word document - or, from release 4.6, any other
+    converted upload - was converted to, or None: the record of what a round read, which the record bundle and the
+    operator's console keep. The doctor's page reads shown_view."""
     return (Round.objects.filter(encounter_id=encounter.pk, view_pdf_storage_name__isnull=False)
             .exclude(view_pdf_storage_name='').order_by('-number').first())
 
@@ -880,7 +883,8 @@ def safe_name(name, fallback='original') -> str:
 
 
 def converted_name(source) -> str:
-    """The file name a Word document's converted PDF is served under: the Word file's name with .pdf."""
+    """The file name a Word document's converted PDF is served under: the Word file's name with .pdf (and so every
+    converted upload's, release 4.6)."""
     stem = (source.original_name or 'document').rsplit('.', 1)[0]
     return safe_name(f'{stem}.pdf', 'document.pdf')
 
@@ -906,7 +910,9 @@ class Shown(NamedTuple):
 def view_source(encounter) -> Optional[Shown]:
     """What GET /api/encounters/<id>/original?view=1 shows, by view_content's own branches, or None when there is
     nothing to show - reading no stored file: the original PDF or text file, the pasted text, or for a Word document the
-    PDF the coding review read (shown_view: none once a later round refused the file)."""
+    PDF the coding review read (shown_view: none once a later round refused the file) - and from release 4.6 (R46-F) for
+    every other converted kind alike (storage.CONVERTED_TYPES: an old Word, RTF or OpenDocument file, a photo or
+    scan)."""
     source = original_file(encounter)
     if source is None:
         revision = _root_revision(encounter)
@@ -917,7 +923,7 @@ def view_source(encounter) -> Optional[Shown]:
         return Shown(source, None, PDF, safe_name(source.original_name))
     if source.media_type == TEXT:
         return Shown(source, None, TEXT_SERVED, safe_name(source.original_name))
-    if source.media_type == DOCX:
+    if source.media_type in CONVERTED_TYPES:
         view = shown_view(encounter)
         if view is None:
             return None
@@ -950,12 +956,16 @@ def view_content(encounter):
 # computer acts on (UP-6), so its download is the PDF the coding review read - the file the in-page view shows. The Word
 # file itself is served only when asked for by name (?format=original), after the page's warning (Lane 2, app.js); a
 # Word document with no converted PDF yet is refused until then (OriginalOnly). Every download is recorded with the
-# format it served (C1: member.download; ops.original).
+# format it served (C1: member.download; ops.original). Release 4.6 (R46-F): an old Word, RTF or OpenDocument file can
+# carry the same, and is downloaded the same way (storage.WORD_TYPES); a photo or scan downloads as itself, as a PDF
+# does - its in-page view is the PDF made of it.
 
 ORIGINAL, CONVERTED = 'original', 'converted_pdf'  # the formats a download is recorded with
+# a media type's download extension: the last suffix that names it (release 4.6: image/jpeg as jpg, image/tiff as tiff -
+# studio.fable.formats.SUFFIXES' order)
 EXTENSIONS = {media_type: suffix.lstrip('.') for suffix, media_type in ALLOWED_SUFFIXES.items()}
-ORIGINAL_ONLY = ('This Word document has no PDF copy yet. Download the original Word file instead: it can contain links '
-                 'and embedded content.')
+ORIGINAL_ONLY = ('This document has no PDF copy yet. Download the original file instead: it can contain links and '
+                 'embedded content.')
 
 
 class OriginalOnly(Exception):
@@ -979,7 +989,7 @@ def download_content(encounter, *, original=False, recorded=False) -> Optional[D
     source = original_file(encounter)
     if source is None:
         return None
-    if source.media_type == DOCX and not original:
+    if source.media_type in WORD_TYPES and not original:
         view = converted_view(encounter) if recorded else shown_view(encounter)
         if view is None:
             raise OriginalOnly(ORIGINAL_ONLY)
@@ -1025,7 +1035,7 @@ def document_json(encounter, page_facts=None) -> dict:
     view_type, converted, conversion = None, False, None
     if source.media_type in (PDF, TEXT):
         view_type = source.media_type
-    elif source.media_type == DOCX:
+    elif source.media_type in CONVERTED_TYPES:  # release 4.6: every kind made into a PDF, a Word file's as before
         shown = shown_view(encounter)
         if shown is not None:
             view_type, converted, conversion = PDF, True, view_conversion_of(encounter, shown)

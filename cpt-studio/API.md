@@ -236,6 +236,22 @@ Fields: `file` (PDF, DOCX or TXT, at most 15 MiB) or `text` (a paste, at most 40
 `synthetic_attestation` (`yes`, required); `client_key` (a UUID per upload attempt: a repeat within 24 hours answers
 with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 is queued in the same transaction.
 
+Release 4.6 (R46-F, the owner's D1075): `file` may also be an old Word file (`.doc`), an RTF (`.rtf`) or OpenDocument
+text file (`.odt`), or a photo or scan - `.jpg`/`.jpeg`, `.png`, `.heic`/`.heif`, `.tif`/`.tiff` or `.webp` (the
+formats `studio/fable/formats.py` names; `document.media_type` is the file's own: `application/msword`,
+`application/rtf`, `application/vnd.oasis.opendocument.text`, `image/jpeg`, `image/png`, `image/heic`, `image/heif`,
+`image/tiff`, `image/webp`). A file is taken only when its own bytes agree with its suffix - a magic number, and for
+`.doc` and `.odt` a structure at a fixed place (an OLE2 file whose root holds a WordDocument stream; a zip whose first
+entry is the OpenDocument text type) - else `400` "The file is named <suffix> but is not <a Word document | an RTF
+document | an OpenDocument text document | a JPEG picture | a PNG picture | a HEIC or HEIF picture | a TIFF picture |
+a WebP picture>."; any other suffix `400` "Upload a PDF, Word (DOCX or DOC), RTF, ODT or TXT file, or a photo or scan
+(JPG, PNG, HEIC, TIFF or WebP).". Each is made into a PDF before it is coded, where and as a Word file is (the
+converter service; `studio/fable/conversion.py`): the three text formats by LibreOffice, a picture by
+`studio/fable/pictures.py` (upright by its EXIF orientation, a TIFF's every page in order, transparency on white, at
+most 3,300 pixels on a page's longer side; a page of more than 50 million pixels, more than 200 pages, or a PDF too
+large to send is refused, never decoded past its size). The original is stored exactly as uploaded; the PDF is the
+round's view, and its pages are what the page check reads - a picture page as a scan.
+
 **The bulk upload** (`studio/bulk.py`; the page's Upload many view, `bulk.js`): each file of a batch is posted here on
 its own, with `batch` (a UUID the page makes for the batch), `workspace` (the practice the batch was started in) and no
 `service_date` (refused `400` with one): a PDF only (any other file, or a paste, `400` "Upload many takes PDF files
@@ -647,9 +663,18 @@ round).
   paused for every practice on this installation until CPT Studio's team resumes it. Nothing is wrong with this
   document, and your answers are kept. Try again later.", `can_retry` true: a Retry fails as fast while the hold
   stands, and codes once the operator released it. Any other count that fails stays "The coding service is busy.
-  Try again in a few minutes."
+  Try again in a few minutes." Release 4.6 (R46-F): a conversion of an upload of another format that fails says what
+  was uploaded - "The Word file could not be opened." (`.doc`), "The RTF file could not be opened.", "The OpenDocument
+  file could not be opened.", "The photo or scan could not be opened. Save it as a JPEG or a PDF and upload it again." -
+  and a refused picture why: "This photo or scan is too large to read (over 50 million pixels a page). Save it at a
+  smaller size and upload it again.", "This scan has more than 200 pages. Split it into smaller files and upload each
+  one." or "This scan is too large to read in one piece. Split it into smaller files and upload each one."; the API's
+  refusal of the PDF made of one reads "The Word file could not be read." (`.doc`), "The RTF file could not be read.",
+  "The OpenDocument file could not be read." or "The photo or scan could not be read.".
 - `document`: `original_url` is an upload's download (null for a paste); `view_url` is the in-page view (`?view=1`);
-  for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it).
+  for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it) -
+  and from release 4.6 for every other upload made into a PDF alike (an old Word, RTF or OpenDocument file, a photo or
+  scan), each with its own `media_type`.
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the
   exact size of the view (the review page checks its frame of the view against it).
 - `document.view_conversion` (integrated refutation rounds 1 and 2, viewer-0 and viewer-1) names the stored conversion
@@ -892,7 +917,10 @@ Without `view`: the upload as an attachment, exactly as stored (`404` for a past
 download is the PDF its coding review read, the file the in-page view shows (release 1, C6). The Word file itself comes
 only with `?format=original`, which the page asks for after warning that it can contain links and embedded content; a
 Word document with no converted PDF yet answers the plain download `409` with `details.original_url`, and serves its
-Word file only by that address. Each download is recorded with the format it served. With `view=1`: what the
+Word file only by that address. Each download is recorded with the format it served. Release 4.6 (R46-F): an old Word,
+RTF or OpenDocument file is downloaded as a Word document is, and the `409` reads "This document has no PDF copy yet.
+Download the original file instead: it can contain links and embedded content." for all four; a photo or scan
+downloads as itself, as a PDF does, and its view is the PDF made of it. With `view=1`: what the
 in-page viewer shows (the PDF or text, the pasted text, or a Word document's converted PDF), `Content-Disposition:
 inline`, `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors 'self'`. A stored file that no longer
 matches its sha256 answers `409`. Release 2 (R2-15): a PDF view of a stored file carries `ETag: "<uuid>"`, derived with

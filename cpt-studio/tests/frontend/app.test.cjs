@@ -5425,6 +5425,24 @@ test('C4: the session shows the Team link to an owner only', async () => {
   });
 });
 
+test('R46-F: the original of an old Word, RTF or OpenDocument file is downloaded only after its own warning, by its own name', async () => {
+  const address = `/api/encounters/${UUID}/original?format=original`;
+  await withSignedInPage({}, async ({ element }) => {
+    for (const [name, title, text] of [
+      ['RTF file', 'Download the RTF file?', 'The original RTF file can contain links and embedded content. Download it anyway?'],
+      ['OpenDocument file', 'Download the OpenDocument file?', 'The original OpenDocument file can contain links and embedded content. Download it anyway?'],
+      ['Word file', 'Download the Word file?', app.WORD_ORIGINAL_TEXT],
+      // a name the page never wrote is no name: the warning keeps its own words
+      ['<b>anything</b>', 'Download the Word file?', app.WORD_ORIGINAL_TEXT],
+      [undefined, 'Download the Word file?', app.WORD_ORIGINAL_TEXT]]) {
+      element('#confirmDialog').open = false;
+      click('[data-word-original]', { wordOriginal: address, wordName: name });
+      assert.equal(element('#confirmDialog').open, true, String(name));
+      assert.deepEqual([element('#confirmTitle').textContent, element('#confirmText').textContent], [title, text], String(name));
+    }
+  });
+});
+
 test('C6: the Word file is downloaded only after its warning, as ?format=original', async () => {
   const address = `/api/encounters/${UUID}/original?format=original`;
   await withSignedInPage({}, async ({ calls, element }) => {
@@ -12367,6 +12385,35 @@ test('R4.5: a coded PDF or Word document with no page check says its pages were 
   const keyless = clone(fixture('encounter-needs-review.json'));
   delete keyless.document.page_check;
   assert.equal(dom(render(keyless)).one('#pagesPanel'), null, 'a payload with no key claims nothing');
+});
+
+test('R46-F: the file chooser takes the common formats, and a converted upload is viewed, noted and downloaded as what it is', () => {
+  for (const name of ['a.pdf', 'b.DOCX', 'c.doc', 'd.rtf', 'e.odt', 'f.txt', 'g.jpg', 'h.JPEG', 'i.png', 'j.heic', 'k.HEIF', 'l.tif', 'm.tiff', 'n.webp']) {
+    assert.ok(app.UPLOAD_NAME.test(name), name);
+  }
+  for (const name of ['a.bmp', 'b.gif', 'c.xls', 'd.docm', 'e.jpgx', 'f.pdf.exe', 'g', 'h.heix', 'i.webp.zip']) assert.ok(!app.UPLOAD_NAME.test(name), name);
+  const word = clone(fixture('encounter-word.json'));
+  const as = (mediaType, name) => ({ ...word, document: { ...word.document, media_type: mediaType, name } });
+  // an RTF file: viewed as the PDF the coding review read, which downloads first; the file itself behind its warning
+  const rtf = dom(app.viewerPanel(as('application/rtf', 'synthetic-note.rtf'))).one('section.viewer-panel');
+  assert.equal(rtf.one('.viewer-note').text, 'Shown as the PDF the coding review read (converted from the RTF file).');
+  assert.deepEqual([rtf.one('#downloadOriginal').text, rtf.one('#downloadWord').text, rtf.one('#downloadWord').attr('data-word-name')],
+    ['Download PDF', 'Download the RTF file', 'RTF file']);
+  for (const [mediaType, name] of [['application/msword', 'Word file'], ['application/vnd.oasis.opendocument.text', 'OpenDocument file']]) {
+    assert.equal(dom(app.viewerPanel(as(mediaType, 'note'))).one('#downloadWord').text, `Download the ${name}`, mediaType);
+  }
+  // a photo or scan: viewed as the PDF made of it, downloaded as itself
+  const photo = dom(app.viewerPanel(as('image/jpeg', 'synthetic-note.jpg'))).one('section.viewer-panel');
+  assert.equal(photo.one('.viewer-note').text, 'Shown as the PDF the coding review read (converted from the photo or scan).');
+  assert.deepEqual([photo.one('#downloadOriginal').text, photo.one('#downloadOriginal').attr('href'), photo.one('#downloadWord')],
+    ['Download original', word.document.original_url, null]);
+  // a Word file reads as before
+  assert.equal(dom(app.viewerPanel(word)).one('.viewer-note').text, app.CONVERTED_NOTE);
+  // and a converted upload coded with no page check says its pages were not checked, as a Word document does
+  const scan = as('image/tiff', 'scan.tiff');
+  assert.deepEqual(dom(render(scan)).one('section#pagesPanel').all('li').map(item => item.text), [CODED_BEFORE]);
+  const unconverted = { ...scan, document: { ...scan.document, converted: false, view_url: null, view_media_type: null } };
+  assert.equal(dom(render(unconverted)).one('#pagesPanel'), null, 'a picture never made into a PDF has no pages to speak of');
 });
 
 test('R4.5: a line\'s page note follows its quotes, outside them, and only on that line', () => {

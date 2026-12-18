@@ -19,7 +19,7 @@ const TICK_MS = 1000;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_PASTE_CHARS = 400000;
 const MAX_ANSWER_CHARS = 2000;
-const UPLOAD_NAME = /\.(pdf|docx|txt)$/i;
+const UPLOAD_NAME = /\.(pdf|docx?|txt|rtf|odt|jpe?g|png|hei[cf]|tiff?|webp)$/i;  // R46-F: storage.ALLOWED_SUFFIXES
 const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID = new RegExp(`^${UUID_PART}$`, 'i');
 const REPORT_URL = new RegExp(`^/api/reports/${UUID_PART}/download$`, 'i');
@@ -45,6 +45,9 @@ const SESSION_CHANNEL = 'cpt-studio-session';  // the tabs of this browser share
 const ACCOUNT_REQUIRED_URL = '/account/?required=1';
 const WORD_MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const WORD_ORIGINAL_TEXT = 'The original Word file can contain links and embedded content. Download it anyway?';
+// R46-F: the word-processing uploads, downloaded as C6 says; a photo or scan downloads as itself
+const WORD_FILES = { [WORD_MEDIA_TYPE]: 'Word file', 'application/msword': 'Word file', 'application/rtf': 'RTF file',
+  'application/vnd.oasis.opendocument.text': 'OpenDocument file' };
 const DOWNLOAD_ADDRESS_MS = 60000;  // how long the address of a file saved from the page's own bytes is kept
 const FRAME_LIMIT_TEXT = 'The document could not be shown: too many requests in a short time. Wait a minute, then open it again.';
 const FRAME_REFUSED_TEXT = 'The document could not be shown. Open it again to try once more.';
@@ -410,8 +413,9 @@ function downloadLinks(part) {
   const original = safeOriginalUrl(part?.original_url);
   if (!original) return '';
   const plain = label => `<a class="viewer-download" id="downloadOriginal" href="${escapeHtml(original)}" download>${icon('download')}${label}</a>`;
-  if (part.media_type !== WORD_MEDIA_TYPE) return plain('Download original');
-  const word = `<button type="button" class="viewer-download meta-link" id="downloadWord" data-word-original="${escapeHtml(`${original}?format=original`)}">${icon('download')}Download the Word file</button>`;
+  const name = lookup(WORD_FILES, part.media_type, '');
+  if (!name) return plain('Download original');
+  const word = `<button type="button" class="viewer-download meta-link" id="downloadWord" data-word-original="${escapeHtml(`${original}?format=original`)}" data-word-name="${escapeHtml(name)}">${icon('download')}Download the ${escapeHtml(name)}</button>`;
   return part.converted === true ? plain('Download PDF') + word : word;
 }
 
@@ -1541,7 +1545,7 @@ function stateFilter(view = null) {
 function overviewView() {
   return `<section class="view-entrance"><div class="heading-row home-heading"><div><span class="eyebrow">A CLEARER VIEW OF EVERY CODE</span><h1>Precision starts with the evidence.</h1><p>A focused workspace that reads clinical documentation and suggests CPT® codes, each with its reason and the passages it rests on, with the ICD-10-CM diagnoses it lists. Your team checks each one beside the original, and decides.</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div>`
     + '<div class="overview-billing" id="overviewBilling"></div><div class="notice ok finished-since" id="finishedSince" role="status" hidden></div><div class="notice" id="specialtyNotice" role="status" hidden></div><div class="state-tiles" id="stateTiles" hidden></div>'
-    + `<div class="home-grid"><section class="upload-panel" aria-label="New document"><button type="button" class="drop-zone" id="overviewDrop" data-action="upload"><span class="upload-icon">${icon('upload')}</span><strong>Drop a document here, or choose a file</strong><span>PDF, DOCX or TXT, up to 15 MB. You can also paste text. Synthetic documents only.</span></button><div class="upload-footnote">${icon('info')}<span>Synthetic documents only. Do not upload real patient information.</span></div></section>`
+    + `<div class="home-grid"><section class="upload-panel" aria-label="New document"><button type="button" class="drop-zone" id="overviewDrop" data-action="upload"><span class="upload-icon">${icon('upload')}</span><strong>Drop a document here, or choose a file</strong><span>A PDF, Word or text file, or a photo or scan, up to 15 MB. You can also paste text. Synthetic documents only.</span></button><div class="upload-footnote">${icon('info')}<span>Synthetic documents only. Do not upload real patient information.</span></div></section>`
     + `<aside class="recent-card" aria-label="Most recent document"><div class="sample-invite" id="recentInvite">${inviteMarkup(null)}</div></aside></div>`
     + `<section class="card list-card" aria-labelledby="recentTitle"><div class="section-heading"><h2 id="recentTitle">Newest documents</h2><a href="#documents">View all</a></div><div class="document-list" id="documentsTable">${LIST_HEADER}<p class="empty-state">Loading documents…</p></div></section></section>`;
 }
@@ -1559,7 +1563,7 @@ function howItWorksView() {
   const step = (number, title, body) => `<li class="flow-card"><span class="step">${number}</span><h2>${title}</h2><p>${body}</p></li>`;
   return `<section class="view-entrance"><div class="heading-row how-heading"><div><span class="eyebrow">A FOCUSED PRODUCT, BY DESIGN</span><h1>How it works</h1><p>A standalone CPT® workspace that keeps the original clinical story and the coding review connected: three steps, from a document to a record of reviewed codes.</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div>`
     + '<ol class="flow-overview">'
-    + step('1', 'Bring the original document', 'Upload the original PDF, Word document or text file, or paste the note. The coding review reads the whole document as it is, every page of it, and you can open it beside the codes.')
+    + step('1', 'Bring the original document', 'Upload the original PDF, Word or text file, or a photo or scan of it, or paste the note. The coding review reads the whole document as it is, every page of it, and you can open it beside the codes.')
     + step('2', 'See why each code is there', 'The coding review suggests each code with its reason and the passages it rests on. A second check then reviews every code on its own. Where the two disagree, the code needs your review.')
     + step('3', 'Answer, then decide', 'Answer any questions about the document, then approve or reject each code; your answers start a new coding review. Download the codes as a draft, or the approved codes alone.')
     + '</ol>'
@@ -1636,7 +1640,7 @@ function viewerPanel(doc) {
     + '<span class="zoom-level" id="zoomLevel" aria-live="polite">100%</span>'
     + '<button type="button" class="zoom-button" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>'
     + '<button type="button" class="zoom-button zoom-fit" data-zoom="fit">Fit width</button></span>' : '';
-  const note = kind === 'pdf' && part.converted === true ? `<p class="viewer-note">${icon('info')}<span>${escapeHtml(CONVERTED_NOTE)}</span></p>` : '';
+  const note = kind === 'pdf' && part.converted === true ? `<p class="viewer-note">${icon('info')}<span>${escapeHtml(CONVERTED_NOTE.replace('Word file', lookup(WORD_FILES, part.media_type, 'photo or scan')))}</span></p>` : '';
   const meta = [lookup(KIND_LABELS, part.kind, ''), Number.isInteger(part.size) && part.size > 0 ? formatSize(part.size) : ''].filter(Boolean).join(' · ');
   const download = original ? downloadLinks(part) : '';
   return `<section class="viewer-panel${kind === 'none' ? ' no-view' : ''}" aria-labelledby="viewerTitle"><div class="viewer-toolbar">${icon('file')}<h2 id="viewerTitle">Original document</h2><span class="viewer-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>${page}${zoom}</div>${frame}${marked}${note}<div class="viewer-bottom"><span>${escapeHtml(meta || 'Original as received')}</span>${download}</div></section>`;
@@ -1882,7 +1886,7 @@ const CODED_STATES = new Set([...QUEUE_STATES, 'reviewed', 'no_codes']);
 function pageCheckLines(doc) {
   const check = record(doc?.document?.page_check);
   if (check.state) return [text(check.text), ...objects(check.warnings).map(item => text(item.text))].filter(Boolean);
-  const type = doc?.document?.media_type, paged = VIEW_KINDS[type] === 'pdf' || type === WORD_MEDIA_TYPE;
+  const type = doc?.document?.media_type, paged = VIEW_KINDS[type] === 'pdf' || type === WORD_MEDIA_TYPE || doc?.document?.converted === true;
   return doc?.document?.page_check === null && paged && CODED_STATES.has(doc?.state) ? [CODED_BEFORE] : [];
 }
 
@@ -2145,7 +2149,7 @@ function uploadForm(fields, key) {
     if (codePoints(fields.text) > MAX_PASTE_CHARS) return 'The pasted text is longer than 400,000 characters. Upload it as a file instead.';
     form.append('text', fields.text);
   } else {
-    if (!fields.file) return 'Choose a PDF, DOCX or TXT document, or paste the text instead.';
+    if (!fields.file) return 'Choose a PDF, Word or text file, or a photo or scan, or paste the text instead.';
     form.append('file', fields.file, fields.file.name);
   }
   if (fields.serviceDate && !parseIsoDate(fields.serviceDate)) return 'Enter the service date as a valid date, or leave it blank.';
@@ -2561,9 +2565,10 @@ function askMemberAccess(button) {
 }
 
 // C6: the Word file itself is downloaded only once the member has read why it is not the default.
-function askWordOriginal(address) {
+function askWordOriginal(address, name = 'Word file') {
   if (!/^\/api\/encounters\/[0-9a-f-]{36}\/original\?format=original$/i.test(String(address))) return;
-  askConfirm({ title: 'Download the Word file?', text: WORD_ORIGINAL_TEXT, action: 'Download it anyway',
+  const named = Object.values(WORD_FILES).includes(name) ? name : 'Word file';
+  askConfirm({ title: `Download the ${named}?`, text: WORD_ORIGINAL_TEXT.replace('Word file', named), action: 'Download it anyway',
     run: () => saveDownload(address, '').catch(error => toast(error.message)) });
 }
 
@@ -4889,7 +4894,7 @@ function setUploadFile(file) {
   forgetAttemptKey();
   let accepted = file || null;
   if (accepted && !UPLOAD_NAME.test(accepted.name)) {
-    showError('uploadError', 'Choose a PDF, DOCX or TXT file.');
+    showError('uploadError', 'Choose a PDF, Word (DOCX or DOC), RTF, ODT or TXT file, or a photo or scan (JPG, PNG, HEIC, TIFF or WebP).');
     accepted = null;
   } else if (accepted && accepted.size > MAX_UPLOAD_BYTES) {
     showError('uploadError', 'This file is larger than 15 MB. Choose a smaller file.');
@@ -5824,7 +5829,7 @@ function onClick(event) {
   }
   const word = target.closest('[data-word-original]');
   if (word) {
-    askWordOriginal(word.dataset.wordOriginal);
+    askWordOriginal(word.dataset.wordOriginal, word.dataset.wordName);
     return;
   }
   const linked = target.closest('a[download]');
@@ -5992,6 +5997,7 @@ function boot() {
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     escapeHtml, lookup, parseIsoDate, formatDate, formatTimestamp, readCookie, safeDownloadUrl, safeOriginalUrl, safeViewUrl,
+    UPLOAD_NAME, WORD_FILES,
     pollDelay, parseRoute, isClientOutdated, errorText, newClientKey, durationText, clockOffset, elapsedText, findPassage,
     canReview, stateLabel, codesOf, lineOf, roundNumber, findLine, questionsOf, answersOf, notesOf, progressPhase, isBusy,
     shouldPoll, codeStatus, currentDecision, shownStatus, unitsLabel, modifiersLabel, lineDetail, secondCheck, quotesOf,

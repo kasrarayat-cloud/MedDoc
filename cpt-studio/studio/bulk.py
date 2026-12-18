@@ -347,7 +347,9 @@ OWN_HELD_ROLE = ('{files} held for a paused reading, at a person\'s request on {
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
                         'yourself to confirm them.')
 # (each short enough to be shown whole in a file's row on a phone: the lead's D629 (10), (11))
-REFUSED_TEXT = 'Upload many takes PDF files only: upload a Word or text file on its own.'
+# release 4.6 (R46-F): a batch still takes PDF files only - every file's date is read from its PDF before it is coded -
+# while the one-file upload takes the other formats too (studio.storage.ALLOWED_SUFFIXES), each on its own
+REFUSED_TEXT = 'Upload many takes PDF files only: upload any other file on its own.'
 # the batch's own sentences (studio.api answers them): its practice, its person, its size, one at a time
 BATCH_PRACTICE_TEXT = 'Upload many could not tell this batch\'s practice. Reload the page and upload again.'
 BATCH_ACCESS_TEXT = ('You no longer have access to the practice this batch was started in, so no more of its files are '

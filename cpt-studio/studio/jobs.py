@@ -1912,14 +1912,32 @@ def _stored_conversion(round_):
     round as a fresh conversion would, and a round's own view is read back only once the converter has accepted the
     file - the PDF made to decide is neither read nor stored (round 2, rounds[0]: a view release 1's worker recorded
     unchecked was otherwise coded with an import or an object missing); the acceptance is remembered for the round in
-    this worker process, so a requeued pass does not convert again (round 3, rounds[3])."""
+    this worker process, so a requeued pass does not convert again (round 3, rounds[3]).
+
+    Release 4.6 (R46-F): every other converted kind - an old Word, RTF or OpenDocument text file, a photo or scan - reads
+    the stored PDF back in the same way, so its pages stay one PDF across the revision's rounds; release 2's package
+    check reads a Word package's own structure and is never run on one (none was ever made of it); a stored PDF that can
+    no longer be read back unchanged, or lies outside the practice's folder, is made afresh
+    (fable_document.convert_upload, by the file's own media type)."""
     stored = (Round.objects.filter(revision_id=round_.revision_id, view_pdf_storage_name__isnull=False)
               .exclude(view_pdf_storage_name='').order_by('-number').first())
     if stored is None:
         return None
     workspace_id = round_.encounter.workspace_id
 
+    def reuse_other(data, media_type):
+        try:
+            return read_own_original(workspace_id, SimpleNamespace(storage_name=stored.view_pdf_storage_name,
+                                                                   sha256=stored.view_pdf_sha256))
+        except (OriginalCorrupted, OSError):
+            log.warning('round %s: the stored conversion of round %s could not be read back; converting again',
+                        round_.pk, stored.pk)
+            return fable_document.convert_upload(data, media_type)
+
     def reuse(data):
+        media_type = getattr(round_.revision.source_file, 'media_type', None)  # prepare read it: no statement
+        if media_type in fable_document.OTHER_CONVERTED_TYPES:
+            return reuse_other(data, media_type)
         # the check runs first: a file it refuses ends the round, resumed or not
         fresh = fable_document.needs_fresh_conversion(data)
         if fresh and stored.pk != round_.pk:
@@ -1945,7 +1963,9 @@ def _stored_conversion(round_):
 
 
 def _keep_view(round_, document, encounter):
-    """Record on ``round_`` the PDF a Word document was converted to, as it is sent (CodingRound.view_pdf_*): the file
+    """Record on ``round_`` the PDF a Word document was converted to - and from release 4.6 (R46-F) any other converted
+    kind (fable_document.CONVERTED_KINDS: an old Word, RTF or OpenDocument file, a photo or scan), whose original stays
+    stored as uploaded - as it is sent (CodingRound.view_pdf_*): the file
     an earlier round of the revision stored when the bytes are the same - only one of the practice's own stored files
     (storage.in_practice_folder), so a crafted row's name is never copied onto a new round - else stored now
     (storage.store_original). A failure to store is logged. With no earlier round's view in the encounter, coding goes
@@ -1955,7 +1975,7 @@ def _keep_view(round_, document, encounter):
     one up to MAX_PDF_BYTES) fails as a document too large to send does, DOCUMENT with the Word file's sentence, since
     every retry meets the same refusal (refutation round 2, rounds[4]); any other store failure fails 'storage', and a
     retry codes it again."""
-    if document.kind != 'docx' or round_.view_pdf_sha256 == document.sha256:
+    if document.kind not in fable_document.CONVERTED_KINDS or round_.view_pdf_sha256 == document.sha256:
         return
     earlier = (Round.objects.filter(revision_id=round_.revision_id, view_pdf_sha256=document.sha256,
                                     view_pdf_storage_name__isnull=False).exclude(view_pdf_storage_name='')
@@ -1983,7 +2003,10 @@ def _keep_view(round_, document, encounter):
 # Release 4.5 (D956 row 2, D967): the page check. Only two worker stages exist (STAGES), so this one call in _code
 # covers every round - an upload's, a batch's, an answers round, a retry, an automatic round and a resumed one; both
 # places that write a round done come after it.
-PAGE_CHECKED_KINDS = ('pdf', 'docx')  # a text file and a paste have no pages to check
+# a text file and a paste have no pages to check; every PDF a round sends is checked - a PDF, or the one made of a Word
+# file or (release 4.6, R46-F) of an old Word, RTF or OpenDocument file or a photo or scan: a picture page is read as a
+# picture, so its warnings stand as a scan's
+PAGE_CHECKED_KINDS = ('pdf',) + fable_document.CONVERTED_KINDS
 PAGE_REUSE_LIMIT = 20  # earlier rounds of the revision looked at for a record to reuse
 
 
@@ -2501,8 +2524,7 @@ def _document_of(revision):
     if revision.kind == models.SourceRevision.PASTE:
         return SimpleNamespace(kind='paste')
     media_type = getattr(revision.source_file, 'media_type', None)
-    return SimpleNamespace(kind={fable_document.PDF: 'pdf', fable_document.DOCX: 'docx',
-                                 fable_document.TEXT: 'txt'}.get(media_type, ''))
+    return SimpleNamespace(kind=fable_document.KINDS.get(media_type, ''))  # release 4.6: every kind (KINDS)
 
 
 def _abandoned_fields(round_, kind) -> dict:

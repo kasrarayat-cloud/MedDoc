@@ -13,6 +13,9 @@ anthropic==2.11.0
 # The physician PDF report (studio/physician_pdf.py): ReportLab, at the version the rebuild and this service's own
 # tests already pin; it brings pillow and charset-normalizer, pinned in requirements.txt at the same versions.
 reportlab==4.5.1
+# Release 4.6 (R46-F): HEIC/HEIF photos are read by pillow-heif (studio/fable/pictures.py, in the converter's bounded
+# child, never the web); its wheel carries libheif and its codecs, and it depends on pillow alone, pinned below.
+pillow-heif==1.1.1
 # The operator's second factor (release 1, B2: studio/second_factor_views.py): py_webauthn verifies security keys and
 # passkeys; its runtime dependencies (cbor2, pyOpenSSL, pyasn1, pyasn1_modules) are pinned in requirements.txt.
 webauthn==3.0.1

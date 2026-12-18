@@ -226,7 +226,9 @@ Immutable rows refuse updates and deletes through the ORM, bulk ones included; a
 `intake.create_encounter` is the one place an encounter is made: the attestation, the original stored once, the first
 revision and coding round 1, in one transaction. A repeated POST of one upload attempt (`client_key`) within 24 hours
 answers with the encounter the first made. A file is a PDF, a DOCX or plain text (its name and first bytes must agree),
-at most 15 MiB; a paste at most 400,000 characters. `storage.store_original` writes each original once under `ORIGINALS_DIR/<workspace>/` (random name, 0600,
+at most 15 MiB - from release 4.6 (R46-F; 5.12a) also an old Word, RTF or OpenDocument text file, or a photo or scan
+(JPEG, PNG, HEIC/HEIF, TIFF, WebP), each taken only when its own bytes agree with its suffix
+(`studio/fable/formats.py`); a paste at most 400,000 characters. `storage.store_original` writes each original once under `ORIGINALS_DIR/<workspace>/` (random name, 0600,
 exclusive create) and verifies its sha256 on every read, so a changed file is refused rather than served.
 
 ### 5.2 Jobs and the worker
@@ -842,6 +844,38 @@ counting `documents`, `objects`, `controls` and `fields`), nothing of it is rebu
   later round converts the file again, keeps it - zoom and place included - when a round reads the same file back,
   draws held bytes only as the conversion its detail names, and keeps no copy of a document whose detail names no PDF
   view (`app.js` `dropRefused`).
+
+### 5.12a The common upload formats (release 4.6, R46-F: `studio/fable/formats.py`, `conversion.py`, `pictures.py`)
+
+The owner's D1075 ("i want custoemr able to uplado atleast the famous formats"). Beside a PDF, a Word package and plain
+text, an upload may be an old Word file (`.doc`), an RTF or an OpenDocument text file (`.odt`), or a photo or scan
+(`.jpg`/`.jpeg`, `.png`, `.heic`/`.heif`, `.tif`/`.tiff`, `.webp`). `formats.agrees` is the one test of a file's own
+bytes against its suffix, in the web's upload check and again in the converter's child: a magic number, and for `.doc`
+an OLE2 file whose root storage holds a WordDocument stream (its directory walked through the allocation table, each
+sector and entry once), for `.odt` a zip whose first entry is the stored OpenDocument text type, for `.heic`/`.heif` an
+HEVC-coded HEIF brand. A disagreement is refused with a plain sentence, never guessed.
+
+Each is made into the PDF the coding review reads exactly where and as a Word file is (`document.convert_upload`): by
+the converter service, the request naming the file's `format` (a request that names none is a Word package, so an
+earlier worker and this converter meet across the switch); in-process only in tests and local runs; under the Word
+conversion's limits (`CONVERT_SECONDS`, `CONVERT_MEMORY_BYTES`, `MAX_PDF_BYTES`), so the converter's stop timeout and
+the worker's wait hold unchanged. `conversion.convert_in_child` runs LibreOffice on the three text formats
+(`docx_package.soffice_file`: the same throwaway home, profile and environment, told the format's import filter, so it
+opens the file as that format or fails) - KNOWN LIMIT: a Word package's `safe_package` (E1's limits, E2's removals,
+release 2's refusals) reads OOXML and has no counterpart for these, so such a file reaches LibreOffice as uploaded,
+bounded by the profile's link block, the bounded child and the sealed converter. `pictures.pdf_of` makes a picture
+into PDF pages: opened for its header only, by its own format's decoder only, every page's size checked before it is
+decoded (`MAX_PIXELS` 50 million a page, `MAX_TOTAL_PIXELS`, `MAX_PAGES` 200 - the page check's own - with Pillow's
+decompression-bomb guard set to the same and its warning an error: a bomb is refused, never decoded); upright by its
+EXIF orientation (each TIFF page its own); a TIFF's every page in order; transparency on white, palette, CMYK and the
+like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches);
+each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
+written object by object with no date, producer or EXIF, so the same picture always gives the same bytes. HEIC/HEIF
+needs pillow-heif (requirements.txt); a file it cannot open is refused, never decoded otherwise. The original stays
+stored exactly as uploaded; the PDF is the round's view (`jobs._keep_view`, read back by later rounds:
+`_stored_conversion`), its pages what the page check reads - a picture page as a scan, with its warnings. A
+word-processing upload (`storage.WORD_TYPES`) downloads as a Word document does (C6); a photo or scan as itself. The
+bulk upload stays PDF-only: its date is read from the PDF's text before coding.
 
 ### 5.13 The bulk upload (`studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js`)
 

@@ -33,9 +33,23 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from .fable import formats
+
+# Release 4.6 (R46-F): beside a PDF, a Word file (.docx) and a text file, the common formats studio.fable.formats
+# names - an old Word (.doc), RTF or OpenDocument text (.odt) file, and photos and scans (.jpg/.jpeg, .png, .heic/.heif,
+# .tif/.tiff, .webp) - each made into a PDF before it is coded (studio.fable.document), its original stored as uploaded
 ALLOWED_SUFFIXES = {'.pdf': 'application/pdf',
                     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    '.txt': 'text/plain'}
+                    '.txt': 'text/plain',
+                    **{suffix: media_type for suffix, (_format, media_type) in formats.SUFFIXES.items()}}
+# What each media type is read as (release 4.6): the word-processing files, which download as the PDF the coding review
+# read and only by name as themselves (studio.customer: they can hold links and embedded content), and the pictures;
+# both are made into a PDF the round keeps as its view (CONVERTED_TYPES)
+WORD_TYPES = (ALLOWED_SUFFIXES['.docx'],) + formats.OFFICE_TYPES
+PICTURE_TYPES = formats.PICTURE_TYPES
+CONVERTED_TYPES = WORD_TYPES + PICTURE_TYPES
+UPLOAD_TEXT = ('Upload a PDF, Word (DOCX or DOC), RTF, ODT or TXT file, or a photo or scan (JPG, PNG, HEIC, TIFF or '
+               'WebP).')
 READ_CHUNK = 1024 * 1024
 
 
@@ -53,17 +67,25 @@ def _root() -> Path:
     return root
 
 
-def media_type_for(filename: str, head: bytes) -> str:
-    """Accept only PDF, DOCX and TXT, by extension AND content signature."""
+def media_type_for(filename: str, data: bytes) -> str:
+    """Accept only the formats ALLOWED_SUFFIXES names, by extension AND content signature: a PDF, DOCX or TXT by its
+    first 8 bytes, exactly as before release 4.6; every other format by its own bytes (release 4.6, R46-F:
+    studio.fable.formats.agrees - a magic number, and for .doc and .odt a structure at a fixed place). A file whose
+    bytes and suffix disagree is refused with a plain sentence, never guessed from either."""
     suffix = Path(filename or '').suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
-        raise ValidationError('Upload a PDF, DOCX or TXT file.')
+        raise ValidationError(UPLOAD_TEXT)
+    head = data[:8]
     if suffix == '.pdf' and not head.startswith(b'%PDF-'):
         raise ValidationError('The file is named .pdf but is not a PDF document.')
     if suffix == '.docx' and not head.startswith(b'PK\x03\x04'):
         raise ValidationError('The file is named .docx but is not a Word (DOCX) document.')
     if suffix == '.txt' and b'\x00' in head:
         raise ValidationError('The file is named .txt but contains binary data.')
+    if suffix in formats.SUFFIXES:
+        fmt = formats.SUFFIXES[suffix][0]
+        if not formats.agrees(fmt, data):
+            raise ValidationError(f'The file is named {suffix} but is not {formats.NOUNS[fmt]}.')
     return ALLOWED_SUFFIXES[suffix]
 
 
