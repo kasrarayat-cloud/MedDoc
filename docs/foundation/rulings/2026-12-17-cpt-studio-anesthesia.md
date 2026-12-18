@@ -119,3 +119,20 @@ marked.
 - R3-CLIN-5 (every CPT Studio reason on a code row shown on the page) goes to S6's list and lands before any release.
 - The texts stay `anesthesia@1`: pair A is paid on b3625ffa's texts beside this repair (D971: paid evidence early),
   and the lead records which revision of the texts each paid read used.
+
+## Clarification 4, 2026-12-18 (the lead's decisions D1061 and D1072, after S2's fourth and fifth re-attacks; appended, nothing above changed)
+
+- **A waiting line is a needs_answer row.** When no question names a waiting line and one of its reviews carries its
+  own question text, that text is asked as a new question naming only that line, after the other categories'
+  questions, as their fallback asks a needs_answer row's - and counts as asked. The never-asked hold drops only the
+  questions about the lines it holds.
+- **Time lines wait before the office answers.** In an anesthesia round made before any office answer, every line
+  whose block, as written, declares the kind `time` - read from the block as the reader wrote it, whether or not the
+  rest of the block could be read; never from a code family - waits for the office's answer whatever its reviews say
+  (the plan's S5 floor, brought forward and held toward the answer, never to an approvable state); when the round
+  asked the office nothing it goes to a person with CPT Studio's never-asked reason.
+- **The section markers' words are named.** Both anesthesia texts name every word the shared section reader treats as
+  a marker - LINE, DX, REVIEW, MISSED, DXREVIEW, DXMISSED, END, and "Diagnosis" followed by a line label - and say
+  no analysis line, bullet, label or heading may begin with one in any letter case, after a dash, a number, a bullet
+  or emphasis, unless it is that marker. The shared reader stays as it is. The texts give no example.
+- Nothing installed carries an anesthesia round, so the texts stay `anesthesia@1` until the first install.
