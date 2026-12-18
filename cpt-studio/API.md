@@ -265,20 +265,27 @@ allows, then, where that cut spreads any, the least sum of the cuts' spreads, ea
 all three, nearest its aim on a tie (repair rounds 3 and 4, the lead's D1104 and D1106; a known limit, R46E-CROSS-1: a
 row of little ink - a line's ascender tips or descender tails - can be more even than a photo's row, so where a photo
 forces the worst up a cut can still run through a line, where keeping every line whole takes a more uneven worst, more
-pages or a greater sum) - its rows' spreads read within a budget of 50,000 rows a file, a page past it cut by round 2's
-rule, none read: the fewest pages, each cut at the most even row of a window around its aim (repair round 5, the lead's
-D1110: a picture at least 1,000 pixels wide keeps the rule above alone, and the lens's scan of 39 tall frames, which
-round 4 could not make in its time, is made within it again; known limits: a page past the budget can be cut through a
-line as round 2 cut it, and a screenshot with no row of one grey - on a gradient across, or with a rule down its full
-height - takes up to about half a second and a few pages more than round 2, to keep its lines whole) - so none is a
-sliver or wider than it is tall (but a strip under 1.5 rows across, which may take pages of one row: over a row across
-wider than tall, under half a row across more than twice as tall as wide), in order and with nothing dropped, each at
-the picture's own pixels (every page of one picture at one pixel scale, at most 3,300 on its longer side: repair round
-5, the lead's D1110); a page of more than 50 million pixels, more than 200 pages - cut pages counted - one more than
-three times as wide as it is tall (a panorama), or a PDF too large to send (refused once its pages' pictures pass the
-limit; a cut picture's pages are at one pixel scale, so its PDF is about round 2's - at most 1.003 times measured - and
-one round 2 made just under the limit could pass it) is refused, never decoded past its size; each page's picture is its
-pixels alone, with no
+pages or a greater sum) - its rows' spreads read within a budget of 50 million pixels a file (the rows read times
+their width), a page past it cut by round 2's rule, none read: the fewest pages, each cut at the most even row of a
+window around its aim (repair rounds 5 and 6, the lead's D1110 and D1115: every picture within 50 million pixels keeps
+the rule above alone, however narrow, and the lens's scan of 39 tall frames, which round 4 could not make in its time,
+is made within it again; known limits: a scan's page past the budget can be cut through a line as round 2 cut it, and a
+picture with no row of one grey - a screenshot on a gradient across, or with a rule down its full height - takes longer
+than round 2, more the more of its pixels are read, and a few pages more, to keep its lines whole: up to about 1.2 s
+more for a phone screenshot on a gradient, at most 2.4 s measured, for a picture built to read slowest) - so
+none is a sliver or wider than it is tall (but a strip under 1.5 rows across, which may take pages of one row: over a
+row across wider than tall, under half a row across more than twice as tall as wide), in order and with nothing
+dropped, each at the picture's own pixels and mode (a page longer than 3,300 pixels scaled down to it, any other kept
+as it is, a two-tone one two-tone: repair round 6, the lead's D1115; a page whose pixels are not square is read by the
+page check lower across than down by its pixel's aspect where each is wider than tall, as round 2 drew it); a page of
+more than 50 million pixels, more than 200 pages - cut pages counted - one more than three times as wide as it is tall
+(a panorama),
+or a PDF too large to send (where a cut picture's pages - more, shorter pages than round 2's, each scaled down less -
+pass the limit, the whole file is made again with round 2's cut, round 2's PDF byte for byte, and refused only where
+that passes it too: repair round 6, the lead's D1115; a known limit: the first making's time up to the limit is added,
+so a file round 2 makes or refuses in more than about half its time limit, whose cut pages pass the limit only late,
+can pass that time limit and fail where round 2 did not) is refused, never decoded past its size; each page's picture
+is its pixels alone, with no
 comment, text chunk, XMP or EXIF of the upload). The original is stored exactly as uploaded (under a stored
 name with no suffix, one release 4.5 reads after a switch-back: R46-SEC-1); the PDF is the
 round's view, and its pages are what the page check reads - a picture page as a scan.

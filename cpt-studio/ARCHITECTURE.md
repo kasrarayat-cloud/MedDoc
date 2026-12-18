@@ -905,15 +905,19 @@ cutting ends every page but the last at one; one pass for the least worst - of t
 the pages left are no more, else of a cutting of any count, `_least_worst` - and only where the latter's fewest pages
 pass the pages left a pass a spare page or a halving search over the distinct spreads above it, `_fewest`; one more pass
 for the sum, `_fewest_sum` - repair round 4, the re-attack's R46E-TIME-1, the lead's D1106; and within a file's budget,
-`SPREAD_BUDGET`, 50,000 rows whose spread is read (`_Budget`, spent frame by frame): a frame whose rows to read would
-pass what is left is cut by round 2's rule, none read - the fewest pages, each cut at the most even row of a window
-around its aim (`_fewest_cuts`, 2fd19efe's code) - and every frame takes the one-grey test first, not counted; a picture
-at least 1,000 pixels wide within `MAX_PIXELS` has at most 50,000 rows, so it keeps the exact rule alone - repair round
-5, the re-attack's R46F-TIME-1, the lead's D1110: round 4 read every frame's, and a scan of 39 tall frames round 2 made
-in 43 s ran out of its time; KNOWN LIMITS: a frame past the budget can be cut through a line as round 2 cut it (round
-4's n5), and a screenshot with no row of one grey - on a gradient across, or with a rule down its full height - takes up
-to about half a second and a few pages more than round 2, to keep its lines whole (the re-attack's R46F-TIME-2,
-accepted);
+`SPREAD_BUDGET` (`MAX_PIXELS`) pixels whose spread is read, each frame's rows read times its width (`_Record.left`,
+spent frame by frame): a frame whose pixels to read would pass what is left is cut by round 2's rule, none read - the
+fewest pages, each cut at the most even row of a window around its aim (`_fewest_cuts`, 2fd19efe's code) - and every
+frame takes the one-grey test first, not counted; a picture has fewer rows a page can end at than rows, so every
+picture within `MAX_PIXELS` keeps the exact rule alone, however narrow - repair round 5, the re-attack's R46F-TIME-1,
+the lead's D1110: round 4 read every frame's, and a scan of 39 tall frames round 2 made in 43 s ran out of its time;
+counted in pixels by repair round 6, the re-attack's R46G-PHONE-1, the lead's D1115: round 5's 50,000 rows sent a
+750-wide phone screenshot past them to round 2's rule, through its lines; KNOWN LIMITS: a scan's frame past the budget
+can be cut through a line as round 2 cut it, and a picture with no row of one grey - on a gradient across, or with a
+rule down its full height - takes longer than round 2 by a time that grows with its pixels read, up to `MAX_PIXELS`,
+and a few pages more, to keep its lines whole (the re-attack's R46F-TIME-2, accepted; its bound, the re-attack's
+R46G-WORDS-1, measured through the bounded child: up to about 1.2 s for a phone screenshot on a gradient across, at
+most 2.4 s for a picture built to read slowest);
 repair round 3, the re-attack's R46D-CP-1, the lead's D1104 - round 2 kept the fewest pages, and where they left fewer
 rows to spare than a line is tall its cut crossed a line) - KNOWN LIMIT (R46E-CROSS-1): a row of little ink, a line's
 ascender tips or descender tails, can be more even than a photo's row, so where a photo forces the worst up a cut can
@@ -922,14 +926,23 @@ row dropped or repeated, every cut page at one scale and counted toward `MAX_PAG
 and one more than three times as wide
 as tall - a panorama - refused (`TOO_WIDE`); transparency on white, palette, CMYK and the
 like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches),
-every page of a cut picture whose most rows pass `MAX_SIDE` and its width at one pixel scale, a page of its most rows'
-(`scaled`, its whole pixels rounded up: repair round 5, the re-attack's R46F-WORDS-1, the lead's D1110);
+a smaller page kept at its pixels and mode, a two-tone one two-tone (`scaled`, 2fd19efe's: repair round 6, the
+re-attack's R46G-SCALE-1 and R46G-SCALE-2, the lead's D1115 - round 5's one pixel scale for a cut picture redrew pages
+below their own pixels), so a page whose pixels are not square is read by the page check lower across than down by its
+pixel's aspect where each is wider than tall, as round 2 drew it (the re-attack's R46G-WORDS-2);
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
 written object by object with no date, producer or EXIF, and each picture its pixels alone - no comment, text
 chunk, XMP or colour profile of the upload (`encode` empties the page's metadata first; the security lens's
-R46-SEC-2) - so the same picture always gives the same bytes; a picture is refused as too large once its pages'
-pictures pass `MAX_PDF_BYTES` (a cut picture's pages at one pixel scale, so its PDF is about round 2's - at most 1.003
-times measured, repair round 5, the lead's D1110 - and one round 2 made just under `MAX_PDF_BYTES` could pass it).
+R46-SEC-2) - so the same picture always gives the same bytes. A cut picture's more, shorter pages, each scaled down
+less, can make a PDF larger than round 2's (the re-attack's R46F-WORDS-1), so a file is built first with the exact cuts
+(`_made`, `_pages`) and, where its pages' pictures pass `MAX_PDF_BYTES` - that build stopping at that page, `_PastCap` -
+or its PDF does, built again with round 2's cut on every frame and its scaling, round 2's PDF byte for byte, refused as
+too large only where that passes `MAX_PDF_BYTES` too (repair round 6, the byte fallback, the lead's D1115); the second
+build takes back unread the pages of each frame the first made as round 2 makes them, and the frame the first stopped
+in (`_Record.kept`, `_Record.held`). KNOWN LIMIT: the first build's time up to `MAX_PDF_BYTES` is added to the
+second's, so a file round 2 makes or refuses in more than about half `CONVERT_SECONDS`, whose exact pages pass
+`MAX_PDF_BYTES` only late, can pass that time limit and fail where round 2 did not (a TIFF of 34 tall frames round 2
+makes in 53 s fails at 70 s).
 HEIC/HEIF
 needs pillow-heif (requirements.txt); a file it cannot open is refused, never decoded otherwise. The original stays
 stored exactly as uploaded - under a stored name with no suffix (`storage.STORED_SUFFIXES`: release 4.5's `.pdf`,

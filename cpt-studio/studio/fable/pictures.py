@@ -60,13 +60,16 @@ What the child does, in order, and why:
   they can decide the cut (repair round 4, R46E-TIME-1: round 3 read every row's spread, and a scan round 2 made in 45 s
   ran out of its time): first whether each row a page can end at, in some such cutting, is of one grey, then a row's
   spread only where no such cutting ends every page but the last at one - and only within its file's budget,
-  SPREAD_BUDGET rows whose spread is read, spent frame by frame (repair round 5, the re-attack's R46F-TIME-1, the lead's
-  D1110: round 4 read them all, and a scan round 2 made in 43 s ran out of its time). A frame whose rows to read would
-  pass what its file has left is cut by round 2's rule instead, none of them read: the fewest pages, each cut at the
-  most even row of a window of a sixth of a page of the most rows around its aim (round 2's code: its cuts exactly).
-  Every frame takes the one-grey test first, not counted; a picture at least 1,000 pixels wide within MAX_PIXELS has at
-  most 50,000 rows, so every such picture alone keeps the exact rule, and a scan of tall frames with no row of one grey
-  reads its first frames' rows and cuts the rest by round 2's rule (the lens's bigS_39.tif: the first of its 39). So
+  SPREAD_BUDGET pixels whose spread is read, each frame's rows read times its width, spent frame by frame (repair round
+  5, the re-attack's R46F-TIME-1, the lead's D1110: round 4 read them all, and a scan round 2 made in 43 s ran out of
+  its time; counted in pixels by repair round 6, the re-attack's R46G-PHONE-1, the lead's D1115: round 5 counted 50,000
+  rows, so a 750-wide phone screenshot past them was cut by round 2's rule, through its lines). A frame whose pixels to
+  read would pass what its file has left is cut by round 2's rule instead, none of them read: the fewest pages, each
+  cut at the most even row of a window of a sixth of a page of the most rows around its aim (round 2's code: its cuts
+  exactly). Every frame takes the one-grey test first, not counted; a picture has fewer rows a page can end at than it
+  has rows, so every picture within MAX_PIXELS alone keeps the exact rule, however narrow, and a scan of tall frames
+  with no row of one grey reads its first frames' rows, one picture's pixels at most, and cuts the rest by round 2's
+  rule (the lens's bigS_39.tif: the first of its 39). So
   wherever some such cutting ends every page but the last at a row of one grey, every page but the last ends at one:
   the lens's 1170 x 14000 screenshot, whose fewest pages, six, cannot keep every line whole, is cut into seven that do.
   KNOWN LIMIT (the re-attack's R46E-CROSS-1,
@@ -76,25 +79,29 @@ What the child does, in order, and why:
   each of the 118 heights where the round-3 lens's photo sweeps still find one, keeping the lines whole at the same
   worst takes one page more). KNOWN LIMIT (n5, recorded in the lead's D1110): a frame past the budget is cut as round
   2 cut it, so where its fewest pages leave fewer rows to spare than a line of text is tall, a cut can run through a
-  line - a picture under 1,000 pixels wide with more than 50,000 rows to read (round 4's n5_spare17.png, 177 x
-  258,500), or a scan's later frames. KNOWN LIMIT (the re-attack's R46F-TIME-2, accepted by the lead's D1110): a
-  realistic picture with no row of one grey - a screenshot on a soft gradient across, or with a rule down its full
-  height - keeps the exact rule, reading its rows: up to about half a second more than round 2, and a few pages more,
+  line - a scan's frames after those that spent its budget; no picture alone (round 4's n5_spare17.png, 177 x 258,500
+  at 100 x 400 dpi, keeps the exact rule again since repair round 6). KNOWN LIMIT (the re-attack's R46F-TIME-2,
+  accepted by the lead's D1110; its bound measured by repair round 6, the re-attack's R46G-WORDS-1, the lead's D1115):
+  a picture with no row of one grey - a screenshot on a soft gradient across, or with a rule down its full height -
+  keeps the exact rule, reading its rows' spreads, so it takes longer than round 2 by a time that grows with the pixels
+  read, up to MAX_PIXELS - through the bounded child up to about 1.2 s more for a phone screenshot on a gradient
+  across (the lens's 750 x 60,000: 2.52 s against 1.30 s; 750 x 66,666, MAX_PIXELS: 2.84 s against 1.84 s), and at most
+  2.4 s measured, for a picture built to read slowest (n5_spare17.png: 2.95 s against 0.56 s) - and a few pages more,
   to keep its lines whole (the lens's 1170 x 30,000 gradient screenshot: 13 pages from round 2, 13 to 16 from rounds 4
-  and 5). The next page begins with the row after a cut and the last holds what is left: no row is
-  dropped or repeated and the pages stay in order. A wide one (a panorama) is refused (TOO_WIDE): it is no page of a
+  to 6). The next page begins with the row after a cut and the last holds what is left: no row is dropped or repeated
+  and the pages stay in order. A wide one (a panorama) is refused (TOO_WIDE): it is no page of a
   document, and cut it would split each line of its text.
 - Colours a PDF picture cannot hold as they are become ones it can: transparency is laid on white; palette, CMYK, YCbCr,
   LAB and HSV pictures become RGB; 16-bit grey becomes 8-bit grey (a 32-bit grey whose values fit 16 bits likewise);
   two-tone pages stay two-tone. A floating-point or otherwise unreadable picture is refused.
 - A page longer than MAX_SIDE pixels on its longer side is scaled down to it (LANCZOS; its shape kept, its pixels'
-  figures read before); a smaller page keeps its pixels. Where the most rows a page cut from a picture holds pass both
-  MAX_SIDE and its width, every page cut from it is scaled by the one factor that scales a page of its width and most
-  rows to MAX_SIDE, its whole pixels rounded up (repair round 5, the re-attack's R46F-WORDS-1, the lead's D1110: round
-  4 scaled each cut page on its own, so more, shorter pages kept more pixels and a PDF grew past round 2's): 300 pixels
-  an inch of its drawn size, or a pixel's rounding more, whatever its cutting. Any other cut picture's pages are at one
-  scale as before: none scaled where its width and most rows are within MAX_SIDE (every phone screenshot's), else each
-  by its width's factor. The pixel ceilings and MAX_SIDE count pixels, whatever their shape.
+  figures read before); a smaller page keeps its pixels and its mode, a two-tone page two-tone (repair round 6, the
+  re-attack's R46G-SCALE-1 and R46G-SCALE-2, the lead's D1115: round 5 drew every page of a cut picture whose most rows
+  passed MAX_SIDE at one pixel scale, so pages within MAX_SIDE lost pixels, two-tone pages became grey JPEGs and every
+  page paid a resize). The pixel ceilings and MAX_SIDE count pixels, whatever their shape, so the page check reads a
+  page whose pixels are not square lower across than down by its pixel's aspect where each is wider than tall, as
+  round 2 drew it (the re-attack's R46G-WORDS-2): 1,000 x 16,000 at 100 x 250 dots an inch is read at 150 pixels an
+  inch across and 375 down.
 - Each page is one picture covering one PDF page whose longer side is PAGE_LONG_SIDE points (11 inches, a Letter page's
   longer side) and whose shape is the page's own (page_size) - so release 4.5's page check reads it exactly as it reads
   a scanned page: a picture, low_resolution
@@ -106,12 +113,22 @@ What the child does, in order, and why:
   location stays in the original alone), and each picture its pixels alone: no comment, text chunk, XMP or colour
   profile of the upload (release 4.6, R46-SEC-2: encode) - so the same picture always gives the same bytes and a
   later round reads back
-  the same stored view (studio.jobs._keep_view). A picture is refused (TOO_LARGE) once its pages' pictures, as they
-  are encoded, pass docx_package.MAX_PDF_BYTES, the most a request can carry - before any more is encoded. A cut
-  picture's pages are at one pixel scale (above), so its PDF is about round 2's: at most 1.003 times on the lens's and
-  round 4's byte probes (repair round 5, the lead's D1110; round 4's grew to 2.15 times, and were refused where round 2
-  made them) - its whole pixels rounded up, and a page beyond round 2's fewest has its own JPEG header - so a PDF round
-  2 made just under MAX_PDF_BYTES could pass it and be refused.
+  the same stored view (studio.jobs._keep_view). A cut picture's pages can hold more pixels than round 2's - more,
+  shorter pages, each scaled down less by MAX_SIDE - so its PDF can be larger (repair round 4: 2,996 x 16,540 of text
+  set solid, 26.9 MB where round 2 made 12.5 MB, the re-attack's R46F-WORDS-1). A file is built first by the exact
+  cuts, and where its pages' pictures, as they are encoded, pass docx_package.MAX_PDF_BYTES, the most a request can
+  carry, that build stops at that page, before any more is encoded. Where they passed it, or its PDF does, the whole
+  file is built again with round 2's cut on every frame (_fewest_cuts) and its scaling - round 2's PDF, byte for byte -
+  and refused (TOO_LARGE) only where that passes MAX_PDF_BYTES too (repair round 6, the byte fallback: the re-attack's
+  R46G-SCALE-1, the lead's D1115). The second build takes back unread the pages of each frame the first made as round
+  2 makes them (not cut, cut into one page, or by round 2's rule past the budget) and the frame the first stopped in,
+  and reads every other frame again. KNOWN LIMIT (repair round 6): the first build's time up to the page that passed
+  MAX_PDF_BYTES is added to the second's - through the bounded child 2,996 x 16,540 of text set solid takes 4.25 s
+  against round 2's 2.33 s, and a TIFF of 16 tall frames whose exact pages pass the limit in its last frame 37.4 s
+  against round 2's 24.6 s - so a file whose exact pages pass MAX_PDF_BYTES only late, which round 2 makes or refuses
+  in more than about half CONVERT_SECONDS, can pass that time limit and fail where round 2 did not: a TIFF of 34 such
+  frames that round 2 makes in 53 s fails at 70 s, and the round-5 lens's 66 tall colour frames, which round 2 refuses
+  as too large in 41 to 44 s, are refused at 66 to 69 s or, under load, fail at 70 s.
 
 The ceilings, and why these:
 - MAX_BYTES, 15 MiB: the upload's own limit (settings.MAX_UPLOAD_BYTES; the converter takes no more, MAX_REQUEST_BYTES;
@@ -125,11 +142,13 @@ The ceilings, and why these:
   two equal), so every page of a scan is checked.
 - MAX_SIDE, 3,300 pixels: 300 pixels an inch on an 11-inch page, the resolution documents are scanned at; nothing a
   reader or the coding review can use is lost, and a 48-megapixel photo's page stays a few megabytes.
-- SPREAD_BUDGET, 50,000 rows a file whose spread is read (repair round 5, the lead's D1110): a picture at least 1,000
-  pixels wide within MAX_PIXELS has at most 50,000 rows, so every such picture alone keeps the exact rule, whatever its
-  figures; reading that many and deciding the cut over them adds at most about 2.5 s to round 2's time (measured
-  through the bounded child on pictures built to read slowest: 0.9 s for 48,001 rows 1,000 pixels wide, 2.4 s for
-  49,032 rows 8,164 pixels wide), where round 4 read every frame's.
+- SPREAD_BUDGET, MAX_PIXELS pixels a file whose spread is read, its rows read times their width (repair round 5, the
+  lead's D1110; in pixels since repair round 6, the re-attack's R46G-PHONE-1, the lead's D1115): a picture has fewer
+  rows a page can end at than rows, so every picture within MAX_PIXELS alone keeps the exact rule, whatever its width or
+  figures, and a file of many frames reads one picture's pixels at most; reading them and deciding the cut over them
+  added at most 2.4 s to round 2's time where measured through the bounded child, on pictures built to read slowest
+  (1.0 s for 1,000 x 50,000 with no row of one grey, 48,001 rows read; 2.4 s for round 4's n5_spare17.png, 177 x
+  258,500 at 100 x 400 dpi, 257,085 rows read and a halving search over them), where round 4 read every frame's.
 - MAX_RATIO 3, CUT_RATIO 2 (the lead's D1091): a Letter page is 1.29 times as tall as wide, a phone's screen about
   2.2; past three times, one page would shrink a picture's text below what a reader or the coding review can use. A
   cut page of at most twice its width keeps a phone screenshot's pixels (1,170 wide: 5.5 inches at 213 an inch), and
