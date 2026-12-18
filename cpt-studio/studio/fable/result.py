@@ -443,6 +443,14 @@ other status keeps it, and no check changes anything else of a line. A block tha
 them (the unread block's rule holds its line). The floor under the always-ask
 rule - a ready time line in a round with no office answer held, keyed on the kind its block declares - is S2's, built
 in its fourth and fifth repairs (_timed, _declared_kind: such a line waits for the office), and stands.
+Item 2, the stated-review hold (the plan's section 5): a review placed on a line whose correct_anesthesia states other
+minutes, segments, kind, provider or add_on_to than the line's block that reads - each read as the block's own reading
+reads it, null a value where the form gives null a meaning (minutes, add_on_to) - holds a ready line the same way,
+CPT Studio's reason naming the fields (STATED_ANESTHESIA), after the block's own sentences; a correct_anesthesia that
+is no object can only hold (STATED_ANESTHESIA_UNREAD). Read leniently: left out, null or blank it states nothing, and
+it stays out of the form's gap walk (_FORM_UNREAD) - a deviation from Clarification 7's "every key read is required",
+recorded for the lead. The second check's details are read for the hold alone; copying them onto the line's second
+check is the surfaces' step (the plan's section 7), not built here.
 """
 from __future__ import annotations
 
@@ -648,6 +656,17 @@ ADD_ON_TO_UNREAD = "This line is an add-on to {primary}, whose anesthesia detail
 ADD_ON_TO_NOT_SUPPORTED = 'This line is an add-on to {primary}, which the round rules not supported.'
 MINUTES_APART = 'Code {code} is on the time lines of different providers ({lines}) with different minutes ({minutes}).'
 _DAY_MINUTES = 24 * 60  # the clock's day: a segment's times carry no date of their own
+# The anesthesia build's S5, item 2 (the plan's section 5: "a review that states different minutes, segments, kind,
+# provider or add_on_to holds a ready line"): CPT Studio's own reason on a ready line a review placed on it states other
+# anesthesia details of (_stated_holds) - the fields it states otherwise, named in the form's order - or whose stated
+# details cannot be read at all; each field's name as the sentence gives it
+STATED_ANESTHESIA = 'The second check gave other anesthesia details for this line: {fields}.'
+STATED_ANESTHESIA_UNREAD = "The second check's anesthesia details for this line could not be read."
+_STATED_ANESTHESIA = (('minutes', 'its minutes'), ('segments', 'its time segments'), ('kind', 'its kind'),
+                      ('provider', 'its provider'), ('add_on_to', 'the line it is an add-on to'))
+_STATED_NULLABLE = ('minutes', 'add_on_to')  # where the form gives null a meaning: no minutes, no primary
+if not {field for field, _name in _STATED_ANESTHESIA} | set(_STATED_NULLABLE) <= set(ANESTHESIA_FIELDS):
+    raise AssertionError('the stated-review hold names a field the anesthesia contract does not give')
 # S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring): the form each anesthesia text
 # gives its final answer - from 'Use this shape:' to the paragraph after it, read as JSON at import, found exactly once
 # in each text or the import fails -, so a key the form requires is read from the text the coder is sent and never
@@ -668,7 +687,11 @@ _DAY_MINUTES = 24 * 60  # the clock's day: a segment's times carry no date of th
 # list or an object where it gives a code or a word, a single value where it gives a list (of objects or of words), a
 # number for a code or a word, text where it gives a whole number, no object where it gives a line's block (or a
 # block's procedure) - its items (the eleventh repair, R11-2: an item of a list of words that is not text) and a
-# block's own values (R11-3) among them
+# block's own values (R11-3) among them. The anesthesia build's S5, item 2: a review's correct_anesthesia is now read,
+# by the stated-review hold alone (_stated_holds), and stays out of the gaps on purpose - read leniently, as a
+# correct_* field of a DX round is (_said): left out, null or blank it states nothing, and a value it cannot read can
+# only hold its line; making it a key the walk requires (a review leaving it out holding the whole round) is not built
+# here and is left to the lead's decision
 _FORM_LEAD = 'Use this shape:\n\n'
 _FORM_UNREAD = ('document_kind', 'services_found', CORRECT_ANESTHESIA)
 _UNWRITTEN = object()  # a key an answer left out (R9-4): no value a parsed answer can hold
@@ -1006,8 +1029,9 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     The anesthesia build's S5 (module docstring), with ``anesthesia`` alone: a review's correct_modifiers is compared
     with its line's in order, not as a multiset (item 3); and each line's block is checked (_block_holds, item 1) - a
     ready line whose block fails a check goes to needs_review with CPT Studio's reason, the check's sentences, and
-    nothing else of it changes. ``service_date`` (read only with ``anesthesia``): the round's date of service, a date or
-    None - studio.jobs passes _lists_date's - which a block's date is checked against."""
+    nothing else of it changes -, as is a ready line a review placed on it states other minutes, segments, kind,
+    provider or add_on_to of (_stated_holds, item 2). ``service_date`` (read only with ``anesthesia``): the round's date
+    of service, a date or None - studio.jobs passes _lists_date's - which a block's date is checked against."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered, service_date=service_date)[0]
 
@@ -1231,12 +1255,16 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # the anesthesia build's S5, item 1 (the plan's section 6; the rulings' "Holds never change a line"): each
         # block's checks (_block_holds) - after every rule above, so the lines they read are the round's, and a ready
         # line alone moves, to needs_review with the checks' sentences as CPT Studio's reason; every other status, and
-        # everything of a line but its status and reason, as it was
-        holds = _block_holds(codes, blocks, service_date)
+        # everything of a line but its status and reason, as it was. And item 2 (the plan's section 5): a review placed
+        # on a line stating other minutes, segments, kind, provider or add_on_to holds it the same way, its sentence
+        # after the block's own (_stated_holds)
+        holds, stated = _block_holds(codes, blocks, service_date), _stated_holds(checker, by_label, lines + missed,
+                                                                                 codes, blocks)
         for row in codes:
-            if row['status'] == READY and row['line'] in holds:
+            reasons = holds.get(row['line'], []) + stated.get(row['line'], [])
+            if row['status'] == READY and reasons:
                 row['status'] = NEEDS_REVIEW
-                row.setdefault('studio_reason', ' '.join(holds[row['line']]))
+                row.setdefault('studio_reason', ' '.join(reasons))
     if gaps:  # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): a final answer that lacks a key its
         # form requires fails the round closed toward a person - every ready line, code or diagnosis, to needs_review,
         # no other status moved (a waiting line stays waiting, a not_supported line not_supported: S2-CLIN-1), CPT
@@ -2516,8 +2544,69 @@ def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date]) 
 
 
 def _and(items: list[str]) -> str:
-    """Line labels as a sentence names them: 'L2', 'L2 and L3', 'L2, L3 and L4'."""
+    """Line labels as a sentence names them: 'L2', 'L2 and L3', 'L2, L3 and L4' (and so any names)."""
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _stated_holds(checker: dict, by_label: dict[str, dict], every: list[dict], codes: list[dict],
+                  blocks: list) -> dict[str, list[str]]:
+    """The anesthesia build's S5, item 2 (the plan's section 5: "a review that states different minutes, segments, kind,
+    provider or add_on_to holds a ready line"), read only in an anesthesia round, beside _block_holds: {the label of a
+    reader line whose block reads: CPT Studio's sentence} for each line a review placed on it (combine's own placement:
+    _review, _placement - its line and its code; ``by_label`` and ``every`` as combine reads them) states other
+    anesthesia details of - its correct_anesthesia read field by field against the line's block as read (_states_other),
+    the fields it states otherwise named in the form's order (STATED_ANESTHESIA) -, or states them in a value that is no
+    object at all (STATED_ANESTHESIA_UNREAD: what it states cannot be read, so it can only hold, as D-R32-1 reads a
+    stated field of another shape in every other round). A correct_anesthesia left out, null or blank states nothing, as
+    a correct_* field left out does (_said): it is no key the form walk requires (_FORM_UNREAD), so a review that leaves
+    it out says nothing of the block, never that it agrees. Whatever its verdict - a disagreement leaves a line ready
+    only where D-R32-6 carries it -, combine moves only a ready line, to needs_review, its block's own sentences first;
+    nothing of the line changes, and the review's details are not copied anywhere. The date, physical status, mode and
+    procedure a review states are not read (the plan names five fields)."""
+    block_of = {row['line']: block for row, block in zip(codes, blocks)}
+    out = {}
+    for item in checker.get('reviews') or ():
+        label, _hits = _placement(_review(item), by_label, every)
+        block = block_of.get(label) if label is not None else None
+        stated = item.get(CORRECT_ANESTHESIA) if isinstance(item, dict) else None
+        if block is None or stated is None or (isinstance(stated, str) and not stated.strip()):
+            continue
+        if not isinstance(stated, dict):
+            text = STATED_ANESTHESIA_UNREAD
+        else:
+            fields = [name for field, name in _STATED_ANESTHESIA if _states_other(field, stated, block)]
+            if not fields:
+                continue
+            text = STATED_ANESTHESIA.format(fields=_and(fields))
+        if text not in out.get(label, ()):
+            out.setdefault(label, []).append(text)
+    return out
+
+
+def _states_other(field: str, stated: dict, block: dict) -> bool:
+    """S5, item 2: whether a review's correct_anesthesia (``stated``, an object) states ``field`` otherwise than the
+    line's ``block`` (as anesthesia_block reads it). A field it leaves out, or writes as blank text, states nothing;
+    null states nothing where the form gives the field no null (kind, provider, segments) and states that null where it
+    does (minutes and add_on_to: no minutes, no primary - _STATED_NULLABLE); any other value is read as the block's own
+    reading reads it - minutes a whole number, a JSON integer or ASCII digits (_minutes); segments a list of {start,
+    stop}, each HH:MM, compared in order; kind, provider and add_on_to text, exactly - and one that cannot be so read
+    states another value, so it can only hold. Plumbing only: what Fable wrote compared with what Fable wrote (D358)."""
+    if field not in stated:
+        return False
+    value = stated[field]
+    if isinstance(value, str) and not value.strip():
+        return False
+    if value is None:
+        return field in _STATED_NULLABLE and block[field] is not None
+    if field == 'minutes':
+        read, minutes = _minutes(value)
+        return not read or minutes != block['minutes']
+    if field == 'segments':
+        if not isinstance(value, list) or not all(_segment(item) for item in value):
+            return True
+        return [(item['start'], item['stop']) for item in value] != [
+            (item['start'], item['stop']) for item in block['segments']]
+    return value != block[field]
 
 
 def _times(segments: list) -> tuple[list[str], Optional[int]]:

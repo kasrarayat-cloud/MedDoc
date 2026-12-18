@@ -175,6 +175,11 @@
   line whose block does not read: each held) and one code on two providers' time lines with equal minutes; a waiting
   line counts and stays waiting; the line's own sentences first. WaitingStaysWaitingTests' answered round, whose ready
   time line shares its provider with two waiting primary time lines, is amended on purpose: held (TWO_PRIMARIES).
+  Item 2 (StatedReviewTests): a review placed on a line whose correct_anesthesia states other minutes, segments, kind,
+  provider or add_on_to holds a ready line, naming the fields in the form's order, after the block's own sentences; one
+  that is no object, or a field in a value its reading cannot read, can only hold; left out, null or blank - or null
+  where the form gives no null - it states nothing, and null minutes or add_on_to state no minutes or no primary; the
+  other four fields are not read; every other status and round, and a line whose own block does not read, as before.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -4431,3 +4436,132 @@ class CrossLineChecksTests(SimpleTestCase):
                           answered=False)
         self.assertEqual(found, {'L1': ('needs_review', result.DIRECTION_UNASKED),
                                  'L2': ('needs_review', result.ADD_ON_NO_LINE.format(primary='L7'))})
+
+
+class StatedReviewTests(SimpleTestCase):
+    """The anesthesia build's S5, item 2 (the plan's section 5: "a review that states different minutes, segments,
+    kind, provider or add_on_to holds a ready line"): in an anesthesia round a review placed on a line whose
+    correct_anesthesia states one of those five otherwise than the line's block (each read as the block's own reading
+    reads it) holds a ready line - needs_review, CPT Studio's sentence naming the fields in the form's order -, and one
+    that is no object can only hold; left out, null or blank it states nothing, as does a field it leaves out, writes
+    blank, or writes null where the form gives the field no null; the other four fields are not read. Every other
+    status, every other round, and a line whose own block does not read are as before. Synthetic values in the code
+    shape, never coding advice."""
+
+    def row(self, stated, *, status='ready', block=None, answered=True, verdict='agree', anesthesia=True,
+            **review_fields):
+        """The row of a one-line round whose line carries ``block`` (f.anesthesia() by default) and whose review, saying
+        ``verdict``, states ``stated`` as its correct_anesthesia (left out for the sentinel 'absent')."""
+        reader, checker = round_of([coded(TIME, status, block)])
+        review = checker['reviews'][0]
+        review.update(verdict=verdict, **review_fields)
+        if stated != 'absent':
+            review['correct_anesthesia'] = stated
+        if not anesthesia:
+            reader = stripped(reader)
+        (row,) = combine(reader, checker, diagnoses=True, anesthesia=anesthesia, answered=answered)['codes']
+        return row
+
+    def assert_stated(self, stated, *names, **kwargs):
+        row = self.row(stated, **kwargs)
+        text = result.STATED_ANESTHESIA.format(fields=result._and(list(names))) if names else None
+        self.assertEqual((row['status'], row.get('studio_reason')), ('needs_review', text) if text else ('ready', None))
+
+    def test_s5_each_of_the_five_fields_stated_otherwise_holds_a_ready_line(self):
+        block = f.anesthesia()
+        for changes, name in (({'minutes': 25}, 'its minutes'),
+                              ({'segments': [{'start': '08:02', 'stop': '08:25'}]}, 'its time segments'),
+                              ({'kind': 'separate'}, 'its kind'),
+                              ({'provider': 'anesthesiologist'}, 'its provider'),
+                              ({'add_on_to': 'L1'}, 'the line it is an add-on to')):
+            with self.subTest(changes=changes):
+                self.assert_stated({**block, **changes}, name)
+        self.assert_stated({**block, 'minutes': 25, 'provider': 'anesthesiologist', 'segments': []},
+                           'its minutes', 'its time segments', 'its provider')
+        # the stated details as the line's own, or differing only in a field the hold does not read: ready
+        self.assert_stated(dict(block))
+        self.assert_stated({**block, 'date': '2026-10-04', 'mode': 'general', 'physical_status': 'P3',
+                            'procedure': None})
+        self.assert_stated({**block, 'minutes': '27'})  # digits, read as the block reads them
+
+    def test_s5_left_out_null_or_blank_states_nothing_and_null_states_no_minutes_or_no_primary(self):
+        block = f.anesthesia()
+        for stated in ('absent', None, '', '  ', {}):
+            with self.subTest(stated=stated):
+                self.assert_stated(stated)
+        for field in ('kind', 'provider', 'segments'):
+            with self.subTest(null=field):
+                self.assert_stated({**block, field: None})
+        for field in ('minutes', 'add_on_to', 'kind', 'provider'):
+            with self.subTest(blank=field):
+                self.assert_stated({**block, field: ' '})
+        self.assert_stated({**block, 'minutes': None}, 'its minutes')  # the line gives 27: no minutes is other
+        self.assert_stated({**block, 'add_on_to': None})  # the line is no add-on either
+        # an add-on to L1 (its primary listed first): a review stating no primary is other; no minutes is its own
+        add_on = f.anesthesia('qualifying', add_on_to='L1', segments=(), minutes=None)
+        for stated, expected in (({**add_on, 'add_on_to': None}, 'the line it is an add-on to'),
+                                 ({**add_on, 'minutes': None}, None)):
+            reader, checker = round_of([coded(CANDIDATE, 'ready', f.anesthesia()), coded(QUALIFYING, 'ready', add_on)])
+            checker['reviews'][1]['correct_anesthesia'] = stated
+            rows = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
+            self.assertEqual([(row['status'], row.get('studio_reason')) for row in rows], [('ready', None), (
+                ('needs_review', result.STATED_ANESTHESIA.format(fields=expected)) if expected else ('ready', None))])
+
+    def test_s5_a_value_that_cannot_be_read_can_only_hold(self):
+        block = f.anesthesia()
+        for stated in ('same as listed', ['time'], 27, True):
+            with self.subTest(stated=stated):
+                row = self.row(stated)
+                self.assertEqual((row['status'], row['studio_reason']),
+                                 ('needs_review', result.STATED_ANESTHESIA_UNREAD))
+        for changes, name in (({'minutes': 'twenty-seven'}, 'its minutes'), ({'minutes': -1}, 'its minutes'),
+                              ({'minutes': 27.0}, 'its minutes'),
+                              ({'segments': '08:02-08:29'}, 'its time segments'),
+                              ({'segments': [{'start': '08:02', 'stop': None}]}, 'its time segments'),
+                              ({'kind': 'Time'}, 'its kind'), ({'provider': 7}, 'its provider'),
+                              ({'add_on_to': ['L1']}, 'the line it is an add-on to')):
+            with self.subTest(changes=changes):
+                self.assert_stated({**block, **changes}, name)
+
+    def test_s5_only_a_ready_line_moves_and_nothing_else_of_it_changes(self):
+        other = {**f.anesthesia(), 'minutes': 25}
+        for status, verdict, expected in (('needs_answer', 'agree', 'needs_answer'),
+                                          ('not_supported', 'agree', 'not_supported'),
+                                          ('ready', 'disagree', 'needs_review')):
+            with self.subTest(status=status, verdict=verdict):
+                row = self.row(other, status=status, verdict=verdict)
+                self.assertEqual((row['status'], row.get('studio_reason')), (expected, None))
+        held, plain = self.row(other), self.row(other, anesthesia=False)
+        self.assertEqual(plain['status'], 'ready')  # every other round reads none of it
+        self.assertEqual(without(held, 'status', 'studio_reason', 'anesthesia'), without(plain, 'status'))
+        self.assertEqual(held['anesthesia'], f.anesthesia())  # the line's own block, never the review's
+        self.assertNotIn('correct_anesthesia', json.dumps(held['second_check']))  # not copied (the surfaces' step)
+        # a line whose own block does not read is the unread block's rule's alone
+        row = self.row(other, block={**f.anesthesia(), 'mode': 'MAC'})
+        self.assertEqual((row['status'], row['studio_reason']), ('needs_review', result.ANESTHESIA_UNREAD))
+        # round 1: a time line is the floor's, as S2 built it; a ready line of no time is held the same way
+        row = self.row(other, answered=False)
+        self.assertEqual((row['status'], row['studio_reason']), ('needs_review', result.DIRECTION_UNASKED))
+        separate = f.anesthesia('separate', segments=(), minutes=None)
+        row = self.row({**separate, 'provider': 'anesthesiologist'}, block=separate, answered=False)
+        self.assertEqual((row['status'], row['studio_reason']),
+                         ('needs_review', result.STATED_ANESTHESIA.format(fields='its provider')))
+
+    def test_s5_the_block_s_own_sentences_come_first_and_a_review_placed_elsewhere_holds_nothing_here(self):
+        block = f.anesthesia(date='2026-09-30')
+        reader, checker = round_of([coded(TIME, 'ready', block)])
+        checker['reviews'][0]['correct_anesthesia'] = {**block, 'minutes': 25}
+        (row,) = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True,
+                         service_date=date(2026, 10, 5))['codes']
+        self.assertEqual(row['studio_reason'], ' '.join([
+            result.DATE_NOT_THE_SERVICE_DATE.format(date='2026-09-30', service='2026-10-05'),
+            result.STATED_ANESTHESIA.format(fields='its minutes')]))
+        # two lines: the review of L2 states other minutes of L2 alone; L1 stays ready
+        items = [coded(TIME, 'ready', f.anesthesia()),
+                 coded(CANDIDATE, 'ready', f.anesthesia(provider='anesthesiologist'))]
+        reader, checker = round_of(items)
+        checker['reviews'][1]['correct_anesthesia'] = {**items[1]['anesthesia'], 'minutes': 25}
+        rows = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in rows],
+                         [('L1', 'ready', None),
+                          ('L2', 'needs_review', result.STATED_ANESTHESIA.format(fields='its minutes'))])

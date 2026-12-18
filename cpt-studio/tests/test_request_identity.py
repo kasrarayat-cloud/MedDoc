@@ -819,7 +819,11 @@ RELEASE_3_BLOBS = {
     # round's lines not ruled not_supported, one primary time line per provider, an add-on naming a listed primary and
     # one code on two providers' time lines with equal minutes, a ready line failing one held with CPT Studio's reason;
     # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 288e7ece)
-    'studio/fable/result.py': '4e4e23f7ff202c4b0062f9f92b4151b15834d532',
+    # (the anesthesia build's S5, item 2, 2026-12-18 - the plan's section 5: in an anesthesia round a review placed on a
+    # line stating other minutes, segments, kind, provider or add_on_to in its correct_anesthesia holds a ready line,
+    # read leniently and kept out of the form's gaps; combine with ``anesthesia`` only; no coder request's bytes move
+    # and no pin moves; it was 4e4e23f7)
+    'studio/fable/result.py': 'aadbf166f7247b3cbc6354708bb67e837d024609',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
