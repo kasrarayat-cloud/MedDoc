@@ -145,6 +145,12 @@
   person as the complete answer gives it; a marker before the item, or one a line places, reads as before; the
   reader's diagnoses broken the same ways place no review and file no quote on another line's code; the missed codes
   so broken cannot be shown, as before.
+  R11-2 (AnItemOfAListOfWordsInAnotherShapeTests: the eleventh re-attack's silent probe kept): an item of a list of
+  words that is not text - an object, a list, a number, true or false, or null - is a named gap where it stands
+  (GAP_TEXT), the round held, what reads of it read as before; every list of words of either form so written in turn
+  (or, where a reader cannot show such an item, the answer Unreadable as before); text, blank text among it, no gap.
+  ReviewQuestionOfAWaitingLineTests' U2 - a question object written in a review's question_ids - is amended on
+  purpose: a named gap now, the round held beside the question it still asks.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -1257,11 +1263,20 @@ class ReviewQuestionOfAWaitingLineTests(SimpleTestCase):
 
     def test_u1_to_u3_the_second_check_s_question_on_the_waiting_line_s_review_is_asked_and_the_line_waits(self):
         for name, reader, checker in self.cases():
+            # S2's eleventh repair, R11-2 (the lead's D1108; amended on purpose): U2's question object written in its
+            # question_ids is an item of a list of words that is not text, a named gap - the round held, CPT Studio's
+            # reason on the line and the ready diagnosis to a person, the gap named last; what reads of it reads as
+            # before: its question asked about the waiting line, which waits
+            gap = name.startswith('U2')
             for answered in (False, True):  # round 1, and an answered round alike
                 with self.subTest(case=name, answered=answered):
                     combined = combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)
                     (row,) = combined['codes']
-                    self.assertEqual((row['status'], row.get('studio_reason')), ('needs_answer', None))
+                    self.assertEqual((row['status'], row.get('studio_reason')),
+                                     ('needs_answer', result.ANSWER_PART_UNREAD if gap else None))
+                    if gap:
+                        self.assertEqual(combined['problems'][-1], result.GAP_TEXT.format(
+                            answer="second check's", where='reviews item 1, question_ids item 1'))
                     self.assertEqual(combined['questions'], [{'id': 'q1', 'text': self.ASKED, 'lines': ['L1'],
                                                               'codes': [TIME], 'source': 'checker'}])
                     self.assertEqual(derived(combined), state.AWAITING_ANSWER)
@@ -1276,7 +1291,9 @@ class ReviewQuestionOfAWaitingLineTests(SimpleTestCase):
                     self.assertEqual(dx['questions'], [])
                     self.assertEqual(without(row, 'anesthesia', 'status', 'studio_reason'),
                                      without(dx['codes'][0], 'status', 'studio_reason'))
-                    self.assertEqual(combined['diagnoses'], dx['diagnoses'])
+                    held = [{**dx_row, 'status': 'needs_review', 'studio_reason': result.ANSWER_PART_UNREAD}
+                            if dx_row['status'] == 'ready' else dx_row for dx_row in dx['diagnoses']]
+                    self.assertEqual(combined['diagnoses'], held if gap else dx['diagnoses'])
 
     def test_c1_control_the_second_check_s_question_written_with_an_id_is_asked_as_before(self):
         waiting = self.line('needs_answer')
@@ -3738,3 +3755,150 @@ class ABrokenListLosesItsPlacesTests(SimpleTestCase):
                     result.read_checker(checker_message)
                 # were it read, its markers would be read past the break as a broken diagnoses list's are
                 self.assertTrue(all(result.gap_lines(reader, cut).takes(label) for label in ('M1', 'M2', 'M3')))
+
+
+def word_lists(form, value, path=()):
+    """S2's eleventh repair, R11-2: [(path, the form's list)] - every list of words the anesthesia ``form`` gives that
+    ``value`` holds (a list that is not a list of objects: line labels, question ids, modifiers, the documentation
+    problems, a question's affects), the keys no reader reads and each line's block aside, at every level."""
+    out = []
+    if isinstance(form, dict) and isinstance(value, dict):
+        for key, shape in form.items():
+            if key in MissingKeyTests.LEFT_OUT or key in MissingKeyTests.OWN or key not in value:
+                continue
+            if isinstance(shape, list) and not (shape and isinstance(shape[0], dict)):
+                if isinstance(value[key], list):
+                    out.append((path + (key,), shape))
+            else:
+                out += word_lists(shape, value[key], path + (key,))
+    elif isinstance(form, list) and form and isinstance(form[0], dict) and isinstance(value, list):
+        for number, item in enumerate(value):
+            out += word_lists(form[0], item, path + (number,))
+    return out
+
+
+NOT_TEXT = (('an object', {'line': 'D1'}), ('a list', ['D1']), ('a number', 1), ('true', True), ('null', None),
+            ('a fraction', 1.5))
+
+
+class AnItemOfAListOfWordsInAnotherShapeTests(SimpleTestCase):
+    """S2's eleventh repair, R11-2 (the lead's D1108; the rulings' Clarification 10): "a value in a shape the form does
+    not give it" is every value the form gives a shape, items included - an item of a list of words that is not text
+    (an object, a list, a number, true or false, or null) is a named gap where it stands (GAP_TEXT), Clarification 7's
+    round-wide hold applying; what reads of it still reads as before. The eleventh re-attack's probe
+    (verify-r11/test_r11_silent.py) kept as a regression test: in the rich fixture's answered round, each reply written
+    for the complete answer, L2's diagnosis_pointers written [{"line": "D1"}], [["D1"]], [true] or [1], L2's review's
+    correct_diagnosis_pointers and M1's diagnosis_pointers [{"line": "D1"}], L2's question_ids [{"id": "Q9"}] and L2's
+    review's correct_modifiers [{"modifier": "P2"}] - each was read with no gap named, L2 and D1 left ready -: each a
+    named gap now, no line left ready, the row keeping what was written. Then every list of words of either form, its
+    first item written in each shape that is not text in turn: one gap where it stands and the round held, or - where a
+    reader cannot show such an item, a line's modifiers or a question's affects - the answer Unreadable, as before; text,
+    blank text among it, no gap; a DX round reads none of it. Synthetic values in the code shape, never coding
+    advice."""
+
+    @staticmethod
+    def read(reader, checker, cut_reader=None, cut_checker=None, *, answered=True):
+        """The round as studio.jobs reads an anesthesia round (round_reads, then combine), its replies written for the
+        complete answers ``reader`` and ``checker``, their final answers the cut ones."""
+        reader_message, checker_message = written_whole(reader, checker, cut_reader, cut_checker)
+        parsed = result.read_reader(reader_message), result.read_checker(checker_message)
+        reads = result.round_reads(reader_message, checker_message, *parsed, anesthesia=True)
+        return result.combine(*parsed, diagnoses=True, sections_read=reads[0], reader_read=reads[1], anesthesia=True,
+                              answered=answered), parsed
+
+    def test_r11_2_the_lens_s_silent_items_are_named_gaps_and_no_line_is_left_ready(self):
+        reader, checker = rich_round()
+        whole, _parsed = self.read(reader, checker)
+        self.assertEqual(MissingKeyTests.statuses(whole)['L2'], 'ready')
+        self.assertEqual(MissingKeyTests.statuses(whole)['D1'], 'ready')
+        cases = (('reader', ('codes', 1, 'diagnosis_pointers'), [{'line': 'D1'}]),
+                 ('reader', ('codes', 1, 'diagnosis_pointers'), [['D1']]),
+                 ('reader', ('codes', 1, 'diagnosis_pointers'), [True]),
+                 ('reader', ('codes', 1, 'diagnosis_pointers'), [1]),
+                 ('checker', ('reviews', 1, 'correct_diagnosis_pointers'), [{'line': 'D1'}]),
+                 ('checker', ('missed_codes', 0, 'diagnosis_pointers'), [{'line': 'D1'}]),
+                 ('reader', ('codes', 1, 'question_ids'), [{'id': 'Q9'}]),
+                 ('checker', ('reviews', 1, 'correct_modifiers'), [{'modifier': 'P2'}]))
+        for role, path, written in cases:
+            with self.subTest(path=(role, *path), written=written):
+                cut = MissingKeyTests.set_at(reader if role == 'reader' else checker, path, written)
+                combined, parsed = self.read(reader, checker, *((cut, None) if role == 'reader' else (None, cut)))
+                place = f"{ListRequiredTests.place(path)} item 1"
+                gap = result.GAP_TEXT.format(answer="coding review's" if role == 'reader' else "second check's",
+                                             where=place)
+                self.assertEqual([(found.answer, found.part, found.text) for found in result.form_gaps(*parsed)],
+                                 [(role, path[0], gap)])
+                rows = {row['line']: row for row in combined['codes'] + combined['diagnoses']}
+                self.assertNotIn('ready', [row['status'] for row in rows.values()])  # L2 and D1 were left ready
+                self.assertEqual(combined['problems'][-1], gap)
+                for label, row in rows.items():  # never less review than the complete answer gives it
+                    self.assertIn(row['status'], TOWARD[MissingKeyTests.statuses(whole)[label]], label)
+                # what reads still reads as before: the row keeps what was written
+                line = rows['M1' if path[0] == 'missed_codes' else f'L{path[1] + 1}']
+                if path[-1] == 'diagnosis_pointers':
+                    self.assertEqual(line['diagnosis_pointers'], written)
+                elif path[-1] == 'correct_diagnosis_pointers':
+                    self.assertEqual(line['second_check']['diagnosis_pointers'], written)
+                # a DX round of the same answers reads none of it
+                dx = result.combine(*parsed, diagnoses=True, sections_read=True, reader_read=True)
+                self.assertFalse([text for text in dx['problems'] if 'final answer as written' in text])
+
+    def test_every_list_of_words_an_item_in_another_shape_is_a_gap_where_it_stands(self):
+        reader, checker = MissingKeyTests.answers()
+        complete = {answered: MissingKeyTests.statuses(result.combine(
+            reader, checker, diagnoses=True, anesthesia=True, answered=answered, sections_read=True, reader_read=True))
+            for answered in (False, True)}
+        reached = set()
+        for role, answer in (('reader', reader), ('checker', checker)):
+            places = word_lists(MissingKeyTests.form(role), answer)
+            self.assertTrue(places, role)
+            for path, _shape in places:
+                listed = ListRequiredTests.at(answer, path)
+                for name, written in NOT_TEXT:
+                    # the list's first item so written (an empty list given that one item)
+                    changed = MissingKeyTests.set_at(answer, path, [written] + list(listed[1:]))
+                    pair = (changed, checker) if role == 'reader' else (reader, changed)
+                    keys = tuple(step for step in path if isinstance(step, str))
+                    with self.subTest(path=(role, *path), shape=name):
+                        try:  # each final answer alone, as the readers read it
+                            result.read_reader(f.message([f.text_block(f.fenced(pair[0]))]))
+                            result.read_checker(f.message([f.text_block(f.fenced(pair[1]))]))
+                        except result.Unreadable:  # the answer cannot be shown: the round fails, as before
+                            reached.add((role, keys, 'Unreadable'))
+                            continue
+                        reached.add((role, keys, 'gap'))
+                        (gap,) = result.form_gaps(*pair)
+                        self.assertEqual((gap.answer, gap.part, gap.text), (role, path[0], result.GAP_TEXT.format(
+                            answer="coding review's" if role == 'reader' else "second check's",
+                            where=f'{ListRequiredTests.place(path)} item 1')))
+                        for answered in (False, True):
+                            combined = result.combine(*pair, diagnoses=True, anesthesia=True, answered=answered,
+                                                      sections_read=True, reader_read=True)
+                            now = MissingKeyTests.statuses(combined)
+                            self.assertNotIn('ready', now.values())
+                            self.assertTrue(all(row.get('studio_reason') for row in combined['codes']))
+                            self.assertEqual(combined['problems'][-1], gap.text)
+                            for label, status in now.items():
+                                self.assertIn(status, TOWARD[complete[answered][label]], label)
+                        # a DX round of the same answers reads none of it
+                        dx = result.combine(*pair, diagnoses=True)
+                        self.assertFalse([text for text in dx['problems'] if 'final answer as written' in text])
+                # text - blank text among it - is no gap
+                for written in ('x', '', ' '):
+                    changed = MissingKeyTests.set_at(answer, path, [written] + list(listed[1:]))
+                    self.assertEqual(result.form_gaps(*((changed, checker) if role == 'reader'
+                                                        else (reader, changed))), [], (role, path, written))
+        # every list of words of both forms reached, each item in another shape either a gap or an answer that cannot
+        # be shown (a line's modifiers and a question's affects read only text and whole numbers there)
+        found = {(role, keys) for role, keys, _how in reached}
+        self.assertEqual(found, {('reader', ('codes', 'modifiers')), ('reader', ('codes', 'question_ids')),
+                                 ('reader', ('codes', 'diagnosis_pointers')), ('reader', ('diagnoses', 'question_ids')),
+                                 ('reader', ('documentation_problems',)), ('reader', ('questions', 'affects')),
+                                 ('checker', ('reviews', 'correct_modifiers')), ('checker', ('reviews', 'question_ids')),
+                                 ('checker', ('reviews', 'correct_diagnosis_pointers')),
+                                 ('checker', ('missed_codes', 'modifiers')), ('checker', ('missed_codes', 'question_ids')),
+                                 ('checker', ('missed_codes', 'diagnosis_pointers')),
+                                 ('checker', ('diagnosis_reviews', 'question_ids')),
+                                 ('checker', ('missed_diagnoses', 'question_ids')), ('checker', ('questions', 'affects'))})
+        self.assertTrue({('reader', ('codes', 'modifiers'), 'gap'), ('reader', ('codes', 'modifiers'), 'Unreadable'),
+                         ('reader', ('questions', 'affects'), 'Unreadable')} <= reached)
