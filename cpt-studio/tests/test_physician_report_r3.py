@@ -88,6 +88,10 @@ RELEASE_2_REVIEW_QUOTE = "The coding review's quotation, not checked against the
 RELEASE_46_REPORT = (
     (f'REVIEW_QUOTE = "{RELEASE_2_REVIEW_QUOTE}"',
      "REVIEW_QUOTE = 'Quoted by the coding review, not matched to the file word for word'"),
+    # the repair round (the clinical lens's R46-LENS-8): the review-scope row of a report whose every quote is the
+    # coding review's own, in release 4.6's words as REVIEW_QUOTE's were
+    ("return ('Source excerpts', \"The coding review's own quotations, not checked against the document\", True)",
+     "return ('Source excerpts', \"The coding review's own quotations, not matched to the file word for word\", True)"),
 )
 RELEASE_31_REPORT = (
     ("caption='CPT suggestion',", "caption='CPT® suggestion',"),
@@ -877,11 +881,15 @@ class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
                 # round 2 offers no found answer of its own: the answer step changes nothing its draft prints; release
                 # 3.1 (R4-7; its refutation, complete-0): the AMA's line it was drawn with. Release 4.5 (the lead's
                 # D991): no 'pages' - the round has no page check, and its uncited line's per-line note (D988) is the
-                # page's and the API's alone, never printed, so never in a report's state (repair 3 had marked it)
-                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None,
-                                                        'notice': ama.AMA_LINE})
+                # page's and the API's alone, never printed, so never in a report's state (repair 3 had marked it).
+                # Release 4.6 (the clinical lens's R46-LENS-7): 'quotes' - that line's quotes ARE printed, each
+                # labelled REVIEW_QUOTE, so the state carries those words
                 round_ = state.latest_round(enc)
                 self.assertTrue(uncited_lines(round_))
+                self.assertRegex(customer.quote_mark(round_), r'^quotes-[0-9a-f]{32}$')
+                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None,
+                                                        'notice': ama.AMA_LINE,
+                                                        'quotes': customer.quote_mark(round_)})
                 self.assertIsNone(customer.page_mark(round_))
         self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('approved', True)])
 

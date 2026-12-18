@@ -7,9 +7,10 @@ against the document" (the lead's D991) - so a checked round's PDF prints its pa
 against" once for each uncited quote; a report of a round with no check, or a check of every page that found nothing,
 byte for byte as before, with an uncited line or without; the Excel file printing nothing of it; and the state a report
 carries naming the check only when the report prints it, so a report release 4.4 made of a checked round after a
-switch-back is made again and no other report goes stale - a PDF release 4.4 stored of a round it coded, with an uncited
-line or without, is answered as stored, its bytes and its state unchanged, never made again nor counted toward a
-limit. Release 4.6 (R46-6) words them plainly: the section is "Pages to check", the page panel's own heading, each
+switch-back is made again and no other report goes stale - a PDF release 4.4 stored of a round it coded with every
+quoted line cited is answered as stored, its bytes and its state unchanged, never made again nor counted toward a
+limit; with an uncited quote, release 4.6's words for its label make it again, once (the clinical lens's R46-LENS-7:
+the state's 'quotes'). Release 4.6 (R46-6) words them plainly: the section is "Pages to check", the page panel's own heading, each
 uncited quote reads "Quoted by the coding review, not matched to the file word for word" and a noted quote's short
 words say "not matched" (or "matched to hidden text", of a citation) - so a checked round's PDF says "not matched to
 the file word for word" once for each uncited quote. Synthetic rounds only."""
@@ -89,10 +90,11 @@ def doubled(facts, kind=DRAFT, rows=None, citations=None):
 
 def said_of_each_quote(text) -> str:
     """``text`` (a report's) without the review-scope row a report whose every quote is the coding review's own prints
-    once (physician_report._excerpt_scope, release 2's: "The coding review's own quotations, not checked against the
-    document") - a statement of the report, never of a quote - so what is left says "not matched to the file word for
-    word" only on the quotes' locators (REVIEW_QUOTE, release 4.6's words)."""
-    return text.replace("The coding review's own quotations, not checked against the document", '')
+    once (physician_report._excerpt_scope's SCOPE_QUOTED, release 4.6's words since R46-LENS-8: "The coding review's
+    own quotations, not matched to the file word for word") - a statement of the report, never of a quote - so what is
+    left says "not matched to the file word for word" only on the quotes' locators (REVIEW_QUOTE, release 4.6's
+    words)."""
+    return text.replace(physician_report.SCOPE_QUOTED, '')
 
 
 def uncited_quotes(snap, citations) -> int:
@@ -373,10 +375,12 @@ class ReportStateTests(r.CustomerCase, TestCase):
         self.assertNotIn('L3', lines)
 
     def test_no_other_report_goes_stale(self):
-        # with an uncited line or without (the lead's D991: repair 3 held this for rounds with every line cited alone)
-        for (name, citations), facts in itertools.product(CITATIONS.items(), (None, NOTHING_FOUND)):
-            with self.subTest(facts=bool(facts), citations=name):
-                enc = self.written(facts, citations)
+        # every quoted line cited (the lead's D991). Release 4.6 (the clinical lens's R46-LENS-7): an uncited quote's
+        # label and review-scope row are printed in other words than an earlier release's, so a stored PDF with one is
+        # made again - test_a_pdf_stored_before_release_4_6_with_an_uncited_quote_is_made_again_once
+        for facts in (None, NOTHING_FOUND):
+            with self.subTest(facts=bool(facts)):
+                enc = self.written(facts, EVERY_LINE_CITED)
                 earlier = self.stored_by_release_44(enc)
                 self.assertEqual(listed_reports(self.client, enc), [('draft', True)])
                 again, answer = self.post(enc)
@@ -389,9 +393,12 @@ class ReportStateTests(r.CustomerCase, TestCase):
         # limits - for a sentence REVIEW_QUOTE already says on each such quote. With an uncited line or without, with no
         # check (a round release 4.4 coded) or a clean one: the stored PDF is current and answered as stored - the same
         # export and the same bytes - the state a report made now records is the state release 4.4 recorded, and no
-        # report is made, recorded or counted; the page and the API keep the uncited lines' notes
+        # report is made, recorded or counted; the page and the API keep the uncited lines' notes. Release 4.6 (the
+        # clinical lens's R46-LENS-7): so for a round whose every quoted line is cited - with an uncited quote, the PDF
+        # printed its label in an earlier release's words, and is made again once (the test below)
         copy = b'%PDF-1.4 a copy release 4.4 stored\n%%EOF'
-        for (name, citations), facts in itertools.product(CITATIONS.items(), (None, NOTHING_FOUND)):
+        for (name, citations), facts in itertools.product({'every line cited': EVERY_LINE_CITED}.items(),
+                                                          (None, NOTHING_FOUND)):
             with self.subTest(citations=name, facts=bool(facts)):
                 enc = self.written(facts, citations)
                 round_ = state.latest_round(enc)
@@ -419,6 +426,51 @@ class ReportStateTests(r.CustomerCase, TestCase):
                 self.assertEqual(counters(), counted)  # counted toward no limit
                 self.assertEqual(recorded_state(str(earlier.pk)), recorded)
                 self.assertEqual(listed_reports(self.client, enc), [('draft', True)])
+
+    def test_a_pdf_stored_before_release_4_6_with_an_uncited_quote_is_made_again_once(self):
+        # the clinical lens's R46-LENS-7: a PDF stored before release 4.6 printed each quote the API cited none of
+        # with the earlier label ("The coding review's quotation, not checked against the document") and, where every
+        # quote was one, release 2's review-scope row; the report's state now carries the words a report prints of such
+        # quotes (customer.quote_mark: physician_report.quote_words()), so that PDF - with no page check, or one that
+        # found nothing, so no page mark - is listed earlier and made again on its next request, once, in release 4.6's
+        # words. The page and the API keep the uncited lines' notes (D988)
+        copy = b'%PDF-1.4 a copy an earlier release stored\n%%EOF'
+        for facts in (None, NOTHING_FOUND):
+            with self.subTest(facts=bool(facts)):
+                enc = self.written(facts)  # L1 and L3 uncited
+                round_ = state.latest_round(enc)
+                mark = customer.quote_mark(round_)
+                self.assertRegex(mark, r'^quotes-[0-9a-f]{32}$')
+                self.assertIsNone(customer.page_mark(round_))
+                self.assertEqual({line: note['text'] for line, note in self.api_notes(enc).items() if note},
+                                 {'L1': UNCITED, 'L3': UNCITED})
+                earlier = self.stored_by_release_44(enc, content=copy)
+                self.assertNotIn('quotes', recorded_state(str(earlier.pk)))
+                self.assertEqual(listed_reports(self.client, enc), [('draft', False)])
+                made_count = models.ExportArtifact.objects.count()
+                counted = counters()
+                status, made = self.post(enc)
+                self.assertEqual(status, 201)
+                self.assertNotEqual(made['id'], str(earlier.pk))
+                self.assertEqual(models.ExportArtifact.objects.count(), made_count + 1)
+                self.assertNotEqual(counters(), counted)  # counted once, as every report made is
+                self.assertEqual(recorded_state(made['id'])['quotes'], mark)
+                text = flat(models.ExportArtifact.objects.get(pk=made['id']).content)
+                self.assertIn(f'{physician_report.REVIEW_QUOTE} · ', text)
+                self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('draft', False)])
+                again, answer = self.post(enc)
+                self.assertEqual((again, answer['id']), (200, made['id']))  # answered again: current
+        # the mark follows the words a report prints of such quotes, and is never made where none is printed
+        round_ = state.latest_round(self.written(None))
+        self.assertEqual(physician_report.quote_words(), (physician_report.REVIEW_QUOTE, physician_report.SCOPE_QUOTED,
+                                                         physician_report.SCOPE_MIXED))
+        for name in ('REVIEW_QUOTE', 'SCOPE_QUOTED', 'SCOPE_MIXED'):
+            with self.subTest(words=name), mock.patch.object(physician_report, name, 'Other words, another release'):
+                self.assertNotEqual(customer.quote_mark(round_), mark)
+        self.assertIsNone(customer.quote_mark(state.latest_round(self.written(None, EVERY_LINE_CITED))))
+        self.assertIsNone(customer.quote_mark(None))
+        self.assertNotIn('quotes', customer.report_state(round_.encounter_id, round_, exports.XLSX))
+        self.assertEqual(customer.report_state(round_.encounter_id, round_, exports.PDF)['quotes'], mark)
 
     def test_an_uncited_diagnosis_prints_nothing_of_its_note_on_the_real_path(self):
         # the lead's D991 on the real path (stored rows, the report made through the API): with no check, a diagnosis
@@ -449,6 +501,8 @@ class ReportStateTests(r.CustomerCase, TestCase):
         self.assertNotIn(MERGED_CLAUSE, text)
         self.assertNotIn('pages', recorded_state(made['id']))
         self.assertIsNone(customer.page_mark(state.latest_round(enc)))
+        # R46-LENS-7: D1's quote is printed with REVIEW_QUOTE, so the state carries those words
+        self.assertEqual(recorded_state(made['id'])['quotes'], customer.quote_mark(state.latest_round(enc)))
 
     def approved(self, facts):
         enc = self.written(facts)
@@ -479,6 +533,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
         status, made_xlsx = self.post(other, kind=APPROVED, fmt='xlsx')
         self.assertEqual(status, 201)
         self.assertNotIn('pages', recorded_state(made_xlsx['id']))
+        self.assertNotIn('quotes', recorded_state(made_xlsx['id']))  # R46-LENS-7: quotations are the PDF's alone
         self.assertNotIn('pages', customer.report_state(other.pk, state.latest_round(other), exports.XLSX))
         self.assertIn('pages', customer.report_state(other.pk, state.latest_round(other), exports.PDF))
 

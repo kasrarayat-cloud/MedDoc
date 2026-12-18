@@ -56,6 +56,11 @@ NO_DECISION = 'No saved decision'
 # release 4.6 (R46-6): the coding review's quotation in plain words - "matched to the file" said only of what the API
 # could cite (studio.pagecheck's words block)
 REVIEW_QUOTE = 'Quoted by the coding review, not matched to the file word for word'
+# The review-scope row of a report whose excerpts are the coding review's own (_excerpt_scope): every one (release 4.6's
+# words since its repair round, the clinical lens's R46-LENS-8 - release 2's said "not checked against the document"),
+# or some of them
+SCOPE_QUOTED = "The coding review's own quotations, not matched to the file word for word"
+SCOPE_MIXED = "Exact words from the document; marked ones are the coding review's own quotation"
 # Release 4.5 (the page warnings; studio.pagecheck): the section a report prints of the round's page check, whatever
 # release 3's content (exports.release_3_snapshot's 'pages': its sentences, the server's words as the page shows them).
 # Release 4.6 (R46-6) names it as the page's own panel is named, and its side note hedges as the sentences it heads
@@ -619,6 +624,13 @@ def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) -> dict:
     return out
 
 
+def quote_words() -> tuple:
+    """Every word a report prints of the quotes the API cited none of - REVIEW_QUOTE on each one's locator, and the
+    review-scope rows (SCOPE_QUOTED, SCOPE_MIXED) - read now: what a report's state marks of them (release 4.6, the
+    clinical lens's R46-LENS-7: studio.customer.quote_mark), so a report printed with other words is made again."""
+    return REVIEW_QUOTE, SCOPE_QUOTED, SCOPE_MIXED
+
+
 def _excerpt_scope(items, quoted, index) -> tuple:
     """The review-scope row about the excerpts, true of the excerpts actually printed (none, unchecked or unpaged)."""
     if not items:
@@ -627,9 +639,9 @@ def _excerpt_scope(items, quoted, index) -> tuple:
         return ('Source excerpts', 'None was saved for these codes', True)
     cited = [item for item in quoted if customer.cited(item, index)]
     if not cited:
-        return ('Source excerpts', "The coding review's own quotations, not checked against the document", True)
+        return ('Source excerpts', SCOPE_QUOTED, True)
     if len(cited) < len(quoted):
-        return ('Source excerpts', "Exact words from the document; marked ones are the coding review's own quotation", True)
+        return ('Source excerpts', SCOPE_MIXED, True)
     paged = all(quote.get('page') for item in quoted for quote in item['quotes'])
     return ('Source excerpts', 'Exact words from the document' + (', with their pages' if paged else ''), False)
 

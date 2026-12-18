@@ -98,7 +98,9 @@ def sentences() -> dict:
     out.update({'QUOTE_SHORT_MAYBE': pc.QUOTE_SHORT_MAYBE, 'CITED_SHORT': pc.CITED_SHORT,
                 'CITED_SHORT_MAYBE': pc.CITED_SHORT_MAYBE, 'NOTE_SHORT_POSSIBLE': pc.NOTE_SHORT_POSSIBLE,
                 'REVIEW_QUOTE': physician_report.REVIEW_QUOTE, 'PAGE_CHECKS_TITLE': physician_report.PAGE_CHECKS_TITLE,
-                'PAGE_CHECKS_SIDE': physician_report.PAGE_CHECKS_SIDE})
+                'PAGE_CHECKS_SIDE': physician_report.PAGE_CHECKS_SIDE,
+                # the repair round (R46-LENS-8): the review-scope rows of the uncited quotes, in the same words
+                'SCOPE_QUOTED': physician_report.SCOPE_QUOTED, 'SCOPE_MIXED': physician_report.SCOPE_MIXED})
     return out
 
 

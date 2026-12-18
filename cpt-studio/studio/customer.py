@@ -60,6 +60,7 @@ it (date_correction, derived from the rounds' own contexts: started_by_date_corr
 """
 from __future__ import annotations
 
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -1403,6 +1404,10 @@ def report_state(encounter_id, round_=None, fmt=None) -> dict:
                 that round after a switch-back - which carries none - or one made with other words is made again;
                 every other report's state is as before - a round release 4.4 coded among them, with an uncited line
                 or without: the per-line rule's note (the lead's D988) is never printed, so never marked (D991)
+        quotes  release 4.6 (the clinical lens's R46-LENS-7) - only for a PDF, and only when the report prints a quote
+                the API cited none of (quote_mark): a mark of the words it prints of such quotes (REVIEW_QUOTE on
+                each one's locator, the review-scope rows: physician_report.quote_words), so a PDF an earlier release
+                stored - which carries none - or one printed with other words is made again on its next request
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
@@ -1415,6 +1420,9 @@ def report_state(encounter_id, round_=None, fmt=None) -> dict:
     pages = page_mark(round_) if fmt in PAGE_MARKED_FORMATS else None
     if pages is not None:
         made['pages'] = pages
+    quoted = quote_mark(round_) if fmt in PAGE_MARKED_FORMATS else None
+    if quoted is not None:
+        made['quotes'] = quoted
     return made
 
 
@@ -1464,6 +1472,9 @@ def changed_since(export, step=None) -> bool:
         return True
     if (getattr(export, 'fmt', None) in PAGE_MARKED_FORMATS and hasattr(export, 'pages_now')
             and made.get('pages') != export.pages_now):  # release 4.5: what a PDF printed of its page check
+        return True
+    if (getattr(export, 'fmt', None) in PAGE_MARKED_FORMATS and hasattr(export, 'quotes_now')
+            and made.get('quotes') != export.quotes_now):  # release 4.6 (R46-LENS-7): the words of its uncited quotes
         return True
     if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
         return True
@@ -1738,8 +1749,8 @@ def page_report(round_, view) -> Optional[dict]:
     page's own, so the report and the page never disagree - and, for each, the short words each of its quotes takes
     from its own page (pagecheck.quote_words; refutation D976). Only the notes a report prints something of
     (pagecheck.reported): never the per-line rule's note alone on an uncited line (the lead's D988: kinds [], no page),
-    which the page and the API show and no report prints - the PDF labels each of that line's quotes the coding
-    review's quotation, not checked against the document, already (physician_report.REVIEW_QUOTE; the lead's D991)."""
+    which the page and the API show and no report prints - the PDF labels each of that line's quotes as quoted by the
+    coding review, not matched to the file word for word, already (physician_report.REVIEW_QUOTE; the lead's D991)."""
     facts = getattr(round_, 'page_facts', None)
     check = pagecheck.page_check(facts)
     if not pagecheck.prints(check):
@@ -1786,6 +1797,26 @@ def page_mark(round_) -> Optional[str]:
     return pagecheck.report_mark(facts, page_lines(round_, facts))
 
 
+def quote_mark(round_) -> Optional[str]:
+    """Release 4.6 (the clinical lens's R46-LENS-7): what a report's state records of the words a PDF prints of the
+    quotes the API cited none of (report_state's 'quotes', with_changed_after's quotes_now) - None when no code or
+    diagnosis line of ``round_`` has a quote and no citation (none is printed: every other report's state is as
+    before), else a digest of those words as the report module prints them now (physician_report.quote_words:
+    REVIEW_QUOTE on each such quote's locator, the review-scope rows). So a PDF stored before release 4.6 - which
+    printed them in earlier words and records no mark - or with words a later release rewrites is made again on its
+    next request. It reads every line of the round, so an approved report printing only cited lines of a round with an
+    uncited one is marked too, and made again once when those words change - the safe side. The round's own loaded
+    columns: no statement."""
+    if round_ is None:
+        return None
+    index = citation_index(round_)
+    if not any(quotes(row, index) and not cited(row, index) for row in [*line_rows(round_), *diagnosis_rows(round_)]):
+        return None
+    from . import physician_report  # here, not at the top: studio.physician_report reads this module
+    words = json.dumps(list(physician_report.quote_words()), ensure_ascii=False, separators=(',', ':'))
+    return 'quotes-' + hashlib.sha256(words.encode('utf-8')).hexdigest()[:32]
+
+
 def with_changed_after(exports_, round_):
     """``exports_`` - a query of the document's exports - with what changed_since compares for a report of ``round_``,
     the latest round, read in the same statement as the exports, so no statement is added (D-F-23): ``made_from``, the
@@ -1805,7 +1836,10 @@ def with_changed_after(exports_, round_):
     marks = {'made_from': Subquery(made, output_field=JSONField()),
              # release 4.5: what a report of this round prints of its page check now - a constant of the round's own
              # loaded column, carried in the same statement (report_state's 'pages'; None when it prints nothing)
-             'pages_now': Value(page_mark(round_), output_field=CharField())}
+             'pages_now': Value(page_mark(round_), output_field=CharField()),
+             # release 4.6 (R46-LENS-7): what it prints of its uncited quotes now - a constant of the round's own loaded
+             # columns (report_state's 'quotes'; None when it prints none)
+             'quotes_now': Value(quote_mark(round_), output_field=CharField())}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
         acts = action_model.objects.filter(found_answer__round__encounter_id=round_.encounter_id)

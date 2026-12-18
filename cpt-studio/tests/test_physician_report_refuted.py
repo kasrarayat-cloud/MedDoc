@@ -93,7 +93,9 @@ class RefutedCase(r.CustomerCase, TestCase):
         for kind in ('approved', 'draft'):
             text = flat(text_of(self.pdf(enc, kind)))
             self.assertNotIn('has a source.', text)
-            self.assertIn("The coding review's own quotations, not checked against the document", text)
+            # release 4.6 (the clinical lens's R46-LENS-8): the review-scope row in release 4.6's words
+            self.assertIn("The coding review's own quotations, not matched to the file word for word", text)
+            self.assertNotIn('checked against', text)
             self.assertNotIn('Exact words from the document', text)
 
     # --- L1-4, L2-4, L2-6, L2-7: characters no report font draws ----------------------------------------------------------

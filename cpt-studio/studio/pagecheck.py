@@ -100,7 +100,9 @@ note is its quotes' short words (quote_words), from the kinds and pages a page r
 the rule, never the rule's clause - and the per-line rule's note alone (kinds [], no page) prints nothing at all
 (reported), so the report's mark (report_mark) never names it. So the one change a round release 4.4 coded shows at the
 install is that note, on the page and in the API: its cited lines' page_note stays null, its page_check null, and its
-PDF report - the stored one and one made now alike - prints nothing of either, so none is made again.
+PDF report - the stored one and one made now alike - prints nothing of either, so none is made again for them. (Release
+4.6 rewords REVIEW_QUOTE itself, so a stored PDF with an uncited quote is made again once for those words - the
+report's state marks them apart, studio.customer.quote_mark - never for a note: R46-LENS-7.)
 """
 from __future__ import annotations
 
@@ -721,7 +723,8 @@ def report_mark(stored, lines=None) -> Optional[str]:
     again. A line note's sentence is the page's alone, never printed by the PDF, and never in the digest (D983); nor is
     the per-line rule's note on an uncited line (D988), of which a report prints nothing (reported) - so a round with no
     check, or a check of every page that found nothing, is marked None whatever its lines, and a PDF release 4.4 stored
-    of a round it coded is never made again, nor charged, for a note it never printed (the lead's D991)."""
+    of a round it coded is never made again, nor charged, for a note it never printed (the lead's D991). The words a
+    report prints on an uncited quote itself are marked apart (studio.customer.quote_mark, release 4.6's R46-LENS-7)."""
     check = page_check(stored)
     if not prints(check):
         return None

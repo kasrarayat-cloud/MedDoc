@@ -601,7 +601,9 @@ every key as before:
   prints nothing - the report already labels every uncited quote "Quoted by the coding review, not matched to the file
   word for word" (the lead's D991; release 4.6's words; the report's section on the check is "Pages to check"). So the
   note never lists a report release 4.4 made of a round it coded as earlier, nor makes it again or counts it toward a
-  limit: such a report prints what one made now prints, with an uncited line or without.
+  limit. Those labels are release 4.6's words, though: a PDF stored before release 4.6 with an uncited quote printed
+  it as "The coding review's quotation, not checked against the document", so it is listed earlier and made again on
+  its next request, once (the clinical lens's R46-LENS-7: below); one whose every quote was cited is not.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
@@ -750,8 +752,13 @@ round).
   complete-0 and -1): the state also names the AMA's line the report was drawn with, so a report made before release
   3.1 - which records no line, or no state at all, and prints none - or before the line's words changed (the AMA's own
   wording, another year) is earlier, and asking for that report again makes it again with the line as it is now; the
-  TXT and CSV exports of an earlier release are earlier for the same reason. The page's sentence for an earlier report
-  is unchanged ("made before a later decision or coding review").
+  TXT and CSV exports of an earlier release are earlier for the same reason. Release 4.6 (the clinical lens's
+  R46-LENS-7): a PDF's state also names the words it prints of the quotes the API cited none of - each one's label,
+  "Quoted by the coding review, not matched to the file word for word", and the review-scope row ("The coding review's
+  own quotations, not matched to the file word for word" where every excerpt is one; R46-LENS-8) - so a PDF stored
+  before release 4.6 with such a quote, which records none, or one printed in words a later release rewrites, is
+  earlier and made again; a PDF whose quotes are all cited records none and is judged as before. The page's sentence
+  for an earlier report is unchanged ("made before a later decision or coding review").
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 

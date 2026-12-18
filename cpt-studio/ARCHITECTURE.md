@@ -446,8 +446,12 @@ never the rule's clause - and the per-line note alone (`kinds` []) prints nothin
 D991): the report labels every uncited quote "Quoted by the coding review, not matched to the file word for word"
 already (`physician_report.REVIEW_QUOTE`), so the sentence would only say it again, and the report's mark
 (`pagecheck.report_mark`) never names it. So a round release 4.4 coded changes at the install by its uncited lines'
-notes alone, on the page and in the API; its PDF report prints what release 4.4's printed, so a stored one is never
-made again, nor counted, for them; the Excel file prints none of it either.
+notes alone, on the page and in the API, and its PDF report is never made again, nor counted, for them; the Excel
+file prints none of it either. Release 4.6 rewords the labels themselves, though (R46-6; the review-scope row since
+the clinical lens's R46-LENS-8), so a PDF's state also marks the words it prints of quotes the API cited none of
+(`customer.quote_mark`, the state's `quotes`: `physician_report.quote_words`, R46-LENS-7): a PDF stored before
+release 4.6 with such a quote - printed in earlier words, its state naming none - is made again on its next request,
+once; one whose every quote was cited is not.
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line
