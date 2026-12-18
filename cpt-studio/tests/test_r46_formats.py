@@ -815,6 +815,19 @@ class MetadataTests(SimpleTestCase):
         self.assert_pixels_only(upload, formats.HEIF, marks=3)
 
 
+class PinTests(SimpleTestCase):
+    def test_pillow_heif_is_pinned_at_1_9_0_which_the_pinned_pillow_satisfies(self):
+        # the lead's D1089: pillow-heif 1.1.1 carries CVE-2026-28231 (GHSA-5gjj-6r7v-ph3x, fixed in 1.3.0), which CI's
+        # dependency audit refuses; 1.9.0 lists none and requires pillow>=13.0.0, which the tree pins. Nothing else moves
+        root = Path(settings.BASE_DIR)
+        given = (root / 'requirements.in').read_text(encoding='utf-8').splitlines()
+        frozen = (root / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+        self.assertIn('pillow-heif==1.9.0', given)
+        self.assertIn('pillow-heif==1.9.0', frozen)
+        self.assertIn('pillow==13.0.0', frozen)
+        self.assertEqual([line for line in given + frozen if line.startswith('pillow-heif==')], ['pillow-heif==1.9.0'] * 2)
+
+
 class PageCheckTests(SimpleTestCase):
     """The PDF of a photo or scan reaches release 4.5's page check unchanged, as a picture page."""
 
