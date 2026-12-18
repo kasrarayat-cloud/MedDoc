@@ -421,6 +421,13 @@ values (a kind or a mode no value of the form names, a date that is no day) or a
 block unread as before, no gap. Null, an empty list and blank text written as a whole value still mean nothing there,
 a marker naming no line (L0, D0) still leaves the sections unread, and Clarification 8's third bullet stands. Every
 round that is not an anesthesia round is read exactly as before.
+
+The anesthesia build's S5 (the plan's sections 5 and 6; the lead's D1119). Item 3, ordered modifiers: in an anesthesia
+round a review's correct_modifiers is compared with its line's modifiers in order - the claim's order, the pricing
+modifier first and physical status last (A8) - not as a multiset (_said's ``ordered``), each item read as before, so the
+same modifiers in another order are other modifiers: D-R32-1 holds a ready line an agreeing review states them of, its
+second check showing that review and HELD_WHILE_AGREEING its reason ("another ... modifiers"), and such a review is no
+carried disagreement (D-R32-6). Every other round compares them as a multiset, as before.
 """
 from __future__ import annotations
 
@@ -954,7 +961,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     studio.jobs reads the sections past a list a gap broke from the first item it took on (R11-1: round_reads,
     GapLines.takes); and an item of a list of words that is not text is a gap where it stands (R11-2: form_gaps), what
     reads of it read as before, as is a field a line's block leaves out or a value of it in another shape (R11-3), the
-    block keeping its own reading."""
+    block keeping its own reading.
+
+    The anesthesia build's S5 (module docstring), with ``anesthesia`` alone: a review's correct_modifiers is compared
+    with its line's in order, not as a multiset (item 3)."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -999,7 +1009,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         if label is not None:
             if diagnoses:  # release 3.2 (D-R32-1): what it states of its line, beside its verdict
                 review['said'] = _said(item, by_label[label], STATED,  # S2's tenth repair (R10-2): shapes read
-                                       shapes=_STATED_FORMS['reviews'] if anesthesia else None)
+                                       shapes=_STATED_FORMS['reviews'] if anesthesia else None,
+                                       ordered=anesthesia)  # the anesthesia build's S5, item 3: modifiers in order
             matched[label].append(review)
         elif hits:
             for hit in hits & reached.keys():
@@ -2157,7 +2168,8 @@ def _shown_review(found: list[dict], agrees: bool, contrary: bool = False) -> Op
         (review for review in found if review['verdict'] != AGREE), found[0])
 
 
-def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False, shapes: Optional[dict] = None) -> dict:
+def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False, shapes: Optional[dict] = None,
+          ordered: bool = False) -> dict:
     """What the review ``item`` (as written) states of the ``line`` it belongs to (as read), for each of ``fields``
     (release 3.2, D-R32-1): True when it states the line's own value, False when it states another, None when it states
     nothing - the field is absent, null or blank (a string of white space). A value is read losslessly as the line's
@@ -2174,7 +2186,10 @@ def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False, shapes
     nothing, as the field left out does, and never another value: it is a gap (form_gaps), which holds the round. It
     read as another value until then, so a not_supported line whose review agreed and stated correct_status ready of
     that very code stayed not_supported (D-R32-1 (b)) where the same review with its correct_code left out sent it to
-    a person. Without it every round reads as before."""
+    a person. Without it every round reads as before. ``ordered`` (the anesthesia build's S5, item 3 - the plan's
+    section 5; given only in an anesthesia round): correct_modifiers compared with the line's in order - the claim's
+    order, the pricing modifier first and physical status last (A8) - not as a multiset, each item read as above, so the
+    same modifiers in another order state other modifiers; without it they are a multiset, as before."""
     out = {}
     for field in fields:
         value = item.get(field)
@@ -2188,8 +2203,8 @@ def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False, shapes
             units = _said_units(value)
             out[field] = units is not None and units == line.get('units')
         elif field == 'correct_modifiers':
-            modifiers = _said_modifiers(value)
-            out[field] = modifiers is not None and modifiers == _said_modifiers(line.get('modifiers') or [])
+            modifiers = _said_modifiers(value, ordered)
+            out[field] = modifiers is not None and modifiers == _said_modifiers(line.get('modifiers') or [], ordered)
         else:
             out[field] = value == line.get('listed_status')
     return out
@@ -2217,9 +2232,10 @@ def _said_units(value: object) -> Optional[int]:
     return None
 
 
-def _said_modifiers(value: object) -> Optional[list]:
-    """Modifiers as a multiset (a sorted list), each item with letter case and surrounding white space aside, an integer
-    item as its decimal string, blank items removed; None when ``value`` is no list or holds an item of another shape."""
+def _said_modifiers(value: object, ordered: bool = False) -> Optional[list]:
+    """Modifiers as a multiset (a sorted list) - or, ``ordered`` (the anesthesia build's S5, an anesthesia round's), as
+    written, in order -, each item with letter case and surrounding white space aside, an integer item as its decimal
+    string, blank items removed; None when ``value`` is no list or holds an item of another shape."""
     if not isinstance(value, list):
         return None
     out = []
@@ -2230,7 +2246,7 @@ def _said_modifiers(value: object) -> Optional[list]:
             return None
         if item.strip():
             out.append(item.strip().casefold())
-    return sorted(out)
+    return out if ordered else sorted(out)
 
 
 def _contrary(said: Optional[dict]) -> bool:

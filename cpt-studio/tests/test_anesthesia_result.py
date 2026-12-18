@@ -160,6 +160,10 @@
   the minutes still 27) and its unread blocks' minutes written with a unit, BlockKeyTests' block leaving out its kind
   (renamed: a named gap now), and the near misses' minutes with a unit (WaitingStaysWaitingTests,
   TheTimeLineFloorTests, NearMissTimeBlockTests) - each its gap after its 'as written' line.
+- The anesthesia build's S5 (the plan's sections 5 and 6; the lead's D1119). Item 3 (OrderedModifiersTests): in an
+  anesthesia round a review's correct_modifiers is compared with its line's in order, so the same modifiers in another
+  order hold a ready line (D-R32-1, HELD_WHILE_AGREEING), in round 1 and in the answered round, a time line of round 1
+  left to the floor as before; the DX round of the same answers compares them as a multiset and keeps the line ready.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -4096,3 +4100,73 @@ class ABlockValueInAnotherShapeTests(SimpleTestCase):
             with self.subTest(no_gap=path, written=written):
                 cut = MissingKeyTests.set_at(reader, ('codes', 0, 'anesthesia') + path, written)
                 self.assertEqual(result.form_gaps(cut, checker), [])
+
+
+class OrderedModifiersTests(SimpleTestCase):
+    """The anesthesia build's S5, item 3 (the plan's section 5: in these rounds correct_modifiers is compared in order,
+    not as a multiset): in an anesthesia round a review's correct_modifiers is compared with its line's modifiers in
+    order - the claim's order, the pricing modifier first and physical status last (A8) - so the same modifiers in
+    another order are other modifiers, and D-R32-1 holds a ready line an agreeing review states them of, as it holds one
+    whose review states another modifier; each item read as before (letter case and white space aside, an integer as its
+    decimal string, blank items removed). Every other round compares them as a multiset, as before. Synthetic values in
+    the code shape, never coding advice."""
+
+    LINE = {'code': TIME, 'units': None, 'modifiers': ['QZ', 'P2'], 'listed_status': 'ready'}
+
+    @staticmethod
+    def answers(line_modifiers, review_modifiers, kind='time'):
+        """(reader, checker): one ready line of ``kind`` carrying ``line_modifiers``, agreed to by a review stating
+        ``review_modifiers`` and every other field of it exactly."""
+        block = f.anesthesia() if kind == 'time' else f.anesthesia(kind, segments=(), minutes=None)
+        reader, checker = round_of([coded(TIME if kind == 'time' else BLOCK, 'ready', block,
+                                          modifiers=line_modifiers)])
+        checker['reviews'][0]['correct_modifiers'] = list(review_modifiers)
+        return reader, checker
+
+    def test_s5_said_compares_modifiers_in_order_given_ordered_and_as_a_multiset_without(self):
+        for written, in_order, as_multiset in ((['QZ', 'P2'], True, True), (['P2', 'QZ'], False, True),
+                                               ([' qz', 'P2 ', ''], True, True), (['QZ', 'P2', 'P2'], False, False),
+                                               (['QZ'], False, False), (['QZ', 'P3'], False, False)):
+            with self.subTest(written=written):
+                review = {'correct_modifiers': written}
+                self.assertIs(result._said(review, self.LINE, ('correct_modifiers',), ordered=True)[
+                    'correct_modifiers'], in_order)
+                self.assertIs(result._said(review, self.LINE, ('correct_modifiers',))['correct_modifiers'], as_multiset)
+        # an integer item reads as its decimal string either way
+        line = {**self.LINE, 'modifiers': ['QZ', '59']}
+        self.assertIs(result._said({'correct_modifiers': ['QZ', 59]}, line, ('correct_modifiers',),
+                                   ordered=True)['correct_modifiers'], True)
+        self.assertIs(result._said({'correct_modifiers': [59, 'QZ']}, line, ('correct_modifiers',),
+                                   ordered=True)['correct_modifiers'], False)
+
+    def test_s5_the_same_modifiers_in_another_order_hold_a_ready_line_in_an_anesthesia_round_alone(self):
+        reader, checker = self.answers(['QZ', 'P2'], ['P2', 'QZ'])
+        held = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
+        (row,) = held['codes']
+        self.assertEqual((row['status'], row['studio_reason']), ('needs_review', result.HELD_WHILE_AGREEING))
+        self.assertEqual((row['second_check']['agrees'], row['second_check']['correct_modifiers']),
+                         (True, ['P2', 'QZ']))
+        self.assertEqual((row['code'], row['units'], row['modifiers']), (TIME, None, ['QZ', 'P2']))  # never changed
+        self.assertEqual(derived(held), state.NEEDS_REVIEW)
+        # every other round compares them as a multiset, as before: the DX round of the same answers keeps it ready
+        dx = combine(stripped(reader), checker, diagnoses=True)
+        self.assertEqual((dx['codes'][0]['status'], dx['codes'][0].get('studio_reason')), ('ready', None))
+        self.assertEqual(without(row, 'status', 'studio_reason', 'anesthesia'),
+                         without(dx['codes'][0], 'status', 'studio_reason', 'anesthesia'))
+        # in claim order the same review agrees exactly: ready, as before
+        reader, checker = self.answers(['QZ', 'P2'], ['QZ', 'P2'])
+        (row,) = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
+        self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+
+    def test_s5_round_1_s_ready_line_of_no_time_is_held_the_same_way_and_a_time_line_waits(self):
+        reader, checker = self.answers(['XS', '59'], ['59', 'XS'], kind='separate')
+        (row,) = combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        self.assertEqual((row['status'], row['studio_reason']), ('needs_review', result.HELD_WHILE_AGREEING))
+        reader, checker = self.answers(['XS', '59'], ['XS', '59'], kind='separate')
+        (row,) = combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+        # a time line of round 1 is the floor's whatever its review says, carrying no HELD_WHILE_AGREEING: this round
+        # asked the office nothing, so it goes to a person with CPT Studio's never-asked reason, as S2 built it
+        reader, checker = self.answers(['QZ', 'P2'], ['P2', 'QZ'])
+        (row,) = combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        self.assertEqual((row['status'], row.get('studio_reason')), ('needs_review', result.DIRECTION_UNASKED))
