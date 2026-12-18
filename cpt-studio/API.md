@@ -251,11 +251,13 @@ converter service; `studio/fable/conversion.py`): the three text formats by Libr
 most 3,300 pixels on a page's longer side; a page whose file gives two different dots-an-inch figures across and down
 - a fax's standard mode, 204 x 98 - in its true shape, its pixels drawn into the page unchanged, so the page check
 reads its coarser figure, and every shape rule below reads that shape; a picture more than three times as tall as it is
-wide - a long screenshot
-- cut, top to bottom, into the fewest pages at most twice as tall as wide, each aimed at the same height and cut at
-the most even row near its aim (the least spread of its greys: a gap between lines on a light or a dark background
-alike), so none is a sliver or wider than it is tall, in order and with nothing dropped, each at the picture's own
-pixels; a page of more than 50 million
+wide (a long screenshot) cut, top to bottom, into pages at least as tall as wide and at most twice as tall, no more of
+them than the 200-page limit leaves - of every such cutting, one whose least even cut is as even as any allows (a cut
+is as even as the row its page ends with, by the spread of that row's greys: a row of one grey, as a gap between lines
+is on a plain light or dark background, spreads none, so wherever some such cutting ends every page but the last at a
+row of one grey, every page but the last ends at one), then the fewest pages that allows, each cut at the most even
+row that keeps both, nearest its aim on a tie (repair round 3, the lead's D1104) - so none is a sliver or wider than it
+is tall, in order and with nothing dropped, each at the picture's own pixels; a page of more than 50 million
 pixels, more than 200 pages - cut pages counted - one more than three times as wide as it is tall (a panorama), or a
 PDF too large to send is refused, never decoded past its size; each page's picture is its pixels alone, with no
 comment, text chunk, XMP or EXIF of the upload). The original is stored exactly as uploaded (under a stored

@@ -881,15 +881,16 @@ page's own tags; a fax's standard mode, 204 x 98) - its pixels never resampled, 
 drawn into it, so the page check's lower dpi figure is the coarser axis's; every shape rule here reads that shape, a
 turn upright that trades width and height trades the figures, and equal, near (1%), missing, unitless or implausible
 (over 4 times apart) figures are square pixels, byte for byte as before (repair round 2, the re-attack's R46C-2); a
-page more than `MAX_RATIO` (3) times as tall
-as wide - a long screenshot - cut, top to bottom, into the fewest pages at most `CUT_RATIO` (2) times as tall as wide,
-each aimed at the same height and ending at the most even row (`most_even`: the least spread of its greys, the last on
-a tie - a gap between lines on any background, where the brightest row is a line of text in dark mode) in a window of
-a sixth of such a page around its aim, held so that no page passes that limit, is as wide as it is tall or is under
-half its aim (repair round 2, the re-attack's R46C-1; where the fewest pages leave fewer rows to spare than a line is
-tall a cut may cross a line - the known limit `pictures`' docstring states), in order, no row dropped or repeated,
-every cut page at one scale and counted toward `MAX_PAGES` (`pieces`; the clinical lens's R46-LENS-2), and one more
-than three times as wide
+page more than `MAX_RATIO` (3) times as tall as wide - a long screenshot - cut, top to bottom, into pages at least as
+tall as wide and at most `CUT_RATIO` (2) times as tall, no more of them than `MAX_PAGES` leaves with the pages before
+(refused before any is cut when even the fewest would pass it): of every such cutting, one whose least even cut is as
+even as any allows - a cut as even as the row its page ends with, by that row's spread (`spreads`: how unevenly its
+greys spread, each row read once; a row of one grey, a gap between lines on any plain background, spreads none) -
+then the fewest pages that allows, each cut at the most even row that keeps both, nearest its aim on a tie (`pieces`,
+`_fewest`: a halving search over the rows' distinct spreads, each tried in one pass; repair round 3, the re-attack's
+R46D-CP-1, the lead's D1104 - round 2 kept the fewest pages, and where they left fewer rows to spare than a line is
+tall its cut crossed a line), in order, no row dropped or repeated, every cut page at one scale and counted toward
+`MAX_PAGES` (the clinical lens's R46-LENS-2), and one more than three times as wide
 as tall - a panorama - refused (`TOO_WIDE`); transparency on white, palette, CMYK and the
 like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches);
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
