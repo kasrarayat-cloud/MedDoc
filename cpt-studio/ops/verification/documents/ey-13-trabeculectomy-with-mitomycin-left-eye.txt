@@ -1,0 +1,25 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Operative note - trabeculectomy, left eye
+
+Patient: Cornelius Adebayo-Lund (fictional)
+Synthetic record: SYN-EY-0013
+Date of surgery: 2026-11-23
+Place of service: Hospital outpatient department
+Insurance: Medicare
+Surgeon: Dr. Helena Vasquez-Moreau, MD, Glaucoma (fictional)
+Anesthesia: sub-Tenon block by the surgeon; monitored anesthesia care by the anesthesia team.
+
+Preoperative diagnosis: primary open-angle glaucoma; left eye severe stage, uncontrolled (27 mmHg on three drops and oral acetazolamide), with field loss within 10 degrees of fixation; right eye mild stage, controlled on one drop.
+Postoperative diagnosis: same.
+Procedure: trabeculectomy with mitomycin C, left eye. The left eye has had no earlier surgery or injury; its lens is clear.
+
+Description
+The time-out confirmed the left eye. Sub-Tenon lidocaine 2%. A superior corneal traction suture. A fornix-based conjunctival flap at 12 o'clock. Sponges soaked in mitomycin C 0.4 mg/mL were placed under the conjunctiva for two minutes, then the area was rinsed with 20 mL of balanced salt solution. A 4 by 3 mm partial-thickness scleral flap was dissected forward into clear cornea. Paracentesis. A sclerostomy was made under the flap with a punch, then a peripheral iridectomy. The flap was closed with two releasable 10-0 nylon sutures, with slow flow when the chamber was filled. The conjunctiva was closed to the limbus. A diffuse bleb formed and the chamber stayed deep. Subconjunctival dexamethasone inferiorly.
+
+Complications: none. Estimated blood loss: minimal.
+
+Plan: prednisolone every two hours and moxifloxacin four times a day in the left eye; stop the glaucoma drops in the left eye; visit on day 1.
+
+Electronically signed: Dr. Helena Vasquez-Moreau, MD (fictional), 2026-11-23 10:15

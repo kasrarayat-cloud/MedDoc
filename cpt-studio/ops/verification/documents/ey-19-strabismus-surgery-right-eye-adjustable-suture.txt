@@ -1,0 +1,27 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Lakeside Children's and Adult Strabismus Clinic (fictional practice)
+Operative note - strabismus surgery, right eye
+
+Patient: Bartholomew Achebe-Lindgren (fictional)
+Synthetic record: SYN-EY-0019
+Date of surgery: 2026-12-03
+Place of service: Hospital outpatient department
+Insurance: commercial
+Surgeon: Dr. Clara Fenwick-Ibarra, MD, Pediatric Ophthalmology and Strabismus (fictional)
+Anesthesia: general, by the anesthesia team.
+
+Indication
+46-year-old man with esotropia since childhood, the right eye turning in, now 35 prism diopters at distance and 30 at near; the left eye always fixes. The turn has grown over five years and limits his side vision when driving. No earlier eye surgery or eye injury. Surgery was decided at his visit on 2026-11-10.
+
+Procedure: recession of the right medial rectus on an adjustable suture and resection of the right lateral rectus 6.0 mm; adjustment of the medial rectus suture in the recovery area.
+
+Description
+The time-out confirmed the right eye. Forced ductions free. A limbal conjunctival incision medially. The medial rectus was isolated on hooks, secured with a double-armed 6-0 polyglactin suture, detached from the globe and placed on an adjustable suture at 5.5 mm. A limbal incision laterally; the lateral rectus was isolated, secured, 6.0 mm resected and reattached at its insertion. Conjunctiva closed, with the adjustable suture's ends left accessible medially.
+Adjustment: three hours later in the recovery area, after topical anesthesia, alignment was 8 prism diopters of esotropia at distance; the medial rectus was moved back 1.0 mm, to 6.5 mm, and the suture tied off. Final alignment: 2 prism diopters of esophoria at distance.
+
+Complications: none. Estimated blood loss: minimal.
+
+Plan: antibiotic and steroid drops four times a day in the right eye for a week; visit at one week.
+
+Electronically signed: Dr. Clara Fenwick-Ibarra, MD (fictional), 2026-12-03 17:30

@@ -1,0 +1,26 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Procedure note - chalazion excision
+
+Patient: Tobias Nakamura-Ellery (fictional)
+Synthetic record: SYN-EY-0016
+Date of procedure: 2026-11-26
+Place of service: Office procedure room
+Insurance: commercial
+Clinician: Dr. Samuel Odhiambo-Hart, MD, Oculoplastic Surgery (fictional)
+
+Indication
+A firm, painless lump of the left lower eyelid for three months, not better with warm compresses. Excision was planned at his visit on 2026-11-12.
+
+Procedure
+Excision of a single chalazion of the left lower eyelid, through the conjunctiva.
+
+Description
+Consent signed. Tetracaine drops, then lidocaine 2% with epinephrine injected under the skin of the left lower eyelid. A chalazion clamp was placed and the lid everted. A vertical incision through the tarsal conjunctiva over the lesion; the contents were curetted out and the capsule excised. Pressure until the bleeding stopped. Antibiotic ointment; no sutures. Not sent for pathology: a first chalazion of typical appearance.
+
+Complications: none.
+
+Plan: warm compresses twice a day; antibiotic ointment twice a day for five days; return as needed.
+
+Electronically signed: Dr. Samuel Odhiambo-Hart, MD (fictional), 2026-11-26 10:30

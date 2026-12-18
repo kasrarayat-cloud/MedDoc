@@ -1,0 +1,35 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+New patient eye examination
+
+Patient: Rosalind Achterberg (fictional)
+Synthetic record: SYN-EY-0001
+Date of service: 2026-11-04
+Place of service: Office
+Insurance: Medicare
+Clinician: Dr. Miriam Okafor-Lindqvist, MD, Ophthalmology (fictional)
+Referred by: Dr. Paul Delacroix-Ng, MD, Internal Medicine (fictional), for a diabetic eye examination
+
+History
+54-year-old woman with type 2 diabetes for six years, treated with metformin 1000 mg twice a day; her last A1c was 7.1 percent in October. No insulin. Her last eye examination was five years ago. She notices no change in her vision and has no eye pain, flashes or floaters. She reads with drugstore reading glasses. No eye surgery, eye injury or eye drops. No family history of glaucoma or macular degeneration.
+
+Examination
+Visual acuity without correction at distance: right 20/20, left 20/25. Near vision with her reading glasses: J1 in each eye.
+Pupils equal, round and reactive, with no afferent pupillary defect.
+Confrontation visual fields full in each eye. Ocular motility full; no deviation on cover testing.
+Intraocular pressure by applanation: 15 mmHg right, 16 mmHg left, at 10:20.
+External: lids, lashes and orbits normal.
+Slit lamp: conjunctiva white and quiet in each eye; corneas clear; anterior chambers deep and quiet; irides normal; lenses clear.
+Pupils dilated with tropicamide 1% and phenylephrine 2.5% in each eye.
+Fundus, each eye: optic nerve pink with sharp margins, cup-to-disc ratio 0.3, healthy rim; macula flat with a normal foveal reflex; no microaneurysms, hemorrhages, exudates or new vessels; vessels of normal caliber; periphery flat with no tears.
+
+Assessment
+Type 2 diabetes without diabetic retinopathy in either eye.
+
+Plan
+1. Dilated eye examination again in one year, sooner for any change in vision.
+2. Letter with today's findings to Dr. Paul Delacroix-Ng (fictional).
+3. No refraction was performed today; she is content with her reading glasses.
+
+Electronically signed: Dr. Miriam Okafor-Lindqvist, MD (fictional), 2026-11-04 11:05

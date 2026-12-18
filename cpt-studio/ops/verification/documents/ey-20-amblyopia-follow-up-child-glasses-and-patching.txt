@@ -1,0 +1,29 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Lakeside Children's and Adult Strabismus Clinic (fictional practice)
+Follow-up visit, pediatric eye care
+
+Patient: Theodore Quillfeather-Nwosu (fictional), age 5
+Synthetic record: SYN-EY-0020
+Date of service: 2026-12-04
+Place of service: Office
+Insurance: Medicaid
+Clinician: Dr. Clara Fenwick-Ibarra, MD, Pediatric Ophthalmology and Strabismus (fictional)
+
+History
+Follow-up of amblyopia of the right eye from unequal focus between the eyes. Glasses full time since June and patching of the left eye two hours a day since September. His mother says he wears both well. No eye turn noticed at home.
+
+Examination
+Visual acuity with glasses, single letters with crowding bars: right 20/40 (20/80 in September), left 20/20.
+Cover testing: no deviation at distance or near. Stereopsis 100 seconds of arc.
+Pupils normal. Lids, conjunctiva, corneas and anterior chambers normal by penlight and slit lamp.
+Glasses checked: right +4.50 sphere, left +1.00 sphere, well centered and in good repair.
+
+Assessment
+Refractive amblyopia of the right eye from anisometropia, improving with glasses and patching.
+
+Plan
+1. Continue the glasses full time and patching of the left eye two hours a day.
+2. Return in eight weeks; refraction with dilating drops at that visit.
+
+Electronically signed: Dr. Clara Fenwick-Ibarra, MD (fictional), 2026-12-04 09:50

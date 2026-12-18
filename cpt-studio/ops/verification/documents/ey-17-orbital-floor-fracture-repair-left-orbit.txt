@@ -1,0 +1,28 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Operative note - orbital floor fracture repair, left
+
+Patient: Ignatius Delgado-Forsyth (fictional)
+Synthetic record: SYN-EY-0017
+Date of surgery: 2026-11-30
+Place of service: Hospital outpatient department
+Insurance: commercial
+Surgeon: Dr. Samuel Odhiambo-Hart, MD, Oculoplastic Surgery (fictional)
+Anesthesia: general, by the anesthesia team.
+
+Indication
+34-year-old man struck in the left eye by an opponent's elbow during a basketball game on 2026-11-19. Since then, double vision when he looks up and numbness of the left cheek. CT of the orbits: a blowout fracture of the left orbital floor, about 1.8 by 2.2 cm, with orbital fat and the sheath of the inferior rectus muscle hanging into the maxillary sinus; the right orbit is normal. Repair was decided at his visit on 2026-11-24.
+
+Preoperative diagnosis: blowout fracture of the left orbital floor, closed, with restricted upgaze.
+Postoperative diagnosis: same.
+Procedure: open repair of the left orbital floor blowout fracture through a transconjunctival incision, with a porous polyethylene implant.
+
+Description
+The time-out confirmed the left side. Forced duction testing: upgaze of the left eye restricted. Corneal shield. Transconjunctival incision of the left lower eyelid below the tarsus; dissection to the orbital rim and an incision through the periosteum. Subperiosteal dissection along the floor; the trapped fat and muscle sheath were freed from the fracture and lifted back into the orbit. The intact bone ledge behind the fracture was found. A porous polyethylene implant was trimmed to cover the defect with overlap, placed on the ledges and fixed to the rim with one screw. Forced duction testing afterward: free in all directions. Periosteum closed; conjunctiva closed with 6-0 fast-absorbing gut. Pupils equal and reactive at the end.
+
+Complications: none. Estimated blood loss: 10 mL.
+
+Plan: ice and head elevation; no nose blowing for two weeks; check of vision and pupils overnight; visit in one week.
+
+Electronically signed: Dr. Samuel Odhiambo-Hart, MD (fictional), 2026-11-30 16:05

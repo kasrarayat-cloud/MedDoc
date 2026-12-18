@@ -1,0 +1,30 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Cedar Ridge Retina Center (fictional practice)
+Fluorescein angiography report
+
+Patient: Beatrix Lindqvist-Amadi (fictional)
+Synthetic record: SYN-EY-0006
+Date of service: 2026-11-11
+Place of service: Office
+Insurance: Medicare
+Ordered and interpreted by: Dr. Tobias Renwick-Achebe, MD, Retina (fictional)
+
+Indication
+77-year-old woman with intermediate dry age-related macular degeneration of both eyes who noticed straight lines bending in her left eye four days ago. At her visit on 2026-11-09 the left macula showed a gray-green lesion with a small hemorrhage, and optical coherence tomography that day showed subretinal fluid in the left eye. Angiography today to confirm choroidal neovascularization and see its extent before treatment.
+
+Procedure
+The risks, including nausea, yellow skin and urine, and allergic reaction, were explained and consent was given. 5 mL of 10% fluorescein sodium was injected into a vein of the right forearm. Early transit frames of the left eye, then mid and late frames of both eyes. No reaction.
+
+Findings
+Left eye: early lacy hyperfluorescence beneath the fovea with leakage increasing through the mid and late frames; blocked fluorescence from a small hemorrhage at its lower edge; lesion about 1.5 disc areas, the leaking part under the center of the fovea.
+Right eye: stippled hyperfluorescence of drusen with late staining and no leakage.
+
+Interpretation
+1. Left eye: active choroidal neovascularization under the fovea, from wet age-related macular degeneration.
+2. Right eye: intermediate dry age-related macular degeneration without neovascularization.
+
+Plan
+Treatment of the left eye with intravitreal injections was discussed with her and her daughter; the first injection is booked for 2026-11-13. Home Amsler grid for the right eye.
+
+Electronically signed: Dr. Tobias Renwick-Achebe, MD (fictional), 2026-11-11 10:55

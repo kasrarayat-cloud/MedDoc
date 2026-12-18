@@ -1,0 +1,28 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Contact lens fitting
+
+Patient: Leandro Marchetti-Owusu (fictional)
+Synthetic record: SYN-EY-0022
+Date of service: 2026-12-08
+Place of service: Office
+Payment: no insurance for contact lens services; he pays for them himself
+Clinician: Dr. Jonah Whitfield-Sato, OD, Optometry (fictional)
+
+History
+24-year-old who wears glasses for myopia (eye examination with refraction here on 2026-11-24) and wants contact lenses for sports. He has never worn contact lenses.
+
+Fitting
+Keratometry: right 43.00 and 43.75 D, left 43.25 and 43.75 D.
+Trial soft daily disposable lenses: right -3.00 D, left -3.50 D, base curve 8.5 mm, diameter 14.2 mm.
+Both lenses centered with full corneal coverage and about 0.5 mm of movement on blinking. Over-refraction plano in each eye; visual acuity 20/20 in each eye.
+Insertion, removal and lens care were taught; he put the lenses in and took them out himself twice. Trial lenses given for one week.
+
+Assessment
+Myopia of both eyes; fitted with soft contact lenses.
+
+Plan
+Follow-up in one week to check how he adapts; lenses to be ordered after that visit.
+
+Electronically signed: Dr. Jonah Whitfield-Sato, OD (fictional), 2026-12-08 16:10
