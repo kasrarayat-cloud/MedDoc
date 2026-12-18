@@ -249,7 +249,8 @@ a WebP picture>."; any other suffix `400` "Upload a PDF, Word (DOCX or DOC), RTF
 converter service; `studio/fable/conversion.py`): the three text formats by LibreOffice, a picture by
 `studio/fable/pictures.py` (upright by its EXIF orientation, a TIFF's every page in order, transparency on white, at
 most 3,300 pixels on a page's longer side; a page of more than 50 million pixels, more than 200 pages, or a PDF too
-large to send is refused, never decoded past its size). The original is stored exactly as uploaded; the PDF is the
+large to send is refused, never decoded past its size). The original is stored exactly as uploaded (under a stored
+name with no suffix, one release 4.5 reads after a switch-back: R46-SEC-1); the PDF is the
 round's view, and its pages are what the page check reads - a picture page as a scan.
 
 **The bulk upload** (`studio/bulk.py`; the page's Upload many view, `bulk.js`): each file of a batch is posted here on

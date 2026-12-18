@@ -21,6 +21,7 @@ runs without it."""
 import hashlib
 import io
 import json
+import re
 import shutil
 import socket
 import struct
@@ -30,6 +31,7 @@ import threading
 import zipfile
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from django.conf import settings
@@ -351,11 +353,16 @@ class UploadCheckTests(SimpleTestCase):
                 storage.media_type_for(name, data)
             self.assertEqual(caught.exception.messages, [sentence])
 
-    def test_stored_names_and_download_extensions_cover_the_new_suffixes(self):
+    def test_stored_names_are_release_4_5s_and_download_extensions_cover_the_new_suffixes(self):
+        # the security lens's R46-SEC-1: a stored name keeps release 4.5's shape exactly (its pattern, written out in
+        # RELEASE_45_NAME), so a new format's original is stored under the bare name and never under its own suffix
         practice = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f'
+        self.assertEqual(storage.STORAGE_NAME_RE.pattern, RELEASE_45_NAME.pattern)
+        self.assertEqual(storage.STORED_SUFFIXES, ('.pdf', '.docx', '.txt'))
+        self.assertTrue(storage.STORAGE_NAME_RE.fullmatch(f'{practice}/{"a" * 48}'))
         for suffix in formats.SUFFIXES:
             with self.subTest(suffix):
-                self.assertTrue(storage.STORAGE_NAME_RE.fullmatch(f'{practice}/{"a" * 48}{suffix}'))
+                self.assertIsNone(storage.STORAGE_NAME_RE.fullmatch(f'{practice}/{"a" * 48}{suffix}'))
         self.assertIsNone(storage.STORAGE_NAME_RE.fullmatch(f'{practice}/{"a" * 48}.bmp'))
         self.assertEqual((customer.EXTENSIONS['image/jpeg'], customer.EXTENSIONS['image/tiff'],
                           customer.EXTENSIONS['application/msword']), ('jpg', 'tiff', 'doc'))
@@ -363,6 +370,36 @@ class UploadCheckTests(SimpleTestCase):
         self.assertEqual(set(storage.CONVERTED_TYPES), set(storage.WORD_TYPES) | set(storage.PICTURE_TYPES))
         self.assertEqual(set(storage.PICTURE_TYPES), {'image/jpeg', 'image/png', 'image/heic', 'image/heif',
                                                       'image/tiff', 'image/webp'})
+
+    def test_every_name_the_store_writes_is_one_release_4_5_reads_and_a_new_formats_is_bare(self):
+        # R46-SEC-1: release 4.5's STORAGE_NAME_RE - the gate of its every reader, of a disposal's own_file and of the
+        # weekly check - takes .pdf, .docx, .txt or no suffix; a name with another refused every file of a new format
+        # after a switch-back (the disposal refused, the export abandoned, the download 409). Every suffix an upload may
+        # carry, in either case, and a converted view's: stored, matched by release 4.5's pattern and read back
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        practice = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f'
+        names = [*storage.ALLOWED_SUFFIXES, *(suffix.upper() for suffix in storage.ALLOWED_SUFFIXES), '']
+        with override_settings(ORIGINALS_DIR=str(folder)):
+            for suffix in names:
+                with self.subTest(suffix=suffix):
+                    data = f'%PDF-1.7 stored as {suffix or "no suffix"}'.encode()
+                    name, digest, size = storage.store_original(practice, data, f'Synthetic note{suffix}')
+                    kept = suffix.lower() if suffix.lower() in ('.pdf', '.docx', '.txt') else ''
+                    self.assertRegex(name, rf'\A{practice}/[0-9a-f]{{48}}{re.escape(kept)}\Z')
+                    self.assertTrue(RELEASE_45_NAME.fullmatch(name), name)
+                    row = SimpleNamespace(storage_name=name, sha256=digest)
+                    self.assertEqual((storage.read_original(row), storage.read_own_original(practice, row)),
+                                     (data, data))
+                    self.assertTrue(storage.in_practice_folder(practice, name))
+            converted, _, _ = storage.store_original(practice, b'%PDF-1.7 a view', 'converted.pdf')
+            self.assertTrue(RELEASE_45_NAME.fullmatch(converted) and converted.endswith('.pdf'))
+
+
+# Release 4.5's STORAGE_NAME_RE (e0dd99f8's studio/storage.py, blob f48cae3c), written out here and never read from
+# today's module: every name this release stores must be one release 4.5 reads after a switch-back (R46-SEC-1)
+RELEASE_45_NAME = re.compile(r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/([0-9a-f]{48}'
+                             r'(?:\.docx|\.pdf|\.txt)?)')
 
 
 class SentenceTests(SimpleTestCase):
@@ -855,7 +892,10 @@ class RoundTests(r.CustomerCase, TestCase):
         source = enc.files.get()
         self.assertEqual((source.media_type, source.sha256, source.size),
                          ('image/jpeg', hashlib.sha256(data).hexdigest(), len(data)))
-        self.assertTrue(source.storage_name.endswith('.jpg'))
+        # R46-SEC-1: stored under the bare name release 4.5 reads - so everything below (the round, the view, the
+        # download, the bundle, a later round) tells a photo by its row's media type and name, never by the stored name
+        self.assertRegex(source.storage_name, rf'\A{enc.workspace_id}/[0-9a-f]{{48}}\Z')
+        self.assertTrue(RELEASE_45_NAME.fullmatch(source.storage_name))
         round_ = self.code_round(enc)
         self.assertEqual(round_.state, models.CodingRound.DONE)
         pdf = pictures.pdf_of(formats.JPEG, data)
@@ -936,6 +976,9 @@ class RoundTests(r.CustomerCase, TestCase):
                 self.assertEqual((source.media_type, source.sha256, source.original_name),
                                  (storage.ALLOWED_SUFFIXES[Path(name).suffix], hashlib.sha256(data).hexdigest(), name))
                 self.assertEqual(storage.read_own_original(self.ws.pk, source), data)
+                # R46-SEC-1: the bare name, one release 4.5 reads, checks and disposes of after a switch-back
+                self.assertRegex(source.storage_name, rf'\A{self.ws.pk}/[0-9a-f]{{48}}\Z')
+                self.assertTrue(RELEASE_45_NAME.fullmatch(source.storage_name))
 
     def test_a_file_whose_bytes_are_another_format_is_refused_and_the_bulk_upload_takes_pdfs_only(self):
         refused = self.upload('photo.jpg', encoded(banded(), 'PNG'))

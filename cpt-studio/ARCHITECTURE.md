@@ -873,7 +873,9 @@ like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's l
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
 written object by object with no date, producer or EXIF, so the same picture always gives the same bytes. HEIC/HEIF
 needs pillow-heif (requirements.txt); a file it cannot open is refused, never decoded otherwise. The original stays
-stored exactly as uploaded; the PDF is the round's view (`jobs._keep_view`, read back by later rounds:
+stored exactly as uploaded - under a stored name with no suffix (`storage.STORED_SUFFIXES`: release 4.5's `.pdf`,
+`.docx` and `.txt` alone, so a switch-back's release 4.5 reads, checks and disposes of it; what a file is comes from
+its row, never its stored name - R46-SEC-1); the PDF is the round's view (`jobs._keep_view`, read back by later rounds:
 `_stored_conversion`), its pages what the page check reads - a picture page as a scan, with its warnings. A
 word-processing upload (`storage.WORD_TYPES`) downloads as a Word document does (C6); a photo or scan as itself. The
 bulk upload stays PDF-only: its date is read from the PDF's text before coding.

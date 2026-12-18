@@ -50,6 +50,12 @@ PICTURE_TYPES = formats.PICTURE_TYPES
 CONVERTED_TYPES = WORD_TYPES + PICTURE_TYPES
 UPLOAD_TEXT = ('Upload a PDF, Word (DOCX or DOC), RTF, ODT or TXT file, or a photo or scan (JPG, PNG, HEIC, TIFF or '
                'WebP).')
+# The suffixes a stored name carries: release 4.5's own (its ALLOWED_SUFFIXES), so every name this release stores is one
+# release 4.5's STORAGE_NAME_RE takes - after a switch-back its every reader, a disposal's own_file and the weekly check
+# read, and destroy, each file this release stored (the security lens's R46-SEC-1). An original of any other accepted
+# format is stored under the bare name, with no suffix: what a stored file is comes from its row (SourceFile.media_type
+# and original_name, a converted view's from its round), never from its stored name, which nothing reads for that.
+STORED_SUFFIXES = ('.pdf', '.docx', '.txt')
 READ_CHUNK = 1024 * 1024
 
 
@@ -96,12 +102,14 @@ def _read_back(path: Path) -> bytes:
 
 def store_original(workspace_id, data: bytes, filename: str):
     """Write ``data`` once; return (storage_name, sha256, size). A write or a read-back check that fails removes the
-    file it wrote before raising (D3), so a failed store leaves nothing behind."""
+    file it wrote before raising (D3), so a failed store leaves nothing behind. The name carries ``filename``'s suffix
+    only when it is one of STORED_SUFFIXES (release 4.6: any other is stored under the bare name - R46-SEC-1)."""
     if len(data) == 0:
         raise ValidationError('The file is empty.')
     if len(data) > settings.MAX_UPLOAD_BYTES:
         raise ValidationError(f'The file is larger than {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.')
     suffix = Path(filename or '').suffix.lower()
+    suffix = suffix if suffix in STORED_SUFFIXES else ''
     digest = hashlib.sha256(data).hexdigest()
     folder = _root() / str(workspace_id)
     folder.mkdir(mode=0o700, exist_ok=True)
@@ -128,10 +136,11 @@ def store_original(workspace_id, data: bytes, filename: str):
 
 
 # The exact shape of a name store_original writes: '<the practice's id>/<48 lowercase hex characters><suffix>', the
-# suffix one of ALLOWED_SUFFIXES (intake checks an upload's; a converted PDF's is '.pdf') or none. So one separator, and
+# suffix one of STORED_SUFFIXES (intake checks an upload's; a converted PDF's is '.pdf') or none - release 4.5's pattern,
+# character for character (release 4.6, R46-SEC-1: tests/test_r46_formats.py holds them equal). So one separator, and
 # no '.', '..' or empty segment, no backslash and no capital letter.
 STORAGE_NAME_RE = re.compile(r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/([0-9a-f]{48}(?:'
-                             + '|'.join(re.escape(suffix) for suffix in sorted(ALLOWED_SUFFIXES)) + r')?)')
+                             + '|'.join(re.escape(suffix) for suffix in sorted(STORED_SUFFIXES)) + r')?)')
 
 
 def _named(storage_name):
