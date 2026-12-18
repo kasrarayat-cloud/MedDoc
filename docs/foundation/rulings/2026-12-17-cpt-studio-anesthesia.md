@@ -178,3 +178,25 @@ marked.
   fails closed toward a person, never as "nothing there". DX rounds are unchanged (byte-identical to main).
 - The residual lead forms the eighth re-attack found ("Dr. Endo (L1) ...", a coder writing CPT Studio's exact
   question) stay known limits (Clarification 6).
+
+## Clarification 8, 2026-12-18 (the lead's decision D1103, after S2's ninth re-attack; appended, nothing above changed)
+
+- **A gap never makes a readable review disappear.** A key missing from the CHECKER's diagnosis part (a missed
+  diagnosis's reason, a quote's page, one review's question ids, the missed-diagnoses list renamed) does not erase
+  the checker's reviews that are complete and placed: each D line gets no less review than the complete reading of
+  what is there gives it (D-X-134's "never less review than an exact read gives it"), so a diagnosis the reader ruled
+  not_supported and a complete checker review disputes still goes to a person. The reader's exactly read answer keeps
+  contributing what it contributes today. Clarification 7's fail-closed rule stands: every ready line to
+  needs_review, each gap named.
+- **"Decidable" in "a missing key never lets a line become decidable" means READY** - no person needed. A line moving
+  to needs_review moves toward a person. Clarification 2's "waiting stays waiting" governs a line KNOWN to wait: by
+  its block's written kind (the S5 floor) or by a READABLE review saying the office's answer is needed. A line whose
+  waiting would rest on a key the answer left out cannot be known to wait; it goes to a person (needs_review) with
+  the gap named in the round's problems, and S6 shows CPT Studio's reason on the code row (R3-CLIN-5), the gap's
+  included.
+- **Nothing offers a code no read supports** (S2-CLIN-1, D-X-134) still holds under a gap: a not_supported line whose
+  only sign of support was the key the answer left out stays not_supported (the ninth re-attack's R9-3, a known
+  limit).
+- **The form names what it requires precisely:** a line's anesthesia block key is required (present; null still
+  means no block), so a block written under another key is a named gap; and a value that is not a list where the
+  form requires a list (a single quote object, say) is a named gap, never silently dropped.
