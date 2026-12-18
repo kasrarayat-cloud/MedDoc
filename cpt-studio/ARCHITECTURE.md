@@ -236,7 +236,8 @@ exclusive create) and verifies its sha256 on every read, so a changed file is re
 upload, answers or retry -> `jobs.start_round` (round n+1, queued, with the context as it is now) -> Job `code` ->
 `stage_code`: prepare the document -> READER send -> CHECKER send -> combine -> round done -> encounter state.
 
-The worker (`run_worker`) is one process running `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads (default 4), each claiming
+The worker (`run_worker`) is one process running `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads (default 4; the installer
+gives 8 from release 4.6, R46-C - `ops/install.py` `INSTALLED_FIGURES`), each claiming
 queued jobs with `SELECT ... FOR UPDATE OF job SKIP LOCKED` on its own connection - since the bulk upload, the oldest
 job of the practice with the fewest jobs running (`jobs._practice_running`), so one practice's batch of a hundred never
 keeps another practice's documents waiting behind all of it, and within a practice its other work before its batch work

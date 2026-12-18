@@ -69,11 +69,14 @@ def env_of(argv) -> dict:
 class CodingFiguresTests(unittest.TestCase):
     def test_each_figure_is_its_one_default_named_as_the_container_reads_it(self):
         self.assertEqual(install.CODING_FIGURES, ('DOCUMENT_CEILING_USD', 'CONCURRENT_DOCUMENTS'))
+        # release 4.6 (R46-C; the lead's D1086): the documents coded at once are the installer's own figure, 8 - the
+        # file's default is still read and checked, and stays what a worker no installer started reads
+        self.assertEqual(install.INSTALLED_FIGURES, {'CONCURRENT_DOCUMENTS': '8'})
         self.assertEqual(install.coding_figures(settings()),
-                         {'CPT_STUDIO_DOCUMENT_CEILING_USD': '25', 'CPT_STUDIO_CONCURRENT_DOCUMENTS': '4'})
-        # the values are the file's, as written: never re-formatted, never rounded
+                         {'CPT_STUDIO_DOCUMENT_CEILING_USD': '25', 'CPT_STUDIO_CONCURRENT_DOCUMENTS': '8'})
+        # the ceiling is the file's, as written: never re-formatted, never rounded; the concurrency the installer's
         self.assertEqual(install.coding_figures(settings('12.50', '16')),
-                         {'CPT_STUDIO_DOCUMENT_CEILING_USD': '12.50', 'CPT_STUDIO_CONCURRENT_DOCUMENTS': '16'})
+                         {'CPT_STUDIO_DOCUMENT_CEILING_USD': '12.50', 'CPT_STUDIO_CONCURRENT_DOCUMENTS': '8'})
         self.assertEqual(install.coding_figures(settings('0', '1'))['CPT_STUDIO_DOCUMENT_CEILING_USD'], '0')
 
     def test_a_missing_repeated_or_malformed_default_refuses_and_starts_nothing(self):
@@ -106,6 +109,10 @@ class CodingFiguresTests(unittest.TestCase):
         # build gives each one positional default there, as the QUESTION pair was given
         figures = install.coding_figures()
         self.assertEqual(sorted(figures), ['CPT_STUDIO_CONCURRENT_DOCUMENTS', 'CPT_STUDIO_DOCUMENT_CEILING_USD'])
+        # R46-C (D1086): an installed worker codes 8 documents at once; the revision's settings.py default stays 4
+        self.assertEqual(figures['CPT_STUDIO_CONCURRENT_DOCUMENTS'], '8')
+        self.assertIn("_env('CONCURRENT_DOCUMENTS', '4')", (APP_ROOT / 'cptstudio' / 'settings.py').read_text(
+            encoding='utf-8'))
         source = (APP_ROOT / 'ops' / 'install.py').read_text(encoding='utf-8')
         self.assertIn("SETTINGS_SOURCE = SELF.parents[1] / 'cptstudio' / 'settings.py'\n", source)
 
@@ -645,7 +652,12 @@ class InstallDocTests(unittest.TestCase):
                        f'anthropic {install.ANTHROPIC_SDK_VERSION}', '/run/cpt-studio/anthropic-credentials.env',
                        # the effort it writes, as the installer's own constant says (R2-33's follow-up): both places
                        f'`CPT_STUDIO_CODING_EFFORT` (`{install.CODING_EFFORT}`',
-                       f'writes `CPT_STUDIO_CODING_EFFORT` as `{install.CODING_EFFORT}`'):
+                       f'writes `CPT_STUDIO_CODING_EFFORT` as `{install.CODING_EFFORT}`',
+                       # R46-C (D1086): the documents at once, its own figure, and why - in one sentence
+                       f"`CPT_STUDIO_CONCURRENT_DOCUMENTS` as {install.INSTALLED_FIGURES['CONCURRENT_DOCUMENTS']}",
+                       '500,000 input and 100,000 output tokens a minute',
+                       'about 6,000 output tokens a minute each',
+                       'a ramp-limit refusal', 'still fails its round busy for a human retry'):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.said)
         # and no time bound reasoned at an effort: the bound is max_tokens at the slowest rate measured

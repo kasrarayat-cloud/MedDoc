@@ -372,13 +372,14 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   files are neither required nor mounted. The new web and worker are both given
   `CPT_STUDIO_CODING_MODE` (the mode given), `CPT_STUDIO_CODING_EFFORT` (`high`,
   the effort release 2 runs: R2-33, set under the owner's permission D433 after
-  the paid test D434; release 1 ran `max`) and the two owner figures
-  `CPT_STUDIO_DOCUMENT_CEILING_USD`
-  and `CPT_STUDIO_CONCURRENT_DOCUMENTS` at the defaults the revision's
-  `cptstudio/settings.py` gives them (read without running it; each must be
-  given exactly once, as one `_env('<name>', '<value>')` call, and be valid - a
-  non-negative amount of US dollars, a whole number of documents of at least 1 -
-  or nothing is started); every one-shot is given them too. They replace the
+  the paid test D434; release 1 ran `max`) and the two owner figures:
+  `CPT_STUDIO_DOCUMENT_CEILING_USD` at the default the revision's
+  `cptstudio/settings.py` gives it, and `CPT_STUDIO_CONCURRENT_DOCUMENTS` as 8,
+  the installer's own figure since release 4.6 (R46-C), where that file's
+  default stays 4 (each default is read without running the file; each must
+  be given exactly once, as one `_env('<name>', '<value>')` call, and be valid
+  - a non-negative amount of US dollars, a whole number of documents of at
+  least 1 - or nothing is started); every one-shot is given them too. They replace the
   question stage's `CPT_STUDIO_QUESTION_*` figures, which no container is given
   now. Corti (`CPT_STUDIO_PROVIDER_MODE`), the participants and the interpreter
   are named disabled. Live, both are given
@@ -3089,9 +3090,17 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   number of documents the one worker codes at once (its threads, each holding
   one provider slot). The installer writes, into every web, worker and one-shot
   container of the app image it starts (never the converter or the database),
-  the defaults the revision's `cptstudio/settings.py` gives them (the
-  specification's: 25 US dollars and 4), so a figure moves by a change of that
-  file in a release; it writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
+  the ceiling the revision's `cptstudio/settings.py` gives (the
+  specification's 25 US dollars), so it moves by a change of that file in a
+  release, and `CPT_STUDIO_CONCURRENT_DOCUMENTS` as 8, its own figure
+  (`INSTALLED_FIGURES`; release 4.6, the lead's D1086), where that file's
+  default stays 4, what a worker no installer started reads. It is 8 because a
+  paid response's own rate-limit headers gave the funded organization 500,000
+  input and 100,000 output tokens a minute, and 8 sends at once, at about 6,000
+  output tokens a minute each, use under half of either - and a ramp-limit
+  refusal (a 429 `rate_limit_error` whose code is `ramp_limit_exceeded`, which a
+  sudden burst from a quiet organization can meet) still fails its round busy
+  for a human retry, never sent again automatically; it writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
   release 1 wrote `max`), into a switch-back's earlier pair too. The question
   stage's figures (`CPT_STUDIO_QUESTION_*`) are no longer written: an earlier
   revision's pair that a `switch-back` starts reads its own defaults for them,
