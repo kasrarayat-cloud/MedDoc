@@ -79,6 +79,11 @@
   them. AnsweredRoundTests' round whose three waiting lines share one code, and WaitingStaysWaitingTests' control
   whose three do, are amended on purpose: three questions in CPT Studio's words, one a line, where each pinned one
   naming all three.
+- S2's seventh repair (the lead's D1093; the rulings' Clarification 6). R7-CLIN-1 (SectionWordCostTests, extended):
+  the seventh re-attack's insertion lines - full sentences begun with a longer word that begins with a section's
+  word, a line label after it - each leave the diagnoses unread, the reader unchanged; the texts now forbid each by
+  the fifth repair's longer-word clause put back (tests/test_anesthesia_prompts.py, SeventhRepairTests), and the
+  lens's two controls, full sentences begun with an ordinary word, read exactly.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -1755,6 +1760,23 @@ class SectionWordCostTests(SimpleTestCase):
         # the lens's controls: labels the reader takes for no marker, so they read exactly - the principle forbids them
         # too (a label): the texts forbid more than the reader catches, never less
         for line in ('- **Diagnosis pointers:** D1 first, then D2.', 'Art line: none placed.'):
+            with self.subTest(line=line):
+                self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))
+        # S2's seventh repair, R7-CLIN-1 (the seventh re-attack's insertion probe, its six lines): a full sentence
+        # begun with a longer word that begins with a section's word, a line label after it, leaves the diagnoses
+        # unread; the reader is unchanged. The sixth repair's words did not forbid it; the texts now do, by the fifth
+        # repair's longer-word clause put back (test_anesthesia_prompts.py, SeventhRepairTests). The lens's two
+        # controls, full sentences begun with an ordinary word, read exactly
+        for line in ('Lines L1 and L2 carry the same anesthesia code, one for each provider, as the once-rule allows.',
+                     "Lines L1 and L2 both wait on the coding review's question about medical direction.",
+                     'Reviewed L1 against both pages; the code and its time are supported.',
+                     'Reviewing L2, the CRNA is named as present throughout the anesthetic.',
+                     "Ending L1's segment at 08:29 matches the record as written.",
+                     'Lines D1 and D2 are the screening and the hypertension, in that order.'):
+            with self.subTest(line=line):
+                self.assertFalse(result.diagnosis_sections_read(reader, answer(line)))
+        for line in ('Both lines, L1 and L2, carry the same anesthesia code, one for each provider.',
+                     'The record supports L1 and L2 as listed.'):
             with self.subTest(line=line):
                 self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))
 

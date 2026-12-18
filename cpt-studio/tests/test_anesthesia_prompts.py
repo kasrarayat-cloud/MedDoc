@@ -64,6 +64,15 @@ anesthesia texts, READER_SYSTEM_ANES and CHECKER_SYSTEM_ANES (studio/fable/promp
   "Diagnosis", in any letter case and after any mark, unless the line is that marker itself - listing no lead form
   and giving no example; the reader is unchanged. Still 'anesthesia@1' until the first install; re-pinned on purpose,
   and the tests that pinned the fifth repair's sentence in the texts amended on purpose.
+- S2's seventh repair (the lead's D1093, the rulings' Clarification 6; SeventhRepairTests), R7-CLIN-1, the sixth
+  repair's words with exactly one checked replacement, its anchor asserted once at import: A8's last sentence, in
+  both texts, gains back the fifth repair's longer-word clause, which the sixth repair's sentence dropped - no line
+  begun with a section marker's word, with a longer word that begins with one, or with "Diagnosis", in any letter
+  case and after any mark, unless the line is that marker itself - listing no lead form and giving no example. The
+  seventh re-attack's lines, full sentences each begun with a longer word that begins with a section marker's word,
+  are read here as the words forbid them, and the shared reader takes each for a marker; the reader is unchanged.
+  Still 'anesthesia@1' until the first install; re-pinned on purpose, and the tests that pinned the sixth repair's
+  sentence in the texts amended on purpose.
 
 Synthetic: nothing is sent. The texts are read as the coder is sent them.
 """
@@ -286,6 +295,19 @@ SECTION_PRINCIPLE = ('Every analysis line is a full sentence that begins with an
                      '"Diagnosis", in any letter case and after any mark, unless the line is that marker itself.')
 A8_WORDS_PRINCIPLE = A8_WORDS_LED.replace(SECTION_WORDS_LED, SECTION_PRINCIPLE)
 A8_CHECKS_WORDS_PRINCIPLE = A8_CHECKS_WORDS_LED.replace(SECTION_WORDS_LED, SECTION_PRINCIPLE)
+# S2's seventh repair (the lead's D1093, the rulings' Clarification 6), R7-CLIN-1: the section-word sentence as the
+# texts now send it, written out here - the sixth repair's with exactly one change (SeventhRepairTests checks the
+# change is that one): the fifth repair's longer-word clause back, with no lead form and no example
+SECTION_OR_DIAGNOSIS = ' - or with "Diagnosis",'
+SECTION_LONGER_OR_DIAGNOSIS = ' -, with a longer word that begins with one, or with "Diagnosis",'
+SECTION_PRINCIPLE_LONGER = ('Every analysis line is a full sentence that begins with an ordinary word, never a '
+                            'heading or a label (a word or an abbreviation followed by a colon, a period or a '
+                            "bracket); and no line begins with a section marker's word - LINE, DX, REVIEW, "
+                            'MISSED, DXREVIEW, DXMISSED or END -, with a longer word that begins with one, or '
+                            'with "Diagnosis", in any letter case and after any mark, unless the line is that '
+                            'marker itself.')
+A8_WORDS_LONGER = A8_WORDS_PRINCIPLE.replace(SECTION_PRINCIPLE, SECTION_PRINCIPLE_LONGER)
+A8_CHECKS_WORDS_LONGER = A8_CHECKS_WORDS_PRINCIPLE.replace(SECTION_PRINCIPLE, SECTION_PRINCIPLE_LONGER)
 A3_EXAMPLE = ' such as the end of surgery or arrival in recovery.'
 A3_SENT = ('Read each anesthesia time exactly as written; never construct or round one, or take it from another event. '
            'Anesthesia time is the sum of the continuous segments the record documents, each with its own start and '
@@ -330,10 +352,12 @@ UNCHANGED = {
 # (R5-CLIN-2, the lead's D1072: the section-word sentence names the shared reader's other marker-like leads), still
 # anesthesia@1 until the first install (they were c74f4a8b and f78e25b1); and again by S2's sixth repair (R6-CLIN-1
 # and R6-CLIN-2, the lead's D1088 - the rulings' Clarification 5: the section-word sentence states a principle, not a
-# list of lead forms), still anesthesia@1 until the first install (they were ce75b7b4 and f7e2318a)
+# list of lead forms), still anesthesia@1 until the first install (they were ce75b7b4 and f7e2318a); and again by S2's
+# seventh repair (R7-CLIN-1, the lead's D1093 - the rulings' Clarification 6: the principle gains back the fifth
+# repair's longer-word clause), still anesthesia@1 until the first install (they were cfbcdf97 and f49da223)
 ANESTHESIA_TEXTS = {
-    'READER_SYSTEM_ANES': 'cfbcdf97c0b1b2b2ec1149e9f3385d23a42a34465966c7d8e26dabca0f68df37',
-    'CHECKER_SYSTEM_ANES': 'f49da22389f03add76ffc4e0a5c6e3980582b4adb7e17b36f5aa6f4a8209e214',
+    'READER_SYSTEM_ANES': '925549bec20b1a9737c6e66f131ca608c44524f0c2410c9d0fffd3b91e56cbb9',
+    'CHECKER_SYSTEM_ANES': '056b5c763f13c6034a5c458365a6a17bee234a8f16c078b2fa9c290288cfc64f',
 }
 # a modifier as a claim writes it (two capitals or a capital and a digit), a CPT code's shape, and an example's words
 MODIFIER_WORD = re.compile(r'(?<![A-Za-z0-9])(?:[A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])(?![A-Za-z0-9])')
@@ -371,7 +395,7 @@ def reader_rebuilt() -> str:
         ('"diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
          '"diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
          f'      {shape_line("anesthesia")}\n    }}'),
-        ('\n}\n\nQuestions.', f'\n}}\n\n{A8_WORDS_PRINCIPLE}\n\nQuestions.'),  # R6-CLIN-1/2 (amended on purpose)
+        ('\n}\n\nQuestions.', f'\n}}\n\n{A8_WORDS_LONGER}\n\nQuestions.'),  # R7-CLIN-1 (amended on purpose)
         (NEEDS_ANSWER_DX, NEEDS_ANSWER_NAMED),
         (ONCE_SENTENCE, ONCE_ANES),
     ])
@@ -386,7 +410,7 @@ def checker_rebuilt() -> str:
          '"correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
          f'      {shape_line("correct_anesthesia")}\n    }}'),
         ('"diagnosis_pointers": []}', f'"diagnosis_pointers": [], {shape_line("anesthesia")}}}'),
-        ('\n}\n\nQuestions.', f'\n}}\n\n{A8_CHECKS_WORDS_PRINCIPLE}\n\nQuestions.'),  # R6-CLIN-1/2 (amended on
+        ('\n}\n\nQuestions.', f'\n}}\n\n{A8_CHECKS_WORDS_LONGER}\n\nQuestions.'),  # R7-CLIN-1 (amended on
         # purpose)
     ])
 
@@ -416,9 +440,10 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
         # each amended by one checked replacement: SecondRefutationRepairTests) - A5 as its third clinical re-attack
         # named the direction facts in it (ThirdRefutationRepairTests; amended on purpose) - and A3 and A8 as its fourth
         # repair sends them (FourthRepairTests; amended on purpose), A8 as its fifth repair did (FifthRepairTests;
-        # amended on purpose) and its sixth repair now does (SixthRepairTests; amended on purpose)
+        # amended on purpose), its sixth repair did (SixthRepairTests; amended on purpose) and its seventh repair now
+        # does (SeventhRepairTests; amended on purpose)
         for name, text in (('A1', A1_SENT), ('A2', A2), ('A3', A3_SENT), ('A4', A4), ('A5', A5_READER_NAMED),
-                           ('A6', A6), ('A7', A7), ('A8', A8_WORDS_PRINCIPLE)):
+                           ('A6', A6), ('A7', A7), ('A8', A8_WORDS_LONGER)):
             with self.subTest(part=name):
                 self.assertEqual(prompts.READER_SYSTEM_ANES.count(text), 1)
         for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5), ('A6', A6), ('A7', A7),
@@ -428,7 +453,7 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
         # the checker reads A5 and A7 as the reader does (the shared constants) - A5 with the clause the reader's status
         # meanings carry instead (S2-CLIN-2) - and the base-units sentence alone
         for text, count in ((A5_NAMED, 1), (A7, 1), (BASE_UNITS, 1), (A1_SENT, 0), (A2, 0), (A3_SENT, 0), (A4, 0),
-                            (A6, 0), (A8_WORDS_PRINCIPLE, 0), (A5_READER_NAMED, 0)):
+                            (A6, 0), (A8_WORDS_LONGER, 0), (A5_READER_NAMED, 0)):
             with self.subTest(checker=text[:40]):
                 self.assertEqual(prompts.CHECKER_SYSTEM_ANES.count(text), count)
         self.assertEqual(prompts.READER_SYSTEM_ANES.count(A5_NAMED), 0)
@@ -438,7 +463,9 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
         for text in (A1, A5, A5_READER, A8, CHECKS, A8_CHECKS, A5_SENT, A5_READER_SENT, CHECKS_SENT, NEEDS_ANSWER_ANES,
                      A3, A8_SENT, A8_CHECKS_SENT, SECTION_WORD,  # the fourth repair's too (amended on purpose)
                      A8_WORDS, A8_CHECKS_WORDS, SECTION_WORDS_NAMED,  # and the fifth's (amended on purpose)
-                     A8_WORDS_LED, A8_CHECKS_WORDS_LED, SECTION_WORDS_LED):  # and the sixth's (amended on purpose)
+                     A8_WORDS_LED, A8_CHECKS_WORDS_LED, SECTION_WORDS_LED,  # and the sixth's (amended on purpose)
+                     A8_WORDS_PRINCIPLE, A8_CHECKS_WORDS_PRINCIPLE, SECTION_PRINCIPLE):  # and the seventh's (amended on
+                     # purpose)
             with self.subTest(replaced=text[:40]):
                 self.assertNotIn(text, prompts.READER_SYSTEM_ANES)
                 self.assertNotIn(text, prompts.CHECKER_SYSTEM_ANES)
@@ -474,8 +501,8 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
             self.assertEqual(parts[at - 1], prompts._INTERPRETATION)
             self.assertTrue(parts[at + 1].startswith('Also '))  # the ICD-10-CM paragraph
             self.assertEqual(parts[at - 2], A7)
-        for text, paragraph, after in ((reader, A8_WORDS_PRINCIPLE, 'Questions. Write every question once'),  # R6-CLIN-1/2
-                                       (checker, A8_CHECKS_WORDS_PRINCIPLE,
+        for text, paragraph, after in ((reader, A8_WORDS_LONGER, 'Questions. Write every question once'),  # R7-CLIN-1
+                                       (checker, A8_CHECKS_WORDS_LONGER,
                                         "Questions. The first coder's questions are given")):
             parts = text.split('\n\n')
             at = parts.index(paragraph)
@@ -604,7 +631,8 @@ class HouseStyleTests(SimpleTestCase):
                 'A1 source': A1_SOURCE_SENT, 'agree': AGREE_SENT, 'A5 trainee': A5_SENT, 'A8 minutes': A8_SENT,
                 'A5 named': A5_NAMED, 'pricing named': PRICING_NAMED, 'section words': SECTION_WORDS_NAMED,
                 'section words led': SECTION_WORDS_LED,  # S2's fifth repair, R5-CLIN-2
-                'section principle': SECTION_PRINCIPLE}  # S2's sixth repair, R6-CLIN-1 and R6-CLIN-2
+                'section principle': SECTION_PRINCIPLE,  # S2's sixth repair, R6-CLIN-1 and R6-CLIN-2
+                'section principle longer': SECTION_PRINCIPLE_LONGER}  # S2's seventh repair, R7-CLIN-1
 
     def test_no_sentence_this_step_wrote_names_a_modifier_a_code_or_an_example(self):
         for name, text in self.new_words().items():
@@ -613,7 +641,8 @@ class HouseStyleTests(SimpleTestCase):
                 # section-word sentence's (S2's fourth repair) is a section marker's word, the texts' own (DX D<n>)
                 exempt = {'shape': {'HH', 'MM', 'DD'}, 'section words': {prompts.DX_MARK},
                           'section words led': {prompts.DX_MARK},
-                          'section principle': {prompts.DX_MARK}}.get(name, set())
+                          'section principle': {prompts.DX_MARK},
+                          'section principle longer': {prompts.DX_MARK}}.get(name, set())
                 self.assertEqual(set(MODIFIER_WORD.findall(text)) - exempt, set())
                 self.assertEqual(CODE_WORD.findall(text), [])
                 for words in EXAMPLE_WORDS:
@@ -790,10 +819,11 @@ class SecondRefutationRepairTests(SimpleTestCase):
     def test_minutes_are_a_whole_number_on_a_time_line_and_null_on_any_other(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
         # A8 as S2's fourth repair sends it, its section-word sentence named (amended on purpose) - and as its fifth
-        # repair did, the sentence naming the shared reader's other leads too (R5-CLIN-2; amended on purpose), and as
-        # its sixth repair does, the sentence a principle (R6-CLIN-1 and R6-CLIN-2; amended on purpose)
-        self.assertEqual(reader.count(A8_WORDS_PRINCIPLE), 1)
-        self.assertEqual(checker.count(A8_CHECKS_WORDS_PRINCIPLE), 1)
+        # repair did, the sentence naming the shared reader's other leads too (R5-CLIN-2; amended on purpose), as its
+        # sixth repair did, the sentence a principle (R6-CLIN-1 and R6-CLIN-2; amended on purpose), and as its seventh
+        # repair does, the principle with the longer-word clause back (R7-CLIN-1; amended on purpose)
+        self.assertEqual(reader.count(A8_WORDS_LONGER), 1)
+        self.assertEqual(checker.count(A8_CHECKS_WORDS_LONGER), 1)
         for text in (reader, checker):
             with self.subTest(text=text[:40]):
                 self.assertEqual(text.count('a whole number'), 1)
@@ -990,12 +1020,12 @@ class FourthRepairTests(SimpleTestCase):
         self.assertEqual(words, [prompts.READER_MARK, prompts.DX_MARK, prompts.CHECKER_MARK, prompts.MISSED_MARK,
                                  prompts.DX_REVIEW_MARK, prompts.DX_MISSED_MARK, prompts.END_MARK])
         # S2's fifth repair (R5-CLIN-2; amended on purpose), then its sixth (R6-CLIN-1 and R6-CLIN-2; amended on
-        # purpose): the texts send the sentence as the sixth repair replaced it - these words named as here, in a
-        # principle that lists no lead form (SixthRepairTests)
-        for text, a8 in ((reader, A8_WORDS_PRINCIPLE), (checker, A8_CHECKS_WORDS_PRINCIPLE)):
+        # purpose) and its seventh (R7-CLIN-1; amended on purpose): the texts send the sentence as the seventh repair
+        # left it - these words named as here, in a principle that lists no lead form (SeventhRepairTests)
+        for text, a8 in ((reader, A8_WORDS_LONGER), (checker, A8_CHECKS_WORDS_LONGER)):
             with self.subTest(text=text[:40]):
-                self.assertEqual(text.count(SECTION_PRINCIPLE), 1)
-                self.assertTrue(a8.endswith(SECTION_PRINCIPLE))  # A8's last sentence, in its place
+                self.assertEqual(text.count(SECTION_PRINCIPLE_LONGER), 1)
+                self.assertTrue(a8.endswith(SECTION_PRINCIPLE_LONGER))  # A8's last sentence, in its place
                 self.assertNotIn(SECTION_WORD, text)
                 self.assertNotIn(SECTION_WORDS_NAMED, text)
                 for part in ('in any letter case', 'even after a dash, a number, a bullet or emphasis',
@@ -1177,11 +1207,14 @@ class SixthRepairTests(SimpleTestCase):
 
     def test_r6_the_sentence_states_the_principle_in_both_texts(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
+        # S2's seventh repair (R7-CLIN-1; amended on purpose): the texts send the seventh repair's sentence in place of
+        # this one, replaced whole and never added to (SeventhRepairTests); the sixth repair's words below are the
+        # module's constant, the anchor the seventh repair's replacement is made on
         for text, a8 in ((reader, A8_WORDS_PRINCIPLE), (checker, A8_CHECKS_WORDS_PRINCIPLE)):
             with self.subTest(text=text[:40]):
-                self.assertEqual(text.count(SECTION_PRINCIPLE), 1)
-                self.assertEqual(text.count(a8), 1)
-                self.assertTrue(a8.endswith(SECTION_PRINCIPLE))  # A8's last sentence, in its place
+                self.assertEqual(text.count(SECTION_PRINCIPLE), 0)
+                self.assertEqual(text.count(a8), 0)
+                self.assertTrue(a8.endswith(SECTION_PRINCIPLE))  # A8's last sentence, where the seventh's now stands
                 for replaced in (SECTION_WORDS_LED, SECTION_WORDS_NAMED, SECTION_WORD):  # replaced, never added to
                     self.assertNotIn(replaced, text)
                 self.assertEqual(text.count('"Diagnosis"'), 1)
@@ -1229,12 +1262,13 @@ class SixthRepairTests(SimpleTestCase):
         self.assertEqual((prompts._SECTION_WORDS_LED, prompts._A8_WORDS_LED, prompts._A8_CHECKS_WORDS_LED),
                          (SECTION_WORDS_LED, A8_WORDS_LED, A8_CHECKS_WORDS_LED))
         # each text is the fifth repair's with that one sentence replaced, and nothing else: put back, it is the text
-        # the fifth repair sent, by the sha256 it pinned (ANESTHESIA_TEXTS before this repair)
+        # the fifth repair sent, by the sha256 it pinned (ANESTHESIA_TEXTS before this repair) - the seventh repair's
+        # sentence put back to this one first (S2's seventh repair, R7-CLIN-1; amended on purpose: SeventhRepairTests)
         fifth = {'READER_SYSTEM_ANES': 'ce75b7b4111ccedfe46691d40ab7167ef88ddfd3905185b97e1c069da5978e25',
                  'CHECKER_SYSTEM_ANES': 'f7e2318a2a604f218e10398ada7ba042f690304d1efbd25f753b173df7465c54'}
         for name, digest in fifth.items():
             with self.subTest(name=name):
-                text = getattr(prompts, name)
+                text = getattr(prompts, name).replace(SECTION_PRINCIPLE_LONGER, SECTION_PRINCIPLE)
                 self.assertEqual(text.count(SECTION_PRINCIPLE), 1)
                 self.assertEqual(sha256(text.replace(SECTION_PRINCIPLE, SECTION_WORDS_LED)), digest)
 
@@ -1260,6 +1294,179 @@ class SixthRepairTests(SimpleTestCase):
             # the checker's replacement made on words its A8 does not hold: the anchor lost
             "the checker's anchor lost": ('_A8_CHECKS_WORDS_PRINCIPLE', '[(_SECTION_WORDS_LED, _SECTION_PRINCIPLE)]',
                                           '[(_SECTION_WORDS_LED + " ", _SECTION_PRINCIPLE)]'),
+        }
+        for case, (name, old, new) in cases.items():
+            with self.subTest(case=case):
+                changed = edited(name, old, new)
+                self.assertNotEqual(changed, source)
+                with self.assertRaises(AssertionError) as caught:
+                    built_from(changed)
+                self.assertIn('the anesthesia texts are built on', str(caught.exception))
+
+
+class SeventhRepairTests(SimpleTestCase):
+    """S2's seventh repair (the lead's D1093; the rulings' Clarification 6), R7-CLIN-1, on the texts as sent: the
+    section-word sentence, in both texts - the sixth repair's words with exactly one checked replacement made at import
+    in each - gains back the fifth repair's longer-word clause, which the sixth repair's sentence dropped: no line
+    begins with a section marker's word, with a longer word that begins with one, or with "Diagnosis", in any letter
+    case and after any mark, unless the line is that marker itself. A full sentence whose first word is a longer word
+    that begins with a section marker's word - the seventh re-attack's lines - obeyed the sixth repair's words read
+    literally, and the shared section reader (studio.fable.result, unchanged) takes it for a marker: each, inserted into
+    pair A's c1t round 1, left its diagnosis sections unread (the reader's price is pinned in
+    tests/test_anesthesia_result.py, SectionWordCostTests). No lead form is listed and no example given; the text
+    chase ends here (Clarification 6): a line the reader still takes for a marker that the texts do not plainly forbid
+    keeps failing closed, a known limit. Each test fails on the texts the sixth repair left (the fails-before run) and
+    on the mutation that takes the clause out again."""
+
+    # the seventh re-attack's lines (verify-r7-clinical: its insertion probe's six and two more of its candidates), each
+    # a full sentence that obeyed the sixth repair's words read literally, and the lens's two controls
+    LINES = ('Lines L1 and L2 carry the same anesthesia code, one for each provider, as the once-rule allows.',
+             "Lines L1 and L2 both wait on the coding review's question about medical direction.",
+             'Reviewed L1 against both pages; the code and its time are supported.',
+             'Reviewing L2, the CRNA is named as present throughout the anesthetic.',
+             "Ending L1's segment at 08:29 matches the record as written.",
+             'Lines D1 and D2 are the screening and the hypertension, in that order.',
+             'Reviews L1 and L2 agree with the listed status.',
+             'Ended L1 at the handoff to the PACU nurse, as the record says.')
+    CONTROLS = ('Both lines, L1 and L2, carry the same anesthesia code, one for each provider.',
+                'The record supports L1 and L2 as listed.')
+
+    @staticmethod
+    def named_words(sentence):
+        """The section markers' words a sentence names, read from its own words."""
+        return re.search(r"section marker's word - (.*?) -", sentence).group(1).replace(' or ', ', ').split(', ')
+
+    @staticmethod
+    def first_word(line):
+        """A line's first word, read after any mark: its first run of letters."""
+        return re.match(r'[^A-Za-z]*([A-Za-z]+)', line).group(1)
+
+    def test_r7_clin_1_the_sentence_keeps_the_longer_word_clause_in_both_texts(self):
+        reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
+        for text, a8 in ((reader, A8_WORDS_LONGER), (checker, A8_CHECKS_WORDS_LONGER)):
+            with self.subTest(text=text[:40]):
+                self.assertEqual(text.count(SECTION_PRINCIPLE_LONGER), 1)
+                self.assertEqual(text.count(a8), 1)
+                self.assertTrue(a8.endswith(SECTION_PRINCIPLE_LONGER))  # A8's last sentence, in its place
+                for replaced in (SECTION_PRINCIPLE, SECTION_WORDS_LED, SECTION_WORDS_NAMED, SECTION_WORD):
+                    self.assertNotIn(replaced, text)  # replaced, never added to
+                self.assertEqual(text.count('"Diagnosis"'), 1)
+                self.assertEqual(text.count('Every analysis line'), 1)
+                self.assertEqual(text.count('a longer word'), 1)
+        for part in ('Every analysis line is a full sentence that begins with an ordinary word',
+                     'never a heading or a label (a word or an abbreviation followed by a colon, a period or a '
+                     'bracket)', "no line begins with a section marker's word - ",
+                     ' -, with a longer word that begins with one, ',
+                     'or with "Diagnosis", in any letter case and after any mark',
+                     'unless the line is that marker itself.'):
+            with self.subTest(part=part):
+                self.assertEqual(SECTION_PRINCIPLE_LONGER.count(part), 1)
+        # the seven words still named once each, in the marker constants' order, as the marker formats write them -
+        # every word the shared section reader reads as a marker's
+        named = re.search(r"section marker's word - (.*) -, with a longer word", SECTION_PRINCIPLE_LONGER).group(1)
+        self.assertEqual(named.replace(' or ', ', ').split(', '), list(prompts._SECTION_WORDS))
+        self.assertEqual(set(prompts._SECTION_WORDS), set(result._SECTION_WORDS))
+        self.assertEqual(prompts._SECTION_PRINCIPLE_LONGER, SECTION_PRINCIPLE_LONGER)
+
+    def test_r7_clin_1_the_seventh_re_attack_s_lines_are_forbidden_by_the_words(self):
+        # read literally: each line's first word, after any mark, is a longer word that begins - in another letter case
+        # - with one of the seven words the sentence names, so the clause put back forbids it; it is none of the seven
+        # nor "Diagnosis" itself, so the sixth repair's words did not; and the shared reader takes it for a marker. The
+        # lens's controls begin with an ordinary word that begins with none of the seven, and are read as no marker
+        named = self.named_words(SECTION_PRINCIPLE_LONGER)
+        self.assertEqual(named, list(prompts._SECTION_WORDS))
+        self.assertEqual(self.named_words(SECTION_PRINCIPLE), named)  # the sixth repair named the same seven
+        self.assertIn(', with a longer word that begins with one, ', SECTION_PRINCIPLE_LONGER)
+        self.assertNotIn('longer word', SECTION_PRINCIPLE)  # the clause the sixth repair's sentence dropped
+        for text in (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES):
+            self.assertEqual(text.count(SECTION_PRINCIPLE_LONGER), 1)
+        folded = {word.casefold() for word in named}
+        for line in self.LINES:
+            with self.subTest(line=line):
+                word = self.first_word(line)
+                begins = [marker for marker in named if word.casefold().startswith(marker.casefold())]
+                self.assertTrue(begins)  # a word that begins with one of the seven ...
+                self.assertTrue(all(len(word) > len(marker) for marker in begins))  # ... and is longer
+                self.assertNotIn(word.casefold(), folded | {'diagnosis'})  # none of them, nor "Diagnosis" itself
+                self.assertIsNotNone(result._section_like_at(line))  # the shared reader takes it for a marker
+        for line in self.CONTROLS:
+            with self.subTest(control=line):
+                word = self.first_word(line)
+                self.assertEqual([marker for marker in named if word.casefold().startswith(marker.casefold())], [])
+                self.assertNotEqual(word.casefold(), 'diagnosis')
+                self.assertIsNone(result._section_like_at(line))
+
+    def test_r7_it_lists_no_lead_form_and_gives_no_example(self):
+        # the clause put back is the fifth repair's without its lead forms: no line label after the longer word, no
+        # list of marks before it - "any mark" alone, as the sixth repair said it
+        for form in ('of them', 'followed by a line label', 'a line label or a number', 'even after', 'a dash',
+                     'a list letter', 'a bullet', 'emphasis', 'any other mark'):
+            with self.subTest(form=form):
+                self.assertNotIn(form, SECTION_PRINCIPLE_LONGER)
+        for form in ('a longer word that begins with one of them', 'followed by a line label',
+                     'a line label or a number', 'even after', 'a list letter', 'any other mark'):
+            with self.subTest(form=form):
+                self.assertNotIn(form, prompts.READER_SYSTEM_ANES)
+                self.assertNotIn(form, prompts.CHECKER_SYSTEM_ANES)
+        self.assertEqual(set(MODIFIER_WORD.findall(SECTION_PRINCIPLE_LONGER)), {prompts.DX_MARK})  # a marker's word,
+        # the texts' own (DX D<n>), never a modifier
+        self.assertEqual(CODE_WORD.findall(SECTION_PRINCIPLE_LONGER), [])
+        for words in EXAMPLE_WORDS:
+            with self.subTest(words=words):
+                self.assertNotIn(words, SECTION_PRINCIPLE_LONGER)
+                for anes, dx in ((prompts.READER_SYSTEM_ANES, prompts.READER_SYSTEM_DX),
+                                 (prompts.CHECKER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_DX)):
+                    self.assertLessEqual(anes.count(words), dx.count(words))
+
+    def test_each_change_is_the_sixth_repair_s_words_with_exactly_one_checked_replacement(self):
+        for name, before, anchor, replacement, after in (
+                ('_SECTION_PRINCIPLE_LONGER', SECTION_PRINCIPLE, SECTION_OR_DIAGNOSIS, SECTION_LONGER_OR_DIAGNOSIS,
+                 SECTION_PRINCIPLE_LONGER),
+                ('_A8_WORDS_LONGER', A8_WORDS_PRINCIPLE, SECTION_PRINCIPLE, SECTION_PRINCIPLE_LONGER, A8_WORDS_LONGER),
+                ('_A8_CHECKS_WORDS_LONGER', A8_CHECKS_WORDS_PRINCIPLE, SECTION_PRINCIPLE, SECTION_PRINCIPLE_LONGER,
+                 A8_CHECKS_WORDS_LONGER)):
+            with self.subTest(part=name):
+                self.assertEqual(before.count(anchor), 1)
+                self.assertEqual(before.replace(anchor, replacement), after)
+                self.assertEqual(getattr(prompts, name), after)
+        self.assertEqual((prompts._SECTION_OR_DIAGNOSIS, prompts._SECTION_LONGER_OR_DIAGNOSIS),
+                         (SECTION_OR_DIAGNOSIS, SECTION_LONGER_OR_DIAGNOSIS))
+        # the sixth repair's words stay as they were, the module's constants unchanged
+        self.assertEqual((prompts._SECTION_PRINCIPLE, prompts._A8_WORDS_PRINCIPLE, prompts._A8_CHECKS_WORDS_PRINCIPLE),
+                         (SECTION_PRINCIPLE, A8_WORDS_PRINCIPLE, A8_CHECKS_WORDS_PRINCIPLE))
+        # each text is the sixth repair's with that one sentence replaced, and nothing else: put back, it is the text
+        # the sixth repair sent, by the sha256 it pinned (ANESTHESIA_TEXTS before this repair)
+        sixth = {'READER_SYSTEM_ANES': 'cfbcdf97c0b1b2b2ec1149e9f3385d23a42a34465966c7d8e26dabca0f68df37',
+                 'CHECKER_SYSTEM_ANES': 'f49da22389f03add76ffc4e0a5c6e3980582b4adb7e17b36f5aa6f4a8209e214'}
+        for name, digest in sixth.items():
+            with self.subTest(name=name):
+                text = getattr(prompts, name)
+                self.assertEqual(text.count(SECTION_PRINCIPLE_LONGER), 1)
+                self.assertEqual(sha256(text.replace(SECTION_PRINCIPLE_LONGER, SECTION_PRINCIPLE)), digest)
+
+    def test_an_anchor_the_seventh_repair_rests_on_that_is_lost_or_repeated_fails_the_import(self):
+        source = SOURCE.read_text(encoding='utf-8')
+
+        def edited(name, old, new):  # ``old`` replaced once inside the assignment of ``name``, which runs to the next
+            # line that starts at the margin
+            start = source.index(f'\n{name} = ')
+            end = re.compile(r'^\S', re.M).search(source, start + 2).start()
+            at = source.index(old, start)
+            self.assertLess(at, end)
+            return source[:at] + new + source[at + len(old):]
+        cases = {
+            # the sixth repair's sentence rewritten where the clause goes in: the anchor lost
+            'the clause anchor lost': ('_SECTION_PRINCIPLE', '- or with "Diagnosis",', '- and with "Diagnosis",'),
+            # the anchor the module reads cut to a part the sentence holds more than once
+            'the clause anchor found more than once': ('_SECTION_OR_DIAGNOSIS', "' - or with \"Diagnosis\",'", "' - '"),
+            # the sixth repair's sentence written twice in the reader's A8: the anchor found twice
+            "the sixth repair's sentence doubled in the reader's A8": (
+                '_A8_WORDS_PRINCIPLE', '[(_SECTION_WORDS_LED, _SECTION_PRINCIPLE)]',
+                '[(_SECTION_WORDS_LED, _SECTION_PRINCIPLE + " " + _SECTION_PRINCIPLE)]'),
+            # the checker's replacement made on words its A8 does not hold: the anchor lost
+            "the checker's anchor lost": ('_A8_CHECKS_WORDS_LONGER',
+                                          '[(_SECTION_PRINCIPLE, _SECTION_PRINCIPLE_LONGER)]',
+                                          '[(_SECTION_PRINCIPLE + " ", _SECTION_PRINCIPLE_LONGER)]'),
         }
         for case, (name, old, new) in cases.items():
             with self.subTest(case=case):
