@@ -376,6 +376,17 @@ complete answer does; until then such a marker left the sections unread, and D-X
 diagnosis not_supported though a complete, placed review disputed it. Sections that cannot be read for any other
 reason read exactly as before (D-X-83, D-X-134). studio.jobs gives the combination and the corrections that one
 reading, and the citations read the same (citations' ``taken``: a taken line's section cites under the document).
+R10-2: in an anesthesia round every value present in a shape the form does not give its key is a named gap, as a
+missing key is, so the round-wide hold of Clarification 7 applies: a list or an object where the form gives a code or
+a word, a number for a code or a word (GAP_TEXT), text or a fraction where it gives a whole number (GAP_NUMBER), a
+single value where it gives a list of words (GAP_LIST, as R9-5 names one where it gives a list of objects), and a
+line's block written as no object (GAP_OBJECT, beside the unread block's own rule). Null still means nothing there,
+and a key no reader reads stays unchecked. Never read as another value: a review's stated field so written - a
+correct code as a list, an object or a number, a correct status as a list, modifiers as one text - states nothing, as
+the field left out does (_said); it stated another value until then, which kept a not_supported line not_supported
+though its review agreed and stated correct_status ready of that very code (D-R32-1 (b)). Every other reader reads
+such a value as it read it, the gap named beside it, and an item whose code is so written is no line, its marker the
+gap's (R10-1).
 """
 from __future__ import annotations
 
@@ -569,7 +580,10 @@ _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM
 # a round with a gap - what could not be read, never that the line needs a person (as SECTIONS_UNREAD and
 # ANESTHESIA_UNREAD say it) -; and what the round's problems keep of each gap, naming the answer as the office is told
 # of it ('the coding review', 'the second check'): a key left out, an item that is no object, and (the ninth repair,
-# R9-5) a value that is neither a list nor null where the form gives a list of objects
+# R9-5) a value that is neither a list nor null where the form gives a list of objects; and (the tenth repair, R10-2,
+# the lead's D1105, the rulings' Clarification 9) any value present in a shape the form does not give its key - a
+# list or an object where it gives a code or a word, a single value where it gives a list (of objects or of words), a
+# number for a code or a word, text where it gives a whole number, no object where it gives a line's block
 _FORM_LEAD = 'Use this shape:\n\n'
 _FORM_UNREAD = ('document_kind', 'services_found', CORRECT_ANESTHESIA)
 _FORM_OWN = (ANESTHESIA_BLOCK,)
@@ -579,6 +593,8 @@ ANSWER_PART_UNREAD = "Part of the reply's final answer is missing, so it could n
 GAP_KEY = 'The {answer} final answer as written has no "{key}"{where}.'
 GAP_OBJECT = 'The {answer} final answer as written has no object at {where}.'
 GAP_LIST = 'The {answer} final answer as written has no list at {where}.'
+GAP_TEXT = 'The {answer} final answer as written has no text at {where}.'
+GAP_NUMBER = 'The {answer} final answer as written has no whole number at {where}.'
 _ANSWERS = {'reader': "coding review's", 'checker': "second check's"}
 
 
@@ -889,7 +905,12 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     reviews that read - form_reads gives ``reader_read`` False there, so each D line takes the status the round's
     reading of what is there gives it (_unread_status), never less review (R9-1); each line's block key is required, so
     a block written under another key, or left out, is a gap, named in place of its 'as written' line (R9-4); and a
-    value that is neither a list nor null where the form gives a list of objects is a gap (R9-5)."""
+    value that is neither a list nor null where the form gives a list of objects is a gap (R9-5).
+
+    S2's tenth repair (the lead's D1105, the rulings' Clarification 9; module docstring), with ``anesthesia`` alone:
+    every value present in a shape the form does not give its key is a gap, as a missing key is (R10-2: form_gaps),
+    and what a review states of its line so written states nothing (_said), never another value; ``sections_read`` and
+    ``reader_read`` are those studio.jobs reads past the gaps (R10-1: round_reads)."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -933,7 +954,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         label, hits = _placement(review, by_label, every)
         if label is not None:
             if diagnoses:  # release 3.2 (D-R32-1): what it states of its line, beside its verdict
-                review['said'] = _said(item, by_label[label], STATED)
+                review['said'] = _said(item, by_label[label], STATED,  # S2's tenth repair (R10-2): shapes read
+                                       shapes=_STATED_FORMS['reviews'] if anesthesia else None)
             matched[label].append(review)
         elif hits:
             for hit in hits & reached.keys():
@@ -965,7 +987,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                 row['diagnosis_pointers'] = item['diagnosis_pointers']
             if review is not None and 'pointers' in review:
                 row['second_check']['diagnosis_pointers'] = review['pointers']
-        found_dx = _combined_diagnoses(reader, checker)
+        found_dx = _combined_diagnoses(reader, checker,  # S2's tenth repair (R10-2): shapes read in an anesthesia round
+                                       shapes=_STATED_FORMS['diagnosis_reviews'] if anesthesia else None)
         rows, every, shown = rows + found_dx.rows, every + found_dx.lines, shown + found_dx.shown
         about, matched = about + found_dx.about, {**matched, **found_dx.matched}
         problems = problems + found_dx.problems
@@ -1126,7 +1149,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
 class FormGap(NamedTuple):
     """A key the anesthesia form requires that a final answer leaves out, or an item of it that is no object where the
     form gives one (S2's eighth repair, the lead's D1096; form_gaps), or a value that is no list where the form gives a
-    list of objects (S2's ninth repair, R9-5, the lead's D1103)."""
+    list of objects (S2's ninth repair, R9-5, the lead's D1103), or any value present in a shape the form does not give
+    its key (S2's tenth repair, R10-2, the lead's D1105: GAP_TEXT, GAP_NUMBER, GAP_LIST, GAP_OBJECT)."""
     answer: str  # 'reader' or 'checker'
     part: str  # the answer's key it is in: its own, or the list it is an item of ('codes', 'missed_diagnoses' ..)
     text: str  # as the round's problems keep it (GAP_KEY, GAP_OBJECT, GAP_LIST)
@@ -1153,6 +1177,47 @@ if not set(_DIAGNOSIS_PART) <= set(ANESTHESIA_FORMS['reader']) | set(ANESTHESIA_
     raise AssertionError('the anesthesia forms give no diagnosis part: a gap there would be read nowhere')
 
 
+def _form_leaves(form: object) -> list:
+    """S2's tenth repair (R10-2): every leaf of ``form`` that the gap walk judges by its shape - each value of a key
+    that is neither an object nor a list, the keys no reader reads and each line's block aside, and each item of a list
+    that is not a list of objects."""
+    out = []
+    if isinstance(form, dict):
+        for key, shape in form.items():
+            if key not in _FORM_UNREAD and key not in _FORM_OWN:
+                out += _form_leaves(shape)
+    elif isinstance(form, list):
+        out += _form_leaves(form[0]) if form and isinstance(form[0], dict) else list(form)
+    else:
+        out.append(form)
+    return out
+
+
+# S2's tenth repair (R10-2): the walk judges a leaf the forms give as text or as a whole number (_shaped), and a list
+# of words as a list - raised (never an assert statement, which -O would drop) when a form gives another kind of leaf,
+# so no value is ever judged against a shape the walk cannot read
+if not all(isinstance(leaf, str) or type(leaf) is int for role in ANESTHESIA_FORMS
+           for leaf in _form_leaves(ANESTHESIA_FORMS[role])):
+    raise AssertionError('an anesthesia form gives a leaf that is neither text nor a whole number')
+# S2's tenth repair (R10-2): the shape the checker's anesthesia form gives each field a review states of its line - a
+# code review's STATED, a diagnosis review's DX_STATED -, which _said reads in an anesthesia round (a field the form
+# does not give raises here, at import)
+_STATED_FORMS = {'reviews': {field: ANESTHESIA_FORMS['checker']['reviews'][0][field] for field in STATED},
+                 'diagnosis_reviews': {field: ANESTHESIA_FORMS['checker']['diagnosis_reviews'][0][field]
+                                       for field in DX_STATED}}
+
+
+def _in_shape(form: object, value: object) -> bool:
+    """S2's tenth repair (R10-2): whether ``value`` - present, not null - is in the shape ``form`` gives it: a list
+    where the form gives a list, an object where it gives an object, else as _shaped reads a code, a word or a whole
+    number."""
+    if isinstance(form, list):
+        return isinstance(value, list)
+    if isinstance(form, dict):
+        return isinstance(value, dict)
+    return _shaped(form, value)
+
+
 def form_gaps(reader: object, checker: object) -> list[FormGap]:
     """S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring), read only in an
     anesthesia round (combine with ``anesthesia``; studio.jobs): each key of ANESTHESIA_FORMS - its keys no reader reads
@@ -1168,10 +1233,16 @@ def form_gaps(reader: object, checker: object) -> list[FormGap]:
     diagnosis's or a diagnosis review's evidence reads a value that is no list as no quote at all (_evidence), which the
     walk read as a list of one until then, so a quote written as a single object was dropped with no gap; and the
     reader's codes or the checker's reviews in anything but a list, or its missed codes in anything but a list or null,
-    make the answer Unreadable before any gap is read (read_reader, read_checker). The reader's gaps first, then the
-    checker's, each in the form's order. Any other key present is no gap whatever it holds - an empty list or null
-    among them: nothing there, read as before. Plumbing only: it reads which keys Fable wrote and whether a list is
-    written as one, never what they hold (D358)."""
+    make the answer Unreadable before any gap is read (read_reader, read_checker). S2's tenth repair (R10-2; the lead's
+    D1105, the rulings' Clarification 9): every value present, not null, in a shape the form does not give its key is a
+    gap where it stands, as a missing key is - text where the form gives a code or a word, a whole number (a JSON
+    integer) where it gives one (GAP_TEXT, GAP_NUMBER: a list, an object or a number for a code or a word, text or a
+    fraction for a number), a list where it gives a list of words (GAP_LIST: a single value; its items are not
+    walked), an object for a line's block (GAP_OBJECT: what an object holds is still the block's own reading); a
+    review's stated fields so written state nothing (_said with _STATED_FORMS), never another value. The reader's gaps
+    first, then the checker's, each in the form's order. Any other key present is no gap whatever it holds - an empty
+    list or null among them: nothing there, read as before. Plumbing only: it reads which keys Fable wrote and in what
+    shape, never what they hold (D358)."""
     out: list[FormGap] = []
     for role, answer in (('reader', reader), ('checker', checker)):
         _form_gaps(ANESTHESIA_FORMS[role], answer, role, '', (), out)
@@ -1192,18 +1263,38 @@ def _form_gaps(form: object, value: object, role: str, part: str, where: tuple, 
             if key not in value:
                 within = f" in {', '.join(where)}" if where else ''
                 out.append(FormGap(role, part or key, GAP_KEY.format(answer=_ANSWERS[role], key=key, where=within)))
-            elif key not in _FORM_OWN:  # S2's ninth repair (R9-4): a block key present is no gap; what it holds is the
-                # block's own reading (anesthesia_block)
+            elif key in _FORM_OWN:  # S2's ninth repair (R9-4): what a block key holds is the block's own reading
+                # (anesthesia_block), never walked here; S2's tenth repair (R10-2): written as no object - and not null,
+                # which is no block - it is in a shape the form does not give it, a gap beside that reading
+                if value[key] is not None and not isinstance(value[key], dict):
+                    out.append(FormGap(role, part or key, GAP_OBJECT.format(answer=_ANSWERS[role],
+                                                                            where=', '.join(where + (key,)))))
+            else:
                 _form_gaps(shape, value[key], role, part or key, where + (key,), out)
-    elif isinstance(form, list) and form and isinstance(form[0], dict):
+    elif isinstance(form, list):
         if value is None:  # nothing there, read as before
             return
-        if not isinstance(value, list):  # S2's ninth repair (R9-5): no list where the form gives one, never walked as
-            # a list of one - a reader may read it as nothing (_evidence)
+        if not isinstance(value, list):  # S2's ninth repair (R9-5): no list where the form gives a list of objects,
+            # never walked as a list of one - a reader may read it as nothing (_evidence); S2's tenth repair (R10-2):
+            # and where it gives a list of words, a single value is in a shape the form does not give it alike
             out.append(FormGap(role, part, GAP_LIST.format(answer=_ANSWERS[role], where=', '.join(where))))
             return
-        for number, item in enumerate(value, start=1):
-            _form_gaps(form[0], item, role, part, where[:-1] + (f'{where[-1]} item {number}',), out)
+        if form and isinstance(form[0], dict):
+            for number, item in enumerate(value, start=1):
+                _form_gaps(form[0], item, role, part, where[:-1] + (f'{where[-1]} item {number}',), out)
+    elif value is not None and not _shaped(form, value):  # S2's tenth repair (R10-2): a code, a word or a whole number
+        # written in another shape - a list, an object, a number for a code or a word, text for a number
+        out.append(FormGap(role, part, (GAP_NUMBER if type(form) is int else GAP_TEXT).format(
+            answer=_ANSWERS[role], where=', '.join(where))))
+
+
+def _shaped(form: object, value: object) -> bool:
+    """S2's tenth repair (R10-2): whether ``value`` - present, not null - has the shape the form gives its key where the
+    form gives a code, a word (text) or a whole number (a JSON integer, never a boolean, a fraction or text of digits).
+    The forms give their keys no other kind of leaf (checked at import, _form_leaves)."""
+    if isinstance(form, str):
+        return isinstance(value, str)
+    return type(value) is int
 
 
 def form_reads(reader: object, checker: object, sections_read: bool, reader_read: bool,
@@ -1245,7 +1336,7 @@ class GapLines(NamedTuple):
     took away (gap_lines) - a section marker naming one of them, which no line of the answers can place, is the gap's,
     never an unplaced marker (_sections_read, _taken_place)."""
     lists: frozenset  # the letters of the lists a gap took away whole: left out, renamed, or written as no list
-    labels: frozenset  # the labels of the items a gap took away: an item that is no object, or whose code is left out
+    labels: frozenset  # the labels of the items a gap took away: no object, or their code left out or not text
 
     def takes(self, label: str) -> bool:
         """Whether a named gap took away the line ``label`` names (its whole list, or that item)."""
@@ -1265,12 +1356,13 @@ def gap_lines(reader: object, checker: object) -> GapLines:
     section markers no line can place - of the reader's diagnoses (D), the checker's missed codes (M) and its missed
     diagnoses (E): every line of a list left out or renamed (GAP_KEY) or written as something that is neither a list nor
     null (GAP_LIST: what the readers read of it - a single diagnosis read as a list of one - places its own markers as
-    before), and the line of an item that is no object (GAP_OBJECT) or whose code is left out (GAP_KEY). A list present
-    and empty or null, and a code written as null or as text that names no code, are no gap and take nothing: a marker
-    naming such a line cannot be placed, as before. The reader's code lines and the reviews' lines are never taken (an
-    answer whose codes or reviews cannot be read cannot be shown). ``reader`` and ``checker``: the answers as read
-    (read_reader, read_checker). Plumbing only: it reads which keys Fable wrote and in what shape, never what they hold
-    (D358)."""
+    before), and the line of an item that is no object (GAP_OBJECT) or whose code is left out (GAP_KEY) or - S2's tenth
+    repair, R10-2 - written in a shape the form does not give it, a list, an object or a number (GAP_TEXT). A list
+    present and empty or null, and a code written as null or as text that names no code, are no gap and take nothing: a
+    marker naming such a line cannot be placed, as before. The reader's code lines and the reviews' lines are never
+    taken (an answer whose codes or reviews cannot be read cannot be shown). ``reader`` and ``checker``: the answers as
+    read (read_reader, read_checker). Plumbing only: it reads which keys Fable wrote and in what shape, never what they
+    hold (D358)."""
     lists, labels = set(), set()
     answers = {'reader': reader, 'checker': checker}
     for role, key, letter in _TAKEN_LISTS:
@@ -1282,8 +1374,10 @@ def gap_lines(reader: object, checker: object) -> GapLines:
             lists.add(letter)  # the whole list: left out, renamed, or written as no list
             continue
         for number, item in enumerate(value or (), start=1):
-            if not isinstance(item, dict) or 'code' not in item:
-                labels.add(f'{letter}{number}')  # an item that is no object, or whose code is left out
+            code = item.get('code', _UNWRITTEN) if isinstance(item, dict) else _UNWRITTEN
+            if code is _UNWRITTEN or (code is not None and not isinstance(code, str)):
+                labels.add(f'{letter}{number}')  # an item that is no object, or whose code is left out or (R10-2)
+                # written in a shape the form does not give it
     return GapLines(frozenset(lists), frozenset(labels))
 
 
@@ -1577,11 +1671,13 @@ class _CombinedDiagnoses(NamedTuple):
     unplaced: int  # release 3.2 (D-R32-6): the diagnosis reviews placed on no D line (one that cannot be read among them)
 
 
-def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
+def _combined_diagnoses(reader: dict, checker: dict, shapes: Optional[dict] = None) -> _CombinedDiagnoses:
     """The diagnosis lines of a round, combined (module docstring: Diagnoses): a D line keeps the reader's status only
     when the diagnosis reviews that belong to it all say exactly agree (at least one), no diagnosis review is unplaced
     and the status is one the instructions allow; otherwise needs_review. Every E line is needs_review. The problems:
-    the reader's unreadable diagnoses, then the checker's unreadable diagnosis reviews, then its missed diagnoses."""
+    the reader's unreadable diagnoses, then the checker's unreadable diagnosis reviews, then its missed diagnoses.
+    ``shapes`` (S2's tenth repair, R10-2; an anesthesia round's): what a diagnosis review states read as _said reads it
+    with them."""
     lines, problems = _dx_lines(reader, 'diagnoses', DX_LINE)
     missed, missed_problems = _dx_lines(checker, 'missed_diagnoses', DX_MISSED_LINE)
     by_label = {line['line']: line for line in lines}
@@ -1597,7 +1693,8 @@ def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
         if label is None:
             unplaced += 1
         else:
-            review['said'] = _said(item, by_label[label], DX_STATED, diagnosis=True)  # release 3.2 (D-R32-1)
+            review['said'] = _said(item, by_label[label], DX_STATED, diagnosis=True,  # release 3.2 (D-R32-1)
+                                   shapes=shapes)
             matched[label].append(review)
         about.append((review, [label] if label is not None else []))
     rows, shown, held = [], [], set()
@@ -1965,7 +2062,7 @@ def _shown_review(found: list[dict], agrees: bool, contrary: bool = False) -> Op
         (review for review in found if review['verdict'] != AGREE), found[0])
 
 
-def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False) -> dict:
+def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False, shapes: Optional[dict] = None) -> dict:
     """What the review ``item`` (as written) states of the ``line`` it belongs to (as read), for each of ``fields``
     (release 3.2, D-R32-1): True when it states the line's own value, False when it states another, None when it states
     nothing - the field is absent, null or blank (a string of white space). A value is read losslessly as the line's
@@ -1976,11 +2073,19 @@ def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False) -> dic
     blank items removed; a line whose modifiers were not given has none), correct_status exactly; a value in any other
     shape states another value, so it can only hold. Pointers are not among the fields (guideline-5 carries a pointer
     dispute in the verdict). Plumbing only: it compares what Fable wrote with what Fable wrote, and reads no meaning
-    (D358)."""
+    (D358). ``shapes`` (S2's tenth repair, R10-2, the lead's D1105, the rulings' Clarification 9; given only in an
+    anesthesia round, _STATED_FORMS): {field: the form's value of it} - a field written in a shape the form does not
+    give it (a code as a list, an object or a number, a status as a list, modifiers as one text, units as text) states
+    nothing, as the field left out does, and never another value: it is a gap (form_gaps), which holds the round. It
+    read as another value until then, so a not_supported line whose review agreed and stated correct_status ready of
+    that very code stayed not_supported (D-R32-1 (b)) where the same review with its correct_code left out sent it to
+    a person. Without it every round reads as before."""
     out = {}
     for field in fields:
         value = item.get(field)
         if value is None or (isinstance(value, str) and not value.strip()):
+            out[field] = None
+        elif shapes is not None and not _in_shape(shapes[field], value):  # S2's tenth repair (R10-2): a gap
             out[field] = None
         elif field == 'correct_code':
             out[field] = _said_code(value, diagnosis) == _key(line['code'])
