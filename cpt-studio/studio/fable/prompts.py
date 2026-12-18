@@ -210,6 +210,15 @@ line label, and "Diagnosis" followed by a line label or a number - and says none
 list letter or any other mark (the fifth re-attack: each such line, inserted into pair A's c1t round 1, left its
 diagnosis sections unread - the reader is unchanged). No example is given, and they stay 'anesthesia@1' until
 the first install.
+S2's sixth repair replaced that sentence, in both texts, by one checked replacement of the fifth repair's words
+(R6-CLIN-1 and R6-CLIN-2; the lead's D1088, the rulings' Clarification 5 - a principle, not a list of forms, the
+owner's D324): each re-attack had found another lead the shared section reader takes for a marker, and each named
+form left the next one open. It now says that every analysis line is a full sentence that begins with an ordinary
+word, never a heading or a label (a word or an abbreviation followed by a colon, a period or a bracket), and that
+no line begins with a section marker's word, named as before, or with "Diagnosis", in any letter case and after
+any mark, unless the line is that marker itself. It lists no lead form and gives no example; the reader is
+unchanged, and a line it still takes for a marker keeps failing closed (the round's diagnoses go to a person).
+They stay 'anesthesia@1' until the first install.
 """
 from __future__ import annotations
 
@@ -857,6 +866,25 @@ _SECTION_LEADS_NAMED = (' -, with a longer word that begins with one of them and
 _SECTION_WORDS_LED = anchored(_SECTION_WORDS_NAMED, [(_SECTION_LEADS, _SECTION_LEADS_NAMED)])
 _A8_WORDS_LED = anchored(_A8_WORDS, [(_SECTION_WORDS_NAMED, _SECTION_WORDS_LED)])
 _A8_CHECKS_WORDS_LED = anchored(_A8_CHECKS_WORDS, [(_SECTION_WORDS_NAMED, _SECTION_WORDS_LED)])
+# S2's sixth repair (the lead's D1088, the rulings' Clarification 5; the texts stay 'anesthesia@1' until the first
+# install), one (anchor, replacement) applied by anchored() to the words the fifth repair left, in each text, its
+# anchor found exactly once at import - R6-CLIN-1 and R6-CLIN-2: the section-word sentence states a principle, not
+# a list of lead forms (the owner's rule-by-principle, D324). Each re-attack found another lead the shared section
+# reader (studio.fable.result's _SECTION_LIKE and _SECTION_LEAD, unchanged) takes for a marker - "Diagnosis" with a
+# section's word before its label, a short abbreviation or a Roman numeral with its mark before the word - and each
+# named form left the next one open. The sentence now says that every analysis line is a full sentence that begins
+# with an ordinary word, never a heading or a label (a word or an abbreviation followed by a colon, a period or a
+# bracket), and that no line begins with a section marker's word - named as before, read from the marker constants,
+# never written here a second time - or with "Diagnosis", in any letter case and after any mark, unless the line is
+# that marker itself. It lists no lead form and gives no example; a line the reader still takes for a marker keeps
+# failing closed (the round's diagnoses go to a person)
+_SECTION_PRINCIPLE = ('Every analysis line is a full sentence that begins with an ordinary word, never a heading or a '
+                      'label (a word or an abbreviation followed by a colon, a period or a bracket); and no line begins '
+                      "with a section marker's word - " + ', '.join(_SECTION_WORDS[:-1])
+                      + f' or {_SECTION_WORDS[-1]} - or with "Diagnosis", in any letter case and after any mark, unless '
+                      'the line is that marker itself.')
+_A8_WORDS_PRINCIPLE = anchored(_A8_WORDS_LED, [(_SECTION_WORDS_LED, _SECTION_PRINCIPLE)])
+_A8_CHECKS_WORDS_PRINCIPLE = anchored(_A8_CHECKS_WORDS_LED, [(_SECTION_WORDS_LED, _SECTION_PRINCIPLE)])
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     (_DOCUMENT_SENTENCE, _A1_SENT),
@@ -868,7 +896,7 @@ READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
     ('\n}\n\nQuestions. Write every question once',
-     f'\n}}\n\n{_A8_WORDS_LED}\n\nQuestions. Write every question once'),
+     f'\n}}\n\n{_A8_WORDS_PRINCIPLE}\n\nQuestions. Write every question once'),
     (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_NAMED),
     (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
 ])
@@ -882,5 +910,5 @@ CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     ('"question_ids": [], "diagnosis_pointers": []}',
      f'"question_ids": [], "diagnosis_pointers": [], "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}}}'),
     ("\n}\n\nQuestions. The first coder's questions are given",
-     f"\n}}\n\n{_A8_CHECKS_WORDS_LED}\n\nQuestions. The first coder's questions are given"),
+     f"\n}}\n\n{_A8_CHECKS_WORDS_PRINCIPLE}\n\nQuestions. The first coder's questions are given"),
 ])

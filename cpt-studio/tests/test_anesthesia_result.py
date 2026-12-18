@@ -66,6 +66,12 @@
   none, no object, an object with no kind that is exactly that word - keeps the unread block's rule. The tests that
   read such a near miss in round 1 by the unread block's rule are amended on purpose - read as an answered round, round
   1 beside it -, each place saying so; ReadAsADxRoundTests' own reading of the waiting lines reads the written kind.
+- S2's sixth repair (the lead's D1088; the rulings' Clarification 5). R6-CLIN-1 and R6-CLIN-2 (SectionWordCostTests,
+  extended): the sixth re-attack's insertion lines - "Diagnosis" with a section's word before its label, a section's
+  word after a short abbreviation and its period or a Roman numeral and its colon - each leave the diagnoses unread,
+  the reader unchanged; the texts now forbid each by a principle, not a list of forms
+  (tests/test_anesthesia_prompts.py, SixthRepairTests), and the lens's two controls, labels the reader takes for no
+  marker, read exactly.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -1722,5 +1728,23 @@ class SectionWordCostTests(SimpleTestCase):
                 self.assertFalse(result.diagnosis_sections_read(reader, answer(line)))
         for line in ('Diagnosis: Z12.11 supports this line.', 'The diagnosis is Z12.11.', 'Both lines share one anesthetic.',
                      'Checked L1 against the record.'):
+            with self.subTest(line=line):
+                self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))
+        # S2's sixth repair, R6-CLIN-1 and R6-CLIN-2 (the sixth re-attack's insertion probe, its eleven lines): "Diagnosis"
+        # with a section's word before its label, and a section's word after a short abbreviation and its period or a
+        # Roman numeral and its colon - each leaves the diagnoses unread; the reader is unchanged. The texts now forbid
+        # each by a principle, not a list of forms (test_anesthesia_prompts.py, SixthRepairTests): every analysis line a
+        # full sentence begun with an ordinary word, never a heading or a label, and no line begun with "Diagnosis" or a
+        # section marker's word, in any letter case and after any mark
+        for line in ('- **Diagnosis review:** D1 and D2 are supported as listed.', 'Diagnosis review D1: agree.',
+                     '- Diagnosis line D2: secondary.', '- **Diagnosis missed:** E1 none.', '- **Diagnosis 2:** secondary.',
+                     'Art. line: none placed.', '(p. 1) End of anesthesia 08:29.', 'MD: Review done.',
+                     '- **Dx:** Missed abortion, 9 weeks.', '- **Diagnosis line D1:** Z12.11, the screening.',
+                     '- **Missed abortion:** 9 weeks.'):
+            with self.subTest(line=line):
+                self.assertFalse(result.diagnosis_sections_read(reader, answer(line)))
+        # the lens's controls: labels the reader takes for no marker, so they read exactly - the principle forbids them
+        # too (a label): the texts forbid more than the reader catches, never less
+        for line in ('- **Diagnosis pointers:** D1 first, then D2.', 'Art line: none placed.'):
             with self.subTest(line=line):
                 self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))
