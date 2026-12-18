@@ -778,7 +778,10 @@ RELEASE_3_BLOBS = {
     # exactly, leaves form_reads' reader_read False, so each D line takes the status the round's reading of what is
     # there gives it, never less review; combine with ``anesthesia`` only; no coder request's bytes move and no pin
     # moves; it was fdac42ec)
-    'studio/fable/result.py': 'ec73c8d2fa924c8a4539dbf044036cc1a8a7b186',
+    # (S2's ninth repair, R9-4, 2026-12-18, the lead's D1103: each line's anesthesia block key is required, so a
+    # block written under another key, or left out, is a gap, named in place of its 'as written' line; combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was ec73c8d2)
+    'studio/fable/result.py': '664c5eabcb29d8804f0eba572f9c42499e194c28',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

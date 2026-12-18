@@ -195,9 +195,16 @@ def anesthetized(row, block=None):
 # the same keys left out (those no reader reads, and each line's anesthesia block, which keeps the block's own reading).
 # Each key is filled with what its absence was read as - [] where the form gives a list, null elsewhere -, so an answer
 # reads as before, but where a key's presence is itself read: a line's diagnosis_pointers and a review's
-# correct_diagnosis_pointers are copied onto the row as written, an empty list there
+# correct_diagnosis_pointers are copied onto the row as written, an empty list there.
+# S2's ninth repair (the lead's D1103, the rulings' Clarification 8; R9-4): each line's anesthesia block key is required
+# too, while what it holds keeps the block's own reading and is never walked (_FORM_OWN, as result.py's), so a line that
+# leaves it out is given it as null - no block, the unread block's rule and its 'as written: null' line, exactly as its
+# absence was read until then (amended on purpose; the key left out is read in MissingKeyTests and BlockKeyTests,
+# through result.combine itself). A value is never reshaped: a single object where the form gives a list stays one (a
+# gap since the ninth repair, R9-5)
 _FORM_LEAD = 'Use this shape:\n\n'
-_FORM_LEFT_OUT = ('document_kind', 'services_found', 'correct_anesthesia', 'anesthesia')
+_FORM_LEFT_OUT = ('document_kind', 'services_found', 'correct_anesthesia')
+_FORM_OWN = ('anesthesia',)
 
 
 def anesthesia_form(role):
@@ -210,8 +217,9 @@ def anesthesia_form(role):
 def formed(answer, role):
     """``answer`` - a reader's or a checker's final JSON, as ``role`` names it - with every key the anesthesia form
     requires that it leaves out given as present and empty, at every level: its own keys, each object item of its
-    lists (a single object where the form gives a list too, as the readers read it), each quote. A copy: ``answer`` is
-    never changed; an item that is no object is kept as it is."""
+    lists (a single object where the form gives a list too, as the readers read it), each quote; each line's block key
+    as null, what a block holds never filled (S2's ninth repair, R9-4). A copy: ``answer`` is never changed; an item
+    that is no object is kept as it is, and a single object where the form gives a list stays a single object."""
     def fill(form, value):
         if isinstance(form, list) and form and isinstance(form[0], dict):
             if isinstance(value, list):
@@ -222,6 +230,9 @@ def formed(answer, role):
         out = dict(value)
         for key, shape in form.items():
             if key in _FORM_LEFT_OUT:
+                continue
+            if key in _FORM_OWN:  # the block keeps its own reading: its key given as null, what it holds as written
+                out.setdefault(key, None)
                 continue
             out[key] = fill(shape, out[key]) if key in out else [] if isinstance(shape, list) else None
         return out

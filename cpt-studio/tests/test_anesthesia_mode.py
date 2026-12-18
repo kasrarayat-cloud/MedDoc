@@ -49,7 +49,8 @@ makes a readable review disappear - a reader's not_supported diagnosis that a co
 disputes is stored needs_review, a member able to approve or reject it, whichever key of the checker's diagnosis part
 the answer leaves out, in round 1 and in the answered round, the corrections and the citations as the eighth repair
 left them (GapNeverErasesAReadableReviewThroughTheJobTests: the ninth re-attack's job probe kept as a regression
-test). Synthetic data only; nothing is sent."""
+test); formed gives each line's block key as null where it is left out (R9-4; amended on purpose where it was read).
+Synthetic data only; nothing is sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -284,7 +285,10 @@ class SentTheAnesthesiaPairTests(ModeCase):
         # both to needs_review here, which promoted L2; replaced on purpose), each with CPT Studio's reason
         enc, rev, user = self.document()
         # S2's eighth repair (the lead's D1096; amended on purpose): the DX answers formed as the anesthesia form
-        # requires them but for the blocks, so the block's own rule is what this reads
+        # requires them but for the blocks, so the block's own rule is what this reads. S2's ninth repair (the lead's
+        # D1103, R9-4; amended on purpose): the block key is required too, and formed gives it as null - no block, as
+        # its absence was read until then -, so the block's own rule is still what this reads (a block key left out is
+        # a gap: tests/test_anesthesia_result.py, BlockKeyTests)
         fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(r.READER_DX, 'reader'))),
                            checker=f.succeeded(r.dx_checker_message(f.formed(r.CHECKER_DX, 'checker'))))
         round_, fake = self.code_job(self.made(enc, rev, user), fake)
