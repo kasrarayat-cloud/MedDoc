@@ -364,6 +364,18 @@ an 'as written' line for that line (it wrote nothing); what the key holds keeps 
 object, say, which _evidence reads as no quote at all - is a gap (GAP_LIST) wherever it stands, never walked as a list
 of one (form_gaps says what each reader makes of it). Every round that is not an anesthesia round is read exactly as
 before, and so is every anesthesia answer that carries every key of its form, each list written as a list.
+
+S2's tenth repair (the lead's D1105, the rulings' Clarification 9). R10-1: in an anesthesia round, whether the
+diagnosis sections (and the reader's own) were read exactly is read past the gaps (round_reads). A section marker
+that cannot be placed only because a named gap took away the line it names - a missed-codes, missed-diagnoses or
+diagnoses list left out, renamed or written as no list, an item of one that is no object or whose code is left out
+(gap_lines) - is the gap's, already named, never an unplaced marker: it stands where that line's marker would, so it
+still repeats nothing and rises (_taken_place). So a gap that is the checker's alone, every other marker placed, reads
+as Clarification 8 says even when the reply's analysis names the line the gap took, as a reply written from the
+complete answer does; until then such a marker left the sections unread, and D-X-134 kept a reader's not_supported
+diagnosis not_supported though a complete, placed review disputed it. Sections that cannot be read for any other
+reason read exactly as before (D-X-83, D-X-134). studio.jobs gives the combination and the corrections that one
+reading, and the citations read the same (citations' ``taken``: a taken line's section cites under the document).
 """
 from __future__ import annotations
 
@@ -1216,11 +1228,82 @@ def form_reads(reader: object, checker: object, sections_read: bool, reader_read
     left reader_read True, and D-X-134 kept such a line not_supported though a complete, placed review disputed it.
     Where the sections could not be read exactly (``sections_read`` False as given), reader_read is as given and
     D-X-134 reads the round as before (nothing offers a code no read supports); a gap of the reader's reads as before.
-    Given back what it gives, it gives the same."""
+    Given back what it gives, it gives the same.
+
+    S2's tenth repair (R10-1; the lead's D1105, the rulings' Clarification 9): studio.jobs gives it the sections read
+    past the gaps (round_reads) - a marker naming a line a named gap took away is the gap's - so a gap that is the
+    checker's alone, every other marker placed, reads as above even when the reply's analysis names the line the gap
+    took (as a reply written from the complete answer does)."""
     found = [gap for gap in (form_gaps(reader, checker) if gaps is None else gaps) if gap.part in _DIAGNOSIS_PART]
     if not found:
         return sections_read, reader_read
     return False, reader_read and not sections_read and not any(gap.answer == 'reader' for gap in found)
+
+
+class GapLines(NamedTuple):
+    """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9): the lines of a round that a named gap
+    took away (gap_lines) - a section marker naming one of them, which no line of the answers can place, is the gap's,
+    never an unplaced marker (_sections_read, _taken_place)."""
+    lists: frozenset  # the letters of the lists a gap took away whole: left out, renamed, or written as no list
+    labels: frozenset  # the labels of the items a gap took away: an item that is no object, or whose code is left out
+
+    def takes(self, label: str) -> bool:
+        """Whether a named gap took away the line ``label`` names (its whole list, or that item)."""
+        return label[:1] in self.lists or label in self.labels
+
+
+# S2's tenth repair (R10-1): the lists whose lines a section marker names and a gap can take away - the reader's
+# diagnoses, the checker's missed codes and missed diagnoses - each with its lines' letter. The reader's code lines and
+# the reviews' lines are never taken: an answer whose codes or reviews cannot be read cannot be shown (Unreadable)
+_TAKEN_LISTS = (('reader', 'diagnoses', DX_LINE), ('checker', 'missed_codes', MISSED_LINE),
+                ('checker', 'missed_diagnoses', DX_MISSED_LINE))
+
+
+def gap_lines(reader: object, checker: object) -> GapLines:
+    """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9), read only in an anesthesia round
+    (round_reads; studio.jobs gives it to citations): the lines a named gap took away (form_gaps names each), whose
+    section markers no line can place - of the reader's diagnoses (D), the checker's missed codes (M) and its missed
+    diagnoses (E): every line of a list left out or renamed (GAP_KEY) or written as something that is neither a list nor
+    null (GAP_LIST: what the readers read of it - a single diagnosis read as a list of one - places its own markers as
+    before), and the line of an item that is no object (GAP_OBJECT) or whose code is left out (GAP_KEY). A list present
+    and empty or null, and a code written as null or as text that names no code, are no gap and take nothing: a marker
+    naming such a line cannot be placed, as before. The reader's code lines and the reviews' lines are never taken (an
+    answer whose codes or reviews cannot be read cannot be shown). ``reader`` and ``checker``: the answers as read
+    (read_reader, read_checker). Plumbing only: it reads which keys Fable wrote and in what shape, never what they hold
+    (D358)."""
+    lists, labels = set(), set()
+    answers = {'reader': reader, 'checker': checker}
+    for role, key, letter in _TAKEN_LISTS:
+        answer = answers[role]
+        if not isinstance(answer, dict):
+            continue
+        value = answer.get(key, _UNWRITTEN)
+        if value is _UNWRITTEN or (value is not None and not isinstance(value, list)):
+            lists.add(letter)  # the whole list: left out, renamed, or written as no list
+            continue
+        for number, item in enumerate(value or (), start=1):
+            if not isinstance(item, dict) or 'code' not in item:
+                labels.add(f'{letter}{number}')  # an item that is no object, or whose code is left out
+    return GapLines(frozenset(lists), frozenset(labels))
+
+
+def round_reads(reader_message: object, checker_message: object, reader: object, checker: object, *,
+                anesthesia: bool) -> tuple[bool, bool]:
+    """(sections_read, reader_read) of a round coded with ICD-10 on, as studio.jobs reads it and gives it to the
+    combination, the corrections and - with gap_lines - the citations (S2's tenth repair, R10-1; the lead's D1105, the
+    rulings' Clarification 9): diagnosis_sections_read and reader_sections_read of the round's two messages, and in an
+    anesthesia round (``anesthesia``) each read past the gaps (gap_lines: a marker naming a line a named gap took away
+    is the gap's, never an unplaced marker), then folded by form_reads - so a gap that is the checker's alone, every
+    other marker placed, reads as Clarification 8 says (each D line no less review than the complete reading of what is
+    there gives it), whether the reply's analysis names the line the gap took or not, while sections that cannot be
+    read for any other reason read as before (D-X-83, D-X-134). Every other round's reading is exactly as before.
+    ``reader`` and ``checker``: the two answers as read (read_reader, read_checker)."""
+    taken = gap_lines(reader, checker) if anesthesia else None
+    sections_read = diagnosis_sections_read(reader_message, checker_message, taken=taken)
+    reader_read = reader_sections_read(reader_message, taken=taken)
+    if anesthesia:
+        sections_read, reader_read = form_reads(reader, checker, sections_read, reader_read)
+    return sections_read, reader_read
 
 
 def _placement(review: dict, by_label: dict[str, dict], every: list[dict]) -> tuple[Optional[str], set]:
@@ -1734,18 +1817,22 @@ def unplaced_diagnosis_reviews(diagnoses: object, checker: object) -> list[dict]
 
 
 def citations(reader_message: object, checker_message: object, *, diagnoses: bool = False,
-              form_read: bool = True) -> dict[str, list[dict]]:
+              form_read: bool = True, taken: Optional[GapLines] = None) -> dict[str, list[dict]]:
     """{line: [{'text', 'page', 'source'}]} from both messages' citations (module docstring); ``_document`` for a
     citation no line's section holds. With ``diagnoses`` (release 3), the diagnosis sections file their citations under
     the D and E lines too - only when the round's diagnosis sections can be read exactly (diagnosis_sections_read,
     D-X-83: else no citation is filed under a D or E line) - and a marker-like line ends the section it is in (module
     docstring: Diagnoses). ``form_read`` (S2's eighth repair, the lead's D1096; studio.jobs gives it only in an
     anesthesia round): False when a gap in the round's diagnosis part leaves its diagnoses unread (form_reads) - no
-    citation is then filed under a D or E line either, exactly as with unread sections; True for every other round."""
+    citation is then filed under a D or E line either, exactly as with unread sections; True for every other round.
+    ``taken`` (S2's tenth repair, R10-1; studio.jobs gives it only in an anesthesia round, gap_lines): the sections read
+    past the gaps, as round_reads reads them for the combination and the corrections - a marker naming a line a named
+    gap took away is the gap's, and what its section cites goes under ``_document`` (no line of the round holds that
+    label), every other section's as before; without it every round's citations are as before."""
     found: dict[str, list[dict]] = {}
     reader_codes = _line_codes(reader_message, 'reader', diagnoses)
     every_code = {**reader_codes, **_line_codes(checker_message, 'checker', diagnoses)}
-    read = diagnoses and form_read and _round_read(reader_message, checker_message, reader_codes, every_code)
+    read = diagnoses and form_read and _round_read(reader_message, checker_message, reader_codes, every_code, taken)
     for message, role, codes in ((reader_message, 'reader', reader_codes), (checker_message, 'checker', every_code)):
         source = role
         blocks, offset = [], 0
@@ -2415,7 +2502,8 @@ def _problems(value: object) -> list[str]:
 
 # --- citations: the sections of an answer --------------------------------------------------------------------------
 
-def diagnosis_sections_read(reader_message: object, checker_message: object) -> bool:
+def diagnosis_sections_read(reader_message: object, checker_message: object, *,
+                            taken: Optional[GapLines] = None) -> bool:
     """Whether a round's diagnosis sections can be read exactly (D-X-83; module docstring: Diagnoses): the reader's
     answer and the checker's each read exactly (_sections_read). When either does not, the whole round is unusable for
     its diagnoses - citations files nothing under a D or E line (no partial filing, ever), and combine, given
@@ -2423,36 +2511,43 @@ def diagnosis_sections_read(reader_message: object, checker_message: object) -> 
     exactly (``reader_read``, reader_sections_read), makes it what the round read exactly makes it where that answer
     did not, and sends every other D and E line to needs_review, each with SECTIONS_UNREAD (_unread_status, the lead's
     D-X-134). Read only for a round coded with ICD-10 on (studio.jobs: the round's own mode); release 2's reading never
-    asks it."""
+    asks it. ``taken`` (S2's tenth repair, R10-1; given only in an anesthesia round, round_reads): read past the gaps -
+    a marker naming a line a named gap took away is the gap's (_taken_place); without it every round reads as before."""
     reader_codes = _line_codes(reader_message, 'reader', True)
     return _round_read(reader_message, checker_message, reader_codes,
-                       {**reader_codes, **_line_codes(checker_message, 'checker', True)})
+                       {**reader_codes, **_line_codes(checker_message, 'checker', True)}, taken)
 
 
-def reader_sections_read(reader_message: object) -> bool:
+def reader_sections_read(reader_message: object, *, taken: Optional[GapLines] = None) -> bool:
     """Whether the reader's answer alone reads exactly: _sections_read with the line codes diagnosis_sections_read
     gives it - the reader's half of the round's one answer, read the same way. studio.jobs asks it beside
     diagnosis_sections_read, so that in a round whose diagnosis sections are unread combine can tell a reader's ruling
     read exactly from one that was not (``reader_read``; the lead's D-X-134, refutation clinical-0: _unread_status).
-    Read only for a round coded with ICD-10 on; the marker-like reading is unchanged."""
-    return _sections_read(message_text(reader_message), 'reader', _line_codes(reader_message, 'reader', True))
+    Read only for a round coded with ICD-10 on; the marker-like reading is unchanged. ``taken``: read past the gaps, as
+    diagnosis_sections_read reads it (S2's tenth repair, R10-1)."""
+    return _sections_read(message_text(reader_message), 'reader', _line_codes(reader_message, 'reader', True), taken)
 
 
 def _round_read(reader_message: object, checker_message: object, reader_codes: dict[str, str],
-                every_code: dict[str, str]) -> bool:
+                every_code: dict[str, str], taken: Optional[GapLines] = None) -> bool:
     """diagnosis_sections_read, given each answer's line codes as citations reads them (_line_codes with diagnoses):
-    the one reading both diagnosis_sections_read and citations take."""
-    return (_sections_read(message_text(reader_message), 'reader', reader_codes)
-            and _sections_read(message_text(checker_message), 'checker', every_code))
+    the one reading both diagnosis_sections_read and citations take - with ``taken`` (an anesthesia round, S2's tenth
+    repair, R10-1), past the gaps, alike."""
+    return (_sections_read(message_text(reader_message), 'reader', reader_codes, taken)
+            and _sections_read(message_text(checker_message), 'checker', every_code, taken))
 
 
-def _sections_read(text: str, role: str, codes: dict[str, str]) -> bool:
+def _sections_read(text: str, role: str, codes: dict[str, str], taken: Optional[GapLines] = None) -> bool:
     """Whether one answer's sections read exactly (D-X-83): every marker-like line (_section_like_at) before its final
     answer is one of the answer's own markers for a line it may name, with that line's code, or END, exactly (_place);
     none repeats; their places rise (_SECTION_ORDER: the instructions' order of kinds, each kind's labels rising but
     for the checker's reviews, _SECTIONS_IN_ANY_ORDER; END once and last); and an answer whose last section is a
     diagnosis section ends it with END (_SECTIONS_NEEDING_END). ``codes``: {line: code} of the lines its markers may
-    name (citations')."""
+    name (citations'). ``taken`` (S2's tenth repair, R10-1, the lead's D1105, the rulings' Clarification 9; given only
+    in an anesthesia round): the lines a named gap took away (gap_lines) - a marker that is exactly one of the answer's
+    own, naming such a line, is the gap's, never an unplaced marker, and stands where that line's marker would, so it
+    still repeats nothing and rises (_taken_place); every other line reads as before. Without it every answer reads as
+    before."""
     final = final_answer(text)
     limit = final[1] if final is not None else len(text)
     order = _SECTION_ORDER[role]
@@ -2462,6 +2557,8 @@ def _sections_read(text: str, role: str, codes: dict[str, str]) -> bool:
             break
         offset += len(line) + 1
         place = _place(line, role, codes)
+        if place is None and taken is not None:  # S2's tenth repair (R10-1): a marker of a line a named gap took away
+            place = _taken_place(line, role, codes, taken)
         if place is None:
             if _section_like_at(line) is not None:
                 return False  # a marker-like line that is no marker: the sections cannot be read exactly
@@ -2527,6 +2624,24 @@ def _place(line: str, role: str, codes: dict[str, str]) -> Optional[tuple[int, i
             label = found.group(2)
             if label in codes and _key(codes[label]) == read(found.group(3)):
                 return order.index(found.group(1)), int(label[1:])
+            return None
+    return None
+
+
+def _taken_place(line: str, role: str, codes: dict[str, str], taken: GapLines) -> Optional[tuple[int, int]]:
+    """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9), read only in an anesthesia round
+    (_sections_read with ``taken``): _place's (kind's place, label's number) for a line that is exactly one of the
+    answer's own markers - its kind's word, a label of that kind's letter and a code, as _place reads them - naming a
+    label that none of ``codes`` holds only because a named gap took its line away (``taken``, gap_lines): the marker is
+    the gap's, already named in the problems, and stands where that line's marker would. Its code is not compared: the
+    gap took the line, or the line's code. Else None - a marker naming a line no gap took, or a line that is there with
+    another code, cannot be placed, as before."""
+    for pattern, marks in ((_MARKER, _ROLE_MARKS[role]), (_DX_MARKER, _DX_ROLE_MARKS[role])):
+        found = pattern.fullmatch(line)
+        if found and marks.get(found.group(1)) == found.group(2)[0]:
+            label = found.group(2)
+            if label not in codes and taken.takes(label):
+                return _SECTION_ORDER[role].index(found.group(1)), int(label[1:])
             return None
     return None
 

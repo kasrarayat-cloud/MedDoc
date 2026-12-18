@@ -50,6 +50,13 @@ disputes is stored needs_review, a member able to approve or reject it, whicheve
 the answer leaves out, in round 1 and in the answered round, the corrections and the citations as the eighth repair
 left them (GapNeverErasesAReadableReviewThroughTheJobTests: the ninth re-attack's job probe kept as a regression
 test); formed gives each line's block key as null where it is left out (R9-4; amended on purpose where it was read).
+S2's tenth repair (the lead's D1105, the rulings' Clarification 9), R10-1: an anesthesia round's sections are read past
+the gaps - a reply written as a coder writes it, every section under its own marker for the complete answer, whose
+final answer leaves out, renames or writes as no list its missed diagnoses or missed codes, or leaves out or renames
+E1's code, names in its analysis a line the gap took, and that marker is the gap's: D2 stored needs_review, approve and
+reject allowed, in round 1 and in the answered round, the corrections and the citations taking the same reading; a
+marker naming a line no gap took still leaves the sections unread, D-X-134 as before
+(SectionsReadPastTheGapsThroughTheJobTests: the tenth re-attack's job probe kept as a regression test).
 Synthetic data only; nothing is sent."""
 import json
 import tempfile
@@ -67,7 +74,8 @@ from studio.fable import prompts
 from studio.fable import result
 from tests.support import coding as f
 from tests.support import rounds as r
-from tests.test_anesthesia_result import DISPUTES, disputed_diagnosis_cuts, disputed_diagnosis_round
+from tests.test_anesthesia_result import (DISPUTES, MARKER_CUTS, disputed_diagnosis_cuts, disputed_diagnosis_round,
+                                         marker_cuts, with_missed_code, written_whole)
 from tests.test_r3_dx_job import facts_text, lists_answer, not_checked_answer
 
 Round, Run = models.CodingRound, models.ProviderRun
@@ -1148,3 +1156,103 @@ class GapNeverErasesAReadableReviewThroughTheJobTests(ModeCase):
                 self.assertIs(told, False)
                 self.assertEqual((rows['D2']['status'], decisions.allowed_actions(rows['D2'], None, True)),
                                  ('not_supported', []))
+
+
+class SectionsReadPastTheGapsThroughTheJobTests(ModeCase):
+    """S2's tenth repair, R10-1 (the lead's D1105; the rulings' Clarification 9), through the shipped job path with the
+    shared fake coder: the tenth re-attack's job probe (verify-r10/test_r10_job.py) kept as a regression test, with each
+    of the lens's cuts (tests/test_anesthesia_result.py: marker_cuts) - the missed diagnoses renamed, left out, written as
+    text or as a number; E1's code left out or renamed; the missed codes renamed or left out - of a second check that
+    also lists a missed code (with_missed_code), for F1 and F1b. Each reply is written as a coder writes it, every section
+    under its own marker for the COMPLETE answer (written_whole; pair A's kept replies show the format), its final
+    answer cut, so its analysis names the line the gap took away: that marker is the gap's, and studio.jobs reads the
+    sections past it (result.round_reads). D2, the reader's not_supported diagnosis a complete, placed review disputes,
+    is stored needs_review and a member may approve or reject it, in round 1 and in the answered round (round 1 answered
+    whole, the office answering its direction question, round 2 coded with the gap), no line ready; the corrections and
+    the citations take the same reading - a gap in the diagnosis part tells the corrections the sections are unread and
+    files no quote under a D or E line, as the eighth repair built it; a gap in the code part (the missed codes) leaves
+    the diagnoses read in full, the corrections told so and every D and E quote filed, the taken M1's under the
+    document. The control: the same reply with one marker more, naming a line no gap took, leaves the sections unread
+    and D-X-134 keeps D2 not_supported, as before. Synthetic data only; nothing is sent."""
+
+    ANSWER = 'Dr. A personally performed it; no trainee.'
+
+    def run_with(self, round_, reader, checker, cut, *, sections=None):
+        """``round_`` (queued) coded by the shared fake answering ``reader`` and ``cut``, each reply written as a coder
+        writes it for the complete answers ``reader`` and ``checker`` (``sections``: the checker's analysis blocks in
+        their place): (the round read again, done; the sections' reading the job gave the corrections)."""
+        reader_message, checker_message = written_whole(reader, checker, cut_checker=cut)
+        if sections is not None:
+            checker_message = r.dx_checker_message(cut, sections=sections)
+        fake = f.FakeCoder(reader=f.succeeded(reader_message), checker=f.succeeded(checker_message))
+        with mock.patch.object(jobs, '_diagnosis_fields', wraps=jobs._diagnosis_fields) as fields:
+            round_, _fake = self.code_job(round_, fake)
+        self.assertEqual(fields.call_count, 1)
+        return round_, fields.call_args.args[4]
+
+    def assert_to_a_person(self, round_, told, *, gap, code_part):
+        """D2 stored needs_review, approve and reject allowed; with ``gap`` no line ready and the gap named; the
+        corrections told the sections read, and D and E quotes filed, exactly when no gap is in the diagnosis part."""
+        self.assertEqual(jobs.round_anesthesia(round_), MODE)
+        rows = {row['line']: row for row in round_.diagnoses}
+        self.assertEqual((rows['D2']['status'], decisions.allowed_actions(rows['D2'], None, True)),
+                         ('needs_review', ['approve', 'reject']))
+        read_in_full = not gap or code_part
+        self.assertIs(told, read_in_full)
+        self.assertEqual(sorted(key for key in round_.citations if key[0] in 'DE'),
+                         ['D1', 'D2', 'E1'] if read_in_full else [])
+        if gap:
+            self.assertNotIn('ready', [row['status'] for row in round_.codes + round_.diagnoses])
+            self.assertTrue([text for text in round_.problems if 'final answer as written' in text])
+            # a code line's quotes as ever: the missed code's under M1, unless the gap took M1 away (its section then
+            # cites under the document)
+            self.assertEqual('M1' in round_.citations, not code_part)
+        else:
+            self.assertFalse([text for text in round_.problems if 'final answer as written' in text])
+
+    @ALL_ON
+    def test_r10_1_each_cut_d2_goes_to_a_person_in_round_one_and_the_answered_round(self):
+        seen = set()
+        for dispute in ('F1', 'F1b'):
+            reader, base = disputed_diagnosis_round(dispute)
+            checker = with_missed_code(base)
+            for name, cut in marker_cuts(checker).items():
+                code_part = name.startswith('missed_codes')
+                seen.add(name)
+                with self.subTest(dispute=dispute, cut=name):
+                    # round 1, coded with the gap (the ninth repair stored D2 not_supported, no action allowed)
+                    enc, rev, user = self.document()
+                    first, told = self.run_with(self.made(enc, rev, user), reader, checker, cut)
+                    self.assert_to_a_person(first, told, gap=True, code_part=code_part)
+                    self.assertEqual(models.Encounter.objects.get(pk=enc.pk).state, state.AWAITING_ANSWER)
+                    # the answered round: round 1 whole, its direction question answered, round 2 coded with the gap
+                    enc, rev, user = self.document()
+                    whole, told = self.run_with(self.made(enc, rev, user), reader, checker, checker)
+                    self.assert_to_a_person(whole, told, gap=False, code_part=False)
+                    (asked,) = decisions.round_questions(whole)
+                    second = decisions.record_answers(models.Encounter.objects.get(pk=enc.pk), user,
+                                                      [(asked[0], self.ANSWER)])
+                    second, told = self.run_with(second, reader, checker, cut)
+                    self.assertEqual((second.number, second.trigger, second.context['answers'][0]['answer']),
+                                     (2, Round.ANSWERS, self.ANSWER))
+                    self.assert_to_a_person(second, told, gap=True, code_part=code_part)
+        self.assertEqual(seen, set(MARKER_CUTS))
+
+    @ALL_ON
+    def test_a_marker_naming_a_line_no_gap_took_leaves_the_sections_unread_as_before(self):
+        # the control: the gap's marker beside one naming a line no gap took (DXREVIEW D7 - no listed line) - the
+        # sections cannot be read exactly (D-X-83), the reader's own read exactly, so D-X-134 keeps D2 not_supported,
+        # as before; the corrections told the sections are unread, no quote under a D or E line
+        reader, base = disputed_diagnosis_round('F1')
+        checker = with_missed_code(base)
+        cut = marker_cuts(checker)['missed_diagnoses renamed']
+        blocks = list(r.dx_checker_message(checker)['content'][1:-1])
+        at = next(number for number, block in enumerate(blocks) if block['text'].strip() == 'DXMISSED E1 K57.30')
+        sections = blocks[:at] + [f.text_block('\nDXREVIEW D7 K63.5\n'), blocks[at + 1]] + blocks[at:]
+        enc, rev, user = self.document()
+        round_, told = self.run_with(self.made(enc, rev, user), reader, checker, cut, sections=sections)
+        rows = {row['line']: row for row in round_.diagnoses}
+        self.assertIs(told, False)
+        self.assertEqual((rows['D2']['status'], decisions.allowed_actions(rows['D2'], None, True)),
+                         ('not_supported', []))
+        self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])

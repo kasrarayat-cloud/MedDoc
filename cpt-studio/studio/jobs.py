@@ -73,7 +73,11 @@ not an object is read as {}, as prompts.practice_context reads it, and such a ro
 fifth repair, R5BI-1). S2's eighth repair (the lead's D1096, the rulings' Clarification 7): in an anesthesia round a
 final answer that lacks a key its form requires in the diagnosis part leaves the round's diagnoses unread exactly as
 unread sections do (studio.fable.result.form_reads) - for its corrections and its citations as for its combination,
-which also holds the round's ready lines for any gap. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
+which also holds the round's ready lines for any gap. S2's tenth repair (R10-1; the lead's D1105, the rulings'
+Clarification 9): in an anesthesia round whether the diagnosis sections (and the reader's own) were read exactly is
+read past the gaps - a marker naming a line a named gap took away is the gap's, never an unplaced marker - and the
+combination, the corrections and the citations all take that one reading (studio.fable.result.round_reads, gap_lines);
+every other round's reading is as before. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
 """
 from __future__ import annotations
 
@@ -1010,14 +1014,16 @@ def _code(job, round_):
     # release 3 (D-X-83, as the lead's D-X-134 refines it): a round whose diagnosis sections cannot be read exactly
     # sends every D and E line to a person but a D line the reader itself ruled not_supported, which stays so when the
     # reader's own reply read exactly and is otherwise what an exact read makes it (fable_result.combine; refutation
-    # clinical-0: so combine is told whose reply could be read)
-    sections_read = fable_result.diagnosis_sections_read(reader_message, checker_message) if icd10 else True
-    reader_read = fable_result.reader_sections_read(reader_message) if icd10 else True
-    # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): in an anesthesia round a final answer that
-    # lacks a key its form requires in the diagnosis part leaves the round's diagnoses unread exactly as unread sections
-    # do - for the corrections and the citations below as for the combination, which reads the same gaps itself
-    if anesthesia:
-        sections_read, reader_read = fable_result.form_reads(reader, checker, sections_read, reader_read)
+    # clinical-0: so combine is told whose reply could be read). S2's eighth repair (the lead's D1096, the rulings'
+    # Clarification 7): in an anesthesia round a final answer that lacks a key its form requires in the diagnosis part
+    # leaves the round's diagnoses unread exactly as unread sections do (form_reads) - for the corrections and the
+    # citations below as for the combination, which reads the same gaps itself. S2's tenth repair (R10-1; the lead's
+    # D1105, the rulings' Clarification 9): in an anesthesia round the sections are read past the gaps - a marker naming
+    # a line a named gap took away is the gap's, never an unplaced marker - and the combination, the corrections and the
+    # citations all take that one reading (fable_result.round_reads; gap_lines for the citations); every other round's
+    # reading is as before
+    sections_read, reader_read = (fable_result.round_reads(reader_message, checker_message, reader, checker,
+                                                           anesthesia=bool(anesthesia)) if icd10 else (True, True))
     # S2's third clinical re-attack (R3-CLIN-4; the lead's D1057): an anesthesia round's never-asked hold applies only
     # in a round made before the office answered anything - its own context's answers, never the live encounter's. S2's
     # fifth repair, R5BI-1: read for every round, so a stored context that is not an object is read as {}, as
@@ -1031,7 +1037,9 @@ def _code(job, round_):
     written = dict(checker_result=checker, codes=combined['codes'], questions=combined['questions'],
                    problems=combined['problems'],
                    citations=fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10),
-                                                    form_read=not anesthesia or sections_read), **found)
+                                                    form_read=not anesthesia or sections_read,
+                                                    taken=fable_result.gap_lines(reader, checker) if anesthesia
+                                                    else None), **found)
     round_done = {'codes': len(combined['codes']), 'questions': len(combined['questions']),
                   **({'diagnoses': len(found['diagnoses'])} if icd10 else {})}  # coding.round_done's counts
     done = {'round': str(round_.pk), 'reader_run': str(reader_run.pk), 'checker_run': str(checker_run.pk),

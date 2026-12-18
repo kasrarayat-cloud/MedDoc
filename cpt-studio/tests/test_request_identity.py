@@ -784,7 +784,12 @@ RELEASE_3_BLOBS = {
     # (S2's ninth repair, R9-5, 2026-12-18, the lead's D1103: a value that is neither a list nor null where the
     # anesthesia form gives a list of objects is a gap, GAP_LIST, never walked as a list of one; combine with
     # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 664c5eab)
-    'studio/fable/result.py': '1c65f87b79a1e8b3d1d9e92dd613c2f7d2a5cef7',
+    # (S2's tenth repair, R10-1, 2026-12-18, the lead's D1105 - the rulings' Clarification 9: in an anesthesia round
+    # the sections are read past the gaps - a marker naming a line a named gap took away is the gap's, never an
+    # unplaced marker (round_reads, gap_lines; diagnosis_sections_read's, reader_sections_read's and citations'
+    # ``taken``, given only in an anesthesia round); without it every function reads as before; no coder request's
+    # bytes move and no pin moves; it was 1c65f87b)
+    'studio/fable/result.py': 'b6ecd3d82262b33788b772cb13cadb0952b5079f',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
