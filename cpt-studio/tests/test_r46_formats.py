@@ -1141,6 +1141,72 @@ class LongPictureTests(SimpleTestCase):
             self.assertEqual([item[1] for item in page_pictures(pictures.pdf_of(formats.TIFF, scan))],
                              [(100, 100), (100, 167), (100, 166), (100, 167)])
 
+    def test_a_scans_frames_are_read_ahead_so_no_frames_extra_pages_take_the_pages_a_later_frame_needs(self):
+        # the re-attack's R46E-BUDGET-1 (the lead's D1106): round 3 cut each TIFF frame within the pages MAX_PAGES left
+        # after the pages before it alone, so one frame's extra pages for evenness spent the pages later frames needed -
+        # a 195-page scan whose first page is a long screenshot (six pages at the fewest, seven at its least worst) was
+        # refused too_many_pages where round 2 made its 200. Now, before any frame is cut, each frame's fewest pages are
+        # read from its size, figures and turn alone (_ahead: no pixel decoded), and a frame is cut within the pages
+        # MAX_PAGES leaves after those made and the fewest the frames read after it need. 100 x 400 with a line across
+        # rows 190-209 takes three pages where it may (every line whole) and two, through the line, where two are left
+        tall = Image.new('1', (100, 400), 1)
+        ImageDraw.Draw(tall).rectangle((5, 190, 94, 209), fill=0)
+        scan = multipage_tiff([tall] + [Image.new('1', (100, 100), 1) for _ in range(3)], compression='group4')
+        for limit, heights in ((5, [200, 200, 100, 100, 100]), (6, [133, 134, 133, 100, 100, 100])):
+            with self.subTest(MAX_PAGES=limit), mock.patch.object(pictures, 'MAX_PAGES', limit):
+                made = page_pictures(pictures.pdf_of(formats.TIFF, scan))
+                self.assertEqual([item[1] for item in made], [(100, height) for height in heights])
+        loads, real = [], TiffImagePlugin.TiffImageFile.load
+
+        def spy(image):
+            loads.append(image.tell())
+            return real(image)
+        with mock.patch.object(TiffImagePlugin.TiffImageFile, 'load', spy):
+            self.assertEqual(pictures._ahead(Image, scan), [2, 1, 1, 1])  # the frames' fewest pages, none decoded
+            self.assertEqual(loads, [])
+            # where the frames' fewest pages together pass MAX_PAGES: TOO_MANY_PAGES before any frame is decoded or cut
+            with mock.patch.object(pictures, 'MAX_PAGES', 4), \
+                    mock.patch.object(pictures, 'encode', side_effect=AssertionError('a page was made')), \
+                    self.assertRaises(pictures.PictureRefused) as caught:
+                pictures.pdf_of(formats.TIFF, scan)
+        self.assertEqual((caught.exception.code, loads), (pictures.TOO_MANY_PAGES, []))
+        # each frame counted in its true shape, upright: stored on its side (Orientation 6), 1300 x 300 is 300 x 1300,
+        # three pages; 100 x 1300 dots at 100 x 400 an inch is 400 rows across, two pages, and seven at square figures
+        sideways = multipage_tiff([Image.new('L', (1300, 300), 255), Image.new('L', (100, 100), 255)], [6, None])
+        self.assertEqual(pictures._ahead(Image, sideways), [3, 1])
+        figures = tiff_frames([(Image.new('L', (100, 1300), 255), {'dpi': (100, 400)}),
+                               (Image.new('L', (100, 1300), 255), {'dpi': (300, 300)})])
+        self.assertEqual(pictures._ahead(Image, figures), [2, 7])
+        self.assertEqual([len(made) for made in (page_pictures(pictures.pdf_of(formats.TIFF, sideways)),
+                                                 page_pictures(pictures.pdf_of(formats.TIFF, figures)))], [4, 9])
+
+    def test_a_frame_the_read_ahead_stops_at_is_refused_in_its_turn_as_round_2_refused_it(self):
+        # the read ahead refuses nothing: it stops at the first frame _pages would refuse unread - too many pixels, too
+        # many in all, too wide - and _pages meets that frame in its turn, with round 2's refusal at round 2's frame,
+        # the frames before it decoded and cut as before, whatever pages the frames after it would need
+        tall = Image.new('1', (100, 400), 1)
+        small = Image.new('L', (100, 100), 255)
+        loads, real = [], TiffImagePlugin.TiffImageFile.load
+
+        def spy(image):
+            loads.append(image.tell())
+            return real(image)
+        cases = (('a panorama', [tall, Image.new('1', (400, 100), 1), tall, tall, tall], {}, pictures.TOO_WIDE, [2],
+                  [0, 1]),
+                 ('too many pixels', [small, small, Image.new('L', (300, 300), 255), tall],
+                  {'MAX_PIXELS': 50_000}, pictures.TOO_MANY_PIXELS, [1, 1], [0, 1]),
+                 ('too many in all', [small, small, small, tall], {'MAX_TOTAL_PIXELS': 25_000}, pictures.TOO_LARGE,
+                  [1, 1], [0, 1]))
+        for name, frames, ceilings, code, ahead, decoded in cases:
+            scan = multipage_tiff(frames)
+            with self.subTest(name), mock.patch.multiple(pictures, MAX_PAGES=3, **ceilings), \
+                    mock.patch.object(TiffImagePlugin.TiffImageFile, 'load', spy):
+                self.assertEqual(pictures._ahead(Image, scan), ahead)
+                loads.clear()
+                with self.assertRaises(pictures.PictureRefused) as caught:
+                    pictures.pdf_of(formats.TIFF, scan)
+                self.assertEqual((caught.exception.code, sorted(set(loads))), (code, decoded))
+
     def test_three_times_longer_is_one_page_and_a_panorama_is_refused_with_a_plain_sentence(self):
         for size, pages in (((100, 300), [(100, 300)]), ((100, 301), [(100, 151), (100, 150)]),
                             ((300, 100), [(300, 100)])):

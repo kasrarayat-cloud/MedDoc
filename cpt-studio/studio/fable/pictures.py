@@ -174,7 +174,7 @@ def pdf_of(fmt: str, data: bytes) -> bytes:
             except (image.DecompressionBombError, image.DecompressionBombWarning):
                 raise PictureRefused(TOO_MANY_PIXELS, f'a picture larger than {MAX_PIXELS:,} pixels') from None
             try:
-                pages = list(_pages(image, picture, fmt))
+                pages = list(_pages(image, picture, fmt, data))
             finally:
                 picture.close()
     except PictureRefused:
@@ -203,11 +203,18 @@ def _pillow(fmt):
     return Image
 
 
-def _pages(image, picture, fmt):
+def _pages(image, picture, fmt, data=b''):
     """Each page of ``picture`` as a Page, in order - a TIFF's every page, any other picture's first, a tall one cut
     into pages (pieces) - each size checked before the page is decoded, every page made counted against MAX_PAGES, and
-    the encoded size against MAX_PDF_BYTES as it grows."""
+    the encoded size against MAX_PDF_BYTES as it grows. A TIFF's frames (``data``, its bytes) are read ahead for the
+    fewest pages each is cut into (_ahead, repair round 4, the re-attack's R46E-BUDGET-1, the lead's D1106): where those
+    pass MAX_PAGES together, TOO_MANY_PAGES before any is cut; else each frame is cut within the pages MAX_PAGES leaves
+    after the pages made and the fewest the frames read after it need (pieces' ``reserve``), so a frame's extra pages
+    for evenness never take the pages a later frame needs."""
     total = encoded = made = 0
+    fewest = _ahead(image, data) if fmt == formats.TIFF else []
+    if sum(fewest) > MAX_PAGES:
+        raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
     for index in range(MAX_PAGES + 1 if fmt == formats.TIFF else 1):
         if index:
             try:
@@ -217,19 +224,13 @@ def _pages(image, picture, fmt):
         if index == MAX_PAGES:
             raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
         width, height = picture.size
-        if width < 1 or height < 1:
-            raise PictureRefused(UNREADABLE, 'a page with no pixels')
-        if width * height > MAX_PIXELS:
-            raise PictureRefused(TOO_MANY_PIXELS, f'a page larger than {MAX_PIXELS:,} pixels')
-        total += width * height
-        if total > MAX_TOTAL_PIXELS:
-            raise PictureRefused(TOO_LARGE, f'pages of more than {MAX_TOTAL_PIXELS:,} pixels in all')
+        total = _counted(width, height, total)
         # repair round 2 (R46C-2): the page's figures and its turn, read before it is turned upright - Pillow drops a
         # TIFF page's orientation as it turns it on loading
         aspect = pixel_aspect(resolution(picture, fmt))
         if turns(picture):
             aspect = 1 / aspect  # its width and height trade places, and its figures with them
-        for piece, box in pieces(flattened(image, upright(image, picture)), made, aspect):
+        for piece, box in pieces(flattened(image, upright(image, picture)), made, aspect, sum(fewest[index + 1:])):
             made += 1
             if made > MAX_PAGES:
                 raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
@@ -240,7 +241,49 @@ def _pages(image, picture, fmt):
             yield page
 
 
-def pieces(page, made: int = 0, aspect: float = 1.0):
+def _counted(width, height, total) -> int:
+    """``total`` - the pixels of the pages before - with a page of ``width`` x ``height`` pixels, checked before the
+    page is decoded: UNREADABLE where it has no pixels, TOO_MANY_PIXELS past MAX_PIXELS, TOO_LARGE where the total
+    passes MAX_TOTAL_PIXELS."""
+    if width < 1 or height < 1:
+        raise PictureRefused(UNREADABLE, 'a page with no pixels')
+    if width * height > MAX_PIXELS:
+        raise PictureRefused(TOO_MANY_PIXELS, f'a page larger than {MAX_PIXELS:,} pixels')
+    total += width * height
+    if total > MAX_TOTAL_PIXELS:
+        raise PictureRefused(TOO_LARGE, f'pages of more than {MAX_TOTAL_PIXELS:,} pixels in all')
+    return total
+
+
+def _ahead(image, data) -> list:
+    """The fewest pages pieces cuts each frame of the TIFF ``data`` into (1 for one it does not cut), read before any
+    is cut from each frame's size, figures and turn alone - no pixel decoded (repair round 4, the re-attack's
+    R46E-BUDGET-1, the lead's D1106) - in order, on a picture of its own, up to the first frame _pages would refuse
+    unread (no pixels, too many, too many in all - _counted - or too wide), a seek or a tag that cannot be read (here
+    nothing is refused: _pages meets that frame in its turn, as before), or MAX_PAGES frames."""
+    found, total = [], 0
+    try:
+        picture = image.open(io.BytesIO(data), formats=[PILLOW_FORMATS[formats.TIFF]])
+    except Exception:  # noqa: BLE001 - _pages has opened these bytes; any frame it cannot read, it meets in its turn
+        return found
+    with picture:
+        for index in range(MAX_PAGES):
+            try:
+                if index:
+                    picture.seek(index)
+                width, height = picture.size
+                aspect = pixel_aspect(resolution(picture, formats.TIFF))
+                if turns(picture):
+                    aspect = 1 / aspect
+                total = _counted(width, height, total)
+                across, limit = _measured(width, height, aspect)
+            except Exception:  # noqa: BLE001 - no more frames, or one _pages refuses in its turn: read no further
+                break
+            found.append(1 if limit is None else -(-height // limit))
+    return found
+
+
+def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0):
     """The pages ``page`` (upright, in a mode a PDF picture holds; each of its pixels ``aspect`` as wide as it is tall,
     pixel_aspect's) is made into, in order, each (its picture, its PDF page's size in points, or None for page_size's
     of square pixels): ``page`` itself, unless the longer side of its true shape - its width ``across`` in rows, its
@@ -248,7 +291,8 @@ def pieces(page, made: int = 0, aspect: float = 1.0):
     shape). Then a wide page is refused (TOO_WIDE), and a tall one is cut, top to bottom, into pages of ``least`` to
     ``limit`` rows - its true width, rounded up, to CUT_RATIO times it, so none is wider than it is tall (``least`` is
     one row only where no cutting can hold every page to it: a strip under 1.5 rows across whose rows are odd in
-    number) - and no more of them than ``room``, the pages MAX_PAGES leaves after the ``made`` before them:
+    number) - and no more of them than ``room``, the pages MAX_PAGES leaves after the ``made`` before them and the
+    ``reserve`` the pages after them need at the fewest (_pages: a TIFF's later frames; repair round 4, R46E-BUDGET-1):
     TOO_MANY_PAGES, before any row is read or any page cut, when even the fewest such pages, ``height`` / ``limit``
     rounded up, would pass it (the caller counts each page). Of every such cutting it takes one whose least even cut is
     as even as any allows (repair round 3, the re-attack's R46D-CP-1, the lead's D1104): every page but the last ends
@@ -259,14 +303,11 @@ def pieces(page, made: int = 0, aspect: float = 1.0):
     begins with the row after it and the last holds what is left - no row dropped or repeated - every one drawn at the
     scale at which a page of ``limit`` rows is PAGE_LONG_SIDE tall."""
     width, height = page.size
-    across = width if aspect == 1.0 else width * aspect  # its true width, in rows
-    if across > MAX_RATIO * height:
-        raise PictureRefused(TOO_WIDE, f'a picture more than {MAX_RATIO} times wider than it is tall')
-    if height <= MAX_RATIO * across:
+    across, limit = _measured(width, height, aspect)
+    if limit is None:
         yield page, (None if aspect == 1.0 else page_size(width, height, aspect))
         return
-    limit = CUT_RATIO * width if aspect == 1.0 else max(1, int(CUT_RATIO * across))  # the most rows a cut page holds
-    room = MAX_PAGES - made
+    room = MAX_PAGES - made - reserve
     count = -(-height // limit)  # the fewest pages of at most limit rows: height / limit, rounded up
     if count > room:
         raise PictureRefused(TOO_MANY_PAGES, f'a picture cut into more than {MAX_PAGES} pages')
@@ -278,6 +319,19 @@ def pieces(page, made: int = 0, aspect: float = 1.0):
     for bottom in cuts + [height]:
         yield page.crop((0, top, width, bottom)), (round(across * scale, 2), round((bottom - top) * scale, 2))
         top = bottom
+
+
+def _measured(width, height, aspect) -> tuple:
+    """A page of ``width`` x ``height`` pixels, each ``aspect`` as wide as it is tall: its true width in rows,
+    ``across``, and the most rows a page cut from it holds, ``limit`` - CUT_RATIO times its true width (a whole number
+    of rows, at least one) - or None where it is one page, its true shape within MAX_RATIO; TOO_WIDE where it is more
+    than MAX_RATIO times wider than tall (a panorama)."""
+    across = width if aspect == 1.0 else width * aspect  # its true width, in rows
+    if across > MAX_RATIO * height:
+        raise PictureRefused(TOO_WIDE, f'a picture more than {MAX_RATIO} times wider than it is tall')
+    if height <= MAX_RATIO * across:
+        return across, None
+    return across, (CUT_RATIO * width if aspect == 1.0 else max(1, int(CUT_RATIO * across)))
 
 
 def _cuts(page, height, least, most, room) -> list:
