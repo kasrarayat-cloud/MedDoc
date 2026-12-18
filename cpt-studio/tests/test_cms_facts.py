@@ -30,6 +30,10 @@ reader never, its codes and units as without them, while the five other categori
 any other claim are sent byte for byte what they are with no base units installed
 (TheAnesthesiaCheckerIsToldTheBaseUnitsTests).
 
+The anesthesia build's S5 (the lead's D1119): a base unit of 0 - 01999's in CMS's file, the unlisted code's, which has
+no national base unit - is told on no claim, as an MUE of 0 is not, once its row reads as the importer writes it; every
+other base-units line is as S4 pinned it (AnesthesiaBaseUnitsFactsTests: S4's test that a 0 is told amended on purpose).
+
 Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
 value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
 """
@@ -1202,13 +1206,41 @@ class AnesthesiaBaseUnitsFactsTests(BaseUnitsMixin, TestCase):
         # every other round's dict is as before: no key for the kind at all
         self.assertNotIn('base_units', cms_facts.lookup(ANES_LINES, DAY, self.entry(anesthesia=False)['sources']))
 
-    def test_keys_match_exactly_as_written_and_a_0_the_file_states_is_told(self):
+    def test_keys_match_exactly_as_written_and_a_0_the_file_states_is_withheld(self):
+        # amended on purpose by the anesthesia build's S5 (the lead's D1119): S4 told the file's 0 here; a 0 - 01999's,
+        # the unlisted code's, which has no national base unit - is now told on no claim, as an MUE of 0 is not
         for written in ('00812 ', ' 00812', '0812', '008120', '00812-QZ', 812):
             with self.subTest(code=written):
                 block = cms_facts.checker_block(kept(self.entry()), [line('L1', written)], DAY, anesthesia=True)
                 self.assertNotIn('Anesthesia base units', block)
-        block = cms_facts.checker_block(kept(self.entry()), [line('L1', '01999')], DAY, anesthesia=True)
-        self.assertTrue(block.endswith('\nAnesthesia base units 01999 (L1): 2022 BASE UNIT 0'))
+        found = cms_facts.lookup([line('L1', '01999')], DAY, self.entry()['sources'])
+        self.assertEqual((found['base_units'], found['sources']), ([], []))  # no fact, and its source named nowhere
+        self.assertEqual(cms_facts.checker_block(kept(self.entry()), [line('L1', '01999')], DAY, anesthesia=True), '')
+
+    def test_s5_a_base_unit_of_0_is_withheld_and_every_other_base_units_line_is_unchanged(self):
+        # the anesthesia build's S5 (the lead's D1119): 01999's 0, listed beside ANES_LINES, is withheld - its line
+        # alone, its row's shape still read first -, and the block is ANES_BLOCK byte for byte: every other code's base
+        # units, the MUE, the modifier and the sources line as S4 pinned them
+        lines = ANES_LINES + [line('L5', '01999'), line('L6', '00812')]
+        found = cms_facts.lookup(lines, DAY, self.entry()['sources'])
+        self.assertEqual(found['base_units'], [{'code': '00812', 'lines': ['L1', 'L3', 'L6'], 'base_units': 3},
+                                               {'code': '00811', 'lines': ['L2'], 'base_units': 4}])
+        self.assertEqual(cms_facts.checker_block(kept(self.entry()), lines, DAY, anesthesia=True),
+                         ANES_BLOCK.replace('00812 (L1, L3)', '00812 (L1, L3, L6)'))
+        self.assertNotIn('01999', cms_facts.checker_block(kept(self.entry()), lines, DAY, anesthesia=True))
+        # a value of 1 or more is told as the file states it, the most the importer reads among them
+        for value in (1, 30):
+            with self.subTest(base_units=value):
+                ReferenceCodeFact.objects.filter(source=self.units, code='01999').update(facts={'base_units': value})
+                block = cms_facts.checker_block(kept(self.entry()), [line('L1', '01999')], DAY, anesthesia=True)
+                self.assertTrue(block.endswith(f'\nAnesthesia base units 01999 (L1): 2022 BASE UNIT {value}'))
+        # the 0 is withheld only once its row reads as the importer writes it: a row of another shape stays the row
+        # reader's (logged, no fact), never read as a 0
+        ReferenceCodeFact.objects.filter(source=self.units, code='01999').update(facts={'base_units': '0'})
+        with self.assertLogs('studio.reference.cms_facts', 'WARNING') as logged:
+            block = cms_facts.checker_block(kept(self.entry()), [line('L1', '01999')], DAY, anesthesia=True)
+        self.assertIn('01999', logged.output[0])
+        self.assertEqual(block, '')
 
     def test_a_row_the_reader_cannot_read_gives_no_fact_never_a_guessed_one(self):
         row = ReferenceCodeFact.objects.get(source=self.units, code='00811')

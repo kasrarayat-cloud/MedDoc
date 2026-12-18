@@ -30,7 +30,11 @@ build's fourth (item 4):
    base-units sentence, written in S2 for this step). The reader is never told them (R3 (c)), and nothing reads them as
    a line's units: they are the checker's facts alone. A row this module cannot read as the importer writes it -
    {'base_units': a whole number from importers.BASE_UNITS_LEAST to BASE_UNITS_MOST} - gives that code no fact, never
-   a guessed one (logged), and the round goes on: a row read is the file's value, a 0 the file states among them.
+   a guessed one (logged), and the round goes on: a row read is the file's value - but never a value of 0 (the
+   anesthesia build's S5, by the lead's decision on S4): the file's one 0 is the unlisted anesthesia code's, which has
+   no national base unit and is priced by the contractor, and a 0 told to a checker asked to compare for the highest
+   would rank it lowest. So a row of 0 is told on no claim, as an MUE of 0 is not (item 3): one plain condition on the
+   stored value, read once the row reads, never a code or a list; every other row is told as before.
 A code, a pair or a modifier no row holds is told nothing, and no sentence says so (D503: no sentence in our words).
 Nothing is looked up by a code family, a range, a list, a specialty or the note's words, and this module holds no code.
 
@@ -224,7 +228,7 @@ def lookup(lines: list, service_date: date, kept: list) -> dict:
        'modifiers': [{'modifier', 'lines', 'descriptor'} per written modifier with a row in effect on the date]}
     and - only when the anesthesia base units are kept (an anesthesia round of a Medicare claim: the anesthesia build's
     S4), so every other round's dict is as before - 'base_units': [{'code', 'lines', 'base_units'} per listed code with
-    a row it can read (_base_units)].
+    a row it can read of a value above 0 (_base_units; the anesthesia build's S5, item 4 above)].
     Each key as written - nothing trimmed, folded or corrected. Two statements: the kept sources, then their rows for
     these keys. KeptSourcesChanged when a kept source is not installed as kept or does not cover the date - a PTP
     version covering every date up to its window's end (newest_ptp), any other source its window alone."""
@@ -364,7 +368,8 @@ def _base_units(codes: dict, rows: dict, source_id) -> list:
     The row reader fails closed: a row it cannot read as the importer writes it - a dict holding 'base_units' alone,
     a whole number (an int, never a bool, a float or a text) from BASE_UNITS_LEAST to BASE_UNITS_MOST - gives that code
     no fact, never a guessed one (logged; the round goes on, its other facts told). The window is the source's (its
-    window holds the date: lookup), so no row is read by a date of its own."""
+    window holds the date: lookup), so no row is read by a date of its own. The anesthesia build's S5: a row that reads
+    and states 0 is told nothing (module docstring, item 4), its shape read first, as _mue reads an MUE of 0."""
     found = []
     for code, labels in codes.items():
         facts = rows.get((source_id, code))
@@ -374,6 +379,8 @@ def _base_units(codes: dict, rows: dict, source_id) -> list:
         if type(value) is not int or not BASE_UNITS_LEAST <= value <= BASE_UNITS_MOST:
             log.warning('the CMS anesthesia base units row of %s is not the shape the importer writes; it is told no '
                         'base units', code)
+            continue
+        if value == 0:  # the anesthesia build's S5 (D1119): a 0 - the unlisted code's - never told, as an MUE of 0
             continue
         found.append({'code': code, 'lines': list(labels), 'base_units': value})
     return found

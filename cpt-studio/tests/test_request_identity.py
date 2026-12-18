@@ -915,7 +915,10 @@ RELEASE_3_BLOBS = {
     # (the anesthesia build's S4, 2026-12-18: CMS's anesthesia base units, a fourth kind, kept only for an anesthesia
     # round of a Medicare claim and told to its checker for the codes on its lines, a row the reader cannot read told
     # nothing; every other round keeps and is told exactly what it was, so no pinned request moves; it was 38acf531)
-    'studio/reference/cms_facts.py': '80426cd1b0c39169135600dfcd366538fa54188c',
+    # (the anesthesia build's S5, 2026-12-18, the lead's D1119: a base unit of 0 - the unlisted code's - told on no
+    # claim, its row's shape still checked first, as an MUE of 0 is not; only an anesthesia round of a Medicare claim
+    # keeps the kind and none is pinned here, so no pinned request moves; it was 80426cd1)
+    'studio/reference/cms_facts.py': '6fb7b19da99ff9ff46dde0ba7a76b6b3a32613b6',
     # release 3.2 (D503): the window rule cms_facts reuses to choose a round's sources (store.applied_sources), so a
     # change to it is a change to what a checker can be told (the design's refutation, finding 11) - pinned at release
     # 3's blob, unchanged
