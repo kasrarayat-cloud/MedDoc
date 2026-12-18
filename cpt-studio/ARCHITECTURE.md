@@ -896,9 +896,10 @@ background, spreads none) - then the fewest pages that allows, then, where that 
 cuts' spreads (the re-attack's R46E-CROSS-1), each cut at the most even row that keeps all three, nearest its aim on a
 tie (`pieces`, `_cuts`: a row read only where it can decide the cut - only the rows a page can end at in some cutting
 within the pages left, `_ends`, first only whether each is of one grey, `one_grey`, the others' spreads only where no
-cutting ends every page but the last at one; one pass for the least worst of a cutting of any count, `_least_worst`, and
-only where its fewest pages pass the pages left a pass a spare page or a halving search over the distinct spreads above
-it, `_fewest`; one more pass for the sum, `_fewest_sum` - repair round 4, the re-attack's R46E-TIME-1, the lead's D1106;
+cutting ends every page but the last at one; one pass for the least worst - of the cuttings into the fewest pages where
+the pages left are no more, else of a cutting of any count, `_least_worst` - and only where the latter's fewest pages
+pass the pages left a pass a spare page or a halving search over the distinct spreads above it, `_fewest`; one more pass
+for the sum, `_fewest_sum` - repair round 4, the re-attack's R46E-TIME-1, the lead's D1106;
 repair round 3, the re-attack's R46D-CP-1, the lead's D1104 - round 2 kept the fewest pages, and where they left fewer
 rows to spare than a line is tall its cut crossed a line) - KNOWN LIMIT (R46E-CROSS-1): a row of little ink, a line's
 ascender tips or descender tails, can be more even than a photo's row, so where a photo forces the worst up a cut can

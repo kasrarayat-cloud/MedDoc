@@ -366,9 +366,12 @@ def _cuts(page, height, least, most, room) -> list:
     it can end at in some cutting within ``room`` (_ends; no other row is in any cutting the rule weighs), and of those
     first only whether each is of one grey (one_grey: one grey <=> a spread of none). Where some cutting ends every page
     but the last at such a row, its least even cut spreads none, the least there is, and no row's spread is read; else
-    the others' spreads are read (spreads, each row once), the least worst of a cutting of any count is found in one
-    pass (_least_worst) and, only where the fewest pages at it pass ``room``, a halving search over those rows'
-    distinct spreads above it finds the least worst within ``room``, each tried by _fewest. Then, where that worst is
+    the others' spreads are read (spreads, each row once) and the least worst within ``room`` found: where ``room`` is
+    the fewest pages, in one pass over the cuttings of that many (_least_worst, its layers); else the least worst of a
+    cutting of any count in one pass (_least_worst) and, only where the fewest pages at it pass ``room``, the least
+    worst within ``room`` - in a pass a page ``room`` leaves spare (_least_worst, its layers) where those are fewer than
+    a halving search's passes over those rows' distinct spreads above it, else by that search, each tried by _fewest.
+    Then, where that worst is
     above 0, of the cuttings at it into the fewest pages, those whose ends' spreads sum least (_fewest_sum, one more
     pass: repair round 4, the re-attack's R46E-CROSS-1 - once a photo forced the worst up, round 3's cut, chosen top to
     bottom, could paint itself into a line of text a cutting at the same worst kept whole), each cut at the most even
