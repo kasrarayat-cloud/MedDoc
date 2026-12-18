@@ -38,7 +38,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
-from PIL import Image, ImageDraw, ImageFile, TiffImagePlugin
+from PIL import Image, ImageChops, ImageDraw, ImageFile, ImageFont, ImageStat, TiffImagePlugin
 from pypdf import PdfReader
 
 from studio import converter_server, customer, jobs, models, operator, pagecheck, record_bundle, storage
@@ -208,6 +208,46 @@ def dark_side(picture) -> str:
     means = {side: sum(grey.crop(box).getdata()) / max(1, (box[2] - box[0]) * (box[3] - box[1]))
              for side, box in strips.items()}
     return min(means, key=means.get)
+
+
+def long_screenshot(width=1170, height=14000, pitch=48):
+    """The clinical lens's long phone screenshot (R46-LENS-2): a typed note's lines of 36-pixel text every ``pitch``
+    pixels down a white page - real glyphs where this Pillow draws them at that size, else marks of a glyph's size."""
+    image = Image.new('RGB', (width, height), 'white')
+    draw = ImageDraw.Draw(image)
+    try:
+        font = ImageFont.load_default(size=36)
+    except (TypeError, ImportError, OSError):
+        font = None
+    y, n = 40, 0
+    while y < height - pitch:
+        if font is not None:
+            draw.text((40, y), f'Line {n}: polyp 6 mm removed by cold snare at 30 cm; CPT 45385 x1.', fill='black',
+                      font=font)
+        else:
+            for x in range(40, width - 80, 30):
+                draw.rectangle((x, y, x + 20, y + 35), fill='black')
+        y += pitch
+        n += 1
+    return image
+
+
+def inked_rows(picture) -> list:
+    """(first, last) of each run of rows of ``picture`` that hold any ink (a pixel that is not white)."""
+    grey = picture.convert('L')
+    width, height = grey.size
+    data, white = grey.tobytes(), b'\xff' * width
+    runs, start = [], None
+    for row in range(height):
+        inked = data[row * width:(row + 1) * width] != white
+        if inked and start is None:
+            start = row
+        elif not inked and start is not None:
+            runs.append((start, row - 1))
+            start = None
+    if start is not None:
+        runs.append((start, height - 1))
+    return runs
 
 
 def heic_bytes():
@@ -601,6 +641,102 @@ class PictureTests(SimpleTestCase):
                          'The photo or scan could not be opened. Save it as a JPEG or a PDF and upload it again.')
 
 
+class LongPictureTests(SimpleTestCase):
+    """The clinical lens's R46-LENS-2 (the lead's D1091): a picture more than three times longer than wide is never
+    squeezed onto one page. A tall one is cut, top to bottom, into pages at most twice as tall as wide, each cut at the
+    row with the least ink in the last sixth of its page - in order, nothing dropped and no row twice, the cut pages
+    counting toward the page limit; a wide one (a panorama) is refused with a plain sentence."""
+
+    def test_a_long_screenshot_is_cut_into_pages_at_its_full_pixels_never_squeezed_onto_one(self):
+        # the lens's case: 1170 x 14000 with 36-pixel text was one page 0.9 inch wide, its text scaled to 8 pixels
+        shot = long_screenshot()
+        made = page_pictures(pictures.pdf_of(formats.PNG, encoded(shot, 'PNG')))
+        sizes = [item[1] for item in made]
+        self.assertGreaterEqual(len(made), 6)
+        self.assertEqual({width for width, _ in sizes}, {1170})  # every page at the screenshot's own pixels
+        self.assertTrue(all(height <= 2 * 1170 for _, height in sizes), sizes)
+        self.assertEqual(sum(height for _, height in sizes), 14000)  # nothing dropped, no row twice
+        self.assertEqual({item[0][0] for item in made}, {396.0})  # one scale on every page: 5.5 inches wide
+        self.assertTrue(all(item[0][1] <= 792.0 for item in made))
+        bounds, top = [], 0
+        for _, (width, height), _, _, picture in made:  # in order: each page is the rows at its place
+            original = shot.crop((0, top, width, top + height)).convert('L')
+            self.assertLess(ImageStat.Stat(ImageChops.difference(picture.convert('L'), original)).mean[0], 3)
+            bounds.append((top, top + height - 1))
+            top += height
+        lines = inked_rows(shot)
+        self.assertGreater(len(lines), 250)  # the control: the lines of text are there to cut through
+        for first, last in lines:  # no line of text is cut: each lies on one page
+            self.assertTrue(any(start <= first and last <= end for start, end in bounds), (first, last, bounds))
+
+    def test_a_cut_falls_at_the_least_ink_row_of_its_pages_last_sixth_never_across_a_line(self):
+        # 300 x 1000: pages of at most 600 rows, the first's cut in its rows 500-599. A line of ink at rows 570-629
+        # crosses row 600, where a page of the most rows would end; the white rows 540-569 are that sixth's least
+        # ink, so the first page ends with row 569 and the line starts the second page whole
+        page = Image.new('1', (300, 1000), 1)
+        draw = ImageDraw.Draw(page)
+        for first, last in ((40, 99), (140, 199), (300, 399), (500, 539), (570, 629), (700, 759)):
+            draw.rectangle((10, first, 289, last), fill=0)
+        made = page_pictures(pictures.pdf_of(formats.PNG, encoded(page, 'PNG')))
+        self.assertEqual([item[1] for item in made], [(300, 570), (300, 430)])
+        self.assertEqual(made[1][4].crop((0, 0, 300, 60)).tobytes(), page.crop((0, 570, 300, 630)).tobytes())
+        rebuilt, top = Image.new('1', (300, 1000), 0), 0
+        for _, (_, height), _, _, picture in made:
+            rebuilt.paste(picture, (0, top))
+            top += height
+        self.assertEqual(rebuilt.tobytes(), page.tobytes())  # every row once, in order, losslessly
+        # with no white row in that sixth the cut is still its least ink: grey rows 500-599, row 555 the lightest
+        grey = Image.new('L', (300, 1000), 255)
+        ImageDraw.Draw(grey).rectangle((0, 500, 299, 599), fill=100)
+        ImageDraw.Draw(grey).rectangle((0, 555, 299, 555), fill=180)
+        made = page_pictures(pictures.pdf_of(formats.PNG, encoded(grey, 'PNG')))
+        self.assertEqual([item[1] for item in made], [(300, 556), (300, 444)])
+
+    def test_the_cut_pages_count_toward_the_page_limit_before_any_is_made(self):
+        tall = encoded(Image.new('1', (100, 1500), 1), 'PNG')  # eight pages of at most 200 rows
+        with mock.patch.object(pictures, 'MAX_PAGES', 7), \
+                mock.patch.object(pictures, 'encode', side_effect=AssertionError('a page was made')), \
+                self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.PNG, tall)
+        self.assertEqual(caught.exception.code, pictures.TOO_MANY_PAGES)
+        with mock.patch.object(pictures, 'MAX_PAGES', 8):
+            self.assertEqual([item[1][1] for item in page_pictures(pictures.pdf_of(formats.PNG, tall))],
+                             [200] * 7 + [100])
+        scan = multipage_tiff([Image.new('L', (100, 100), 255), Image.new('L', (100, 500), 255)])  # 1 + 3 pages
+        with mock.patch.object(pictures, 'MAX_PAGES', 3), self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.TIFF, scan)
+        self.assertEqual(caught.exception.code, pictures.TOO_MANY_PAGES)
+        with mock.patch.object(pictures, 'MAX_PAGES', 4):
+            self.assertEqual([item[1] for item in page_pictures(pictures.pdf_of(formats.TIFF, scan))],
+                             [(100, 100), (100, 200), (100, 200), (100, 100)])
+
+    def test_three_times_longer_is_one_page_and_a_panorama_is_refused_with_a_plain_sentence(self):
+        for size, pages in (((100, 300), [(100, 300)]), ((100, 301), [(100, 200), (100, 101)]),
+                            ((300, 100), [(300, 100)])):
+            with self.subTest(size=size):
+                made = page_pictures(pictures.pdf_of(formats.PNG, encoded(Image.new('1', size, 1), 'PNG')))
+                self.assertEqual([item[1] for item in made], pages)
+        for size in ((301, 100), (3100, 1000)):
+            with self.subTest(size=size), self.assertRaises(pictures.PictureRefused) as caught:
+                pictures.pdf_of(formats.PNG, encoded(Image.new('L', size, 255), 'PNG'))
+            self.assertEqual(caught.exception.code, pictures.TOO_WIDE)
+        self.assertIn(pictures.TOO_WIDE, pictures.REFUSALS)
+        self.assertEqual(fable_document.PICTURE_REFUSED_TEXT[pictures.TOO_WIDE],
+                         'This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos of one '
+                         'page each.')
+
+    def test_a_photos_orientation_is_applied_before_it_is_called_tall_or_wide(self):
+        stored = Image.new('L', (1300, 300), 255)  # stored sideways: upright it is 300 wide and 1300 tall
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        made = page_pictures(pictures.pdf_of(formats.JPEG, encoded(stored, 'JPEG', quality=95, exif=exif.tobytes())))
+        self.assertEqual({item[1][0] for item in made}, {300})
+        self.assertEqual((len(made), sum(item[1][1] for item in made)), (3, 1300))
+        with self.assertRaises(pictures.PictureRefused) as caught:  # the same photo with no orientation: a panorama
+            pictures.pdf_of(formats.JPEG, encoded(stored, 'JPEG', quality=95))
+        self.assertEqual(caught.exception.code, pictures.TOO_WIDE)
+
+
 class PageCheckTests(SimpleTestCase):
     """The PDF of a photo or scan reaches release 4.5's page check unchanged, as a picture page."""
 
@@ -771,6 +907,9 @@ class ConverterServiceTests(SimpleTestCase):
         self.assertEqual(answer, {'status': 'error', 'kind': 'refused', 'size': 0})  # a format it does not take
         refused = {'status': 'error', 'kind': 'refused', 'size': 0, 'reason': pictures.TOO_LARGE}
         self.assertEqual(converter_server._refusal(refused, formats.TIFF), (pictures.TOO_LARGE, {}))
+        # R46-LENS-2: a panorama's reason is believed as every other picture refusal's
+        self.assertEqual(converter_server._refusal({**refused, 'reason': pictures.TOO_WIDE}, formats.JPEG),
+                         (pictures.TOO_WIDE, {}))
         self.assertEqual(converter_server._refusal(refused), ('', {}))  # never on a Word package's request
         self.assertEqual(converter_server._refusal({**refused, 'counts': {}}, formats.TIFF), ('', {}))
         word = {**refused, 'reason': docx_package.INSERTED_DOCUMENT,
@@ -851,6 +990,11 @@ class PrepareTests(SimpleTestCase):
                                    'at a smaller size and upload it again.'))
         self.assertIn(pictures.TOO_MANY_PIXELS, caught.exception.detail)
         self.assertEqual(caught.exception.code, '')  # release 2's record of a Word file's refusal is not written
+        with self.assertRaises(fable_document.DocumentError) as caught:  # R46-LENS-2: a panorama, refused plainly
+            fable_document.convert_upload(encoded(Image.new('L', (3100, 1000), 255), 'PNG'), 'image/png')
+        self.assertEqual((caught.exception.failure_kind, caught.exception.text),
+                         (CONVERT, 'This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos '
+                                   'of one page each.'))
         with override_settings(CONVERTER_REQUIRED=True), mock.patch.object(conversion, 'convert_in_child') as child, \
                 self.assertRaises(fable_document.DocumentError) as caught:
             fable_document.convert_upload(RTF, 'application/rtf')

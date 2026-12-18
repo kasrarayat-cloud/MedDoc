@@ -17,13 +17,23 @@ What the child does, in order, and why:
   depth map - are not pages of a document).
 - The photo's orientation (its EXIF Orientation, on every TIFF page its own) is applied, so each page is upright as the
   camera was held.
+- A page whose longer side is more than MAX_RATIO times its shorter side is never squeezed onto one PDF page (the
+  clinical lens's R46-LENS-2, the lead's D1091: a phone's long screenshot, 1170 x 14000 pixels, became a page under an
+  inch wide, its text about 2 points tall). A tall one is cut, top to bottom, into pages at most CUT_RATIO times as
+  tall as wide: each ends with the row of least ink in its last CUT_SHARE-th (the last such row on a tie - a gap
+  between lines of text wherever one lies there), the next begins with the row after it, the last holds what is left,
+  so no row is dropped or repeated and the pages stay in order; each cut page counts toward MAX_PAGES, checked before
+  any is cut (pieces). A wide one (a panorama) is refused (TOO_WIDE): it is no page of a document, and cut it would
+  split each line of its text.
 - Colours a PDF picture cannot hold as they are become ones it can: transparency is laid on white; palette, CMYK, YCbCr,
   LAB and HSV pictures become RGB; 16-bit grey becomes 8-bit grey (a 32-bit grey whose values fit 16 bits likewise);
   two-tone pages stay two-tone. A floating-point or otherwise unreadable picture is refused.
 - A page longer than MAX_SIDE pixels on its longer side is scaled down to it (LANCZOS); a smaller page keeps its pixels.
 - Each page is one picture covering one PDF page whose longer side is PAGE_LONG_SIDE points (11 inches, a Letter page's
   longer side) - so release 4.5's page check reads it exactly as it reads a scanned page: a picture, low_resolution
-  where the page holds under 150 pixels an inch of it, sideways where it is wider than it is tall.
+  where the page holds under 150 pixels an inch of it, sideways where it is wider than it is tall. Every page cut from
+  one picture is drawn at one scale, the one at which a page of the most rows is PAGE_LONG_SIDE tall: its text is as
+  large on each, and a short last page is never enlarged.
 - Two-tone pages are kept losslessly (Flate, one bit a pixel); every other page as a JPEG of JPEG_QUALITY. The PDF is
   written here, object by object, holding nothing but the pages - no date, producer, identifier or EXIF (a phone's
   location stays in the original alone) - so the same picture always gives the same bytes and a later round reads back
@@ -42,6 +52,10 @@ The ceilings, and why these:
   two equal), so every page of a scan is checked.
 - MAX_SIDE, 3,300 pixels: 300 pixels an inch on an 11-inch page, the resolution documents are scanned at; nothing a
   reader or the coding review can use is lost, and a 48-megapixel photo's page stays a few megabytes.
+- MAX_RATIO 3, CUT_RATIO 2, CUT_SHARE 6 (the lead's D1091): a Letter page is 1.29 times as tall as wide, a phone's
+  screen about 2.2; past three times, one page would shrink a picture's text below what a reader or the coding review
+  can use. A cut page of at most twice its width keeps a phone screenshot's pixels (1,170 wide: 5.5 inches at 213 an
+  inch), and its last sixth holds several lines of such text, so a gap between them is there to cut at.
 - The time and memory are a Word conversion's (docx_package.CONVERT_SECONDS, CONVERT_MEMORY_BYTES), so the converter's
   stop timeout and the worker's wait for it hold unchanged.
 """
@@ -50,7 +64,7 @@ from __future__ import annotations
 import io
 import warnings
 import zlib
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from . import formats
 from .docx_package import MAX_PDF_BYTES
@@ -62,12 +76,16 @@ MAX_PAGES = 200
 MAX_SIDE = 3300
 PAGE_LONG_SIDE = 792  # points: 11 inches
 JPEG_QUALITY = 90
+# release 4.6 (R46-LENS-2): a page longer than MAX_RATIO times its width is cut into pages of at most CUT_RATIO times
+# its width, each cut in the last CUT_SHARE-th of its page; one wider than MAX_RATIO times its height is refused
+MAX_RATIO, CUT_RATIO, CUT_SHARE = 3, 2, 6
 PILLOW_FORMATS = {formats.JPEG: 'JPEG', formats.PNG: 'PNG', formats.HEIF: 'HEIF', formats.TIFF: 'TIFF',
                   formats.WEBP: 'WEBP'}
 # Why a picture was refused (PictureRefused.code): the converter service answers it as a refusal's reason, and the
 # worker reads it into the member's sentence (studio.fable.document.PICTURE_REFUSED_TEXT)
 TOO_MANY_PIXELS, TOO_MANY_PAGES, TOO_LARGE, UNREADABLE = 'too_many_pixels', 'too_many_pages', 'too_large', 'unreadable'
-REFUSALS = (TOO_MANY_PIXELS, TOO_MANY_PAGES, TOO_LARGE, UNREADABLE)
+TOO_WIDE = 'too_wide'  # release 4.6 (R46-LENS-2): a panorama, more than MAX_RATIO times wider than tall
+REFUSALS = (TOO_MANY_PIXELS, TOO_MANY_PAGES, TOO_LARGE, UNREADABLE, TOO_WIDE)
 _ORIENTATION = 0x0112  # EXIF and TIFF tag 274
 _WITH_ALPHA = ('LA', 'La', 'PA', 'RGBA', 'RGBa')
 _AS_RGB = ('P', 'CMYK', 'YCbCr', 'LAB', 'HSV', 'RGBX')
@@ -87,6 +105,7 @@ class Page(NamedTuple):
     height: int
     entries: bytes  # the image dictionary's colour space, bit depth and filter
     data: bytes  # the image stream
+    box: Optional[tuple] = None  # the PDF page's size in points: a cut page's (pieces); None for page_size's
 
 
 def pdf_of(fmt: str, data: bytes) -> bytes:
@@ -137,9 +156,10 @@ def _pillow(fmt):
 
 
 def _pages(image, picture, fmt):
-    """Each page of ``picture`` as a Page, in order - a TIFF's every page, any other picture's first - each size checked
-    before the page is decoded, and the encoded size against MAX_PDF_BYTES as it grows."""
-    total = encoded = 0
+    """Each page of ``picture`` as a Page, in order - a TIFF's every page, any other picture's first, a tall one cut
+    into pages (pieces) - each size checked before the page is decoded, every page made counted against MAX_PAGES, and
+    the encoded size against MAX_PDF_BYTES as it grows."""
+    total = encoded = made = 0
     for index in range(MAX_PAGES + 1 if fmt == formats.TIFF else 1):
         if index:
             try:
@@ -156,11 +176,54 @@ def _pages(image, picture, fmt):
         total += width * height
         if total > MAX_TOTAL_PIXELS:
             raise PictureRefused(TOO_LARGE, f'pages of more than {MAX_TOTAL_PIXELS:,} pixels in all')
-        page = encode(scaled(image, flattened(image, upright(image, picture))))
-        encoded += len(page.data)
-        if encoded > MAX_PDF_BYTES:
-            raise PictureRefused(TOO_LARGE, 'pages larger than a request can carry')
-        yield page
+        for piece, box in pieces(flattened(image, upright(image, picture)), made):
+            made += 1
+            if made > MAX_PAGES:
+                raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
+            page = encode(scaled(image, piece), box)
+            encoded += len(page.data)
+            if encoded > MAX_PDF_BYTES:
+                raise PictureRefused(TOO_LARGE, 'pages larger than a request can carry')
+            yield page
+
+
+def pieces(page, made: int = 0):
+    """The pages ``page`` (upright, in a mode a PDF picture holds) is made into, in order, each (its picture, its PDF
+    page's size in points or None for page_size's): ``page`` itself, unless its longer side is more than MAX_RATIO
+    times its shorter side. Then a wide page is refused (TOO_WIDE), and a tall one is cut, top to bottom, into pages of
+    at most CUT_RATIO times its width: each ends with the row of least ink in its last CUT_SHARE-th (least_ink), the
+    next begins with the row after it, and the last holds what is left - no row dropped or repeated - every one drawn at
+    the scale at which a page of the most rows is PAGE_LONG_SIDE tall. TOO_MANY_PAGES, before any page is cut, when even
+    pages of the most rows would pass MAX_PAGES with the ``made`` pages before them (the caller counts each page)."""
+    width, height = page.size
+    if width > MAX_RATIO * height:
+        raise PictureRefused(TOO_WIDE, f'a picture more than {MAX_RATIO} times wider than it is tall')
+    if height <= MAX_RATIO * width:
+        yield page, None
+        return
+    limit = CUT_RATIO * width  # the most rows a cut page holds
+    if made + -(-height // limit) > MAX_PAGES:  # at least height / limit pages, rounded up
+        raise PictureRefused(TOO_MANY_PAGES, f'a picture cut into more than {MAX_PAGES} pages')
+    window, scale = max(1, limit // CUT_SHARE), PAGE_LONG_SIDE / limit
+    top = 0
+    while height - top > limit:
+        first = top + limit - window
+        bottom = first + least_ink(page.crop((0, first, width, top + limit))) + 1
+        yield page.crop((0, top, width, bottom)), (round(width * scale, 2), round((bottom - top) * scale, 2))
+        top = bottom
+    yield page.crop((0, top, width, height)), (round(width * scale, 2), round((height - top) * scale, 2))
+
+
+def least_ink(strip) -> int:
+    """The row of ``strip`` with the least ink - the most light, its grey values summed - the last such row on a tie."""
+    grey = strip if strip.mode == 'L' else strip.convert('L')
+    width, rows = grey.size
+    best, most = 0, -1
+    for row in range(rows):
+        light = sum(value * count for value, count in enumerate(grey.crop((0, row, width, row + 1)).histogram()))
+        if light >= most:
+            best, most = row, light
+    return best
 
 
 def upright(image, picture):
@@ -205,17 +268,19 @@ def scaled(image, page):
     return source.resize(size, image.Resampling.LANCZOS)
 
 
-def encode(page) -> Page:
+def encode(page, box=None) -> Page:
     """``page`` ('1', 'L' or 'RGB') as a PDF picture: a two-tone page Flate-compressed at one bit a pixel (Pillow's
-    rows, packed and padded to a byte, white 1 - the PDF's own DeviceGray reading of one bit), any other a JPEG."""
+    rows, packed and padded to a byte, white 1 - the PDF's own DeviceGray reading of one bit), any other a JPEG;
+    ``box``: its PDF page's size in points, where pieces gave one."""
     width, height = page.size
     if page.mode == '1':
         return Page(width, height, b'/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode',
-                    zlib.compress(page.tobytes(), 6))
+                    zlib.compress(page.tobytes(), 6), box)
     buffer = io.BytesIO()
     page.save(buffer, 'JPEG', quality=JPEG_QUALITY)
     space = b'/DeviceGray' if page.mode == 'L' else b'/DeviceRGB'
-    return Page(width, height, b'/ColorSpace ' + space + b' /BitsPerComponent 8 /Filter /DCTDecode', buffer.getvalue())
+    return Page(width, height, b'/ColorSpace ' + space + b' /BitsPerComponent 8 /Filter /DCTDecode', buffer.getvalue(),
+                box)
 
 
 def page_size(width: int, height: int) -> tuple:
@@ -240,7 +305,7 @@ def pdf(pages) -> bytes:
     put(b'<< /Type /Pages /Kids [' + kids + b'] /Count %d >>' % len(pages))
     for index, page in enumerate(pages):
         first = 3 + 3 * index
-        width, height = (b'%.2f' % side for side in page_size(page.width, page.height))
+        width, height = (b'%.2f' % side for side in (page.box or page_size(page.width, page.height)))
         content = b'q ' + width + b' 0 0 ' + height + b' 0 0 cm /Im0 Do Q'
         put(b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + width + b' ' + height + b'] /Resources << /XObject '
             b'<< /Im0 %d 0 R >> >> /Contents %d 0 R >>' % (first + 2, first + 1))

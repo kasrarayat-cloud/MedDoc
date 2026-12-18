@@ -868,7 +868,11 @@ into PDF pages: its bytes held to the upload's 15 MiB (`MAX_BYTES`), then opened
 format's decoder only, every page's size checked before it is decoded (`MAX_PIXELS` 50 million a page,
 `MAX_TOTAL_PIXELS`, `MAX_PAGES` 200 - the page check's own - with Pillow's decompression-bomb guard set to the same and
 its warning an error: a bomb is refused, never decoded); upright by its
-EXIF orientation (each TIFF page its own); a TIFF's every page in order; transparency on white, palette, CMYK and the
+EXIF orientation (each TIFF page its own); a TIFF's every page in order; a page more than `MAX_RATIO` (3) times as tall
+as wide - a long screenshot - cut, top to bottom, into pages at most `CUT_RATIO` (2) times as tall as wide, each cut at
+the row with the least ink in the last sixth of its page, in order, no row dropped or repeated, every cut page at one
+scale and counted toward `MAX_PAGES` (`pieces`; the clinical lens's R46-LENS-2), and one more than three times as wide
+as tall - a panorama - refused (`TOO_WIDE`); transparency on white, palette, CMYK and the
 like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches);
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
 written object by object with no date, producer or EXIF, so the same picture always gives the same bytes. HEIC/HEIF

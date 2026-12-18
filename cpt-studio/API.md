@@ -248,8 +248,11 @@ a WebP picture>."; any other suffix `400` "Upload a PDF, Word (DOCX or DOC), RTF
 (JPG, PNG, HEIC, TIFF or WebP).". Each is made into a PDF before it is coded, where and as a Word file is (the
 converter service; `studio/fable/conversion.py`): the three text formats by LibreOffice, a picture by
 `studio/fable/pictures.py` (upright by its EXIF orientation, a TIFF's every page in order, transparency on white, at
-most 3,300 pixels on a page's longer side; a page of more than 50 million pixels, more than 200 pages, or a PDF too
-large to send is refused, never decoded past its size). The original is stored exactly as uploaded (under a stored
+most 3,300 pixels on a page's longer side; a picture more than three times as tall as it is wide - a long screenshot
+- cut, top to bottom, into pages at most twice as tall as wide, each cut at the row with the least ink in the last
+sixth of its page, in order and with nothing dropped, each at the picture's own pixels; a page of more than 50 million
+pixels, more than 200 pages - cut pages counted - one more than three times as wide as it is tall (a panorama), or a
+PDF too large to send is refused, never decoded past its size). The original is stored exactly as uploaded (under a stored
 name with no suffix, one release 4.5 reads after a switch-back: R46-SEC-1); the PDF is the
 round's view, and its pages are what the page check reads - a picture page as a scan.
 
@@ -669,7 +672,9 @@ round).
   file could not be opened.", "The photo or scan could not be opened. Save it as a JPEG or a PDF and upload it again." -
   and a refused picture why: "This photo or scan is too large to read (over 50 million pixels a page). Save it at a
   smaller size and upload it again.", "This scan has more than 200 pages. Split it into smaller files and upload each
-  one." or "This scan is too large to read in one piece. Split it into smaller files and upload each one."; the API's
+  one.", "This scan is too large to read in one piece. Split it into smaller files and upload each one." or (release
+  4.6, a panorama) "This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos of one page
+  each."; the API's
   refusal of the PDF made of one reads "The Word file could not be read." (`.doc`), "The RTF file could not be read.",
   "The OpenDocument file could not be read." or "The photo or scan could not be read.".
 - `document`: `original_url` is an upload's download (null for a paste); `view_url` is the in-page view (`?view=1`);
