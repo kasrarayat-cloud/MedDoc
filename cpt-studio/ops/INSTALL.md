@@ -1925,7 +1925,17 @@ send sets an `InterpreterHold` (the build specification, 3.3), released on this
 revision's operator console. The earlier revision's interpreter reads the same
 table: a hold this revision set also pauses its readings, which is right - it
 names the same Anthropic account - and it is released there with `manage
-interpreter_hold`.
+interpreter_hold`. Release 4.6 (R46-7): a token count the account refuses
+sets one too - by its status and type, the documented spend cap (a 429 whose
+error code is `enforced_spend_limit_reached`), or a 400 `invalid_request_error`
+that a free count of a request with no document in it shares (reason
+`account`, often no credit left) - on a run of its own purpose,
+`count_refused` (never sent, costing nothing; listed by the receipts' runs by
+purpose and state). While any hold stands, every console page says coding is
+paused; after the account is put right, the operator releases it on the
+console's first page with a note (`POST /ops/holds/release`) before anything
+is sent again, and members press Retry - their answers are kept. Dictation's
+count is not covered (its own hold, `dictation/models.py`).
 
 ### Which image runs each in-image script
 

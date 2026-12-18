@@ -22,7 +22,10 @@ settings.CODING_REPLAY_DIR/<request sha256>.json and calls nothing; ``disabled``
 The spend check's input (BUILD-SPEC 3.2, FIX-SPEC 4): live, a request's input tokens are counted before it is sent by
 the API's free token count (``client.beta.messages.count_tokens`` with the same model, system, messages, output_config
 and betas; nothing is generated or billed, and the SDK client retries nothing), LiveCoder.count_input_tokens; when the
-count fails for any reason it is None and nothing is sent (studio.jobs fails the round busy, for a human retry). A
+count fails for any reason it is None and nothing is sent (studio.jobs fails the round busy, for a human retry - or,
+release 4.6 (R46-7), holds it, when what the API answered says the ACCOUNT refused the count: the refusal is kept in
+LiveCoder.refused_count, its status, type and stable code, which studio.jobs.account_refusal reads, never the API's
+prose, with a free control count of a request with no document in it for a 400 a document's own refusal shares). A
 request may bill every attempt it makes: the requested model's and, with server-side fallbacks, each fallback's
 (Request.attempts; the ``default`` form retries a declined request once, on the model recommended for its refusal
 category), and the spend check counts them all.
@@ -66,6 +69,20 @@ HOLD_STATUS = {401: AUTH, 402: QUOTA, 403: PERMISSION, 404: REFUSED}
 HOLD_TYPE = {'authentication_error': AUTH, 'permission_error': PERMISSION, 'billing_error': QUOTA}
 RATE_LIMIT_TYPE, OVERLOADED_TYPE = 'rate_limit_error', 'overloaded_error'
 DOCUMENT_TYPES = ('invalid_request_error', 'request_too_large')
+# Release 4.6 (R46-7): the documented monthly spend cap - a 429 rate_limit_error whose stable code (the error body's
+# error.details.error_code) names it is the account's, not a rate limit: a quota hold, read from the code, never from
+# the API's prose
+SPEND_CAP_CODE = 'enforced_spend_limit_reached'
+INVALID_REQUEST_TYPE = 'invalid_request_error'
+# InterpreterHold.reason of a 400 invalid_request_error - which no status or type tells from a document's own refusal -
+# when a free count of a request with no document in it (the control count) is refused so too: the account's,
+# whatever its prose says (no credit left, D1062; studio.jobs.account_refusal)
+ACCOUNT = 'account'
+# the control count (LiveCoder.count_control): a fixed request with no document and no patient text, counted free with
+# the coder's model and betas at the effort asked; CONTROL_UNKNOWN when it could not tell (no answer of the API's)
+CONTROL_SYSTEM = 'CPT Studio account check.'
+CONTROL_TEXT = 'Count this request.'
+CONTROL_UNKNOWN = 'unknown'
 
 
 def canonical(value: Any) -> bytes:
@@ -104,6 +121,19 @@ def build_request(*, system: str, document, instruction: str, effort: str) -> Re
     stored = body(document.stored_block)
     return Request(params=body(document.block), stored=stored, sha256=hashlib.sha256(canonical(stored)).hexdigest(),
                    attempts=1 + fallback_attempts(FALLBACKS))
+
+
+def control_params(effort: str) -> dict:
+    """Release 4.6 (R46-7): the control count's keyword arguments - the coder's model and betas, ``effort``, a fixed
+    system text and one fixed user text: no document, no patient text, no file name."""
+    return {'model': MODEL, 'system': CONTROL_SYSTEM,
+            'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': CONTROL_TEXT}]}],
+            'output_config': {'effort': effort}, 'betas': list(BETAS)}
+
+
+def control_sha256(effort: str) -> str:
+    """The control request's identity, as a counted request's is named in its provider.counting row."""
+    return hashlib.sha256(canonical(control_params(effort))).hexdigest()
 
 
 def count_params(request: Request) -> dict:
@@ -160,8 +190,20 @@ def message_outcome(message: dict, *, sent: bool, latency_ms: Optional[float] = 
                    error=f'The answer ended with stop reason {stop!r}, which the coding step does not read.', **common)
 
 
-def hold_reason(status: Optional[int], error_type: str) -> str:
-    """The hold an error sets (3.3), or ''."""
+def error_code(body) -> str:
+    """Release 4.6 (R46-7): the API's stable code of an error - its body's error.details.error_code, when that is a
+    string - or ''. A code, never the API's prose, which is read by nobody but the operator."""
+    error = body.get('error') if isinstance(body, dict) else None
+    details = error.get('details') if isinstance(error, dict) else None
+    code = details.get('error_code') if isinstance(details, dict) else None
+    return code if isinstance(code, str) else ''
+
+
+def hold_reason(status: Optional[int], error_type: str, error_code: str = '') -> str:
+    """The hold an error sets (3.3), or ''. Release 4.6 (R46-7): first, the documented spend cap - a 429 whose stable
+    code (``error_code``) names it - is a quota hold; then the rules as before."""
+    if status == 429 and error_code == SPEND_CAP_CODE:
+        return QUOTA
     if status in HOLD_STATUS:
         return HOLD_STATUS[status]
     if error_type in HOLD_TYPE:
@@ -176,7 +218,7 @@ def status_outcome(exc: anthropic.APIStatusError, *, latency_ms: Optional[float]
     """The outcome of an HTTP error, or of an error event inside the stream (its status is then the stream's)."""
     status = exc.status_code
     error_type = exc.type if isinstance(exc.type, str) else ''
-    hold = hold_reason(status, error_type)
+    hold = hold_reason(status, error_type, error_code(exc.body))  # release 4.6 (R46-7): the spend cap's code too
     if hold:
         kind = HOLD
     elif error_type in (RATE_LIMIT_TYPE, OVERLOADED_TYPE) or status in (429, 529):
@@ -187,11 +229,38 @@ def status_outcome(exc: anthropic.APIStatusError, *, latency_ms: Optional[float]
         kind = FAILED
     body = exc.body
     data = canonical(body) if isinstance(body, (dict, list)) else (str(body).encode('utf-8') if body else b'')
-    detail = exc.api_message if isinstance(exc.api_message, str) else ''
-    error = f'{error_type or "error"} (HTTP {status})' + (f': {detail[:300]}' if detail else '')
     return Outcome(state=FAILED_STATE, sent=True, failure_kind=kind, http_status=status, error_type=error_type,
                    hold=hold, response_bytes=data, request_id=(exc.request_id or request_id or '')[:120],
-                   latency_ms=latency_ms, error=error)
+                   latency_ms=latency_ms, error=operator_words(exc))
+
+
+def operator_words(exc) -> str:
+    """An HTTP error as the operator reads it (never a credential; read by no code): its type, its status and the
+    API's own message, at most 300 characters of it."""
+    status = getattr(exc, 'status_code', None)
+    error_type = exc.type if isinstance(getattr(exc, 'type', None), str) else ''
+    detail = exc.api_message if isinstance(getattr(exc, 'api_message', None), str) else ''
+    return f'{error_type or "error"} (HTTP {status})' + (f': {detail[:300]}' if detail else '')
+
+
+@dataclass(frozen=True)
+class CountRefusal:
+    """Release 4.6 (R46-7): a token count the API refused with an HTTP status - its status, error type and stable
+    error code, what studio.jobs.account_refusal decides by - and ``detail``, the operator's words of it
+    (operator_words), read by no code."""
+    http_status: Optional[int]
+    error_type: str
+    error_code: str
+    detail: str
+
+
+def count_refusal(exc) -> CountRefusal:
+    """The CountRefusal of an anthropic.APIStatusError a count raised; never raises (a field it cannot read is
+    empty)."""
+    status = getattr(exc, 'status_code', None)
+    error_type = exc.type if isinstance(getattr(exc, 'type', None), str) else ''
+    return CountRefusal(http_status=status if type(status) is int else None, error_type=error_type,
+                        error_code=error_code(getattr(exc, 'body', None)), detail=operator_words(exc))
 
 
 def unknown_outcome(exc: BaseException, *, sent: bool = True, latency_ms: Optional[float] = None,
@@ -210,8 +279,11 @@ def _not_sent(error: str) -> Outcome:
 
 
 class LiveCoder:
-    """The live API. ``sdk``: the SDK client class (tests pass a fake with its constructor and stream shape)."""
+    """The live API. ``sdk``: the SDK client class (tests pass a fake with its constructor and stream shape).
+    ``refused_count`` (release 4.6, R46-7): what the API answered when it refused the last token count - a
+    CountRefusal - or None."""
     mode, endpoint = LIVE, ENDPOINT
+    refused_count: Optional[CountRefusal] = None
 
     def __init__(self, *, credentials_file: Optional[str] = None, read_timeout: Optional[float] = None,
                  sdk: Optional[Callable[..., Any]] = None):
@@ -232,7 +304,11 @@ class LiveCoder:
     def count_input_tokens(self, request: Request) -> Optional[int]:
         """The input tokens of ``request`` by the API's free token count (POST /v1/messages/count_tokens), or None when
         it cannot be counted - the credentials refused, an error of any kind, an answer that is not a whole positive
-        number - in which case nothing is sent (FIX-SPEC 4). Never raises; logs only the error's type."""
+        number - in which case nothing is sent (FIX-SPEC 4). Never raises; logs only the error's type. Release 4.6
+        (R46-7): a count the API refused with an HTTP status leaves what it answered in ``refused_count`` (a
+        CountRefusal), any other end None there - studio.jobs.account_refusal reads it, never this return value, so
+        every caller and every fake reads the count as before."""
+        self.refused_count = None
         try:
             sdk = self.client()
         except Exception as exc:  # noqa: BLE001 - the credentials file refused or the client not made: nothing is sent
@@ -243,6 +319,10 @@ class LiveCoder:
                 **count_params(request),
                 timeout=anthropic.Timeout(connect=CONNECT_SECONDS, read=COUNT_READ_SECONDS, write=WRITE_SECONDS,
                                           pool=POOL_SECONDS))
+        except anthropic.APIStatusError as exc:  # the API answered, refusing the count: its answer is kept
+            self.refused_count = count_refusal(exc)
+            log.warning('the token count of a coding request failed (%s); nothing is sent', type(exc).__name__)
+            return None
         except Exception as exc:  # noqa: BLE001 - a count that failed bills nothing; the send is not made
             log.warning('the token count of a coding request failed (%s); nothing is sent', type(exc).__name__)
             return None
@@ -258,6 +338,38 @@ class LiveCoder:
             return tokens
         log.warning('the token count of a coding request answered no whole number of tokens; nothing is sent')
         return None
+
+    def count_control(self, effort: str):
+        """Release 4.6 (R46-7): the free count of the control request (control_params: no document, no patient text)
+        with the key read now - a CountRefusal when the API refused it, None when it counted it (a whole positive
+        number), CONTROL_UNKNOWN when it cannot tell (the credentials refused, a timeout, a lost connection, any other
+        end). It answers studio.jobs.account_refusal's question - the account, or this request? - as D1062's hand
+        count did, at no cost. Never raises; logs only the error's type."""
+        try:
+            sdk = self.client()
+        except Exception as exc:  # noqa: BLE001 - the credentials file refused or the client not made
+            log.warning('the control count was not made (%s)', type(exc).__name__)
+            return CONTROL_UNKNOWN
+        try:
+            counted = sdk.beta.messages.count_tokens(
+                **control_params(effort),
+                timeout=anthropic.Timeout(connect=CONNECT_SECONDS, read=COUNT_READ_SECONDS, write=WRITE_SECONDS,
+                                          pool=POOL_SECONDS))
+        except anthropic.APIStatusError as exc:  # the API answered, refusing even a request with no document
+            log.warning('the control count was refused (%s)', type(exc).__name__)
+            return count_refusal(exc)
+        except Exception as exc:  # noqa: BLE001 - no answer of the API's: it cannot tell
+            log.warning('the control count failed (%s)', type(exc).__name__)
+            return CONTROL_UNKNOWN
+        finally:
+            closing = getattr(sdk, 'close', None)
+            if callable(closing):
+                try:
+                    closing()
+                except Exception:  # noqa: BLE001 - the answer is already in hand
+                    log.warning('the SDK client could not be closed')
+        tokens = getattr(counted, 'input_tokens', None)
+        return None if type(tokens) is int and tokens > 0 else CONTROL_UNKNOWN
 
     def send(self, request: Request) -> Outcome:
         try:

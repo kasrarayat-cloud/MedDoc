@@ -641,7 +641,13 @@ round).
   could not be opened.". Release 3 (the lead's decisions-4 A-Q3): a latest round stopped with an answer found in the
   document that CPT Studio withdrew is never resumed, so it is served as a failed round - `phase` `failed`, the
   sentence "Stopped: an answer it used was withdrawn.", `can_resume` false and `can_retry` as release 2 offers a
-  retry; the document's `state` stays `stopped`.
+  retry; the document's `state` stays `stopped`. Release 4.6 (R46-7): a round failed while an operator's hold stands -
+  an account refusal, a token count the account refused among them (a count's status and type, the documented spend
+  cap, or a 400 a free count of a request with no document in it shares; never the API's words) - reads "Coding is
+  paused for every practice on this installation until CPT Studio's team resumes it. Nothing is wrong with this
+  document, and your answers are kept. Try again later.", `can_retry` true: a Retry fails as fast while the hold
+  stands, and codes once the operator released it. Any other count that fails stays "The coding service is busy.
+  Try again in a few minutes."
 - `document`: `original_url` is an upload's download (null for a paste); `view_url` is the in-page view (`?view=1`);
   for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it).
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the

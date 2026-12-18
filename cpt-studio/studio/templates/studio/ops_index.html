@@ -16,11 +16,13 @@
   {% for item in holds %}
     <tr><td class="mono">{{ item.hold.created_at|date:"Y-m-d H:i:s" }}</td><td class="mono">{{ item.hold.reason }}</td>
         <td class="mono">{{ item.hold.http_status|default:"" }}</td><td class="mono">{{ item.hold.vendor_status }}</td>
-        <td class="mono"><a href="/ops/encounters/{{ item.run.encounter_id }}">{{ item.run.pk }}</a> ({{ item.purpose_label }})</td></tr>
+        <td class="mono"><a href="/ops/encounters/{{ item.run.encounter_id }}">{{ item.run.pk }}</a> ({{ item.purpose_label }}){% if item.words %}<br><span class="muted">{{ item.words }}</span>{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+{# Release 4.6 (R46-7): what each reason means; account is a refused count the control count shared #}
+<p class="muted">auth: the key was refused · permission: the key may not do this · quota: a usage or spend limit · refused: the model is not available to this account · account: the AI service refused even a request with no document in it (often no credit left)</p>
 <form class="inline" method="post" action="/ops/holds/release">{% csrf_token %}
   <label class="grow">Release note <textarea name="note" required maxlength="2000" placeholder="Why the hold may end: what was checked and fixed."></textarea></label>
   <button type="submit">Release every standing hold</button>

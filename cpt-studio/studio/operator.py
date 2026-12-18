@@ -79,7 +79,8 @@ UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
 # definitions of it, the later of which would have dropped the date reads' labels.
 RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read (the text)',
               bulk.DATE_VIEWER: 'Date of service read (the pages as printed)',
-              bulk.DATE_REFEREE: 'Date of service referee', **fable_specialty.RUN_LABELS}
+              bulk.DATE_REFEREE: 'Date of service referee', **fable_specialty.RUN_LABELS,
+              jobs.COUNT_REFUSED: 'Token count refused'}  # release 4.6 (R46-7): the run a held count leaves
 DONE = {'reconciled': 'The reconciliation was recorded.', 'retried': 'A new coding round was queued.',
         'released': 'The standing holds were released.'}
 
@@ -505,8 +506,13 @@ def no_round_label(encounter) -> str:
 
 
 def holds_view():
-    # release 3 (D-X-68): each hold's run is named by its purpose's label (RUN_LABELS; ops_index.html)
-    return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose)}
+    # release 3 (D-X-68): each hold's run is named by its purpose's label (RUN_LABELS; ops_index.html). Release 4.6
+    # (R46-7): a hold a refused token count set shows the operator's words of the control count's refusal - a request
+    # with no document in it, so the account's answer and never the document's; the API's words of a request that
+    # carried the document are content (release 1, C2: run_view), so a count held on its own status shows none
+    return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose),
+             'words': hold.run.error if hold.run.purpose == jobs.COUNT_REFUSED and isinstance(hold.run.scope, dict)
+             and hold.run.scope.get('control') else ''}
             for hold in jobs.standing_holds().select_related('run')]
 
 

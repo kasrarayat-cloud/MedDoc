@@ -203,6 +203,59 @@ class LiveTests(SimpleTestCase):
         self.send(f.message([f.text_block('x')]))
         self.assertIsNone(self.made[0].kwargs['default_headers'])
 
+    def test_the_documented_spend_cap_holds_as_a_quota_and_any_other_429_rate_limit_stays_busy(self):
+        # release 4.6 (R46-7; the plan's section 5.1): a 429 rate_limit_error whose stable code (error.details.error_code)
+        # names the monthly spend cap is the account's - read from the code, never from the API's prose - so the send
+        # path holds on it; the same 429 with no code, or another code, is a rate limit, BUSY as before
+        outcome = self.send(spend_capped())
+        self.assertEqual((outcome.state, outcome.failure_kind, outcome.hold, outcome.http_status),
+                         ('failed', HOLD, 'quota', 429))
+        for code in (None, 'another_code', 7, ''):
+            with self.subTest(code=code):
+                outcome = self.send(spend_capped(code))
+                self.assertEqual((outcome.failure_kind, outcome.hold), (BUSY, ''))
+        prose = status_error(anthropic.RateLimitError, 429, 'rate_limit_error',
+                             'You have reached your specified API usage limits.')  # its words decide nothing
+        self.assertEqual((self.send(prose).failure_kind, self.send(prose).hold), (BUSY, ''))
+
+
+def spend_capped(code='enforced_spend_limit_reached'):
+    """A 429 rate_limit_error carrying ``code`` as its error.details.error_code (None: no details at all)."""
+    error = {'type': 'rate_limit_error', 'message': 'synthetic error'}
+    if code is not None:
+        error['details'] = {'error_code': code}
+    return anthropic.RateLimitError('Error code: 429', response=FakeResponse(429), body={'type': 'error', 'error': error})
+
+
+class AccountCodeTests(SimpleTestCase):
+    """Release 4.6 (R46-7): the stable error code the API sends with some refusals, and the hold it decides."""
+
+    def test_the_error_code_is_the_bodys_own_string_or_nothing(self):
+        self.assertEqual(client.error_code({'type': 'error', 'error': {'type': 'rate_limit_error', 'message': 'm',
+                                                                       'details': {'error_code': 'a_code'}}}),
+                         'a_code')
+        for body in (None, '', 'text', [], {'error': None}, {'error': 'x'}, {'error': {'details': None}},
+                     {'error': {'details': {'error_code': 7}}}, {'error': {'details': ['error_code']}},
+                     {'details': {'error_code': 'a_code'}}):
+            with self.subTest(body=body):
+                self.assertEqual(client.error_code(body), '')
+
+    def test_the_spend_cap_is_a_quota_hold_on_a_429_only_and_every_rule_before_it_stands(self):
+        self.assertEqual(client.SPEND_CAP_CODE, 'enforced_spend_limit_reached')
+        self.assertEqual(client.hold_reason(429, 'rate_limit_error', 'enforced_spend_limit_reached'), 'quota')
+        self.assertEqual(client.hold_reason(429, 'rate_limit_error'), '')
+        self.assertEqual(client.hold_reason(429, 'rate_limit_error', 'another_code'), '')
+        self.assertEqual(client.hold_reason(400, 'invalid_request_error', 'enforced_spend_limit_reached'), '')
+        self.assertEqual(client.hold_reason(400, 'invalid_request_error'), '')  # a 400 alone is never the account's
+        for status, error_type, reason in ((401, '', 'auth'), (402, '', 'quota'), (403, '', 'permission'),
+                                           (404, '', 'refused'), (500, 'authentication_error', 'auth'),
+                                           (500, 'permission_error', 'permission'), (500, 'billing_error', 'quota'),
+                                           (429, '', 'quota'), (429, 'overloaded_error', 'quota'), (529, '', '')):
+            with self.subTest(status=status, error_type=error_type):
+                self.assertEqual(client.hold_reason(status, error_type), reason)
+                self.assertEqual(client.hold_reason(status, error_type, ''), reason)
+        self.assertEqual(client.ACCOUNT, 'account')  # the control count's hold (studio.jobs.account_refusal)
+
 
 class RequestTests(SimpleTestCase):
     def test_the_stored_request_replaces_the_data_and_names_the_request(self):

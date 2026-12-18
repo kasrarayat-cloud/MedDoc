@@ -659,7 +659,11 @@ RELEASE_3_BLOBS = {
     'studio/fable/result.py': '48d05bc1e85e2eec06c43c0c5f14d47cf073638d',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
-    'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
+    # (release 4.6, R46-7, 2026-12-18: a token count the API refused keeps what it answered - its status, error type
+    # and stable code - in LiveCoder.refused_count, count_control is one free count of a fixed request with no
+    # document, and hold_reason reads the documented spend cap's code; count_input_tokens still never raises and
+    # gives None, so no request's bytes move, the wire stays a count then a send, and no pin moves; it was 6fdc4640)
+    'studio/fable/client.py': '41db0222e39f2157d693c85b0e5fee9e38f6aae4',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
