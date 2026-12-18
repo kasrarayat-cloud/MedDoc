@@ -199,10 +199,13 @@ class KindTests(SimpleTestCase):
         raw, made, warned = checked(corpus.scan_lines((54, 80, corpus.SIGNED, 9, 0), (54, 70, corpus.REVIEWED, 9, 0)))
         self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 91))
         self.assertIn('which may be a scan or photo of a page', pc.line_note(made, [{'text': 'w', 'page': 1}], False)['text'])
-        # in the bottom band (60 points) the line is a footer, and the page surely a picture
+        # in the bottom band (60 points) the line is a footer, and the page surely a picture - one whose footer's words
+        # may be searchable (release 4.6's repair round 2, R46C-4: the sure words only where it holds no text at all)
         raw, made, warned = checked(corpus.scan_lines((54, 60, corpus.SIGNED, 9, 0)))
         self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 0))
-        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a scan or photo of a page, so'))
+        self.assertGreater(first(raw)['chars'], 0)
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith(
+            'Page 1 is a scan or photo of a page. Some of its words may be searchable'))
 
     def test_band_text_never_dilutes_hidden_text_nor_counts_toward_a_picture_or_drawn_text(self):
         # the second refutation (D983, MEDIUM): a scan's sparse text layer - three lines, 148 hidden characters - beside
@@ -224,7 +227,8 @@ class KindTests(SimpleTestCase):
         # under words drawn as outlines leaves them drawn text
         raw, made, warned = checked(corpus.scan_lines(*corpus.RELEASE_BANDS))
         self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'picture': [1]}, 232, 0))
-        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a scan or photo of a page, so'))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith(  # its bands' 232 characters (R46C-4)
+            'Page 1 is a scan or photo of a page. Some of its words may be searchable'))
         footer = 'Faxed 12/01/2026 14:32 by Made-up Clinic - Page 1 of 3'
         raw, _made, warned = checked(corpus.drawn(1500, caption=footer))
         self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'drawn_text': [1]}, 44, 0))
@@ -346,7 +350,11 @@ class KindTests(SimpleTestCase):
             with self.subTest(page=name):
                 raw, made, warned = checked(data)
                 self.assertEqual(warned, {'picture': [1]})
-                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a scan or photo of a page, so'))
+                # surely a picture; its words cannot be searched only where it holds no text at all (R46C-4)
+                self.assertEqual(first(raw)['chars'] == 0, name == 'no text')
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith(
+                    'Page 1 is a scan or photo of a page, so' if name == 'no text' else
+                    'Page 1 is a scan or photo of a page. Some of its words may be searchable'))
 
     def test_text_shown_at_alpha_0_is_hidden(self):
         # refutation D976 (LOW): a text layer made invisible by a transparent graphics state (/ca 0 /CA 0) instead of

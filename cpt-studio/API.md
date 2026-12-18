@@ -545,7 +545,10 @@ every key as before:
   sentence: `picture` ("Page 2 is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be
   matched to the file word for word: compare them with the page before approving." - a picture of a page covering most
   of it, inside margins too, and on a page
-  with no text but a stamp a quarter of it; under 200 characters of text outside its header and footer bands - and where
+  with no text but a stamp a quarter of it; under 200 characters of text outside its header and footer bands - those
+  sure words only where its text layer holds no character at all, and where it holds some, hidden or shown, "Page 2 is
+  a scan or photo of a page. Some of its words may be searchable, but quotes from it may not be matched to the file
+  word for word: compare them with the page before approving." (release 4.6's repair round 2, R46C-4) - and where
   more than a stamp shows in its body, "Page 2 may be a scan or photo of a page. Quotes from it may not be matched to
   the file word for word...", as a scan with a typed signature line and a typed page's last lines on a letterhead
   picture alike read), `drawn_text` (words drawn as shapes: "Page 3 looks like typed text, but its words are an image

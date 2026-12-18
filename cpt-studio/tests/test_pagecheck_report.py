@@ -149,6 +149,17 @@ class PdfTests(TestCase):
                     self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · '), 2)
                     self.assertEqual(said_of_each_quote(text).count('not matched to the file word for word'), 2)  # once for each quote
 
+    def test_a_picture_page_with_some_text_is_printed_with_the_possibility_never_the_sure_words(self):
+        # the re-attack's R46C-4: the PDF prints the panel's sentence, so a scan with a small hidden layer reads as
+        # the panel says it - its words may be searchable - and its report's mark follows the words
+        facts = stored(page(1), page(2, **{**SCAN, 'chars': 30, 'hidden': 30}), page(3, **OCR))
+        text = flat(doubled(facts)[1])
+        self.assertIn('Page 2 is a scan or photo of a page. Some of its words may be searchable, but quotes from it '
+                      'may not be matched to the file word for word', text)
+        self.assertNotIn('so its words cannot be searched', text)
+        self.assertIn('Page 2 is a scan or photo of a page, so its words cannot be searched.', flat(doubled(FACTS)[1]))
+        self.assertNotEqual(pagecheck.report_mark(facts), pagecheck.report_mark(FACTS))
+
     def test_the_page_checks_section_and_the_noted_quotes(self):
         snap, pdf = doubled(FACTS)
         text = flat(pdf)

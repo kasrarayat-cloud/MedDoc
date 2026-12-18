@@ -57,8 +57,8 @@ def templates() -> dict:
     """Every sentence template studio.pagecheck words the pages with, by name: each warning's pair (one page, several
     pages), the panel's sentences, the line notes and their segments."""
     out = {f'WARNING_WORDS[{kind}][{n}]': text for kind, pair in pc.WARNING_WORDS.items() for n, text in enumerate(pair)}
-    for name in ('PICTURE_MAYBE_WORDS', 'HIDDEN_PICTURE_WORDS', 'HIDDEN_ONLY_WORDS', 'HIDDEN_PICTURE_SHOWN_WORDS',
-                 'HIDDEN_SHOWN_WORDS', 'SIDEWAYS_WIDE_WORDS', 'UNCHECKED_WORDS'):
+    for name in ('PICTURE_MAYBE_WORDS', 'PICTURE_TEXT_WORDS', 'HIDDEN_PICTURE_WORDS', 'HIDDEN_ONLY_WORDS',
+                 'HIDDEN_PICTURE_SHOWN_WORDS', 'HIDDEN_SHOWN_WORDS', 'SIDEWAYS_WIDE_WORDS', 'UNCHECKED_WORDS'):
         out.update({f'{name}[{n}]': text for n, text in enumerate(getattr(pc, name))})
     out.update({f'NOTE_SEGMENTS[{key}][{n}]': text for key, pair in pc.NOTE_SEGMENTS.items()
                 for n, text in enumerate(pair)})
@@ -606,6 +606,37 @@ class WordingTests(SimpleTestCase):
         self.assertEqual(kinds(**{**maybe, 'dpi': 100.0}), ['picture', 'low_resolution'])
         self.assertEqual(kinds(**{**maybe, 'wide': True}), ['picture'])
         self.assertEqual(kinds(**{**SCAN, 'wide': True}), ['picture', 'sideways'])
+
+    def test_a_picture_pages_sure_words_only_where_its_text_layer_holds_no_character(self):
+        # the re-attack's R46C-4 (D1099): a covered page whose small hidden layer fails hides_text is a picture page,
+        # and its sentence said its words "cannot be searched" and its quotes "cannot be matched" - though its hidden
+        # words can be searched and a quote from them cited. The sure words now only where the page's text layer holds
+        # no character at all (its facts' chars); a picture page with some text, hidden or shown, says so as a
+        # possibility - and a page that may be a picture keeps its own soft sentence
+        hidden = page(2, **{**SCAN, 'chars': 30, 'hidden': 30})  # a scanner's small hidden layer, under HIDDEN_CHARS
+        band = page(3, **{**SCAN, 'chars': 40, 'body': 0})  # a fax header's line, in the page's edge band
+        stamp = page(4, **{**SCAN, 'chars': 12, 'turn': [12, 0, 0, 0]})  # a received stamp typed on the scan
+        for facts in (hidden, band, stamp):  # the control: each is surely a picture page
+            self.assertEqual(pc.page_kinds(pc.entry(facts)), ['picture'])
+            self.assertTrue(pc.picture_sure(pc.entry(facts)))
+        maybe = page(6, **{**SCAN, 'chars': 56, 'turn': [56, 0, 0, 0], 'body': 56})
+        check = pc.page_check(stored(page(1, **SCAN), hidden, band, stamp, page(5, **SCAN), maybe, total=6))
+        self.assertEqual(check['warnings'], [{'kind': 'picture', 'pages': [1, 2, 3, 4, 5, 6], 'text':
+            'Pages 1 and 5 are scans or photos of pages, so their words cannot be searched. Quotes from them cannot be '
+            'matched to the file word for word: compare them with the pages before approving. Pages 2–4 are scans or '
+            'photos of pages. Some of their words may be searchable, but quotes from them may not be matched to the '
+            'file word for word: compare them with the pages before approving. Page 6 may be a scan or photo of a '
+            'page. Quotes from it may not be matched to the file word for word: compare them with the page before '
+            'approving.'}])
+        self.assertEqual(pc.page_check(stored(hidden, total=2))['warnings'][0]['text'],
+                         'Page 2 is a scan or photo of a page. Some of its words may be searchable, but quotes from it may not be '
+                         'matched to the file word for word: compare them with the page before approving.')
+        # a page whose facts are not kept is not known to hold no text: the possibility, never the sure words
+        known = {2: pc.entry(hidden)}
+        self.assertEqual(pc.warning_text('picture', [2], known), pc.warning_text('picture', [2], {}))
+        self.assertEqual(pc.warning_text('picture', [7], {7: pc.entry(page(7, **SCAN))}),
+                         'Page 7 is a scan or photo of a page, so its words cannot be searched. Quotes from it '
+                         'cannot be matched to the file word for word: compare them with the page before approving.')
 
     def test_xfa_is_the_documents_warning(self):
         check = pc.page_check(stored(page(1), xfa=True))

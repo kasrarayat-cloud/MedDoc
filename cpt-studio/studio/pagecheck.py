@@ -15,7 +15,10 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     say it MAY be one (the second refutation, D983: an e-signature or index line typed on a scan has the
                     facts of a typed page's last lines on a letterhead picture, and the safe side of that tie is a soft
                     warning on both, never an all-clear on the scan) - as they do where only see-through images cover
-                    the page and its body shows DRAWN_CHARS characters or more (a letter's soft-masked template)
+                    the page and its body shows DRAWN_CHARS characters or more (a letter's soft-masked template). They
+                    say its words cannot be searched, nor its quotes matched, only where its text layer holds no
+                    character at all; with some text, hidden or shown, its words may be searchable (release 4.6's
+                    repair round 2, R46C-4: PICTURE_TEXT_WORDS)
     drawn_text      under DRAWN_CHARS characters of text outside its edge bands, no covering picture, at least
                     DRAWN_PAINTS path paints (words drawn as outlines): the same "no machine-readable text" fact
     hidden_text     at least HIDDEN_CHARS hidden characters, and at least as many as its body shows - half of the page's
@@ -217,6 +220,16 @@ PICTURE_MAYBE_WORDS = (
     'them with the page before approving.',
     '{pages} may be scans or photos of pages. Quotes from them may not be matched to the file word for word: compare '
     'them with the pages before approving.')
+# ...and the sure one says its words "cannot be searched" and its quotes "cannot be matched" only where the page's text
+# layer holds no character at all (its facts' chars: release 4.6's repair round 2, the re-attack's R46C-4 - a scan's
+# small hidden layer that hides_text does not count, a fax header's line, a typed stamp can be searched, and a quote from
+# them cited); a picture page with some text, hidden or shown, says so as a possibility - as does one whose facts are
+# not kept, for it is not known to hold none
+PICTURE_TEXT_WORDS = (
+    '{pages} is a scan or photo of a page. Some of its words may be searchable, but quotes from it may not be matched '
+    'to the file word for word: compare them with the page before approving.',
+    '{pages} are scans or photos of pages. Some of their words may be searchable, but quotes from them may not be '
+    'matched to the file word for word: compare them with the pages before approving.')
 # hidden_text has two sentences: for pages under a covering picture (a scanner's text layer), and for the others
 HIDDEN_PICTURE_WORDS = (
     '{pages} is a scan or photo of a page with hidden text behind it, usually added by the scanner. A quote matched '
@@ -567,14 +580,17 @@ def page_check(stored) -> Optional[dict]:
 
 def warning_text(kind: str, pages: list, facts: dict) -> str:
     """The sentence of one warning: ``kind`` on ``pages`` (``facts``: readable's page entries, which tell a hidden_text
-    page under a covering picture from one without, a page that is a picture of a page from one that may be, and a
-    sideways page whose text runs turned from one only wider than tall)."""
+    page under a covering picture from one without, a page that is a picture of a page from one that may be - and one
+    whose text layer holds no character from one with some (R46C-4) - and a sideways page whose text runs turned from
+    one only wider than tall)."""
     if kind == XFA:
         return XFA_WORDS
-    if kind == PICTURE:
-        sure = [n for n in pages if facts.get(n) is None or picture_sure(facts[n])]
+    if kind == PICTURE:  # R46C-4: the sure words only where the page holds no text at all - its facts say so
         maybe = [n for n in pages if facts.get(n) is not None and not picture_sure(facts[n])]
-        return ' '.join(_sentence(words, group) for words, group in ((WARNING_WORDS[PICTURE], sure),
+        textless = [n for n in pages if n not in maybe and facts.get(n) is not None and facts[n]['chars'] == 0]
+        some = [n for n in pages if n not in maybe and n not in textless]
+        return ' '.join(_sentence(words, group) for words, group in ((WARNING_WORDS[PICTURE], textless),
+                                                                     (PICTURE_TEXT_WORDS, some),
                                                                      (PICTURE_MAYBE_WORDS, maybe)) if group)
     if kind == HIDDEN_TEXT:
         groups: dict = {}

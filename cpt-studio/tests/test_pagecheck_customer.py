@@ -129,6 +129,18 @@ class DocumentPageCheckTests(PageCheckApiCase):
                                                        'approving.')
         self.assertEqual(check, pagecheck.page_check(FIVE))  # one reader: the API serves pagecheck's words as made
 
+    def test_a_picture_page_with_some_text_says_so_as_a_possibility_in_the_api(self):
+        # the re-attack's R46C-4: the API serves the panel's sentence as made - the sure words for a scan with no text,
+        # the possibility for one with a small hidden layer
+        facts = stored(page(1), page(2, **SCAN), page(3, **{**SCAN, 'chars': 30, 'hidden': 30}))
+        check = self.detail(self.written(facts, [r.row('45385', 'ready')]))['document']['page_check']
+        self.assertEqual(check['warnings'], [{'kind': 'picture', 'pages': [2, 3], 'text': (
+            'Page 2 is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be matched to '
+            'the file word for word: compare them with the page before approving. Page 3 is a scan or photo of a '
+            'page. Some of its words may be searchable, but quotes from it may not be matched to the file word for '
+            'word: compare them with the page before approving.')}])
+        self.assertEqual(check, pagecheck.page_check(facts))
+
     def test_a_round_coded_before_page_checks_keeps_null_and_the_page_says_so_in_the_servers_words(self):
         # the page-warnings refutation (D976, MEDIUM): null drew exactly like "checked, nothing found"; the API keeps its
         # null (a round release 4.4 coded reads byte for byte as it did) and the document page says why, in the words
