@@ -266,12 +266,16 @@ def _pages(image, picture, fmt, data=b''):
         aspect = pixel_aspect(resolution(picture, fmt))
         if turns(picture):
             aspect = 1 / aspect  # its width and height trade places, and its figures with them
-        for piece, box in pieces(flattened(image, upright(image, picture)), made, aspect, sum(fewest[index + 1:]),
-                                 budget):
+        frame = flattened(image, upright(image, picture))
+        # repair round 5 (R46F-WORDS-1): every page cut from it at one pixel scale, a page of its most rows' (scaled)
+        most = _measured(*frame.size, aspect)[1]
+        cut = pieces(frame, made, aspect, sum(fewest[index + 1:]), budget)
+        del frame  # pieces holds it, and lets it go with its last page
+        for piece, box in cut:
             made += 1
             if made > MAX_PAGES:
                 raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
-            page = encode(scaled(image, piece), box)
+            page = encode(scaled(image, piece, most), box)
             encoded += len(page.data)
             if encoded > MAX_PDF_BYTES:
                 raise PictureRefused(TOO_LARGE, 'pages larger than a request can carry')
@@ -742,10 +746,20 @@ def flattened(image, page):
     raise PictureRefused(UNREADABLE, f'a picture in a colour mode this cannot read ({mode})')
 
 
-def scaled(image, page):
+def scaled(image, page, most=None):
     """``page`` scaled down so its longer side is MAX_SIDE pixels (LANCZOS; a two-tone page is scaled as grey), or as it
-    is when it is no longer."""
+    is when it is no longer. A page cut from a picture (``most``: the most rows a page cut from it holds, pieces'
+    ``limit``) whose ``most`` passes both MAX_SIDE and its width is scaled by the one factor that scales a page of its
+    width and ``most`` rows so, its whole pixels rounded up (exact integers), whatever its own height (repair round 5,
+    the re-attack's R46F-WORDS-1, the lead's D1110): every page of such a picture at one pixel scale - 300 an inch of
+    its drawn size (a page of ``most`` rows is PAGE_LONG_SIDE tall) or a pixel's rounding more, none longer than
+    MAX_SIDE - so its pixels do not depend on its cutting. Any other cut page is scaled as before, already at one
+    scale: none where its width and ``most`` are within MAX_SIDE, else each by its width's factor."""
     width, height = page.size
+    if most is not None and most > max(width, MAX_SIDE):  # a cut page whose rows set the scale (repair round 5)
+        size = (-(-width * MAX_SIDE // most), -(-height * MAX_SIDE // most))
+        source = page.convert('L') if page.mode == '1' else page
+        return source.resize(size, image.Resampling.LANCZOS)
     if max(width, height) <= MAX_SIDE:
         return page
     factor = MAX_SIDE / max(width, height)

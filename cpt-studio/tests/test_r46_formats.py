@@ -1220,6 +1220,40 @@ class LongPictureTests(SimpleTestCase):
                     self.assertEqual((len(read), fell.call_count), (0, 1))
                     self.assertEqual(heights, round_2_heights([0] * height, across, most))
 
+    def test_every_page_of_a_cut_picture_is_drawn_at_one_pixel_scale_whatever_its_cutting(self):
+        # repair round 5 (the re-attack's R46F-WORDS-1, the lead's D1110): round 4 scaled each cut page by MAX_SIDE on
+        # its own, so a picture cut into more, shorter pages than its fewest kept more of its pixels - 2996 x 16,540 of
+        # text set solid made 26.9 MB, refused as too large, where round 2 made 12.5 MB. Now every page of a picture
+        # whose most rows a page holds pass both MAX_SIDE and its width is scaled by the one factor that scales a page
+        # of its width and most rows to MAX_SIDE, its whole pixels rounded up: its pixels the same whatever its cutting.
+        # With MAX_SIDE 300: 200 x 1000 and 200 x 1005, pages of 200 to 400 rows, the factor 300 / 400
+        blank = Image.new('L', (200, 1000), 255)  # every row even: the fewest pages, three, each at its aim
+        # every row inked but rows 200, 401, 602 and 803: only five pages of 201 rows end at rows of one grey
+        lined = Image.frombytes('L', (200, 1005), b''.join(
+            b'\xff' * 200 if (row + 1) % 201 == 0 else bytes((row % 7 * 30,)) + b'\xff' * 199 for row in range(1005)))
+        with mock.patch.object(pictures, 'MAX_SIDE', 300):
+            for picture, heights in ((blank, [333, 334, 333]), (lined, [201] * 5)):
+                with self.subTest(size=picture.size):
+                    made = page_pictures(pictures.pdf_of(formats.PNG, encoded(picture, 'PNG')))
+                    self.assertEqual([item[1] for item in made],
+                                     [(-(-200 * 300 // 400), -(-height * 300 // 400)) for height in heights])
+                    self.assertEqual([item[0] for item in made],  # each drawn at its own height: 400 rows to 792 points
+                                     [(396.0, round(height * 792 / 400, 2)) for height in heights])
+            # a picture whose most rows are within MAX_SIDE (every phone screenshot) keeps its pixels, as before
+            made = page_pictures(pictures.pdf_of(formats.PNG, encoded(Image.new('L', (100, 1000), 255), 'PNG')))
+            self.assertEqual({item[1][0] for item in made}, {100})
+        # at the real MAX_SIDE the page check reads each page at 300 pixels an inch or more: 1660 x 5000, its most rows
+        # 3,320, a line across rows 2400-2600 - the cut at row 2,400, the pages 2,400 and 2,600 rows, each 1,650 pixels
+        # wide and 2,386 and 2,585 tall
+        picture = Image.new('L', (1660, 5000), 255)
+        ImageDraw.Draw(picture).rectangle((20, 2400, 1639, 2600), fill=0)
+        pdf = pictures.pdf_of(formats.PNG, encoded(picture, 'PNG'))
+        self.assertEqual([item[1] for item in page_pictures(pdf)], [(1650, 2386), (1650, 2585)])
+        record = pagecheck.record(pagecheck.facts(pdf), hashlib.sha256(pdf).hexdigest())
+        figures = [page['dpi'] for page in record['page']]
+        self.assertEqual(len(figures), 2)
+        self.assertTrue(all(300.0 <= figure <= 300.2 for figure in figures), figures)
+
     def test_once_a_photo_forces_the_worst_up_the_cut_keeps_a_line_whole_at_the_same_worst(self):
         # the re-attack's R46E-CROSS-1 (the lead's D1106): once a photo forced the least worst cut up, round 3 chose
         # each cut, top to bottom, at its most even row, and could paint itself into a line of text a cutting at the
