@@ -22,9 +22,11 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     text outside its edge bands, so a header, a footer or a stamp never dilutes it - text in render mode
                     3 or 7 or shown at alpha 0, or painted before an opaque covering picture that hides it (a scanner's
                     text layer) - with or without a picture; a covered page whose hidden layer fails that half is judged
-                    by the picture rule. Its words say the page's quotes ARE checked against that hidden text only where
-                    it is nearly all of the page's text (under DRAWN_CHARS shown, bands included); beside text that is
-                    shown they say the quotes MAY be (a citation can be the shown words)
+                    by the picture rule. Its words say what a match on the page means - a quote matched on it IS
+                    matched to that hidden text only where it is nearly all of the page's text (under DRAWN_CHARS
+                    shown, bands included); beside text that is shown, it MAY be (a citation can be the shown words)
+                    - and never that a quote was matched: only the API's citation says that, on its line's note
+                    (release 4.6, the clinical lens's R46-LENS-1)
     low_resolution  a picture or hidden_text page whose covering picture is under LOW_DPI at its placed size - the
                     highest figure of the images that make it up (a mixed-raster scan's text layer, not its background),
                     of its opaque images and stencil masks while it has one (never a see-through overlay's)
@@ -33,7 +35,9 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     (a scanner sets it to turn a sideways scan upright, and the viewer honours it). Turned text in the
                     page's edge bands (EDGE_BAND: a header, a footer, a stamp up the margin) never counts - upright text
                     there does, for it reads upright -, and on a covered page turned text counts only past a stamp
-                    (STAMP_CHARS)
+                    (STAMP_CHARS). Its words are sure where its text runs turned (turned_text); a picture page that is
+                    sideways only for being wider than tall - an upright landscape photo is too - says so as a
+                    possibility (release 4.6, R46-LENS-6)
     form_fields     the page has form fields (widgets): a filled-in value can be drawn by the field's appearance with
                     no /V entry, so presence is the safe test
     xfa             the document is an XFA form (document-level)
@@ -171,9 +175,13 @@ SHA256 = re.compile(r'[0-9a-f]{64}')
 # photo of a page" for a picture page, "its words are an image" for drawn text; "matched to the file" said only of what
 # the API cited (a citation: here, of a hidden text layer) or could not cite (every other quote), never of a reading of
 # a page; every action ("compare ... before approving") and every placeholder kept, so the code that assembles them is
-# release 4.5's. The PDF report prints the panel's sentences and the short words below (studio.physician_report), so a
-# report whose page check printed something is made again on its next request (report_mark); a line note's sentence is
-# never printed, nor marked.
+# release 4.5's. The repair round (the clinical lens's R46-LENS-1): a page's sentence never says a quote WAS matched -
+# a hidden-text page's says what a match on it would mean - and a line's note says its quotes were matched only where
+# the API cited them, and never that they could not be (an uncited line's: they were not matched to the file word for
+# word). R46-LENS-6: nothing measures blur, so no sentence says so; a picture page sideways only for being wider than
+# tall is said to be so as a possibility. The PDF report prints the panel's sentences and the short words below
+# (studio.physician_report), so a report whose page check printed something is made again on its next request
+# (report_mark); a line note's sentence is never printed, nor marked.
 # a warning's sentence: (one page, several pages); {pages} is "Page 2" or "Pages 2, 5 and 7–9"
 WARNING_WORDS = {
     PICTURE: ('{pages} is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be matched '
@@ -184,10 +192,10 @@ WARNING_WORDS = {
                  'cannot be matched to the file word for word: compare them with the page before approving.',
                  '{pages} look like typed text, but their words are an image that cannot be searched. Quotes from them '
                  'cannot be matched to the file word for word: compare them with the pages before approving.'),
-    LOW_RESOLUTION: ('{pages} is a blurry, low-resolution image. Small print on it may be misread: check numbers and '
-                     'codes from it against the page.',
-                     '{pages} are blurry, low-resolution images. Small print on them may be misread: check numbers and '
-                     'codes from them against the pages.'),
+    LOW_RESOLUTION: ('{pages} is a low-resolution image. Small print on it may be misread: check numbers and codes '
+                     'from it against the page.',
+                     '{pages} are low-resolution images. Small print on them may be misread: check numbers and codes '
+                     'from them against the pages.'),
     SIDEWAYS: ('{pages} is turned sideways or upside down. Check codes from it against the page.',
                '{pages} are turned sideways or upside down. Check codes from them against the pages.'),
     FORM_FIELDS: ('{pages} has fill-in boxes. Words typed into them may not be matched to the file: compare quotes '
@@ -195,6 +203,11 @@ WARNING_WORDS = {
                   '{pages} have fill-in boxes. Words typed into them may not be matched to the file: compare quotes '
                   'from them with the pages before approving.'),
 }
+# sideways has a second, hedged sentence (R46-LENS-6): for a picture page flagged only for being wider than it is tall,
+# with no turned text on it (turned_text) - the sure one is for text that runs turned
+SIDEWAYS_WIDE_WORDS = (
+    '{pages} is wider than it is tall: if it is turned sideways, check codes from it against the page.',
+    '{pages} are wider than they are tall: if they are turned sideways, check codes from them against the pages.')
 # picture has a second, soft sentence: for a page that may be a picture of a page - its body shows STAMP_CHARS
 # characters or more (the second refutation, D983)
 PICTURE_MAYBE_WORDS = (
@@ -204,29 +217,33 @@ PICTURE_MAYBE_WORDS = (
     'them with the pages before approving.')
 # hidden_text has two sentences: for pages under a covering picture (a scanner's text layer), and for the others
 HIDDEN_PICTURE_WORDS = (
-    '{pages} is a scan or photo of a page with hidden text behind it, usually added by the scanner. Quotes from it '
-    'were matched to that hidden text, not to what the page shows: compare them with the page before approving.',
-    '{pages} are scans or photos of pages with hidden text behind them, usually added by the scanner. Quotes from them '
-    'were matched to that hidden text, not to what the pages show: compare them with the pages before approving.')
+    '{pages} is a scan or photo of a page with hidden text behind it, usually added by the scanner. A quote matched '
+    'on it was matched to that hidden text, not to what the page shows: compare quotes from it with the page before '
+    'approving.',
+    '{pages} are scans or photos of pages with hidden text behind them, usually added by the scanner. A quote matched '
+    'on them was matched to that hidden text, not to what the pages show: compare quotes from them with the pages '
+    'before approving.')
 HIDDEN_ONLY_WORDS = (
-    '{pages} has text that the page does not show. Quotes from it were matched to that hidden text, not to what the '
-    'page shows: compare them with the page before approving.',
-    '{pages} have text that the pages do not show. Quotes from them were matched to that hidden text, not to what the '
-    'pages show: compare them with the pages before approving.')
+    '{pages} has text that the page does not show. A quote matched on it was matched to that hidden text, not to what '
+    'the page shows: compare quotes from it with the page before approving.',
+    '{pages} have text that the pages do not show. A quote matched on them was matched to that hidden text, not to '
+    'what the pages show: compare quotes from them with the pages before approving.')
 # ...and, where the page also shows text (at least DRAWN_CHARS characters), a hedged pair of each: a citation from it may
 # be the shown words (refutation D976)
 HIDDEN_PICTURE_SHOWN_WORDS = (
     '{pages} is a scan or photo of a page with hidden text behind it, usually added by the scanner, beside some text '
-    'it shows. Quotes from it may have been matched to that hidden text rather than to what the page shows: compare '
-    'them with the page before approving.',
+    'it shows. A quote matched on it may have been matched to that hidden text rather than to what the page shows: '
+    'compare quotes from it with the page before approving.',
     '{pages} are scans or photos of pages with hidden text behind them, usually added by the scanner, beside some text '
-    'they show. Quotes from them may have been matched to that hidden text rather than to what the pages show: compare '
-    'them with the pages before approving.')
+    'they show. A quote matched on them may have been matched to that hidden text rather than to what the pages '
+    'show: compare quotes from them with the pages before approving.')
 HIDDEN_SHOWN_WORDS = (
-    '{pages} has text that the page does not show, beside text that it does. Quotes from it may have been matched to '
-    'that hidden text rather than to what the page shows: compare them with the page before approving.',
-    '{pages} have text that the pages do not show, beside text that they do. Quotes from them may have been matched to '
-    'that hidden text rather than to what the pages show: compare them with the pages before approving.')
+    '{pages} has text that the page does not show, beside text that it does. A quote matched on it may have been '
+    'matched to that hidden text rather than to what the page shows: compare quotes from it with the page before '
+    'approving.',
+    '{pages} have text that the pages do not show, beside text that they do. A quote matched on them may have been '
+    'matched to that hidden text rather than to what the pages show: compare quotes from them with the pages before '
+    'approving.')
 XFA_WORDS = ('This file is a fill-in PDF form of a kind this page cannot fully show (an XFA form): words typed into it '
              'may not appear here or be matched to the file. Compare the quotes with the document before approving.')
 NOT_CHECKED_WORDS = ('CPT Studio could not look at these pages for scans or hidden text ({why}). Compare the quotes '
@@ -268,8 +285,8 @@ NOTE_SEGMENTS = {
 # (D983), and the rule's note alone prints nothing at all (reported; the lead's D991: REVIEW_QUOTE says it already)
 NOTE_UNCITED = ('The quotes for this {noun} were not matched to the file word for word. Compare them with the document '
                 'before approving.')
-NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} so they could not be matched to the file word for '
-                  'word. Compare them with the {page} before approving.')
+NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} and were not matched to the file word for word. '
+                  'Compare them with the {page} before approving.')
 NOTE_HIDDEN = ('The quotes for this {noun} were matched to hidden text on {pages}, not to what the {page} {shows}. '
                'Compare them with the {page} before approving.')
 NOTE_HIDDEN_MAYBE = ('The quotes for this {noun} may have been matched to hidden text on {pages} rather than to what '
@@ -391,8 +408,8 @@ def picture_sure(facts: dict) -> bool:
 
 
 def all_hidden(facts: dict) -> bool:
-    """Whether a page's hidden text is nearly all of its text (it shows under DRAWN_CHARS characters): its quotes ARE
-    checked against the hidden text; beside text it shows, they only MAY be."""
+    """Whether a page's hidden text is nearly all of its text (it shows under DRAWN_CHARS characters): a quote matched on
+    it IS matched to the hidden text; beside text it shows, it only MAY be."""
     return facts['chars'] - facts['hidden'] < DRAWN_CHARS
 
 
@@ -402,11 +419,15 @@ def reads_sideways(facts: dict, picture: bool) -> bool:
     is not the page's direction - on a page whose text pypdf reads, at least TURN_CHARS characters: codes shown in a
     font no reader can map count nothing; turned text in the edge bands is never counted), or it is surely a picture
     page (``picture``) shown wider than tall."""
+    return turned_text(facts) or (picture and facts['wide'])
+
+
+def turned_text(facts: dict) -> bool:
+    """reads_sideways' first half: the page's own text says it does not read upright (its words are sure, SIDEWAYS's;
+    a page sideways only for being a picture wider than tall takes SIDEWAYS_WIDE_WORDS - R46-LENS-6)."""
     upright, turned = facts['turn'][0], sum(facts['turn'][1:])
     least = STAMP_CHARS if covered(facts) else TURN_CHARS  # on a covered page, a turned stamp is not its direction
-    if turned >= least and turned > upright and facts['chars'] >= TURN_CHARS:
-        return True
-    return picture and facts['wide']
+    return turned >= least and turned > upright and facts['chars'] >= TURN_CHARS
 
 
 def page_kinds(facts: dict) -> list:
@@ -544,7 +565,8 @@ def page_check(stored) -> Optional[dict]:
 
 def warning_text(kind: str, pages: list, facts: dict) -> str:
     """The sentence of one warning: ``kind`` on ``pages`` (``facts``: readable's page entries, which tell a hidden_text
-    page under a covering picture from one without, and a page that is a picture of a page from one that may be)."""
+    page under a covering picture from one without, a page that is a picture of a page from one that may be, and a
+    sideways page whose text runs turned from one only wider than tall)."""
     if kind == XFA:
         return XFA_WORDS
     if kind == PICTURE:
@@ -561,6 +583,11 @@ def warning_text(kind: str, pages: list, facts: dict) -> str:
         order = (((True, True), HIDDEN_PICTURE_WORDS), ((True, False), HIDDEN_PICTURE_SHOWN_WORDS),
                  ((False, True), HIDDEN_ONLY_WORDS), ((False, False), HIDDEN_SHOWN_WORDS))
         return ' '.join(_sentence(words, groups[key]) for key, words in order if key in groups)
+    if kind == SIDEWAYS:  # R46-LENS-6: sure where its text runs turned, a possibility where it is only wide
+        sure = [n for n in pages if facts.get(n) is None or turned_text(facts[n])]
+        wide = [n for n in pages if facts.get(n) is not None and not turned_text(facts[n])]
+        return ' '.join(_sentence(words, group) for words, group in ((WARNING_WORDS[SIDEWAYS], sure),
+                                                                     (SIDEWAYS_WIDE_WORDS, wide)) if group)
     return _sentence(WARNING_WORDS[kind], pages)
 
 

@@ -12328,7 +12328,7 @@ const PAGE_CHECK = {
   state: 'partly_checked', pages: 260, text: 'Pages 201–260 could not be looked at for scans or hidden text.',
   warnings: [{ kind: 'picture', pages: [2], text: 'Page 2 is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be matched to the file word for word: compare them with the page before approving.' }],
 };
-const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: 'The quotes for this code come from page 2, a scan or photo of a page, so they could not be matched to the file word for word. Compare them with the page before approving.' };
+const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: 'The quotes for this code come from page 2, a scan or photo of a page, and were not matched to the file word for word. Compare them with the page before approving.' };
 // the per-line rule's note alone (the lead's D988): an uncited line - no citation at all - is noted whatever the check
 const UNCITED_NOTE = { kinds: [], pages: [], text: 'The quotes for this code were not matched to the file word for word. Compare them with the document before approving.' };
 

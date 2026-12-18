@@ -6,6 +6,7 @@ pinned: they were calibrated on the synthetic corpus (tests/test_pagecheck_facts
 PDF: the facts here are written by hand."""
 import json
 import math
+import re
 from pathlib import Path
 
 from django.conf import settings
@@ -57,7 +58,7 @@ def templates() -> dict:
     pages), the panel's sentences, the line notes and their segments."""
     out = {f'WARNING_WORDS[{kind}][{n}]': text for kind, pair in pc.WARNING_WORDS.items() for n, text in enumerate(pair)}
     for name in ('PICTURE_MAYBE_WORDS', 'HIDDEN_PICTURE_WORDS', 'HIDDEN_ONLY_WORDS', 'HIDDEN_PICTURE_SHOWN_WORDS',
-                 'HIDDEN_SHOWN_WORDS', 'UNCHECKED_WORDS'):
+                 'HIDDEN_SHOWN_WORDS', 'SIDEWAYS_WIDE_WORDS', 'UNCHECKED_WORDS'):
         out.update({f'{name}[{n}]': text for n, text in enumerate(getattr(pc, name))})
     out.update({f'NOTE_SEGMENTS[{key}][{n}]': text for key, pair in pc.NOTE_SEGMENTS.items()
                 for n, text in enumerate(pair)})
@@ -357,16 +358,19 @@ class WordingTests(SimpleTestCase):
         self.assertEqual(one['drawn_text'], 'Page 5 looks like typed text, but its words are an image that cannot be '
                                             'searched. Quotes from it cannot be matched to the file word for word: '
                                             'compare them with the page before approving.')
+        # R46-LENS-1: a hidden-text page's sentence says what a match on it would mean, never that one was made
         self.assertEqual(one['hidden_text'],
                          'Page 3 is a scan or photo of a page with hidden text behind it, usually added by the scanner. '
-                         'Quotes from it were matched to that hidden text, not to what the page shows: compare them '
-                         'with the page before approving. Page 4 has text that the page does not show. Quotes from it '
-                         'were matched to that hidden text, not to what the page shows: compare them with the page '
-                         'before approving.')
-        self.assertEqual(one['low_resolution'], 'Page 2 is a blurry, low-resolution image. Small print on it may be '
+                         'A quote matched on it was matched to that hidden text, not to what the page shows: compare '
+                         'quotes from it with the page before approving. Page 4 has text that the page does not show. '
+                         'A quote matched on it was matched to that hidden text, not to what the page shows: compare '
+                         'quotes from it with the page before approving.')
+        # R46-LENS-6: what is measured (no blur is), and page 2 - a picture page called sideways only for being
+        # wider than tall, no turned text on it - says so as a possibility
+        self.assertEqual(one['low_resolution'], 'Page 2 is a low-resolution image. Small print on it may be '
                                                 'misread: check numbers and codes from it against the page.')
-        self.assertEqual(one['sideways'], 'Page 2 is turned sideways or upside down. Check codes from it against the '
-                                          'page.')
+        self.assertEqual(one['sideways'], 'Page 2 is wider than it is tall: if it is turned sideways, check codes from '
+                                          'it against the page.')
         self.assertEqual(one['form_fields'], 'Page 2 has fill-in boxes. Words typed into them may not be matched to '
                                              'the file: compare quotes from it with the page before approving.')
         many = text(*(page(n, **SCAN) for n in (2, 5, 7, 8, 9)))
@@ -389,39 +393,51 @@ class WordingTests(SimpleTestCase):
             ('drawn_text', (1, 2, 3)): 'Pages 1–3 look like typed text, but their words are an image that cannot be '
                                        'searched. Quotes from them cannot be matched to the file word for word: '
                                        'compare them with the pages before approving.',
-            ('low_resolution', (2, 4)): 'Pages 2 and 4 are blurry, low-resolution images. Small print on them may be '
+            ('low_resolution', (2,)): 'Page 2 is a low-resolution image. Small print on it may be misread: check '
+                                      'numbers and codes from it against the page.',
+            ('low_resolution', (2, 4)): 'Pages 2 and 4 are low-resolution images. Small print on them may be '
                                         'misread: check numbers and codes from them against the pages.',
             ('sideways', (2, 4)): 'Pages 2 and 4 are turned sideways or upside down. Check codes from them against the '
                                   'pages.',
+            ('sideways_wide', (2,)): 'Page 2 is wider than it is tall: if it is turned sideways, check codes from it '
+                                     'against the page.',
+            ('sideways_wide', (2, 4)): 'Pages 2 and 4 are wider than they are tall: if they are turned sideways, '
+                                       'check codes from them against the pages.',
             ('form_fields', (2, 4)): 'Pages 2 and 4 have fill-in boxes. Words typed into them may not be matched to the '
                                      'file: compare quotes from them with the pages before approving.',
+            ('hidden_picture', (2,)): 'Page 2 is a scan or photo of a page with hidden text behind it, usually added '
+                                      'by the scanner. A quote matched on it was matched to that hidden text, not to '
+                                      'what the page shows: compare quotes from it with the page before approving.',
             ('hidden_picture', (2, 4)): 'Pages 2 and 4 are scans or photos of pages with hidden text behind them, '
-                                        'usually added by the scanner. Quotes from them were matched to that hidden '
-                                        'text, not to what the pages show: compare them with the pages before '
-                                        'approving.',
-            ('hidden_only', (2, 4)): 'Pages 2 and 4 have text that the pages do not show. Quotes from them were matched '
-                                     'to that hidden text, not to what the pages show: compare them with the pages '
-                                     'before approving.',
-            ('hidden_shown', (2,)): 'Page 2 has text that the page does not show, beside text that it does. Quotes from '
-                                    'it may have been matched to that hidden text rather than to what the page shows: '
-                                    'compare them with the page before approving.',
+                                        'usually added by the scanner. A quote matched on them was matched to that '
+                                        'hidden text, not to what the pages show: compare quotes from them with the '
+                                        'pages before approving.',
+            ('hidden_only', (2, 4)): 'Pages 2 and 4 have text that the pages do not show. A quote matched on them was '
+                                     'matched to that hidden text, not to what the pages show: compare quotes from '
+                                     'them with the pages before approving.',
+            ('hidden_shown', (2,)): 'Page 2 has text that the page does not show, beside text that it does. A quote '
+                                    'matched on it may have been matched to that hidden text rather than to what the '
+                                    'page shows: compare quotes from it with the page before approving.',
             ('hidden_shown', (2, 4)): 'Pages 2 and 4 have text that the pages do not show, beside text that they do. '
-                                      'Quotes from them may have been matched to that hidden text rather than to what '
-                                      'the pages show: compare them with the pages before approving.',
+                                      'A quote matched on them may have been matched to that hidden text rather than '
+                                      'to what the pages show: compare quotes from them with the pages before '
+                                      'approving.',
             ('hidden_picture_shown', (2,)): 'Page 2 is a scan or photo of a page with hidden text behind it, usually '
-                                            'added by the scanner, beside some text it shows. Quotes from it may have '
-                                            'been matched to that hidden text rather than to what the page shows: '
-                                            'compare them with the page before approving.',
+                                            'added by the scanner, beside some text it shows. A quote matched on it '
+                                            'may have been matched to that hidden text rather than to what the page '
+                                            'shows: compare quotes from it with the page before approving.',
             ('hidden_picture_shown', (2, 4)): 'Pages 2 and 4 are scans or photos of pages with hidden text behind them, '
-                                              'usually added by the scanner, beside some text they show. Quotes from '
-                                              'them may have been matched to that hidden text rather than to what the '
-                                              'pages show: compare them with the pages before approving.'}
+                                              'usually added by the scanner, beside some text they show. A quote '
+                                              'matched on them may have been matched to that hidden text rather than '
+                                              'to what the pages show: compare quotes from them with the pages before '
+                                              'approving.'}
         facts_of = {'drawn_text': drawn, 'low_resolution': {**SCAN, 'dpi': 100.0},
-                    'sideways': {'turn': [0, 900, 0, 0]}, 'form_fields': {'widgets': 1}, 'hidden_picture': OCR,
+                    'sideways': {'turn': [0, 900, 0, 0]}, 'sideways_wide': {**SCAN, 'wide': True},
+                    'form_fields': {'widgets': 1}, 'hidden_picture': OCR,
                     'hidden_only': {'chars': 80, 'hidden': 80, 'turn': [80, 0, 0, 0]}, 'hidden_shown': shown_hidden,
                     'hidden_picture_shown': {**OCR, 'chars': 1500}}
         kind_of = {'hidden_picture': 'hidden_text', 'hidden_only': 'hidden_text', 'hidden_shown': 'hidden_text',
-                   'hidden_picture_shown': 'hidden_text'}
+                   'hidden_picture_shown': 'hidden_text', 'sideways_wide': 'sideways'}
         for (name, numbers), expected in cases.items():
             with self.subTest(case=name, pages=numbers):
                 self.assertEqual(warned(facts_of[name], numbers)[kind_of.get(name, name)], expected)
@@ -433,8 +449,8 @@ class WordingTests(SimpleTestCase):
                                                 'approving.')
         self.assertEqual(pc.UNCHECKED_WORDS[0], pc.UNCHECKED_WORDS[1])  # one form for both numbers
         # the PDF report's own words (the plan's section 4.4): the section is the page panel's "Pages to check", and its
-        # side note hedges as the warnings it heads do - a hidden-text page's quotes WERE matched, to that hidden text,
-        # and a sideways page's may be cited - so it never says they all "cannot" be matched
+        # side note hedges as the warnings it heads do - a quote matched on a hidden-text page was matched to that
+        # hidden text, and a sideways page's may be cited - so it never says they all "cannot" be matched
         from studio import physician_report
         self.assertEqual((physician_report.REVIEW_QUOTE, physician_report.PAGE_CHECKS_TITLE,
                           physician_report.PAGE_CHECKS_SIDE),
@@ -453,6 +469,77 @@ class WordingTests(SimpleTestCase):
                               'not on the page', 'second reading', 'did not locate', 'not found', 'drawn shapes',
                               'picture of a page', 'pictures of pages'):
                     self.assertNotIn(claim, lowered)
+
+    def test_no_words_say_a_quote_was_matched_unless_the_api_cited_it_nor_that_one_could_not_be_where_it_could(self):
+        # the clinical lens's R46-LENS-1: a hidden-text page's sentence said its quotes "were matched to that hidden
+        # text" whether or not the API cited any, and an uncited line's note on such a page said they "could not be
+        # matched" - though a hidden-text page's quotes can be cited. Over every page kind and both numbers: no page
+        # sentence says a quote was, or may have been, matched - a hidden-text page's says what a match on it would mean
+        # - no line note says one could not be; an uncited line's note says its quotes were not matched to the file word
+        # for word, and only a cited line's that they were matched; and the PDF's short words follow the citation alone
+        claim = re.compile(r'\bquotes? (from|on) (it|them) (were|was|are|is|may have been|have been) matched', re.I)
+        for name, text in sentences().items():
+            with self.subTest(sentence=name):
+                self.assertIsNone(claim.search(text))
+                self.assertNotIn('could not be matched', text)
+        for name in ('HIDDEN_PICTURE_WORDS', 'HIDDEN_ONLY_WORDS', 'HIDDEN_PICTURE_SHOWN_WORDS', 'HIDDEN_SHOWN_WORDS'):
+            for n, text in enumerate(getattr(pc, name)):
+                with self.subTest(words=name, number=n):
+                    self.assertIn('A quote matched on them' if n else 'A quote matched on it', text)
+                    self.assertIn('compare quotes from them' if n else 'compare quotes from it', text)
+        maybe = {**SCAN, 'chars': 56, 'turn': [56, 0, 0, 0], 'body': 56}
+        facts = stored(page(1, **SCAN), page(2, **maybe), page(3, **OCR), page(4, chars=80, hidden=80,
+                                                                              turn=[80, 0, 0, 0]),
+                       page(5, chars=300, hidden=200), page(6, **{**OCR, 'chars': 1500}), page(7, widgets=1),
+                       page(8, chars=0, paints=2000, turn=[0, 0, 0, 0]), total=8)
+        for numbers in ([1], [2], [3], [4], [5], [6], [7], [8], [3, 6], [1, 3, 7, 8]):
+            with self.subTest(pages=numbers):
+                quotes_ = [{'text': 'A made-up passage.', 'page': n} for n in numbers]
+                uncited = pc.line_note(facts, quotes_, cited=False)
+                self.assertIn(' and were not matched to the file word for word. ', uncited['text'])
+                self.assertNotIn('could not', uncited['text'])
+                self.assertIsNone(re.search(r'\b(were|was|may have been) matched to (that )?hidden', uncited['text']))
+                self.assertTrue(all(words.startswith('not matched')
+                                    for words in pc.quote_words(facts, uncited, False).values()))
+                cited = pc.line_note(facts, quotes_, cited=True)
+                if cited is not None:  # every citation page hidden text: the API matched them, to that text
+                    self.assertRegex(cited['text'], r'^The quotes for this code (were|may have been) matched to hidden')
+                    self.assertTrue(all(words in (pc.CITED_SHORT, pc.CITED_SHORT_MAYBE)
+                                        for words in pc.quote_words(facts, cited, True).values()))
+        # the lens's own case: a scan with its scanner's hidden layer, one uncited line quoted from it
+        scanned = stored(page(1, **OCR), total=1)
+        self.assertEqual(pc.page_check(scanned)['warnings'][0]['text'],
+                         'Page 1 is a scan or photo of a page with hidden text behind it, usually added by the scanner. '
+                         'A quote matched on it was matched to that hidden text, not to what the page shows: compare '
+                         'quotes from it with the page before approving.')
+        note = pc.line_note(scanned, [{'text': 'A made-up passage.', 'page': 1}], cited=False)
+        self.assertEqual(note['text'], 'The quotes for this code come from page 1, a scan or photo of a page with hidden '
+                                       'text behind it, and were not matched to the file word for word. Compare them '
+                                       'with the page before approving.')
+        self.assertEqual(pc.quote_words(scanned, note, False), {1: 'not matched: page with hidden text'})
+
+    def test_low_resolution_says_only_what_is_measured_and_wide_alone_says_sideways_as_a_possibility(self):
+        # the clinical lens's R46-LENS-6: nothing measures blur, so no sentence says "blurry"; a picture page called
+        # sideways only because it is wider than tall - an upright landscape photo is too - says so as a possibility,
+        # while text that runs at a right angle on the page keeps the sure words; a check with both says each
+        for name, text in sentences().items():
+            with self.subTest(sentence=name):
+                self.assertNotIn('blur', text.lower())
+        sure, wide = page(2, turn=[0, 900, 0, 0]), page(3, **{**SCAN, 'wide': True})
+        self.assertEqual(pc.page_kinds(pc.entry(sure)), ['sideways'])
+        self.assertEqual(pc.page_kinds(pc.entry(wide)), ['picture', 'sideways'])
+        self.assertTrue(pc.turned_text(pc.entry(sure)))
+        self.assertFalse(pc.turned_text(pc.entry(wide)))
+        sideways = [item['text'] for item in pc.page_check(stored(page(1), sure, wide, total=3))['warnings']
+                    if item['kind'] == 'sideways']
+        self.assertEqual(sideways, ['Page 2 is turned sideways or upside down. Check codes from it against the page. '
+                                    'Page 3 is wider than it is tall: if it is turned sideways, check codes from it '
+                                    'against the page.'])
+        # a scan that is wide and whose text also runs sideways: the sure words, for its text says how it reads
+        both = page(4, **{**SCAN, 'wide': True, 'chars': 900, 'turn': [0, 900, 0, 0], 'body': 0})
+        self.assertEqual([item['text'] for item in pc.page_check(stored(both, total=4))['warnings']
+                          if item['kind'] == 'sideways'],
+                         ['Page 4 is turned sideways or upside down. Check codes from it against the page.'])
 
     def test_every_sentence_passes_the_customer_denylist(self):
         # release 4.6 (the plan's section 4.6): the customer denylist's patterns as the shipped scanner compiles them
@@ -480,13 +567,14 @@ class WordingTests(SimpleTestCase):
                                      page(4, **OCR), total=4))
         self.assertEqual(check['warnings'][0]['text'],
                          'Page 4 is a scan or photo of a page with hidden text behind it, usually added by the scanner. '
-                         'Quotes from it were matched to that hidden text, not to what the page shows: compare them '
-                         'with the page before approving. Page 2 is a scan or photo of a page with hidden text behind '
-                         'it, usually added by the scanner, beside some text it shows. Quotes from it may have been '
-                         'matched to that hidden text rather than to what the page shows: compare them with the page '
-                         'before approving. Page 3 has text that the page does not show, beside text that it does. '
-                         'Quotes from it may have been matched to that hidden text rather than to what the page shows: '
-                         'compare them with the page before approving.')
+                         'A quote matched on it was matched to that hidden text, not to what the page shows: compare '
+                         'quotes from it with the page before approving. Page 2 is a scan or photo of a page with '
+                         'hidden text behind it, usually added by the scanner, beside some text it shows. A quote '
+                         'matched on it may have been matched to that hidden text rather than to what the page shows: '
+                         'compare quotes from it with the page before approving. Page 3 has text that the page does not '
+                         'show, beside text that it does. A quote matched on it may have been matched to that hidden '
+                         'text rather than to what the page shows: compare quotes from it with the page before '
+                         'approving.')
         both = pc.page_check(stored(page(1, chars=300, hidden=200), page(2, chars=300, hidden=200), total=2))
         self.assertEqual(both['warnings'][0]['text'][:78],
                          'Pages 1 and 2 have text that the pages do not show, beside text that they do. ')
@@ -507,8 +595,8 @@ class WordingTests(SimpleTestCase):
                          'for word: compare them with the page before approving.')
         note = pc.line_note(facts, [{'text': 'w', 'page': 2}, {'text': 'v', 'page': 1}], False)
         self.assertEqual(note['text'], 'The quotes for this code come from page 1, a scan or photo of a page, and page '
-                                       '2, which may be a scan or photo of a page, so they could not be matched to the '
-                                       'file word for word. Compare them with the pages before approving.')
+                                       '2, which may be a scan or photo of a page, and were not matched to the file '
+                                       'word for word. Compare them with the pages before approving.')
         self.assertEqual(pc.quote_words(facts, note, False), {1: 'not matched: scan or photo of a page',
                                                               2: 'not matched: may be a scan or photo'})
         self.assertIsNone(pc.line_note(facts, [{'text': 'w', 'page': 2}], True))  # a citation is the words it shows
@@ -611,16 +699,16 @@ class LineNoteTests(SimpleTestCase):
         # the lead's D988: the page's words and the per-line rule's in one note, "not checked" once
         self.assertEqual(self.note([2]), {
             'kinds': ['picture'], 'pages': [2],
-            'text': 'The quotes for this code come from page 2, a scan or photo of a page, so they could not be matched '
-                    'to the file word for word. Compare them with the page before approving.'})
+            'text': 'The quotes for this code come from page 2, a scan or photo of a page, and were not matched to the '
+                    'file word for word. Compare them with the page before approving.'})
         # the owner's case (D1070): a line quoted from pages whose words are an image - one segment for both numbers
         drawn = stored(*(page(n, chars=0, paints=2000, turn=[0, 0, 0, 0]) for n in (1, 2, 3)), total=3)
         self.assertEqual(pc.line_note(drawn, [{'text': 'w', 'page': n} for n in (1, 2, 3)], False)['text'],
-                         'The quotes for this code come from pages 1–3, whose words are an image, so they could not be '
-                         'matched to the file word for word. Compare them with the pages before approving.')
+                         'The quotes for this code come from pages 1–3, whose words are an image, and were not matched '
+                         'to the file word for word. Compare them with the pages before approving.')
         self.assertEqual(pc.line_note(drawn, [{'text': 'w', 'page': 1}], False, 'diagnosis')['text'],
-                         'The quotes for this diagnosis come from page 1, whose words are an image, so they could not '
-                         'be matched to the file word for word. Compare them with the page before approving.')
+                         'The quotes for this diagnosis come from page 1, whose words are an image, and were not '
+                         'matched to the file word for word. Compare them with the page before approving.')
 
     def test_a_cited_line_gets_a_note_only_when_every_citation_page_has_hidden_text(self):
         self.assertEqual(self.note([3], cited=True), {
@@ -653,15 +741,15 @@ class LineNoteTests(SimpleTestCase):
         self.assertEqual(self.note([2, 4, 5])['kinds'], ['picture', 'drawn_text', 'form_fields'])
         self.assertEqual(self.note([2, 4, 5])['text'],
                          'The quotes for this code come from page 2, a scan or photo of a page, and page 5, whose words '
-                         'are an image, and page 4, which has fill-in boxes, so they could not be matched to the file '
-                         'word for word. Compare them with the pages before approving.')
+                         'are an image, and page 4, which has fill-in boxes, and were not matched to the file word for '
+                         'word. Compare them with the pages before approving.')
         self.assertEqual(self.note([3, 8])['text'],
                          'The quotes for this code come from page 3, a scan or photo of a page with hidden text behind '
-                         'it, and page 8, which has text the page does not show, so they could not be matched to the '
-                         'file word for word. Compare them with the pages before approving.')
+                         'it, and page 8, which has text the page does not show, and were not matched to the file word '
+                         'for word. Compare them with the pages before approving.')
         self.assertEqual(self.note([2, 6])['text'],
-                         'The quotes for this code come from pages 2 and 6, scans or photos of pages, so they could not '
-                         'be matched to the file word for word. Compare them with the pages before approving.')
+                         'The quotes for this code come from pages 2 and 6, scans or photos of pages, and were not '
+                         'matched to the file word for word. Compare them with the pages before approving.')
 
     def test_low_resolution_and_sideways_never_make_a_note_on_their_own(self):
         self.assertEqual(self.note([7]), UNCITED_NOTE)  # the per-line rule's alone (D988): sideways names no kind
@@ -759,7 +847,7 @@ class LineNoteTests(SimpleTestCase):
         for name, note in merged.items():
             with self.subTest(note=name):
                 self.assertNotIn('found', note['text'])
-                self.assertTrue(' so they could not be matched to the file word for word.' in note['text']
+                self.assertTrue(' and were not matched to the file word for word.' in note['text']
                                 or ' and the quotes were not matched to the file word for word; ' in note['text'],
                                 note['text'])
                 self.assertTrue(note['pages'])

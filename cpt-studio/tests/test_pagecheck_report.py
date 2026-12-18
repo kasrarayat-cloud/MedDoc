@@ -53,8 +53,9 @@ CITED = 'Hidden words the API cited.'
 # nothing of it (the lead's D991: REVIEW_QUOTE labels each of the line's quotes already)
 UNCITED = ('The quotes for this code were not matched to the file word for word. Compare them with the document before '
            'approving.')
-# release 4.6 (R46-6): the per-line rule's own clause beside a page's words, which a report never prints either
-MERGED_CLAUSE = 'so they could not be matched to the file word for word'
+# release 4.6 (R46-6; R46-LENS-1's words): the per-line rule's own clause beside a page's words, which a report never
+# prints either
+MERGED_CLAUSE = 'and were not matched to the file word for word'
 EVERY_LINE_CITED = {'L1': [{'text': 'Scanned words the API cited.', 'page': 2, 'source': 'reader'}],
                     'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}],
                     'L3': [{'text': 'Typed words the API cited.', 'page': 1, 'source': 'reader'}]}
@@ -219,8 +220,8 @@ class PdfTests(TestCase):
         notes = snap['release_3']['pages']['notes']
         # the page's note, merged with the per-line rule's clause (D988) - the PDF prints its short words alone (D991)
         self.assertTrue(notes['L1']['text'].startswith('The quotes for this code come from page 3, a scan or photo of a '
-                                                       'page with hidden text behind it, so they could not be matched '
-                                                       'to the file word for word'))
+                                                       'page with hidden text behind it, and were not matched to the '
+                                                       'file word for word'))
         self.assertNotIn(notes['L1']['text'], text)
         self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 3 · not matched: page with hidden text', text)
         self.assertNotIn('matched to hidden text', text)  # the API matched no uncited quote to anything

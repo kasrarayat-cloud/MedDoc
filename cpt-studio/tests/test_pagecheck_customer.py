@@ -164,8 +164,8 @@ class LineNoteTests(PageCheckApiCase):
         notes = self.notes(self.written(FIVE, codes, citations=citations))
         self.assertEqual(notes['L1'], {'kinds': ['picture'], 'pages': [2],
                                        'text': 'The quotes for this code come from page 2, a scan or photo of a '
-                                               'page, so they could not be matched to the file word for word. '
-                                               'Compare them with the page before approving.'})
+                                               'page, and were not matched to the file word for word. Compare '
+                                               'them with the page before approving.'})
         self.assertEqual(notes['L2'], uncited())  # a typed page: the per-line rule's note alone (D988)
         self.assertEqual(notes['L3'], uncited())  # a picture page and a typed one: likewise - the document (D995)
         for line in ('L4', 'L5'):

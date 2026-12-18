@@ -545,10 +545,14 @@ every key as before:
   the file word for word...", as a scan with a typed signature line and a typed page's last lines on a letterhead
   picture alike read), `drawn_text` (words drawn as shapes: "Page 3 looks like typed text, but its words are an image
   that cannot be searched..."), `hidden_text` (text the page does not show - a scanner's text layer behind a picture,
-  or text hidden another way - at least as much as its body shows, which quotes were matched to instead of what the
-  page shows; where the page shows some text too, the sentence says they "may have been"), `low_resolution` (a blurry,
-  low-resolution image under 150 dpi: check numbers and codes), `sideways` (the page as shown is turned sideways or
-  upside down; a page's rotation flag alone never warns, nor does a stamp up its margin), `form_fields` (fill-in boxes:
+  or text hidden another way - at least as much as its body shows: "A quote matched on it was matched to that hidden
+  text, not to what the page shows...", what a citation on the page would mean, never that one was made (release 4.6,
+  R46-LENS-1); where the page shows some text too, it "may have been"), `low_resolution` (a low-resolution image, under
+  150 dpi at its placed size: check numbers and codes - only what is measured), `sideways` (the
+  page as shown is turned sideways or upside down: its text runs at a right angle; a picture page flagged only for being
+  wider than it is tall says so as a possibility, "Page 2 is wider than it is tall: if it is turned sideways, check
+  codes from it against the page." (R46-LENS-6); a page's rotation flag alone never warns, nor does a stamp up its
+  margin), `form_fields` (fill-in boxes:
   words typed into them may not be matched to the file) and `xfa` (the document is a fill-in PDF form of a kind the page
   cannot fully show, an XFA form; `pages` []). Pages are grouped ("Pages 2, 5 and 7–9 are scans or photos of
   pages..."). Where the check cannot tell, it warns: a picture under a clip it does not follow shape for shape counts
@@ -581,7 +585,7 @@ every key as before:
   word - and their pages are the coding review's own, so it sends the member to the document. Where a check found
   more, the one note says both, "matched to the file word for word" once: an uncited line whose every quote page is a
   page of the file that is a picture, drawn text, hidden text or form fields ("The quotes for this code come from page
-  2, a scan or photo of a page, so they could not be matched to the file word for word. Compare them with the page
+  2, a scan or photo of a page, and were not matched to the file word for word. Compare them with the page
   before approving."; "pages 1–3, whose words are an image," for drawn text; "page 2, which may be a scan or photo of
   a page," for a page that may be one), its `kinds` and those `pages`; an uncited quote that names no page of the file
   while the file has pages with no text ("Not every quote for this code names a page of this file, and the quotes were
