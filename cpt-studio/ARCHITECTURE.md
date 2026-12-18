@@ -874,9 +874,14 @@ format's decoder only, every page's size checked before it is decoded (`MAX_PIXE
 `MAX_TOTAL_PIXELS`, `MAX_PAGES` 200 - the page check's own - with Pillow's decompression-bomb guard set to the same and
 its warning an error: a bomb is refused, never decoded); upright by its
 EXIF orientation (each TIFF page its own); a TIFF's every page in order; a page more than `MAX_RATIO` (3) times as tall
-as wide - a long screenshot - cut, top to bottom, into pages at most `CUT_RATIO` (2) times as tall as wide, each cut at
-the row with the least ink in the last sixth of its page, in order, no row dropped or repeated, every cut page at one
-scale and counted toward `MAX_PAGES` (`pieces`; the clinical lens's R46-LENS-2), and one more than three times as wide
+as wide - a long screenshot - cut, top to bottom, into the fewest pages at most `CUT_RATIO` (2) times as tall as wide,
+each aimed at the same height and ending at the most even row (`most_even`: the least spread of its greys, the last on
+a tie - a gap between lines on any background, where the brightest row is a line of text in dark mode) in a window of
+a sixth of such a page around its aim, held so that no page passes that limit, is as wide as it is tall or is under
+half its aim (repair round 2, the re-attack's R46C-1; where the fewest pages leave fewer rows to spare than a line is
+tall a cut may cross a line - the known limit `pictures`' docstring states), in order, no row dropped or repeated,
+every cut page at one scale and counted toward `MAX_PAGES` (`pieces`; the clinical lens's R46-LENS-2), and one more
+than three times as wide
 as tall - a panorama - refused (`TOO_WIDE`); transparency on white, palette, CMYK and the
 like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches);
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF

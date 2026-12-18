@@ -19,12 +19,19 @@ What the child does, in order, and why:
   camera was held.
 - A page whose longer side is more than MAX_RATIO times its shorter side is never squeezed onto one PDF page (the
   clinical lens's R46-LENS-2, the lead's D1091: a phone's long screenshot, 1170 x 14000 pixels, became a page under an
-  inch wide, its text about 2 points tall). A tall one is cut, top to bottom, into pages at most CUT_RATIO times as
-  tall as wide: each ends with the row of least ink in its last CUT_SHARE-th (the last such row on a tie - a gap
-  between lines of text wherever one lies there), the next begins with the row after it, the last holds what is left,
+  inch wide, its text about 2 points tall). A tall one is cut, top to bottom, into the fewest pages at most CUT_RATIO
+  times as tall as wide, each aimed at the same height (repair round 2, the re-attack's R46C-1: the last of pages cut
+  at the most rows could be a sliver of one row, which the page check called wider than it is tall): each ends with
+  the most even row - the least spread of its greys, the last such row on a tie: a gap between lines of text on any
+  background, where least ink, the brightest row, is a line of text on a dark-mode screenshot - in a window of a
+  CUT_SHARE-th of a page of the most rows around its aim, held so that no page passes the most rows, none is as wide
+  as it is tall and none is under half its aim; the next begins with the row after it, the last holds what is left,
   so no row is dropped or repeated and the pages stay in order; each cut page counts toward MAX_PAGES, checked before
-  any is cut (pieces). A wide one (a panorama) is refused (TOO_WIDE): it is no page of a document, and cut it would
-  split each line of its text.
+  any is cut (pieces). KNOWN LIMIT of the fewest pages: where they leave fewer rows to spare than a line of text is
+  tall, a cut's window can hold no gap between lines, and that cut runs through a line at its most even row - the
+  lens's own 1170 x 14000 screenshot: six pages of 2,340 rows hold 14,040, 40 rows to spare in all, and every cut into
+  six crosses one line (tests/test_r46_formats.py proves it and holds this cut to that one). A wide one (a panorama)
+  is refused (TOO_WIDE): it is no page of a document, and cut it would split each line of its text.
 - Colours a PDF picture cannot hold as they are become ones it can: transparency is laid on white; palette, CMYK, YCbCr,
   LAB and HSV pictures become RGB; 16-bit grey becomes 8-bit grey (a 32-bit grey whose values fit 16 bits likewise);
   two-tone pages stay two-tone. A floating-point or otherwise unreadable picture is refused.
@@ -57,7 +64,8 @@ The ceilings, and why these:
 - MAX_RATIO 3, CUT_RATIO 2, CUT_SHARE 6 (the lead's D1091): a Letter page is 1.29 times as tall as wide, a phone's
   screen about 2.2; past three times, one page would shrink a picture's text below what a reader or the coding review
   can use. A cut page of at most twice its width keeps a phone screenshot's pixels (1,170 wide: 5.5 inches at 213 an
-  inch), and its last sixth holds several lines of such text, so a gap between them is there to cut at.
+  inch), and a sixth of such a page around a cut's aim (390 rows) holds several lines of such text, so a gap between
+  them is there to cut at.
 - The time and memory are a Word conversion's (docx_package.CONVERT_SECONDS, CONVERT_MEMORY_BYTES), so the converter's
   stop timeout and the worker's wait for it hold unchanged.
 """
@@ -78,8 +86,9 @@ MAX_PAGES = 200
 MAX_SIDE = 3300
 PAGE_LONG_SIDE = 792  # points: 11 inches
 JPEG_QUALITY = 90
-# release 4.6 (R46-LENS-2): a page longer than MAX_RATIO times its width is cut into pages of at most CUT_RATIO times
-# its width, each cut in the last CUT_SHARE-th of its page; one wider than MAX_RATIO times its height is refused
+# release 4.6 (R46-LENS-2): a page longer than MAX_RATIO times its width is cut into the fewest pages of at most
+# CUT_RATIO times its width, each cut in a window of a CUT_SHARE-th of such a page around its aim (repair round 2,
+# R46C-1); one wider than MAX_RATIO times its height is refused
 MAX_RATIO, CUT_RATIO, CUT_SHARE = 3, 2, 6
 PILLOW_FORMATS = {formats.JPEG: 'JPEG', formats.PNG: 'PNG', formats.HEIF: 'HEIF', formats.TIFF: 'TIFF',
                   formats.WEBP: 'WEBP'}
@@ -192,11 +201,14 @@ def _pages(image, picture, fmt):
 def pieces(page, made: int = 0):
     """The pages ``page`` (upright, in a mode a PDF picture holds) is made into, in order, each (its picture, its PDF
     page's size in points or None for page_size's): ``page`` itself, unless its longer side is more than MAX_RATIO
-    times its shorter side. Then a wide page is refused (TOO_WIDE), and a tall one is cut, top to bottom, into pages of
-    at most CUT_RATIO times its width: each ends with the row of least ink in its last CUT_SHARE-th (least_ink), the
-    next begins with the row after it, and the last holds what is left - no row dropped or repeated - every one drawn at
-    the scale at which a page of the most rows is PAGE_LONG_SIDE tall. TOO_MANY_PAGES, before any page is cut, when even
-    pages of the most rows would pass MAX_PAGES with the ``made`` pages before them (the caller counts each page)."""
+    times its shorter side. Then a wide page is refused (TOO_WIDE), and a tall one is cut, top to bottom, into the
+    fewest pages of at most CUT_RATIO times its width (``count``), the k-th cut aimed at k / count of its height, so the
+    pages are aimed at the same height (repair round 2, the re-attack's R46C-1). Each ends with the most even row
+    (most_even) of a window of a CUT_SHARE-th of a page of the most rows around its aim, held so that the page passes
+    no limit, is taller than it is wide (``least``) and is at least half its aim, and that every page after it can be
+    so too; the next begins with the row after it, and the last holds what is left - no row dropped or repeated - every
+    one drawn at the scale at which a page of the most rows is PAGE_LONG_SIDE tall. TOO_MANY_PAGES, before any page is
+    cut, when those pages would pass MAX_PAGES with the ``made`` pages before them (the caller counts each page)."""
     width, height = page.size
     if width > MAX_RATIO * height:
         raise PictureRefused(TOO_WIDE, f'a picture more than {MAX_RATIO} times wider than it is tall')
@@ -204,27 +216,38 @@ def pieces(page, made: int = 0):
         yield page, None
         return
     limit = CUT_RATIO * width  # the most rows a cut page holds
-    if made + -(-height // limit) > MAX_PAGES:  # at least height / limit pages, rounded up
+    count = -(-height // limit)  # the fewest pages that hold every row: height / limit, rounded up
+    if made + count > MAX_PAGES:
         raise PictureRefused(TOO_MANY_PAGES, f'a picture cut into more than {MAX_PAGES} pages')
-    window, scale = max(1, limit // CUT_SHARE), PAGE_LONG_SIDE / limit
+    half, scale = max(1, limit // CUT_SHARE) // 2, PAGE_LONG_SIDE / limit
+    # every page taller than it is wide and at least half its aim, where its rows allow (a picture a few pixels wide)
+    least = min(max(width + 1, -(-height // (2 * count))), height // count)
     top = 0
-    while height - top > limit:
-        first = top + limit - window
-        bottom = first + least_ink(page.crop((0, first, width, top + limit))) + 1
+    for index in range(1, count):
+        aim = (index * height + count // 2) // count  # where this page ends and the next begins, rounded
+        low = max(aim - half, top + least, height - (count - index) * limit)
+        high = min(aim + half, top + limit, height - (count - index) * least)
+        bottom = low + most_even(page.crop((0, low - 1, width, high)))  # its last row: one of rows low - 1 to high - 1
         yield page.crop((0, top, width, bottom)), (round(width * scale, 2), round((bottom - top) * scale, 2))
         top = bottom
     yield page.crop((0, top, width, height)), (round(width * scale, 2), round((height - top) * scale, 2))
 
 
-def least_ink(strip) -> int:
-    """The row of ``strip`` with the least ink - the most light, its grey values summed - the last such row on a tie."""
+def most_even(strip) -> int:
+    """The row of ``strip`` whose grey values spread least - the smallest sum of squared differences from the row's own
+    mean, read from its histogram, in whole numbers - the last such row on a tie (repair round 2, the re-attack's
+    R46C-1): a gap between lines of text on any background - white, black, a dark mode's near-black, a colour, a soft
+    gradient down the page - where the brightest row (release 4.6's least ink) is a line of text on a dark page."""
     grey = strip if strip.mode == 'L' else strip.convert('L')
     width, rows = grey.size
-    best, most = 0, -1
+    best, least = 0, None
     for row in range(rows):
-        light = sum(value * count for value, count in enumerate(grey.crop((0, row, width, row + 1)).histogram()))
-        if light >= most:
-            best, most = row, light
+        counts = grey.crop((0, row, width, row + 1)).histogram()
+        total = sum(value * count for value, count in enumerate(counts))
+        squares = sum(value * value * count for value, count in enumerate(counts))
+        spread = width * squares - total * total  # width times the row's sum of squared differences from its mean
+        if least is None or spread <= least:
+            best, least = row, spread
     return best
 
 

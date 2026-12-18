@@ -210,11 +210,18 @@ def dark_side(picture) -> str:
     return min(means, key=means.get)
 
 
-def long_screenshot(width=1170, height=14000, pitch=48):
+def long_screenshot(width=1170, height=14000, pitch=48, background='white', ink='black', fade=None):
     """The clinical lens's long phone screenshot (R46-LENS-2): a typed note's lines of 36-pixel text every ``pitch``
-    pixels down a white page - real glyphs where this Pillow draws them at that size, else marks of a glyph's size."""
-    image = Image.new('RGB', (width, height), 'white')
+    pixels down a ``background`` page in ``ink`` - real glyphs where this Pillow draws them at that size, else marks of
+    a glyph's size. ``fade``: the colour a soft gradient reaches at the bottom, from ``background`` at the top, each row
+    one colour (the re-attack's R46C-1 drew it in dark mode and iOS's dark mode too)."""
+    image = Image.new('RGB', (width, height), background)
     draw = ImageDraw.Draw(image)
+    if fade is not None:
+        top = image.getpixel((0, 0))
+        for row in range(height):
+            draw.line((0, row, width - 1, row), fill=tuple(round(a + (b - a) * row / (height - 1))
+                                                           for a, b in zip(top, fade)))
     try:
         font = ImageFont.load_default(size=36)
     except (TypeError, ImportError, OSError):
@@ -222,14 +229,79 @@ def long_screenshot(width=1170, height=14000, pitch=48):
     y, n = 40, 0
     while y < height - pitch:
         if font is not None:
-            draw.text((40, y), f'Line {n}: polyp 6 mm removed by cold snare at 30 cm; CPT 45385 x1.', fill='black',
+            draw.text((40, y), f'Line {n}: polyp 6 mm removed by cold snare at 30 cm; CPT 45385 x1.', fill=ink,
                       font=font)
         else:
             for x in range(40, width - 80, 30):
-                draw.rectangle((x, y, x + 20, y + 35), fill='black')
+                draw.rectangle((x, y, x + 20, y + 35), fill=ink)
         y += pitch
         n += 1
     return image
+
+
+def text_rows(picture) -> list:
+    """(first, last) of each run of rows of ``picture`` that hold more than one grey: its lines of text, on a page whose
+    every row of background is one colour (long_screenshot's, on any background)."""
+    grey = picture.convert('L')
+    width, height = grey.size
+    data = grey.tobytes()
+    runs, start = [], None
+    for row in range(height):
+        line = data[row * width:(row + 1) * width]
+        inked = line.count(line[:1]) != width
+        if inked and start is None:
+            start = row
+        elif not inked and start is not None:
+            runs.append((start, row - 1))
+            start = None
+    if start is not None:
+        runs.append((start, height - 1))
+    return runs
+
+
+def page_bounds(heights) -> list:
+    """(first, last) row of the picture each page holds, from the pages' heights in order."""
+    bounds, top = [], 0
+    for height in heights:
+        bounds.append((top, top + height - 1))
+        top += height
+    return bounds
+
+
+def text_flags(picture) -> list:
+    """One flag a row of ``picture``: True where the row holds more than one grey (text_rows' rows)."""
+    flags = [False] * picture.height
+    for first, last in text_rows(picture):
+        flags[first:last + 1] = [True] * (last - first + 1)
+    return flags
+
+
+def crossings(flags, heights) -> int:
+    """How many of the cuts between pages of ``heights`` run through a line of text: a page's last row and the next
+    page's first both rows of text (``flags``, text_flags')."""
+    cuts, top = [], 0
+    for height in heights[:-1]:
+        top += height
+        cuts.append(top)
+    return sum(1 for cut in cuts if flags[cut - 1] and flags[cut])
+
+
+def fewest_crossings(flags, width) -> int:
+    """The fewest cuts through a line of text that ANY cut of a picture of ``width`` pixels and len(``flags``) rows into
+    the fewest pages of at most twice its width, each taller than it is wide, can make - a dynamic programme over where
+    each page ends, inside the bands those pages allow (a picture whose height is near a whole number of such pages
+    leaves each cut a narrow band, which may hold no gap between lines)."""
+    height, limit = len(flags), 2 * width
+    count = -(-height // limit)
+    least = min(max(width + 1, -(-height // (2 * count))), height // count)
+    best = {0: 0}
+    for index in range(1, count):
+        low = max(index * least, height - (count - index) * limit)
+        high = min(index * limit, height - (count - index) * least)
+        best = {cut: min(value for top, value in best.items() if least <= cut - top <= limit)
+                + (flags[cut - 1] and flags[cut]) for cut in range(low, high + 1)
+                if any(least <= cut - top <= limit for top in best)}
+    return min(value for top, value in best.items() if least <= height - top <= limit)
 
 
 def inked_rows(picture) -> list:
@@ -659,54 +731,129 @@ class PictureTests(SimpleTestCase):
 
 class LongPictureTests(SimpleTestCase):
     """The clinical lens's R46-LENS-2 (the lead's D1091): a picture more than three times longer than wide is never
-    squeezed onto one page. A tall one is cut, top to bottom, into pages at most twice as tall as wide, each cut at the
-    row with the least ink in the last sixth of its page - in order, nothing dropped and no row twice, the cut pages
-    counting toward the page limit; a wide one (a panorama) is refused with a plain sentence."""
+    squeezed onto one page. A tall one is cut, top to bottom, into the fewest pages at most twice as tall as wide - in
+    order, nothing dropped and no row twice, the cut pages counting toward the page limit; a wide one (a panorama) is
+    refused with a plain sentence. Repair round 2 (the re-attack's R46C-1, D1099): each page is aimed at the same height
+    and cut at the most EVEN row - the least spread of its greys, the last on a tie - in a window of a sixth of a page
+    of the most rows around its aim, so a cut falls between lines on any background (least_ink took the brightest row:
+    on a dark-mode screenshot, a line of text) and no page is a sliver or wider than it is tall."""
+
+    def assert_balanced(self, heights, width, total):
+        """The fewest pages of at most twice ``width`` rows, ``total`` rows in all, each taller than wide and none under
+        half its aim (``total`` / their number)."""
+        self.assertEqual(len(heights), -(-total // (2 * width)))
+        self.assertEqual(sum(heights), total)
+        self.assertTrue(all(width < height <= 2 * width for height in heights), heights)
+        self.assertGreaterEqual(min(heights), total / len(heights) / 2)
 
     def test_a_long_screenshot_is_cut_into_pages_at_its_full_pixels_never_squeezed_onto_one(self):
         # the lens's case: 1170 x 14000 with 36-pixel text was one page 0.9 inch wide, its text scaled to 8 pixels
         shot = long_screenshot()
         made = page_pictures(pictures.pdf_of(formats.PNG, encoded(shot, 'PNG')))
         sizes = [item[1] for item in made]
-        self.assertGreaterEqual(len(made), 6)
         self.assertEqual({width for width, _ in sizes}, {1170})  # every page at the screenshot's own pixels
-        self.assertTrue(all(height <= 2 * 1170 for _, height in sizes), sizes)
-        self.assertEqual(sum(height for _, height in sizes), 14000)  # nothing dropped, no row twice
+        self.assert_balanced([height for _, height in sizes], 1170, 14000)  # six pages, nothing dropped, no row twice
         self.assertEqual({item[0][0] for item in made}, {396.0})  # one scale on every page: 5.5 inches wide
         self.assertTrue(all(item[0][1] <= 792.0 for item in made))
-        bounds, top = [], 0
-        for _, (width, height), _, _, picture in made:  # in order: each page is the rows at its place
+        bounds = page_bounds([height for _, height in sizes])
+        for (_, (width, height), _, _, picture), (top, _last) in zip(made, bounds):  # in order: the rows at its place
             original = shot.crop((0, top, width, top + height)).convert('L')
             self.assertLess(ImageStat.Stat(ImageChops.difference(picture.convert('L'), original)).mean[0], 3)
-            bounds.append((top, top + height - 1))
-            top += height
-        lines = inked_rows(shot)
-        self.assertGreater(len(lines), 250)  # the control: the lines of text are there to cut through
-        for first, last in lines:  # no line of text is cut: each lies on one page
-            self.assertTrue(any(start <= first and last <= end for start, end in bounds), (first, last, bounds))
+        self.assertGreater(len(inked_rows(shot)), 250)  # the control: the lines of text are there to cut through
+        # six pages of at most 2,340 rows hold 14,040: 40 rows to spare in all, so every cut must fall in a band under
+        # a line's height - and no cut into six pages keeps every line whole (the programme's fewest is one). This one
+        # crosses no more lines than that: the known limit of the fewest pages, said in pictures' docstring
+        flags = text_flags(shot)
+        self.assertEqual(fewest_crossings(flags, 1170), 1)
+        self.assertEqual(crossings(flags, [height for _, height in sizes]), 1)
 
-    def test_a_cut_falls_at_the_least_ink_row_of_its_pages_last_sixth_never_across_a_line(self):
-        # 300 x 1000: pages of at most 600 rows, the first's cut in its rows 500-599. A line of ink at rows 570-629
-        # crosses row 600, where a page of the most rows would end; the white rows 540-569 are that sixth's least
-        # ink, so the first page ends with row 569 and the line starts the second page whole
+    def test_a_screenshot_is_cut_between_its_lines_on_any_background(self):
+        # the re-attack's R46C-1 (probe_cut_modes.py): least_ink took the brightest row, so in dark mode and iOS's dark
+        # mode all six cuts ran through a line of text (light: none). The most even row is a gap between lines on a
+        # dark page, a colour and a soft gradient down the page as on a white one: 1170 x 13000, six pages with
+        # rows to spare, keeps every line whole on each background
+        schemes = {'light': {}, 'dark': {'background': 'black', 'ink': 'white'},
+                   'ios dark': {'background': (28, 28, 30), 'ink': (235, 235, 245)},
+                   'colour': {'background': (214, 232, 250), 'ink': (16, 40, 96)},
+                   'gradient': {'background': (252, 252, 250), 'fade': (198, 206, 220)}}
+        for name, scheme in schemes.items():
+            with self.subTest(scheme=name):
+                shot = long_screenshot(height=13000, **scheme)
+                heights = [item[1][1] for item in page_pictures(pictures.pdf_of(formats.PNG, encoded(shot, 'PNG')))]
+                self.assert_balanced(heights, 1170, 13000)
+                lines = text_rows(shot)
+                self.assertGreater(len(lines), 250)  # the control: the lines are there to cut through
+                bounds = page_bounds(heights)
+                for first, last in lines:
+                    self.assertTrue(any(start <= first and last <= end for start, end in bounds), (first, last))
+        # the lens's own 1170 x 14000, in its three schemes: whatever the background, no more lines crossed than any
+        # cut into its six pages must cross (one: 40 rows to spare), where least_ink crossed six in dark mode
+        for name in ('light', 'dark', 'ios dark'):
+            with self.subTest(scheme=name, height=14000):
+                shot = long_screenshot(**schemes[name])
+                heights = [item[1][1] for item in page_pictures(pictures.pdf_of(formats.PNG, encoded(shot, 'PNG')))]
+                self.assert_balanced(heights, 1170, 14000)
+                flags = text_flags(shot)
+                self.assertEqual(crossings(flags, heights), fewest_crossings(flags, 1170))
+
+    def test_the_most_even_row_is_the_least_spread_whatever_its_brightness_the_last_on_a_tie(self):
+        def strip(*pairs):  # one row a pair of greys, alternating across 40 pixels
+            return Image.frombytes('L', (40, len(pairs)), b''.join(bytes(pair) * 20 for pair in pairs))
+        self.assertEqual(pictures.most_even(strip((250, 200), (20, 30), (255, 0))), 1)  # dark and even, not bright
+        self.assertEqual(pictures.most_even(strip((0, 0), (255, 0), (28, 28), (255, 255), (90, 200))), 3)  # the last tie
+        self.assertEqual(pictures.most_even(strip((128, 128))), 0)
+        page = Image.new('RGB', (40, 3), (28, 28, 30))  # iOS's dark mode: its even rows, not its bright text
+        ImageDraw.Draw(page).line((0, 1, 39, 1), fill=(235, 235, 245))
+        ImageDraw.Draw(page).point((5, 2), fill=(235, 235, 245))
+        self.assertEqual(pictures.most_even(page), 1)  # an even bright row is as even as an even dark one
+        ImageDraw.Draw(page).point((7, 1), fill=(28, 28, 30))
+        self.assertEqual(pictures.most_even(page), 0)
+
+    def test_a_cut_falls_at_the_most_even_row_near_its_aim_never_across_a_line(self):
+        # 300 x 1000: the fewest pages of at most 600 rows are two, each aimed at 500 rows; the window is a sixth of 600
+        # rows around the aim - the first page's last row is one of rows 449-549. A line of ink at rows 500-539 lies in
+        # it; the white rows either side are its most even, and the last of them, row 549, ends the first page
         page = Image.new('1', (300, 1000), 1)
         draw = ImageDraw.Draw(page)
         for first, last in ((40, 99), (140, 199), (300, 399), (500, 539), (570, 629), (700, 759)):
             draw.rectangle((10, first, 289, last), fill=0)
         made = page_pictures(pictures.pdf_of(formats.PNG, encoded(page, 'PNG')))
-        self.assertEqual([item[1] for item in made], [(300, 570), (300, 430)])
-        self.assertEqual(made[1][4].crop((0, 0, 300, 60)).tobytes(), page.crop((0, 570, 300, 630)).tobytes())
+        self.assertEqual([item[1] for item in made], [(300, 550), (300, 450)])
+        self.assertEqual(made[1][4].crop((0, 20, 300, 80)).tobytes(), page.crop((0, 570, 300, 630)).tobytes())
         rebuilt, top = Image.new('1', (300, 1000), 0), 0
         for _, (_, height), _, _, picture in made:
             rebuilt.paste(picture, (0, top))
             top += height
         self.assertEqual(rebuilt.tobytes(), page.tobytes())  # every row once, in order, losslessly
-        # with no white row in that sixth the cut is still its least ink: grey rows 500-599, row 555 the lightest
-        grey = Image.new('L', (300, 1000), 255)
-        ImageDraw.Draw(grey).rectangle((0, 500, 299, 599), fill=100)
-        ImageDraw.Draw(grey).rectangle((0, 555, 299, 555), fill=180)
-        made = page_pictures(pictures.pdf_of(formats.PNG, encoded(grey, 'PNG')))
-        self.assertEqual([item[1] for item in made], [(300, 556), (300, 444)])
+        # with no even row in the window the cut is still its most even: every row of 400-599 alternates black and
+        # white but row 520, two close dark greys, and row 530, two bright ones further apart - the brightest row,
+        # where least_ink cut
+        rows = [bytes((100, 120) if row == 520 else (255, 215) if row == 530 else (0, 255)) * 150
+                if 400 <= row < 600 else b'\xff' * 300 for row in range(1000)]
+        striped = Image.frombytes('L', (300, 1000), b''.join(rows))
+        made = page_pictures(pictures.pdf_of(formats.PNG, encoded(striped, 'PNG')))
+        self.assertEqual([item[1] for item in made], [(300, 521), (300, 479)])
+
+    def test_the_cuts_are_balanced_so_no_page_is_a_sliver_or_wider_than_it_is_tall(self):
+        # just over three times as tall as wide: two pages near their aim (each within half a window of it), where the
+        # cut at a page of the most rows left a page of half as many
+        shot = long_screenshot(height=3511)
+        heights = [item[1][1] for item in page_pictures(pictures.pdf_of(formats.PNG, encoded(shot, 'PNG')))]
+        self.assert_balanced(heights, 1170, 3511)
+        self.assertTrue(all(abs(height - 3511 / 2) <= 2340 // 6 // 2 for height in heights), heights)
+        bounds = page_bounds(heights)
+        for first, last in inked_rows(shot):
+            self.assertTrue(any(start <= first and last <= end for start, end in bounds), (first, last))
+        # 300 x 1201 was cut 600, 600 and one row - a sliver the page check called wider than it is tall; now three
+        # pages, none of which it calls sideways
+        pdf = pictures.pdf_of(formats.PNG, encoded(Image.new('1', (300, 1201), 1), 'PNG'))
+        made = page_pictures(pdf)
+        self.assertEqual([item[1] for item in made], [(300, 450), (300, 401), (300, 350)])
+        self.assertTrue(all(box[1] > box[0] for box, *_ in made), [item[0] for item in made])
+        check = pagecheck.record(pagecheck.facts(pdf), hashlib.sha256(pdf).hexdigest())
+        self.assertTrue(check['ok'], check)
+        self.assertEqual({item['kind']: item['pages'] for item in check['warnings']}.get('picture'), [1, 2, 3])
+        self.assertNotIn('sideways', {item['kind'] for item in check['warnings']})
 
     def test_the_cut_pages_count_toward_the_page_limit_before_any_is_made(self):
         tall = encoded(Image.new('1', (100, 1500), 1), 'PNG')  # eight pages of at most 200 rows
@@ -715,19 +862,19 @@ class LongPictureTests(SimpleTestCase):
                 self.assertRaises(pictures.PictureRefused) as caught:
             pictures.pdf_of(formats.PNG, tall)
         self.assertEqual(caught.exception.code, pictures.TOO_MANY_PAGES)
-        with mock.patch.object(pictures, 'MAX_PAGES', 8):
+        with mock.patch.object(pictures, 'MAX_PAGES', 8):  # every row even: each cut is its window's last row
             self.assertEqual([item[1][1] for item in page_pictures(pictures.pdf_of(formats.PNG, tall))],
-                             [200] * 7 + [100])
+                             [200, 191, 188, 187, 188, 187, 188, 171])
         scan = multipage_tiff([Image.new('L', (100, 100), 255), Image.new('L', (100, 500), 255)])  # 1 + 3 pages
         with mock.patch.object(pictures, 'MAX_PAGES', 3), self.assertRaises(pictures.PictureRefused) as caught:
             pictures.pdf_of(formats.TIFF, scan)
         self.assertEqual(caught.exception.code, pictures.TOO_MANY_PAGES)
         with mock.patch.object(pictures, 'MAX_PAGES', 4):
             self.assertEqual([item[1] for item in page_pictures(pictures.pdf_of(formats.TIFF, scan))],
-                             [(100, 100), (100, 200), (100, 200), (100, 100)])
+                             [(100, 100), (100, 183), (100, 166), (100, 151)])
 
     def test_three_times_longer_is_one_page_and_a_panorama_is_refused_with_a_plain_sentence(self):
-        for size, pages in (((100, 300), [(100, 300)]), ((100, 301), [(100, 200), (100, 101)]),
+        for size, pages in (((100, 300), [(100, 300)]), ((100, 301), [(100, 167), (100, 134)]),
                             ((300, 100), [(300, 100)])):
             with self.subTest(size=size):
                 made = page_pictures(pictures.pdf_of(formats.PNG, encoded(Image.new('1', size, 1), 'PNG')))

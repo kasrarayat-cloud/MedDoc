@@ -249,8 +249,10 @@ a WebP picture>."; any other suffix `400` "Upload a PDF, Word (DOCX or DOC), RTF
 converter service; `studio/fable/conversion.py`): the three text formats by LibreOffice, a picture by
 `studio/fable/pictures.py` (upright by its EXIF orientation, a TIFF's every page in order, transparency on white, at
 most 3,300 pixels on a page's longer side; a picture more than three times as tall as it is wide - a long screenshot
-- cut, top to bottom, into pages at most twice as tall as wide, each cut at the row with the least ink in the last
-sixth of its page, in order and with nothing dropped, each at the picture's own pixels; a page of more than 50 million
+- cut, top to bottom, into the fewest pages at most twice as tall as wide, each aimed at the same height and cut at
+the most even row near its aim (the least spread of its greys: a gap between lines on a light or a dark background
+alike), so none is a sliver or wider than it is tall, in order and with nothing dropped, each at the picture's own
+pixels; a page of more than 50 million
 pixels, more than 200 pages - cut pages counted - one more than three times as wide as it is tall (a panorama), or a
 PDF too large to send is refused, never decoded past its size; each page's picture is its pixels alone, with no
 comment, text chunk, XMP or EXIF of the upload). The original is stored exactly as uploaded (under a stored
