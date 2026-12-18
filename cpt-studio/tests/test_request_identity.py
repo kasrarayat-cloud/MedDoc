@@ -815,7 +815,11 @@ RELEASE_3_BLOBS = {
     # minutes, its date against the round's date of service (combine's ``service_date``) - a ready line failing one
     # held with CPT Studio's reason, nothing else of it changed; combine with ``anesthesia`` only; no coder request's
     # bytes move and no pin moves; it was 05a957af)
-    'studio/fable/result.py': '288e7ece7e3d86ffb7755f76d32c9f26eb313d2d',
+    # (the anesthesia build's S5, item 1, 2026-12-18 - the plan's section 6, its last three: across an anesthesia
+    # round's lines not ruled not_supported, one primary time line per provider, an add-on naming a listed primary and
+    # one code on two providers' time lines with equal minutes, a ready line failing one held with CPT Studio's reason;
+    # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 288e7ece)
+    'studio/fable/result.py': '4e4e23f7ff202c4b0062f9f92b4151b15834d532',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

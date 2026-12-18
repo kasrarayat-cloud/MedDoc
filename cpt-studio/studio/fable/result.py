@@ -434,10 +434,13 @@ and the segments run forward within a day, in order, not overlapping, passing mi
 read as the first moment at or after the one before it); minutes are the sum of the segments; a line paid by anesthesia
 time - the kind its block declares, never its code - gives no units and, when ready, minutes, and a line of any other
 kind gives no minutes; the block's date, when it gives one, is the round's date of service, when the round has one
-(combine's ``service_date``, studio.jobs' _lists_date). A ready line whose block fails a check goes to needs_review,
-CPT Studio's reason the checks' sentences in order (TIMES_*, TIME_LINE_*, OTHER_LINE_MINUTES,
-DATE_NOT_THE_SERVICE_DATE); a line of any other status keeps it, and no check changes anything else of a line. A block
-that cannot be read is checked by none of them (the unread block's rule holds its line). The floor under the always-ask
+(combine's ``service_date``, studio.jobs' _lists_date); and across the round's lines it has not ruled not_supported,
+whose blocks read, one primary time line per provider, an add-on naming a listed primary - a line of the round that
+reads, is no add-on and is not ruled not_supported - and one code on two providers' time lines with equal minutes. A
+ready line whose block fails a check goes to needs_review, CPT Studio's reason the checks' sentences in order (TIMES_*,
+TIME_LINE_*, OTHER_LINE_MINUTES, DATE_NOT_THE_SERVICE_DATE, then TWO_PRIMARIES, ADD_ON_*, MINUTES_APART); a line of any
+other status keeps it, and no check changes anything else of a line. A block that cannot be read is checked by none of
+them (the unread block's rule holds its line). The floor under the always-ask
 rule - a ready time line in a round with no office answer held, keyed on the kind its block declares - is S2's, built
 in its fourth and fifth repairs (_timed, _declared_kind: such a line waits for the office), and stands.
 """
@@ -635,6 +638,15 @@ TIME_LINE_UNITS = "This line is paid by anesthesia time but gives units ({units}
 TIME_LINE_NO_MINUTES = 'This line is paid by anesthesia time but gives no minutes.'
 OTHER_LINE_MINUTES = 'This line is not paid by anesthesia time but gives minutes ({minutes}).'
 DATE_NOT_THE_SERVICE_DATE = "This line's anesthesia date ({date}) is not the date of service ({service})."
+# and the checks across the round's lines (the same plan's section 6), each read among the lines the round has not
+# ruled not supported whose blocks read: one primary time line per provider, an add-on naming a listed primary, and one
+# code on two providers' time lines with equal minutes
+TWO_PRIMARIES = 'This line and {others} are each a primary anesthesia time line for the same provider ({provider}).'
+ADD_ON_NO_LINE = 'This line is an add-on to {primary}, but the round lists no line {primary}.'
+ADD_ON_TO_AN_ADD_ON = 'This line is an add-on to {primary}, which is an add-on itself.'
+ADD_ON_TO_UNREAD = "This line is an add-on to {primary}, whose anesthesia details could not be read."
+ADD_ON_TO_NOT_SUPPORTED = 'This line is an add-on to {primary}, which the round rules not supported.'
+MINUTES_APART = 'Code {code} is on the time lines of different providers ({lines}) with different minutes ({minutes}).'
 _DAY_MINUTES = 24 * 60  # the clock's day: a segment's times carry no date of their own
 # S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring): the form each anesthesia text
 # gives its final answer - from 'Use this shape:' to the paragraph after it, read as JSON at import, found exactly once
@@ -2429,11 +2441,25 @@ def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date]) 
       other line, minutes are null");
     - the block's date, when it gives one, is the round's date of service, when the round has one (``service_date``,
       studio.jobs' _lists_date: the date a member corrected, else the one typed at upload) - with either unknown there
-      is nothing to compare, and nothing is held for it.
+      is nothing to compare, and nothing is held for it;
+    and across the round's lines, among those the round has not ruled not_supported - each a code considered and not
+    chosen (A2), never billed - whose blocks read (S5, item 1, the same section's last three):
+    - one primary time line per provider: two or more lines paid by anesthesia time that are no add-on (add_on_to null)
+      naming one provider, as the record names them, are each held, naming the others (TWO_PRIMARIES);
+    - an add-on names a listed primary: a line whose add_on_to names no line of the round, a line that is an add-on
+      itself (itself among them), a line whose block cannot be read, or a line the round rules not_supported, is held
+      (ADD_ON_NO_LINE, ADD_ON_TO_AN_ADD_ON, ADD_ON_TO_UNREAD, ADD_ON_TO_NOT_SUPPORTED);
+    - one code on two providers' time lines has equal minutes: the time lines of one code (case and white space aside)
+      naming more than one provider and giving more than one number of minutes (none among them) are each held
+      (MINUTES_APART).
     combine moves only a ready line it lists here - to needs_review, with these sentences as CPT Studio's reason -, so
     "when ready" is the moving rule's; a line of any other status, and everything of a line but its status and reason,
     are as without them (D390 (c): nothing may narrow or drop a code Fable writes)."""
     out = {}
+
+    def hold(label, text):
+        out.setdefault(label, []).append(text)
+
     for row, block in zip(codes, blocks):
         if block is None:
             continue
@@ -2452,9 +2478,46 @@ def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date]) 
             found.append(OTHER_LINE_MINUTES.format(minutes=minutes))
         if block['date'] is not None and service_date is not None and block['date'] != service_date.isoformat():
             found.append(DATE_NOT_THE_SERVICE_DATE.format(date=block['date'], service=service_date.isoformat()))
-        if found:
-            out[row['line']] = found
+        for text in found:
+            hold(row['line'], text)
+    lines = {row['line']: (row, block) for row, block in zip(codes, blocks)}
+    listed = [(row, block) for row, block in zip(codes, blocks) if block is not None and row['status'] != NOT_SUPPORTED]
+    primaries = {}
+    for row, block in listed:
+        if block['kind'] == _TIME_KIND and block['add_on_to'] is None:
+            primaries.setdefault(block['provider'], []).append(row['line'])
+    for provider, labels in primaries.items():
+        for label in labels if len(labels) > 1 else ():
+            hold(label, TWO_PRIMARIES.format(others=_and([other for other in labels if other != label]),
+                                             provider=provider))
+    for row, block in listed:
+        primary = block['add_on_to']
+        if primary is None:
+            continue
+        named, named_block = lines.get(primary, (None, None))
+        text = (ADD_ON_NO_LINE if named is None else ADD_ON_TO_UNREAD if named_block is None
+                else ADD_ON_TO_AN_ADD_ON if named_block['add_on_to'] is not None
+                else ADD_ON_TO_NOT_SUPPORTED if named['status'] == NOT_SUPPORTED else None)
+        if text is not None:
+            hold(row['line'], text.format(primary=primary))
+    by_code = {}
+    for row, block in listed:
+        if block['kind'] == _TIME_KIND:
+            by_code.setdefault(_key(row['code']), []).append((row, block))
+    for group in by_code.values():
+        providers, given = {block['provider'] for _row, block in group}, {block['minutes'] for _row, block in group}
+        if len(providers) > 1 and len(given) > 1:
+            text = MINUTES_APART.format(code=group[0][0]['code'], lines=', '.join(row['line'] for row, _block in group),
+                                        minutes=', '.join('none' if block['minutes'] is None else str(block['minutes'])
+                                                          for _row, block in group))
+            for row, _block in group:
+                hold(row['line'], text)
     return out
+
+
+def _and(items: list[str]) -> str:
+    """Line labels as a sentence names them: 'L2', 'L2 and L3', 'L2, L3 and L4'."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 def _times(segments: list) -> tuple[list[str], Optional[int]]:

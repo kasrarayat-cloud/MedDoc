@@ -170,7 +170,11 @@
   date of service - each holding a ready line with its sentence, several in order, and moving no other status; the line
   otherwise as the same answers' DX reading gives it; an unread block the unread block's rule's alone; every other round
   reads none of it. A segment written before an earlier one reads as the next morning when the whole fits in a day (a
-  known limit, pinned).
+  known limit, pinned). CrossLineChecksTests: across the lines the round has not ruled not_supported, one primary time
+  line per provider, an add-on naming a listed primary (none, itself or another add-on, a line ruled not_supported, a
+  line whose block does not read: each held) and one code on two providers' time lines with equal minutes; a waiting
+  line counts and stays waiting; the line's own sentences first. WaitingStaysWaitingTests' answered round, whose ready
+  time line shares its provider with two waiting primary time lines, is amended on purpose: held (TWO_PRIMARIES).
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -891,9 +895,14 @@ class WaitingStaysWaitingTests(SimpleTestCase):
             {'id': 'C1', 'question': DIRECTION, 'affects': ['L1']}], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
         rows = combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
         self.assertEqual([row['status'] for row in rows], ['needs_answer'] * 4)
-        # an answered round: the ready line agreed to stays ready, every other waits
+        # an answered round: the waiting rule leaves the ready line agreed to ready, every other waits - and S5's check
+        # across the lines holds it (amended on purpose: it stayed ready): L2 and M1, waiting, are primary time lines of
+        # its provider too, and one provider has one
         rows = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
-        self.assertEqual([row['status'] for row in rows], ['needs_answer', 'needs_answer', 'ready', 'needs_answer'])
+        self.assertEqual([row['status'] for row in rows],
+                         ['needs_answer', 'needs_answer', 'needs_review', 'needs_answer'])
+        self.assertEqual(rows[2]['studio_reason'], result.TWO_PRIMARIES.format(others='L2 and M1', provider='crna'))
+        self.assertEqual([row.get('studio_reason') for row in rows[:2] + rows[3:]], [None] * 3)
         # every other round: release 2's rule, the round asking or not
         plain, _state = self.outcome(lines, reviews, [missed], questions=[], anesthesia=False)
         self.assertEqual([(row['status'], row.get('studio_reason')) for row in plain['codes']],
@@ -4321,3 +4330,104 @@ class BlockChecksTests(SimpleTestCase):
             with self.subTest(kwargs=kwargs):
                 (row,) = combine(reader, checker, diagnoses=True, **kwargs)['codes']
                 self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+
+
+class CrossLineChecksTests(SimpleTestCase):
+    """The anesthesia build's S5, item 1 (the plan's section 6, its last three checks): across an anesthesia round's
+    lines - those it has not ruled not_supported, whose blocks read - one primary time line per provider, an add-on
+    naming a listed primary, and one code on two providers' time lines with equal minutes. A ready line one of them
+    holds goes to needs_review with CPT Studio's sentence naming the other lines; a line of any other status keeps it.
+    Keyed on what the blocks declare - kind, provider, add_on_to, minutes - and the codes as the lines write them, never
+    on a code family or a code list. Synthetic values in the code shape, never coding advice."""
+
+    APPENDIX = '00840'  # synthetic test values in the code shape
+
+    @staticmethod
+    def time(provider='crna', *, minutes=93, segments=(('14:05', '15:38'),), add_on_to=None):
+        return f.anesthesia(provider=provider, minutes=minutes, segments=segments, add_on_to=add_on_to)
+
+    @staticmethod
+    def qualifying(add_on_to):
+        return f.anesthesia('qualifying', add_on_to=add_on_to, segments=(), minutes=None)
+
+    def rows(self, *lines, missed=(), answered=True):
+        """{label: (status, CPT Studio's reason)} of an answered round (by default) of ``lines`` - each (code,
+        status, block) - agreed to exactly, and ``missed`` the checker's missed codes; the DX round of the same answers
+        holding none of them."""
+        reader, checker = round_of([coded(code, status, block) for code, status, block in lines], missed=list(missed))
+        combined = combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)
+        plain = combine(stripped(reader), stripped(checker, 'missed_codes'), diagnoses=True)
+        self.assertFalse([row for row in plain['codes'] if 'studio_reason' in row])  # a DX round reads none of it
+        return {row['line']: (row['status'], row.get('studio_reason')) for row in combined['codes']}
+
+    def test_s5_one_primary_time_line_per_provider(self):
+        found = self.rows((self.APPENDIX, 'ready', self.time()), ('01999', 'ready', self.time()))
+        self.assertEqual(found, {'L1': ('needs_review', result.TWO_PRIMARIES.format(others='L2', provider='crna')),
+                                 'L2': ('needs_review', result.TWO_PRIMARIES.format(others='L1', provider='crna'))})
+        found = self.rows(*[(code, 'ready', self.time()) for code in (self.APPENDIX, '01999', '01402')])
+        self.assertEqual(found['L1'],
+                         ('needs_review', result.TWO_PRIMARIES.format(others='L2 and L3', provider='crna')))
+        # two providers, an add-on of the same provider, and a line the round rules not_supported are no second primary
+        for second in (('01999', 'ready', self.time('anesthesiologist')),
+                       ('01953', 'ready', self.time(add_on_to='L1', minutes=30, segments=(('15:38', '16:08'),))),
+                       ('00811', 'not_supported', f.anesthesia(provider='crna', segments=(), minutes=None))):
+            with self.subTest(second=second[:2]):
+                self.assertEqual(self.rows((self.APPENDIX, 'ready', self.time()), second)['L1'], ('ready', None))
+        # a waiting line of the same provider counts, and stays waiting: the ready one goes to a person
+        found = self.rows((self.APPENDIX, 'ready', self.time()), ('01999', 'needs_answer', self.time()))
+        self.assertEqual(found, {'L1': ('needs_review', result.TWO_PRIMARIES.format(others='L2', provider='crna')),
+                                 'L2': ('needs_answer', None)})
+
+    def test_s5_an_add_on_names_a_listed_primary(self):
+        primary = (self.APPENDIX, 'ready', self.time())
+        self.assertEqual(self.rows(primary, ('99100', 'ready', self.qualifying('L1'))),
+                         {'L1': ('ready', None), 'L2': ('ready', None)})
+        for name, lines, text in (
+                ('no such line', [primary, ('99100', 'ready', self.qualifying('L5'))], result.ADD_ON_NO_LINE),
+                ('itself', [primary, ('99100', 'ready', self.qualifying('L2'))], result.ADD_ON_TO_AN_ADD_ON),
+                ('an add-on', [primary, ('01953', 'ready', self.time(add_on_to='L1', minutes=30,
+                                                                     segments=(('15:38', '16:08'),))),
+                               ('99100', 'ready', self.qualifying('L2'))], result.ADD_ON_TO_AN_ADD_ON),
+                ('not supported', [(self.APPENDIX, 'not_supported', self.time()),
+                                   ('99100', 'ready', self.qualifying('L1'))], result.ADD_ON_TO_NOT_SUPPORTED),
+                ('unread', [(self.APPENDIX, 'ready', {**self.time(), 'mode': 'MAC'}),
+                            ('99100', 'ready', self.qualifying('L1'))], result.ADD_ON_TO_UNREAD)):
+            with self.subTest(name):
+                held = self.rows(*lines)
+                label = f'L{len(lines)}'
+                named = lines[-1][2]['add_on_to']
+                self.assertEqual(held[label], ('needs_review', text.format(primary=named)))
+        # a waiting add-on is not moved; a missed code naming a listed primary is read the same way, never ready
+        held = self.rows(primary, ('99100', 'needs_answer', self.qualifying('L5')))
+        self.assertEqual(held['L2'], ('needs_answer', None))
+        missed = f.anesthetized(r.missed('99135', 'ready', units=None), self.qualifying('L5'))
+        self.assertEqual(self.rows(primary, missed=[missed])['M1'][0], 'needs_review')
+
+    def test_s5_one_code_on_two_providers_time_lines_has_equal_minutes(self):
+        crna = (self.APPENDIX, 'ready', self.time())
+        doctor = (self.APPENDIX, 'ready', self.time('anesthesiologist', minutes=90, segments=(('14:05', '15:35'),)))
+        text = result.MINUTES_APART.format(code=self.APPENDIX, lines='L1, L2', minutes='93, 90')
+        self.assertEqual(self.rows(crna, doctor), {'L1': ('needs_review', text), 'L2': ('needs_review', text)})
+        self.assertEqual(self.rows(crna, (self.APPENDIX, 'ready', self.time('anesthesiologist'))),
+                         {'L1': ('ready', None), 'L2': ('ready', None)})
+        # a waiting line of the other provider counts and stays waiting; a line with no minutes differs too
+        self.assertEqual(self.rows(crna, (self.APPENDIX, 'needs_answer', doctor[2]))['L1'], ('needs_review', text))
+        none = (self.APPENDIX, 'needs_answer', self.time('anesthesiologist', minutes=None, segments=()))
+        self.assertEqual(self.rows(crna, none)['L1'],
+                         ('needs_review', result.MINUTES_APART.format(code=self.APPENDIX, lines='L1, L2',
+                                                                      minutes='93, none')))
+        # two codes, or one provider (the primary check's), are no such pair
+        self.assertEqual(self.rows(crna, ('01999', 'ready', doctor[2]))['L1'], ('ready', None))
+
+    def test_s5_the_cross_line_sentences_follow_the_line_s_own_and_round_1_s_time_lines_are_the_floor_s(self):
+        found = self.rows((self.APPENDIX, 'ready', self.time(minutes=95)),
+                          (self.APPENDIX, 'ready', self.time()))
+        self.assertEqual(found['L1'], ('needs_review', ' '.join([
+            result.TIMES_NOT_THE_SUM.format(minutes=95, total=93),
+            result.TWO_PRIMARIES.format(others='L2', provider='crna')])))
+        # round 1, asking nothing: the time lines are the floor's (DIRECTION_UNASKED); the qualifying line naming no
+        # listed primary, ready, is held
+        found = self.rows((self.APPENDIX, 'ready', self.time()), ('99100', 'ready', self.qualifying('L7')),
+                          answered=False)
+        self.assertEqual(found, {'L1': ('needs_review', result.DIRECTION_UNASKED),
+                                 'L2': ('needs_review', result.ADD_ON_NO_LINE.format(primary='L7'))})
