@@ -129,6 +129,13 @@ class LiveCountTests(SimpleTestCase):
         self.assertIsNone(self.count(bare))
         self.assertEqual(bare.refused_count, client.CountRefusal(http_status=429, error_type='', error_code='',
                                                                  detail='error (HTTP 429)'))
+        # R46-LENS-5: an edge's page in the API's place, the clinical lens's case - recorded so, and no hold
+        edge, _ = live(lambda r: httpx2.Response(429, text='<html><body>Error 1015: You are being rate limited'
+                                                          '</body></html>', headers={'content-type': 'text/html'}))
+        self.assertIsNone(self.count(edge))
+        self.assertEqual((edge.refused_count.http_status, edge.refused_count.error_type,
+                          edge.refused_count.error_code), (429, '', ''))
+        self.assertEqual(client.count_hold_reason(429, '', ''), '')
 
     def test_a_count_that_ended_otherwise_records_no_refusal_and_the_next_count_forgets_the_last(self):
         coder, captured = live(answered(401, 'authentication_error'), timed_out, counted(4321))
@@ -242,14 +249,22 @@ def account_cases() -> list:
         ('no permission', refusal(403, 'permission_error'), None, 'permission', 'count'),
         ('the model not available to the account', refusal(404, 'not_found_error'), None, 'refused', 'count'),
         ('a 429 of an account type', refusal(429, 'billing_error'), None, 'quota', 'count'),
-        ('a 429 with no type', refusal(429, ''), None, 'quota', 'count'),
         ('the spend cap', refusal(429, 'rate_limit_error', client.SPEND_CAP_CODE), None, 'quota', 'count'),
+        # R46-LENS-4: every spend-limit code the pinned SDK documents, the contract's among them
+        ('the contract spend limit', refusal(429, 'rate_limit_error', 'contract_spend_limit_reached'), None, 'quota',
+         'count'),
+        ('a linked organization spend limit', refusal(402, 'billing_error', 'linked_organization_spend_limit_reached'),
+         None, 'quota', 'count'),
+        ('a 429 whose code names a spend limit and no type', refusal(429, '', 'enforced_spend_limit_reached'), None,
+         'quota', 'count'),
         ('a 400 the control shares (no credit left)', refusal(400, 'invalid_request_error'),
          refusal(400, 'invalid_request_error', message='Your credit balance is too low (synthetic)'), 'account', 'control'),
         ('a 400 whose control is refused the key', refusal(400, 'invalid_request_error'),
          refusal(401, 'authentication_error'), 'auth', 'control'),
         ('a 400 whose control meets the spend cap', refusal(400, 'invalid_request_error'),
          refusal(429, 'rate_limit_error', client.SPEND_CAP_CODE), 'quota', 'control'),
+        ('a 400 whose control meets the contract spend limit', refusal(400, 'invalid_request_error'),
+         refusal(429, 'rate_limit_error', 'contract_spend_limit_reached'), 'quota', 'control'),
     ]
 
 
@@ -321,6 +336,13 @@ class AccountRefusalTests(CountCase):
             ('a 400 whose coder has no control', RefusedWithoutControl(refusal(400, 'invalid_request_error')), False),
             ('a rate limit', RefusedCoder(refusal(429, 'rate_limit_error'), refusal(400, 'invalid_request_error')),
              False),
+            # R46-LENS-5: a 429 with no error type - a body that is not the API's error, an edge's rate-limit page -
+            # is no evidence of the account: busy, as every failed count was in release 4.5
+            ('a 429 with no type', RefusedCoder(refusal(429, ''), refusal(400, 'invalid_request_error')), False),
+            ('a 400 whose control met a 429 with no type', RefusedCoder(refusal(400, 'invalid_request_error'),
+                                                                        refusal(429, '')), True),
+            ('a ramp limit', RefusedCoder(refusal(429, 'rate_limit_error', 'ramp_limit_exceeded'),
+                                          refusal(400, 'invalid_request_error')), False),
             ('an overload', RefusedCoder(refusal(529, 'overloaded_error'), refusal(400, 'invalid_request_error')),
              False),
             ('a server error', RefusedCoder(refusal(500, 'api_error'), refusal(400, 'invalid_request_error')), False),

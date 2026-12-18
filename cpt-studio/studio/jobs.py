@@ -15,7 +15,8 @@ reconcile; a stage that died is settled as it would have settled itself, never c
 
 A count the account refused (release 4.6, R46-7; the owner's D1062 finding). With no count nothing is sent, as ever;
 a count the API refused for the ACCOUNT - by its status and type (401, 402, 403, 404, the account error types, a 429
-that is not a rate limit), the documented spend cap's code, or, for a 400 invalid_request_error only, a free control
+whose type is not a rate limit's - one with no type is no evidence, R46-LENS-5), a documented spend limit's code
+(R46-LENS-4: every one the pinned SDK lists), or, for a 400 invalid_request_error only, a free control
 count of a request with no document in it refused as well (account_refusal) - is held (held_count): a run of its own
 purpose, COUNT_REFUSED, never sent and costing nothing, and the InterpreterHold naming it, so every practice's coding
 pauses until an operator releases it with a note (D39's precedent), and the member reads that coding is paused, never
@@ -614,11 +615,12 @@ class AccountRefusal(NamedTuple):
 
 def account_refusal(coder, refusal, *, encounter, round_, purpose, effort) -> AccountRefusal:
     """Whether ``refusal`` - the API's refusal of ``purpose``'s token count or send (a client.CountRefusal) - was the
-    ACCOUNT's, from its status, type and stable code alone, never the API's prose: client.hold_reason's (401, 402, 403,
-    404, the account error types, a 429 that is not a rate limit, the documented spend cap) - or, for a 400
-    invalid_request_error only, which a document's own refusal shares, the coder's free control count of a request
-    with no document in it (client.LiveCoder.count_control) refused as well: its own hold_reason, or ACCOUNT where it
-    is refused with that 400 too. The control's provider.counting row is written before it is asked, as every count's
+    ACCOUNT's, from its status, type and stable code alone, never the API's prose: client.count_hold_reason's (401,
+    402, 403, 404, the account error types, a 429 whose type is not a rate limit's - never one with no type, an edge's
+    page: R46-LENS-5 - and the documented spend limits, R46-LENS-4) - or, for a 400 invalid_request_error only,
+    which a document's own refusal shares, the coder's free control count of a request with no document in it
+    (client.LiveCoder.count_control) refused as well: its own count_hold_reason, or ACCOUNT where it is refused with
+    that 400 too. The control's provider.counting row is written before it is asked, as every count's
     (D4), and nothing is asked when that row cannot be written. A control that counts, cannot tell or is refused for
     the moment (a rate limit, an overload, a server error), and a coder with no control count, decide nothing (''):
     a hold stops every practice until an operator acts, so a document's own 400 must never set one. ``round_`` is None
@@ -626,7 +628,7 @@ def account_refusal(coder, refusal, *, encounter, round_, purpose, effort) -> Ac
     from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
     status = getattr(refusal, 'http_status', None)
     error_type = getattr(refusal, 'error_type', '') or ''
-    reason = fable_client.hold_reason(status, error_type, getattr(refusal, 'error_code', '') or '')
+    reason = fable_client.count_hold_reason(status, error_type, getattr(refusal, 'error_code', '') or '')
     if reason:
         return AccountRefusal(reason, refusal, None)
     control_count = getattr(coder, 'count_control', None)
@@ -642,7 +644,7 @@ def account_refusal(coder, refusal, *, encounter, round_, purpose, effort) -> Ac
         return AccountRefusal('', refusal, None)
     if not isinstance(control, fable_client.CountRefusal):
         return AccountRefusal('', refusal, None)
-    held = fable_client.hold_reason(control.http_status, control.error_type, control.error_code)
+    held = fable_client.count_hold_reason(control.http_status, control.error_type, control.error_code)
     if not held and control.http_status == 400 and control.error_type == fable_client.INVALID_REQUEST_TYPE:
         held = fable_client.ACCOUNT
     return AccountRefusal(held, control, control) if held else AccountRefusal('', refusal, None)

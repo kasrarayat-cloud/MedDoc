@@ -69,10 +69,15 @@ HOLD_STATUS = {401: AUTH, 402: QUOTA, 403: PERMISSION, 404: REFUSED}
 HOLD_TYPE = {'authentication_error': AUTH, 'permission_error': PERMISSION, 'billing_error': QUOTA}
 RATE_LIMIT_TYPE, OVERLOADED_TYPE = 'rate_limit_error', 'overloaded_error'
 DOCUMENT_TYPES = ('invalid_request_error', 'request_too_large')
-# Release 4.6 (R46-7): the documented monthly spend cap - a 429 rate_limit_error whose stable code (the error body's
-# error.details.error_code) names it is the account's, not a rate limit: a quota hold, read from the code, never from
-# the API's prose
+# Release 4.6 (R46-7): the documented spend limits - a refusal whose stable code (the error body's
+# error.details.error_code) names one, at the status the pinned SDK documents it with, is the account's, not a rate
+# limit: a quota hold, read from the code, never from the API's prose. The repair round (the clinical lens's
+# R46-LENS-4): every spend-limit code anthropic 2.11.0's error-class table lists (anthropic._error_classes; its test
+# reads that table and fails on one not here) - the monthly cap, a contract's spend limit and a linked organization's -
+# where release 4.6 read the monthly cap alone and a contract's refusal was "busy"
 SPEND_CAP_CODE = 'enforced_spend_limit_reached'
+SPEND_LIMIT_CODES = {SPEND_CAP_CODE: 429, 'contract_spend_limit_reached': 429,
+                     'linked_organization_spend_limit_reached': 402}  # code -> the status it is documented with
 INVALID_REQUEST_TYPE = 'invalid_request_error'
 # InterpreterHold.reason of a 400 invalid_request_error - which no status or type tells from a document's own refusal -
 # when a free count of a request with no document in it (the control count) is refused so too: the account's,
@@ -200,9 +205,10 @@ def error_code(body) -> str:
 
 
 def hold_reason(status: Optional[int], error_type: str, error_code: str = '') -> str:
-    """The hold an error sets (3.3), or ''. Release 4.6 (R46-7): first, the documented spend cap - a 429 whose stable
-    code (``error_code``) names it - is a quota hold; then the rules as before."""
-    if status == 429 and error_code == SPEND_CAP_CODE:
+    """The hold an error sets (3.3), or ''. Release 4.6 (R46-7): first, a documented spend limit - a stable code
+    (``error_code``) of SPEND_LIMIT_CODES, at the status it is documented with - is a quota hold; then the rules as
+    before."""
+    if error_code and SPEND_LIMIT_CODES.get(error_code) == status:
         return QUOTA
     if status in HOLD_STATUS:
         return HOLD_STATUS[status]
@@ -213,10 +219,21 @@ def hold_reason(status: Optional[int], error_type: str, error_code: str = '') ->
     return ''
 
 
+def count_hold_reason(status: Optional[int], error_type: str, error_code: str = '') -> str:
+    """Release 4.6 (R46-7): the hold a refused token count sets - the count's own or the control count's
+    (studio.jobs.account_refusal) - on positive evidence of the account alone: hold_reason's, except that a 429 with no
+    error type and no spend-limit code of its status (a body that is not the API's error: an edge's rate-limit page -
+    the clinical lens's R46-LENS-5) is no evidence, so its round stays busy, as every failed count's was in release
+    4.5. A send keeps hold_reason's reading of such a 429 (release 4.5's; Dictation's note writer shares it)."""
+    if status == 429 and not error_type and SPEND_LIMIT_CODES.get(error_code) != status:
+        return ''
+    return hold_reason(status, error_type, error_code)
+
+
 def status_outcome(exc: anthropic.APIStatusError, *, latency_ms: Optional[float] = None,
                    request_id: str = '', spend_cap: bool = False) -> Outcome:
     """The outcome of an HTTP error, or of an error event inside the stream (its status is then the stream's).
-    ``spend_cap`` (release 4.6, R46-7): read the documented spend cap's code too (hold_reason) - the coder's own sends
+    ``spend_cap`` (release 4.6, R46-7): read the documented spend limits' codes too (hold_reason) - the coder's own sends
     do (LiveCoder.send); Dictation's note writer, which shares this reading, keeps release 4.5's, for Dictation is not
     in this release."""
     status = exc.status_code

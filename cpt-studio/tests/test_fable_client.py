@@ -210,6 +210,9 @@ class LiveTests(SimpleTestCase):
         outcome = self.send(spend_capped())
         self.assertEqual((outcome.state, outcome.failure_kind, outcome.hold, outcome.http_status),
                          ('failed', HOLD, 'quota', 429))
+        # R46-LENS-4: a contract's spend limit too, which release 4.6 had read as a rate limit, busy
+        outcome = self.send(spend_capped('contract_spend_limit_reached'))
+        self.assertEqual((outcome.state, outcome.failure_kind, outcome.hold), ('failed', HOLD, 'quota'))
         for code in (None, 'another_code', 7, ''):
             with self.subTest(code=code):
                 outcome = self.send(spend_capped(code))
@@ -243,6 +246,11 @@ class AccountCodeTests(SimpleTestCase):
     def test_the_spend_cap_is_a_quota_hold_on_a_429_only_and_every_rule_before_it_stands(self):
         self.assertEqual(client.SPEND_CAP_CODE, 'enforced_spend_limit_reached')
         self.assertEqual(client.hold_reason(429, 'rate_limit_error', 'enforced_spend_limit_reached'), 'quota')
+        # R46-LENS-4: every spend-limit code the pinned SDK documents, each at its own documented status
+        self.assertEqual(client.hold_reason(429, 'rate_limit_error', 'contract_spend_limit_reached'), 'quota')
+        self.assertEqual(client.hold_reason(402, 'billing_error', 'linked_organization_spend_limit_reached'), 'quota')
+        self.assertEqual(client.hold_reason(400, 'invalid_request_error', 'contract_spend_limit_reached'), '')
+        self.assertEqual(client.hold_reason(429, 'rate_limit_error', 'ramp_limit_exceeded'), '')  # a rate limit
         self.assertEqual(client.hold_reason(429, 'rate_limit_error'), '')
         self.assertEqual(client.hold_reason(429, 'rate_limit_error', 'another_code'), '')
         self.assertEqual(client.hold_reason(400, 'invalid_request_error', 'enforced_spend_limit_reached'), '')
@@ -255,6 +263,52 @@ class AccountCodeTests(SimpleTestCase):
                 self.assertEqual(client.hold_reason(status, error_type), reason)
                 self.assertEqual(client.hold_reason(status, error_type, ''), reason)
         self.assertEqual(client.ACCOUNT, 'account')  # the control count's hold (studio.jobs.account_refusal)
+
+    def test_every_spend_limit_code_the_pinned_sdk_documents_is_the_accounts(self):
+        # the clinical lens's R46-LENS-4: the SDK's error-class table (anthropic 2.11.0's _error_classes, which maps a
+        # status and stable code to the class it raises) documents a contract's spend limit beside the monthly cap,
+        # and release 4.6 read only the cap - a contract's refusal was "busy". The codes are written in client.py;
+        # this reads the SDK's own table and fails on any code it lists that names a spend limit and client.py does
+        # not read as the account's - except the Admin API's refusal to WRITE spend limits, never a send or a count's
+        from anthropic import _error_classes
+        named = {(status, code) for status, code in _error_classes.ERROR_CLASSES if code and 'spend' in code}
+        not_a_refusal_of_a_send = {(403, 'spend_limits_admin_api_writes_not_enabled')}  # 403: a hold by status anyway
+        documented = named - not_a_refusal_of_a_send
+        self.assertIn((429, 'enforced_spend_limit_reached'), documented)  # the control: the table is read
+        self.assertIn((429, 'contract_spend_limit_reached'), documented)
+        self.assertEqual({(status, code) for code, status in client.SPEND_LIMIT_CODES.items()}, documented)
+        self.assertLessEqual(not_a_refusal_of_a_send, named)  # still there, so still a decision of this test's
+        for status, code in sorted(documented):
+            with self.subTest(code=code):
+                cls = _error_classes.ERROR_CLASSES[(status, code)]
+                self.assertTrue(issubclass(cls, (anthropic.RateLimitError, anthropic.PaymentRequiredError)))
+                for error_type in ('rate_limit_error', 'billing_error', ''):
+                    self.assertEqual(client.hold_reason(status, error_type, code), 'quota')
+                    self.assertEqual(client.count_hold_reason(status, error_type, code), 'quota')
+                # on the coder's own sends, as the SDK raises it
+                raised = cls(f'Error code: {status}', response=FakeResponse(status), body={
+                    'type': 'error', 'error': {'type': 'rate_limit_error' if status == 429 else 'billing_error',
+                                               'message': 'synthetic', 'details': {'error_code': code}}})
+                outcome = client.status_outcome(raised, spend_cap=True)
+                self.assertEqual((outcome.failure_kind, outcome.hold), (HOLD, 'quota'))
+
+    def test_a_count_holds_only_on_positive_evidence_and_a_429_with_no_type_is_none(self):
+        # the clinical lens's R46-LENS-5: a 429 that carries no error type - a body that is not the API's error JSON,
+        # an edge's rate-limit page - is no evidence that the account refused a count; it stays busy, as every failed
+        # count was in release 4.5. A count reads hold_reason's every other rule; the send path keeps release 4.5's
+        # reading of it (and Dictation's note writer, which shares it, too)
+        self.assertEqual(client.count_hold_reason(429, ''), '')
+        self.assertEqual(client.count_hold_reason(429, '', ''), '')
+        self.assertEqual(client.hold_reason(429, ''), 'quota')  # the send path, as release 4.5
+        for status, error_type, code, reason in ((401, '', '', 'auth'), (402, '', '', 'quota'), (403, '', '', 'permission'),
+                                                 (404, '', '', 'refused'), (429, 'billing_error', '', 'quota'),
+                                                 (429, 'overloaded_error', '', 'quota'), (429, 'rate_limit_error', '', ''),
+                                                 (429, '', 'enforced_spend_limit_reached', 'quota'),
+                                                 (429, '', 'contract_spend_limit_reached', 'quota'),
+                                                 (500, 'authentication_error', '', 'auth'), (529, '', '', ''),
+                                                 (400, 'invalid_request_error', '', '')):
+            with self.subTest(status=status, error_type=error_type, code=code):
+                self.assertEqual(client.count_hold_reason(status, error_type, code), reason)
 
     def test_dictations_note_writer_keeps_release_4_5s_reading_of_the_spend_cap(self):
         # Dictation's note sends share status_outcome (dictation/note/request.py) and are not in this release (R46-7):
