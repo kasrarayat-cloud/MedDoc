@@ -409,7 +409,18 @@ problems) that is not text - an object, a list, a number, true or false, or null
 pointer written as an object left its line ready with no gap named. What reads of it still reads as before: an integer
 modifier or id as its decimal string, a question object as the question it writes, a pointer naming no line kept for
 the console, a reader that cannot show such an item (a line's modifiers, a question's affects) making the answer
-Unreadable. Every round that is not an anesthesia round is read exactly as before.
+Unreadable. R11-3: the values inside a line's anesthesia block are checked against the shapes the form gives them -
+kind, provider and mode text; segments a list of {start, stop} objects of text; add_on_to, date and physical_status
+text or null; minutes a whole number or null; procedure null or {quote: text, page: a whole number or null} -: the
+block is walked as any object of the form is, so each field it leaves out is a named gap (GAP_KEY; the block's own
+reading read such a block as no block, the unread block's rule, and named no gap) and each value in another shape a
+gap where it stands. What it holds keeps its own reading (anesthesia_block): minutes written as ASCII digits are
+still stored as their number (S2-CLIN-4), now with the gap named; a block that does not read keeps the unread block's
+rule and its 'as written' line, the gap named beside them when a shape caused it, and a value of its shape outside its
+values (a kind or a mode no value of the form names, a date that is no day) or a key outside the fields leaves the
+block unread as before, no gap. Null, an empty list and blank text written as a whole value still mean nothing there,
+a marker naming no line (L0, D0) still leaves the sections unread, and Clarification 8's third bullet stands. Every
+round that is not an anesthesia round is read exactly as before.
 """
 from __future__ import annotations
 
@@ -596,9 +607,12 @@ _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM
 # in each text or the import fails -, so a key the form requires is read from the text the coder is sent and never
 # written here a second time; the keys of it no reader reads (the reader's document_kind and services_found, a
 # review's correct_anesthesia, which is not read at this revision) left out of the gaps, and each line's anesthesia
-# block, whose key is required like any other (present; null still no block) while what it holds keeps its own reading
-# (anesthesia_block), never walked here (S2's ninth repair, R9-4, the lead's D1103, the rulings' Clarification 8: the
-# block key was left out of the gaps until then, so a block written under another key read as no block, unnamed); the
+# block, whose key is required like any other (present; null still no block: S2's ninth repair, R9-4, the lead's
+# D1103, the rulings' Clarification 8 - the block key was left out of the gaps until then, so a block written under
+# another key read as no block, unnamed) while what it holds keeps its own reading (anesthesia_block) - and, S2's
+# eleventh repair (R11-3, the lead's D1108, the rulings' Clarification 10), is walked as any object of the form is,
+# each field required and each value in the shape the form gives it (it was never walked until then, so a field left
+# out, or minutes written as text, named no gap); the
 # lists of the diagnosis part, a gap in which leaves the round's diagnoses unread; CPT Studio's own reason on a line of
 # a round with a gap - what could not be read, never that the line needs a person (as SECTIONS_UNREAD and
 # ANESTHESIA_UNREAD say it) -; and what the round's problems keep of each gap, naming the answer as the office is told
@@ -606,10 +620,11 @@ _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM
 # R9-5) a value that is neither a list nor null where the form gives a list of objects; and (the tenth repair, R10-2,
 # the lead's D1105, the rulings' Clarification 9) any value present in a shape the form does not give its key - a
 # list or an object where it gives a code or a word, a single value where it gives a list (of objects or of words), a
-# number for a code or a word, text where it gives a whole number, no object where it gives a line's block
+# number for a code or a word, text where it gives a whole number, no object where it gives a line's block (or a
+# block's procedure) - its items (the eleventh repair, R11-2: an item of a list of words that is not text) and a
+# block's own values (R11-3) among them
 _FORM_LEAD = 'Use this shape:\n\n'
 _FORM_UNREAD = ('document_kind', 'services_found', CORRECT_ANESTHESIA)
-_FORM_OWN = (ANESTHESIA_BLOCK,)
 _UNWRITTEN = object()  # a key an answer left out (R9-4): no value a parsed answer can hold
 _DIAGNOSIS_PART = ('diagnoses', 'diagnosis_reviews', 'missed_diagnoses')
 ANSWER_PART_UNREAD = "Part of the reply's final answer is missing, so it could not be read in full."
@@ -938,7 +953,8 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     S2's eleventh repair (the lead's D1108, the rulings' Clarification 10; module docstring), with ``anesthesia`` alone:
     studio.jobs reads the sections past a list a gap broke from the first item it took on (R11-1: round_reads,
     GapLines.takes); and an item of a list of words that is not text is a gap where it stands (R11-2: form_gaps), what
-    reads of it read as before."""
+    reads of it read as before, as is a field a line's block leaves out or a value of it in another shape (R11-3), the
+    block keeping its own reading."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -1179,7 +1195,8 @@ class FormGap(NamedTuple):
     form gives one (S2's eighth repair, the lead's D1096; form_gaps), or a value that is no list where the form gives a
     list of objects (S2's ninth repair, R9-5, the lead's D1103), or any value present in a shape the form does not give
     its key (S2's tenth repair, R10-2, the lead's D1105: GAP_TEXT, GAP_NUMBER, GAP_LIST, GAP_OBJECT), an item of a list
-    of words that is not text among them (S2's eleventh repair, R11-2, the lead's D1108: GAP_TEXT)."""
+    of words that is not text among them (S2's eleventh repair, R11-2, the lead's D1108: GAP_TEXT), and a field a
+    line's block leaves out or writes in another shape (R11-3)."""
     answer: str  # 'reader' or 'checker'
     part: str  # the answer's key it is in: its own, or the list it is an item of ('codes', 'missed_diagnoses' ..)
     text: str  # as the round's problems keep it (GAP_KEY, GAP_OBJECT, GAP_LIST)
@@ -1208,12 +1225,12 @@ if not set(_DIAGNOSIS_PART) <= set(ANESTHESIA_FORMS['reader']) | set(ANESTHESIA_
 
 def _form_leaves(form: object) -> list:
     """S2's tenth repair (R10-2): every leaf of ``form`` that the gap walk judges by its shape - each value of a key
-    that is neither an object nor a list, the keys no reader reads and each line's block aside, and each item of a list
-    that is not a list of objects."""
+    that is neither an object nor a list, the keys no reader reads aside (S2's eleventh repair, R11-3: each line's
+    block's own values among them, walked now), and each item of a list that is not a list of objects."""
     out = []
     if isinstance(form, dict):
         for key, shape in form.items():
-            if key not in _FORM_UNREAD and key not in _FORM_OWN:
+            if key not in _FORM_UNREAD:
                 out += _form_leaves(shape)
     elif isinstance(form, list):
         out += _form_leaves(form[0]) if form and isinstance(form[0], dict) else list(form)
@@ -1276,7 +1293,11 @@ def form_gaps(reader: object, checker: object) -> list[FormGap]:
     answer's own keys, each item of a list whose form is a list of objects, and each quote; and each such item that is
     no object. Each line's anesthesia block key is one of them (S2's ninth repair, R9-4, the lead's D1103, the rulings'
     Clarification 8: present, null still no block, so a block written under another key, or left out, is a gap); what
-    it holds is never walked here - the block keeps its own reading (anesthesia_block; _FORM_OWN). Where the form gives
+    it holds keeps the block's own reading (anesthesia_block) and - S2's eleventh repair, R11-3, the lead's D1108, the
+    rulings' Clarification 10 - is walked as any object of the form is: each field it leaves out a gap (GAP_KEY; the
+    block's own reading reads such a block as no block, and named nothing until then), each value in a shape the form
+    does not give it a gap where it stands (minutes written as digits among them, stored as their number all the
+    same), a procedure written null nothing there. Where the form gives
     a list of objects, a list is walked item by item and null is nothing there; any other value is a gap of its own
     (R9-5: GAP_LIST), never walked as a list of one, whatever the readers make of it - and they make three things of
     it: the diagnosis lists read a single value as a list of one (_dx_items) and the top-level questions a single object
@@ -1316,13 +1337,14 @@ def _form_gaps(form: object, value: object, role: str, part: str, where: tuple, 
             if key not in value:
                 within = f" in {', '.join(where)}" if where else ''
                 out.append(FormGap(role, part or key, GAP_KEY.format(answer=_ANSWERS[role], key=key, where=within)))
-            elif key in _FORM_OWN:  # S2's ninth repair (R9-4): what a block key holds is the block's own reading
-                # (anesthesia_block), never walked here; S2's tenth repair (R10-2): written as no object - and not null,
-                # which is no block - it is in a shape the form does not give it, a gap beside that reading
-                if value[key] is not None and not isinstance(value[key], dict):
-                    out.append(FormGap(role, part or key, GAP_OBJECT.format(answer=_ANSWERS[role],
-                                                                            where=', '.join(where + (key,)))))
-            else:
+            elif value[key] is None:  # null, a key's whole value, is nothing there - a line's block (no block, S2's
+                # ninth repair, R9-4) and a block's procedure (S2's eleventh repair, R11-3) as every list, code and word
+                continue
+            else:  # S2's eleventh repair (R11-3, the lead's D1108, the rulings' Clarification 10): a line's block is
+                # walked as any object of the form is - a field it leaves out a gap (GAP_KEY), a value in a shape the
+                # form does not give it a gap where it stands, minutes written as digits among them -, while what it
+                # holds keeps the block's own reading (anesthesia_block); written as no object it is a gap where it
+                # stands (S2's tenth repair, R10-2: GAP_OBJECT), beside the unread block's rule
                 _form_gaps(shape, value[key], role, part or key, where + (key,), out)
     elif isinstance(form, list):
         if value is None:  # nothing there, read as before
@@ -2990,7 +3012,10 @@ def anesthesia_block(value: object) -> Optional[dict]:
     block that lacks one, or a procedure that lacks its page, is no block, never read as null there (it was read as null
     until then). Lenient as the diagnoses are (D-F-6): it never makes an answer Unreadable, and it converts nothing but
     minutes written as digits, stored as their whole number - a block that reads is the block as written, every field
-    present; minutes stay minutes and never become units (the plan's settlement a)."""
+    present; minutes stay minutes and never become units (the plan's settlement a). S2's eleventh repair (R11-3, the
+    lead's D1108, the rulings' Clarification 10): this reading is unchanged, and beside it the gap walk names each field
+    a block leaves out and each value in a shape the form does not give it (form_gaps) - minutes written as digits
+    among them, read here as their number all the same."""
     if not isinstance(value, dict) or not set(value) <= set(ANESTHESIA_FIELDS):
         return None
     if any(field not in value for field in ANESTHESIA_FIELDS):  # S2's eighth repair (D1096): every field the form

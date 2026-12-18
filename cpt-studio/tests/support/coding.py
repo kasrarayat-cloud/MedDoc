@@ -197,11 +197,12 @@ def anesthetized(row, block=None):
 # reads as before, but where a key's presence is itself read: a line's diagnosis_pointers and a review's
 # correct_diagnosis_pointers are copied onto the row as written, an empty list there.
 # S2's ninth repair (the lead's D1103, the rulings' Clarification 8; R9-4): each line's anesthesia block key is required
-# too, while what it holds keeps the block's own reading and is never walked (_FORM_OWN, as result.py's), so a line that
-# leaves it out is given it as null - no block, the unread block's rule and its 'as written: null' line, exactly as its
-# absence was read until then (amended on purpose; the key left out is read in MissingKeyTests and BlockKeyTests,
-# through result.combine itself). A value is never reshaped: a single object where the form gives a list stays one (a
-# gap since the ninth repair, R9-5)
+# too, while what it holds keeps the block's own reading and is never filled here (_FORM_OWN), so a line that leaves it
+# out is given it as null - no block, the unread block's rule and its 'as written: null' line, exactly as its absence
+# was read until then (amended on purpose; the key left out is read in MissingKeyTests and BlockKeyTests, through
+# result.combine itself). S2's eleventh repair (R11-3): result.py now walks what a block holds, a field it leaves out a
+# gap - so a block is never filled here, its fields left out read as such (ABlockValueInAnotherShapeTests). A value is
+# never reshaped: a single object where the form gives a list stays one (a gap since the ninth repair, R9-5)
 _FORM_LEAD = 'Use this shape:\n\n'
 _FORM_LEFT_OUT = ('document_kind', 'services_found', 'correct_anesthesia')
 _FORM_OWN = ('anesthesia',)

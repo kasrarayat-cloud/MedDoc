@@ -802,7 +802,12 @@ RELEASE_3_BLOBS = {
     # round each item of a list of words the form gives that is not text is a gap where it stands, GAP_TEXT, what reads
     # of it reading as before; checked at import that the forms give such lists text alone; combine with
     # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was e7db5ac2)
-    'studio/fable/result.py': 'c5619f321083f9eb422c4cf3b5e3e79636e0bc25',
+    # (S2's eleventh repair, R11-3, 2026-12-18, the lead's D1108 - the rulings' Clarification 10: in an anesthesia
+    # round a line's block is walked as any object of the form is - a field it leaves out a gap, GAP_KEY, a value in
+    # another shape a gap where it stands, minutes written as digits stored as their number with the gap named - while
+    # it keeps its own reading (anesthesia_block, unchanged); combine with ``anesthesia`` only; no coder request's
+    # bytes move and no pin moves; it was c5619f32)
+    'studio/fable/result.py': '0640025c4b892d61ffb34f10af2b4d2281a380c5',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

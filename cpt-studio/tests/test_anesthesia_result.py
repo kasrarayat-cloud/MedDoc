@@ -151,6 +151,15 @@
   (or, where a reader cannot show such an item, the answer Unreadable as before); text, blank text among it, no gap.
   ReviewQuestionOfAWaitingLineTests' U2 - a question object written in a review's question_ids - is amended on
   purpose: a named gap now, the round held beside the question it still asks.
+  R11-3 (ABlockValueInAnotherShapeTests: the silent probe's minutes written as "27" kept): the values inside a line's
+  anesthesia block are checked against the shapes the form gives them - minutes written as digits a named gap, still
+  stored as their number, no line left ready; each block field left out a named gap (it named none: the block read as
+  no block, the unread block's rule alone), each value in another shape a gap where it stands, the block keeping its
+  own reading; null where allowed, an extra key and a value of the right shape outside its values no gap. Amended on
+  purpose where they pinned no gap: CombineTests' minutes written as digits (renamed: the gap named, the round held,
+  the minutes still 27) and its unread blocks' minutes written with a unit, BlockKeyTests' block leaving out its kind
+  (renamed: a named gap now), and the near misses' minutes with a unit (WaitingStaysWaitingTests,
+  TheTimeLineFloorTests, NearMissTimeBlockTests) - each its gap after its 'as written' line.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -455,9 +464,14 @@ class CombineTests(SimpleTestCase):
                     written = json.dumps(line.get('anesthesia'), ensure_ascii=False)
                     # S2's tenth repair, R10-2 (amended on purpose): a block written as no object is in a shape the
                     # form does not give it, a named gap after the line's 'as written' one - the unread block's rule
-                    # beside it, the round held as any gap holds it
+                    # beside it, the round held as any gap holds it; S2's eleventh repair, R11-3 (the lead's D1108;
+                    # amended on purpose): and minutes written with a unit are text where the form gives a whole
+                    # number, a named gap where they stand
                     shape = ([result.GAP_OBJECT.format(answer="coding review's", where='codes item 1, anesthesia')]
-                             if line.get('anesthesia') is not None and not isinstance(line['anesthesia'], dict) else [])
+                             if line.get('anesthesia') is not None and not isinstance(line['anesthesia'], dict)
+                             else [result.GAP_NUMBER.format(answer="coding review's",
+                                                            where='codes item 1, anesthesia, minutes')]
+                             if name == 'minutes with a unit' else [])
                     self.assertEqual(combined['problems'], plain['problems'] + [f'L1 {TIME} anesthesia details as '
                                                                                   f'written: {written}'] + shape)
                     # round 1: a ready line whose block, as written, declares a time line waits for the office as one
@@ -607,16 +621,22 @@ class CombineTests(SimpleTestCase):
                 self.assertNotIn('time_units', row)
                 self.assertNotIn('time_units', row['anesthesia'])
 
-    def test_minutes_written_as_digits_reach_the_row_as_a_number_and_hold_nothing(self):
-        # S2-CLIN-4: the block reads, so its ready line is not held, and the row keeps the minutes as an integer; the
-        # checker is listed the block exactly as the reader wrote it
+    def test_minutes_written_as_digits_reach_the_row_as_a_number_with_their_gap_named(self):
+        # S2-CLIN-4: the block reads, and the row keeps the minutes as an integer; the checker is listed the block
+        # exactly as the reader wrote it. S2's eleventh repair, R11-3 (the lead's D1108, the rulings' Clarification 10;
+        # amended on purpose - this test held nothing, the ready line left ready): minutes written as digits are text
+        # where the form gives a whole number, a named gap - still stored as their number, the round held, the line
+        # with CPT Studio's reason
         line = coded(TIME, 'ready', {**f.anesthesia(), 'minutes': '27'})
         reader, checker = round_of([line])
+        gap = result.GAP_NUMBER.format(answer="coding review's", where='codes item 1, anesthesia, minutes')
         # read as an answered round: in round 1 a ready time line waits for the office's answer - here, the round
         # asking nothing, a person (S2's fourth repair, R4-CLIN-3; amended on purpose) - its minutes read the same
-        (row,) = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
-        self.assertEqual((row['status'], row['anesthesia']['minutes'], row['units']), ('ready', 27, None))
-        self.assertNotIn('studio_reason', row)
+        combined = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
+        (row,) = combined['codes']
+        self.assertEqual((row['status'], row['anesthesia']['minutes'], row['units']), ('needs_review', 27, None))
+        self.assertEqual((row['studio_reason'], combined['problems'][-1]), (result.ANSWER_PART_UNREAD, gap))
+        self.assertFalse([text for text in combined['problems'] if 'details as written' in text])  # the block read
         (first,) = combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
         self.assertEqual((first['status'], first['studio_reason'], first['anesthesia']['minutes']),
                          ('needs_review', result.DIRECTION_UNASKED, 27))
@@ -893,7 +913,9 @@ class WaitingStaysWaitingTests(SimpleTestCase):
 
     def test_the_reason_stays_beside_an_unread_block_which_the_problems_keep(self):
         # a waiting line whose block cannot be read, in a round that asked nothing: held for a person, the reason the
-        # first CPT Studio gives it, the block's words kept in the problems
+        # first CPT Studio gives it, the block's words kept in the problems - S2's eleventh repair, R11-3 (the lead's
+        # D1108; amended on purpose): its minutes written with a unit are text where the form gives a whole number, a
+        # named gap after them
         line = {**self.waiting('crna', ['QK', 'P2'], question_ids=()),
                 'anesthesia': {**f.anesthesia(), 'minutes': '27 min'}}
         combined, _state = self.outcome([line], [{**self.review('L1', line, 'agree', line['modifiers']),
@@ -901,8 +923,9 @@ class WaitingStaysWaitingTests(SimpleTestCase):
         (row,) = combined['codes']
         self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
                          ('needs_review', result.DIRECTION_UNASKED, None))
-        self.assertEqual(combined['problems'][-1], f'L1 {TIME} anesthesia details as written: '
-                                                   + json.dumps(line['anesthesia'], ensure_ascii=False))
+        self.assertEqual(combined['problems'][-2:], [
+            f'L1 {TIME} anesthesia details as written: ' + json.dumps(line['anesthesia'], ensure_ascii=False),
+            result.GAP_NUMBER.format(answer="coding review's", where='codes item 1, anesthesia, minutes')])
 
 
 class ReadAsADxRoundTests(SimpleTestCase):
@@ -1593,8 +1616,12 @@ class TheTimeLineFloorTests(SimpleTestCase):
                                  without(control['codes'][0], 'anesthesia'))
                 self.assertEqual((combined['questions'], combined['diagnoses']),
                                  (control['questions'], control['diagnoses']))
+                # S2's eleventh repair, R11-3 (the lead's D1108; amended on purpose): minutes written with a unit are
+                # text where the form gives a whole number, a named gap after the 'as written' line
+                gaps = ([result.GAP_NUMBER.format(answer="coding review's", where='codes item 1, anesthesia, minutes')]
+                        if name == 'minutes with a unit' else [])
                 self.assertEqual(combined['problems'], control['problems'] + [
-                    f'L1 {TIME} anesthesia details as written: ' + json.dumps(block, ensure_ascii=False)])
+                    f'L1 {TIME} anesthesia details as written: ' + json.dumps(block, ensure_ascii=False)] + gaps)
                 self.assertEqual((derived(combined), decisions.allowed_actions(row, None, True)),
                                  (state.AWAITING_ANSWER, []))
                 # an answered round reads it by the unread block's rule, as before: a person decides it
@@ -1739,8 +1766,13 @@ class NearMissTimeBlockTests(SimpleTestCase):
                                      else (result.ANESTHESIA_UNREAD, None))
                     self.assertEqual(without(row, 'studio_reason', 'anesthesia'),
                                      without(mine, 'studio_reason', 'anesthesia'))
+                    # S2's eleventh repair, R11-3 (the lead's D1108; amended on purpose): minutes written with a unit
+                    # are text where the form gives a whole number, a named gap after the 'as written' line
+                    gaps = ([result.GAP_NUMBER.format(answer="coding review's",
+                                                      where=f'codes item {label[1:]}, anesthesia, minutes')]
+                            if name == 'minutes with a unit' else [])
                     self.assertEqual(combined['problems'], control['problems'] + [
-                        f'{label} {TIME} anesthesia details as written: ' + json.dumps(block, ensure_ascii=False)])
+                        f'{label} {TIME} anesthesia details as written: ' + json.dumps(block, ensure_ascii=False)] + gaps)
                     # an answered round reads it by the unread block's rule, as before: a person decides it
                     later = combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
                     held = next(row for row in later['codes'] if row['line'] == label)
@@ -2288,7 +2320,8 @@ class MissingKeyTests(SimpleTestCase):
 
     # the form's keys no reader reads; and each line's anesthesia block key, required like any other (S2's ninth
     # repair, R9-4; amended on purpose - it was left out with them) while what it holds keeps the block's own reading
-    # (AnesthesiaBlockTests) and is never walked
+    # (AnesthesiaBlockTests) and is not walked here - S2's eleventh repair (R11-3) walks it in result.form_gaps, each
+    # field left out or written in another shape a gap, read in ABlockValueInAnotherShapeTests
     LEFT_OUT = ('document_kind', 'services_found', 'correct_anesthesia')
     OWN = ('anesthesia',)
     # the keys without which an answer cannot be shown: the round fails, as before (the answer is Unreadable)
@@ -2922,24 +2955,32 @@ class BlockKeyTests(SimpleTestCase):
                                  ('needs_review', result.ANESTHESIA_UNREAD, None))
                 self.assertNotIn('ready', [row['status'] for row in rows.values()])
 
-    def test_a_block_present_as_null_or_unreadable_reads_as_before(self):
+    def test_a_block_present_as_null_reads_as_before_and_one_leaving_out_its_kind_is_a_named_gap(self):
+        # S2's eleventh repair, R11-3 (the lead's D1108, the rulings' Clarification 10; amended on purpose - this test
+        # read both blocks as before, no gap and no hold): a block written with its kind under another key leaves its
+        # "kind" field out, and a block field left out is a named gap now (Clarification 7) - the round held beside the
+        # unread block's rule; null is no block, as before
         reader, checker = disputed_diagnosis_round(None)
         renamed_kind = {key if key != 'kind' else 'type': value
                         for key, value in reader['codes'][0]['anesthesia'].items()}
         for name, value in (('null', None), ('its kind under another key', renamed_kind)):
             cut = self.changed(reader, lambda out: out['codes'][0].update(anesthesia=value))
-            self.assertEqual(result.form_gaps(cut, checker), [])
+            gaps = [] if value is None else [result.GAP_KEY.format(answer="coding review's", key='kind',
+                                                                   where=' in codes item 1, anesthesia')]
+            self.assertEqual([found.text for found in result.form_gaps(cut, checker)], gaps)
             for answered in (False, True):
                 with self.subTest(block=name, answered=answered):
                     combined = result.combine(cut, checker, diagnoses=True, anesthesia=True, answered=answered,
                                               sections_read=True, reader_read=True)
                     rows = self.rows(combined)
-                    # no gap, no hold: the unread block's rule alone (S2-CLIN-1), its line kept as written
+                    # the unread block's rule (S2-CLIN-1), its line kept as written - and its gap beside it, holding
+                    # the round, where the block leaves its kind out
                     self.assertEqual(combined['problems'], [
                         'The record is not signed.',
-                        f'L1 {TIME} anesthesia details as written: {json.dumps(value, ensure_ascii=False)}'])
+                        f'L1 {TIME} anesthesia details as written: {json.dumps(value, ensure_ascii=False)}'] + gaps)
                     self.assertEqual((rows['L1']['status'], rows['L1']['anesthesia']), ('needs_review', None))
-                    self.assertEqual((rows['L2']['status'], rows['L2'].get('studio_reason')), ('ready', None))
+                    self.assertEqual((rows['L2']['status'], rows['L2'].get('studio_reason')),
+                                     ('needs_review', result.ANSWER_PART_UNREAD) if gaps else ('ready', None))
 
 
 class ListRequiredTests(SimpleTestCase):
@@ -3902,3 +3943,156 @@ class AnItemOfAListOfWordsInAnotherShapeTests(SimpleTestCase):
                                  ('checker', ('missed_diagnoses', 'question_ids')), ('checker', ('questions', 'affects'))})
         self.assertTrue({('reader', ('codes', 'modifiers'), 'gap'), ('reader', ('codes', 'modifiers'), 'Unreadable'),
                          ('reader', ('questions', 'affects'), 'Unreadable')} <= reached)
+
+
+class ABlockValueInAnotherShapeTests(SimpleTestCase):
+    """S2's eleventh repair, R11-3 (the lead's D1108; the rulings' Clarification 10): the values inside a line's
+    anesthesia block are checked against the shapes the form gives them (result.anesthesia_block's docstring: kind,
+    provider and mode text; segments a list of {start, stop} objects of text; add_on_to, date and physical_status text
+    or null; minutes a whole number or null; procedure null or {quote: text, page: a whole number or null}). The
+    eleventh re-attack's probe (verify-r11/test_r11_silent.py) kept as a regression test: L1's minutes written as "27"
+    were stored as 27 with no gap named, L2 and D1 left ready - a named gap now (GAP_NUMBER), still stored as their
+    number (S2-CLIN-4), no line left ready. A block FIELD left out was read as no block - the unread block's rule - but
+    named no gap: it is a named gap now (GAP_KEY; Clarification 7), each field of a reader line's and a missed code's
+    block, a segment's start and stop and a procedure's quote and page among them. Each value written in each other
+    shape is a gap where it stands, the block keeping its own reading: one that does not read keeps the unread block's
+    rule and its 'as written' line, the gap beside them. Null where the form allows it, an empty segments list and a
+    key outside the fields are no gap (a block that does not read for an extra key or a value outside its values reads
+    as before), and a DX round reads none of it. Synthetic values in the code shape, never coding advice."""
+
+    # each value of L1's block (MissingKeyTests.answers: f.anesthesia(provider='anesthesiologist'), every field
+    # written) in shapes the form does not give it, with the gap each is: (path under the block, the value, its kind)
+    SHAPES = (
+        (('kind',), ['time'], 'text'), (('kind',), {'value': 'time'}, 'text'), (('kind',), 7, 'text'),
+        (('provider',), True, 'text'), (('provider',), ['crna'], 'text'), (('add_on_to',), 1, 'text'),
+        (('add_on_to',), ['L1'], 'text'), (('date',), 20261005, 'text'), (('date',), {'value': '2026-10-05'}, 'text'),
+        (('physical_status',), 2, 'text'), (('physical_status',), ['P2'], 'text'), (('mode',), False, 'text'),
+        (('mode',), ['mac'], 'text'),
+        (('minutes',), '27', 'number'), (('minutes',), 27.5, 'number'), (('minutes',), [27], 'number'),
+        (('minutes',), True, 'number'), (('minutes',), {'value': 27}, 'number'),
+        (('segments',), 'x', 'list'), (('segments',), {'start': '08:02', 'stop': '08:29'}, 'list'),
+        (('segments',), 27, 'list'), (('segments', 0), None, 'object'), (('segments', 0), '08:02-08:29', 'object'),
+        (('segments', 0, 'start'), 802, 'text'), (('segments', 0, 'stop'), ['08:29'], 'text'),
+        (('procedure',), 'x', 'object'), (('procedure',), [], 'object'), (('procedure',), 1, 'object'),
+        (('procedure', 'quote'), 7, 'text'), (('procedure', 'page'), '1', 'number'),
+        (('procedure', 'page'), 1.0, 'number'))
+    KINDS = {'text': result.GAP_TEXT, 'number': result.GAP_NUMBER, 'list': result.GAP_LIST,
+             'object': result.GAP_OBJECT}
+
+    @staticmethod
+    def where(path):
+        """``path`` (under L1's block) as a gap names it: "codes item 1, anesthesia, segments item 1, start"."""
+        return ListRequiredTests.place(('codes', 0, 'anesthesia') + path)
+
+    @staticmethod
+    def rows(combined):
+        return {row['line']: row for row in combined['codes'] + combined['diagnoses']}
+
+    def assert_held(self, combined, gaps, complete):
+        """No line left ready, each code line with a reason, the gaps named last, no line less review than the
+        complete answer gives it."""
+        rows = self.rows(combined)
+        self.assertNotIn('ready', [row['status'] for row in rows.values()])
+        self.assertTrue(all(row.get('studio_reason') for row in combined['codes']))
+        self.assertEqual(combined['problems'][-len(gaps):], gaps)
+        for label, row in rows.items():
+            self.assertIn(row['status'], TOWARD[complete[label]], label)
+
+    def test_r11_3_minutes_written_as_digits_are_a_named_gap_stored_as_their_number(self):
+        reader, checker = rich_round()
+        cut = MissingKeyTests.set_at(reader, ('codes', 0, 'anesthesia', 'minutes'), '27')
+        gap = result.GAP_NUMBER.format(answer="coding review's", where='codes item 1, anesthesia, minutes')
+        self.assertEqual([found.text for found in result.form_gaps(cut, checker)], [gap])
+        for answered in (False, True):
+            with self.subTest(answered=answered):
+                complete, _parsed = AnItemOfAListOfWordsInAnotherShapeTests.read(reader, checker, answered=answered)
+                combined, _parsed = AnItemOfAListOfWordsInAnotherShapeTests.read(reader, checker, cut,
+                                                                                 answered=answered)
+                rows = self.rows(combined)
+                # S2-CLIN-4 stands: the block reads, its minutes stored as their number - its gap named beside it
+                self.assertEqual(rows['L1']['anesthesia']['minutes'], 27)
+                self.assertEqual(rows['L1']['anesthesia'], {**cut['codes'][0]['anesthesia'], 'minutes': 27})
+                self.assertFalse([text for text in combined['problems'] if 'details as written' in text])
+                self.assert_held(combined, [gap], MissingKeyTests.statuses(complete))
+                self.assertEqual(MissingKeyTests.statuses(complete)['L2'], 'ready')  # left ready until now
+        # a missed code's minutes alike
+        missed = MissingKeyTests.set_at(checker, ('missed_codes', 0, 'anesthesia', 'minutes'), '1')
+        self.assertEqual([found.text for found in result.form_gaps(reader, missed)], [result.GAP_NUMBER.format(
+            answer="second check's", where='missed_codes item 1, anesthesia, minutes')])
+
+    def test_a_block_field_left_out_is_a_named_gap_beside_the_unread_block_s_rule(self):
+        reader, checker = MissingKeyTests.answers()
+        complete = {answered: MissingKeyTests.statuses(result.combine(
+            reader, checker, diagnoses=True, anesthesia=True, answered=answered, sections_read=True, reader_read=True))
+            for answered in (False, True)}
+        places = [('reader', ('codes', 0), field) for field in prompts.ANESTHESIA_FIELDS]
+        places += [('reader', ('codes', 0, 'anesthesia', 'segments', 0), 'start'),
+                   ('reader', ('codes', 0, 'anesthesia', 'segments', 0), 'stop'),
+                   ('reader', ('codes', 0, 'anesthesia', 'procedure'), 'quote'),
+                   ('reader', ('codes', 0, 'anesthesia', 'procedure'), 'page')]
+        places += [('checker', ('missed_codes', 0), field) for field in prompts.ANESTHESIA_FIELDS]
+        for role, at, field in places:
+            within = at + ('anesthesia',) if len(at) == 2 else at
+            answer = reader if role == 'reader' else checker
+            cut = MissingKeyTests.without(answer, within + (field,))
+            pair = (cut, checker) if role == 'reader' else (reader, cut)
+            label = f"{'L' if role == 'reader' else 'M'}{at[1] + 1}"
+            gap = result.GAP_KEY.format(answer="coding review's" if role == 'reader' else "second check's", key=field,
+                                        where=f' in {ListRequiredTests.place(within)}')
+            with self.subTest(role=role, field=within[3:] + (field,)):
+                # as before, the block that lacks it does not read (Clarification 7); now the gap is named
+                self.assertIsNone(result.anesthesia_block(ListRequiredTests.at(cut, at[:2])['anesthesia']))
+                self.assertEqual([(found.answer, found.part, found.text) for found in result.form_gaps(*pair)],
+                                 [(role, at[0], gap)])
+                for answered in (False, True):
+                    combined = result.combine(*pair, diagnoses=True, anesthesia=True, answered=answered,
+                                              sections_read=True, reader_read=True)
+                    row = self.rows(combined)[label]
+                    self.assertEqual((row['anesthesia'], row['studio_reason']), (None, result.ANESTHESIA_UNREAD))
+                    written = json.dumps(ListRequiredTests.at(cut, at[:2])['anesthesia'], ensure_ascii=False)
+                    self.assertEqual(combined['problems'][-2:],
+                                     [f"{label} {row['code']} anesthesia details as written: {written}", gap])
+                    self.assert_held(combined, [gap], complete[answered])
+                # a DX round reads none of it
+                dx = result.combine(*pair, diagnoses=True)
+                self.assertFalse([text for text in dx['problems'] if 'final answer as written' in text])
+
+    def test_each_block_value_in_another_shape_is_a_gap_where_it_stands(self):
+        reader, checker = MissingKeyTests.answers()
+        complete = {answered: MissingKeyTests.statuses(result.combine(
+            reader, checker, diagnoses=True, anesthesia=True, answered=answered, sections_read=True, reader_read=True))
+            for answered in (False, True)}
+        seen = set()
+        for path, written, kind in self.SHAPES:
+            cut = MissingKeyTests.set_at(reader, ('codes', 0, 'anesthesia') + path, written)
+            gap = self.KINDS[kind].format(answer="coding review's", where=self.where(path))
+            block = cut['codes'][0]['anesthesia']
+            with self.subTest(path=path, written=written):
+                seen.add(path[0])
+                self.assertEqual([(found.answer, found.part, found.text) for found in result.form_gaps(cut, checker)],
+                                 [('reader', 'codes', gap)])
+                for answered in (False, True):
+                    combined = result.combine(cut, checker, diagnoses=True, anesthesia=True, answered=answered,
+                                              sections_read=True, reader_read=True)
+                    row = self.rows(combined)['L1']
+                    # the block keeps its own reading: it reads where it read (minutes written as digits), else the
+                    # unread block's rule and its 'as written' line, the gap beside them
+                    self.assertEqual(row['anesthesia'], result.anesthesia_block(block))
+                    if row['anesthesia'] is None:
+                        self.assertEqual(combined['problems'][-2:], [
+                            f"L1 {TIME} anesthesia details as written: {json.dumps(block, ensure_ascii=False)}", gap])
+                    self.assert_held(combined, [gap], complete[answered])
+                dx = result.combine(cut, checker, diagnoses=True)
+                self.assertFalse([text for text in dx['problems'] if 'final answer as written' in text])
+        self.assertEqual(seen, set(prompts.ANESTHESIA_FIELDS))
+        # minutes written as digits read: stored as their number, the gap named
+        self.assertEqual(result.anesthesia_block({**f.anesthesia(), 'minutes': '27'})['minutes'], 27)
+        # no gap: null where the form allows it, an empty segments list, a key outside the fields, a value outside its
+        # values - each read by the block's own reading as before
+        for path, written in ((('add_on_to',), None), (('date',), None), (('physical_status',), None),
+                              (('minutes',), None), (('procedure',), None), (('procedure', 'page'), None),
+                              (('segments',), []), (('kind',), None), (('time_units',), 1.8), (('mode',), 'MAC'),
+                              (('minutes',), -1), (('provider',), 'resident'), (('segments', 0, 'start'), '8:02')):
+            with self.subTest(no_gap=path, written=written):
+                cut = MissingKeyTests.set_at(reader, ('codes', 0, 'anesthesia') + path, written)
+                self.assertEqual(result.form_gaps(cut, checker), [])
