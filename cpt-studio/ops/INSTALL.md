@@ -1651,6 +1651,19 @@ hold an Excel export, and accepts each such failure only when its reason reads
 same check, a failure on a document not listed, or any other failed check is a
 finding.
 
+**The new upload formats after a switch-back to release 4.5** (release 4.6,
+R46-F; the re-attack's R46C-SIS-2 and R46C-SIS-3, kept as known limits by the
+lead's D1099). A document uploaded in one of release 4.6's new formats - an
+old Word (`.doc`), RTF or OpenDocument text (`.odt`) file, or a photo or scan -
+keeps its original after a switch-back to release 4.5: stored under a bare name
+4.5 reads (R46-SEC-1), it is read, verified, exported and disposed of as any
+upload is. But 4.5 shows no in-page view of its converted PDF, leaves that PDF
+out of the record bundle and the practice export, and offers a `.doc`, `.rtf`
+or `.odt` original as a plain download without 4.6's warning - 4.5 guards only
+a Word `.docx`. Nothing that worked before is lost (4.5 never took these
+formats), and the alternative, 4.5 refusing these files, would block their
+disposal (R46-SEC-1's HIGH).
+
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
 revision's declaration and installer

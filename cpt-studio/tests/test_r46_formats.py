@@ -1135,6 +1135,23 @@ class MetadataTests(SimpleTestCase):
         self.assert_pixels_only(upload, formats.HEIF, marks=3)
 
 
+class SwitchBackDocTests(SimpleTestCase):
+    def test_install_md_says_what_a_switch_back_to_4_5_does_with_a_new_formats_document(self):
+        # the re-attack's R46C-SIS-2 and R46C-SIS-3, kept as known limits (the lead's D1099): 4.5's
+        # customer.download_content guards only a Word .docx, and its record bundle adds a converted PDF only for one -
+        # its Switching back section says so, beside what 4.5 still does with the original
+        said = ' '.join((Path(settings.BASE_DIR) / 'ops' / 'INSTALL.md').read_text(encoding='utf-8').split())
+        start = said.index('## Switching back (post-success rollback without interruption)')
+        section = said[start:said.index('### Switching back to the pipeline before the Fable coding build', start)]
+        for phrase in ('**The new upload formats after a switch-back to release 4.5**', 'R46C-SIS-2', 'R46C-SIS-3',
+                       'D1099', 'keeps its original after a switch-back to release 4.5',
+                       'read, verified, exported and disposed of', 'no in-page view of its converted PDF',
+                       'out of the record bundle and the practice export',
+                       'as a plain download without 4.6\'s warning - 4.5 guards only a Word `.docx`'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+
 class PinTests(SimpleTestCase):
     def test_pillow_heif_is_pinned_at_1_9_0_which_the_pinned_pillow_satisfies(self):
         # the lead's D1089: pillow-heif 1.1.1 carries CVE-2026-28231 (GHSA-5gjj-6r7v-ph3x, fixed in 1.3.0), which CI's
