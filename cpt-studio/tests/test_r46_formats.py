@@ -1236,6 +1236,21 @@ class SwitchBackDocTests(SimpleTestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_install_md_says_a_new_formats_document_cannot_be_coded_again_after_a_switch_back_to_4_5(self):
+        # the re-attack's R46D-SIS-1 and R46D-SIS-2, known limits of a switch-back (the lead's D1104): 4.5's
+        # document.prepare refuses every media type it never coded - an answers round, a Retry or a Resume of such a
+        # document fails in 4.5's own words - and its operator console names an original of a type it does not know
+        # encounter-<reference>.bin, under that type
+        said = ' '.join((Path(settings.BASE_DIR) / 'ops' / 'INSTALL.md').read_text(encoding='utf-8').split())
+        start = said.index('**The new upload formats after a switch-back to release 4.5**')
+        paragraph = said[start:said.index('`--phase switch-back --provider-mode', start)]
+        for phrase in ('R46D-SIS-1 and R46D-SIS-2', 'D1099 and D1104', 'Nor can 4.5 code such a document again',
+                       'answering its questions, Retry or Resume fails the round with 4.5\'s own words, "This kind '
+                       'of document cannot be coded."', '4.5 never coded these formats; coding them is 4.6\'s',
+                       'serves such an original as `encounter-<reference>.bin`, under its own media type'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, paragraph)
+
 
 class PinTests(SimpleTestCase):
     def test_pillow_heif_is_pinned_at_1_9_0_which_the_pinned_pillow_satisfies(self):
