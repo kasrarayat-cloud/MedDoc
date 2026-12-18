@@ -164,11 +164,12 @@ JPEG_QUALITY = 90
 # fewest pages, then the least sum of its cuts' spreads (repair round 4, R46E-CROSS-1); one wider than MAX_RATIO times
 # its height is refused
 MAX_RATIO, CUT_RATIO = 3, 2
-# repair round 5 (R46F-TIME-1, the lead's D1110): the rows whose spread one file's cuts may read past the one-grey test,
-# spent frame by frame - a picture at least 1,000 pixels wide within MAX_PIXELS has at most 50,000 rows, so every such
-# picture alone keeps the exact rule; a frame whose rows to read would pass what is left is cut by round 2's rule, each
-# cut in a window of a CUT_SHARE-th of a page of the most rows around its aim (repair round 2, R46C-1; _fewest_cuts)
-SPREAD_BUDGET = 50_000  # rows; set apart, not in a tuple of numbers (tests.test_no_rule_engine reads those as codes)
+# repair round 5 (R46F-TIME-1, the lead's D1110), counted in pixels by repair round 6 (R46G-PHONE-1, the lead's
+# D1115): the pixels whose spread one file's cuts may read past the one-grey test - each frame's rows read times its
+# width - spent frame by frame: one picture's MAX_PIXELS, so every picture within MAX_PIXELS alone keeps the exact rule,
+# however narrow; a frame whose pixels to read would pass what is left is cut by round 2's rule, each cut in a window
+# of a CUT_SHARE-th of a page of the most rows around its aim (repair round 2, R46C-1; _fewest_cuts)
+SPREAD_BUDGET = MAX_PIXELS  # pixels; set apart (tests.test_no_rule_engine reads a tuple of numbers as codes)
 CUT_SHARE = 6
 # repair round 2 (R46C-2): a file's two dots-an-inch figures make its pixels as wide as down / across where they are
 # more than ASPECT_SAME times apart (1%) and at most ASPECT_MOST times (a fax's 204 x 98 is 2.08; past 4, no picture of
@@ -204,13 +205,13 @@ class PictureRefused(Exception):
 
 
 class _Record:
-    """One file's record across its builds (pdf_of). ``left``: the rows whose spread its exact cuts may still read
-    - SPREAD_BUDGET at first, less the rows each frame's exact cut reads (_cuts; repair round 5, the re-attack's
-    R46F-TIME-1, the lead's D1110). ``own``: whether pieces cut its last frame as round 2 cuts it - not cut, one page,
-    or by round 2's rule. ``kept``: each frame the first build made as round 2 makes it, with its pages, which a second
-    build takes back unread; ``held``: the frame whose pages the first build is making, with its figures and picture,
-    which a second build begun in it reads no more (repair round 6, the byte fallback: the re-attack's R46G-SCALE-1,
-    the lead's D1115)."""
+    """One file's record across its builds (pdf_of). ``left``: the pixels whose spread its exact cuts may still read -
+    SPREAD_BUDGET at first, less each frame's exact cut's, its rows read times its width (_cuts; repair round 5, the
+    re-attack's R46F-TIME-1, the lead's D1110; in pixels, repair round 6, R46G-PHONE-1, the lead's D1115). ``own``:
+    whether pieces cut its last frame as round 2 cuts it - not cut, one page, or by round 2's rule. ``kept``: each frame
+    the first build made as round 2 makes it, with its pages, which a second build takes back unread; ``held``: the
+    frame whose pages the first build is making, with its figures and picture, which a second build begun in it reads no
+    more (repair round 6, the byte fallback: the re-attack's R46G-SCALE-1, the lead's D1115)."""
 
     def __init__(self):
         self.left = SPREAD_BUDGET
@@ -421,7 +422,7 @@ def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=No
     of at most it; then the fewest pages that allows, ``count``; then, where ``worst`` is above 0, the least sum of the
     cuts' spreads (repair round 4, R46E-CROSS-1); each cut, top to bottom, at the most even row that still allows them,
     on a tie the one nearest its aim (the k-th cut aimed at k / count of the height), then the later - its rows read
-    only where they can decide it (_cuts, repair round 4) - unless the rows whose spread it would read pass what
+    only where they can decide it (_cuts, repair round 4) - unless the pixels whose spread it would read pass what
     ``budget`` (its file's, _Record; a fresh one where None) has left, or ``exact`` is False (a second build, pdf_of:
     repair round 6, the re-attack's R46G-SCALE-1, the lead's D1115): then it is cut by round 2's rule, the fewest pages,
     each at its window's most even row (_fewest_cuts; repair round 5, the re-attack's R46F-TIME-1, the lead's D1110),
@@ -457,7 +458,7 @@ def pieces(page, made: int = 0, aspect: float = 1.0, reserve: int = 0, budget=No
 
 def _fewest_cuts(page, height, across, limit) -> list:
     """Where round 2's rule cuts ``page``, ``height`` rows of true width ``across`` (repair round 2, the re-attack's
-    R46C-1: 2fd19efe's pieces, its code) - for a frame whose rows to read would pass what its file's budget has left
+    R46C-1: 2fd19efe's pieces, its code) - for a frame whose pixels to read would pass what its file's budget has left
     (repair round 5, the re-attack's R46F-TIME-1, the lead's D1110), and for every frame of a second build (repair round
     6, the re-attack's R46G-SCALE-1, the lead's D1115): the row each page but the last ends after, top to
     bottom, of the fewest pages of at most ``limit`` rows (``count``), the k-th cut aimed at k / count of its height.
@@ -520,18 +521,18 @@ def _cuts(page, height, least, most, room, budget):
     row is in any cutting the rule weighs), and of those first only whether each is of one grey (one_grey: one grey <=>
     a spread of none). Where some cutting ends every page but the last at such a row, its least even cut spreads none,
     the least there is, and no row's spread is read; else the others' spreads are read (spreads, each row once) - only
-    where they are no more than ``budget`` (its file's, _Record) has left, and taken from it; else None, and pieces cuts
-    the page by round 2's rule (_fewest_cuts; repair round 5, the re-attack's R46F-TIME-1, the lead's D1110: a scan
-    round 2 made in 43 s ran out of its time) - and the least worst within ``room`` found: where ``room`` is the fewest
-    pages, in one pass over the cuttings of that many (_least_worst, its layers); else the least worst of a cutting of
-    any count in one pass (_least_worst) and, only where the fewest pages at it pass ``room``, the least worst within
-    ``room`` - in a pass a page ``room`` leaves spare (_least_worst, its layers) where those are fewer than a halving
-    search's passes over those rows' distinct spreads above it, else by that search, each tried by _fewest. Then, where
-    that worst is above 0, of the cuttings at it into the fewest pages, those whose ends' spreads sum least
-    (_fewest_sum, one more pass: repair round 4, the re-attack's R46E-CROSS-1 - once a photo forced the worst up, round
-    3's cut, chosen top to bottom, could paint itself into a line of text a cutting at the same worst kept whole), each
-    cut at the most even end that keeps them, nearest its aim on a tie (_choose); at a worst of 0 every cut is round
-    3's. Exact integers throughout."""
+    where their pixels, those rows times its width, are no more than ``budget`` (its file's, _Record) has left, and
+    taken from it; else None, and pieces cuts the page by round 2's rule (_fewest_cuts; repair round 5, the re-attack's
+    R46F-TIME-1, the lead's D1110: a scan round 2 made in 43 s ran out of its time) - and the least worst within
+    ``room`` found: where ``room`` is the fewest pages, in one pass over the cuttings of that many (_least_worst, its
+    layers); else the least worst of a cutting of any count in one pass (_least_worst) and, only where the fewest pages
+    at it pass ``room``, the least worst within ``room`` - in a pass a page ``room`` leaves spare (_least_worst, its
+    layers) where those are fewer than a halving search's passes over those rows' distinct spreads above it, else by
+    that search, each tried by _fewest. Then, where that worst is above 0, of the cuttings at it into the fewest pages,
+    those whose ends' spreads sum least (_fewest_sum, one more pass: repair round 4, the re-attack's R46E-CROSS-1 - once
+    a photo forced the worst up, round 3's cut, chosen top to bottom, could paint itself into a line of text a cutting
+    at the same worst kept whole), each cut at the most even end that keeps them, nearest its aim on a tie (_choose); at
+    a worst of 0 every cut is round 3's. Exact integers throughout."""
     zero, other = [], []  # the page ends at a row of one grey, and the rest, top to bottom
     for first, last in _ends(height, least, most, room):
         for end, flat in zip(range(first, last + 1), one_grey(page, first - 1, last)):
@@ -539,9 +540,10 @@ def _cuts(page, height, least, most, room, budget):
     fewest = _fewest(height, least, most, zero)
     if fewest[0] <= room:  # every page but the last can end at a row of one grey: the least worst, 0
         return _choose(height, least, most, zero, fewest)
-    if len(other) > budget.left:  # reading them would pass the file's budget: round 2's cut (pieces; repair round 5)
+    pixels = len(other) * page.size[0]  # its rows to read times its width (repair round 6, R46G-PHONE-1)
+    if pixels > budget.left:  # reading them would pass the file's budget: round 2's cut (pieces; repair round 5)
         return None
-    budget.left -= len(other)
+    budget.left -= pixels
     spread = [0] * (height + 1)  # spread[end]: the spread of row end - 1, the last of a page ending there
     for end, value in zip(other, spreads(page, [end - 1 for end in other])):
         spread[end] = value

@@ -1180,12 +1180,13 @@ class LongPictureTests(SimpleTestCase):
     def test_a_files_spreads_are_read_within_its_budget_and_a_frame_past_it_takes_round_2s_cut(self):
         # repair round 5 (the re-attack's R46F-TIME-1, the lead's D1110): round 4 read each frame's spreads wherever no
         # cutting ended every page at a row of one grey, so a scan of 39 such frames that round 2 made in 43 s ran out
-        # of its time. A file now reads at most SPREAD_BUDGET rows' spreads: every frame first takes the one-grey test
-        # (no spread read); a frame whose spreads to read would pass what the file has left is cut by round 2's rule -
-        # its fewest pages, each at its window's most even row - and every other frame by round 4's exact rule.
-        # 300 x 1000, every row two greys far apart (no row of one grey): row 579 the most even, row 520 a little less.
-        # The exact rule reads the 401 rows a page can end at in some cutting (299 to 699) and cuts at 580; round 2's
-        # window around its aim, rows 449 to 549, holds row 520, so it cuts at 521
+        # of its time. A file now reads its spreads within SPREAD_BUDGET - counted in pixels, its rows read times its
+        # width (repair round 6, the re-attack's R46G-PHONE-1, the lead's D1115) - every frame first taking the one-grey
+        # test (no spread read, nothing counted); a frame whose pixels to read would pass what the file has left is cut
+        # by round 2's rule - its fewest pages, each at its window's most even row - and every other frame by round 4's
+        # exact rule. 300 x 1000, every row two greys far apart (no row of one grey): row 579 the most even, row 520 a
+        # little less. The exact rule reads the 401 rows a page can end at in some cutting (299 to 699) and cuts at 580;
+        # round 2's window around its aim, rows 449 to 549, holds row 520, so it cuts at 521
         rows = [bytes((100, 120) if row == 579 else (40, 200) if row == 520 else (0, 255)) * 150 for row in range(1000)]
         uneven = Image.frombytes('L', (300, 1000), b''.join(rows))
         values = pictures.spreads(uneven)
@@ -1202,36 +1203,55 @@ class LongPictureTests(SimpleTestCase):
         self.assertEqual((rule_heights(pictures.spreads(small), 40, 80, 200),
                           round_2_heights(pictures.spreads(small), 40, 80)), ([60, 40, 60], [80, 80]))
         scan = multipage_tiff([uneven, uneven, uneven, gap, small])
-        # the budget a file: 900 rows - the first two frames read 401 each (98 left), the third's 401 would pass it, so
-        # round 2 cuts it, unread; the fourth reads none; the fifth's 81 fit what is left, read by the exact rule
-        for budget, read_rows, fell_back, heights in (
-                (900, 802 + 81, 1, [580, 420, 580, 420, 521, 479, 480, 520, 60, 40, 60]),
-                (pictures.SPREAD_BUDGET, 3 * 401 + 81, 0, [580, 420] * 3 + [480, 520, 60, 40, 60])):
+        # the budget a file: 270,000 pixels - the first two frames read 401 rows of 300 each (120,300 pixels each,
+        # 29,400 left), the third's 120,300 would pass it, so round 2 cuts it, unread; the fourth reads none; the
+        # fifth's 81 rows of 40, 3,240 pixels, fit what is left and are read by the exact rule. Counted in rows, those
+        # 270,000 would hold every frame's
+        for budget, read_pixels, fell_back, heights in (
+                (270_000, 2 * 120_300 + 3_240, 1, [580, 420, 580, 420, 521, 479, 480, 520, 60, 40, 60]),
+                (pictures.SPREAD_BUDGET, 3 * 120_300 + 3_240, 0, [580, 420] * 3 + [480, 520, 60, 40, 60])):
             with self.subTest(budget=budget), mock.patch.object(pictures, 'SPREAD_BUDGET', budget), \
                     mock.patch.object(pictures, 'spreads', wraps=pictures.spreads) as read, \
                     mock.patch.object(pictures, 'one_grey', wraps=pictures.one_grey) as tested, \
                     mock.patch.object(pictures, '_fewest_cuts', wraps=pictures._fewest_cuts) as fell:
                 made = page_pictures(pictures.pdf_of(formats.TIFF, scan))
                 self.assertEqual([item[1][1] for item in made], heights)
-                self.assertEqual(sum(len(call.args[1]) for call in read.call_args_list), read_rows)
+                self.assertEqual(sum(len(call.args[1]) * call.args[0].size[0] for call in read.call_args_list),
+                                 read_pixels)
                 self.assertEqual(fell.call_count, fell_back)
                 self.assertEqual(tested.call_count, 5)  # every frame first takes the one-grey test
         # the budget is a file's: the same scan again reads again
-        with mock.patch.object(pictures, 'SPREAD_BUDGET', 900), \
+        with mock.patch.object(pictures, 'SPREAD_BUDGET', 270_000), \
                 mock.patch.object(pictures, 'spreads', wraps=pictures.spreads) as read:
             pictures.pdf_of(formats.TIFF, scan)
             pictures.pdf_of(formats.TIFF, scan)
-        self.assertEqual(sum(len(call.args[1]) for call in read.call_args_list), 2 * (802 + 81))
+        self.assertEqual(sum(len(call.args[1]) * call.args[0].size[0] for call in read.call_args_list),
+                         2 * (2 * 120_300 + 3_240))
+        # the one-grey test is not counted: with rows 300-349 of one grey, which end no cutting's every page, the frame
+        # reads its other 351 rows, 105,300 pixels - within a budget of exactly that, by the exact rule
+        partial = Image.frombytes('L', (300, 1000), b''.join(
+            b'\xff' * 300 if 300 <= row < 350 else line for row, line in enumerate(rows)))
+        for budget, heights in ((105_300, [580, 420]), (105_299, [521, 479])):
+            with self.subTest(budget=budget), mock.patch.object(pictures, 'SPREAD_BUDGET', budget), \
+                    mock.patch.object(pictures, 'spreads', wraps=pictures.spreads) as read:
+                made = page_pictures(pictures.pdf_of(formats.PNG, encoded(partial, 'PNG')))
+                self.assertEqual([item[1][1] for item in made], heights)
+                self.assertEqual(sum(len(call.args[1]) for call in read.call_args_list),
+                                 351 if budget == 105_300 else 0)
 
-    def test_every_picture_at_least_1000_pixels_wide_keeps_the_exact_rule_alone(self):
-        # the budget's measure (the lead's D1110): a picture at least 1,000 pixels wide within MAX_PIXELS has at most
-        # 50,000 rows, so - square, fax or any other figures - it never reads more spreads than SPREAD_BUDGET, and keeps
-        # the exact rule; a narrower, taller one whose rows to read pass it is cut by round 2's rule, none read
-        self.assertEqual((pictures.SPREAD_BUDGET, pictures.MAX_PIXELS // 1000), (50_000, 50_000))
-        rng = random.Random(1110)
-        rows = [rng.randrange(1, 10 ** 9) for _ in range(100_000)]  # no row of one grey, each its own
-        for size, aspect in (((1000, 50_000), 1.0), ((1000, 50_000), 98 / 204), ((1000, 50_000), 196 / 204),
-                             ((1000, 50_000), 0.25), ((1000, 50_000), 4.0), ((500, 99_500), 1.0)):
+    def test_every_picture_within_max_pixels_keeps_the_exact_rule_alone_whatever_its_width(self):
+        # the budget's measure (repair round 6, the re-attack's R46G-PHONE-1, the lead's D1115): round 5 counted it in
+        # rows, 50,000 - a picture's 1,000 pixels wide within MAX_PIXELS - so a narrower one with more rows to read (a
+        # 750-wide phone screenshot past 50,000 rows, round 4's n5) took round 2's cut, through its lines of text. It is
+        # now counted in pixels, its rows read times its width, and is MAX_PIXELS: a picture has fewer rows a page can
+        # end at than rows, so every picture within MAX_PIXELS reads fewer pixels than the budget alone and keeps the
+        # exact rule, whatever its width or figures - phones 720 and 750 wide, 354 wide at 200 pages, 177 wide at 100 x
+        # 400 dpi - and a later frame of the same file reads only what the first left
+        self.assertEqual(pictures.SPREAD_BUDGET, pictures.MAX_PIXELS)
+        rng = random.Random(1115)
+        rows = [rng.randrange(1, 10 ** 9) for _ in range(300_000)]  # no row of one grey, each its own
+        for size, aspect in (((1000, 50_000), 1.0), ((750, 66_666), 1.0), ((720, 69_444), 1.0), ((354, 141_242), 1.0),
+                             ((177, 282_485), 4.0), ((1000, 50_000), 98 / 204), ((500, 100_000), 4.0)):
             width, height = size
             across = width * aspect
             least, most = math.ceil(across), max(1, int(2 * across))
@@ -1241,19 +1261,20 @@ class LongPictureTests(SimpleTestCase):
                     mock.patch.object(pictures, 'spreads', side_effect=spreads), \
                     mock.patch.object(pictures, 'one_grey', side_effect=one_grey), \
                     mock.patch.object(pictures, '_fewest_cuts', wraps=pictures._fewest_cuts) as fell:
-                heights = [piece.size[1] for piece, _ in pictures.pieces(Image.new('L', size), 0, aspect)]
+                budget = pictures._Record()
+                heights = [piece.size[1] for piece, _ in pictures.pieces(Image.new('L', size), 0, aspect, 0, budget)]
                 self.assertEqual(sum(heights), height)
                 self.assertTrue(all(least <= each <= most for each in heights), heights)
                 candidates = ends_counted(height, least, most, pictures.MAX_PAGES)
-                if width >= 1000:
-                    self.assertEqual((len(read), len(set(read)), fell.call_count), (candidates, candidates, 0))
-                    self.assertLessEqual(candidates, pictures.SPREAD_BUDGET)
-                    self.assertGreater(candidates, 40_000)  # the control: most of its rows are read
-                else:  # 98,501 rows to read pass the budget: round 2's cut, at a blank picture's last even rows
-                    self.assertGreater(candidates, pictures.SPREAD_BUDGET)
-                    self.assertEqual((len(read), fell.call_count), (0, 1))
-                    self.assertEqual(heights, round_2_heights([0] * height, across, most))
-
+                self.assertLessEqual(width * height, pictures.MAX_PIXELS)
+                self.assertEqual((len(read), len(set(read)), fell.call_count), (candidates, candidates, 0))
+                self.assertEqual(pictures.SPREAD_BUDGET - budget.left, candidates * width)  # the pixels read
+                self.assertGreater(candidates, 50_000 if width < 1000 else 40_000)  # the control: past round 5's rows
+                # a second such frame of the same file: what the first left is not enough, so round 2 cuts it, unread
+                read.clear()
+                again = [piece.size[1] for piece, _ in pictures.pieces(Image.new('L', size), 0, aspect, 0, budget)]
+                self.assertEqual((len(read), fell.call_count), (0, 1))
+                self.assertEqual(again, round_2_heights([0] * height, across, most))  # a blank picture's
     def test_a_page_within_max_side_keeps_its_own_pixels_and_mode_as_round_4_drew_it(self):
         # repair round 6 (the re-attack's R46G-SCALE-1 and R46G-SCALE-2, the lead's D1115): round 5 drew every page of a
         # cut picture whose most rows passed MAX_SIDE at one pixel scale, a page of its most rows', so pages within
