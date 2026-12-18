@@ -124,7 +124,7 @@ What the child does, in order, and why:
   2 makes them (not cut, cut into one page, or by round 2's rule past the budget) and the frame the first stopped in,
   and reads every other frame again. KNOWN LIMIT (repair round 6): the first build's time up to the page that passed
   MAX_PDF_BYTES is added to the second's - through the bounded child 2,996 x 16,540 of text set solid takes 4.25 s
-  against round 2's 2.33 s, and a TIFF of 16 tall frames whose exact pages pass the limit in its last frame 37.4 s
+  against round 2's 2.33 s, and a TIFF of 16 tall frames whose exact pages pass the limit in its 15th frame 37.4 s
   against round 2's 24.6 s - so a file whose exact pages pass MAX_PDF_BYTES only late, which round 2 makes or refuses
   in more than about half CONVERT_SECONDS, can pass that time limit and fail where round 2 did not: a TIFF of 34 such
   frames that round 2 makes in 53 s fails at 70 s, and the round-5 lens's 66 tall colour frames, which round 2 refuses
@@ -146,9 +146,11 @@ The ceilings, and why these:
   lead's D1110; in pixels since repair round 6, the re-attack's R46G-PHONE-1, the lead's D1115): a picture has fewer
   rows a page can end at than rows, so every picture within MAX_PIXELS alone keeps the exact rule, whatever its width or
   figures, and a file of many frames reads one picture's pixels at most; reading them and deciding the cut over them
-  added at most 2.4 s to round 2's time where measured through the bounded child, on pictures built to read slowest
+  added at most 2.4 s to round 2's time on a single picture built to read slowest, measured through the bounded child
   (1.0 s for 1,000 x 50,000 with no row of one grey, 48,001 rows read; 2.4 s for round 4's n5_spare17.png, 177 x
-  258,500 at 100 x 400 dpi, 257,085 rows read and a halving search over them), where round 4 read every frame's.
+  258,500 at 100 x 400 dpi, 257,085 rows read and a halving search over them), where round 4 read every frame's; a scan
+  of many tall frames also pays every frame's one-grey test, not counted (the lens's bigS_39.tif: 47.9 s against
+  round 2's 44.0 s).
 - MAX_RATIO 3, CUT_RATIO 2 (the lead's D1091): a Letter page is 1.29 times as tall as wide, a phone's screen about
   2.2; past three times, one page would shrink a picture's text below what a reader or the coding review can use. A
   cut page of at most twice its width keeps a phone screenshot's pixels (1,170 wide: 5.5 inches at 213 an inch), and
