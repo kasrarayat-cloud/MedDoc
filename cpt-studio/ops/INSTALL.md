@@ -86,7 +86,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory and swap set to 512m/512m in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
-| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the eight pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
+| 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the nine pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
 | 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
 | 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given) and `--speech-mode` and `--note-mode` (each `disabled` or `live`; release 4.2: always explicit too, refused when not given; `live` each under its own `--speech-authorization-ref` / `--note-authorization-ref`, the speech key's installed copy mounted read-only into the worker alone): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
@@ -2567,21 +2567,29 @@ are written into, and recorded in each `app` receipt among `features`. With `che
 keeps the sources that cover its date of service when it is made, and its checker is told, for the codes and
 modifiers the first coder wrote, each HCPCS Level II modifier's CMS definition and - on a Medicare claim alone - each
 code's practitioner MUE; no NCCI PTP edit file is installed (CMS serves them only under the AMA's agreement, D506).
+The anesthesia build's S4 (rulings R3 (c) and (d)): in an anesthesia round of a Medicare claim alone, the checker is
+also told each listed code's CMS anesthesia base units, as CMS's file states them (`2022 BASE UNIT`); every other
+round keeps and is told exactly what it was before.
 
-The `cms-facts` phase imports the eight files of `CMS_FACTS_FILES` - the practitioner MUE table and the Alpha-Numeric
-HCPCS file of every 2026 quarter - **before `app`** on a served site, so the first round the new pair makes keeps its
-sources (a round made with no source covering its date keeps none and is sent what it is sent today). **On a fresh host
+The `cms-facts` phase imports the nine files of `CMS_FACTS_FILES` - the practitioner MUE table and the Alpha-Numeric
+HCPCS file of every 2026 quarter, and CMS's anesthesia base units by CPT code (the 2022 file, which CMS states
+unchanged for CY 2023 to 2027: its window 2022-01-01 to 2027-12-31) - **before `app`** on a served site, so the first
+round the new pair makes keeps its sources (a round made with no source covering its date keeps none and is sent what
+it is sent today). **On a fresh host
 (D425's empty new server) it runs after `app`**, which migrates the empty database, and before `provision`, so still
 before any practice exists: before the reference tables exist the importer cannot run, and the phase refuses at once,
 copying and importing nothing, with "the database has not applied 0001_initial ... run --phase app first" (it reads
 `manage showmigrations studio`, never `migrate --check`, which a revision adding a migration would fail before app on a
 served site). It is given one folder,
-`--cms-facts-dir <abs>`, holding the eight files under their pinned names, each in it or in one folder of its own
+`--cms-facts-dir <abs>`, holding the nine files under their pinned names, each in it or in one folder of its own
 inside it, and `RECEIPTS.jsonl`, the download receipts the reference facts' build wrote when it fetched them (one JSON
-line per file: `name`, `url`, `final_url`, `size`, `sha256`, `retrieved_at`). Before anything is copied or run, each
-file must be found by its name exactly once, a regular file and no link, of the pinned size and sha256, with exactly
-one receipt line naming it with the pinned size, sha256 and url, its `final_url` the url and a `retrieved_at` with an
-offset and not in the future; the first problem refuses the phase and nothing changes. Then each file, in the pinned
+line per file: `name`, `url`, `final_url`, `size`, `sha256`, `retrieved_at`) - the ninth file's line the anesthesia
+build's S4 receipt's, written in that shape when it fetched the file on 2026-12-18 (its `DOWNLOADS.txt`, beside the
+file under `/home/claude/cpt-anesthesia-20261216/build/s4/files-in/`), so the act's folder holds both. Before
+anything is copied or run, each file must be found by its name exactly once, a regular file and no link, of the
+pinned size and sha256, with exactly one receipt line naming it with the pinned size, sha256 and url, its
+`final_url` the url and a `retrieved_at` with an offset and not in the future; the first problem refuses the phase
+and nothing changes. Then each file, in the pinned
 order, is copied into the files volume as `reference/<sha256>.zip` and imported by `manage import_reference` with
 every pin by argument (`cms_facts_command`), its answer held to the pin: "Loaded <key>: ..." with the pinned window and
 sha256, or "<key> is already loaded from this file (sha256 ...)". Each import is one transaction: every stop from the
@@ -2599,18 +2607,21 @@ python3 -B cpt-studio/ops/install.py --phase cms-facts --revision "$REV" --recei
   --cms-facts-dir /home/claude/cpt-r32-20261201/ref/downloads
 ```
 
-The release's declaration names what the act holds after it: the eight sources installed (keys
-`cms-mue-practitioner-2026q1` to `-2026q4` and `cms-hcpcs-modifiers-january2026` to `-october2026`, as the importer's
-`source_key` writes them: the release's letters and digits alone), and the web and
+The release's declaration names what the act holds after it: the nine sources installed (keys
+`cms-mue-practitioner-2026q1` to `-2026q4`, `cms-hcpcs-modifiers-january2026` to `-october2026` and
+`cms-anesthesia-base-units-2022`, as the importer's `source_key` writes them: the release's letters and digits
+alone), and the web and
 the worker each given `CPT_STUDIO_CMS_FACTS=checker` beside the four settings - where release 4's post-check read no
 `CPT_STUDIO_CMS_FACTS` at all. A `switch-back` starts the earlier pair with the same six, so a revision that reads the
 setting (release 3.2 on) runs the facts too, as it runs `ICD10` `checker`; `CMS_FACTS` is turned off again only by a
 reviewed change of its constant and an `app` under its own small declaration (FEATURES-SPEC 9.9), and the imported
 sources stay, read by nothing while it is off.
 
-**What covers dates of service from 2027-01-01.** Nothing yet: the eight pinned files cover the 2026 quarters alone
-(their windows end 2026-12-31), so a round dated on or after 2027-01-01 keeps no source and its checker is sent no CMS
-facts - exactly the request a round made with `CMS_FACTS` off is sent, with no warning in the round. The next quarter's
+**What covers dates of service from 2027-01-01.** Of the nine pinned files, CMS's anesthesia base units alone (their
+window ends 2027-12-31), told only in an anesthesia round of a Medicare claim; the eight others cover the 2026 quarters
+alone (their windows end 2026-12-31), so any other round dated on or after 2027-01-01 keeps no source and its checker
+is sent no CMS facts - exactly the request a round made with `CMS_FACTS` off is sent, with no warning in the round -,
+and an anesthesia round of a Medicare claim so dated is told its codes' base units alone. The next quarter's
 files - CMS's 2027-Q1 practitioner MUE table and its January 2027 Alpha-Numeric HCPCS file - are pinned in
 `CMS_FACTS_FILES` by a later release (their name, size, sha256, window and url, with their download receipts) and
 imported by this phase under that release's declaration; until then the facts lapse for 2027 dates of service. On
