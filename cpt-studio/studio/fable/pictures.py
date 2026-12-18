@@ -17,6 +17,17 @@ What the child does, in order, and why:
   depth map - are not pages of a document).
 - The photo's orientation (its EXIF Orientation, on every TIFF page its own) is applied, so each page is upright as the
   camera was held.
+- A page's shape is its file's (repair round 2, the re-attack's R46C-2: a fax's standard mode, 1728 x 1078 dots at 204
+  across and 98 down an inch, became an 11 x 6.86 inch landscape page, its text squashed to 0.48 of its height, called
+  wider than tall and never low-resolution): where the file gives two different dots-an-inch figures across and down
+  (Pillow's info['dpi'] - a PNG's pHYs, a JPEG's JFIF density - and a TIFF page's own resolution tags), each of its
+  pixels is pixel_aspect() as wide as it is tall, and every shape decision reads the page's true shape, width / across
+  by height / down: too wide, the cut and its rows, the PDF page's size. Its pixels are never resampled for it - no row
+  is invented: its PDF page takes the true shape and its picture is drawn into it, stretched by the page's own
+  placement - so a reader sees the page as it was sent, and the page check's lower dpi figure reads its coarser axis (a
+  standard-mode fax: 98, low-resolution). A turn upright that trades its width and height (Orientation 5 to 8) trades
+  the figures too. Figures equal or within 1% of each other (ASPECT_SAME), missing, zero, negative, not numbers, more
+  than ASPECT_MOST (4) times apart, or with no unit: square pixels, every byte as before.
 - A page whose longer side is more than MAX_RATIO times its shorter side is never squeezed onto one PDF page (the
   clinical lens's R46-LENS-2, the lead's D1091: a phone's long screenshot, 1170 x 14000 pixels, became a page under an
   inch wide, its text about 2 points tall). A tall one is cut, top to bottom, into the fewest pages at most CUT_RATIO
@@ -35,9 +46,12 @@ What the child does, in order, and why:
 - Colours a PDF picture cannot hold as they are become ones it can: transparency is laid on white; palette, CMYK, YCbCr,
   LAB and HSV pictures become RGB; 16-bit grey becomes 8-bit grey (a 32-bit grey whose values fit 16 bits likewise);
   two-tone pages stay two-tone. A floating-point or otherwise unreadable picture is refused.
-- A page longer than MAX_SIDE pixels on its longer side is scaled down to it (LANCZOS); a smaller page keeps its pixels.
+- A page longer than MAX_SIDE pixels on its longer side is scaled down to it (LANCZOS; its shape kept, its pixels'
+  figures read before); a smaller page keeps its pixels. The pixel ceilings and MAX_SIDE count pixels, whatever their
+  shape.
 - Each page is one picture covering one PDF page whose longer side is PAGE_LONG_SIDE points (11 inches, a Letter page's
-  longer side) - so release 4.5's page check reads it exactly as it reads a scanned page: a picture, low_resolution
+  longer side) and whose shape is the page's own (page_size) - so release 4.5's page check reads it exactly as it reads
+  a scanned page: a picture, low_resolution
   where the page holds under 150 pixels an inch of it, sideways where it is wider than it is tall. Every page cut from
   one picture is drawn at one scale, the one at which a page of the most rows is PAGE_LONG_SIDE tall: its text is as
   large on each, and a short last page is never enlarged.
@@ -72,6 +86,8 @@ The ceilings, and why these:
 from __future__ import annotations
 
 import io
+import math
+import numbers
 import warnings
 import zlib
 from typing import NamedTuple, Optional
@@ -90,6 +106,10 @@ JPEG_QUALITY = 90
 # CUT_RATIO times its width, each cut in a window of a CUT_SHARE-th of such a page around its aim (repair round 2,
 # R46C-1); one wider than MAX_RATIO times its height is refused
 MAX_RATIO, CUT_RATIO, CUT_SHARE = 3, 2, 6
+# repair round 2 (R46C-2): a file's two dots-an-inch figures make its pixels as wide as down / across where they are
+# more than ASPECT_SAME times apart (1%) and at most ASPECT_MOST times (a fax's 204 x 98 is 2.08; past 4, no picture of
+# a document - a figure misread); else square
+ASPECT_SAME, ASPECT_MOST = 1.01, 4
 PILLOW_FORMATS = {formats.JPEG: 'JPEG', formats.PNG: 'PNG', formats.HEIF: 'HEIF', formats.TIFF: 'TIFF',
                   formats.WEBP: 'WEBP'}
 # Why a picture was refused (PictureRefused.code): the converter service answers it as a refusal's reason, and the
@@ -98,6 +118,9 @@ TOO_MANY_PIXELS, TOO_MANY_PAGES, TOO_LARGE, UNREADABLE = 'too_many_pixels', 'too
 TOO_WIDE = 'too_wide'  # release 4.6 (R46-LENS-2): a panorama, more than MAX_RATIO times wider than tall
 REFUSALS = (TOO_MANY_PIXELS, TOO_MANY_PAGES, TOO_LARGE, UNREADABLE, TOO_WIDE)
 _ORIENTATION = 0x0112  # EXIF and TIFF tag 274
+_TURNED = (5, 6, 7, 8)  # the orientations whose turn upright trades a page's width and height
+_X_RESOLUTION, _Y_RESOLUTION, _RESOLUTION_UNIT = 282, 283, 296  # a TIFF page's own resolution tags
+_RESOLUTION_UNITS = (None, 2, 3)  # none given (TIFF's default, the inch), the inch, the centimetre: dots per a length
 _WITH_ALPHA = ('LA', 'La', 'PA', 'RGBA', 'RGBa')
 _AS_RGB = ('P', 'CMYK', 'YCbCr', 'LAB', 'HSV', 'RGBX')
 
@@ -187,7 +210,12 @@ def _pages(image, picture, fmt):
         total += width * height
         if total > MAX_TOTAL_PIXELS:
             raise PictureRefused(TOO_LARGE, f'pages of more than {MAX_TOTAL_PIXELS:,} pixels in all')
-        for piece, box in pieces(flattened(image, upright(image, picture)), made):
+        # repair round 2 (R46C-2): the page's figures and its turn, read before it is turned upright - Pillow drops a
+        # TIFF page's orientation as it turns it on loading
+        aspect = pixel_aspect(resolution(picture, fmt))
+        if turns(picture):
+            aspect = 1 / aspect  # its width and height trade places, and its figures with them
+        for piece, box in pieces(flattened(image, upright(image, picture)), made, aspect):
             made += 1
             if made > MAX_PAGES:
                 raise PictureRefused(TOO_MANY_PAGES, f'a scan of more than {MAX_PAGES} pages')
@@ -198,39 +226,80 @@ def _pages(image, picture, fmt):
             yield page
 
 
-def pieces(page, made: int = 0):
-    """The pages ``page`` (upright, in a mode a PDF picture holds) is made into, in order, each (its picture, its PDF
-    page's size in points or None for page_size's): ``page`` itself, unless its longer side is more than MAX_RATIO
-    times its shorter side. Then a wide page is refused (TOO_WIDE), and a tall one is cut, top to bottom, into the
-    fewest pages of at most CUT_RATIO times its width (``count``), the k-th cut aimed at k / count of its height, so the
-    pages are aimed at the same height (repair round 2, the re-attack's R46C-1). Each ends with the most even row
-    (most_even) of a window of a CUT_SHARE-th of a page of the most rows around its aim, held so that the page passes
-    no limit, is taller than it is wide (``least``) and is at least half its aim, and that every page after it can be
-    so too; the next begins with the row after it, and the last holds what is left - no row dropped or repeated - every
-    one drawn at the scale at which a page of the most rows is PAGE_LONG_SIDE tall. TOO_MANY_PAGES, before any page is
-    cut, when those pages would pass MAX_PAGES with the ``made`` pages before them (the caller counts each page)."""
+def pieces(page, made: int = 0, aspect: float = 1.0):
+    """The pages ``page`` (upright, in a mode a PDF picture holds; each of its pixels ``aspect`` as wide as it is tall,
+    pixel_aspect's) is made into, in order, each (its picture, its PDF page's size in points, or None for page_size's
+    of square pixels): ``page`` itself, unless the longer side of its true shape - its width ``across`` in rows, its
+    height - is more than MAX_RATIO times the shorter (repair round 2, R46C-2: every shape decision reads the true
+    shape). Then a wide page is refused (TOO_WIDE), and a tall one is cut, top to bottom, into the fewest pages of at
+    most CUT_RATIO times its true width (``limit`` rows; ``count`` pages), the k-th cut aimed at k / count of its
+    height, so the pages are aimed at the same height (repair round 2, the re-attack's R46C-1). Each ends with the most
+    even row (most_even) of a window of a CUT_SHARE-th of a page of the most rows around its aim, held so that the page
+    passes no limit, is taller than its true width (``least``) and is at least half its aim, and that every page after
+    it can be so too; the next begins with the row after it, and the last holds what is left - no row dropped or
+    repeated - every one drawn at the scale at which a page of the most rows is PAGE_LONG_SIDE tall. TOO_MANY_PAGES,
+    before any page is cut, when those pages would pass MAX_PAGES with the ``made`` pages before them (the caller counts
+    each page)."""
     width, height = page.size
-    if width > MAX_RATIO * height:
+    across = width if aspect == 1.0 else width * aspect  # its true width, in rows
+    if across > MAX_RATIO * height:
         raise PictureRefused(TOO_WIDE, f'a picture more than {MAX_RATIO} times wider than it is tall')
-    if height <= MAX_RATIO * width:
-        yield page, None
+    if height <= MAX_RATIO * across:
+        yield page, (None if aspect == 1.0 else page_size(width, height, aspect))
         return
-    limit = CUT_RATIO * width  # the most rows a cut page holds
+    limit = CUT_RATIO * width if aspect == 1.0 else max(1, int(CUT_RATIO * across))  # the most rows a cut page holds
     count = -(-height // limit)  # the fewest pages that hold every row: height / limit, rounded up
     if made + count > MAX_PAGES:
         raise PictureRefused(TOO_MANY_PAGES, f'a picture cut into more than {MAX_PAGES} pages')
     half, scale = max(1, limit // CUT_SHARE) // 2, PAGE_LONG_SIDE / limit
     # every page taller than it is wide and at least half its aim, where its rows allow (a picture a few pixels wide)
-    least = min(max(width + 1, -(-height // (2 * count))), height // count)
+    least = min(max(int(across) + 1, -(-height // (2 * count))), height // count)
     top = 0
     for index in range(1, count):
         aim = (index * height + count // 2) // count  # where this page ends and the next begins, rounded
         low = max(aim - half, top + least, height - (count - index) * limit)
         high = min(aim + half, top + limit, height - (count - index) * least)
         bottom = low + most_even(page.crop((0, low - 1, width, high)))  # its last row: one of rows low - 1 to high - 1
-        yield page.crop((0, top, width, bottom)), (round(width * scale, 2), round((bottom - top) * scale, 2))
+        yield page.crop((0, top, width, bottom)), (round(across * scale, 2), round((bottom - top) * scale, 2))
         top = bottom
-    yield page.crop((0, top, width, height)), (round(width * scale, 2), round((height - top) * scale, 2))
+    yield page.crop((0, top, width, height)), (round(across * scale, 2), round((height - top) * scale, 2))
+
+
+def resolution(picture, fmt):
+    """The current page's dots an inch across and down as its file gives them (two figures, unchecked), or None: a
+    TIFF page's own resolution tags in a unit of length (Pillow's info['dpi'] keeps an earlier page's figures over a page
+    whose unit is none); any other picture's Pillow info['dpi'] (a PNG's pHYs in metres, a JPEG's JFIF density in inches
+    or centimetres, or else its EXIF resolution, one figure for both)."""
+    if fmt == formats.TIFF:
+        tags = getattr(picture, 'tag_v2', None)
+        if tags is None or tags.get(_RESOLUTION_UNIT) not in _RESOLUTION_UNITS:
+            return None
+        return tags.get(_X_RESOLUTION), tags.get(_Y_RESOLUTION)
+    return picture.info.get('dpi')
+
+
+def pixel_aspect(dpi) -> float:
+    """How wide one pixel is for its height, from ``dpi`` - a page's dots an inch across and down (resolution's): down /
+    across where the two are positive numbers more than ASPECT_SAME (1%) and at most ASPECT_MOST (4) times apart (a
+    fax's standard mode, 204 x 98: 0.48); else 1.0, square pixels as every picture was read before - figures equal or
+    near, missing, zero, negative, not numbers or implausibly far apart."""
+    if not isinstance(dpi, (tuple, list)) or len(dpi) != 2:
+        return 1.0
+    if not all(isinstance(figure, numbers.Real) and not isinstance(figure, bool) for figure in dpi):
+        return 1.0
+    across, down = float(dpi[0]), float(dpi[1])
+    if not (math.isfinite(across) and math.isfinite(down)) or across <= 0 or down <= 0:
+        return 1.0
+    low, high = min(across, down), max(across, down)
+    if high <= low * ASPECT_SAME or high > low * ASPECT_MOST:
+        return 1.0
+    return down / across
+
+
+def turns(picture) -> bool:
+    """Whether the current page's orientation (its EXIF Orientation, a TIFF page's own tag) turns it a quarter, so its
+    width and height trade places - read before upright turns it."""
+    return picture.getexif().get(_ORIENTATION, 1) in _TURNED
 
 
 def most_even(strip) -> int:
@@ -312,12 +381,14 @@ def encode(page, box=None) -> Page:
                 box)
 
 
-def page_size(width: int, height: int) -> tuple:
-    """A page's size in points for a picture of ``width`` x ``height`` pixels: its longer side PAGE_LONG_SIDE, the other
-    in proportion, to a hundredth of a point."""
-    if width >= height:
-        return float(PAGE_LONG_SIDE), round(PAGE_LONG_SIDE * height / width, 2)
-    return round(PAGE_LONG_SIDE * width / height, 2), float(PAGE_LONG_SIDE)
+def page_size(width: int, height: int, aspect: float = 1.0) -> tuple:
+    """A page's size in points for a picture of ``width`` x ``height`` pixels, each ``aspect`` as wide as it is tall
+    (pixel_aspect's; repair round 2, R46C-2: the page's true shape): its longer side PAGE_LONG_SIDE, the other in
+    proportion, to a hundredth of a point."""
+    across = width if aspect == 1.0 else width * aspect
+    if across >= height:
+        return float(PAGE_LONG_SIDE), round(PAGE_LONG_SIDE * height / across, 2)
+    return round(PAGE_LONG_SIDE * across / height, 2), float(PAGE_LONG_SIDE)
 
 
 def pdf(pages) -> bytes:

@@ -873,7 +873,13 @@ into PDF pages: its bytes held to the upload's 15 MiB (`MAX_BYTES`), then opened
 format's decoder only, every page's size checked before it is decoded (`MAX_PIXELS` 50 million a page,
 `MAX_TOTAL_PIXELS`, `MAX_PAGES` 200 - the page check's own - with Pillow's decompression-bomb guard set to the same and
 its warning an error: a bomb is refused, never decoded); upright by its
-EXIF orientation (each TIFF page its own); a TIFF's every page in order; a page more than `MAX_RATIO` (3) times as tall
+EXIF orientation (each TIFF page its own); a TIFF's every page in order; a page in its file's true shape where the file
+gives two different dots-an-inch figures across and down (`resolution`, `pixel_aspect`: Pillow's `info['dpi']`, a TIFF
+page's own tags; a fax's standard mode, 204 x 98) - its pixels never resampled, its PDF page that shape and its picture
+drawn into it, so the page check's lower dpi figure is the coarser axis's; every shape rule here reads that shape, a
+turn upright that trades width and height trades the figures, and equal, near (1%), missing, unitless or implausible
+(over 4 times apart) figures are square pixels, byte for byte as before (repair round 2, the re-attack's R46C-2); a
+page more than `MAX_RATIO` (3) times as tall
 as wide - a long screenshot - cut, top to bottom, into the fewest pages at most `CUT_RATIO` (2) times as tall as wide,
 each aimed at the same height and ending at the most even row (`most_even`: the least spread of its greys, the last on
 a tie - a gap between lines on any background, where the brightest row is a line of text in dark mode) in a window of

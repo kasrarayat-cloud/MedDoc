@@ -248,7 +248,10 @@ a WebP picture>."; any other suffix `400` "Upload a PDF, Word (DOCX or DOC), RTF
 (JPG, PNG, HEIC, TIFF or WebP).". Each is made into a PDF before it is coded, where and as a Word file is (the
 converter service; `studio/fable/conversion.py`): the three text formats by LibreOffice, a picture by
 `studio/fable/pictures.py` (upright by its EXIF orientation, a TIFF's every page in order, transparency on white, at
-most 3,300 pixels on a page's longer side; a picture more than three times as tall as it is wide - a long screenshot
+most 3,300 pixels on a page's longer side; a page whose file gives two different dots-an-inch figures across and down
+- a fax's standard mode, 204 x 98 - in its true shape, its pixels drawn into the page unchanged, so the page check
+reads its coarser figure, and every shape rule below reads that shape; a picture more than three times as tall as it is
+wide - a long screenshot
 - cut, top to bottom, into the fewest pages at most twice as tall as wide, each aimed at the same height and cut at
 the most even row near its aim (the least spread of its greys: a gap between lines on a light or a dark background
 alike), so none is a sliver or wider than it is tall, in order and with nothing dropped, each at the picture's own

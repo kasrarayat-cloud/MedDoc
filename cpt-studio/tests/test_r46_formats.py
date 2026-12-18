@@ -28,6 +28,7 @@ import struct
 import sys
 import tempfile
 import threading
+import types
 import zipfile
 import zlib
 from pathlib import Path
@@ -93,6 +94,46 @@ def multipage_tiff(pages, orientations=None, compression='tiff_lzw') -> bytes:
     for page, orientation in zip(pages, orientations):
         page.encoderinfo = {'compression': compression, **({'tiffinfo': {0x0112: orientation}} if orientation else {})}
     return encoded(pages[0], 'TIFF', save_all=True, append_images=pages[1:], **pages[0].encoderinfo)
+
+
+def fax_page(height=1078, width=1728):
+    """A faxed Letter page as a fax machine sends it, two-tone: ``width`` dots across (204 an inch: 8.47 inches) and
+    ``height`` lines down - 1,078 at its standard mode's 98 an inch, 2,156 at its fine mode's 196 - with bars of ink
+    where its lines of text would be."""
+    page = Image.new('1', (width, height), 1)
+    draw = ImageDraw.Draw(page)
+    for top in range(height // 20, height - height // 10, max(4, height // 25)):
+        draw.rectangle((width // 14, top, width - width // 7, top + max(1, height // 80)), fill=0)
+    return page
+
+
+def tiff_frames(frames) -> bytes:
+    """A TIFF of ``frames`` - (picture, its own save options) - each page written with its own tags (Pillow's save_all
+    gives every page the first's resolution)."""
+    buffer = io.BytesIO()
+    with TiffImagePlugin.AppendingTiffWriter(buffer, True) as writer:
+        for picture, options in frames:
+            picture.save(writer, 'TIFF', **options)
+            writer.newFrame()
+    return buffer.getvalue()
+
+
+# repair round 1's studio/fable/pictures.py (c528635b), as git stores it: the module whose square pixels a picture with
+# no usable resolution must keep, byte for byte (the re-attack's R46C-2) - vendored, so the comparison runs wherever the
+# tests run (CI's clone is shallow and the image has no .git), and checked against its blob id so it cannot drift
+ROUND_1_PICTURES_BLOB = '3fd2ef46842c1dcd95e1a80abbae98a779d3ec1d'
+ROUND_1_PICTURES = Path(settings.BASE_DIR) / 'tests' / 'fixtures' / 'release-4.6-round-1' / 'pictures.py.txt'
+
+
+def round_1_pictures():
+    """Repair round 1's pictures module, from its pinned fixture (its imports resolve in this tree's studio.fable)."""
+    data = ROUND_1_PICTURES.read_bytes()
+    if hashlib.sha1(b'blob %d\x00' % len(data) + data).hexdigest() != ROUND_1_PICTURES_BLOB:
+        raise AssertionError(f'{ROUND_1_PICTURES} is not repair round 1\'s blob {ROUND_1_PICTURES_BLOB}')
+    module = types.ModuleType('round_1_pictures')
+    module.__package__ = 'studio.fable'
+    exec(compile(data.decode('utf-8'), 'round-1 studio/fable/pictures.py', 'exec'), module.__dict__)  # noqa: S102
+    return module
 
 
 def png_bomb(width=40_000, height=40_000) -> bytes:
@@ -898,6 +939,138 @@ class LongPictureTests(SimpleTestCase):
         with self.assertRaises(pictures.PictureRefused) as caught:  # the same photo with no orientation: a panorama
             pictures.pdf_of(formats.JPEG, encoded(stored, 'JPEG', quality=95))
         self.assertEqual(caught.exception.code, pictures.TOO_WIDE)
+
+
+class ResolutionTests(SimpleTestCase):
+    """The re-attack's R46C-2 (D1099): a picture whose file gives two different dots-an-inch figures across and down -
+    a fax's standard mode, 204 x 98 - takes its true shape: its PDF page is width / 204 by height / 98 in shape, its
+    pixels drawn into it unchanged (no row invented), so the page reads as it was sent and the page check's lower dpi
+    figure is the coarser axis's. Every shape decision reads that shape - too wide, the cut, the page's size; a turn
+    upright turns the figures with it; equal, near, missing or implausible figures are square pixels, byte for byte as
+    repair round 1 made them."""
+
+    def kinds(self, pdf):
+        made = pagecheck.record(pagecheck.facts(pdf), hashlib.sha256(pdf).hexdigest())
+        self.assertTrue(made['ok'], made)
+        return made, {item['kind']: item['pages'] for item in made['warnings']}
+
+    def test_a_standard_mode_fax_is_an_upright_letter_page_warned_low_resolution_never_sideways(self):
+        # the lens's probe_fax_tiff.py: 1728 x 1078 at 204 x 98 became an 11.00 x 6.86 inch landscape page, its text at
+        # 0.48 of its height, "if it is turned sideways" and no low-resolution warning
+        page = fax_page()
+        pdf = pictures.pdf_of(formats.TIFF, encoded(page, 'TIFF', compression='group4', dpi=(204, 98)))
+        (box, size, space, kind, picture), = page_pictures(pdf)
+        self.assertEqual(box, (609.88, 792.0))  # 8.47 x 11.00 inches, upright
+        self.assertEqual((size, space, kind), ((1728, 1078), '/DeviceGray', '/FlateDecode'))
+        self.assertEqual(picture.tobytes(), page.tobytes())  # every dot as sent: no row invented, none dropped
+        made, kinds = self.kinds(pdf)
+        self.assertEqual(kinds, {'picture': [1], 'low_resolution': [1]})  # never sideways
+        self.assertEqual(made['page'][0]['dpi'], 98.0)  # the page check's lower figure: its 98 lines an inch
+        self.assertEqual([item['text'] for item in pagecheck.page_check(made)['warnings']][1],
+                         'Page 1 is a low-resolution image. Small print on it may be misread: check numbers and codes '
+                         'from it against the page.')
+
+    def test_a_fax_whose_last_page_is_short_is_made_never_refused_as_a_panorama(self):
+        # the lens's probe_fax_short.py: its last page, 1728 x 520 dots - 3.3 times wider than tall in dots, 8.47 x
+        # 5.31 inches as sent - refused the whole fax as "too wide to read as a page"
+        data = tiff_frames([(fax_page(), {'compression': 'group4', 'dpi': (204, 98)}),
+                            (fax_page(520), {'compression': 'group4', 'dpi': (204, 98)})])
+        made = page_pictures(pictures.pdf_of(formats.TIFF, data))
+        self.assertEqual([item[1] for item in made], [(1728, 1078), (1728, 520)])
+        self.assertEqual([item[0] for item in made], [(609.88, 792.0), (792.0, 496.12)])
+        self.assertAlmostEqual(792.0 / 496.12, (1728 / 204) / (520 / 98), places=3)  # the shape of 8.47 x 5.31 inches
+
+    def test_a_fine_mode_fax_takes_its_shape_and_is_not_low_resolution(self):
+        pdf = pictures.pdf_of(formats.TIFF, encoded(fax_page(2156), 'TIFF', compression='group4', dpi=(204, 196)))
+        (box, size, *_), = page_pictures(pdf)
+        self.assertEqual((box, size), ((609.88, 792.0), (1728, 2156)))  # 8.47 x 11.00 inches; square, 8.82 x 11
+        self.assertEqual(self.kinds(pdf)[1], {'picture': [1]})
+
+    def test_a_turned_page_turns_its_figures_with_it(self):
+        # a fax stored on its side - 1078 x 1728 dots at 98 x 204 an inch, Orientation 6 - is the upright fax, as a TIFF
+        # (its page's own tag) and as a JPEG (EXIF); without the turn its 204-dot axis would lie down the page
+        stored = fax_page().transpose(Image.Transpose.ROTATE_90)
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        for fmt, data in ((formats.TIFF, encoded(stored, 'TIFF', compression='group4', dpi=(98, 204),
+                                                 tiffinfo={0x0112: 6})),
+                          (formats.JPEG, encoded(stored.convert('L'), 'JPEG', quality=95, dpi=(98, 204),
+                                                 exif=exif.tobytes()))):
+            with self.subTest(fmt=fmt):
+                (box, size, *_), = page_pictures(pictures.pdf_of(fmt, data))
+                self.assertEqual((box, size), ((609.88, 792.0), (1728, 1078)))
+        # a page whose file says 204 x 98 and Orientation 6: upright it is 98 dots an inch across, 204 down - 11.00 x
+        # 8.47 inches, a landscape page
+        data = encoded(fax_page(), 'TIFF', compression='group4', dpi=(204, 98), tiffinfo={0x0112: 6})
+        (box, size, *_), = page_pictures(pictures.pdf_of(formats.TIFF, data))
+        self.assertEqual((box, size), ((792.0, 609.88), (1078, 1728)))
+
+    def test_a_png_or_jpeg_density_is_read_as_a_tiffs_resolution(self):
+        page = note_picture((1728, 1078)).convert('L')
+        boxes = {name: page_pictures(pictures.pdf_of(fmt, encoded(page, name, dpi=(204, 98))))[0][0]
+                 for fmt, name in ((formats.TIFF, 'TIFF'), (formats.PNG, 'PNG'), (formats.JPEG, 'JPEG'))}
+        self.assertEqual(boxes, {'TIFF': (609.88, 792.0), 'PNG': (609.88, 792.0), 'JPEG': (609.88, 792.0)})
+
+    def test_every_shape_decision_reads_the_true_shape_and_the_pixel_ceilings_stay_on_pixels(self):
+        # the cut: 600 x 4000 dots at 100 x 200 an inch is 6 x 20 inches - a cut page holds 2,400 rows (twice its true
+        # width), so two pages, where its dots alone would make four
+        tall = Image.new('L', (600, 4000), 255)
+        made = page_pictures(pictures.pdf_of(formats.TIFF, encoded(tall, 'TIFF', dpi=(100, 200))))
+        self.assertEqual([(item[0], item[1]) for item in made],
+                         [((396.0, 726.0), (600, 2200)), ((396.0, 594.0), (600, 1800))])
+        self.assertEqual(len(page_pictures(pictures.pdf_of(formats.TIFF, encoded(tall, 'TIFF')))), 4)
+        # too wide: 500 x 300 dots at 100 x 400 an inch is 5 x 0.75 inches, a panorama; its dots alone are one page
+        wide = Image.new('L', (500, 300), 255)
+        with self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.TIFF, encoded(wide, 'TIFF', dpi=(100, 400)))
+        self.assertEqual(caught.exception.code, pictures.TOO_WIDE)
+        self.assertEqual(len(page_pictures(pictures.pdf_of(formats.TIFF, encoded(wide, 'TIFF')))), 1)
+        # MAX_SIDE scales the dots, keeping the shape: a superfine fax, 3456 x 2156 at 408 x 196
+        (box, size, *_), = page_pictures(pictures.pdf_of(formats.TIFF, encoded(
+            fax_page(2156, 3456), 'TIFF', compression='group4', dpi=(408, 196))))
+        self.assertEqual((box, size), ((609.88, 792.0), (3300, 2059)))
+
+    def test_a_tiff_page_whose_unit_is_none_is_square_whatever_the_page_before_it_said(self):
+        # Pillow's info['dpi'] keeps an earlier page's figures over a page whose resolution unit is none (1): each page's
+        # own tags are read, and figures with no unit are no dots an inch
+        data = tiff_frames([(fax_page(), {'compression': 'group4', 'dpi': (204, 98)}),
+                            (Image.new('L', (400, 600), 255),
+                             {'tiffinfo': {296: 1, 282: TiffImagePlugin.IFDRational(204),
+                                           283: TiffImagePlugin.IFDRational(98)}})])
+        made = page_pictures(pictures.pdf_of(formats.TIFF, data))
+        self.assertEqual([item[0] for item in made], [(609.88, 792.0), (528.0, 792.0)])
+
+    def test_the_figures_count_only_as_two_positive_numbers_more_than_1_percent_and_at_most_4_times_apart(self):
+        aspect = pictures.pixel_aspect
+        self.assertEqual(aspect((204, 98)), 98 / 204)
+        self.assertEqual(aspect([100, 400]), 4.0)  # four times apart: still read
+        self.assertEqual(aspect((TiffImagePlugin.IFDRational(204), TiffImagePlugin.IFDRational(196))), 196 / 204)
+        for dpi in (None, (), (204,), (204, 98, 1), 'dpi', 204, (300, 300), (300, 302.9), (98, 400), (0, 98),
+                    (-204, 98), (204, -98), (float('nan'), 98), (float('inf'), 98), ('204', '98'), (True, 2),
+                    (TiffImagePlugin.IFDRational(204, 0), 98)):
+            with self.subTest(dpi=dpi):
+                self.assertEqual(aspect(dpi), 1.0)
+
+    def test_square_missing_or_implausible_figures_make_round_1s_bytes(self):
+        # repair round 1's module (c528635b, its pinned fixture) never read a resolution: every picture whose figures
+        # are equal, within 1%, missing, more than 4 times apart or without a unit makes exactly its bytes
+        old = round_1_pictures()
+        page = note_picture((850, 1100))
+        cases = {'a two-tone TIFF at 300 x 300': (formats.TIFF, encoded(page.convert('1'), 'TIFF',
+                                                                        compression='group4', dpi=(300, 300))),
+                 'a PNG with no resolution': (formats.PNG, encoded(page, 'PNG')),
+                 'a grey TIFF at 300 x 302 (within 1%)': (formats.TIFF, encoded(page.convert('L'), 'TIFF',
+                                                                                dpi=(300, 302))),
+                 'a TIFF at 98 x 400 (over 4 times apart)': (formats.TIFF, encoded(page.convert('L'), 'TIFF',
+                                                                                   dpi=(98, 400))),
+                 'a TIFF at 204 x 98 with no unit': (formats.TIFF, encoded(page.convert('L'), 'TIFF', tiffinfo={
+                     296: 1, 282: TiffImagePlugin.IFDRational(204), 283: TiffImagePlugin.IFDRational(98)})),
+                 'a JPEG at 72 x 72': (formats.JPEG, encoded(page, 'JPEG', quality=90, dpi=(72, 72))),
+                 'a WebP': (formats.WEBP, encoded(page, 'WEBP', quality=90))}
+        for name, (fmt, data) in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(pictures.pdf_of(fmt, data), old.pdf_of(fmt, data))
+        self.assertEqual(old.MAX_RATIO, pictures.MAX_RATIO)  # the control: the fixture is the module, loaded
 
 
 class MetadataTests(SimpleTestCase):
