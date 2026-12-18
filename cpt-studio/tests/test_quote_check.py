@@ -9,13 +9,14 @@ again when it may have been billed. Synthetic documents only (tests/support/pdf_
 answer is the shared fake coder's."""
 import json
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from studio import customer, decisions, jobs, models, pagecheck, quotecheck, state
@@ -24,6 +25,7 @@ from studio.fable import client as fable_client
 from studio.fable import quotecheck as fq
 from tests.support import coding as f
 from tests.support import pdf_corpus as corpus
+from tests.support import rounds as r
 
 Round, Run = models.CodingRound, models.ProviderRun
 ON = override_settings(QUOTE_CHECK='on')
@@ -513,3 +515,154 @@ class TriggerTests(SimpleTestCase):
                 self.assertEqual(quotecheck.in_check(row, index, stored),
                                  row['status'] in decisions.DECIDABLE and pagecheck.reads_again(
                                      stored, customer.quotes(row, index), customer.cited(row, index)))
+
+
+# --- release 4.7's repair (the lead's D1092): the refutation's R47-ID-4, R47-ID-1 and R47-ID-2 ------------------------
+
+class StaleThresholdTests(TestCase):
+    """R47-ID-4 (the identity and money lens's StaleSweepProbe): the quote check's one more send is counted in a running
+    code job's stale threshold only while the switch is on. Off, the sweep (studio.jobs.mark_stale through
+    stale_threshold: the periodic sweep and run_worker --once's first) takes a dead code job after main's 7,200 s, as
+    before release 4.7; on, only after 8,400 s, the eighth send's room."""
+
+    def setUp(self):
+        self.ws = f.workspace('Synthetic stale sweep')
+        self.user = f.member(self.ws)
+
+    def swept(self, seconds_ago):
+        """A code job whose worker died ``seconds_ago`` seconds into its stage, after one sweep: (job's state, round's
+        state)."""
+        enc = f.encounter(self.ws, self.user, service_date='2026-11-02', insurance='medicare', title='Synthetic stale')
+        jobs.start_round(enc, f.paste(enc, self.user), Round.UPLOAD, self.user)
+        job = jobs.claim_next()
+        models.Job.objects.filter(pk=job.pk).update(started_at=timezone.now() - timedelta(seconds=seconds_ago))
+        Round.objects.filter(encounter=enc).update(state=Round.RUNNING)
+        jobs.mark_stale()
+        job.refresh_from_db()
+        return job.state, Round.objects.get(encounter=enc).state
+
+    @override_settings(QUOTE_CHECK='off')
+    def test_off_a_dead_code_job_is_taken_after_the_release_befores_7200_s(self):
+        self.assertEqual(jobs.stale_threshold(jobs.CODE), 7200)
+        self.assertEqual(self.swept(7100), (models.Job.RUNNING, Round.RUNNING))
+        self.assertEqual(self.swept(7300), (models.Job.CANCELLED, Round.CANCELLED))  # main f638499c's outcome
+
+    @override_settings(QUOTE_CHECK='on')
+    def test_on_the_quote_checks_send_is_counted(self):
+        self.assertEqual(jobs.stale_threshold(jobs.CODE), 8400)
+        self.assertEqual(self.swept(7300), (models.Job.RUNNING, Round.RUNNING))
+        self.assertEqual(self.swept(8500), (models.Job.CANCELLED, Round.CANCELLED))
+
+
+Q_BIOPSY, Q_CECUM = 'Was a biopsy taken from a separate site?', 'Was the cecum reached?'
+
+
+@override_settings(ICD10='off', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology',))
+class AnswerStepTests(QuoteCheckCase):
+    """R47-ID-1 and R47-ID-2 (the identity and money lens's probes B and D): the answer step is told each line's status
+    as it stood before the quote check (studio.jobs._code), so the finder's and the answer checker's requests are byte
+    for byte the same with the check off or on, and a Resume reuses their paid reads exactly as the release before
+    does - while the check's hold still reaches the stored row, the page and the doctor. ICD-10 off with AUTO_ANSWER
+    show is a pinned configuration (tests/test_answer_step.py's SHOW; its CHECKER_Q2: a second check's question naming a
+    ready line - L1 here, the line the check reads again)."""
+
+    def setUp(self):
+        self.ws = f.workspace('GI practice', slug=f.GI)
+        self.user = f.member(self.ws)
+
+    def answering(self, check, *, proposed=False):
+        """One pass's fake coder: L1 45385 ready, its quote on page 1; L2 45380 waiting for the reader's question; the
+        second check's question C1 about L1; the finder finds no answer to q1 and - ``proposed`` - answers q2, the
+        answer checker agreeing (else it finds none to q2 either, and no answer check is sent)."""
+        lines = [line('45385', 'ready', quote(Q1, 1)), line('45380', 'needs_answer', quote(Q2, 2), question=Q_BIOPSY)]
+        reader = f.reader_result(lines, questions=[{'question': Q_BIOPSY, 'affects': ['45380']}])
+        checker = f.checker_result([f.review('45385', 'agree', line='L1'),
+                                    f.review('45380', 'agree', line='L2', status='needs_answer')],
+                                   questions=[{'id': 'C1', 'question': Q_CECUM, 'affects': ['L1']}])
+        q2 = r.found('q2', 'answered', answer='Yes: the cecum was reached.') if proposed else r.found('q2', 'not_found')
+        found = [r.found('q1', 'not_found'), q2]
+        verdicts = f.succeeded(r.answer_checker_message([r.verdict('q2')])) if proposed else None
+        return f.FakeCoder(reader=f.succeeded(plain_reader(reader)), checker=f.succeeded(plain_checker(checker)),
+                           quote_check=check, answer_finder=f.succeeded(r.finder_message(found)),
+                           answer_checker=verdicts)
+
+    @staticmethod
+    def told(request):
+        """{question id: [(line, status), ...]}: the lines the finder's or the answer checker's request tells."""
+        text = request.params['messages'][0]['content'][1]['text']
+        listed, _end = json.JSONDecoder().raw_decode(text, text.index('['))
+        return {item['id']: [(entry['line'], entry['status']) for entry in item['lines']] for item in listed}
+
+    def test_the_finder_and_the_answer_checker_are_sent_the_same_bytes_with_the_check_off_or_on(self):
+        sent, rows = {}, {}
+        for switch in ('off', 'on'):
+            with self.subTest(quote_check=switch), override_settings(QUOTE_CHECK=switch):
+                self.document()
+                fake = self.answering(f.quote_check_answering('not_on_page'), proposed=True)
+                round_ = self.code(fake)
+                self.assertEqual(round_.state, Round.DONE)
+                self.assertEqual(fake.roles(), ['reader', 'checker', *(['quote_check'] if switch == 'on' else []),
+                                                'answer_finder', 'answer_checker'])
+                sent[switch] = dict(fake.calls)
+                rows[switch] = self.rows(round_)
+        for role in (f.READER_ROLE, f.CHECKER_ROLE, f.FINDER_ROLE, f.ANSWER_CHECKER_ROLE):
+            with self.subTest(role=role):
+                self.assertEqual(sent['on'][role].sha256, sent['off'][role].sha256)
+                self.assertEqual(fable_client.canonical(sent['on'][role].params),
+                                 fable_client.canonical(sent['off'][role].params))
+        # the lines told, with the check on: each status as it stood before the check - L1 ready, not held
+        self.assertEqual(self.told(sent['on'][f.FINDER_ROLE]),
+                         {'q1': [('L2', 'needs_answer')], 'q2': [('L1', 'ready')]})
+        self.assertEqual(self.told(sent['on'][f.ANSWER_CHECKER_ROLE]), {'q2': [('L1', 'ready')]})
+        # and the check's hold reaches the stored row, the page and the doctor
+        self.assertEqual((rows['off']['L1']['status'], rows['on']['L1']['status']), ('ready', 'needs_review'))
+        self.assertEqual(rows['on']['L1'][quotecheck.KEY], {'v': 1, 'quotes': ['not_on_page'], 'why': '', 'held': True})
+        client = Client()
+        client.force_login(self.user)
+        answer = client.get(f'/api/encounters/{self.enc.pk}')
+        self.assertEqual(answer.status_code, 200)
+        shown = {code['line']: code for code in answer.json()['codes']}
+        self.assertEqual(shown['L1']['page_note']['reads'], ['not_on_page'])
+        self.assertEqual(shown['L1']['status_label'], 'Needs your review')
+
+    def test_a_resume_reuses_the_finders_paid_read_whatever_the_check_read_on_either_pass(self):
+        made = {}
+        for switch in ('off', 'on'):
+            with self.subTest(quote_check=switch), override_settings(QUOTE_CHECK=switch):
+                self.document()
+                taken, real_slot = [], jobs._take_slot
+
+                def slot():  # pass 1, the check on: no free provider slot at the check's send (the third)
+                    taken.append(1)
+                    if len(taken) == 3 and switch == 'on':
+                        raise jobs.Requeue('every provider slot is in use')
+                    return real_slot()
+
+                def lost(*args, **kwargs):  # pass 1: the step's write is lost, and its guard's (a dead session)
+                    raise RuntimeError('synthetic: the write was lost')
+                first_fake = self.answering(f.quote_check_answering('as_written'))
+                with mock.patch.object(jobs, '_take_slot', slot), mock.patch.object(jobs, '_end_search', lost), \
+                        self.assertLogs('studio.jobs', 'ERROR'):
+                    first = self.code(first_fake)
+                self.assertEqual(first.state, Round.RUNNING)  # AnswerStepUnsettled: left to the stale sweep
+                held = self.rows(Round.objects.get(pk=first.pk))['L1']  # as pass 1 wrote it before its search
+                Round.objects.filter(pk=first.pk).update(state=Round.CANCELLED)  # as the sweep settles it
+                finder = Run.objects.get(encounter=self.enc, purpose=jobs.ANSWER_FINDER)
+                second_fake = self.answering(f.quote_check_answering('as_written'))
+                with mock.patch.object(fable_client, 'coder', return_value=second_fake):
+                    jobs.resume(self.enc, self.user)
+                again = self.code(second_fake, start=False)
+                self.assertEqual((again.pk, again.state), (first.pk, Round.DONE))
+                self.assertEqual(again.answer_result['skipped'], '')  # the paid read reused, never 'changed'
+                self.assertEqual(list(Run.objects.filter(encounter=self.enc, purpose=jobs.ANSWER_FINDER)), [finder])
+                made[switch] = (first_fake.roles(), second_fake.roles(), finder.request_sha256, self.rows(again)['L1'],
+                                held)
+        self.assertEqual(made['off'][:2], (['reader', 'checker', 'answer_finder'], []))
+        # the check on: pass 1 could not make its reading (busy) and held L1; the Resume makes it and sends nothing else
+        self.assertEqual(made['on'][:2], (['reader', 'checker', 'answer_finder'], ['quote_check']))
+        self.assertEqual(made['on'][2], made['off'][2])  # pass 1's finder told L1 ready either way
+        self.assertNotIn(quotecheck.KEY, made['off'][4])
+        self.assertEqual((made['off'][4]['status'], made['on'][4]['status'], made['on'][4][quotecheck.KEY]['why']),
+                         ('ready', 'needs_review', 'busy'))  # pass 1, the check on: L1 held, its reading not made
+        self.assertEqual((made['on'][3]['status'], made['on'][3][quotecheck.KEY]),
+                         ('ready', {'v': 1, 'quotes': ['as_written'], 'why': '', 'held': False}))

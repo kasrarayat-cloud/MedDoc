@@ -118,15 +118,20 @@ class WhereItRunsTests(PageCheckCase):
 
     def test_the_time_budget_still_covers_a_round(self):
         # the rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse - and,
-        # release 4.7, the quote check's one send, whose purpose is in no jobs.PURPOSES, named by hand (without it the
-        # sum would read 6,985 s and pass for the wrong reason)
+        # release 4.7 with its switch on, the quote check's one send, whose purpose is in no jobs.PURPOSES, named by
+        # hand (without it the sum would read 6,985 s and pass for the wrong reason); with the switch off a round makes
+        # the seven, under the threshold the switch off keeps (the refutation's R47-ID-4)
         from studio.fable import quotecheck as fable_quotecheck
 
-        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES) + len(fable_quotecheck.PURPOSES)
-        worst = (sends * fable_client.MAX_TOKENS / 100 + docx_package.CONVERT_SECONDS + pagecheck.WAIT_SECONDS
-                 + pagecheck.SECONDS)
-        self.assertEqual(worst, 7945)
-        self.assertLessEqual(worst, jobs.CODE_STALE_SECONDS)
+        seven = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
+        for switch, sends, budget in (('off', seven, 6985), ('on', seven + len(fable_quotecheck.PURPOSES), 7945)):
+            with self.subTest(quote_check=switch), override_settings(QUOTE_CHECK=switch):
+                worst = (sends * fable_client.MAX_TOKENS / 100 + docx_package.CONVERT_SECONDS + pagecheck.WAIT_SECONDS
+                         + pagecheck.SECONDS)
+                self.assertEqual(worst, budget)
+                self.assertLessEqual(worst, jobs.stale_threshold(jobs.CODE))
+        self.assertLessEqual(6985, jobs.CODE_STALE_SECONDS)
+        self.assertLessEqual(7945, jobs.CODE_STALE_SECONDS_QUOTE_CHECK)
 
 
 class ReuseTests(PageCheckCase):

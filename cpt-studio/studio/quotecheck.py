@@ -3,8 +3,11 @@ one Fable second reading, per coding round, of the quotes that come from pages w
 the texts, the request, the reply's reading).
 
 Where it runs: in the code job, inside studio.jobs._code, after the combination and the official list's holds and before
-the answer step's rules and both places that write a round done - so nothing later undoes its hold, the finder is told
-each line's status as it stands, and billing and decisions never meet a half-applied hold. It is no job kind of its own.
+the answer step's rules and both places that write a round done - so nothing later undoes its hold, and billing and
+decisions never meet a half-applied hold. The answer step is told each line's status as it stood before the check
+(release 4.7's repair; the refutation's R47-ID-1 and R47-ID-2): the finder's and the answer checker's requests are byte
+for byte the same with the switch off or on, and a Resume reuses their paid reads as before. It is no job kind of its
+own.
 
 Which lines (R47-3): a code line, or with ICD-10 on a diagnosis, whose status a person can decide now (ready or
 needs_review: studio.decisions.DECIDABLE) and whose quotes studio.pagecheck.reads_again reads again - uncited, the page
