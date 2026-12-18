@@ -214,11 +214,14 @@ def hold_reason(status: Optional[int], error_type: str, error_code: str = '') ->
 
 
 def status_outcome(exc: anthropic.APIStatusError, *, latency_ms: Optional[float] = None,
-                   request_id: str = '') -> Outcome:
-    """The outcome of an HTTP error, or of an error event inside the stream (its status is then the stream's)."""
+                   request_id: str = '', spend_cap: bool = False) -> Outcome:
+    """The outcome of an HTTP error, or of an error event inside the stream (its status is then the stream's).
+    ``spend_cap`` (release 4.6, R46-7): read the documented spend cap's code too (hold_reason) - the coder's own sends
+    do (LiveCoder.send); Dictation's note writer, which shares this reading, keeps release 4.5's, for Dictation is not
+    in this release."""
     status = exc.status_code
     error_type = exc.type if isinstance(exc.type, str) else ''
-    hold = hold_reason(status, error_type, error_code(exc.body))  # release 4.6 (R46-7): the spend cap's code too
+    hold = hold_reason(status, error_type, error_code(exc.body) if spend_cap else '')
     if hold:
         kind = HOLD
     elif error_type in (RATE_LIMIT_TYPE, OVERLOADED_TYPE) or status in (429, 529):
@@ -388,7 +391,7 @@ class LiveCoder:
                 message = stream.get_final_message()
             data = message.model_dump(mode='json')
         except anthropic.APIStatusError as exc:
-            return status_outcome(exc, latency_ms=latency(), request_id=request_id)
+            return status_outcome(exc, latency_ms=latency(), request_id=request_id, spend_cap=True)
         except anthropic.APIConnectionError as exc:  # a timeout included
             return unknown_outcome(exc, latency_ms=latency(), request_id=request_id)
         except Exception as exc:  # noqa: BLE001 - the request had started: it may have reached the vendor

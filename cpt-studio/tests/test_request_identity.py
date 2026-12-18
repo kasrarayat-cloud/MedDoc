@@ -663,7 +663,10 @@ RELEASE_3_BLOBS = {
     # and stable code - in LiveCoder.refused_count, count_control is one free count of a fixed request with no
     # document, and hold_reason reads the documented spend cap's code; count_input_tokens still never raises and
     # gives None, so no request's bytes move, the wire stays a count then a send, and no pin moves; it was 6fdc4640)
-    'studio/fable/client.py': '41db0222e39f2157d693c85b0e5fee9e38f6aae4',
+    # (and the same day: the spend cap's code is read on the coder's own sends alone - status_outcome's spend_cap,
+    # which LiveCoder.send passes - so Dictation's note writer, sharing status_outcome, keeps release 4.5's reading;
+    # no request's bytes move; it was 41db0222)
+    'studio/fable/client.py': '3bb69a8260fba0b924a9e62cfec30276bf604f91',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move

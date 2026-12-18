@@ -256,6 +256,20 @@ class AccountCodeTests(SimpleTestCase):
                 self.assertEqual(client.hold_reason(status, error_type, ''), reason)
         self.assertEqual(client.ACCOUNT, 'account')  # the control count's hold (studio.jobs.account_refusal)
 
+    def test_dictations_note_writer_keeps_release_4_5s_reading_of_the_spend_cap(self):
+        # Dictation's note sends share status_outcome (dictation/note/request.py) and are not in this release (R46-7):
+        # read without spend_cap, the spend cap's 429 is a rate limit, BUSY, as in release 4.5; the coder's own sends
+        # read it (LiveCoder.send passes spend_cap, held above as a quota hold)
+        capped = spend_capped()
+        self.assertEqual((client.status_outcome(capped).failure_kind, client.status_outcome(capped).hold), (BUSY, ''))
+        self.assertEqual((client.status_outcome(capped, spend_cap=True).failure_kind,
+                          client.status_outcome(capped, spend_cap=True).hold), (HOLD, 'quota'))
+        for args in ((anthropic.AuthenticationError, 401, 'authentication_error'),
+                     (anthropic.BadRequestError, 400, 'invalid_request_error')):
+            with self.subTest(status=args[1]):  # every other reading is the same either way
+                self.assertEqual(client.status_outcome(status_error(*args)),
+                                 client.status_outcome(status_error(*args), spend_cap=True))
+
 
 class RequestTests(SimpleTestCase):
     def test_the_stored_request_replaces_the_data_and_names_the_request(self):

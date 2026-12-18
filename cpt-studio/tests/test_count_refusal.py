@@ -524,6 +524,10 @@ class BulkRefusalTests(BulkCase):
         job = jobs.claim_next()
         self.assertEqual(jobs.run_job(job).result, {'date': 'needs_person', 'reason': 'hold'})
         self.assertEqual(coder.sent, [])
+        # read A's own refusal stopped the stage as a hold (bulk.STOPPING): read B was never tried, and nothing offers
+        # the person a read again of a busy service while the hold stands
+        self.assertEqual((self.date_read(enc)['reason'], self.date_read(enc).get('not_made'), len(coder.counts)),
+                         ('hold', ['hold'], 1))
         (run,) = Run.objects.filter(encounter=enc)
         self.assertEqual((run.purpose, run.state, run.sent), (jobs.COUNT_REFUSED, Run.NOT_SENT, False))
         self.assertEqual(run.scope, {'date_read': str(enc.pk), 'job': str(job.pk), 'counted_for': bulk.DATE_READER,
@@ -546,6 +550,7 @@ class BulkRefusalTests(BulkCase):
         refused_send = client.status_outcome(status_error(anthropic.BadRequestError, 400, 'invalid_request_error'))
         coder = self.use(ControlledDateCoder(refused_send, refusal(400, 'invalid_request_error')))
         self.assertEqual(self.run_date().result, {'date': 'needs_person', 'reason': 'hold'})
+        self.assertEqual(self.date_read(enc).get('not_made'), ['hold'])  # the stage stopped at read A's hold
         run = Run.objects.get(encounter=enc, purpose=bulk.DATE_READER)
         self.assertEqual((run.scope['failure_kind'], Hold.objects.get().run_id), ('hold', run.pk))
         self.assertEqual(coder.controls, [run.scope['effort']])
