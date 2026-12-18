@@ -93,11 +93,11 @@ The ceilings, and why these:
 """
 from __future__ import annotations
 
+import bisect
 import collections
 import io
 import math
 import numbers
-import operator
 import warnings
 import zlib
 from typing import NamedTuple, Optional
@@ -132,7 +132,10 @@ _TURNED = (5, 6, 7, 8)  # the orientations whose turn upright trades a page's wi
 _X_RESOLUTION, _Y_RESOLUTION, _RESOLUTION_UNIT = 282, 283, 296  # a TIFF page's own resolution tags
 _RESOLUTION_UNITS = (None, 2, 3)  # none given (TIFF's default, the inch), the inch, the centimetre: dots per a length
 _WITH_ALPHA = ('LA', 'La', 'PA', 'RGBA', 'RGBa')
-_SQUARES = tuple(level * level for level in range(256))  # a grey level's square, by level (spreads)
+_LEVELS = tuple(range(256))  # the grey levels (spreads)
+_SQUARES = tuple(level * level for level in _LEVELS)  # a grey level's square, by level (spreads)
+_BAND_ROWS = 1024  # rows read at a time (spreads, one_grey)
+_NARROW = 512  # a row narrower is read from its bytes (spreads)
 _AS_RGB = ('P', 'CMYK', 'YCbCr', 'LAB', 'HSV', 'RGBX')
 
 
@@ -246,15 +249,15 @@ def pieces(page, made: int = 0, aspect: float = 1.0):
     ``limit`` rows - its true width, rounded up, to CUT_RATIO times it, so none is wider than it is tall (``least`` is
     one row only where no cutting can hold every page to it: a strip under 1.5 rows across whose rows are odd in
     number) - and no more of them than ``room``, the pages MAX_PAGES leaves after the ``made`` before them:
-    TOO_MANY_PAGES, before any page is cut, when even the fewest such pages would pass it (the caller counts each page).
-    Of every such cutting it takes one whose least even cut is as even as any allows (repair round 3, the re-attack's
-    R46D-CP-1, the lead's D1104): every page but the last ends at a row whose spread (spreads: each row's, read once)
-    is at most ``worst``, the least spread for which some such cutting ends every page but the last at a row of at most
-    it (a halving search over the rows' distinct spreads, each tried by _fewest); then the fewest pages that allows,
-    ``count``; each cut, top to bottom, at the most even row that still allows them, on a tie the one nearest its aim
-    (the k-th cut aimed at k / count of the height), then the later. The next page begins with the row after it and
-    the last holds what is left - no row dropped or repeated - every one drawn at the scale at which a page of
-    ``limit`` rows is PAGE_LONG_SIDE tall."""
+    TOO_MANY_PAGES, before any row is read or any page cut, when even the fewest such pages, ``height`` / ``limit``
+    rounded up, would pass it (the caller counts each page). Of every such cutting it takes one whose least even cut is
+    as even as any allows (repair round 3, the re-attack's R46D-CP-1, the lead's D1104): every page but the last ends
+    at a row whose spread (spreads) is at most ``worst``, the least spread for which some such cutting ends every page
+    but the last at a row of at most it; then the fewest pages that allows, ``count``; each cut, top to bottom, at the
+    most even row that still allows them, on a tie the one nearest its aim (the k-th cut aimed at k / count of the
+    height), then the later - its rows read only where they can decide it (_cuts, repair round 4). The next page
+    begins with the row after it and the last holds what is left - no row dropped or repeated - every one drawn at the
+    scale at which a page of ``limit`` rows is PAGE_LONG_SIDE tall."""
     width, height = page.size
     across = width if aspect == 1.0 else width * aspect  # its true width, in rows
     if across > MAX_RATIO * height:
@@ -264,65 +267,177 @@ def pieces(page, made: int = 0, aspect: float = 1.0):
         return
     limit = CUT_RATIO * width if aspect == 1.0 else max(1, int(CUT_RATIO * across))  # the most rows a cut page holds
     room = MAX_PAGES - made
-    if -(-height // limit) > room:  # even pages of the most rows each (height / limit, rounded up) would be too many
+    count = -(-height // limit)  # the fewest pages of at most limit rows: height / limit, rounded up
+    if count > room:
         raise PictureRefused(TOO_MANY_PAGES, f'a picture cut into more than {MAX_PAGES} pages')
     least = width if aspect == 1.0 else math.ceil(across)  # the fewest rows a cut page holds: never wider than tall
-    fewest = _fewest(height, least, limit)
-    if fewest[0] == math.inf:
+    if count * least > height:  # not even the fewest pages each hold its true width (no more pages could either)
         least = 1
-        fewest = _fewest(height, least, limit)
-    if fewest[0] > room:
-        raise PictureRefused(TOO_MANY_PAGES, f'a picture cut into more than {MAX_PAGES} pages')
-    cuts = []
-    if fewest[0] > 1:
-        spread = spreads(page)
-        values = sorted(set(spread[least - 1:height - least]))  # of every row a page with another after it can end at
-        low, high = 0, len(values) - 1  # the least that fits is one of values[low:high + 1]; values[high] fits
-        while low < high:
-            middle = (low + high) // 2
-            if _fewest(height, least, limit, spread, values[middle])[0] <= room:
-                high = middle
-            else:
-                low = middle + 1
-        worst = values[low]
-        fewest = _fewest(height, least, limit, spread, worst)
-        count, top = fewest[0], 0
-        for index in range(1, count):
-            aim = (index * height + count // 2) // count  # where this page would end were the pages one height
-            best = None
-            for end in range(top + least, min(top + limit, height) + 1):  # its last row: end - 1
-                if fewest[end] == count - index and spread[end - 1] <= worst:
-                    key = (spread[end - 1], abs(end - aim), -end)
-                    if best is None or key < best[0]:
-                        best = (key, end)
-            top = best[1]
-            cuts.append(top)
+    cuts = _cuts(page, height, least, limit, room) if count > 1 else []
     scale, top = PAGE_LONG_SIDE / limit, 0
     for bottom in cuts + [height]:
         yield page.crop((0, top, width, bottom)), (round(across * scale, 2), round((bottom - top) * scale, 2))
         top = bottom
 
 
-def _fewest(height, least, most, spread=None, worst=None) -> list:
-    """For each row a page may begin at, 0 to ``height`` (``height``: no row is left), the fewest pages of ``least`` to
-    ``most`` rows the rows from it down can be cut into, every page but the last ending at a row whose spread is at
-    most ``worst`` (``spread`` None: at any row) - math.inf where they cannot be: one pass from the bottom up, a
-    page beginning at row ``top`` ending at one of ``top`` + ``least`` to ``top`` + ``most`` (the window's least kept
-    first in a deque)."""
+def _cuts(page, height, least, most, room) -> list:
+    """Where pieces cuts ``page``, ``height`` rows into two or more pages of ``least`` to ``most`` rows, at most
+    ``room`` of them: the row each page but the last ends after, top to bottom. Its rows are read only where they can
+    decide the cut (repair round 4, the re-attack's R46E-TIME-1, the lead's D1106: round 3 read every row's spread and
+    halved over them all, and a scan round 2 made in 45 s ran out of its time): only the rows a page with another after
+    it can end at in some cutting within ``room`` (_ends; no other row is in any cutting the rule weighs), and of those
+    first only whether each is of one grey (one_grey: one grey <=> a spread of none). Where some cutting ends every page
+    but the last at such a row, its least even cut spreads none, the least there is, and no row's spread is read; else
+    the others' spreads are read (spreads, each row once), the least worst of a cutting of any count is found in one
+    pass (_least_worst) and, only where the fewest pages at it pass ``room``, a halving search over those rows'
+    distinct spreads above it finds the least worst within ``room``, each tried by _fewest. Exact integers throughout:
+    each cut is round 3's."""
+    zero, other = [], []  # the page ends at a row of one grey, and the rest, top to bottom
+    for first, last in _ends(height, least, most, room):
+        for end, flat in zip(range(first, last + 1), one_grey(page, first - 1, last)):
+            (zero if flat else other).append(end)
+    fewest = _fewest(height, least, most, zero)
+    if fewest[0] <= room:  # every page but the last can end at a row of one grey: the least worst, 0
+        return _choose(height, least, most, zero, fewest)
+    spread = [0] * (height + 1)  # spread[end]: the spread of row end - 1, the last of a page ending there
+    for end, value in zip(other, spreads(page, [end - 1 for end in other])):
+        spread[end] = value
+    ends = sorted(zero + other)
+    if -(-height // most) == room:  # no cutting within room has more pages than the fewest: one pass finds its worst
+        worst = _least_worst(height, least, most, ends, spread, room)
+    else:
+        worst = _least_worst(height, least, most, ends, spread)  # the least worst of a cutting of any count
+    allowed = [end for end in ends if spread[end] <= worst]
+    fewest = _fewest(height, least, most, allowed)
+    if fewest[0] > room:  # the least worst of any count needs more pages than room: the least within it is more
+        values = sorted({spread[end] for end in other if spread[end] > worst})
+        low, high = 0, len(values) - 1  # the least that fits is one of values[low:high + 1]; values[high] fits
+        if room - -(-height // most) < len(values).bit_length():  # fewer pages spare than the halving's passes:
+            low = high = values.index(_least_worst(height, least, most, ends, spread, room))  # a pass for each
+        while low < high:
+            middle = (low + high) // 2
+            if _fewest(height, least, most, [end for end in ends if spread[end] <= values[middle]])[0] <= room:
+                high = middle
+            else:
+                low = middle + 1
+        allowed = [end for end in ends if spread[end] <= values[low]]
+        fewest = _fewest(height, least, most, allowed)
+    return _choose(height, least, most, allowed, fewest, spread)
+
+
+def _ends(height, least, most, room) -> list:
+    """Every page end - the row after a page, 1 to ``height`` - 1 - that some cutting of ``height`` rows into pages of
+    ``least`` to ``most`` rows, at most ``room`` of them, has, as (first, last) runs, top to bottom: an end with k pages
+    above it and m below, k + m at most ``room``. Rows L are cut into k such pages only where k * least <= L <=
+    k * most, so into L / most, rounded up, at the fewest, and into none where that many cannot each hold ``least``
+    (no more can either)."""
+    runs = []
+    for above in range(1, room):
+        first, last = max((above - 1) * most + 1, above * least), min(above * most, height - 1)
+        if (above - 1) * most + 1 > height - 1:
+            break
+        if first > last:
+            continue
+        for below in range(-(-(height - last) // most), min(-(-(height - first) // most), room - above) + 1):
+            low, high = max(first, height - below * most), min(last, height - max((below - 1) * most + 1,
+                                                                                     below * least))
+            if low <= high:
+                runs.append((low, high))
+    merged = []
+    for low, high in sorted(runs):
+        if merged and low <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], high))
+        else:
+            merged.append((low, high))
+    return merged
+
+
+def _fewest(height, least, most, ends) -> list:
+    """For row 0 and each of ``ends`` (page ends, ascending), the fewest pages of ``least`` to ``most`` rows the rows
+    from it down can be cut into, every page but the last ending at one of ``ends`` - math.inf where they cannot be
+    (and at every other row): one pass from the bottom up, a page beginning at row ``top`` ending at one of ``top`` +
+    ``least`` to ``top`` + ``most`` (the window's least kept first in a deque)."""
     fewest = [math.inf] * (height + 1)
     fewest[height] = 0
     window = collections.deque()  # page ends in the window, the farthest first, each with fewer pages than any before
-    for top in range(height - least, -1, -1):
-        end = top + least  # the nearest page end this page's window holds, new to it
-        if fewest[end] < math.inf and (end == height or spread is None or spread[end - 1] <= worst):
-            while window and fewest[window[-1]] >= fewest[end]:
-                window.pop()
-            window.append(end)
+    stops, at = ends + [height], len(ends)  # stops[at]: the next page end to come into the window, from the bottom up
+    for top in reversed([0] + ends):
+        while at >= 0 and stops[at] >= top + least:
+            end = stops[at]
+            at -= 1
+            if fewest[end] < math.inf:
+                while window and fewest[window[-1]] >= fewest[end]:
+                    window.pop()
+                window.append(end)
         while window and window[0] > top + most:
             window.popleft()
         if window:
             fewest[top] = fewest[window[0]] + 1
     return fewest
+
+
+def _least_worst(height, least, most, ends, spread, room=None):
+    """The least worst - the greatest ``spread`` of a page's end but the last's - of a cutting of ``height`` rows into
+    pages of ``least`` to ``most`` rows, every page but the last ending at one of ``ends`` (ascending): of any count, in
+    one pass from the bottom up, as _fewest's (-1 where one page holds every row); or, given ``room``, of at most that
+    many pages, a pass a layer: the k-th page ends at an end of layer k - one whose rows above take k pages and whose
+    rows below the pages left at the fewest (``most`` rows each, rounded up) - so each end is in as many layers as
+    ``room`` leaves pages to spare, plus one, and where none are spare, one pass finds it."""
+    if room is None:
+        worst = [math.inf] * (height + 1)
+        worst[height] = -1
+        _worst_pass(worst, worst, [0] + ends, ends + [height], least, most, spread, height)
+        return worst[0]
+    layers = [[0]] + [[] for _ in range(room)]
+    for end in ends:
+        for layer in range(-(-end // most), min(room - -(-(height - end) // most), end // least) + 1):
+            layers[layer].append(end)
+    below = collections.defaultdict(lambda: math.inf, {height: -1})  # each end's of the layer below, from it down
+    for layer in range(room - 1, -1, -1):
+        here = collections.defaultdict(lambda: math.inf, {height: -1})
+        _worst_pass(here, below, layers[layer], layers[layer + 1] + [height], least, most, spread, height)
+        below = here
+    return below[0]
+
+
+def _worst_pass(into, below, starts, stops, least, most, spread, height):
+    """For each of ``starts`` (ascending), from the bottom up, the least worst through a page from it ending at one of
+    ``stops`` (ascending; ``below`` holds theirs, from them down) - into ``into``: the window's least kept first in a
+    deque."""
+    window = collections.deque()  # (page end, the least worst through it), the farthest first, each less than before
+    at = len(stops) - 1
+    for top in reversed(starts):
+        while at >= 0 and stops[at] >= top + least:
+            end = stops[at]
+            at -= 1
+            through = -1 if end == height else max(spread[end], below[end])
+            if through < math.inf:
+                while window and window[-1][1] >= through:
+                    window.pop()
+                window.append((end, through))
+        while window and window[0][0] > top + most:
+            window.popleft()
+        if window:
+            into[top] = window[0][1]
+
+
+def _choose(height, least, most, allowed, fewest, spread=None) -> list:
+    """The cuts, top to bottom, of a cutting of ``height`` rows into ``fewest``[0] pages of ``least`` to ``most`` rows,
+    every page but the last ending at one of ``allowed`` (ascending; ``fewest``: _fewest's over them): each at the most
+    even end (by ``spread``; None: every one of none) that still allows them, on a tie the one nearest its aim (the
+    k-th cut aimed at k / count of the height), then the later."""
+    count, top, cuts = fewest[0], 0, []
+    for index in range(1, count):
+        aim = (index * height + count // 2) // count  # where this page would end were the pages one height
+        best = None
+        for end in allowed[bisect.bisect_left(allowed, top + least):bisect.bisect_right(allowed, top + most)]:
+            if fewest[end] == count - index:
+                key = (0 if spread is None else spread[end], abs(end - aim), -end)
+                if best is None or key < best[0]:
+                    best = (key, end)
+        top = best[1]
+        cuts.append(top)
+    return cuts
 
 
 def resolution(picture, fmt):
@@ -362,22 +477,59 @@ def turns(picture) -> bool:
     return picture.getexif().get(_ORIENTATION, 1) in _TURNED
 
 
-def spreads(page) -> list:
-    """Each row's spread, ``page``'s rows top to bottom: how unevenly its grey values spread - the sum of their squared
-    differences from the row's own mean, times its width, in whole numbers, read from the row's histogram (repair round
-    2's most_even, the re-attack's R46C-1; each row read once, repair round 3). A row of one grey spreads none - a gap
-    between lines of text on any plain background: white, black, a dark mode's near-black, a colour, a soft gradient
-    down the page - and a line of text far more, where the brightest row (release 4.6's least ink) is a line of text on
-    a dark page."""
-    grey = page if page.mode == 'L' else page.convert('L')
-    width, rows = grey.size
-    found = []
-    for row in range(rows):
-        counts = grey.crop((0, row, width, row + 1)).histogram()
-        total = sum(map(operator.mul, counts, range(256)))
-        squares = sum(map(operator.mul, counts, _SQUARES))
-        found.append(width * squares - total * total)  # width times the row's sum of squared differences from its mean
+def spreads(page, rows=None) -> list:
+    """The spread of each of ``page``'s ``rows`` (each of its rows top to bottom, where None), in their order: how
+    unevenly the row's grey values spread - the sum of their squared differences from the row's own mean, times its
+    width, in whole numbers, read from the row's histogram (repair round 2's most_even, the re-attack's R46C-1; each row
+    read once, repair round 3; only the rows asked for, repair round 4). A row of one grey spreads none - a gap between
+    lines of text on any plain background: white, black, a dark mode's near-black, a colour, a soft gradient down the
+    page - and a line of text far more, where the brightest row (release 4.6's least ink) is a line of text on a dark
+    page."""
+    width, height = page.size
+    rows = list(range(height)) if rows is None else list(rows)
+    found, at = [], 0
+    while at < len(rows):  # each run of rows asked for one after another, read a band at a time
+        end = at + 1
+        while end < len(rows) and rows[end] == rows[end - 1] + 1:
+            end += 1
+        for _, grey in _grey_rows(page, rows[at], rows[end - 1] + 1):
+            if width < _NARROW:  # a narrow row is read from its bytes, sooner than from a histogram: the same sums
+                data = grey.tobytes()
+                for row in range(grey.size[1]):
+                    line = data[row * width:(row + 1) * width]
+                    total = sum(line)
+                    found.append(width * math.sumprod(line, line) - total * total)
+                continue
+            for row in range(grey.size[1]):
+                counts = grey.crop((0, row, width, row + 1)).histogram()
+                total = math.sumprod(counts, _LEVELS)
+                found.append(width * math.sumprod(counts, _SQUARES) - total * total)  # width times the sum of
+                # squared differences from the row's mean
+        at = end
     return found
+
+
+def one_grey(page, first, last) -> list:
+    """Whether each of ``page``'s rows ``first`` to ``last`` - 1 is of one grey - spreads none (spreads) - in the grey
+    spreads reads ('L'), its spread unread (repair round 4, the lead's D1106): a row is of one grey exactly where it
+    differs nowhere from itself shifted a pixel across, its last pixel against its first (Pillow's difference and its
+    projection, in C)."""
+    from PIL import ImageChops
+
+    flat = []
+    for _, grey in _grey_rows(page, first, last):
+        _, differs = ImageChops.difference(grey, ImageChops.offset(grey, 1, 0)).getprojection()
+        flat.extend(not row for row in differs)
+    return flat
+
+
+def _grey_rows(page, first, last):
+    """``page``'s rows ``first`` to ``last`` - 1 in bands of at most _BAND_ROWS rows, each (its first row, the band in
+    grey, 'L' - a pixel's grey is its own, whatever band it is read in): a band's copy stays a few megabytes."""
+    width = page.size[0]
+    for top in range(first, last, _BAND_ROWS):
+        band = page.crop((0, top, width, min(top + _BAND_ROWS, last)))
+        yield top, (band if band.mode == 'L' else band.convert('L'))
 
 
 def upright(image, picture):

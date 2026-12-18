@@ -336,6 +336,50 @@ def least_worst(rows, least, most, room):
     return worst, min(pages for each, pages in fits if each == worst), found
 
 
+def page_ends(height, least, most, room) -> set:
+    """Every page end - the row after a page but the last - that some cutting of ``height`` rows into pages of
+    ``least`` to ``most`` rows, at most ``room`` of them, has: a brute force over the page counts of every cutting of
+    the rows above each and of the rows below it."""
+    above = {0: {0}}
+    for end in range(1, height + 1):
+        above[end] = {pages + 1 for top in range(max(0, end - most), end - least + 1) for pages in above[top]}
+    below = {height: {0}}
+    for top in range(height - 1, -1, -1):
+        below[top] = {pages + 1 for end in range(top + least, min(top + most, height) + 1) for pages in below[end]}
+    return {end for end in range(1, height) if any(a + b <= room for a in above[end] for b in below[end])}
+
+
+def given_rows(rows, read):
+    """Readers for pieces that hand in ``rows``' spreads (each row's), as pictures.spreads and pictures.one_grey read
+    them; each row whose spread is read is added to ``read``."""
+    def spreads(page, which=None):
+        which = list(range(len(rows))) if which is None else list(which)
+        read.extend(which)
+        return [rows[row] for row in which]
+
+    def one_grey(page, first, last):
+        return [rows[row] == 0 for row in range(first, last)]
+    return spreads, one_grey
+
+
+def rule_heights(rows, least, most, room):
+    """The pages' heights the cut rule gives len(``rows``) rows whose spreads are ``rows``, pages of ``least`` to
+    ``most`` rows, at most ``room`` of them, by brute force: the least worst (least_worst), the fewest pages at it, each
+    cut top to bottom at the end with the least (spread, distance from its aim, its row taken from the bottom) among
+    those that keep both."""
+    height = len(rows)
+    worst, count, found = least_worst(rows, least, most, room)
+    ends, top = [], 0
+    for index in range(1, count):
+        aim = (index * height + count // 2) // count
+        keep = [after for after in range(top + least, min(top + most, height - 1) + 1)
+                if rows[after - 1] <= worst and any(each <= worst and pages == count - index
+                                                    for each, pages in found[after])]
+        top = min(keep, key=lambda after: (rows[after - 1], abs(after - aim), -after))
+        ends.append(top)
+    return [bottom - top for top, bottom in zip([0] + ends, ends + [height])]
+
+
 def crossings(flags, heights) -> int:
     """How many of the cuts between pages of ``heights`` run through a line of text: a page's last row and the next
     page's first both rows of text (``flags``, text_flags')."""
@@ -916,8 +960,11 @@ class LongPictureTests(SimpleTestCase):
         # ends): of the cuttings into pages of the true width (rounded up) to twice it, at most the pages MAX_PAGES
         # leaves after those before, the cut's worst row - the least even a page ends with - is the least any has, its
         # pages the fewest at that worst, and each cut, top to bottom, the most even of the rows that still allow both,
-        # the nearest its aim on a tie, then the later; the rows' spreads (pictures.spreads) read once, or not at all
-        # where nothing is cut. A refusal (TOO_MANY_PAGES) only where no cutting fits
+        # the nearest its aim on a tie, then the later. Repair round 4 (the re-attack's R46E-TIME-1, the lead's
+        # D1106): a row's spread is read once at most, and only where it can decide the cut - not where some cutting
+        # within the pages left ends every page but the last at a row of one grey (its worst, 0, the least), nor at a
+        # row no such cutting can end a page with another after at (page_ends) - and no row is read where nothing is
+        # cut. A refusal (TOO_MANY_PAGES) only where no cutting fits, before any row is read
         rng = random.Random(1104)
         cut = refused = 0
         for _ in range(500):
@@ -931,13 +978,16 @@ class LongPictureTests(SimpleTestCase):
             if not any(count * least <= height <= count * most for count in range(1, height + 1)):
                 least = 1  # a strip under 1.5 rows across whose rows are odd in number: no page holds its true width
             want = least_worst(rows, least, most, pictures.MAX_PAGES - before)
+            read = []
+            spreads, one_grey = given_rows(rows, read)
             with self.subTest(width=width, aspect=aspect, height=height, before=before), \
-                    mock.patch.object(pictures, 'spreads', return_value=rows) as read:
+                    mock.patch.object(pictures, 'spreads', side_effect=spreads), \
+                    mock.patch.object(pictures, 'one_grey', side_effect=one_grey) as tested:
                 if want is None:
                     with self.assertRaises(pictures.PictureRefused) as caught:
                         list(pictures.pieces(Image.new('L', (width, height)), before, aspect))
                     self.assertEqual(caught.exception.code, pictures.TOO_MANY_PAGES)
-                    self.assertEqual(read.call_count, 0)
+                    self.assertEqual((read, tested.call_count), ([], 0))
                     refused += 1
                     continue
                 heights = [piece.size[1] for piece, _ in pictures.pieces(Image.new('L', (width, height)), before,
@@ -945,7 +995,11 @@ class LongPictureTests(SimpleTestCase):
                 worst, count, found = want
                 ends = [sum(heights[:index]) for index in range(1, len(heights))]
                 self.assertEqual((max((rows[end - 1] for end in ends), default=-1), len(heights)), (worst, count))
-                self.assertEqual(read.call_count, 1 if count > 1 else 0)
+                decides = [] if worst <= 0 else sorted(end - 1 for end in page_ends(
+                    height, least, most, pictures.MAX_PAGES - before) if rows[end - 1])
+                self.assertEqual(sorted(read), decides)  # each read once, only those
+                if count == 1:
+                    self.assertEqual(tested.call_count, 0)
                 top = 0
                 for index, end in enumerate(ends, start=1):
                     aim = (index * height + count // 2) // count
@@ -956,6 +1010,93 @@ class LongPictureTests(SimpleTestCase):
                     top = end
                 cut += count > 1
         self.assertGreater((cut, refused), (300, 20))  # the control: both outcomes are tried
+
+    def test_a_rows_spread_is_read_only_where_it_can_decide_the_cut(self):
+        # repair round 4 (the re-attack's R46E-TIME-1, the lead's D1106): round 3 read every row's spread (14,000 of the
+        # lens's 1170 x 14000 screenshot) and halved over them all, and a scan round 2 made in 45 s ran out of its time.
+        # The cut reads only the rows a page with another after it can end at in some cutting within the pages left -
+        # 1,170 to 12,830 here, 11,661 rows - and of those first only whether each is of one grey; where every page but
+        # the last can end at such a row, as here, no spread is read at all, and the cut is round 3's: seven pages
+        shot = long_screenshot()
+        with mock.patch.object(pictures, 'spreads', wraps=pictures.spreads) as read, \
+                mock.patch.object(pictures, 'one_grey', wraps=pictures.one_grey) as tested:
+            heights = [item[1][1] for item in page_pictures(pictures.pdf_of(formats.PNG, encoded(shot, 'PNG')))]
+        self.assertEqual(heights, [2004, 1980, 2016, 2004, 1980, 2016, 2000])
+        self.assertEqual(read.call_count, 0)
+        self.assertEqual(sum(call.args[2] - call.args[1] for call in tested.call_args_list), 11_661)
+        self.assertEqual({(call.args[1], call.args[2]) for call in tested.call_args_list}, {(1169, 12830)})
+        # no row of one grey: 300 x 1000, every row two greys - row 499 two close ones, the most even - so the spreads
+        # of the rows two pages can end at, 299 to 699, are read, each once: 401 rows of 1,000; one minimax pass finds
+        # the least worst, its fewest pages fit, and no halving follows (_fewest: the one-grey pass and the fit, two)
+        rows = [bytes((100, 120) if row == 499 else (40, 200) if row == 520 else (0, 255)) * 150 for row in range(1000)]
+        striped = Image.frombytes('L', (300, 1000), b''.join(rows))
+        with mock.patch.object(pictures, 'spreads', wraps=pictures.spreads) as read, \
+                mock.patch.object(pictures, '_fewest', wraps=pictures._fewest) as passes:
+            self.assertEqual([piece.size[1] for piece, _ in pictures.pieces(striped)], [500, 500])
+        rows_read = [row for call in read.call_args_list for row in call.args[1]]
+        self.assertEqual((len(rows_read), len(set(rows_read)), min(rows_read), max(rows_read)), (401, 401, 299, 699))
+        self.assertEqual(passes.call_count, 2)
+        # TOO_MANY_PAGES before any row is tested or read (test_the_cut_pages_count_toward_the_page_limit... too)
+        with mock.patch.object(pictures, 'MAX_PAGES', 1), \
+                mock.patch.object(pictures, 'spreads', side_effect=AssertionError('a row was read')), \
+                mock.patch.object(pictures, 'one_grey', side_effect=AssertionError('a row was tested')), \
+                self.assertRaises(pictures.PictureRefused) as caught:
+            list(pictures.pieces(striped))
+        self.assertEqual(caught.exception.code, pictures.TOO_MANY_PAGES)
+        # the reading itself: a narrow row from its bytes, a wide one from its histogram - the same spreads, each the
+        # sum of squared differences from its row's mean times its width
+        for width in (pictures._NARROW - 1, pictures._NARROW, 1170):
+            with self.subTest(width=width):
+                picture = Image.frombytes('L', (width, 3), bytes((7 * x + 31 * y) % 256 for y in range(3)
+                                                                  for x in range(width)))
+                values = [[(7 * x + 31 * y) % 256 for x in range(width)] for y in range(3)]
+                self.assertEqual(pictures.spreads(picture, [2, 0]),
+                                 [width * sum(v * v for v in values[row]) - sum(values[row]) ** 2 for row in (2, 0)])
+                self.assertEqual(pictures.one_grey(picture, 0, 3), [False] * 3)
+        self.assertEqual(pictures.one_grey(Image.new('L', (1, 4), 9), 0, 4), [True] * 4)  # one pixel: one grey
+        # one grey is exactly one: a row of two greys a level apart spreads some (22,500 here) and is no row of one
+        # grey, so 300 x 1000 of such rows, but for row 549 of one grey, is cut at 550 - where every page but the last
+        # can end at a row of one grey - not at its aim, 500, as if every row were one
+        near = [bytes((200, 201)) * 150 if row != 549 else bytes((200,)) * 300 for row in range(1000)]
+        nearly = Image.frombytes('L', (300, 1000), b''.join(near))
+        self.assertEqual(pictures.spreads(nearly, [548, 549]), [22_500, 0])
+        self.assertEqual(pictures.one_grey(nearly, 548, 550), [False, True])
+        self.assertEqual([piece.size[1] for piece, _ in pictures.pieces(nearly)], [550, 450])
+
+    def test_the_least_worst_within_the_pages_left_by_one_pass_by_a_pass_a_spare_page_or_by_halving(self):
+        # repair round 4 (R46E-TIME-1, the lead's D1106): the least worst of a cutting of any count is found in one
+        # pass, and only where its fewest pages pass the pages left is the least worst within them sought - in one pass
+        # where none are spare (every cutting within them has the fewest pages), else in a pass a spare page where the
+        # spare pages are fewer than a halving search's passes over the distinct spreads above it, else by that search.
+        # Small square pictures whose most even rows sit every (width + 1) rows - so the least worst of any count wants
+        # pages of width + 1 rows, more of them than the pages left allow - each against the brute force (least_worst,
+        # each cut by the rule's key), every way taken
+        rng = random.Random(1106)
+        ways = {'one pass': 0, 'a pass a spare page': 0, 'halving': 0}
+        for _ in range(300):
+            width = rng.randint(1, 3)
+            height = rng.randint(3 * width + 1, 40 * width)
+            rows = [rng.randint(1, 30) if (row + 1) % (width + 1) == 0 else rng.randint(100, 10 ** 6)
+                    for row in range(height)]
+            count, lattice = -(-height // (2 * width)), height // (width + 1)
+            room = count + rng.choice((0, rng.randint(0, max(0, lattice - count - 1)), max(0, lattice - count - 1)))
+            read = []
+            spreads, one_grey = given_rows(rows, read)
+            with self.subTest(width=width, height=height, room=room), \
+                    mock.patch.object(pictures, 'spreads', side_effect=spreads), \
+                    mock.patch.object(pictures, 'one_grey', side_effect=one_grey), \
+                    mock.patch.object(pictures, '_least_worst', wraps=pictures._least_worst) as worst_passes, \
+                    mock.patch.object(pictures, '_fewest', wraps=pictures._fewest) as passes:
+                heights = [piece.size[1] for piece, _ in pictures.pieces(Image.new('L', (width, height)),
+                                                                          pictures.MAX_PAGES - room)]
+                self.assertEqual(heights, rule_heights(rows, width, 2 * width, room))
+                if count == room:
+                    ways['one pass'] += worst_passes.call_count == 1 and len(heights) > 1
+                elif len(worst_passes.call_args_list) == 2:
+                    ways['a pass a spare page'] += 1
+                elif passes.call_count > 2:
+                    ways['halving'] += 1
+        self.assertTrue(all(ways.values()), ways)  # the control: each way is taken
 
     def test_the_cuts_are_aimed_so_no_page_is_a_sliver_or_wider_than_it_is_tall(self):
         # just over three times as tall as wide: two pages, the cut at the gap between lines nearest its aim (half the
@@ -984,6 +1125,7 @@ class LongPictureTests(SimpleTestCase):
         tall = encoded(Image.new('1', (100, 1500), 1), 'PNG')  # eight pages of at most 200 rows
         with mock.patch.object(pictures, 'MAX_PAGES', 7), \
                 mock.patch.object(pictures, 'spreads', side_effect=AssertionError('a row was read')), \
+                mock.patch.object(pictures, 'one_grey', side_effect=AssertionError('a row was tested')), \
                 mock.patch.object(pictures, 'encode', side_effect=AssertionError('a page was made')), \
                 self.assertRaises(pictures.PictureRefused) as caught:
             pictures.pdf_of(formats.PNG, tall)
