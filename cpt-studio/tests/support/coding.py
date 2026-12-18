@@ -19,7 +19,10 @@ The anesthesia build's S2 (ruling R1, the owner's D960; additions only): the ane
 (prompts.READER_SYSTEM_ANES, CHECKER_SYSTEM_ANES) route to the reader and the checker, as the DX texts do; anesthesia()
 and anesthetized() build a line's block and a line carrying one, and tests.support.rounds' READER_ANES and CHECKER_ANES
 are READER_DX and CHECKER_DX with every line's block - so an anesthesia round is answered with blocks, and the suite
-exercises its path (the texts sent, the blocks read, listed and copied) with no paid call."""
+exercises its path (the texts sent, the blocks read, listed and copied) with no paid call. S2's eighth repair (the
+lead's D1096, the rulings' Clarification 7; additions only): an anesthesia round reads a final answer that lacks a key
+its form requires as that part unread, so formed() gives an anesthesia answer each key it leaves out as present and
+empty - read as its absence was read before - and READER_ANES and CHECKER_ANES are formed."""
 from __future__ import annotations
 
 import itertools
@@ -183,6 +186,46 @@ def anesthesia(kind='time', *, provider='crna', add_on_to=None, date='2026-10-05
 def anesthetized(row, block=None):
     """A code line (code(), a missed code) carrying ``block`` - anesthesia() by default - under "anesthesia"."""
     return {**row, 'anesthesia': anesthesia() if block is None else block}
+
+
+# S2's eighth repair (the lead's D1096, the rulings' Clarification 7): an anesthesia round reads a final answer that
+# lacks a key its form requires as that part unread (studio.fable.result.form_gaps), so the suite's anesthesia answers -
+# most of them written before it, in release 2's or the DX shape - are given each key they leave out as present and
+# empty (formed). The form is read here from the texts, apart from result.py's own reading of it: the same anchor, and
+# the same keys left out (those no reader reads, and each line's anesthesia block, which keeps the block's own reading).
+# Each key is filled with what its absence was read as - [] where the form gives a list, null elsewhere -, so an answer
+# reads as before, but where a key's presence is itself read: a line's diagnosis_pointers and a review's
+# correct_diagnosis_pointers are copied onto the row as written, an empty list there
+_FORM_LEAD = 'Use this shape:\n\n'
+_FORM_LEFT_OUT = ('document_kind', 'services_found', 'correct_anesthesia', 'anesthesia')
+
+
+def anesthesia_form(role):
+    """The JSON form the anesthesia text of ``role`` ('reader' or 'checker') gives its final answer, read as JSON."""
+    text = prompts.READER_SYSTEM_ANES if role == 'reader' else prompts.CHECKER_SYSTEM_ANES
+    start = text.index(_FORM_LEAD) + len(_FORM_LEAD)
+    return json.loads(text[start:text.index('\n}\n\n', start) + 2])
+
+
+def formed(answer, role):
+    """``answer`` - a reader's or a checker's final JSON, as ``role`` names it - with every key the anesthesia form
+    requires that it leaves out given as present and empty, at every level: its own keys, each object item of its
+    lists (a single object where the form gives a list too, as the readers read it), each quote. A copy: ``answer`` is
+    never changed; an item that is no object is kept as it is."""
+    def fill(form, value):
+        if isinstance(form, list) and form and isinstance(form[0], dict):
+            if isinstance(value, list):
+                return [fill(form[0], item) for item in value]
+            return fill(form[0], value)
+        if not (isinstance(form, dict) and isinstance(value, dict)):
+            return value
+        out = dict(value)
+        for key, shape in form.items():
+            if key in _FORM_LEFT_OUT:
+                continue
+            out[key] = fill(shape, out[key]) if key in out else [] if isinstance(shape, list) else None
+        return out
+    return fill(anesthesia_form(role), answer)
 
 
 def code(code='45385', status='ready', *, units=1, modifiers=(), reason='The note documents it.', question=None):

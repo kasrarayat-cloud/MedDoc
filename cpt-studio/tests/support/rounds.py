@@ -220,13 +220,16 @@ CHECKER_DX = f.checker_result(
 # them - every reader line with its anesthesia block (L1 a time line, its units null; L2 a separate line), each review
 # with the block it states (correct_anesthesia, which S2 does not read). Synthetic: the codes, times and roles are test
 # values for the shape, never coding advice. Stored rows: as READER_DX's, each with its block.
-READER_ANES = {**READER_DX, 'codes': [
+# S2's eighth repair (the lead's D1096, the rulings' Clarification 7): both formed (tests.support.coding.formed) - every
+# key the anesthesia form requires that they leave out given as present and empty, as an anesthesia round's final
+# answer carries it; read as before, but L2's second check keeps the review's correct_diagnosis_pointers, empty
+READER_ANES = f.formed({**READER_DX, 'codes': [
     f.anesthetized({**READER_DX['codes'][0], 'units': None}, f.anesthesia()),
     f.anesthetized(READER_DX['codes'][1], f.anesthesia('separate', segments=(), minutes=None, mode='general',
-                                                       physical_status=None))]}
-CHECKER_ANES = {**CHECKER_DX, 'reviews': [
+                                                       physical_status=None))]}, 'reader')
+CHECKER_ANES = f.formed({**CHECKER_DX, 'reviews': [
     {**CHECKER_DX['reviews'][0], 'correct_units': None, 'correct_anesthesia': READER_ANES['codes'][0]['anesthesia']},
-    {**CHECKER_DX['reviews'][1], 'correct_anesthesia': READER_ANES['codes'][1]['anesthesia']}]}
+    {**CHECKER_DX['reviews'][1], 'correct_anesthesia': READER_ANES['codes'][1]['anesthesia']}]}, 'checker')
 
 
 # A reader and checker pair for a done round: a ready code, a code needing an answer, a code the checker disputes and

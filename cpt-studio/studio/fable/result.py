@@ -321,6 +321,24 @@ round's fallback merges as before (Clarification 3): its question for a line the
 needs_answer folds into a question in its words as in the DX round, and when it stands as CPT Studio's own, the
 waiting rule's question in the same words names that question's lines and its own together. Every other
 question merges as before, so every round that is not an anesthesia round is combined exactly as before.
+
+S2's eighth repair (the lead's D1096, the rulings' Clarification 7). A final answer missing a key its form requires is
+never read as nothing there. In an anesthesia round the form is the JSON shape each anesthesia text gives its final
+answer, read from the text at import (ANESTHESIA_FORMS), and every key of it this module reads is required, at every
+level - the answer's lists, each item of a list of objects, each quote; the reader's document_kind and services_found
+and a review's correct_anesthesia are read by nothing, and a line's anesthesia block keeps its own reading
+(anesthesia_block), which now also reads a block that lacks one of its fields, or a procedure without its page, as
+unread. A key the answer leaves out, or an item that is no object where the form gives one, is a gap (form_gaps), and
+the part it is in is read as unread. A gap in the diagnosis part - the reader's diagnoses, the checker's diagnosis
+reviews and missed diagnoses, or a key of one of their items - leaves the round's diagnoses unread exactly as unread
+sections do (form_reads: combine's sections_read False, and reader_read False when the gap is the reader's - the read
+that cannot be read contributes nothing, D-X-134; studio.jobs gives the same to the corrections and the citations). And
+a gap anywhere fails the round closed toward a person: every ready line, code or diagnosis, goes to needs_review, and no
+other status moves - a waiting line stays waiting, a not_supported line not_supported (S2-CLIN-1) -, each code line
+with CPT Studio's own reason, ANSWER_PART_UNREAD, unless it carries one already, each diagnosis line it moves with the
+same reason, and each gap named in the round's problems. Applied last, beside the unread block's rule, so no later rule
+readies a line it held. A key present with an empty list, or null, is read as before: nothing there. Every round that
+is not an anesthesia round is read exactly as before.
 """
 from __future__ import annotations
 
@@ -333,8 +351,9 @@ from datetime import date
 from typing import Any, NamedTuple, Optional
 
 from .prompts import (ANESTHESIA_BLOCK, ANESTHESIA_FIELDS, ANESTHESIA_KINDS, ANESTHESIA_PROVIDERS, ANESTHETIC_MODES,
-                      CHECKER_MARK, DIAGNOSIS_LISTING_KEYS, DX_MARK, DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK,
-                      LISTING_KEYS, LISTING_KEYS_ANES, LISTING_KEYS_DX, MISSED_MARK, READER_MARK)
+                      CHECKER_MARK, CHECKER_SYSTEM_ANES, CORRECT_ANESTHESIA, DIAGNOSIS_LISTING_KEYS, DX_MARK,
+                      DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK, LISTING_KEYS, LISTING_KEYS_ANES, LISTING_KEYS_DX,
+                      MISSED_MARK, READER_MARK, READER_SYSTEM_ANES)
 
 READY, NEEDS_ANSWER, NOT_SUPPORTED, NEEDS_REVIEW = 'ready', 'needs_answer', 'not_supported', 'needs_review'
 READER_STATUSES = (READY, NEEDS_ANSWER, NOT_SUPPORTED)
@@ -501,8 +520,22 @@ if _TIME_KIND not in ANESTHESIA_KINDS:
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
 _CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
 _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
-# the block's fields that may be null, read as null when absent; kind, provider, segments and mode may not
-_ANESTHESIA_NULLABLE = ('add_on_to', 'date', 'minutes', 'physical_status', 'procedure')
+# S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring): the form each anesthesia text
+# gives its final answer - from 'Use this shape:' to the paragraph after it, read as JSON at import, found exactly once
+# in each text or the import fails -, so a key the form requires is read from the text the coder is sent and never
+# written here a second time; the keys of it no reader reads (the reader's document_kind and services_found, a
+# review's correct_anesthesia, which is not read at this revision) and each line's anesthesia block, which keeps its
+# own reading (anesthesia_block), left out of the gaps; the lists of the diagnosis part, a gap in which leaves the
+# round's diagnoses unread; CPT Studio's own reason on a line of a round with a gap - what could not be read, never
+# that the line needs a person (as SECTIONS_UNREAD and ANESTHESIA_UNREAD say it) -; and what the round's problems keep
+# of each gap, naming the answer as the office is told of it ('the coding review', 'the second check')
+_FORM_LEAD = 'Use this shape:\n\n'
+_FORM_UNREAD = ('document_kind', 'services_found', CORRECT_ANESTHESIA, ANESTHESIA_BLOCK)
+_DIAGNOSIS_PART = ('diagnoses', 'diagnosis_reviews', 'missed_diagnoses')
+ANSWER_PART_UNREAD = "Part of the reply's final answer is missing, so it could not be read in full."
+GAP_KEY = 'The {answer} final answer as written has no "{key}"{where}.'
+GAP_OBJECT = 'The {answer} final answer as written has no object at {where}.'
+_ANSWERS = {'reader': "coding review's", 'checker': "second check's"}
 
 
 # The CPT book's marks before a code: "+" an add-on, "#" a resequenced code, at most one of each, in either order.
@@ -797,7 +830,15 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     none folded into it. S2's seventh repair narrows that, R7-CLIN-2 with R6-CLIN-3 (Clarification 6): CPT Studio's
     own questions merge only with each other (_Questions.studio) - one question in CPT Studio's words names every
     waiting line of its code that no question names, as before the sixth repair -, never with a question of the
-    reader's or the checker's, in either direction."""
+    reader's or the checker's, in either direction.
+
+    S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring), with ``anesthesia`` alone: a
+    final answer that lacks a key its form requires is read as that part unread, never as nothing there (form_gaps). A
+    gap in the diagnosis part reads the round's diagnoses as unread sections do (form_reads: ``sections_read`` False,
+    ``reader_read`` False when the gap is the reader's); and a gap anywhere sends every ready line, code or diagnosis,
+    to needs_review - no other status moves -, each code line with ANSWER_PART_UNREAD unless it carries a reason, each
+    diagnosis line it moves with the same, and each gap in the problems, last. A key present with an empty list, or
+    null, is read as before."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -821,6 +862,12 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                  reader_read: bool = False, anesthesia: bool = False, answered: bool = False) -> tuple[dict, list]:
     """(combine's dict, the labels asked_about gives - none without ``diagnoses``): combine's body, so that the lines
     the round asks about are read where the hold reads them."""
+    # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): in an anesthesia round the keys its form
+    # requires that either answer leaves out, read before anything else - a gap in the diagnosis part reads the round's
+    # diagnoses as unread sections do (form_reads), and the last step below holds the round's ready lines
+    gaps = form_gaps(reader, checker) if anesthesia else []
+    if gaps:
+        sections_read, reader_read = form_reads(reader, checker, sections_read, reader_read, gaps)
     lines, missed = _reader_lines(reader), _missed_lines(checker)
     by_label = {line['line']: line for line in lines}
     every = lines + missed
@@ -1002,7 +1049,101 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                 row.setdefault('studio_reason', ANESTHESIA_UNREAD)
                 out['problems'].append(ANESTHESIA_WRITTEN.format(line=row['line'], code=row['code'],
                                                                  written=json.dumps(value, ensure_ascii=False)))
+    if gaps:  # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): a final answer that lacks a key its
+        # form requires fails the round closed toward a person - every ready line, code or diagnosis, to needs_review,
+        # no other status moved (a waiting line stays waiting, a not_supported line not_supported: S2-CLIN-1), CPT
+        # Studio's reason on each code line unless it carries one and on each diagnosis line moved, and each gap in the
+        # problems - last, so no rule readies a line it held
+        for row in codes:
+            if row['status'] == READY:
+                row['status'] = NEEDS_REVIEW
+            row.setdefault('studio_reason', ANSWER_PART_UNREAD)
+        for row in out.get('diagnoses') or ():
+            if row['status'] == READY:
+                row['status'] = NEEDS_REVIEW
+                row.setdefault('studio_reason', ANSWER_PART_UNREAD)
+        out['problems'].extend(gap.text for gap in gaps)
     return out, asked
+
+
+class FormGap(NamedTuple):
+    """A key the anesthesia form requires that a final answer leaves out, or an item of it that is no object where the
+    form gives one (S2's eighth repair, the lead's D1096; form_gaps)."""
+    answer: str  # 'reader' or 'checker'
+    part: str  # the answer's key it is in: its own, or the list it is an item of ('codes', 'missed_diagnoses' ..)
+    text: str  # as the round's problems keep it (GAP_KEY, GAP_OBJECT)
+
+
+def _form(text: str) -> dict:
+    """The JSON form an anesthesia text gives its final answer: from 'Use this shape:' to the paragraph after it, read
+    as JSON (as tests/test_anesthesia_prompts.py reads it). AssertionError, raised (never an assert statement, which -O
+    would drop), when the text gives it other than once or it does not read as an object - so the import fails, and no
+    gap is ever read against a form that is not the one the coder is sent."""
+    found = text.count(_FORM_LEAD)
+    if found != 1:
+        raise AssertionError(f"an anesthesia text gives its final answer's form {found} times, not once")
+    start = text.index(_FORM_LEAD) + len(_FORM_LEAD)
+    end = text.find('\n}\n', start)
+    loaded = _loads(text[start:end + 2]) if end != -1 else (False, None)
+    if not loaded[0] or not isinstance(loaded[1], dict):
+        raise AssertionError("an anesthesia text's final answer form does not read as a JSON object")
+    return loaded[1]
+
+
+ANESTHESIA_FORMS = {'reader': _form(READER_SYSTEM_ANES), 'checker': _form(CHECKER_SYSTEM_ANES)}
+if not set(_DIAGNOSIS_PART) <= set(ANESTHESIA_FORMS['reader']) | set(ANESTHESIA_FORMS['checker']):
+    raise AssertionError('the anesthesia forms give no diagnosis part: a gap there would be read nowhere')
+
+
+def form_gaps(reader: object, checker: object) -> list[FormGap]:
+    """S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring), read only in an
+    anesthesia round (combine with ``anesthesia``; studio.jobs): each key of ANESTHESIA_FORMS - its keys no reader reads
+    and each line's anesthesia block aside (_FORM_UNREAD) - that the reader's or the checker's final answer (as parsed)
+    leaves out, at every level: the answer's own keys, each item of a list whose form is a list of objects (a list
+    written as a single value read as a list of one, null as none, as the readers read them) and each quote; and each
+    such item that is no object. The reader's gaps first, then the checker's, each in the form's order. A key present
+    with any value is no gap, an empty list or null among them: nothing there, read as before. Plumbing only: it reads
+    which keys Fable wrote, never what they hold (D358)."""
+    out: list[FormGap] = []
+    for role, answer in (('reader', reader), ('checker', checker)):
+        _form_gaps(ANESTHESIA_FORMS[role], answer, role, '', (), out)
+    return out
+
+
+def _form_gaps(form: object, value: object, role: str, part: str, where: tuple, out: list):
+    """form_gaps' walk of ``value`` against ``form``: ``part`` the answer's key it is in ('' at its top), ``where``
+    the place it is read at ("codes item 2", "evidence item 1" ..), each gap appended to ``out``."""
+    if isinstance(form, dict):
+        if not isinstance(value, dict):
+            out.append(FormGap(role, part, GAP_OBJECT.format(answer=_ANSWERS[role],
+                                                             where=', '.join(where) or 'its top level')))
+            return
+        for key, shape in form.items():
+            if key in _FORM_UNREAD:
+                continue
+            if key not in value:
+                within = f" in {', '.join(where)}" if where else ''
+                out.append(FormGap(role, part or key, GAP_KEY.format(answer=_ANSWERS[role], key=key, where=within)))
+            else:
+                _form_gaps(shape, value[key], role, part or key, where + (key,), out)
+    elif isinstance(form, list) and form and isinstance(form[0], dict):
+        items = [] if value is None else value if isinstance(value, list) else [value]
+        for number, item in enumerate(items, start=1):
+            _form_gaps(form[0], item, role, part, where[:-1] + (f'{where[-1]} item {number}',), out)
+
+
+def form_reads(reader: object, checker: object, sections_read: bool, reader_read: bool,
+               gaps: Optional[list] = None) -> tuple[bool, bool]:
+    """S2's eighth repair (the lead's D1096, the rulings' Clarification 7), read only in an anesthesia round: combine's
+    (``sections_read``, ``reader_read``) once the round's gaps (form_gaps, or ``gaps`` when the caller has read them)
+    are read - a gap in the diagnosis part (the reader's diagnoses, the checker's diagnosis reviews and missed
+    diagnoses, or a key of one of their items) leaves the round's diagnoses unread exactly as unread sections do:
+    sections_read False, and reader_read False when that gap is the reader's (the read that cannot be read contributes
+    nothing, D-X-134); else both as given. studio.jobs reads the same for the corrections and the citations."""
+    found = [gap for gap in (form_gaps(reader, checker) if gaps is None else gaps) if gap.part in _DIAGNOSIS_PART]
+    if not found:
+        return sections_read, reader_read
+    return False, reader_read and not any(gap.answer == 'reader' for gap in found)
 
 
 def _placement(review: dict, by_label: dict[str, dict], every: list[dict]) -> tuple[Optional[str], set]:
@@ -1512,16 +1653,19 @@ def unplaced_diagnosis_reviews(diagnoses: object, checker: object) -> list[dict]
     return out
 
 
-def citations(reader_message: object, checker_message: object, *, diagnoses: bool = False) -> dict[str, list[dict]]:
+def citations(reader_message: object, checker_message: object, *, diagnoses: bool = False,
+              form_read: bool = True) -> dict[str, list[dict]]:
     """{line: [{'text', 'page', 'source'}]} from both messages' citations (module docstring); ``_document`` for a
     citation no line's section holds. With ``diagnoses`` (release 3), the diagnosis sections file their citations under
     the D and E lines too - only when the round's diagnosis sections can be read exactly (diagnosis_sections_read,
     D-X-83: else no citation is filed under a D or E line) - and a marker-like line ends the section it is in (module
-    docstring: Diagnoses)."""
+    docstring: Diagnoses). ``form_read`` (S2's eighth repair, the lead's D1096; studio.jobs gives it only in an
+    anesthesia round): False when a gap in the round's diagnosis part leaves its diagnoses unread (form_reads) - no
+    citation is then filed under a D or E line either, exactly as with unread sections; True for every other round."""
     found: dict[str, list[dict]] = {}
     reader_codes = _line_codes(reader_message, 'reader', diagnoses)
     every_code = {**reader_codes, **_line_codes(checker_message, 'checker', diagnoses)}
-    read = diagnoses and _round_read(reader_message, checker_message, reader_codes, every_code)
+    read = diagnoses and form_read and _round_read(reader_message, checker_message, reader_codes, every_code)
     for message, role, codes in ((reader_message, 'reader', reader_codes), (checker_message, 'checker', every_code)):
         source = role
         blocks, offset = [], 0
@@ -2462,15 +2606,17 @@ def anesthesia_block(value: object) -> Optional[dict]:
     null, date YYYY-MM-DD and a day of the calendar or null, minutes a whole number of zero or more or null (_minutes:
     a JSON integer, or a string of ASCII digits alone - S2's clinical refutation, S2-CLIN-4), physical_status text that
     is not blank (as written) or null, and procedure {quote: text that is not blank, page: a whole number of one or more,
-    or null} or null - a field that may be null read as null when it is absent. Lenient as the diagnoses are (D-F-6): it
-    never makes an answer Unreadable, and it converts nothing but minutes written as digits, stored as their whole
-    number - a block that reads is the block as written, every field present; minutes stay minutes and never become
-    units (the plan's settlement a)."""
+    or null} or null. S2's eighth repair (the lead's D1096, the rulings' Clarification 7): every field is present - a
+    block that lacks one, or a procedure that lacks its page, is no block, never read as null there (it was read as null
+    until then). Lenient as the diagnoses are (D-F-6): it never makes an answer Unreadable, and it converts nothing but
+    minutes written as digits, stored as their whole number - a block that reads is the block as written, every field
+    present; minutes stay minutes and never become units (the plan's settlement a)."""
     if not isinstance(value, dict) or not set(value) <= set(ANESTHESIA_FIELDS):
         return None
-    if any(field not in value for field in ANESTHESIA_FIELDS if field not in _ANESTHESIA_NULLABLE):
+    if any(field not in value for field in ANESTHESIA_FIELDS):  # S2's eighth repair (D1096): every field the form
+        # gives, null where it may be - an absent field is never read as null
         return None
-    block = {field: value.get(field) for field in ANESTHESIA_FIELDS}
+    block = {field: value[field] for field in ANESTHESIA_FIELDS}
     segments, (minutes_read, minutes) = block['segments'], _minutes(block['minutes'])
     if not (block['kind'] in ANESTHESIA_KINDS and block['provider'] in ANESTHESIA_PROVIDERS
             and block['mode'] in ANESTHETIC_MODES
@@ -2528,9 +2674,10 @@ def _segment(value: object) -> bool:
 
 def _procedure(value: object) -> bool:
     """The procedure a code was chosen from: {quote, page}, the quote text that is not blank, the page a whole number
-    of one or more, or null or absent."""
-    if not isinstance(value, dict) or not set(value) <= {'quote', 'page'}:
+    of one or more, or null - both present (S2's eighth repair, the lead's D1096: a page that is absent is never read as
+    null)."""
+    if not isinstance(value, dict) or set(value) != {'quote', 'page'}:
         return False
-    page = value.get('page')
+    page = value['page']
     return (isinstance(value.get('quote'), str) and bool(value['quote'].strip())
             and (page is None or type(page) is int and page >= 1))

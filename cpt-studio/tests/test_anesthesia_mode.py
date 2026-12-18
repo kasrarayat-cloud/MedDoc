@@ -38,8 +38,13 @@ time line waits as one that reads does - decisions.record refuses its approval i
 nothing goes to a person with CPT Studio's never-asked reason (NearMissTimeBlockThroughTheJobTests: the lens's job-path
 probe and its third shape kept as regression tests). R5BI-1: the coding stage reads ``answered`` for every round, a
 stored context that is not an object read as {}, so such a round is coded exactly as main codes it, never failed
-(NonObjectContextTests: the byte-identity lens's probe kept as a regression test). Synthetic data only; nothing is
-sent."""
+(NonObjectContextTests: the byte-identity lens's probe kept as a regression test). S2's eighth repair (the lead's
+D1096, the rulings' Clarification 7): an anesthesia round reads a final answer that lacks a key its form requires as
+that part unread, so the answers these tests give the shared fake coder are formed - every key they leave out given as
+present and empty (tests.support.coding.formed), which reads as its absence was read - amended on purpose where each
+fake is built (tests/test_anesthesia_result.py, MissingKeyTests, reads the keys left out); and a key left out of the
+diagnosis part leaves the round's diagnoses unread for its corrections and its citations as for its combination
+(MissingKeyThroughTheJobTests). Synthetic data only; nothing is sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -272,8 +277,10 @@ class SentTheAnesthesiaPairTests(ModeCase):
         # person, and the line L2 waiting on its question still waiting (S2's clinical refutation, S2-CLIN-1: S2 pinned
         # both to needs_review here, which promoted L2; replaced on purpose), each with CPT Studio's reason
         enc, rev, user = self.document()
-        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX)),
-                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)))
+        # S2's eighth repair (the lead's D1096; amended on purpose): the DX answers formed as the anesthesia form
+        # requires them but for the blocks, so the block's own rule is what this reads
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(r.READER_DX, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(r.CHECKER_DX, 'checker'))))
         round_, fake = self.code_job(self.made(enc, rev, user), fake)
         self.assertEqual(systems(fake), ANES)
         self.assertEqual([item['status'] for item in r.READER_DX['codes']], ['ready', 'needs_answer'])
@@ -320,8 +327,8 @@ class UnreadBlockThroughTheJobTests(ModeCase):
                     'correct_modifiers': list(item['modifiers']), 'correct_diagnosis_pointers': ['D1']}
                    for number, item in enumerate(items, start=1)]
         checker = f.checker_result(reviews, diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
-        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
-                           checker=f.succeeded(r.dx_checker_message(checker)))
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))))
 
     def approving(self, enc, user, round_, line, code):
         """decisions.record's answer to an approval of ``line`` by ``user``: the Refused (status, message), or None when
@@ -409,8 +416,8 @@ class WaitingStaysWaitingThroughTheJobTests(ModeCase):
         reader = f.reader_result(items, diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')],
                                  questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}] if asks else [])
         checker = f.checker_result(reviews, missed=list(missed), diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
-        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
-                           checker=f.succeeded(r.dx_checker_message(checker)))
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))))
 
     def coded_with(self, coder, ws=None):
         """Round 1 of a new document of ``ws`` (the anesthesia practice by default) answered by ``coder``: (the
@@ -532,8 +539,8 @@ class AnsweredRoundThroughTheJobTests(ModeCase):
         review = {**r.review('L1', TIME, 'agree', status='needs_answer'), 'correct_units': None,
                   'correct_modifiers': ['QK', 'P2'], 'correct_diagnosis_pointers': ['D1'], 'question_ids': ['Q1']}
         checker = f.checker_result([review], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
-        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
-                           checker=f.succeeded(r.dx_checker_message(checker)))
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))))
 
     def answered(self, ws=None):
         """Round 1 of a new document of ``ws`` (the anesthesia practice by default), its direction question answered by
@@ -600,8 +607,8 @@ class ReviewQuestionThroughTheJobTests(ModeCase):
         review = {**r.review('L1', TIME, 'disagree', status='needs_answer', question=cls.ASKED), 'correct_units': None,
                   'correct_modifiers': ['QK', 'P2'], 'correct_diagnosis_pointers': ['D1'], 'question_ids': []}
         checker = f.checker_result([review], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
-        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
-                           checker=f.succeeded(r.dx_checker_message(checker)))
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))))
 
     def assert_round_one_waits_and_the_office_can_answer(self):
         enc, rev, user = self.document()
@@ -676,8 +683,8 @@ class NearMissTimeBlockThroughTheJobTests(ModeCase):
                 review.update(verdict='disagree', correct_status='needs_answer')
             reviews.append(review)
         checker = f.checker_result(reviews, diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
-        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
-                           checker=f.succeeded(r.dx_checker_message(checker)))
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))))
 
     def assert_the_near_miss_waits_as_its_control(self):
         approving = WaitingStaysWaitingThroughTheJobTests.approving
@@ -802,8 +809,8 @@ class AnswerStepOffTests(ModeCase):
                   'correct_modifiers': ['QK', 'P2'], 'correct_diagnosis_pointers': ['D1'], 'question_ids': ['Q1']}
         checker = f.checker_result([review], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
         found = r.found('q1', answer=self.READING, value='directed')
-        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
-                           checker=f.succeeded(r.dx_checker_message(checker)),
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))),
                            answer_finder=f.succeeded(r.finder_message([found])),
                            answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1')])))
 
@@ -997,3 +1004,46 @@ class NonObjectContextTests(ModeCase):
                                  (Round.DONE, '', models.Job.SUCCEEDED, 0))
                 self.assertEqual((json.dumps(round_.codes), json.dumps(round_.questions), json.dumps(round_.problems)),
                                  done)
+
+
+
+class MissingKeyThroughTheJobTests(ModeCase):
+    """S2's eighth repair (the lead's D1096; the rulings' Clarification 7), through the shipped job path with the shared
+    fake coder: an anesthesia round whose second check leaves out "diagnosis_reviews" - its sections still read exactly,
+    no DXREVIEW written - reads its diagnoses as unread sections are, for the corrections and the citations as for the
+    combination: no quote filed under a D or E line, the corrections told the sections are unread, every diagnosis line
+    with SECTIONS_UNREAD, the gap in the problems. The same answer with the key present and empty files the reader's
+    quote under D1 and reads its diagnoses as before. Synthetic data only; nothing is sent."""
+
+    def round_with(self, checker):
+        """A round of the anesthesia practice coded with READER_ANES and ``checker``: (the round, done; the call the job
+        made to the diagnoses' second lookup, whose fifth argument is the sections' reading it gives the
+        corrections)."""
+        enc, rev, user = self.document()
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_ANES)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+        with mock.patch.object(jobs, '_diagnosis_fields', wraps=jobs._diagnosis_fields) as fields:
+            round_, _fake = self.code_job(self.made(enc, rev, user), fake)
+        self.assertEqual(fields.call_count, 1)
+        return round_, fields.call_args
+
+    def test_a_missing_diagnosis_key_leaves_the_diagnoses_unread_for_the_citations_and_the_corrections(self):
+        with ALL_ON:
+            missing, missing_call = self.round_with({key: value for key, value in r.CHECKER_ANES.items()
+                                                     if key != 'diagnosis_reviews'})
+            present, present_call = self.round_with({**r.CHECKER_ANES, 'diagnosis_reviews': []})
+        self.assertEqual((jobs.round_anesthesia(missing), jobs.round_anesthesia(present)), (MODE, MODE))
+        # the key absent: no quote under a D or E line, the corrections told the sections are unread, every diagnosis
+        # line with SECTIONS_UNREAD, the gap named in the problems
+        self.assertEqual([key for key in missing.citations if key[0] in 'DE'], [])
+        self.assertIs(missing_call.args[4], False)
+        self.assertTrue(missing.diagnoses)
+        self.assertTrue(all(row['studio_reason'] == result.SECTIONS_UNREAD for row in missing.diagnoses))
+        self.assertIn(result.GAP_KEY.format(answer="second check's", key='diagnosis_reviews', where=''),
+                      missing.problems)
+        # present and empty: the reader's quote under D1, the sections read, nothing held or named for a gap
+        self.assertIn('D1', present.citations)
+        self.assertIs(present_call.args[4], True)
+        self.assertEqual([row.get('studio_reason') for row in present.codes + present.diagnoses
+                          if row.get('studio_reason') in (result.SECTIONS_UNREAD, result.ANSWER_PART_UNREAD)], [])
+        self.assertFalse([text for text in present.problems if 'final answer as written' in text])

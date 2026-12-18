@@ -766,7 +766,14 @@ RELEASE_3_BLOBS = {
     # waiting lines of one code named by one question again, as before the sixth repair - and never with a
     # question of the reader's or the checker's, in either direction; the DX round's fallback merges as before;
     # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 10759bf8)
-    'studio/fable/result.py': 'c7e726790a2304338b798531e368eb48c3221aad',
+    # (S2's eighth repair, 2026-12-18, the lead's D1096 - the rulings' Clarification 7: in an anesthesia round a
+    # final answer that lacks a key its form requires - the form read from the anesthesia texts at import - is
+    # read as that part unread, never as nothing there: a gap in the diagnosis part reads the diagnoses as unread
+    # sections do (form_reads; citations' form_read), and any gap sends every ready line to needs_review with
+    # CPT Studio's reason, the gap in the problems; a block that lacks a field, or a procedure its page, reads
+    # no more; combine with ``anesthesia`` only - every other round, and a key present and empty, read as
+    # before; no coder request's bytes move and no pin moves; it was c7e72679)
+    'studio/fable/result.py': 'fdac42ec29b4c27f8c8469c225cbbbcc0fc201d4',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
