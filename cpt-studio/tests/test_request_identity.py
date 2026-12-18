@@ -773,7 +773,12 @@ RELEASE_3_BLOBS = {
     # CPT Studio's reason, the gap in the problems; a block that lacks a field, or a procedure its page, reads
     # no more; combine with ``anesthesia`` only - every other round, and a key present and empty, read as
     # before; no coder request's bytes move and no pin moves; it was c7e72679)
-    'studio/fable/result.py': 'fdac42ec29b4c27f8c8469c225cbbbcc0fc201d4',
+    # (S2's ninth repair, R9-1, 2026-12-18, the lead's D1103 - the rulings' Clarification 8: a gap never makes a
+    # readable review disappear - a gap of the checker's alone in its diagnosis part, in a round whose sections read
+    # exactly, leaves form_reads' reader_read False, so each D line takes the status the round's reading of what is
+    # there gives it, never less review; combine with ``anesthesia`` only; no coder request's bytes move and no pin
+    # moves; it was fdac42ec)
+    'studio/fable/result.py': 'ec73c8d2fa924c8a4539dbf044036cc1a8a7b186',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

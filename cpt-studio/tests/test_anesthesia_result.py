@@ -104,6 +104,16 @@
   before the repair combines its answers as the form requires them - combine(), each answer given every key it leaves
   out as present and empty (tests.support.coding.formed), which reads as its absence was read - amended on purpose in
   that one place.
+- S2's ninth repair (the lead's D1103; the rulings' Clarification 8). R9-1 (GapNeverErasesAReadableReviewTests: the
+  ninth re-attack's probes F1, F1b and F1c kept as regression tests, each with each of its five cuts, in round 1 and in
+  the answered round): a gap never makes a readable review disappear - a gap of the checker's alone in its diagnosis
+  part, in a round whose sections read exactly, leaves a reader's not_supported diagnosis that a complete, placed
+  review of the checker disputes with a person, needs_review with approve and reject, as in the complete answer; where
+  the sections could not be read exactly D-X-134 reads the round as before. MissingKeyTests' fixture gains the reader's
+  not_supported lines a complete review disputes (L4, L5, D3, D4), and its check compares every line, cut by cut and
+  round by round, with the complete answer - never less review, the one exception R9-3 (Clarification 8's third
+  bullet, asserted reached) -; its form_reads pins and the eighth repair's motivating diagnosis keys amended on
+  purpose.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -2124,10 +2134,21 @@ class MissingKeyTests(SimpleTestCase):
     diagnosis, goes to needs_review, and no line moves away from a person -, each code line carries CPT Studio's own
     reason, the gap is named in the problems, and a gap in the diagnosis part reads the diagnoses as unread sections do.
     The same key present with an empty list, or null, reads as before; and a DX round of the same answers reads none of
-    it. Synthetic values in the code shape, never coding advice."""
+    it. Synthetic values in the code shape, never coding advice.
+
+    S2's ninth repair (the lead's D1103; the rulings' Clarification 8), amended on purpose. The fixture gains a reader's
+    not_supported line of each kind that a complete review of the checker disputes - L4 and D3, whose reviews disagree
+    and state correct_status ready; L5 and D4, whose reviews agree and state correct_status ready (D-R32-1 (b)) - so
+    the check that no line moves away from a person compares every line, cut by cut and round by round, with its status
+    in the COMPLETE answer: never less review than it, the one exception Clarification 8's third bullet - a
+    not_supported line whose only sign of support was the key left out (R9-3: L5's and D4's correct_status, each
+    asserted reached). The ninth re-attack's R9-1 - a gap of the checker's alone in its diagnosis part kept D3
+    not_supported though its complete review disputed it - is one of the moves it refuses."""
 
     EVIDENCE = [{'quote': 'removed by cold snare', 'page': 1}]
     PAYER = 'Which payer is billed for the nerve block?'
+    # S2's ninth repair: the disputed not_supported lines' codes - synthetic values in the code shape
+    DISAGREED, STATED_READY = '00813', '01922'
 
     @classmethod
     def answers(cls):
@@ -2149,26 +2170,58 @@ class MissingKeyTests(SimpleTestCase):
             return {'code': code, 'status': status, 'reason': 'Synthetic.',
                     'evidence': [{'quote': f.DX_QUOTE, 'page': 1}], 'question_ids': []}
 
+        def dx_review(label, code, verdict, correct_status, listed):
+            return {**diagnosis(code, listed), 'line': label, 'verdict': verdict, 'correct_code': code,
+                    'correct_status': correct_status}
+
+        no_time = f.anesthesia('no_time', segments=(), minutes=None)
         codes = [line(TIME, 'needs_answer', f.anesthesia(provider='anesthesiologist'), modifiers=['QK', 'P2'],
                       question_ids=['Q1']),
                  line(QUALIFYING, 'ready', f.anesthesia('qualifying', segments=(), minutes=None, procedure=None),
                       units=1),
-                 line(CANDIDATE, 'not_supported', f.anesthesia(provider='anesthesiologist'), pointers=())]
+                 line(CANDIDATE, 'not_supported', f.anesthesia(provider='anesthesiologist'), pointers=()),
+                 # S2's ninth repair (amended on purpose): two not_supported lines a complete review disputes
+                 line(cls.DISAGREED, 'not_supported', no_time, pointers=()),
+                 line(cls.STATED_READY, 'not_supported', no_time, pointers=())]
         reader = {'document_kind': 'synthetic anesthesia record', 'services_found': ['anesthesia for a colonoscopy'],
-                  'codes': codes, 'diagnoses': [diagnosis('Z12.11', 'ready'), diagnosis('K63.5', 'not_supported')],
+                  'codes': codes, 'diagnoses': [diagnosis('Z12.11', 'ready'), diagnosis('K63.5', 'not_supported'),
+                                                diagnosis('D12.5', 'not_supported'), diagnosis('I10', 'not_supported')],
                   'documentation_problems': ['The record is not signed.'],
                   'questions': [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}]}
         missed = line(BLOCK, 'ready', f.anesthesia('separate', segments=(), minutes=None, mode='peripheral_block'),
                       units=1, question_ids=['C1'])
-        checker = {'reviews': [review('L1', codes[0], ['Q1']), review('L2', codes[1]), review('L3', codes[2])],
+        checker = {'reviews': [review('L1', codes[0], ['Q1']), review('L2', codes[1]), review('L3', codes[2]),
+                               {**review('L4', codes[3]), 'verdict': 'disagree', 'correct_status': 'ready'},
+                               {**review('L5', codes[4]), 'correct_status': 'ready'}],
                    'missed_codes': [missed],
-                   'diagnosis_reviews': [{**diagnosis('Z12.11', 'ready'), 'line': 'D1', 'verdict': 'agree',
-                                          'correct_code': 'Z12.11', 'correct_status': 'ready'},
-                                         {**diagnosis('K63.5', 'not_supported'), 'line': 'D2', 'verdict': 'agree',
-                                          'correct_code': 'K63.5', 'correct_status': 'not_supported'}],
+                   'diagnosis_reviews': [dx_review('D1', 'Z12.11', 'agree', 'ready', 'ready'),
+                                         dx_review('D2', 'K63.5', 'agree', 'not_supported', 'not_supported'),
+                                         dx_review('D3', 'D12.5', 'disagree', 'ready', 'ready'),
+                                         dx_review('D4', 'I10', 'agree', 'ready', 'ready')],
                    'missed_diagnoses': [diagnosis('K57.30', 'ready')],
                    'questions': [{'id': 'C1', 'question': cls.PAYER, 'affects': ['L3', 'M1']}]}
         return reader, checker
+
+    # each line's status in the complete answer, in round 1 and in the answered round alike: L4 and D3 disputed, L5 and
+    # D4 held for the readiness their reviews state (D-R32-1 (b))
+    COMPLETE = {'L1': 'needs_answer', 'L2': 'ready', 'L3': 'not_supported', 'L4': 'needs_review',
+                'L5': 'needs_review', 'M1': 'needs_review', 'D1': 'ready', 'D2': 'not_supported',
+                'D3': 'needs_review', 'D4': 'needs_review', 'E1': 'needs_review'}
+    # never less review than the complete answer: toward a person or the office's answer, never away (in round 1 a time
+    # line the DX reading sends to a person waits on the office instead - the floor, R4-CLIN-3 -, whatever the gap)
+    TOWARD = {'ready': {'needs_review', 'needs_answer'}, 'needs_review': {'needs_review', 'needs_answer'},
+              'needs_answer': {'needs_answer', 'needs_review'},
+              'not_supported': {'not_supported', 'needs_review', 'needs_answer'}}
+
+    @classmethod
+    def only_sign(cls, reader, checker):
+        """{(answer, path...): label} - S2's ninth repair, Clarification 8's third bullet (R9-3, a known limit): the cuts
+        that take out the one sign of support of a not_supported line, the correct_status ready its agreeing review
+        states (L5's and D4's), after which the line stays not_supported."""
+        reviews = {item['line']: number for number, item in enumerate(checker['reviews'])}
+        dx_reviews = {item['line']: number for number, item in enumerate(checker['diagnosis_reviews'])}
+        return {('checker', 'reviews', reviews['L5'], 'correct_status'): 'L5',
+                ('checker', 'diagnosis_reviews', dx_reviews['D4'], 'correct_status'): 'D4'}
 
     @staticmethod
     def form(role):
@@ -2240,10 +2293,14 @@ class MissingKeyTests(SimpleTestCase):
             with self.subTest(answered=answered):
                 combined = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered,
                                           sections_read=True, reader_read=True)
-                self.assertEqual(self.statuses(combined),
-                                 {'L1': 'needs_answer', 'L2': 'ready', 'L3': 'not_supported', 'M1': 'needs_review',
-                                  'D1': 'ready', 'D2': 'not_supported', 'E1': 'needs_review'})
-                self.assertEqual([row.get('studio_reason') for row in combined['codes']], [None] * 4)
+                # S2's ninth repair (amended on purpose): the disputed not_supported lines L4, L5, D3 and D4 to a
+                # person, L5 and D4 with D-R32-1's sentence
+                self.assertEqual(self.statuses(combined), self.COMPLETE)
+                self.assertEqual([row.get('studio_reason') for row in combined['codes']],
+                                 [None] * 4 + [result.HELD_WHILE_AGREEING, None])
+                self.assertEqual([(row['line'], row.get('studio_reason')) for row in combined['diagnoses']],
+                                 [('D1', None), ('D2', None), ('D3', None), ('D4', result.HELD_WHILE_AGREEING),
+                                  ('E1', None)])
                 self.assertEqual(combined['problems'], ['The record is not signed.'])
                 self.assertEqual([(question['text'], question['lines'], question['source'])
                                   for question in combined['questions']],
@@ -2252,14 +2309,13 @@ class MissingKeyTests(SimpleTestCase):
 
     def test_each_key_taken_out_in_turn_fails_the_round_closed_toward_a_person(self):
         reader, checker = self.answers()
-        complete = result.combine(reader, checker, diagnoses=True, anesthesia=True, sections_read=True,
-                                  reader_read=True)
-        before = self.statuses(complete)
-        # toward a person or the office's answer, never away: in round 1 a time line the DX reading sends to a person
-        # waits on the office instead (the floor, R4-CLIN-3), whatever the gap
-        toward = {'ready': {'needs_review', 'needs_answer'}, 'needs_review': {'needs_review', 'needs_answer'},
-                  'needs_answer': {'needs_answer', 'needs_review'},
-                  'not_supported': {'not_supported', 'needs_review', 'needs_answer'}}
+        # S2's ninth repair (amended on purpose): each line is compared with its status in the COMPLETE answer of the
+        # same round - it compared every round with round 1's
+        before = {answered: self.statuses(result.combine(reader, checker, diagnoses=True, anesthesia=True,
+                                                         answered=answered, sections_read=True, reader_read=True))
+                  for answered in (False, True)}
+        self.assertEqual(before, {False: self.COMPLETE, True: self.COMPLETE})
+        only_sign, limits = self.only_sign(reader, checker), set()
         seen = set()
         for role, answer in (('reader', reader), ('checker', checker)):
             for path, _shape, keys in self.paths(role, answer):
@@ -2280,9 +2336,16 @@ class MissingKeyTests(SimpleTestCase):
                                                   sections_read=True, reader_read=True)
                         now = self.statuses(combined)
                         self.assertNotIn('ready', now.values())  # no line a member could approve as it stands
-                        for label, status in now.items():  # and none moved away from a person
-                            if label in before:
-                                self.assertIn(status, toward[before[label]], label)
+                        for label, status in now.items():  # and none given less review than the complete answer
+                            if label not in before[answered]:
+                                continue
+                            if status in self.TOWARD[before[answered][label]]:
+                                continue
+                            # the one exception, Clarification 8's third bullet (R9-3, a known limit): the not_supported
+                            # line whose only sign of support was the key taken out stays not_supported
+                            self.assertEqual((only_sign.get((role, *path)), status, before[answered][label]),
+                                             (label, 'not_supported', 'needs_review'), label)
+                            limits.add((label, answered))
                         self.assertEqual(now.get('L2'), 'needs_review')  # the line that was ready
                         for row in combined['codes']:
                             self.assertIsNotNone(row.get('studio_reason'), row['line'])
@@ -2297,14 +2360,18 @@ class MissingKeyTests(SimpleTestCase):
                                                 for row in combined['diagnoses']))
                         else:  # the diagnoses read in full: only the ready one moved, with CPT Studio's reason
                             self.assertEqual([(row['line'], row['status'], row.get('studio_reason'))
-                                              for row in combined['diagnoses'] if row['line'] in ('D1', 'D2', 'E1')],
+                                              for row in combined['diagnoses']],
                                              [('D1', 'needs_review', result.ANSWER_PART_UNREAD),
-                                              ('D2', 'not_supported', None), ('E1', 'needs_review', None)])
+                                              ('D2', 'not_supported', None), ('D3', 'needs_review', None),
+                                              ('D4', 'needs_review', result.HELD_WHILE_AGREEING),
+                                              ('E1', 'needs_review', None)])
                         self.assertIn(derived(combined), (state.AWAITING_ANSWER, state.NEEDS_REVIEW))
         # every key of both forms was taken out somewhere: none of them goes unread
         expected = {('reader',) + keys for keys in self.form_keys(self.form('reader'))} | {
             ('checker',) + keys for keys in self.form_keys(self.form('checker'))}
         self.assertEqual(seen, expected)
+        # and the one exception was met where it stands, and nowhere else: it never passes vacuously
+        self.assertEqual(limits, {('L5', False), ('L5', True), ('D4', False), ('D4', True)})
 
     @classmethod
     def form_keys(cls, form, keys=()):
@@ -2344,12 +2411,26 @@ class MissingKeyTests(SimpleTestCase):
                                 self.assertEqual([(row['line'], row['status'], row.get('studio_reason'))
                                                   for row in combined['diagnoses']],
                                                  [('D1', 'needs_review', result.ANSWER_PART_UNREAD),
-                                                  ('D2', 'not_supported', None), ('E1', 'needs_review', None)])
+                                                  ('D2', 'not_supported', None), ('D3', 'needs_review', None),
+                                                  ('D4', 'needs_review', result.HELD_WHILE_AGREEING),
+                                                  ('E1', 'needs_review', None)])
                             else:  # the diagnosis part: read as unread sections are
                                 self.assertTrue(combined['diagnoses'])
                                 self.assertTrue(all(row['status'] != 'ready'
                                                     and row['studio_reason'] == result.SECTIONS_UNREAD
                                                     for row in combined['diagnoses']))
+                                # S2's ninth repair, R9-1 (amended on purpose): a gap of the checker's alone erases
+                                # none of its reviews that read - each D line no less review than the complete reading
+                                # of what is there gives it: the disputed D3 and the held D4 to a person, and with no
+                                # diagnosis review at all every D line, as release 3 reads no review (the eighth repair
+                                # kept every not_supported one not_supported here)
+                                self.assertEqual({label: rows[label]['status'] for label in rows if label[0] in 'DE'}, {
+                                    'missed_diagnoses': {'D1': 'needs_review', 'D2': 'not_supported',
+                                                         'D3': 'needs_review', 'D4': 'needs_review'},
+                                    'diagnosis_reviews': {'D1': 'needs_review', 'D2': 'needs_review',
+                                                          'D3': 'needs_review', 'D4': 'needs_review',
+                                                          'E1': 'needs_review'},
+                                    'diagnoses': {'E1': 'needs_review'}}[key])
                         else:  # present: nothing there, read as before
                             self.assertEqual(result.form_gaps(*pair), [])
                             self.assertEqual((rows['L2']['status'], rows['L2'].get('studio_reason')), ('ready', None))
@@ -2357,10 +2438,13 @@ class MissingKeyTests(SimpleTestCase):
                             self.assertNotIn(result.ANSWER_PART_UNREAD,
                                              [row.get('studio_reason') for row in rows.values()])
                             self.assertEqual({label: rows[label]['status'] for label in rows if label[0] in 'DE'}, {
-                                'missed_codes': {'D1': 'ready', 'D2': 'not_supported', 'E1': 'needs_review'},
-                                'missed_diagnoses': {'D1': 'ready', 'D2': 'not_supported'},
+                                'missed_codes': {'D1': 'ready', 'D2': 'not_supported', 'D3': 'needs_review',
+                                                 'D4': 'needs_review', 'E1': 'needs_review'},
+                                'missed_diagnoses': {'D1': 'ready', 'D2': 'not_supported', 'D3': 'needs_review',
+                                                     'D4': 'needs_review'},
                                 # no review of a diagnosis: neither kept (release 3's reading of no review)
                                 'diagnosis_reviews': {'D1': 'needs_review', 'D2': 'needs_review',
+                                                      'D3': 'needs_review', 'D4': 'needs_review',
                                                       'E1': 'needs_review'},
                                 'diagnoses': {'E1': 'needs_review'}}[key])
                             self.assertEqual('M1' in rows, key != 'missed_codes')
@@ -2421,10 +2505,196 @@ class MissingKeyTests(SimpleTestCase):
                                 'item 2.'),
             ('checker', 'missed_diagnoses', 'The second check\'s final answer as written has no "missed_diagnoses".'),
             ('checker', 'questions', 'The second check\'s final answer as written has no object at questions item 1.')])
-        # form_reads: a gap in the diagnosis part is read as unread sections, the reader's own only when it is the
-        # reader's; any other gap leaves both reads as given
-        self.assertEqual(result.form_reads(cut, lost, True, True), (False, True))
-        self.assertEqual(result.form_reads(self.without(reader, ('diagnoses', 0, 'reason')), checker, True, True),
-                         (False, False))
+        # form_reads: a gap in the diagnosis part is read as unread sections; the reader's ruling stands alone only
+        # where the round's sections could not be read exactly and the gap is not the reader's (D-X-134, as before) -
+        # a gap of the checker's alone in a round whose sections read exactly erases none of its reviews that read, so
+        # the reader's ruling does not stand alone there (S2's ninth repair, R9-1; amended on purpose: it was True);
+        # any other gap leaves both reads as given
+        self.assertEqual(result.form_reads(cut, lost, True, True), (False, False))
+        self.assertEqual(result.form_reads(cut, lost, False, True), (False, True))
+        self.assertEqual(result.form_reads(cut, lost, True, False), (False, False))
+        self.assertEqual(result.form_reads(cut, lost, False, False), (False, False))
+        reader_gap = self.without(reader, ('diagnoses', 0, 'reason'))
+        self.assertEqual(result.form_reads(reader_gap, checker, True, True), (False, False))
+        self.assertEqual(result.form_reads(reader_gap, checker, False, True), (False, False))
         self.assertEqual(result.form_reads(cut, checker, True, True), (True, True))
         self.assertEqual(result.form_reads(reader, checker, True, False), (True, False))
+        # given back what it gives, it gives the same: studio.jobs reads it, and combine reads the same gaps again
+        for pair in ((cut, lost), (reader_gap, checker), (reader_gap, lost), (cut, checker)):
+            for reads in itertools.product((True, False), repeat=2):
+                once = result.form_reads(*pair, *reads)
+                self.assertEqual(result.form_reads(*pair, *once), once, reads)
+
+
+# S2's ninth repair (the lead's D1103; the rulings' Clarification 8): the ninth re-attack's answers
+# (verify-r9/test_r9_probe.py), read here and through the job path (tests/test_anesthesia_mode.py) - synthetic values in
+# the code shape, never coding advice
+DISPUTES = ('F1', 'F1b', 'F1c')
+
+
+def disputed_diagnosis_round(dispute):
+    """(reader, checker) carrying every key of the anesthesia forms: L1 a time line the reader lists ready, asking the
+    direction question Q1 (in round 1 it waits, the floor), L2 a qualifying line ready, L3 not_supported; D1 ready, D2
+    not_supported; E1 a missed diagnosis. D2's diagnosis review by ``dispute``: 'F1' it disagrees and states
+    correct_status ready; 'F1b' it agrees and states correct_status ready (D-R32-1 (b)); 'F1c' it agrees exactly, and
+    a diagnosis review naming D9 - no line - is placed nowhere and holds every D line; None it agrees exactly, the
+    check confirming D2 not_supported. In the complete answer each dispute sends D2 to a person."""
+    def line(code, status, block, *, units=None, modifiers=(), question_ids=(), pointers=('D1',)):
+        return {'code': code, 'units': units, 'modifiers': list(modifiers), 'status': status, 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': list(question_ids),
+                'diagnosis_pointers': list(pointers), 'anesthesia': block}
+
+    def review(label, item, question_ids=()):
+        return {'line': label, 'code': item['code'], 'verdict': 'agree', 'correct_code': item['code'],
+                'correct_units': item['units'], 'correct_modifiers': list(item['modifiers']),
+                'correct_status': item['status'], 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': list(question_ids),
+                'correct_diagnosis_pointers': list(item['diagnosis_pointers']),
+                'correct_anesthesia': item['anesthesia']}
+
+    def diagnosis(code, status):
+        return {'code': code, 'status': status, 'reason': 'Synthetic.', 'evidence': [{'quote': f.DX_QUOTE, 'page': 1}],
+                'question_ids': []}
+
+    def dx_review(label, code, verdict, correct_status):
+        return {**diagnosis(code, correct_status), 'line': label, 'verdict': verdict, 'correct_code': code,
+                'correct_status': correct_status}
+
+    codes = [line(TIME, 'ready', f.anesthesia(provider='anesthesiologist'), modifiers=['QK', 'P2'],
+                  question_ids=['Q1']),
+             line(QUALIFYING, 'ready', f.anesthesia('qualifying', segments=(), minutes=None, procedure=None), units=1),
+             line(CANDIDATE, 'not_supported', f.anesthesia(provider='anesthesiologist'), pointers=())]
+    reader = {'document_kind': 'synthetic anesthesia record', 'services_found': ['anesthesia for a colonoscopy'],
+              'codes': codes, 'diagnoses': [diagnosis('Z12.11', 'ready'), diagnosis('K63.5', 'not_supported')],
+              'documentation_problems': ['The record is not signed.'],
+              'questions': [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}]}
+    d2 = {'F1': ('disagree', 'ready'), 'F1b': ('agree', 'ready'), 'F1c': ('agree', 'not_supported'),
+          None: ('agree', 'not_supported')}[dispute]
+    reviews = [dx_review('D1', 'Z12.11', 'agree', 'ready'), dx_review('D2', 'K63.5', *d2)]
+    if dispute == 'F1c':
+        reviews.append(dx_review('D9', 'K59.00', 'agree', 'ready'))
+    checker = {'reviews': [review('L1', codes[0], ['Q1']), review('L2', codes[1]), review('L3', codes[2])],
+               'missed_codes': [], 'diagnosis_reviews': reviews, 'missed_diagnoses': [diagnosis('K57.30', 'ready')],
+               'questions': []}
+    return reader, checker
+
+
+def disputed_diagnosis_cuts(checker):
+    """{name: ``checker`` with one key of its diagnosis part left out} - the ninth re-attack's five cuts: the missed
+    diagnosis's reason, its quote's page, D1's review's question ids, the missed-diagnoses list renamed, D2's own
+    review's evidence. Copies: ``checker`` is never changed."""
+    def without(path):
+        out = json.loads(json.dumps(checker))
+        place = out
+        for step in path[:-1]:
+            place = place[step]
+        del place[path[-1]]
+        return out
+    renamed = json.loads(json.dumps(checker))
+    renamed['missed_dx'] = renamed.pop('missed_diagnoses')
+    return {'E1 reason left out': without(('missed_diagnoses', 0, 'reason')),
+            'E1 quote page left out': without(('missed_diagnoses', 0, 'evidence', 0, 'page')),
+            'D1 review question_ids left out': without(('diagnosis_reviews', 0, 'question_ids')),
+            'missed_diagnoses renamed': renamed,
+            'D2 review evidence left out': without(('diagnosis_reviews', 1, 'evidence'))}
+
+
+class GapNeverErasesAReadableReviewTests(SimpleTestCase):
+    """S2's ninth repair, R9-1 (the lead's D1103; the rulings' Clarification 8): a gap never makes a readable review
+    disappear. The ninth re-attack's probes F1, F1b and F1c (verify-r9/test_r9_probe.py, test_r9_extra.py) kept as
+    regression tests: a reader's not_supported diagnosis D2 that a complete, placed review of the checker disputes - it
+    disagrees and states correct_status ready (F1); it agrees and states correct_status ready, D-R32-1 (b) (F1b); every
+    D line held through a diagnosis review placed nowhere (F1c) - goes to a person, needs_review with approve and
+    reject, in round 1 and in the answered round, whichever of the re-attack's five keys of the checker's diagnosis part
+    is left out, exactly as in the complete answer and in a DX round of the same answers (as at b1ba3739); read through
+    combine as studio.jobs reads it (form_reads first) and given the sections' reads alone, alike; no line given less
+    review than the complete answer gives it. Where the sections themselves could not be read exactly, D-X-134 reads
+    the round as before - nothing offers a code no read supports (Clarification 8's third bullet). The job path is
+    tests/test_anesthesia_mode.py's GapNeverErasesAReadableReviewThroughTheJobTests. Synthetic values in the code
+    shape, never coding advice."""
+
+    @staticmethod
+    def read(reader, checker, *, answered, folded=True, sections_read=True, reader_read=True):
+        """combine of an anesthesia round's two answers - ``folded``: as studio.jobs reads them, form_reads first;
+        else given the sections' reads alone, combine reading the same gaps itself."""
+        if folded:
+            sections_read, reader_read = result.form_reads(reader, checker, sections_read, reader_read)
+        return result.combine(reader, checker, diagnoses=True, sections_read=sections_read, reader_read=reader_read,
+                              anesthesia=True, answered=answered)
+
+    @staticmethod
+    def rows(combined):
+        return {row['line']: row for row in combined['codes'] + combined['diagnoses']}
+
+    def test_f1_f1b_f1c_the_disputed_diagnosis_goes_to_a_person_whichever_key_of_the_check_is_left_out(self):
+        for dispute in DISPUTES:
+            reader, checker = disputed_diagnosis_round(dispute)
+            self.assertEqual(result.form_gaps(reader, checker), [])
+            cuts = disputed_diagnosis_cuts(checker)
+            for answered in (False, True):
+                complete = self.rows(self.read(reader, checker, answered=answered))
+                self.assertEqual((complete['D2']['status'], decisions.allowed_actions(complete['D2'], None, True)),
+                                 ('needs_review', ['approve', 'reject']))
+                for name, cut in cuts.items():
+                    with self.subTest(dispute=dispute, cut=name, answered=answered):
+                        gaps = result.form_gaps(reader, cut)
+                        self.assertTrue(gaps)
+                        self.assertTrue(all(gap.answer == 'checker' and gap.part in ('diagnosis_reviews',
+                                                                                     'missed_diagnoses')
+                                            for gap in gaps))
+                        combined = self.read(reader, cut, answered=answered)
+                        self.assertEqual(combined, self.read(reader, cut, answered=answered, folded=False))
+                        rows = self.rows(combined)
+                        # the eighth repair kept D2 not_supported here, with no action a member could record
+                        self.assertEqual((rows['D2']['status'], decisions.allowed_actions(rows['D2'], None, True)),
+                                         ('needs_review', ['approve', 'reject']))
+                        self.assertEqual(rows['D2']['status'],
+                                         self.rows(result.combine(reader, cut, diagnoses=True))['D2']['status'])
+                        # every line no less review than the complete answer gives it; none ready; the gaps named
+                        for label, row in rows.items():
+                            self.assertIn(row['status'], MissingKeyTests.TOWARD[complete[label]['status']], label)
+                        self.assertNotIn('ready', [row['status'] for row in rows.values()])
+                        self.assertEqual(combined['problems'][-len(gaps):], [gap.text for gap in gaps])
+                        self.assertTrue(all(row['studio_reason'] == result.SECTIONS_UNREAD
+                                            for row in combined['diagnoses']))
+
+    def test_the_check_confirming_d2_not_supported_keeps_it_so_whichever_key_is_left_out(self):
+        # the control: the complete, placed review agrees exactly - D2 stays not_supported, gap or none; nothing offers
+        # a code no read supports
+        reader, checker = disputed_diagnosis_round(None)
+        for name, cut in (('complete', checker), *disputed_diagnosis_cuts(checker).items()):
+            for answered in (False, True):
+                with self.subTest(cut=name, answered=answered):
+                    rows = self.rows(self.read(reader, cut, answered=answered))
+                    self.assertEqual((rows['D2']['status'], decisions.allowed_actions(rows['D2'], None, True)),
+                                     ('not_supported', []))
+
+    def test_where_the_sections_could_not_be_read_d_x_134_reads_the_round_as_before(self):
+        # the sections themselves unread: the reader's own read exactly, its ruling stands - D2 not_supported, gap or
+        # none, whatever the check says (D-X-134 as before; Clarification 8's third bullet) -; the reader's the one
+        # unread, D2 is what the round reads (needs_review, the dispute counting)
+        for dispute in DISPUTES:
+            reader, checker = disputed_diagnosis_round(dispute)
+            for name, cut in (('complete', checker), *disputed_diagnosis_cuts(checker).items()):
+                for answered in (False, True):
+                    with self.subTest(dispute=dispute, cut=name, answered=answered):
+                        for folded in (True, False):
+                            rows = self.rows(self.read(reader, cut, answered=answered, folded=folded,
+                                                       sections_read=False, reader_read=True))
+                            self.assertEqual(rows['D2']['status'], 'not_supported')
+                            rows = self.rows(self.read(reader, cut, answered=answered, folded=folded,
+                                                       sections_read=False, reader_read=False))
+                            self.assertEqual(rows['D2']['status'], 'needs_review')
+
+    def test_a_gap_of_the_reader_s_reads_as_the_eighth_repair_built_it(self):
+        # the reader's diagnosis part with a gap: the reader's ruling is the unread read's, so D2 is what the round
+        # reads - as built (D-X-134's branch for a read that is not exact), whatever reads it was given
+        for dispute in (*DISPUTES, None):
+            reader, checker = disputed_diagnosis_round(dispute)
+            cut = json.loads(json.dumps(reader))
+            del cut['diagnoses'][1]['reason']
+            for reads in itertools.product((True, False), repeat=2):
+                self.assertEqual(result.form_reads(cut, checker, *reads), (False, False))
+            rows = self.rows(self.read(cut, checker, answered=False))
+            self.assertEqual(rows['D2']['status'], 'not_supported' if dispute is None else 'needs_review', dispute)
+

@@ -339,6 +339,25 @@ with CPT Studio's own reason, ANSWER_PART_UNREAD, unless it carries one already,
 same reason, and each gap named in the round's problems. Applied last, beside the unread block's rule, so no later rule
 readies a line it held. A key present with an empty list, or null, is read as before: nothing there. Every round that
 is not an anesthesia round is read exactly as before.
+
+S2's ninth repair (the lead's D1103, the rulings' Clarification 8). R9-1: a gap never makes a readable review
+disappear. A gap that is the checker's alone, anywhere in its diagnosis part - a missed diagnosis's reason, a quote's
+page, one review's question ids, the missed-diagnoses list renamed -, in a round whose diagnosis sections read exactly,
+leaves the checker's diagnosis reviews read as written, so the reader's ruling of a D line not_supported no longer
+stands whatever the second check says: form_reads gives reader_read False there too, and each D line takes the status
+the round's reading of what is there gives it (_unread_status's branch for a read that is not exact, D-X-134's own
+"never less review than an exact read gives it") - a reader's not_supported line stays so only where its reviews, at
+least one, all say exactly agree, none is unplaced and D-R32-1 holds none of them, else it goes to a person, and every
+other D and E line goes to a person, as unread sections send it. The eighth repair read such a gap as the checker's
+sections unread, so D-X-134 kept a reader's not_supported diagnosis not_supported though a complete, placed review of
+the checker disputed it (disagree, or agree stating correct_status ready, or a review placed nowhere), with no person
+to decide it. Where the sections themselves could not be read exactly, D-X-134 reads the round as before, and a gap of
+the reader's reads as built; the corrections and the citations read sections_read alone, so none is adopted, and no
+quote filed under a D or E line, in a round with a gap in its diagnosis part, as the eighth repair built it. A
+not_supported line whose only sign of support was the key the answer left out stays not_supported (R9-3), and a line
+whose waiting would rest on a key left out goes to a person, needs_review with the gap named (R9-2): known limits
+(Clarification 8). Every round that is not an anesthesia round is read exactly as before, and so is every anesthesia
+answer that carries every key of its form.
 """
 from __future__ import annotations
 
@@ -838,7 +857,12 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     ``reader_read`` False when the gap is the reader's); and a gap anywhere sends every ready line, code or diagnosis,
     to needs_review - no other status moves -, each code line with ANSWER_PART_UNREAD unless it carries a reason, each
     diagnosis line it moves with the same, and each gap in the problems, last. A key present with an empty list, or
-    null, is read as before."""
+    null, is read as before.
+
+    S2's ninth repair (the lead's D1103, the rulings' Clarification 8; module docstring), with ``anesthesia`` alone:
+    a gap that is the checker's alone in its diagnosis part, in a round whose sections read exactly, erases none of its
+    reviews that read - form_reads gives ``reader_read`` False there, so each D line takes the status the round's
+    reading of what is there gives it (_unread_status), never less review (R9-1)."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -1139,11 +1163,26 @@ def form_reads(reader: object, checker: object, sections_read: bool, reader_read
     are read - a gap in the diagnosis part (the reader's diagnoses, the checker's diagnosis reviews and missed
     diagnoses, or a key of one of their items) leaves the round's diagnoses unread exactly as unread sections do:
     sections_read False, and reader_read False when that gap is the reader's (the read that cannot be read contributes
-    nothing, D-X-134); else both as given. studio.jobs reads the same for the corrections and the citations."""
+    nothing, D-X-134); else both as given. studio.jobs reads the same for the corrections and the citations, which read
+    sections_read alone: in a round with a gap in its diagnosis part none is adopted, and no quote is filed under a D or
+    E line.
+
+    S2's ninth repair (R9-1; the lead's D1103, the rulings' Clarification 8): a gap never makes a readable review
+    disappear. When the diagnosis part's gaps are the checker's alone and the round's sections read exactly
+    (``sections_read`` as given), the checker's diagnosis reviews are read as written - those complete and placed among
+    them - so the reader's ruling of a line not_supported does not stand whatever the second check says: reader_read is
+    False there too, and each D line takes the status the round's reading of what is there gives it (_unread_status's
+    branch for a read that is not exact, D-X-134's own "never less review than an exact read gives it"): a reader's
+    not_supported line stays so only where its reviews, at least one, all say exactly agree, none is unplaced and
+    D-R32-1 holds none of them, else it goes to a person - a disputed one as in the complete answer. Until then the gap
+    left reader_read True, and D-X-134 kept such a line not_supported though a complete, placed review disputed it.
+    Where the sections could not be read exactly (``sections_read`` False as given), reader_read is as given and
+    D-X-134 reads the round as before (nothing offers a code no read supports); a gap of the reader's reads as before.
+    Given back what it gives, it gives the same."""
     found = [gap for gap in (form_gaps(reader, checker) if gaps is None else gaps) if gap.part in _DIAGNOSIS_PART]
     if not found:
         return sections_read, reader_read
-    return False, reader_read and not any(gap.answer == 'reader' for gap in found)
+    return False, reader_read and not sections_read and not any(gap.answer == 'reader' for gap in found)
 
 
 def _placement(review: dict, by_label: dict[str, dict], every: list[dict]) -> tuple[Optional[str], set]:
@@ -1471,8 +1510,11 @@ def _unread_status(row: dict, reader_read: bool) -> str:
     agree and none is unplaced, else needs_review) - never less review than an exact read gives it (refutation
     clinical-0). Every other row - a D line the reader proposes (ready, needs_answer), one whose status is not exactly
     one the instructions allow, and every E line the checker added - stays unconfirmed and goes to a person,
-    needs_review (fail-closed, as D-X-83 had it). Plumbing only: it reads the statuses Fable wrote, never the note, and
-    decides no code (D358, D461)."""
+    needs_review (fail-closed, as D-X-83 had it). S2's ninth repair (R9-1; the lead's D1103, the rulings'
+    Clarification 8): in an anesthesia round whose sections read exactly, a gap that is the checker's alone in its
+    diagnosis part erases none of its reviews that read, so form_reads gives ``reader_read`` False there too and the
+    line is what the round's reading of what is there makes it, by the same branch. Plumbing only: it reads the
+    statuses Fable wrote, never the note, and decides no code (D358, D461)."""
     if row.get('listed_by') == 'reader' and row.get('listed_status') == NOT_SUPPORTED:
         return NOT_SUPPORTED if reader_read or row.get('status') == NOT_SUPPORTED else NEEDS_REVIEW
     return NEEDS_REVIEW
