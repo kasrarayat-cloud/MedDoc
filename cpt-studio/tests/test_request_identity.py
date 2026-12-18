@@ -666,7 +666,12 @@ RELEASE_3_BLOBS = {
     # (and the same day: the spend cap's code is read on the coder's own sends alone - status_outcome's spend_cap,
     # which LiveCoder.send passes - so Dictation's note writer, sharing status_outcome, keeps release 4.5's reading;
     # no request's bytes move; it was 41db0222)
-    'studio/fable/client.py': '3bb69a8260fba0b924a9e62cfec30276bf604f91',
+    # (release 4.6's repair round 1, 2026-12-18, the clinical lens's R46-LENS-4 and R46-LENS-5, 1c3637cd: every
+    # spend-limit code the pinned SDK documents is a quota hold at the status it is documented with
+    # (SPEND_LIMIT_CODES), and a refused token count's 429 with no error type and no such code is no evidence of the
+    # account (count_hold_reason), so its round stays busy - a send keeps hold_reason's reading; no request's bytes
+    # move and no pin moves; the row moved in repair round 2 (R46C-SIS-1, D1099); it was 3bb69a82)
+    'studio/fable/client.py': 'd65cc79ce9e5519637d01be7a3aa742717e62a5f',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
