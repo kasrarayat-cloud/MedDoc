@@ -54,6 +54,11 @@ HOLD_SENTENCE = ("Coding is paused for every practice on this installation until
 LEGEND = ('auth: the key was refused · permission: the key may not do this · quota: a usage or spend limit · refused: '
           'the model is not available to this account · account: the AI service refused even a request with no '
           'document in it (often no credit left)')
+# the clinical lens's R46-LENS-3 (the design stands, D1085): a standing hold pauses Dictation's note sends too - its note
+# writer obeys the coder's holds (DS-D-11) - and releasing them resumes both; the card and the banner say so
+BOTH = ("While any of these holds stands, Dictation's note sends are paused too. Releasing them resumes coding and "
+        "Dictation's note sends alike, unless Dictation holds its own (released with manage dictation_hold "
+        '--release).')
 
 
 @contextlib.contextmanager
@@ -623,6 +628,7 @@ class ConsoleHoldTests(ConsoleCase):
         self.assertIn('account', index)
         self.assertIn('invalid_request_error (HTTP 400): Your credit balance is too low (synthetic)', index)
         self.assertIn(LEGEND, index)
+        self.assertIn(BOTH, index)
         self.assertIn('Release every standing hold', index)
 
     def test_a_count_refused_by_its_own_status_shows_no_api_words_on_the_index(self):
@@ -634,8 +640,11 @@ class ConsoleHoldTests(ConsoleCase):
         self.assertNotIn('synthetic words of a counted request', index)
 
     def test_every_console_page_says_coding_is_paused_while_a_hold_stands_and_none_after_the_release(self):
-        banner = ('Coding is paused: 1 standing hold(s). Every coding request is refused until they are released on '
-                  'the Encounters page.')
+        from dictation.note import stage as note_stage
+        banner = ("Coding is paused, and so are Dictation's note sends: 1 standing hold(s). Every coding request and "
+                  "every Dictation note send is refused until they are released on the Encounters page, which resumes "
+                  'both.')
+        self.assertFalse(note_stage.note_hold_stands())
         pages = ('/ops/', f'/ops/encounters/{self.enc.pk}', '/ops/people', '/ops/spending', '/ops/activity')
         for url in pages:
             self.assertNotIn('Coding is paused', self.text(url), url)
@@ -643,7 +652,29 @@ class ConsoleHoldTests(ConsoleCase):
         for url in pages:
             with self.subTest(url=url):
                 self.assertIn(banner, self.text(url))
+        self.assertTrue(note_stage.note_hold_stands())  # what the words say: Dictation's note sends are paused
         response = self.ops.post('/ops/holds/release', {'note': NOTE})
         self.assertEqual(response.status_code, 303)
         for url in pages:
             self.assertNotIn('Coding is paused', self.text(url), url)
+        self.assertFalse(note_stage.note_hold_stands())  # and the release resumes both
+
+
+class InstallDocTests(SimpleTestCase):
+    def test_install_md_says_what_a_standing_hold_pauses_names_the_reason_and_the_purpose_apart(self):
+        # the clinical lens's R46-LENS-3: ops/INSTALL.md's R46-7 paragraph says that a standing hold pauses Dictation's
+        # note sends too and that releasing it resumes both; it names the hold's reason ('account') and the run's
+        # purpose ('count_refused') apart, and closes every parenthesis it opens
+        said = ' '.join((Path(settings.BASE_DIR) / 'ops' / 'INSTALL.md').read_text(encoding='utf-8').split())
+        start = said.index('Release 4.6 (R46-7):')
+        paragraph = said[start:said.index('### Which image runs each in-image script', start)]
+        for phrase in ("Dictation's note sends are paused too", "resumes coding and Dictation's note sends alike",
+                       "whose hold's reason is `account`", 'a run of the purpose `count_refused`',
+                       '`contract_spend_limit_reached`', 'A 429 with no error type'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, paragraph)
+        depth = 0
+        for character in paragraph:
+            depth += {'(': 1, ')': -1}.get(character, 0)
+            self.assertGreaterEqual(depth, 0)
+        self.assertEqual(depth, 0)
