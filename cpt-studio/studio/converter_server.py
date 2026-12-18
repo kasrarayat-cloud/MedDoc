@@ -69,7 +69,10 @@ SOCKET_PATH = '/run/cpt-convert/convert.sock'
 SOCKET_MODE = 0o660
 SOCKET_GROUP = 10150  # the worker's group, which the converter's own user shares (A7)
 BACKLOG = 8  # conversions that may wait their turn while one runs (and the listen backlog, which the server empties)
-MAX_CONNECTIONS = 16  # connections read at once, each in a thread of its own (the worker sends 4; a ping takes ms)
+# connections read at once, each in a thread of its own: the worker sends one for each document it codes at once
+# (CPT_STUDIO_CONCURRENT_DOCUMENTS - 8 in the installer, release 4.6's R46-C; settings.py's default 4) and a ping
+# takes ms
+MAX_CONNECTIONS = 16
 MAX_REQUEST_BYTES = 15 * 1024 * 1024  # settings.MAX_UPLOAD_BYTES (a test holds them equal): nothing larger is uploaded
 MAX_HEADER_BYTES = 4096
 MAX_COUNT = docx_package.MAX_REFUSAL_COUNT  # the largest count of a refused file's content the worker believes (R2-31)
