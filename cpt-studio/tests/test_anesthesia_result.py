@@ -58,6 +58,14 @@
   not_supported line stays, an answered round is read as before. The tests that held such a line ready, or sent it to
   a person, in round 1 are amended on purpose, each place saying so; ReadAsADxRoundTests counts it among the waiting
   lines.
+- S2's fifth repair (the lead's D1072; the rulings' Clarification 4). R5-CLIN-1 (NearMissTimeBlockTests: the lens's
+  three shapes kept as regression tests, each near miss beside its control; TheTimeLineFloorTests): the floor reads the
+  kind from the block as written - an object whose "kind" is exactly 'time' - whether or not the rest of the block
+  reads, so a near miss that declares a time line waits exactly as the same line with a block that reads, the unread
+  block's reason (unless the line carries one already) and problem beside it; a block that cannot be read at all -
+  none, no object, an object with no kind that is exactly that word - keeps the unread block's rule. The tests that
+  read such a near miss in round 1 by the unread block's rule are amended on purpose - read as an answered round, round
+  1 beside it -, each place saying so; ReadAsADxRoundTests' own reading of the waiting lines reads the written kind.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -244,10 +252,14 @@ class AnesthesiaBlockTests(SimpleTestCase):
                 ready = coded(TIME, 'ready', f.anesthesia(provider=provider))
                 waiting = coded(CANDIDATE, 'needs_answer', f.anesthesia(provider=provider), question=DIRECTION)
                 reader, checker = round_of([ready, waiting])
-                rows = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
-                self.assertEqual([(row['status'], row['studio_reason'], row['anesthesia']) for row in rows],
-                                 [('needs_review', result.ANESTHESIA_UNREAD, None),
-                                  ('needs_answer', result.ANESTHESIA_UNREAD, None)])
+                # read as an answered round; in round 1 the ready line's block, as written, declares a time line, so it
+                # waits for the office as a block that reads does - the round asks, so on CPT Studio's own question
+                # (S2's fifth repair, R5-CLIN-1; amended on purpose: this test read round 1, where it went to a person)
+                for answered, first in ((True, ('needs_review', result.ANESTHESIA_UNREAD, None)),
+                                        (False, ('needs_answer', result.ANESTHESIA_UNREAD, None))):
+                    rows = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)['codes']
+                    self.assertEqual([(row['status'], row['studio_reason'], row['anesthesia']) for row in rows],
+                                     [first, ('needs_answer', result.ANESTHESIA_UNREAD, None)])
 
 
 class CombineTests(SimpleTestCase):
@@ -313,7 +325,9 @@ class CombineTests(SimpleTestCase):
                                            question=DIRECTION if status == 'needs_answer' else None), block)
                     good = coded(CANDIDATE, 'not_supported')
                     reader, checker = round_of([line, good])
-                    combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                    # read as an answered round (S2's fifth repair, R5-CLIN-1; amended on purpose - round 1, read
+                    # below, floors a ready line whose block, as written, declares a time line)
+                    combined = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
                     plain = result.combine(stripped(reader), checker, diagnoses=True)
                     row, other = combined['codes']
                     self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
@@ -327,6 +341,15 @@ class CombineTests(SimpleTestCase):
                     written = json.dumps(line.get('anesthesia'), ensure_ascii=False)
                     self.assertEqual(combined['problems'], plain['problems'] + [f'L1 {TIME} anesthesia details as '
                                                                                   f'written: {written}'])
+                    # round 1: a ready line whose block, as written, declares a time line waits for the office as one
+                    # that reads does - here, the round asking nothing, a person decides it, with DIRECTION_UNASKED -;
+                    # every other line, and every block that declares no time line, is read as above
+                    first = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                    timed = status == 'ready' and isinstance(block, dict) and block.get('kind') == 'time'
+                    self.assertEqual((first['codes'][0]['status'], first['codes'][0]['studio_reason']),
+                                     ('needs_review', result.DIRECTION_UNASKED) if timed
+                                     else (shown, result.ANESTHESIA_UNREAD))
+                    self.assertEqual((first['codes'][0]['anesthesia'], first['problems']), (None, combined['problems']))
 
     @staticmethod
     def disputed(status, block, *, asked):
@@ -369,10 +392,14 @@ class CombineTests(SimpleTestCase):
                         reader, checker = self.disputed(status, block, asked=asked)
                         (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
                         unread = result.ANESTHESIA_UNREAD if name != 'a block that reads' else None
-                        if status != 'needs_answer' and unread is not None:
+                        # S2's fifth repair, R5-CLIN-1 (amended on purpose): the floor reads the kind as the block is
+                        # written, whether or not the rest of it reads
+                        timed = isinstance(block, dict) and block.get('kind') == 'time'
+                        if status != 'needs_answer' and not timed:
                             expected = ('needs_review', unread)
                         else:  # S2's fourth repair, R4-CLIN-3 (amended on purpose): a disputed ready or not_supported
-                            # time line whose block reads waits in round 1, as the waiting line does
+                            # time line waits in round 1, as the waiting line does - its block read or, R5-CLIN-1, a
+                            # near miss that declares a time line, its unread block's reason beside it
                             expected = ('needs_answer', unread) if asked else ('needs_review', result.DIRECTION_UNASKED)
                         self.assertEqual((row['status'], row.get('studio_reason')), expected)
                         self.assertEqual((row['second_check']['agrees'], row['second_check']['verdict'],
@@ -484,11 +511,25 @@ class CombineTests(SimpleTestCase):
         reader = f.reader_result([line], diagnoses=DX)
         checker = f.checker_result([{**agreeing('L1', line), 'correct_units': 2}],
                                    diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
-        (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+        # read as an answered round (S2's fifth repair, R5-CLIN-1; amended on purpose: round 1 is read below)
+        (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
         self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
                          ('needs_review', result.HELD_WHILE_AGREEING, None))
         self.assertIn(f'L1 {TIME} anesthesia details as written: ',
-                      result.combine(reader, checker, diagnoses=True, anesthesia=True)['problems'][-1])
+                      result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['problems'][-1])
+        # round 1: the block, as written, declares a time line, so the line waits for the office exactly as the same
+        # line with a block that reads - here, the round asking nothing, a person decides it with DIRECTION_UNASKED in
+        # place of the hold's sentence -, its unread block kept in the problems
+        reads = coded(TIME, 'ready')
+        control = result.combine(f.reader_result([reads], diagnoses=DX),
+                                 f.checker_result([{**agreeing('L1', reads), 'correct_units': 2}],
+                                                  diagnosis_reviews=[f.dx_review('D1', 'Z12.11')]),
+                                 diagnoses=True, anesthesia=True)['codes'][0]
+        first = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(first['codes'][0]['status'], first['codes'][0]['studio_reason']),
+                          (control['status'], control['studio_reason'])],
+                         [('needs_review', result.DIRECTION_UNASKED)] * 2)
+        self.assertIn(f'L1 {TIME} anesthesia details as written: ', first['problems'][-1])
 
     def test_without_anesthesia_a_block_is_never_read(self):
         # every other round: combine's rows, questions, problems and diagnoses are those of the same answers with no
@@ -778,15 +819,16 @@ class ReadAsADxRoundTests(SimpleTestCase):
         """The waiting lines by Clarification 2's rule, read here apart from combine: a reader line listed
         needs_answer or whose own review (its line and its code) states needs_answer, and a missed code listed
         needs_answer - and (S2's fourth repair, R4-CLIN-3), in a round made before any office answer, each code line
-        whose block reads and declares a time line that the DX round of the same reads (``dx``) leaves ready or
-        needs_review."""
+        whose block declares a time line that the DX round of the same reads (``dx``) leaves ready or needs_review -
+        the kind read as the block is written, whether or not the rest of it reads (S2's fifth repair, R5-CLIN-1;
+        amended on purpose: it read the block as anesthesia_block reads it - the corpus's blocks all read)."""
         floor = set()
         if dx is not None and not answered:
             written = [item.get('anesthesia') for item in reader.get('codes') or ()]
             written += [item.get('anesthesia') for item in checker.get('missed_codes') or ()]
             for row, block in zip(dx['codes'], written):
-                read = result.anesthesia_block(block)
-                if read is not None and read['kind'] == 'time' and row['status'] in ('ready', 'needs_review'):
+                if (isinstance(block, dict) and block.get('kind') == 'time'
+                        and row['status'] in ('ready', 'needs_review')):
                     floor.add(row['line'])
         reviews = [item for item in checker.get('reviews') or () if isinstance(item, dict)]
         out = set()
@@ -1265,8 +1307,10 @@ class TheTimeLineFloorTests(SimpleTestCase):
     block declares it, never its code - that the DX reading leaves ready or needs_review waits for the office, whatever
     its reviews say and whether or not a review is placed on it: on a question of the round that names it, else on CPT
     Studio's own question; in a round that asked the office nothing it goes to a person with DIRECTION_UNASKED
-    (Clarification 2). A line whose block does not read keeps the unread block's rule, a not_supported line stays
-    not_supported, and an answered round is read as before. The lens's P2 (verify-r4-clinical/test_probe_r4_parity.py:
+    (Clarification 2). A line whose block declares no time line as written keeps the unread block's rule - S2's fifth
+    repair, R5-CLIN-1: the kind is read as the block is written, so a near miss that declares one waits as a block that
+    reads does (amended on purpose) -, a not_supported line stays not_supported, and an answered round is read as
+    before. The lens's P2 (verify-r4-clinical/test_probe_r4_parity.py:
     the second provider's line ready on a guessed pricing modifier, one review stating needs_answer placed on it, naming
     no line, or naming it with another code) kept as a regression test. Synthetic values in the code shape, never coding
     advice."""
@@ -1359,19 +1403,69 @@ class TheTimeLineFloorTests(SimpleTestCase):
         self.assertEqual([(q['text'], q['lines']) for q in combined['questions']],
                          [('Was the lesion confirmed?', ['D1']), (result.UNASKED_QUESTION.format(code=BLOCK), ['L2'])])
 
-    def test_a_line_whose_block_does_not_read_keeps_the_unread_block_s_rule(self):
-        # the round asks the office about the diagnosis only (a question naming the line would hold it for its own
-        # reason first): a ready line whose block does not read goes to a person with the unread block's reason
+    # blocks that declare no time line as written (S2's fifth repair, R5-CLIN-1): none written, null, no object, a list,
+    # and objects whose kind is absent, null, not text, in other letters or spaced - each cannot be read at all
+    UNDECLARED = (('missing', None), ('null', 'null'), ('no object', 'MAC 08:02-08:29'), ('a list', ['time']),
+                  ('no kind', without(f.anesthesia(), 'kind')), ('a null kind', f.anesthesia(kind=None)),
+                  ('a kind that is no text', f.anesthesia(kind=['time'])),
+                  ('a kind in capitals', f.anesthesia(kind='TIME')), ('a kind with a space', f.anesthesia(kind=' time')),
+                  ('another kind', f.anesthesia(kind='block')))
+
+    def asking_about_the_diagnosis(self, block):
+        """(reader, checker): one ready time line carrying ``block`` (as UNREAD_BLOCKS names it), agreed to, the round
+        asking the office about the diagnosis only (a question naming the line would hold it for its own reason)."""
         diagnosis = f.diagnosis('K63.5', 'needs_answer', question_ids=['Q2'])
-        for name, block in UNREAD_BLOCKS:
+        ready = self.line('ready', block=block)
+        return self.round_of([ready], [self.review('L1', ready, 'agree')], diagnosis=diagnosis,
+                             questions=[{'id': 'Q2', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}])
+
+    def test_a_line_whose_block_declares_no_time_line_as_written_keeps_the_unread_block_s_rule(self):
+        # S2's fifth repair, R5-CLIN-1 (amended on purpose: S2's fourth repair held every block that does not read to
+        # the unread block's rule): a ready line whose block cannot be read at all goes to a person with the unread
+        # block's reason, its line otherwise as it was, and no question is asked about it
+        for name, block in self.UNDECLARED:
             with self.subTest(block=name):
-                ready = self.line('ready', block=block)
-                reader, checker = self.round_of(
-                    [ready], [self.review('L1', ready, 'agree')], diagnosis=diagnosis,
-                    questions=[{'id': 'Q2', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}])
-                (row,) = result.combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
+                reader, checker = self.asking_about_the_diagnosis(block)
+                combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                (row,) = combined['codes']
                 self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
                                  ('needs_review', result.ANESTHESIA_UNREAD, None))
+                self.assertEqual([(q['text'], q['lines']) for q in combined['questions']],
+                                 [('Was the lesion confirmed?', ['D1'])])
+                self.assertEqual(decisions.allowed_actions(row, None, True), ['approve', 'reject'])
+
+    def test_r5_clin_1_a_near_miss_that_declares_a_time_line_waits_as_a_block_that_reads(self):
+        # S2's fifth repair, R5-CLIN-1 (the lead's D1072, Clarification 4): the kind is read as the block is written, so
+        # a ready line whose block declares 'time' and does not read - UNREAD_BLOCKS' objects among them - waits for the
+        # office exactly as the same line with a block that reads: CPT Studio's own question names it, the encounter
+        # awaits the answer and no decision is allowed; the unread block's rule adds its reason and its problem only
+        reader, checker = self.asking_about_the_diagnosis(TheTimeLineFloorTests.READS)
+        control = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual([(row['status'], row.get('studio_reason')) for row in control['codes']],
+                         [('needs_answer', None)])
+        near = [(name, block) for name, block in UNREAD_BLOCKS if isinstance(block, dict)]
+        near += [(name, {**f.anesthesia(), **changes}) for name, changes in NearMissTimeBlockTests.NEAR_MISSES]
+        self.assertEqual(len(near), 3 + len(NearMissTimeBlockTests.NEAR_MISSES))
+        for name, block in near:
+            with self.subTest(block=name):
+                self.assertIsNone(result.anesthesia_block(block))
+                self.assertEqual(block['kind'], 'time')
+                reader, checker = self.asking_about_the_diagnosis(block)
+                combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                (row,) = combined['codes']
+                self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
+                                 ('needs_answer', result.ANESTHESIA_UNREAD, None))
+                self.assertEqual(without(row, 'studio_reason', 'anesthesia'),
+                                 without(control['codes'][0], 'anesthesia'))
+                self.assertEqual((combined['questions'], combined['diagnoses']),
+                                 (control['questions'], control['diagnoses']))
+                self.assertEqual(combined['problems'], control['problems'] + [
+                    f'L1 {TIME} anesthesia details as written: ' + json.dumps(block, ensure_ascii=False)])
+                self.assertEqual((derived(combined), decisions.allowed_actions(row, None, True)),
+                                 (state.AWAITING_ANSWER, []))
+                # an answered round reads it by the unread block's rule, as before: a person decides it
+                (later,) = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)['codes']
+                self.assertEqual((later['status'], later['studio_reason']), ('needs_review', result.ANESTHESIA_UNREAD))
 
     def test_a_not_supported_time_line_stays_not_supported(self):
         # pair A's 00811 shape (A2): a time code considered and ruled not_supported, agreed to - never moved by the floor
@@ -1418,6 +1512,123 @@ class TheTimeLineFloorTests(SimpleTestCase):
                          [('needs_answer', None)])
         self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
                          [('Who directed it?', ['L1'], 'checker')])
+
+
+class NearMissTimeBlockTests(SimpleTestCase):
+    """S2's fifth repair, R5-CLIN-1 (the lead's D1072; the rulings' Clarification 4): in an anesthesia round made before
+    any office answer, the floor reads a line's kind from its block as written - an object whose "kind" is exactly
+    'time' - whether or not the rest of the block reads. The lens's three shapes (verify-r5-clinical/
+    test_probe_r5_targeted.py, T1) kept as regression tests, each with a near miss Fable can plausibly write - one field
+    outside its values - beside its control, the same round with the block reading: (a) P2, L1 waiting on the direction
+    question and L2 - the second provider's time line - ready on a guessed pricing modifier, its one review stating
+    needs_answer placed on no line; (b) the direction question naming both lines, L2 ready and agreed to; (c) the round
+    asking nothing. Before the repair the near miss's line kept the unread block's rule - decidable by a person while
+    the direction question was open in (a) and (b), and in (c) with the unread block's reason. Now it waits exactly as
+    its control: its status, the round's questions, the encounter's state and the decisions allowed are the control's,
+    and the unread block's rule adds only CPT Studio's reason (unless the line carries one already: DIRECTION_UNASKED in
+    (c)), no block on the row and what was written in the problems. A block that cannot be read at all keeps the unread
+    block's rule, and an answered round reads every near miss by it, as before. Synthetic values in the code shape,
+    never coding advice."""
+
+    DIRECTED = {'id': 'Q1', 'question': 'Who directed the anesthesia?', 'affects': ['L1', 'L2']}
+    # the lens's near misses: each block f.anesthesia()'s - kind 'time' - with one field outside its values
+    NEAR_MISSES = (('the provider in capitals', {'provider': 'CRNA'}), ('the mode in capitals', {'mode': 'MAC'}),
+                   ('a segment with a one-digit hour', {'segments': [{'start': '8:02', 'stop': '08:29'}]}),
+                   ('minutes with a unit', {'minutes': '27 min'}), ('a key outside the fields', {'time_units': 1.8}),
+                   ('a blank physical status', {'physical_status': ''}),
+                   ("a trainee's provider value", {'provider': 'resident'}))
+
+    @staticmethod
+    def line(status, block, *, modifiers=('QX', 'P2'), question_ids=()):
+        return {'code': TIME, 'units': None, 'modifiers': list(modifiers), 'status': status, 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question': None,
+                'question_ids': list(question_ids), 'diagnosis_pointers': ['D1'], 'anesthesia': block}
+
+    @staticmethod
+    def review(label, item, verdict, *, status=None):
+        return {**r.review(label, item['code'], verdict, status=status or item['status']),
+                'correct_units': item['units'], 'correct_modifiers': list(item['modifiers']),
+                'correct_diagnosis_pointers': ['D1'], 'question_ids': []}
+
+    def shape(self, name, block):
+        """(reader, checker, the label of the line carrying ``block``) of the lens's shape ``name``."""
+        waiting = self.line('needs_answer', f.anesthesia(provider='anesthesiologist'), modifiers=('QK', 'P2'),
+                            question_ids=['Q1'])
+        if name == 'c':  # the round asks nothing
+            items, questions = [self.line('ready', block)], []
+            reviews = [self.review('L1', items[0], 'agree')]
+        elif name == 'a':  # P2: the review of L2, stating needs_answer, placed on no line
+            items, questions = [waiting, self.line('ready', block)], [{**self.DIRECTED, 'affects': ['L1']}]
+            reviews = [self.review('L1', waiting, 'agree'),
+                       without(self.review('L2', items[1], 'disagree', status='needs_answer'), 'line')]
+        else:  # (b): the direction question names both lines
+            items, questions = [waiting, self.line('ready', block, question_ids=['Q1'])], [self.DIRECTED]
+            reviews = [self.review('L1', waiting, 'agree'), self.review('L2', items[1], 'agree')]
+        reader = f.reader_result(items, diagnoses=[f.diagnosis('Z12.11', 'ready')], questions=questions)
+        checker = f.checker_result(reviews, diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return reader, checker, 'L1' if name == 'c' else 'L2'
+
+    @staticmethod
+    def outcome(combined):
+        return ([(row['line'], row['status']) for row in combined['codes']],
+                [(q['text'], q['lines'], q['source']) for q in combined['questions']], derived(combined),
+                [decisions.allowed_actions(row, None, True) for row in combined['codes']])
+
+    def test_r5_clin_1_the_lens_s_three_shapes_a_near_miss_waits_as_its_control_does(self):
+        waits_on = result.UNASKED_QUESTION.format(code=TIME)
+        expected = {  # each shape's control - the block reading - as R4-CLIN-3 reads it, and the near miss's now
+            'a': ([('L1', 'needs_answer'), ('L2', 'needs_answer')],
+                  [('Who directed the anesthesia?', ['L1'], 'reader'), (waits_on, ['L2'], 'studio')],
+                  state.AWAITING_ANSWER, [[], []]),
+            'b': ([('L1', 'needs_answer'), ('L2', 'needs_answer')],
+                  [('Who directed the anesthesia?', ['L1', 'L2'], 'reader')], state.AWAITING_ANSWER, [[], []]),
+            'c': ([('L1', 'needs_review')], [], state.NEEDS_REVIEW, [['approve', 'reject']])}
+        for shape, want in expected.items():
+            reader, checker, label = self.shape(shape, f.anesthesia())
+            control = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+            self.assertEqual(self.outcome(control), want)
+            for name, changes in self.NEAR_MISSES:
+                with self.subTest(shape=shape, block=name):
+                    block = {**f.anesthesia(), **changes}
+                    self.assertIsNone(result.anesthesia_block(block))  # a near miss: it does not read
+                    reader, checker, label = self.shape(shape, block)
+                    combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                    self.assertEqual(self.outcome(combined), want)
+                    row = next(row for row in combined['codes'] if row['line'] == label)
+                    mine = next(row for row in control['codes'] if row['line'] == label)
+                    # the line as written - its code, units and modifiers never changed -; its reason the unread
+                    # block's, or in (c) the never-asked hold's, which it carries first
+                    self.assertEqual((row['code'], row['units'], row['modifiers'], row['anesthesia']),
+                                     (TIME, None, ['QX', 'P2'], None))
+                    self.assertEqual((row['studio_reason'], mine.get('studio_reason')),
+                                     (result.DIRECTION_UNASKED, result.DIRECTION_UNASKED) if shape == 'c'
+                                     else (result.ANESTHESIA_UNREAD, None))
+                    self.assertEqual(without(row, 'studio_reason', 'anesthesia'),
+                                     without(mine, 'studio_reason', 'anesthesia'))
+                    self.assertEqual(combined['problems'], control['problems'] + [
+                        f'{label} {TIME} anesthesia details as written: ' + json.dumps(block, ensure_ascii=False)])
+                    # an answered round reads it by the unread block's rule, as before: a person decides it
+                    later = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
+                    held = next(row for row in later['codes'] if row['line'] == label)
+                    self.assertEqual((held['status'], held['anesthesia']), ('needs_review', None))
+
+    def test_a_block_that_cannot_be_read_at_all_keeps_the_unread_block_s_rule_in_each_shape(self):
+        # no kind is read from it, so its line is the unread block's: a ready line goes to a person - in (a) and (b)
+        # as the DX reading holds it, in (c) with the unread block's reason - as before this repair
+        for shape in ('a', 'b', 'c'):
+            for name, block in TheTimeLineFloorTests.UNDECLARED:
+                with self.subTest(shape=shape, block=name):
+                    reader, checker, label = self.shape(shape, None if block == 'null' else block)
+                    if block is None:  # none written at all
+                        reader = {**reader, 'codes': [without(item, 'anesthesia') if number == int(label[1:]) else item
+                                                      for number, item in enumerate(reader['codes'], start=1)]}
+                    combined = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+                    row = next(row for row in combined['codes'] if row['line'] == label)
+                    self.assertEqual((row['status'], row['anesthesia']), ('needs_review', None))
+                    self.assertEqual(decisions.allowed_actions(row, None, True), ['approve', 'reject'])
+                    if shape == 'c':
+                        self.assertEqual(row['studio_reason'], result.ANESTHESIA_UNREAD)
+                        self.assertEqual(combined['questions'], [])
 
 
 class ListingTests(SimpleTestCase):

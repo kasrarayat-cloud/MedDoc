@@ -724,7 +724,12 @@ RELEASE_3_BLOBS = {
     # reading leaves ready or needs_review waits for the office as a waiting line does, a person deciding it in a round
     # that asked nothing; combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was
     # 0c19ce7f)
-    'studio/fable/result.py': 'f14424d0e9b37d3200265217aafdd2383c9619ff',
+    # (S2's fifth repair, R5-CLIN-1, 2026-12-18, the lead's D1072 - the rulings' Clarification 4: the round-1 floor
+    # reads a time line's kind from its block as written - an object whose "kind" is exactly 'time' - whether or not the
+    # rest of the block reads, so a near miss that declares a time line waits as one that reads does; a block that
+    # cannot be read at all keeps the unread block's rule; combine with ``anesthesia`` only; no coder request's bytes
+    # move and no pin moves; it was f14424d0)
+    'studio/fable/result.py': 'f00f4a7fe797f000b74aeb346c1547805e98d907',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

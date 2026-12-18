@@ -282,10 +282,21 @@ block's kind as its own block declares it (_timed), never its code - that the DX
 waits for the office too, whatever its reviews say and whether or not a review is placed on it: every rule above treats
 it as a waiting line - it waits on a question of the round that names it, its own reviews' questions among them, else on
 CPT Studio's own question, and in a round that asked the office nothing it goes to a person with DIRECTION_UNASKED
-(Clarification 2). A line whose block does not read keeps the unread block's rule, a not_supported or needs_answer line
-is not moved by it, and an answered round is read as before. No question is read for its words, so the floor never
-decides which question is the direction question: a time line no question names waits on CPT Studio's own question,
-as every waiting line does (R3-CLIN-3, R3-CLIN-4).
+(Clarification 2). A line whose block declares no kind, as written, keeps the unread block's rule (S2's fifth repair,
+below), a not_supported or needs_answer line is not moved by it, and an answered round is read as before. No question is
+read for its words, so the floor never decides which question is the direction question: a time line no question names
+waits on CPT Studio's own question, as every waiting line does (R3-CLIN-3, R3-CLIN-4).
+
+S2's fifth repair (the lead's D1072, the rulings' Clarification 4). R5-CLIN-1: the floor reads the kind from the block
+as written - the reader's line's or the missed code's own "anesthesia" value, an object whose "kind" is exactly
+_TIME_KIND (_declared_kind) - whether or not the rest of the block reads; it read only blocks anesthesia_block reads, so
+a near miss that still declared a time line (one field outside its values) left its line decidable before the office
+answered. Such a line waits exactly as the same line with a block that reads - on a question that names it, else on CPT
+Studio's own; held for a person with DIRECTION_UNASKED in a round that asked the office nothing - and the unread
+block's rule then adds only what it adds to any waiting line: CPT Studio's reason unless the line carries one already
+(ANESTHESIA_UNREAD), no block on the row, and what was written kept in the problems. A block that cannot be read at
+all - none, no object, an object with no "kind" that is exactly that word - declares no kind, so its line keeps the
+unread block's rule alone (a ready one to a person). No code is read, and an answered round is read as before.
 """
 from __future__ import annotations
 
@@ -753,7 +764,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     off needs_answer keeps the question the DX round of the same reads asks about it. R4-CLIN-3 (the build plan's S5
     floor): with ``answered`` False, a time line (_timed: the kind its own block declares, never its code) that the DX
     reading leaves ready or needs_review waits as a waiting line does - on a question that names it, else on CPT
-    Studio's own; held for a person with DIRECTION_UNASKED in a round that asked the office nothing."""
+    Studio's own; held for a person with DIRECTION_UNASKED in a round that asked the office nothing. S2's fifth repair,
+    R5-CLIN-1 (Clarification 4): that kind is read from the block as written (_declared_kind), whether or not the rest
+    of the block reads, so a near miss that declares a time line waits as one that reads does, its unread block's reason
+    and problem beside it; a block that cannot be read at all declares no kind and keeps the unread block's rule."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -901,8 +915,9 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # S2's fourth repair, R4-CLIN-3 (the lead's decision; the plan's S5 floor, brought forward): in a round made
         # before any office answer a time line - its block's kind as its own block declares it, never its code - that
         # the DX reading left ready or needs_review waits too, whatever its reviews say and whether or not a review is
-        # placed on it (_timed): every rule below treats it as it treats a waiting line
-        waiting |= _timed(codes, blocks)
+        # placed on it (_timed): every rule below treats it as it treats a waiting line. S2's fifth repair, R5-CLIN-1
+        # (Clarification 4): the kind as the block is written, whether or not the rest of it reads
+        waiting |= _timed(codes, written)
     # S2's fourth repair, R4-CLIN-1 (the lead's decision): a waiting line is a needs_answer row, so the DX round's
     # fallback applies to it (_questions: the question a review that belongs to a needs_answer row writes on itself is
     # asked about that row when no question names it by its affects or a line's own "question" text) - each such text
@@ -1760,23 +1775,37 @@ def _waiting(lines: list[dict], missed: list[dict], matched: dict[str, list[dict
     return out | {line['line'] for line in missed if line['listed_status'] == NEEDS_ANSWER}
 
 
-def _timed(codes: list[dict], blocks: list[Optional[dict]]) -> set:
+def _timed(codes: list[dict], written: list) -> set:
     """S2's fourth repair, R4-CLIN-3 (the lead's decision after the third repair's re-attack; the plan's S5 floor under
     D960's always-ask rule, brought forward), read only in an anesthesia round made before any office answer (combine's
     ``answered`` False): the labels of the code lines - the reader's lines and the checker's missed codes, ``codes`` as
-    the DX reading left them, ``blocks`` their blocks as read, in the same order - whose block reads and declares a line
-    paid by anesthesia time (_TIME_KIND) and whose status is ready or needs_review. Each waits for the office's answer
-    as any waiting line does (_waiting), whatever its reviews say and whether or not a review is placed on it: on a
-    question of the round that names it, else on CPT Studio's own question, and in a round that asked the office
-    nothing it goes to a person with DIRECTION_UNASKED (the lead's Clarification 2) - so a time line with a pricing
-    modifier written before the office answered the direction facts is never decidable in round 1. Keyed on the kind
-    the line's own block declares - Fable's answer -, never on its code: no code family, code list or code rule is read
-    (D956, D358, D568). A line whose block does not read keeps the unread block's own rule (a ready one to a person,
+    the DX reading left them, ``written`` their blocks as written, in the same order - whose block declares a line paid
+    by anesthesia time (_TIME_KIND) and whose status is ready or needs_review. S2's fifth repair, R5-CLIN-1 (the lead's
+    D1072, the rulings' Clarification 4): the kind is read from the block as written (_declared_kind), whether or not
+    the rest of the block reads - it was read from the block as anesthesia_block reads it, so a near miss (one field
+    outside its values) that still declared a time line left its line decidable before the office answered. Each waits
+    for the office's answer as any waiting line does (_waiting), whatever its reviews say and whether or not a review is
+    placed on it: on a question of the round that names it, else on CPT Studio's own question, and in a round that asked
+    the office nothing it goes to a person with DIRECTION_UNASKED (the lead's Clarification 2) - so a time line with a
+    pricing modifier written before the office answered the direction facts is never decidable in round 1. Keyed on the
+    kind the line's own block declares - Fable's answer -, never on its code: no code family, code list or code rule is
+    read (D956, D358, D568). A line whose block cannot be read at all - none, no object, an object whose "kind" is not
+    exactly that word - declares no kind, so it keeps the unread block's own rule alone (a ready one to a person,
     ANESTHESIA_UNREAD); a not_supported or needs_answer line is not moved by it. A hold only moves a line toward the
     office's answer or a person: its code, units, modifiers, reason, quotes and second check are as without it (D390
     (c))."""
-    return {row['line'] for row, block in zip(codes, blocks)
-            if block is not None and block['kind'] == _TIME_KIND and row['status'] in (READY, NEEDS_REVIEW)}
+    return {row['line'] for row, value in zip(codes, written)
+            if _declared_kind(value) == _TIME_KIND and row['status'] in (READY, NEEDS_REVIEW)}
+
+
+def _declared_kind(value: object) -> Optional[str]:
+    """S2's fifth repair, R5-CLIN-1 (the lead's D1072, the rulings' Clarification 4), read only by the floor (_timed):
+    the kind a line's anesthesia block declares as written - ``value``, the reader's line's or the missed code's own
+    "anesthesia" value, never the block as anesthesia_block reads it - its "kind" when it is an object and that field is
+    text, compared by the floor exactly (no letter case or white space set aside); None for anything else, a block that
+    cannot be read at all. Nothing else of the block is read here, and nothing is converted."""
+    kind = value.get('kind') if isinstance(value, dict) else None
+    return kind if isinstance(kind, str) else None
 
 
 def _review_questions(codes: list[dict], waiting: set, matched: dict[str, list[dict]],

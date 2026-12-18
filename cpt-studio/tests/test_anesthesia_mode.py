@@ -32,8 +32,11 @@ a regression test). S2's fourth repair, R4-CLIN-1: a waiting line is a needs_ans
 check writes on the line's own review with no id is asked about it - round 1 waits on it, decisions.record refuses the
 line's approval and the office's answer makes the answered round (ReviewQuestionThroughTheJobTests: the lens's
 job-path probe kept as a regression test). R4-CLIN-3: in round 1 a ready time line waits for the office too, so
-UnreadBlockThroughTheJobTests' ready line whose block reads waits (amended on purpose). Synthetic data only; nothing is
-sent."""
+UnreadBlockThroughTheJobTests' ready line whose block reads waits (amended on purpose). S2's fifth repair, R5-CLIN-1
+(the lead's D1072; Clarification 4): the floor reads the kind as the block is written, so a near miss that declares a
+time line waits as one that reads does - decisions.record refuses its approval in round 1 - and in a round that asked
+nothing goes to a person with CPT Studio's never-asked reason (NearMissTimeBlockThroughTheJobTests: the lens's job-path
+probe and its third shape kept as regression tests). Synthetic data only; nothing is sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -627,6 +630,92 @@ class ReviewQuestionThroughTheJobTests(ModeCase):
     @ALL_ON
     def test_round_one_with_icd10_on_waits_on_the_review_s_question(self):
         self.assert_round_one_waits_and_the_office_can_answer()
+
+
+class NearMissTimeBlockThroughTheJobTests(ModeCase):
+    """S2's fifth repair, R5-CLIN-1 (the lead's D1072; the rulings' Clarification 4): the round-1 floor reads a time
+    line's kind from its block as written, whether or not the rest of the block reads. The lens's job-path probe
+    (verify-r5-clinical/test_probe_r5_job.py) and its third shape kept as regression tests, through the shipped job path
+    with the shared fake coder, as installed (ICD10=checker) and with ICD10=on: round 1 of an anesthesia record whose L2
+    - the second provider's time line - is listed ready on a guessed pricing modifier, its block a near miss that still
+    declares the kind 'time' (the provider written in the record's own capitals), beside the control whose block reads.
+    (a) L1 waits on the direction question naming L1 alone, and L2's one review, stating needs_answer, is placed on no
+    line; (b) the direction question names both lines. Before the repair the near miss's L2 went to a person and
+    decisions.record recorded its approval before the office answered; now it waits as the control does - the
+    encounter awaits the answer and decisions.record refuses the approval. (c) The round asks nothing: the near miss's
+    line goes to a person with CPT Studio's never-asked reason, as the control's does (Clarification 2), where it had
+    the unread block's. Synthetic values in the code shape, never coding advice."""
+
+    BLOCKS = (('reads (control)', f.anesthesia(provider='crna')),
+              ('a near miss: the provider "CRNA"', {**f.anesthesia(provider='crna'), 'provider': 'CRNA'}))
+
+    @staticmethod
+    def fake(second_block, shape):
+        first = {'code': TIME, 'units': None, 'modifiers': ['QK', 'P2'], 'status': 'needs_answer',
+                 'question_ids': ['Q1'], 'reason': 'Synthetic.',
+                 'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'diagnosis_pointers': ['D1'],
+                 'anesthesia': f.anesthesia(provider='anesthesiologist')}
+        second = {'code': TIME, 'units': None, 'modifiers': ['QX', 'P2'], 'status': 'ready',
+                  'question_ids': ['Q1'] if shape == 'b' else [], 'reason': 'Synthetic.',
+                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'diagnosis_pointers': ['D1'],
+                  'anesthesia': second_block}
+        items = [second] if shape == 'c' else [first, second]
+        questions = [] if shape == 'c' else [{'id': 'Q1', 'question': DIRECTION,
+                                              'affects': ['L1', 'L2'] if shape == 'b' else ['L1']}]
+        reader = f.reader_result(items, diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')],
+                                 questions=questions)
+        reviews = []
+        for number, item in enumerate(items, start=1):
+            review = {**r.review(f'L{number}', item['code'], 'agree', status=item['status']), 'correct_units': None,
+                      'correct_modifiers': list(item['modifiers']), 'correct_diagnosis_pointers': ['D1']}
+            if item is second and shape == 'a':  # P2: stating needs_answer, placed on no line
+                review = {key: value for key, value in review.items() if key != 'line'}
+                review.update(verdict='disagree', correct_status='needs_answer')
+            reviews.append(review)
+        checker = f.checker_result(reviews, diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+
+    def assert_the_near_miss_waits_as_its_control(self):
+        approving = WaitingStaysWaitingThroughTheJobTests.approving
+        for shape in ('a', 'b', 'c'):
+            label = 'L1' if shape == 'c' else 'L2'
+            seen = {}
+            for name, block in self.BLOCKS:
+                with self.subTest(shape=shape, block=name):
+                    enc, rev, user = self.document()
+                    round_, coder = self.code_job(self.made(enc, rev, user), self.fake(block, shape))
+                    enc = models.Encounter.objects.get(pk=enc.pk)
+                    self.assertEqual((jobs.round_anesthesia(round_), systems(coder), round_.context['answers']),
+                                     (MODE, ANES, []))
+                    rows = {row['line']: row for row in round_.codes}
+                    self.assertEqual(rows[label]['modifiers'], ['QX', 'P2'])  # the line as written, never changed
+                    seen[name] = ([(row['line'], row['status']) for row in round_.codes],
+                                  [(q['text'], q['lines'], q['source']) for q in round_.questions], enc.state)
+                    near = name != 'reads (control)'
+                    if shape == 'c':  # a person decides it, with CPT Studio's never-asked reason
+                        self.assertEqual((rows['L1']['status'], rows['L1']['studio_reason'], enc.state),
+                                         ('needs_review', result.DIRECTION_UNASKED, state.NEEDS_REVIEW))
+                    else:  # it waits: the encounter awaits the answer and its approval is refused, nothing recorded
+                        self.assertEqual((rows['L2']['status'], rows['L2'].get('studio_reason'), enc.state),
+                                         ('needs_answer', result.ANESTHESIA_UNREAD if near else None,
+                                          state.AWAITING_ANSWER))
+                        self.assertEqual(approving(enc, user, round_, 'L2', TIME),
+                                         (409, decisions.NOT_DECIDABLE['needs_answer']))
+                        self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+                    self.assertEqual(rows[label]['anesthesia'], None if near else block)
+                    self.assertEqual(any(problem.startswith(f'{label} {TIME} anesthesia details as written: ')
+                                         for problem in round_.problems), near)
+            with self.subTest(shape=shape, compared='the near miss against its control'):
+                self.assertEqual(seen.get(self.BLOCKS[1][0]), seen.get(self.BLOCKS[0][0]))
+
+    @ALL_CHECKER
+    def test_as_installed_the_near_miss_s_time_line_waits_as_its_control_does(self):
+        self.assert_the_near_miss_waits_as_its_control()
+
+    @ALL_ON
+    def test_with_icd10_on_the_near_miss_s_time_line_waits_as_its_control_does(self):
+        self.assert_the_near_miss_waits_as_its_control()
 
 
 class EveryPathSendsThePairTests(ModeCase):
