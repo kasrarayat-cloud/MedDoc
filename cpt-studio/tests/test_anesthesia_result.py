@@ -1710,3 +1710,17 @@ class SectionWordCostTests(SimpleTestCase):
                      'Agreed with the review above.', '- **Anesthesia end:** 08:29'):
             with self.subTest(line=line):
                 self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))
+        # S2's fifth repair, R5-CLIN-2 (the fifth re-attack's T2): the reader's other marker-like leads, which the
+        # texts now name too (test_anesthesia_prompts.py, FifthRepairTests) - "Diagnosis" followed by a line label or a
+        # number, a longer word that begins with a section's word and is followed by a line label, and a section's word
+        # after a table bar, a list letter or a bracket - each leave the diagnoses unread; the reader is unchanged
+        for line in ('- **Diagnosis 1:** Z12.11 supports this line', 'Diagnosis D2 (I10) is coexisting.',
+                     '**Diagnosis 2:** I10', 'Lines L1 and L2 share one anesthetic.', 'Reviewed L1 against the record.',
+                     '- Ending L1 at the documented stop time.', '| Line | Code | Provider | Minutes |',
+                     '|Line|Start|Stop|', "a) Line L2 is the second provider's.", '(i) Review of the times: consistent.'):
+            with self.subTest(line=line):
+                self.assertFalse(result.diagnosis_sections_read(reader, answer(line)))
+        for line in ('Diagnosis: Z12.11 supports this line.', 'The diagnosis is Z12.11.', 'Both lines share one anesthetic.',
+                     'Checked L1 against the record.'):
+            with self.subTest(line=line):
+                self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))

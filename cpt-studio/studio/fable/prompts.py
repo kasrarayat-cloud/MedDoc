@@ -203,6 +203,13 @@ reads as a marker-like line that is no marker, so every diagnosis of that round 
 unchanged); and A3's example of another event leaves the reader's text (R4-CLIN-4; the checker's matching check names
 none). They stay 'anesthesia@1' by the lead's decision: the version is fixed at the first install, and no anesthesia@1
 round persists anywhere.
+S2's fifth repair amended A8's last sentence once more, in both texts, by checked replacement of the fourth
+repair's words (R5-CLIN-2; the lead's D1072, the rulings' Clarification 4): it also names the shared section
+reader's other marker-like leads - a longer word that begins with a section marker's word and is followed by a
+line label, and "Diagnosis" followed by a line label or a number - and says none may begin a line even after a
+list letter or any other mark (the fifth re-attack: each such line, inserted into pair A's c1t round 1, left its
+diagnosis sections unread - the reader is unchanged). No example is given, and they stay 'anesthesia@1' until
+the first install.
 """
 from __future__ import annotations
 
@@ -834,6 +841,22 @@ _A3_EXAMPLE = ' such as the end of surgery or arrival in recovery.'
 _A8_WORDS = anchored(_A8_SENT, [(_SECTION_WORD, _SECTION_WORDS_NAMED)])
 _A8_CHECKS_WORDS = anchored(_A8_CHECKS_SENT, [(_SECTION_WORD, _SECTION_WORDS_NAMED)])
 _ANESTHESIA_READER_TIMES = anchored(_ANESTHESIA_READER, [(_A3_EXAMPLE, '.')])
+# S2's fifth repair (the lead's D1072, the rulings' Clarification 4; the texts stay 'anesthesia@1' until the first
+# install), an (anchor, replacement) applied by anchored() to the words the fourth repair left, its anchor found
+# exactly once at import - R5-CLIN-2: the section-word sentence also names the shared section reader's other
+# marker-like leads (studio.fable.result's _SECTION_LIKE and _SECTION_LEAD, unchanged): a longer word that begins
+# with a section marker's word and is followed by a line label (its longer-word branch), "Diagnosis" followed by
+# a line label or a number (its last branch, R3-7's end rule, the label's letter written or not), and a section
+# marker's word after a list letter or any other mark (its lead: anything before the word that is no letter, and
+# list letters) - the fifth re-attack inserted each, as one analysis line, into pair A's c1t round 1 checker, and
+# its diagnosis sections no longer read exactly. No example is given (Clarification 4)
+_SECTION_LEADS = ' - in any letter case, even after a dash, a number, a bullet or emphasis,'
+_SECTION_LEADS_NAMED = (' -, with a longer word that begins with one of them and is followed by a line label, or '
+                        'with "Diagnosis" followed by a line label or a number, in any letter case, even after a '
+                        'dash, a number, a list letter, a bullet, emphasis or any other mark,')
+_SECTION_WORDS_LED = anchored(_SECTION_WORDS_NAMED, [(_SECTION_LEADS, _SECTION_LEADS_NAMED)])
+_A8_WORDS_LED = anchored(_A8_WORDS, [(_SECTION_WORDS_NAMED, _SECTION_WORDS_LED)])
+_A8_CHECKS_WORDS_LED = anchored(_A8_CHECKS_WORDS, [(_SECTION_WORDS_NAMED, _SECTION_WORDS_LED)])
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     (_DOCUMENT_SENTENCE, _A1_SENT),
@@ -844,7 +867,8 @@ READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     ('      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
-    ('\n}\n\nQuestions. Write every question once', f'\n}}\n\n{_A8_WORDS}\n\nQuestions. Write every question once'),
+    ('\n}\n\nQuestions. Write every question once',
+     f'\n}}\n\n{_A8_WORDS_LED}\n\nQuestions. Write every question once'),
     (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_NAMED),
     (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
 ])
@@ -858,5 +882,5 @@ CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     ('"question_ids": [], "diagnosis_pointers": []}',
      f'"question_ids": [], "diagnosis_pointers": [], "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}}}'),
     ("\n}\n\nQuestions. The first coder's questions are given",
-     f"\n}}\n\n{_A8_CHECKS_WORDS}\n\nQuestions. The first coder's questions are given"),
+     f"\n}}\n\n{_A8_CHECKS_WORDS_LED}\n\nQuestions. The first coder's questions are given"),
 ])
