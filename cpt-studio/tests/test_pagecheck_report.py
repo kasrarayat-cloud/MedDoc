@@ -9,7 +9,10 @@ byte for byte as before, with an uncited line or without; the Excel file printin
 carries naming the check only when the report prints it, so a report release 4.4 made of a checked round after a
 switch-back is made again and no other report goes stale - a PDF release 4.4 stored of a round it coded, with an uncited
 line or without, is answered as stored, its bytes and its state unchanged, never made again nor counted toward a
-limit. Synthetic rounds only."""
+limit. Release 4.6 (R46-6) words them plainly: the section is "Pages to check", the page panel's own heading, each
+uncited quote reads "Quoted by the coding review, not matched to the file word for word" and a noted quote's short
+words say "not matched" (or "matched to hidden text", of a citation) - so a checked round's PDF says "not matched to
+the file word for word" once for each uncited quote. Synthetic rounds only."""
 import io
 import itertools
 import json
@@ -48,8 +51,10 @@ NOTHING_FOUND = stored(page(1), page(2))
 CITED = 'Hidden words the API cited.'
 # the per-line rule's sentence (the lead's D988) on an uncited code line: the page's and the API's - a report prints
 # nothing of it (the lead's D991: REVIEW_QUOTE labels each of the line's quotes already)
-UNCITED = ('The coding service did not locate the quotes for this code in the file, so they were not checked against '
-           'it. Compare them with the document before approving.')
+UNCITED = ('The quotes for this code were not matched to the file word for word. Compare them with the document before '
+           'approving.')
+# release 4.6 (R46-6): the per-line rule's own clause beside a page's words, which a report never prints either
+MERGED_CLAUSE = 'so they could not be matched to the file word for word'
 EVERY_LINE_CITED = {'L1': [{'text': 'Scanned words the API cited.', 'page': 2, 'source': 'reader'}],
                     'L2': [{'text': CITED, 'page': 3, 'source': 'reader'}],
                     'L3': [{'text': 'Typed words the API cited.', 'page': 1, 'source': 'reader'}]}
@@ -84,8 +89,8 @@ def doubled(facts, kind=DRAFT, rows=None, citations=None):
 def said_of_each_quote(text) -> str:
     """``text`` (a report's) without the review-scope row a report whose every quote is the coding review's own prints
     once (physician_report._excerpt_scope, release 2's: "The coding review's own quotations, not checked against the
-    document") - a statement of the report, never of a quote - so what is left says "not checked against" only on the
-    quotes' locators."""
+    document") - a statement of the report, never of a quote - so what is left says "not matched to the file word for
+    word" only on the quotes' locators (REVIEW_QUOTE, release 4.6's words)."""
     return text.replace("The coding review's own quotations, not checked against the document", '')
 
 
@@ -110,8 +115,8 @@ class PdfTests(TestCase):
                 self.assertIsNone(none_snap['release_3']['pages'])
                 self.assertIsNone(empty_snap['release_3']['pages'])
                 self.assertEqual(empty_pdf, none_pdf)
-                self.assertNotIn('Page checks', flat(none_pdf))
-                self.assertNotIn('did not locate', flat(none_pdf))
+                self.assertNotIn('Pages to check', flat(none_pdf))
+                self.assertNotIn(UNCITED, flat(none_pdf))
 
     def test_an_uncited_lines_note_is_the_pages_and_the_apis_and_the_pdf_prints_nothing_of_it(self):
         # the lead's D991: with no check (a round release 4.4 coded) or one that found nothing, L1 and L3 (the coding
@@ -134,22 +139,24 @@ class PdfTests(TestCase):
                     self.assertEqual(pdf, bare)
                     text = flat(pdf)
                     self.assertNotIn(UNCITED, text)
-                    self.assertNotIn('did not locate', text)
+                    self.assertNotIn(MERGED_CLAUSE, text)
                     self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · Page 2'), 1)  # L1's quote
                     self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · Page 1'), 1)  # L3's quote
                     self.assertEqual(uncited_quotes(snap, None), 2)
                     self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · '), 2)
-                    self.assertEqual(said_of_each_quote(text).count('not checked against'), 2)  # once for each quote
+                    self.assertEqual(said_of_each_quote(text).count('not matched to the file word for word'), 2)  # once for each quote
 
     def test_the_page_checks_section_and_the_noted_quotes(self):
         snap, pdf = doubled(FACTS)
         text = flat(pdf)
-        self.assertIn('PAGE CHECKS', text.upper())
-        self.assertIn('Page 2 is a picture of a page. Quotes from it cannot be checked against the file', text)
-        self.assertIn('Page 3 is a picture of a page with hidden text behind it, often added by a scanner.', text)
-        self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 2 · not checked: picture of a page', text)
-        self.assertIn('Page 3 · checked against hidden text', text)
-        self.assertNotIn('Page 1 · not checked', text)  # a typed page's quote is not noted
+        self.assertIn('PAGES TO CHECK', text.upper())  # release 4.6: the page panel's own heading
+        self.assertIn('Page 2 is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be '
+                      'matched to the file word for word', text)
+        self.assertIn('Page 3 is a scan or photo of a page with hidden text behind it, usually added by the scanner.',
+                      text)
+        self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 2 · not matched: scan or photo of a page', text)
+        self.assertIn('Page 3 · matched to hidden text', text)
+        self.assertNotIn('Page 1 · not matched', text)  # a typed page's quote is not noted
         self.assertIn(physician_report.REVIEW_QUOTE, text)  # the existing words survive beside the note's
         notes = snap['release_3']['pages']['notes']
         # the lead's D991: L3, typed and uncited, takes the per-line rule's note alone (D988) on the page and in the
@@ -160,7 +167,7 @@ class PdfTests(TestCase):
         # beside REVIEW_QUOTE (D991) - nor L2's, nor the per-line rule's alone (repair 3 printed the first and the last)
         for sentence in (notes['L1']['text'], notes['L2']['text'], UNCITED):
             self.assertNotIn(sentence, text)
-        self.assertNotIn('did not locate', text)
+        self.assertNotIn(MERGED_CLAUSE, text)
 
     def test_a_checked_rounds_pdf_prints_its_page_notes_once_and_not_checked_once_for_each_quote(self):
         # the lead's D991: a check that warns prints as it did before the per-line rule - its sentences once, in the
@@ -182,7 +189,7 @@ class PdfTests(TestCase):
                 snap, pdf = doubled(facts, kind, rows=rows_, citations=citations)
                 text = flat(pdf)
                 check = pagecheck.page_check(facts)
-                self.assertEqual(text.upper().count('PAGE CHECKS'), 1)
+                self.assertEqual(text.upper().count('PAGES TO CHECK'), 1)
                 for sentence in [check['text'], *(item['text'] for item in check['warnings'])]:
                     if sentence:
                         self.assertEqual(text.count(sentence), 1, sentence)
@@ -193,10 +200,9 @@ class PdfTests(TestCase):
                 self.assertNotIn(UNCITED, text)
                 self.assertEqual(uncited_quotes(snap, citations), uncited)
                 self.assertEqual(text.count(f'{physician_report.REVIEW_QUOTE} · '), uncited)  # on each one's locator
-                self.assertEqual(said_of_each_quote(text).count('not checked against'), uncited)  # and nowhere else
-                self.assertNotIn('not checked against it', text)  # the per-line rule's clause, never
-                self.assertNotIn('did not locate', text)
-                self.assertEqual(text.count('not checked:'), noted)  # each noted uncited quote's page's short words
+                self.assertEqual(said_of_each_quote(text).count('not matched to the file word for word'), uncited)  # and nowhere else
+                self.assertNotIn(MERGED_CLAUSE, text)  # the per-line rule's clause, never
+                self.assertEqual(text.count('not matched:'), noted)  # each noted uncited quote's page's short words
 
     def test_each_noted_quote_takes_its_own_pages_words_and_an_uncited_one_is_never_checked(self):
         # refutation D976 (MEDIUM): one set of words, the note's first kind, went on every noted quote - an uncited
@@ -212,20 +218,20 @@ class PdfTests(TestCase):
         text = flat(pdf)
         notes = snap['release_3']['pages']['notes']
         # the page's note, merged with the per-line rule's clause (D988) - the PDF prints its short words alone (D991)
-        self.assertTrue(notes['L1']['text'].startswith('The quotes for this code come from page 3, a picture of a page '
-                                                       'with hidden text behind it, and the coding service did not '
-                                                       'locate them in the file, so they were not checked'))
+        self.assertTrue(notes['L1']['text'].startswith('The quotes for this code come from page 3, a scan or photo of a '
+                                                       'page with hidden text behind it, so they could not be matched '
+                                                       'to the file word for word'))
         self.assertNotIn(notes['L1']['text'], text)
-        self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 3 · not checked: page with hidden text', text)
-        self.assertNotIn('checked against hidden text', text)  # nothing checked an uncited quote
-        self.assertIn('Page 2 · not checked: picture of a page', text)
-        self.assertIn('Page 4 · not checked: form fields', text)  # its own page's words, not the line's first kind
-        self.assertNotIn('Page 4 · not checked: picture of a page', text)
-        self.assertNotIn('Page 4 · not checked: page with hidden text', text)
+        self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 3 · not matched: page with hidden text', text)
+        self.assertNotIn('matched to hidden text', text)  # the API matched no uncited quote to anything
+        self.assertIn('Page 2 · not matched: scan or photo of a page', text)
+        self.assertIn('Page 4 · not matched: fill-in boxes', text)  # its own page's words, not the line's first kind
+        self.assertNotIn('Page 4 · not matched: scan or photo of a page', text)
+        self.assertNotIn('Page 4 · not matched: page with hidden text', text)
         self.assertEqual(snap['release_3']['pages']['words'], {
-            'L1': {3: 'not checked: page with hidden text'},
-            'L2': {2: 'not checked: picture of a page', 4: 'not checked: form fields'},
-            'L3': {3: 'not checked: page with hidden text', 4: 'not checked: form fields'}})
+            'L1': {3: 'not matched: page with hidden text'},
+            'L2': {2: 'not matched: scan or photo of a page', 4: 'not matched: fill-in boxes'},
+            'L3': {3: 'not matched: page with hidden text', 4: 'not matched: fill-in boxes'}})
 
     def test_the_report_names_the_pages_notes_as_the_page_does(self):
         # the page's own notes, every one a report prints something of (pagecheck.reported) - the lead's D991: L3's, the
@@ -242,8 +248,8 @@ class PdfTests(TestCase):
 
     def test_a_check_that_did_not_run_says_why_in_the_report(self):
         snap, pdf = doubled(pagecheck.record({'ok': False, 'error': 'time'}, SHA))
-        self.assertIn('The pages could not be checked for pictures or hidden text (the file could not be read in time).',
-                      flat(pdf))
+        self.assertIn('CPT Studio could not look at these pages for scans or hidden text (the file took too long to '
+                      'read).', flat(pdf))
         # the uncited L1 and L3 take the per-line rule's note alone (D988): no report prints it (D991)
         self.assertEqual(snap['release_3']['pages']['notes'], {})
         self.assertNotIn(UNCITED, flat(pdf))
@@ -429,8 +435,8 @@ class ReportStateTests(r.CustomerCase, TestCase):
         round_ = r.write_round(enc, codes=rows, citations=cited_, diagnoses=diagnoses,
                                diagnosis_reference={'service_date_used': None, 'lookups': [], 'cpt_lines': {}})
         Round.objects.filter(pk=round_.pk).update(context={**round_.context, 'icd10': 'on'})
-        noted = ('The coding service did not locate the quotes for this diagnosis in the file, so they were not '
-                 'checked against it. Compare them with the document before approving.')
+        noted = ('The quotes for this diagnosis were not matched to the file word for word. Compare them with the '
+                 'document before approving.')
         self.assertEqual(self.api_notes(enc), {'L1': None, 'D1': {'kinds': [], 'pages': [], 'text': noted},
                                                'D2': None})
         status, made = self.post(enc)
@@ -439,7 +445,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
         self.assertIn('A typed diagnosis quote.', text)  # the diagnoses are printed (release 3's content)
         self.assertIn(f'{physician_report.REVIEW_QUOTE} · Page 1', text)  # D1's quote, the coding review's own
         self.assertNotIn(noted, text)
-        self.assertNotIn('did not locate', text)
+        self.assertNotIn(MERGED_CLAUSE, text)
         self.assertNotIn('pages', recorded_state(made['id']))
         self.assertIsNone(customer.page_mark(state.latest_round(enc)))
 
@@ -484,6 +490,6 @@ class ReportStateTests(r.CustomerCase, TestCase):
         data = self.client.get(made['download_url']).content
         with zipfile.ZipFile(io.BytesIO(data)) as package:
             words = ' '.join(package.read(name).decode('utf-8', 'replace') for name in package.namelist())
-        self.assertNotIn('picture of a page', words)
-        self.assertNotIn('not checked:', words)
-        self.assertNotIn('did not locate', words)  # nor the per-line rule's note on L1 and L3 (D988)
+        self.assertNotIn('scan or photo of a page', words)
+        self.assertNotIn('not matched:', words)
+        self.assertNotIn('matched to the file word for word', words)  # nor the per-line rule's note on L1 and L3 (D988)

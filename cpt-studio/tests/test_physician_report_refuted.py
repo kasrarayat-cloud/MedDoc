@@ -166,9 +166,9 @@ class RefutedCase(r.CustomerCase, TestCase):
             for page in text_of(self.pdf(enc, 'draft')):
                 page = ' '.join(page.split())
                 if 'second passage:' in page:
-                    self.assertIn('not checked against the document · Page 3', page, n1)
+                    self.assertIn('not matched to the file word for word · Page 3', page, n1)
                 if 'first passage:' in page:
-                    self.assertIn('not checked against the document · Page 2', page, n1)
+                    self.assertIn('not matched to the file word for word · Page 2', page, n1)
 
     # --- L2-1, L4-6, L4-7, L2-2: stored values too tall for one row --------------------------------------------------------
 

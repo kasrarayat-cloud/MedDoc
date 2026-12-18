@@ -390,7 +390,8 @@ note types is recorded as that specialty (`specialty.from_template`, the hand-of
 A picture-only page reads right through the API's page picture, but a quote from it carries no citation, so nothing on
 it is verified (D967's paid probes). The code job (`jobs._code`, after the document is prepared and its Word view kept,
 before the specialty check and the coder) records on the round, in `CodingRound.page_facts` (migration 0032, nullable),
-which pages of the PDF it sends cannot have their quotes checked against the file: `picture` (a covering picture -
+which pages of the PDF it sends cannot have their quotes matched to the file word for word: `picture` (a covering
+picture -
 images spanning 70% of the page's width or height, covering 55% of it together, so a scan inside margins counts, and on
 a page with no text outside its header and footer bands but a scrap (under 20 characters) any images over a quarter of
 it - beside under 200 characters outside those bands; it IS a picture of a page where its body shows a stamp at most,
@@ -412,13 +413,16 @@ a field value - with the derived warnings and the check's version; a resumed pas
 reuses it. Three states every surface keeps apart: NULL (no check: a paste, a text file, a round not yet at its check, a
 round coded by release 4.4), not checked (with why) and checked or partly checked (warnings possibly empty). The API
 keeps NULL as it is (`document.page_check` null for a round release 4.4 coded, as it read); the document page says of a
-coded PDF or Word document with none that its pages were not checked, being coded before page checks
+coded PDF or Word document with none that it was coded before CPT Studio looked at pages for scans and hidden text
 (`pagecheck.CODED_BEFORE_WORDS`), in its Pages to check panel and review dialog, and the PDF report prints nothing of
 the check (such a report is release 4.4's, so none goes stale at the install). The words are built once, in
 `pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and diagnosis's
 `page_note`); the page, the PDF report (the check's sentences, and a noted quote's short words) and the console print
 them as given. A failure of the check is logged by its class name and never fails, stops or holds the round past its own
-limits.
+limits. Release 4.6 (R46-6; the owner's D1070) words every sentence plainly - "a scan or photo of a page" for a picture
+page, "its words are an image" for drawn text, "matched to the file" said only of what the API cited (a hidden text
+layer) or could not cite - with every action and placeholder kept; the document viewer's note on a page with no text
+to search reads the same check (`document.page_check`'s warnings: their kinds and pages) instead of guessing.
 
 The page rules are heuristics with known gaps, each of which reads "checked, no warnings" (the lead's D988): a scan
 covering 0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page
@@ -426,17 +430,18 @@ scan beside a typed index block of 200 or more characters; a scan inside an anno
 (the visitor walks neither). The per-line rule covers them for a line with no citation at all - one precise rule that
 reads no page: a code or diagnosis line whose quotes include none the API located (the coding review's own quotes
 only) is noted on the page and in the API's `page_note`, whatever the check says and with no check at all - a paste, a
-text file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The coding
-service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the
-document before approving." - what is known and no more, the lead's D995: no code searches the file for a quote, and the
+text file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The quotes
+for this code were not matched to the file word for word. Compare them with the document before approving." - what is
+known and no more, the lead's D995: no code searches the file for a quote, and the
 quotes' pages are the coding review's own). A scan with no text layer carries no citation, so a line quoted only from
 such a page a rule missed is noted all the same; a line with at least one citation never takes the note, whatever its
 pages. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
-no page of the file may come from, the one note says both, "not checked" once. A cited line is noted only where every
+no page of the file may come from, the one note says both, "matched to the file word for word" once. A cited line is
+noted only where every
 citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
 short words alone, from the kinds and pages a page rule named - a merged note's exactly as before the per-line rule,
 never the rule's clause - and the per-line note alone (`kinds` []) prints nothing (`pagecheck.reported`; the lead's
-D991): the report labels every uncited quote "The coding review's quotation, not checked against the document"
+D991): the report labels every uncited quote "Quoted by the coding review, not matched to the file word for word"
 already (`physician_report.REVIEW_QUOTE`), so the sentence would only say it again, and the report's mark
 (`pagecheck.report_mark`) never names it. So a round release 4.4 coded changes at the install by its uncited lines'
 notes alone, on the page and in the API; its PDF report prints what release 4.4's printed, so a stored one is never

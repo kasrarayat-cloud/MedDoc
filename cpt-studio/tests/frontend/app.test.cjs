@@ -1102,7 +1102,7 @@ test('a quote chosen in the PDF viewer reads its page and the next, is located, 
       app.state.doc = missing;
       const none = await app.showQuote('L1#0');
       assert.deepEqual([none.status, none.count, none.pages, none.textless], ['not_found', 0, [], false]);
-      assert.equal(find('#viewerMark').textContent, 'The exact words were not found in the searchable text of page 2, so nothing is marked. Page 2 is shown.');
+      assert.equal(find('#viewerMark').textContent, 'These exact words are not in the searchable words of page 2, so nothing is marked. Page 2 is shown.');
       assert.ok(find('#viewerMark').classList.contains('is-missing'));
       assert.deepEqual([element.dataset.marked, element.dataset.markStatus, element.dataset.markCount], ['L1#0', 'not_found', '0']);
       assert.equal(element.scrolled.top, 400 - app.PDF_VIEW.gap);
@@ -1131,12 +1131,24 @@ test('a page with no text to search says so, whatever the next page holds, and i
       app.state.viewer = pdfViewer(doc, element, scanned, []);
       const result = await app.showQuote('L1#0');
       assert.deepEqual([result.status, result.textless], ['not_found', true]);
-      assert.equal(find('#viewerMark').textContent, 'Page 1 has no text the viewer can search (it may be a scanned image), so nothing is marked. Page 1 is shown.');
+      // release 4.6 (R46-6, settlement 1.l): the document's own page check says why the page has no text - here it has
+      // none (page_check null), so the note says no more than the viewer saw
+      assert.equal(doc.document.page_check ?? null, null);
+      assert.equal(find('#viewerMark').textContent, 'Page 1 has no words that can be searched, so nothing is marked. Page 1 is shown.');
+      assert.ok(find('#viewerMark').classList.contains('is-missing'));
+      // the server's page check, read at the moment the quote is chosen: a page whose words are an image, a scan or
+      // photo of a page - never "it may be a scanned image" built here, which was wrong for drawn words (D1070)
+      doc.document.page_check = { state: 'checked', pages: 2, text: null, warnings: [{ kind: 'drawn_text', pages: [1], text: 'The server\'s words.' }] };
+      await app.showQuote('L1#0');
+      assert.equal(find('#viewerMark').textContent, "Page 1's words are an image that cannot be searched, so nothing is marked. Page 1 is shown.");
+      doc.document.page_check = { state: 'checked', pages: 2, text: null, warnings: [{ kind: 'picture', pages: [1], text: 'The server\'s words.' }] };
+      await app.showQuote('L1#0');
+      assert.equal(find('#viewerMark').textContent, 'Page 1 is a scan or photo of a page that cannot be searched, so nothing is marked. Page 1 is shown.');
       assert.ok(find('#viewerMark').classList.contains('is-missing'));
       // with no page, every page is searched: one of them has text, so the words are said not to be found in it
       const pageless = await app.showQuote('L1#1');
       assert.deepEqual([pageless.status, pageless.textless], ['not_found', false]);
-      assert.equal(find('#viewerMark').textContent, 'The exact words were not found in the searchable text of this document, so nothing is marked.');
+      assert.equal(find('#viewerMark').textContent, 'These exact words are not in the searchable words of this document, so nothing is marked.');
     });
   } finally {
     Object.assign(app.state, saved);
@@ -1147,11 +1159,32 @@ test('a page with no text to search says so, whatever the next page holds, and i
   const drawnTwice = [{ str: 'BOLD', transform: [10, 0, 0, 10, 50, 700], hasEOL: false }, { str: 'BOLD', transform: [10, 0, 0, 10, 50.3, 700], hasEOL: false }];
   assert.equal(run([drawnTwice], { text: 'other', page: 1 }).textless, false, 'one copy of overprinted words is text');
   assert.equal(run([[]], { text: 'words', page: null }).textless, true, 'a document with no text at all');
-  assert.equal(app.markNote(run([[]], { text: 'words', page: null })), 'This document has no text the viewer can search (it may be a scanned image), so nothing is marked.');
+  assert.equal(app.markNote(run([[]], { text: 'words', page: null })), 'This document has no words that can be searched, so nothing is marked.');
   assert.equal(run([[], ['x']], { text: 'words', page: null }).textless, false);
   assert.equal(run([['x']], { text: 'words', page: 1 }).textless, false);
   assert.equal(run([null], { text: 'words', page: 1 }).textless, false, 'a page not read is not said to have no text');
-  assert.equal(app.markNote(run([['x']], { text: 'words', page: 1 })), 'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.');
+  assert.equal(app.markNote(run([['x']], { text: 'words', page: 1 })), 'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.');
+  // release 4.6 (R46-6, settlement 1.l): a page with no text to search is named by the server's own page check - its
+  // warnings' kinds and pages (document.page_check), already in the payload - and nothing else
+  const textless = run([[], ['x']], { text: 'words', page: 1 });
+  const warned = (kind, pages) => ({ state: 'checked', pages: 2, text: null, warnings: [{ kind, pages, text: 'The server\'s words.' }] });
+  assert.equal(app.markNote(textless, warned('drawn_text', [1])), "Page 1's words are an image that cannot be searched, so nothing is marked. Page 1 is shown.");
+  assert.equal(app.markNote(textless, warned('picture', [1, 2])), 'Page 1 is a scan or photo of a page that cannot be searched, so nothing is marked. Page 1 is shown.');
+  const both = { state: 'checked', pages: 2, text: null, warnings: [warned('picture', [1]).warnings[0], warned('drawn_text', [1]).warnings[0]] };
+  assert.equal(app.markNote(textless, both), "Page 1's words are an image that cannot be searched, so nothing is marked. Page 1 is shown.", 'drawn words first');
+  for (const check of [null, undefined, 'checked', {}, { warnings: 'x' }, { warnings: [null, 7] }, warned('picture', [2]), warned('drawn_text', [2, 3]),
+    warned('low_resolution', [1]), warned('hidden_text', [1]), warned('sideways', [1]), warned('form_fields', [1]), warned('xfa', []),
+    { warnings: [{ kind: 'picture', pages: '1' }] }, { warnings: [{ kind: 'drawn_text', pages: ['1'] }] }]) {
+    assert.equal(app.markNote(textless, check), 'Page 1 has no words that can be searched, so nothing is marked. Page 1 is shown.', JSON.stringify(check));
+  }
+  // no page named: the whole document had none, whatever the check; words not found on a page with text: likewise
+  assert.equal(app.markNote(run([[]], { text: 'words', page: null }), warned('drawn_text', [1])), 'This document has no words that can be searched, so nothing is marked.');
+  assert.equal(app.markNote(run([['x']], { text: 'words', page: 1 }), warned('drawn_text', [1])), 'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.');
+  assert.equal(app.markNote(run([['x']], { text: 'words', page: 1 }), warned('picture', [1])), app.markNote(run([['x']], { text: 'words', page: 1 })));
+  // the words the viewer builds never claim more than it saw: no "scanned image", no file match
+  for (const note of [app.markNote(textless), app.markNote(textless, warned('picture', [1])), app.markNote(textless, warned('drawn_text', [1])), app.markNote(run([['x']], { text: 'words', page: null }))]) {
+    assert.doesNotMatch(note, /scanned image|may be a scan|matched|checked|verified/, note);
+  }
 });
 
 test('a read that changes the page never reloads the viewer: its mark stays, a new coding review clears it, a new document closes it - and a later round that serves another conversion of the Word file (I1-12) redraws it whole, while one that reads back the same conversion keeps it, its zoom and its place (I2-2)', async () => {
@@ -4907,7 +4940,7 @@ test('the matcher looks on the quote\'s page, then from it onto the next, and ne
   // not found: nothing marked, and the page is named
   const none = app.locateQuote({ text: 'Not in the document.', page: 1 }, pages);
   assert.deepEqual([none.status, none.count, none.pages, none.marks], ['not_found', 0, [], {}]);
-  assert.equal(app.markNote(none), 'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.');
+  assert.equal(app.markNote(none), 'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.');
   // continuation: it starts on the quote's page and runs onto the next; the marked part on each page is shown
   const run = app.locateQuote({ text: 'the start of a passage that runs on', page: 1 }, pages);
   assert.deepEqual([run.status, run.scope, run.count, run.pages], ['marked', 'continued', 1, [1, 2]]);
@@ -4940,7 +4973,7 @@ test('a quote with no page is looked for on every page, every occurrence marked,
   const one = app.locateQuote({ text: 'No match here.' }, pages);
   assert.equal(app.markNote(one), 'Marked on page 2.');
   const none = app.locateQuote({ text: 'Absent words.', page: null }, pages);
-  assert.equal(app.markNote(none), 'The exact words were not found in the searchable text of this document, so nothing is marked.');
+  assert.equal(app.markNote(none), 'These exact words are not in the searchable words of this document, so nothing is marked.');
   const across = app.locateQuote({ text: 'reached. No match', page: null }, pages);
   assert.deepEqual([across.count, across.pages], [1, [1, 2]]);
   assert.equal(app.markNote(across), 'Marked on pages 1 and 2.');
@@ -4966,7 +4999,7 @@ test('the matcher refuses empty and odd input, and names a page the document doe
   assert.equal(app.locateQuote({ text: 'Some', page: 1 }, [['', null, 7, 'Some', { str: ' x' }]]).count, 1, 'an item the library gives ({str}) is read too');
   assert.deepEqual(app.locateQuote({ text: 'Some', page: 1 }, [['', null, 7, 'Some']]).marks, { 1: [{ item: 3, start: 0, end: 4, occurrence: 0 }] });
   assert.equal(app.locateQuote({ text: 'x', page: 1 }, [null]).status, 'not_found');
-  assert.equal(app.markNote(null), 'The exact words were not found in the searchable text of this document, so nothing is marked.');
+  assert.equal(app.markNote(null), 'These exact words are not in the searchable words of this document, so nothing is marked.');
   // the frame's note says why the PDF is not drawn and marked in the page, then the quote's page - never what the frame
   // shows: the browser, the library, the document, or a stalled download
   assert.equal(app.frameNote(3, 'browser'), 'Marking needs a newer browser. The quote is on page 3.');
@@ -12274,12 +12307,12 @@ test('D809 (5), R16-REMOVAL-1: the second click of one gesture is no choice on t
 // --- release 4.5: the page warnings (studio/pagecheck.py: the server's words, printed as given) ------------------------
 
 const PAGE_CHECK = {
-  state: 'partly_checked', pages: 260, text: 'Pages 201–260 were not checked.',
-  warnings: [{ kind: 'picture', pages: [2], text: 'Page 2 is a picture of a page. Quotes from it cannot be checked against the file, so compare them with the page before approving.' }],
+  state: 'partly_checked', pages: 260, text: 'Pages 201–260 could not be looked at for scans or hidden text.',
+  warnings: [{ kind: 'picture', pages: [2], text: 'Page 2 is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be matched to the file word for word: compare them with the page before approving.' }],
 };
-const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: 'The quotes for this code come from page 2, a picture of a page, and the coding service did not locate them in the file, so they were not checked against it. Compare them with the page before approving.' };
+const PAGE_NOTE = { kinds: ['picture'], pages: [2], text: 'The quotes for this code come from page 2, a scan or photo of a page, so they could not be matched to the file word for word. Compare them with the page before approving.' };
 // the per-line rule's note alone (the lead's D988): an uncited line - no citation at all - is noted whatever the check
-const UNCITED_NOTE = { kinds: [], pages: [], text: 'The coding service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the document before approving.' };
+const UNCITED_NOTE = { kinds: [], pages: [], text: 'The quotes for this code were not matched to the file word for word. Compare them with the document before approving.' };
 
 function warnedDoc() {
   const doc = clone(fixture('encounter-needs-review.json'));
@@ -12301,7 +12334,7 @@ test('R4.5: Pages to check stands before the questions, the server\'s sentences 
   assert.ok(html.indexOf('id="pagesPanel"') < html.indexOf('id="codesList"'));
 });
 
-const CODED_BEFORE = 'The pages of this document were not checked for pictures or hidden text: it was coded before page checks. Compare the quotes with the document before approving.';
+const CODED_BEFORE = 'This document was coded before CPT Studio looked at pages for scans and hidden text. Compare the quotes with the document before approving.';
 
 test('R4.5: no panel for a check that found nothing, nor for no check on a text, a paste or a document still coding; a check that did not run says why', () => {
   const nothing = clone(fixture('encounter-needs-review.json'));
@@ -12313,7 +12346,7 @@ test('R4.5: no panel for a check that found nothing, nor for no check on a text,
     assert.equal(dom(render(doc)).one('#pagesPanel'), null, name);
   }
   const failed = clone(fixture('encounter-needs-review.json'));
-  const why = 'The pages could not be checked for pictures or hidden text (the file could not be read in time). Compare the quotes with the document before approving.';
+  const why = 'CPT Studio could not look at these pages for scans or hidden text (the file took too long to read). Compare the quotes with the document before approving.';
   failed.document.page_check = { state: 'not_checked', pages: null, text: why, warnings: [] };
   assert.deepEqual(dom(render(failed)).one('#pagesPanel').all('li').map(item => item.text), [why]);
   // while a round codes, the check is shown before its codes
@@ -12345,7 +12378,7 @@ test('R4.5: a line\'s page note follows its quotes, outside them, and only on th
   assert.ok(note);
   assert.equal(note.text, PAGE_NOTE.text);
   assert.equal(note.parent.one('ul.code-quotes') !== null, true, 'beside the quotes');
-  assert.equal(noted.all('.code-quote .quote-text').some(item => item.text.includes('picture of a page')), false, 'never inside a quote');
+  assert.equal(noted.all('.code-quote .quote-text').some(item => item.text.includes('scan or photo of a page')), false, 'never inside a quote');
   for (const row of rows.filter(item => item !== noted)) assert.equal(row.one('p.page-note'), null, row.attr('data-line'));
   // the quotes themselves are the server's, unchanged
   assert.deepEqual(noted.all('.code-quote .quote-text').map(item => item.text), doc.codes[1].quotes.map(quote => quote.text.trim()));
@@ -12428,7 +12461,7 @@ test('R4.5 (D995): the review dialog of a line whose note names no page shows th
     assert.deepEqual(shown(), [PAGE_NOTE.text, false], 'a note naming its page, alone');
     element('#reviewDialog').open = false;
     const failed = clone(fixture('encounter-needs-review.json'));  // a check that did not run says why, after the note
-    const why = 'The pages could not be checked for pictures or hidden text (the file could not be read in time). Compare the quotes with the document before approving.';
+    const why = 'CPT Studio could not look at these pages for scans or hidden text (the file took too long to read). Compare the quotes with the document before approving.';
     failed.document.page_check = { state: 'not_checked', pages: null, text: why, warnings: [] };
     failed.codes[0].page_note = clone(UNCITED_NOTE);
     Object.assign(app.state, { doc: failed });

@@ -53,11 +53,16 @@ SYNTHETIC_FOOTER = 'Synthetic data · Not for billing or claims'
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 DECISION_WORDS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected'}
 NO_DECISION = 'No saved decision'
-REVIEW_QUOTE = "The coding review's quotation, not checked against the document"
+# release 4.6 (R46-6): the coding review's quotation in plain words - "matched to the file" said only of what the API
+# could cite (studio.pagecheck's words block)
+REVIEW_QUOTE = 'Quoted by the coding review, not matched to the file word for word'
 # Release 4.5 (the page warnings; studio.pagecheck): the section a report prints of the round's page check, whatever
-# release 3's content (exports.release_3_snapshot's 'pages': its sentences, the server's words as the page shows them)
-PAGE_CHECKS_TITLE = 'Page checks'
-PAGE_CHECKS_SIDE = 'Pages whose quotes may not be checked against the file'
+# release 3's content (exports.release_3_snapshot's 'pages': its sentences, the server's words as the page shows them).
+# Release 4.6 (R46-6) names it as the page's own panel is named, and its side note hedges as the sentences it heads
+# do - a hidden-text page's quotes were matched, to that hidden text, and a sideways page's may be cited - so it never
+# says that every quote of those pages "cannot" be matched
+PAGE_CHECKS_TITLE = 'Pages to check'
+PAGE_CHECKS_SIDE = 'Pages whose quotes may not be matched to the file word for word'
 TEXT_LOCATOR = 'Text document · no page numbers'
 # The insurance as saved. 'unknown' is stored both for the member's "Not sure" and for no answer at all, so it reads as
 # the coding review's prompt and the review page say it: not given. Anything else is not recorded.

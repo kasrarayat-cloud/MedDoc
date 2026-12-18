@@ -549,12 +549,15 @@ apart from the page script.
 - **Marks and notes.** Every occurrence found is marked (`mark.pdf-mark[data-occurrence]`, role mark, around exactly the
   matched characters of the text layer, in the page's lime beneath the drawing) and counted in the note: "Marked on page
   2.", "These words appear 2 times on page 1. Each is marked.", "Marked on page 1, continuing onto page 2." Where nothing
-  is found, nothing is marked and the page still opens: "The exact words were not found in the searchable text of page
-  N, so nothing is marked. Page N is shown." (with no page: "... of this document, so nothing is marked."); where the
+  is found, nothing is marked and the page still opens: "These exact words are not in the searchable words of page N,
+  so nothing is marked. Page N is shown." (with no page: "... of this document, so nothing is marked."); where the
   quote's page has no searchable text at all (no character after folding, copies left out, whatever the next page
-  holds): "Page N has no text the viewer can search (it may be a scanned image), so nothing is marked. Page N is shown."
-  (with no page, where the whole document has none: "This document has no text the viewer can search (it may be a
-  scanned image), so nothing is marked."). Never a partial match.
+  holds): "Page N has no words that can be searched, so nothing is marked. Page N is shown." - and, release 4.6
+  (R46-6, settlement 1.l), where the document's own page check (`document.page_check`) warns of that page, why: "Page
+  N's words are an image that cannot be searched, ..." (a `drawn_text` warning) or "Page N is a scan or photo of a page
+  that cannot be searched, ..." (a `picture` warning), never a guess made in the page (with no page, where the whole
+  document has none: "This document has no words that can be searched, so nothing is marked."). Never a partial
+  match.
 - The mark stays until another quote is chosen or the document changes (a newer coding review clears it with the
   passage chosen); it is painted again whenever its page is drawn again (a new width or zoom, scrolled back into view),
   and a read of the document that only changes the codes never reloads the viewer. A read that names another stored
@@ -685,8 +688,8 @@ apart from the page script.
 - On a dark fill the highlight is faint: the drawing is multiplied over the mark like a highlighter, so a dark band
   darkens the lime with it (white text on a dark band shows the mark mainly as a tint of the glyphs).
 - Words the page shows as an image (a scanned page) or drawn by a form field's appearance are not in the searchable
-  text: a page with no searchable text says so; a page with some text says the exact words were not found in its
-  searchable text.
+  text: a page with no searchable text says so (and why, where the document's page check warns of that page: release
+  4.6); a page with some text says the exact words are not in its searchable words.
 - A quote with no page on a very long PDF reads and prepares every page once (in slices: no main-thread task above about
   60 ms measured at 100, 300 and 600 pages); the coding review's PDF limit of 600 pages bounds it.
 - Text documents: the case-blind fallback lowers one UTF-16 unit at a time, so case that depends on context (a Greek

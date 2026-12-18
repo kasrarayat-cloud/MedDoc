@@ -967,8 +967,9 @@ function pagesText(numbers) {
 }
 
 // What the note under the viewer says of one quote chosen in a PDF. Where nothing is found, it says what was searched:
-// the searchable text of the page (or the document), or - where the page has none - that it has none.
-function markNote(result) {
+// the searchable words of the page (or the document), or - where the page has none - that it has none, and why when
+// the server's page check (`check`) names that page (release 4.6, R46-6).
+function markNote(result, check) {
   const { page, status, scope, count, pages, textless } = record(result);
   if (status === 'marked') {
     if (scope === 'continued') {
@@ -981,11 +982,13 @@ function markNote(result) {
   if (status === 'missing_page') return `This passage names page ${page}, but the document has ${plural(record(result).pageCount, 'page', 'pages')}. Nothing is marked.`;
   if (status === 'empty') return 'This passage has no words to mark.';
   if (textless === true) {
-    return page ? `Page ${page} has no text the viewer can search (it may be a scanned image), so nothing is marked. Page ${page} is shown.`
-      : 'This document has no text the viewer can search (it may be a scanned image), so nothing is marked.';
+    if (!page) return 'This document has no words that can be searched, so nothing is marked.';
+    const on = kind => objects(record(check).warnings).some(item => item.kind === kind && list(item.pages).includes(page));
+    const why = on('drawn_text') ? "'s words are an image that cannot" : on('picture') ? ' is a scan or photo of a page that cannot' : ' has no words that can';
+    return `Page ${page}${why} be searched, so nothing is marked. Page ${page} is shown.`;
   }
-  return page ? `The exact words were not found in the searchable text of page ${page}, so nothing is marked. Page ${page} is shown.`
-    : 'The exact words were not found in the searchable text of this document, so nothing is marked.';
+  return page ? `These exact words are not in the searchable words of page ${page}, so nothing is marked. Page ${page} is shown.`
+    : 'These exact words are not in the searchable words of this document, so nothing is marked.';
 }
 
 // The note when the PDF is shown by the browser's own viewer, which can open a page but not mark words on it: why, then
@@ -1874,7 +1877,7 @@ function automaticBanner(doc) {
 // page check: why it was not made, which pages were not read and each warning - and for a coded PDF or Word document
 // with none (a round release 4.4 coded: the API keeps its null), CODED_BEFORE, pagecheck.CODED_BEFORE_WORDS, so it never
 // reads as checked and nothing found (the page-warnings refutation, D976).
-const CODED_BEFORE = 'The pages of this document were not checked for pictures or hidden text: it was coded before page checks. Compare the quotes with the document before approving.';
+const CODED_BEFORE = 'This document was coded before CPT Studio looked at pages for scans and hidden text. Compare the quotes with the document before approving.';
 const CODED_STATES = new Set([...QUEUE_STATES, 'reviewed', 'no_codes']);
 function pageCheckLines(doc) {
   const check = record(doc?.document?.page_check);
@@ -4363,7 +4366,7 @@ async function showPdfQuote(viewer, quote, key) {
   viewer.mark = { key, quote, result };
   for (const item of viewer.pages) paintPage(viewer, item);
   setMarkState(viewer.element, key, result);
-  setMarkNote(markNote(result), result.status !== 'marked');
+  setMarkNote(markNote(result, state.doc?.document?.page_check), result.status !== 'marked');
   const target = viewer.pages[(result.pages[0] || (page && page <= count ? page : 0)) - 1];
   if (target) {
     viewer.reveal = result.status === 'marked' && !target.drawn ? target.number : 0;

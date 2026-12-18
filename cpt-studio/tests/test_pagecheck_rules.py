@@ -46,10 +46,59 @@ def stored(*pages_, total=None, **document):
 
 
 # the per-line rule's note on an uncited line (the lead's D988), alone: it names no kind and no page - and says what is
-# known, sending the member to the document (the lead's D995)
+# known, sending the member to the document (the lead's D995), in release 4.6's plain words (R46-6)
 UNCITED_NOTE = {'kinds': [], 'pages': [],
-                'text': 'The coding service did not locate the quotes for this code in the file, so they were not '
-                        'checked against it. Compare them with the document before approving.'}
+                'text': 'The quotes for this code were not matched to the file word for word. Compare them with the '
+                        'document before approving.'}
+
+
+def templates() -> dict:
+    """Every sentence template studio.pagecheck words the pages with, by name: each warning's pair (one page, several
+    pages), the panel's sentences, the line notes and their segments."""
+    out = {f'WARNING_WORDS[{kind}][{n}]': text for kind, pair in pc.WARNING_WORDS.items() for n, text in enumerate(pair)}
+    for name in ('PICTURE_MAYBE_WORDS', 'HIDDEN_PICTURE_WORDS', 'HIDDEN_ONLY_WORDS', 'HIDDEN_PICTURE_SHOWN_WORDS',
+                 'HIDDEN_SHOWN_WORDS', 'UNCHECKED_WORDS'):
+        out.update({f'{name}[{n}]': text for n, text in enumerate(getattr(pc, name))})
+    out.update({f'NOTE_SEGMENTS[{key}][{n}]': text for key, pair in pc.NOTE_SEGMENTS.items()
+                for n, text in enumerate(pair)})
+    for name in ('XFA_WORDS', 'NOT_CHECKED_WORDS', 'CODED_BEFORE_WORDS', 'NOTE_UNCITED', 'NOTE_UNCHECKED', 'NOTE_HIDDEN',
+                 'NOTE_HIDDEN_MAYBE', 'NOTE_POSSIBLE'):
+        out[name] = getattr(pc, name)
+    return out
+
+
+def sentences() -> dict:
+    """Every sentence and short word a member reads of the page check, rendered: each template in both numbers, each
+    reason a check was not made, each line note over each segment and noun, the reports' short words, and the PDF
+    report's own words (studio.physician_report)."""
+    from studio import physician_report
+    out = {}
+    for name, text in templates().items():
+        if '{segments}' not in text and '{noun}' not in text:
+            out[name] = text.format(pages='Pages 2 and 4' if name.endswith('[1]') else 'Page 2',
+                                    why=pc.NOT_CHECKED_WHY_ELSE)
+    out.update({f'NOT_CHECKED_WORDS ({error})': pc.NOT_CHECKED_WORDS.format(why=why)
+                for error, why in pc.NOT_CHECKED_WHY.items()})
+    for key, pair in pc.NOTE_SEGMENTS.items():
+        for n, segment in enumerate(pair):
+            segments = segment.format(pages='pages 2 and 4' if n else 'page 2')
+            for noun in pc.NOUNS:
+                out[f'NOTE_UNCHECKED ({key}, {n}, {noun})'] = pc.NOTE_UNCHECKED.format(
+                    noun=noun, segments=segments, page='pages' if n else 'page')
+                out[f'NOTE_POSSIBLE ({key}, {n}, {noun})'] = pc.NOTE_POSSIBLE.format(
+                    noun=noun, segments=segments, that='those pages' if n else 'that page')
+    for noun in pc.NOUNS:
+        out[f'NOTE_UNCITED ({noun})'] = pc.NOTE_UNCITED.format(noun=noun)
+        for name in ('NOTE_HIDDEN', 'NOTE_HIDDEN_MAYBE'):
+            out[f'{name} ({noun})'] = getattr(pc, name).format(noun=noun, pages='page 3', page='page', shows='shows')
+            out[f'{name} ({noun}, several)'] = getattr(pc, name).format(noun=noun, pages='pages 3 and 8', page='pages',
+                                                                        shows='show')
+    out.update({f'QUOTE_SHORT[{kind}]': words for kind, words in pc.QUOTE_SHORT.items()})
+    out.update({'QUOTE_SHORT_MAYBE': pc.QUOTE_SHORT_MAYBE, 'CITED_SHORT': pc.CITED_SHORT,
+                'CITED_SHORT_MAYBE': pc.CITED_SHORT_MAYBE, 'NOTE_SHORT_POSSIBLE': pc.NOTE_SHORT_POSSIBLE,
+                'REVIEW_QUOTE': physician_report.REVIEW_QUOTE, 'PAGE_CHECKS_TITLE': physician_report.PAGE_CHECKS_TITLE,
+                'PAGE_CHECKS_SIDE': physician_report.PAGE_CHECKS_SIDE})
+    return out
 
 
 class ThresholdTests(SimpleTestCase):
@@ -265,7 +314,7 @@ class RecordTests(SimpleTestCase):
     def test_a_page_an_answer_skips_is_unread_and_one_past_the_parse_is_left_out(self):
         made = stored(page(2, **SCAN), page(4), total=5)  # pages 1 and 3 never reported: not read
         self.assertEqual([(item['n'], item['read']) for item in made['page']], [(1, False), (2, True), (3, False)])
-        self.assertEqual((made['checked'], pc.page_check(made)['text']), (2, 'Pages 1, 3 and 5 were not checked.'))
+        self.assertEqual((made['checked'], pc.page_check(made)['text']), (2, 'Pages 1, 3 and 5 could not be looked at for scans or hidden text.'))
         past = stored(page(1), {**page(1), 'n': 201}, total=300)  # the parse never reads past MAX_PAGES
         self.assertEqual((past['checked'], [item['n'] for item in past['page']]), (1, []))
 
@@ -300,43 +349,147 @@ class WordingTests(SimpleTestCase):
             return {item['kind']: item['text'] for item in pc.page_check(stored(*pages_, total=12))['warnings']}
         one = text(page(2, **{**SCAN, 'dpi': 100.0}, wide=True, widgets=1), page(3, **OCR),
                    page(4, chars=60, hidden=60, turn=[60, 0, 0, 0]), page(5, chars=0, paints=4000, turn=[0, 0, 0, 0]))
-        self.assertEqual(one['picture'], 'Page 2 is a picture of a page. Quotes from it cannot be checked against the '
-                                         'file, so compare them with the page before approving.')
-        self.assertEqual(one['drawn_text'], 'Page 5 shows its words as drawn shapes, not text. Quotes from it cannot '
-                                            'be checked against the file, so compare them with the page before '
-                                            'approving.')
+        # release 4.6 (R46-6): plain words - a scan or photo of a page, words that are an image, "matched to the file"
+        # only of what the API could cite, and every action kept
+        self.assertEqual(one['picture'], 'Page 2 is a scan or photo of a page, so its words cannot be searched. Quotes '
+                                         'from it cannot be matched to the file word for word: compare them with the '
+                                         'page before approving.')
+        self.assertEqual(one['drawn_text'], 'Page 5 looks like typed text, but its words are an image that cannot be '
+                                            'searched. Quotes from it cannot be matched to the file word for word: '
+                                            'compare them with the page before approving.')
         self.assertEqual(one['hidden_text'],
-                         'Page 3 is a picture of a page with hidden text behind it, often added by a scanner. Quotes '
-                         'from it are checked against that hidden text, not against what the page shows, so compare '
-                         'them with the page before approving. Page 4 has text that is not shown on the page. Quotes '
-                         'from it are checked against that hidden text, not against what the page shows, so compare '
-                         'them with the page before approving.')
-        self.assertEqual(one['low_resolution'], 'Page 2 is a low-resolution picture. Small print on it may be '
-                                                'misread, so check numbers and codes from it against the page.')
-        self.assertEqual(one['sideways'], 'Page 2 does not read upright. Check codes from it against the page.')
-        self.assertEqual(one['form_fields'], 'Page 2 has form fields. Words typed into them may not be checked '
-                                             'against the file, so compare quotes from it with the page before '
-                                             'approving.')
+                         'Page 3 is a scan or photo of a page with hidden text behind it, usually added by the scanner. '
+                         'Quotes from it were matched to that hidden text, not to what the page shows: compare them '
+                         'with the page before approving. Page 4 has text that the page does not show. Quotes from it '
+                         'were matched to that hidden text, not to what the page shows: compare them with the page '
+                         'before approving.')
+        self.assertEqual(one['low_resolution'], 'Page 2 is a blurry, low-resolution image. Small print on it may be '
+                                                'misread: check numbers and codes from it against the page.')
+        self.assertEqual(one['sideways'], 'Page 2 is turned sideways or upside down. Check codes from it against the '
+                                          'page.')
+        self.assertEqual(one['form_fields'], 'Page 2 has fill-in boxes. Words typed into them may not be matched to '
+                                             'the file: compare quotes from it with the page before approving.')
         many = text(*(page(n, **SCAN) for n in (2, 5, 7, 8, 9)))
-        self.assertEqual(many['picture'], 'Pages 2, 5 and 7–9 are pictures of pages. Quotes from them cannot be '
-                                          'checked against the file, so compare them with the pages before approving.')
+        self.assertEqual(many['picture'], 'Pages 2, 5 and 7–9 are scans or photos of pages, so their words cannot be '
+                                          'searched. Quotes from them cannot be matched to the file word for word: '
+                                          'compare them with the pages before approving.')
+
+    def test_every_sentence_reads_as_release_4_6_words_it_in_both_numbers(self):
+        # release 4.6 (R46-6; the plan's section 4.1): each warning's sentence for one page and for several, rendered
+        # through the module's own assembly - {pages} as before - so a sentence that moves, in either number, fails here
+        def warned(kind_facts, numbers, total=12):
+            check = pc.page_check(stored(*(page(n, **kind_facts) for n in numbers), total=total))
+            return {item['kind']: item['text'] for item in check['warnings']}
+        drawn = {'chars': 0, 'paints': 4000, 'turn': [0, 0, 0, 0]}
+        shown_hidden = {'chars': 300, 'hidden': 200}
+        cases = {
+            ('drawn_text', (3,)): 'Page 3 looks like typed text, but its words are an image that cannot be searched. '
+                                  'Quotes from it cannot be matched to the file word for word: compare them with the '
+                                  'page before approving.',
+            ('drawn_text', (1, 2, 3)): 'Pages 1–3 look like typed text, but their words are an image that cannot be '
+                                       'searched. Quotes from them cannot be matched to the file word for word: '
+                                       'compare them with the pages before approving.',
+            ('low_resolution', (2, 4)): 'Pages 2 and 4 are blurry, low-resolution images. Small print on them may be '
+                                        'misread: check numbers and codes from them against the pages.',
+            ('sideways', (2, 4)): 'Pages 2 and 4 are turned sideways or upside down. Check codes from them against the '
+                                  'pages.',
+            ('form_fields', (2, 4)): 'Pages 2 and 4 have fill-in boxes. Words typed into them may not be matched to the '
+                                     'file: compare quotes from them with the pages before approving.',
+            ('hidden_picture', (2, 4)): 'Pages 2 and 4 are scans or photos of pages with hidden text behind them, '
+                                        'usually added by the scanner. Quotes from them were matched to that hidden '
+                                        'text, not to what the pages show: compare them with the pages before '
+                                        'approving.',
+            ('hidden_only', (2, 4)): 'Pages 2 and 4 have text that the pages do not show. Quotes from them were matched '
+                                     'to that hidden text, not to what the pages show: compare them with the pages '
+                                     'before approving.',
+            ('hidden_shown', (2,)): 'Page 2 has text that the page does not show, beside text that it does. Quotes from '
+                                    'it may have been matched to that hidden text rather than to what the page shows: '
+                                    'compare them with the page before approving.',
+            ('hidden_shown', (2, 4)): 'Pages 2 and 4 have text that the pages do not show, beside text that they do. '
+                                      'Quotes from them may have been matched to that hidden text rather than to what '
+                                      'the pages show: compare them with the pages before approving.',
+            ('hidden_picture_shown', (2,)): 'Page 2 is a scan or photo of a page with hidden text behind it, usually '
+                                            'added by the scanner, beside some text it shows. Quotes from it may have '
+                                            'been matched to that hidden text rather than to what the page shows: '
+                                            'compare them with the page before approving.',
+            ('hidden_picture_shown', (2, 4)): 'Pages 2 and 4 are scans or photos of pages with hidden text behind them, '
+                                              'usually added by the scanner, beside some text they show. Quotes from '
+                                              'them may have been matched to that hidden text rather than to what the '
+                                              'pages show: compare them with the pages before approving.'}
+        facts_of = {'drawn_text': drawn, 'low_resolution': {**SCAN, 'dpi': 100.0},
+                    'sideways': {'turn': [0, 900, 0, 0]}, 'form_fields': {'widgets': 1}, 'hidden_picture': OCR,
+                    'hidden_only': {'chars': 80, 'hidden': 80, 'turn': [80, 0, 0, 0]}, 'hidden_shown': shown_hidden,
+                    'hidden_picture_shown': {**OCR, 'chars': 1500}}
+        kind_of = {'hidden_picture': 'hidden_text', 'hidden_only': 'hidden_text', 'hidden_shown': 'hidden_text',
+                   'hidden_picture_shown': 'hidden_text'}
+        for (name, numbers), expected in cases.items():
+            with self.subTest(case=name, pages=numbers):
+                self.assertEqual(warned(facts_of[name], numbers)[kind_of.get(name, name)], expected)
+        self.assertEqual(pc.XFA_WORDS, 'This file is a fill-in PDF form of a kind this page cannot fully show (an XFA '
+                                       'form): words typed into it may not appear here or be matched to the file. '
+                                       'Compare the quotes with the document before approving.')
+        self.assertEqual(pc.CODED_BEFORE_WORDS, 'This document was coded before CPT Studio looked at pages for scans '
+                                                'and hidden text. Compare the quotes with the document before '
+                                                'approving.')
+        self.assertEqual(pc.UNCHECKED_WORDS[0], pc.UNCHECKED_WORDS[1])  # one form for both numbers
+        # the PDF report's own words (the plan's section 4.4): the section is the page panel's "Pages to check", and its
+        # side note hedges as the warnings it heads do - a hidden-text page's quotes WERE matched, to that hidden text,
+        # and a sideways page's may be cited - so it never says they all "cannot" be matched
+        from studio import physician_report
+        self.assertEqual((physician_report.REVIEW_QUOTE, physician_report.PAGE_CHECKS_TITLE,
+                          physician_report.PAGE_CHECKS_SIDE),
+                         ('Quoted by the coding review, not matched to the file word for word', 'Pages to check',
+                          'Pages whose quotes may not be matched to the file word for word'))
+
+    def test_no_sentence_claims_a_check_it_did_not_make(self):
+        # release 4.6 (R46-6; the plan's section 4.6): no sentence says the quotes were "checked against" the document or
+        # the file, or "verified"; "matched to the file" is said only of what the API could cite (each sentence says it
+        # was not, could not or may not be, or that it was matched to hidden text); "not on the page" is a second
+        # reading's words alone, and this release makes none (R46-0: release 4.7's)
+        for name, text in sentences().items():
+            with self.subTest(sentence=name):
+                lowered = text.lower()
+                for claim in ('checked against', 'against the file', 'against the document', 'verified',
+                              'not on the page', 'second reading', 'did not locate', 'not found', 'drawn shapes',
+                              'picture of a page', 'pictures of pages'):
+                    self.assertNotIn(claim, lowered)
+
+    def test_every_sentence_passes_the_customer_denylist(self):
+        # release 4.6 (the plan's section 4.6): the customer denylist's patterns as the shipped scanner compiles them
+        # (ops/scan_customer.py's PATTERNS, over ops/verification/customer-denylist.json; the walk reads the same file)
+        # on the page, the JSON and the PDF - no vendor or model name, no "credit" or "token", no HTTP status - hold
+        # over every sentence and short word, soft patterns included
+        from tests.support import rounds
+        patterns = [(name, surfaces, regex) for name, _severity, surfaces, regex in rounds.scan_customer().PATTERNS]
+        self.assertGreater(len(patterns), 20)
+        for name, text in sentences().items():
+            with self.subTest(sentence=name):
+                self.assertEqual([found for found, surfaces, regex in patterns
+                                  if surfaces & {'dom', 'json', 'file'} and regex.search(text)], [])
+
+    def test_the_possible_notes_opening_is_its_own(self):
+        # possible() reads NOTE_POSSIBLE's fixed opening (the plan's section 4: kept, and no other sentence may begin
+        # that way) - so a note naming the pages a line's quotes may come from is never taken for another
+        opening = pc.NOTE_POSSIBLE.split('{', 1)[0]
+        self.assertEqual(opening, 'Not every quote for this ')
+        self.assertEqual([name for name, text in templates().items() if text.startswith(opening)], ['NOTE_POSSIBLE'])
 
     def test_hidden_text_beside_text_the_page_shows_says_the_quotes_may_be_checked_against_it(self):
         # refutation D976 (LOW): where the page shows text too, a citation can be the shown words - the words hedge
         check = pc.page_check(stored(page(2, **{**OCR, 'chars': 1500}), page(3, chars=300, hidden=200),
                                      page(4, **OCR), total=4))
         self.assertEqual(check['warnings'][0]['text'],
-                         'Page 4 is a picture of a page with hidden text behind it, often added by a scanner. Quotes '
-                         'from it are checked against that hidden text, not against what the page shows, so compare '
-                         'them with the page before approving. Page 2 is a picture of a page with hidden text behind '
-                         'it, often added by a scanner, beside some text it shows. Quotes from it may be checked '
-                         'against that hidden text rather than what the page shows, so compare them with the page '
-                         'before approving. Page 3 has text that is not shown on the page beside text that is. Quotes '
-                         'from it may be checked against that hidden text rather than what the page shows, so compare '
-                         'them with the page before approving.')
+                         'Page 4 is a scan or photo of a page with hidden text behind it, usually added by the scanner. '
+                         'Quotes from it were matched to that hidden text, not to what the page shows: compare them '
+                         'with the page before approving. Page 2 is a scan or photo of a page with hidden text behind '
+                         'it, usually added by the scanner, beside some text it shows. Quotes from it may have been '
+                         'matched to that hidden text rather than to what the page shows: compare them with the page '
+                         'before approving. Page 3 has text that the page does not show, beside text that it does. '
+                         'Quotes from it may have been matched to that hidden text rather than to what the page shows: '
+                         'compare them with the page before approving.')
         both = pc.page_check(stored(page(1, chars=300, hidden=200), page(2, chars=300, hidden=200), total=2))
-        self.assertEqual(both['warnings'][0]['text'][:76],
-                         'Pages 1 and 2 have text that is not shown on the pages beside text that is. ')
+        self.assertEqual(both['warnings'][0]['text'][:78],
+                         'Pages 1 and 2 have text that the pages do not show, beside text that they do. ')
         self.assertTrue(pc.all_hidden(pc.entry(page(1, chars=69, hidden=50))))  # 19 shown: nearly all hidden
         self.assertFalse(pc.all_hidden(pc.entry(page(1, chars=70, hidden=50))))
 
@@ -345,19 +498,19 @@ class WordingTests(SimpleTestCase):
         maybe = {**SCAN, 'chars': 56, 'turn': [56, 0, 0, 0], 'body': 56}  # a scan with an e-signature line in its body
         facts = stored(page(1, **SCAN), page(2, **maybe), page(3, **maybe), total=3)
         self.assertEqual(pc.page_check(facts)['warnings'], [{'kind': 'picture', 'pages': [1, 2, 3], 'text':
-            'Page 1 is a picture of a page. Quotes from it cannot be checked against the file, so compare them with '
-            'the page before approving. Pages 2 and 3 may be pictures of pages. Quotes from them may not be checked '
-            'against the file, so compare them with the pages before approving.'}])
+            'Page 1 is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be matched to '
+            'the file word for word: compare them with the page before approving. Pages 2 and 3 may be scans or photos '
+            'of pages. Quotes from them may not be matched to the file word for word: compare them with the pages '
+            'before approving.'}])
         self.assertEqual(pc.page_check(stored(page(1, **maybe)))['warnings'][0]['text'],
-                         'Page 1 may be a picture of a page. Quotes from it may not be checked against the file, so '
-                         'compare them with the page before approving.')
+                         'Page 1 may be a scan or photo of a page. Quotes from it may not be matched to the file word '
+                         'for word: compare them with the page before approving.')
         note = pc.line_note(facts, [{'text': 'w', 'page': 2}, {'text': 'v', 'page': 1}], False)
-        self.assertEqual(note['text'], 'The quotes for this code come from page 1, a picture of a page, and page 2, '
-                                       'which may be a picture of a page, and the coding service did not locate them '
-                                       'in the file, so they were not checked against it. Compare them with the pages '
-                                       'before approving.')
-        self.assertEqual(pc.quote_words(facts, note, False), {1: 'not checked: picture of a page',
-                                                              2: 'not checked: may be a picture of a page'})
+        self.assertEqual(note['text'], 'The quotes for this code come from page 1, a scan or photo of a page, and page '
+                                       '2, which may be a scan or photo of a page, so they could not be matched to the '
+                                       'file word for word. Compare them with the pages before approving.')
+        self.assertEqual(pc.quote_words(facts, note, False), {1: 'not matched: scan or photo of a page',
+                                                              2: 'not matched: may be a scan or photo'})
         self.assertIsNone(pc.line_note(facts, [{'text': 'w', 'page': 2}], True))  # a citation is the words it shows
         # it is low resolution as a sure one is; wider than tall, its body text says how it reads
         self.assertEqual(kinds(**{**maybe, 'dpi': 100.0}), ['picture', 'low_resolution'])
@@ -384,8 +537,10 @@ class StateTests(SimpleTestCase):
         # still served one as this release's check - the first rules' record of an inset scan read "checked, no
         # warnings", and an @1 record's kinds were printed in @2's words. Any other VERSION - earlier, or later after a
         # switch-back - now reads as not checked, saying why
-        why = ('The pages could not be checked for pictures or hidden text (the check was made by another release, '
-               'whose rules differ). Compare the quotes with the document before approving.')
+        # release 4.6 (R46-6): "another version", never "an earlier" one - a later VERSION read after a switch-back
+        # (@4 below) is another release's too
+        why = ('CPT Studio could not look at these pages for scans or hidden text (another version looked at them, by '
+               'other rules). Compare the quotes with the document before approving.')
         inset = {'version': 'cptstudio-page-check@1', 'pdf_sha256': SHA, 'ok': True, 'error': None, 'pages': 1,
                  'checked': 1, 'form': {'fields': 0, 'xfa': False}, 'warnings': [], 'page': []}
         self.assertEqual(pc.page_check(inset), {'state': 'not_checked', 'pages': 1, 'text': why, 'warnings': []})
@@ -409,8 +564,8 @@ class StateTests(SimpleTestCase):
                          {'state': 'checked', 'pages': 2, 'text': None, 'warnings': []})
 
     def test_not_checked_says_why(self):
-        expected = {'time': 'the file could not be read in time', 'busy': 'the check was busy',
-                    'memory': 'the file was too large to read', 'encrypted': 'the file is password-protected',
+        expected = {'time': 'the file took too long to read', 'busy': 'the page check was busy',
+                    'memory': 'the file is too large', 'encrypted': 'the file is password-protected',
                     'unreadable': 'the file could not be read', 'failed': 'the file could not be read',
                     'not_a_pdf': 'the file could not be read'}
         for error, why in expected.items():
@@ -418,20 +573,21 @@ class StateTests(SimpleTestCase):
                 check = pc.page_check(pc.record({'ok': False, 'error': error}, SHA))
                 self.assertEqual(check['state'], 'not_checked')
                 self.assertEqual(check['warnings'], [])
-                self.assertEqual(check['text'], f'The pages could not be checked for pictures or hidden text ({why}). '
-                                                'Compare the quotes with the document before approving.')
+                self.assertEqual(check['text'], f'CPT Studio could not look at these pages for scans or hidden text '
+                                                f'({why}). Compare the quotes with the document before approving.')
 
     def test_partly_checked_names_the_pages_not_checked(self):
         many = stored(*(page(n) for n in range(1, 201)), total=260)
         self.assertEqual(pc.page_check(many)['state'], 'partly_checked')
-        self.assertEqual(pc.page_check(many)['text'], 'Pages 201–260 were not checked.')
+        self.assertEqual(pc.page_check(many)['text'], 'Pages 201–260 could not be looked at for scans or hidden text.')
         some = stored(*(page(n) for n in range(1, 5)), page(5, read=False), page(6), total=6)
-        self.assertEqual(pc.page_check(some)['text'], 'Page 5 was not checked.')
+        self.assertEqual(pc.page_check(some)['text'], 'Page 5 could not be looked at for scans or hidden text.')
         late = stored(*(page(n) for n in range(1, 121)), *(page(n, read=False) for n in range(121, 201)), total=260)
-        self.assertEqual(pc.page_check(late)['text'], 'Pages 121–260 were not checked.')
+        self.assertEqual(pc.page_check(late)['text'], 'Pages 121–260 could not be looked at for scans or hidden text.')
         self.assertEqual(pc.page_check(late)['pages'], 260)
         both = stored(page(1), page(2, read=False), *(page(n) for n in range(3, 201)), total=203)
-        self.assertEqual(pc.page_check(both)['text'], 'Pages 2 and 201–203 were not checked.')
+        self.assertEqual(pc.page_check(both)['text'],
+                         'Pages 2 and 201–203 could not be looked at for scans or hidden text.')
 
     def test_a_stored_kind_this_release_does_not_know_is_left_out(self):
         made = stored(page(2, **SCAN), total=2)
@@ -455,28 +611,35 @@ class LineNoteTests(SimpleTestCase):
         # the lead's D988: the page's words and the per-line rule's in one note, "not checked" once
         self.assertEqual(self.note([2]), {
             'kinds': ['picture'], 'pages': [2],
-            'text': 'The quotes for this code come from page 2, a picture of a page, and the coding service did not '
-                    'locate them in the file, so they were not checked against it. Compare them with the page before '
-                    'approving.'})
+            'text': 'The quotes for this code come from page 2, a scan or photo of a page, so they could not be matched '
+                    'to the file word for word. Compare them with the page before approving.'})
+        # the owner's case (D1070): a line quoted from pages whose words are an image - one segment for both numbers
+        drawn = stored(*(page(n, chars=0, paints=2000, turn=[0, 0, 0, 0]) for n in (1, 2, 3)), total=3)
+        self.assertEqual(pc.line_note(drawn, [{'text': 'w', 'page': n} for n in (1, 2, 3)], False)['text'],
+                         'The quotes for this code come from pages 1–3, whose words are an image, so they could not be '
+                         'matched to the file word for word. Compare them with the pages before approving.')
+        self.assertEqual(pc.line_note(drawn, [{'text': 'w', 'page': 1}], False, 'diagnosis')['text'],
+                         'The quotes for this diagnosis come from page 1, whose words are an image, so they could not '
+                         'be matched to the file word for word. Compare them with the page before approving.')
 
     def test_a_cited_line_gets_a_note_only_when_every_citation_page_has_hidden_text(self):
         self.assertEqual(self.note([3], cited=True), {
             'kinds': ['hidden_text'], 'pages': [3],
-            'text': 'The quotes for this code were checked against hidden text on page 3, not against what the page '
-                    'shows. Compare them with the page before approving.'})
+            'text': 'The quotes for this code were matched to hidden text on page 3, not to what the page shows. '
+                    'Compare them with the page before approving.'})
         self.assertEqual(self.note([3, 8], cited=True)['text'],
-                         'The quotes for this code were checked against hidden text on pages 3 and 8, not against what '
-                         'the pages show. Compare them with the pages before approving.')
+                         'The quotes for this code were matched to hidden text on pages 3 and 8, not to what the pages '
+                         'show. Compare them with the pages before approving.')
         self.assertIsNone(self.note([3, 1], cited=True))  # one citation on a typed page
         self.assertIsNone(self.note([2], cited=True))  # a picture page's citation is its visible words
         self.assertIsNone(self.note([None], cited=True))
         # refutation D976 (LOW): a page that also shows text - its citation may be the shown words
         self.assertEqual(self.note([9], cited=True)['text'],
-                         'The quotes for this code may have been checked against hidden text on page 9 rather than '
-                         'what the page shows. Compare them with the page before approving.')
+                         'The quotes for this code may have been matched to hidden text on page 9 rather than to what '
+                         'the page shows. Compare them with the page before approving.')
         self.assertTrue(self.note([3, 9], cited=True)['text'].startswith(
-            'The quotes for this code may have been checked against hidden text on pages 3 and 9 rather than what '
-            'the pages show.'))
+            'The quotes for this code may have been matched to hidden text on pages 3 and 9 rather than to what the '
+            'pages show.'))
         # refutation D976 (MEDIUM): a typed page with a small hidden layer notes no cited line
         letter = stored(page(1, chars=1482, hidden=112, turn=[1482, 0, 0, 0]))
         self.assertEqual(letter['warnings'], [])
@@ -489,19 +652,16 @@ class LineNoteTests(SimpleTestCase):
         self.assertEqual(self.note([1]), UNCITED_NOTE)
         self.assertEqual(self.note([2, 4, 5])['kinds'], ['picture', 'drawn_text', 'form_fields'])
         self.assertEqual(self.note([2, 4, 5])['text'],
-                         'The quotes for this code come from page 2, a picture of a page, and page 5, which shows its '
-                         'words as drawn shapes, and page 4, which has form fields, and the coding service did not '
-                         'locate them in the file, so they were not checked against it. Compare them with the pages '
-                         'before approving.')
+                         'The quotes for this code come from page 2, a scan or photo of a page, and page 5, whose words '
+                         'are an image, and page 4, which has fill-in boxes, so they could not be matched to the file '
+                         'word for word. Compare them with the pages before approving.')
         self.assertEqual(self.note([3, 8])['text'],
-                         'The quotes for this code come from page 3, a picture of a page with hidden text behind it, '
-                         'and page 8, which has text that is not shown on the page, and the coding service did not '
-                         'locate them in the file, so they were not checked against it. Compare them with the pages '
-                         'before approving.')
+                         'The quotes for this code come from page 3, a scan or photo of a page with hidden text behind '
+                         'it, and page 8, which has text the page does not show, so they could not be matched to the '
+                         'file word for word. Compare them with the pages before approving.')
         self.assertEqual(self.note([2, 6])['text'],
-                         'The quotes for this code come from pages 2 and 6, pictures of pages, and the coding service '
-                         'did not locate them in the file, so they were not checked against it. Compare them with the '
-                         'pages before approving.')
+                         'The quotes for this code come from pages 2 and 6, scans or photos of pages, so they could not '
+                         'be matched to the file word for word. Compare them with the pages before approving.')
 
     def test_low_resolution_and_sideways_never_make_a_note_on_their_own(self):
         self.assertEqual(self.note([7]), UNCITED_NOTE)  # the per-line rule's alone (D988): sideways names no kind
@@ -513,10 +673,10 @@ class LineNoteTests(SimpleTestCase):
             with self.subTest(pages=pages_):
                 self.assertEqual(self.note(pages_), {
                     'kinds': ['picture', 'drawn_text'], 'pages': [2, 5, 6],
-                    'text': 'Not every quote for this code names a page of this file, and the coding service did not '
-                            'locate the quotes in the file, so they were not checked against it; pages 2 and 6, '
-                            'pictures of pages, and page 5, which shows its words as drawn shapes, could be where they '
-                            'come from. Compare them with those pages before approving.'})
+                    'text': 'Not every quote for this code names a page of this file, and the quotes were not matched '
+                            'to the file word for word; pages 2 and 6, scans or photos of pages, and page 5, whose '
+                            'words are an image, may be where they come from. Compare them with those pages before '
+                            'approving.'})
         plain = stored(page(1), page(2, **OCR), total=2)
         # no page without text: the per-line rule's note alone (D988), naming no page
         self.assertEqual(pc.line_note(plain, [{'text': 'w', 'page': None}], False), UNCITED_NOTE)
@@ -532,8 +692,8 @@ class LineNoteTests(SimpleTestCase):
         self.assertTrue(self.note([2], noun='diagnosis')['text'].startswith('The quotes for this diagnosis come from'))
         self.assertTrue(self.note([2], noun='anything')['text'].startswith('The quotes for this code come from'))
         self.assertEqual(pc.line_note(None, [{'text': 'w', 'page': 1}], False, 'diagnosis')['text'],
-                         'The coding service did not locate the quotes for this diagnosis in the file, so they were '
-                         'not checked against it. Compare them with the document before approving.')
+                         'The quotes for this diagnosis were not matched to the file word for word. Compare them with '
+                         'the document before approving.')
 
     def test_the_per_line_rule_notes_every_uncited_line_whatever_the_check_and_never_a_cited_one(self):
         # the lead's D988: one precise, page-independent rule - a line whose quotes include none the API located (no
@@ -558,11 +718,12 @@ class LineNoteTests(SimpleTestCase):
                 note = pc.line_note(typed, [{'text': 'w', 'page': n} for n in pages_], False)
                 self.assertEqual((note['kinds'], note['pages']), ([], []))
 
-    def test_every_uncited_note_says_not_checked_once(self):
-        # "merge into one note per line without repeating 'not checked'" (D988): the per-line rule's own words in
-        # every note of an uncited line - alone, beside its flagged pages, beside the pages with no text - once, in the
-        # words of the lead's D995 (what is known: the coding service did not locate them, never a search's "not found")
-        clause = 'coding service did not locate'
+    def test_every_uncited_note_says_not_matched_once(self):
+        # "merge into one note per line without repeating 'not checked'" (D988), in release 4.6's words (R46-6): the
+        # per-line rule's own clause in every note of an uncited line - alone, beside its flagged pages, beside the
+        # pages with no text - once: its quotes were not (or could not be) matched to the file word for word, which is
+        # what is known (D995: the API cited none of them), never a search's "not found" and never "checked"
+        clause = 'matched to the file word for word'
         notes = {'alone': pc.line_note(None, [{'text': 'w', 'page': 1}], False),
                  'alone, two pages': self.note([1, 7]), 'flagged pages': self.note([2, 4, 5]),
                  'hidden text behind a picture': self.note([3]), 'no page of the file': self.note([None, 1]),
@@ -570,10 +731,8 @@ class LineNoteTests(SimpleTestCase):
         for name, note in notes.items():
             with self.subTest(note=name):
                 self.assertEqual(note['text'].count(clause), 1, note['text'])
-                self.assertEqual(note['text'].count('in the file, so they were not checked against it'), 1,
-                                 note['text'])
-                self.assertEqual(note['text'].count('not checked'), 1, note['text'])
-                self.assertEqual(note['text'].count('checked'), 1, note['text'])
+                self.assertEqual(note['text'].count('matched'), 1, note['text'])
+                self.assertNotIn('checked', note['text'])
                 self.assertTrue(note['text'].endswith(' before approving.'))
         self.assertNotIn(clause, self.note([3], cited=True)['text'])  # a cited line's note is the page's alone
 
@@ -585,8 +744,8 @@ class LineNoteTests(SimpleTestCase):
         # quotes' pages being the coding review's own - sends the member to the document, never to a page
         for noun in pc.NOUNS:
             said = {'kinds': [], 'pages': [],
-                    'text': f'The coding service did not locate the quotes for this {noun} in the file, so they were '
-                            'not checked against it. Compare them with the document before approving.'}
+                    'text': f'The quotes for this {noun} were not matched to the file word for word. Compare them with '
+                            'the document before approving.'}
             for pages_ in ([1], [1, 7], [2, 1], [7], [None]):
                 with self.subTest(noun=noun, pages=pages_):
                     quotes_ = [{'text': 'w', 'page': n} for n in pages_]
@@ -600,7 +759,9 @@ class LineNoteTests(SimpleTestCase):
         for name, note in merged.items():
             with self.subTest(note=name):
                 self.assertNotIn('found', note['text'])
-                self.assertIn(' and the coding service did not locate ', note['text'])
+                self.assertTrue(' so they could not be matched to the file word for word.' in note['text']
+                                or ' and the quotes were not matched to the file word for word; ' in note['text'],
+                                note['text'])
                 self.assertTrue(note['pages'])
         self.assertTrue(self.note([2, 4, 5])['text'].endswith('Compare them with the pages before approving.'))
 
@@ -621,16 +782,18 @@ class LineNoteTests(SimpleTestCase):
     def test_the_reports_short_words_are_each_quotes_own_pages(self):
         # refutation D976 (MEDIUM): one set of words, the note's first kind, went on every noted quote, and an uncited
         # quote on a page with hidden text read "checked against hidden text" though nothing checked it
-        self.assertEqual(self.words([2]), {2: 'not checked: picture of a page'})
-        self.assertEqual(self.words([3]), {3: 'not checked: page with hidden text'})  # uncited: never "checked"
-        self.assertEqual(self.words([3, 4]), {3: 'not checked: page with hidden text', 4: 'not checked: form fields'})
-        self.assertEqual(self.words([2, 4]), {2: 'not checked: picture of a page', 4: 'not checked: form fields'})
-        self.assertEqual(self.words([2, 5, 8]), {2: 'not checked: picture of a page', 5: 'not checked: drawn text',
-                                                 8: 'not checked: page with hidden text'})
-        self.assertEqual(self.words([3], cited=True), {3: 'checked against hidden text'})
-        self.assertEqual(self.words([3, 9], cited=True), {3: 'checked against hidden text',
-                                                          9: 'may be checked against hidden text'})  # 9 shows text
-        self.assertEqual(self.words([None]), {None: 'not checked: page not named'})
+        # release 4.6 (R46-6; the plan's section 4.4): "matched" only of what the API cited or could not cite
+        self.assertEqual(self.words([2]), {2: 'not matched: scan or photo of a page'})
+        self.assertEqual(self.words([3]), {3: 'not matched: page with hidden text'})  # uncited: never "matched to"
+        self.assertEqual(self.words([3, 4]), {3: 'not matched: page with hidden text', 4: 'not matched: fill-in boxes'})
+        self.assertEqual(self.words([2, 4]), {2: 'not matched: scan or photo of a page', 4: 'not matched: fill-in boxes'})
+        self.assertEqual(self.words([2, 5, 8]), {2: 'not matched: scan or photo of a page',
+                                                 5: 'not matched: words are an image',
+                                                 8: 'not matched: page with hidden text'})
+        self.assertEqual(self.words([3], cited=True), {3: 'matched to hidden text'})
+        self.assertEqual(self.words([3, 9], cited=True), {3: 'matched to hidden text',
+                                                          9: 'may be matched to hidden text'})  # 9 shows text
+        self.assertEqual(self.words([None]), {None: 'not matched: page not named'})
         self.assertEqual(pc.quote_words(self.facts, None, False), {})
         self.assertEqual(pc.quote_words(None, self.note([2]), False), {})
         self.assertTrue(all(math.isfinite(n) for n in self.note([2, 4])['pages']))
@@ -657,7 +820,7 @@ class ReportHelperTests(SimpleTestCase):
         self.assertNotIn('picture', one)
         # refutation D976: the lines' short words are printed too, so they are marked too (never a note's sentence,
         # which the PDF never prints: D983)
-        lines = {'L1': {'possible': False, 'words': [[1, 'not checked: picture of a page']]}}
+        lines = {'L1': {'possible': False, 'words': [[1, 'not matched: scan or photo of a page']]}}
         self.assertNotEqual(one, pc.report_mark(stored(page(1, **SCAN), total=2), lines))
         self.assertNotEqual(pc.report_mark(stored(page(1, **SCAN), total=2), lines),
                             pc.report_mark(stored(page(1, **SCAN), total=2),
@@ -677,7 +840,7 @@ class ReportHelperTests(SimpleTestCase):
         flagged = stored(page(1), page(2, **SCAN), total=2)
         merged = pc.line_note(flagged, [{'text': 'w', 'page': 2}], False)  # its page's words and the rule's clause
         self.assertTrue(pc.reported(merged))
-        self.assertEqual(pc.quote_words(flagged, merged, False), {2: 'not checked: picture of a page'})
+        self.assertEqual(pc.quote_words(flagged, merged, False), {2: 'not matched: scan or photo of a page'})
         possible = pc.line_note(flagged, [{'text': 'w', 'page': None}], False)
         self.assertTrue(pc.reported(possible) and pc.possible(possible))
         self.assertTrue(pc.reported(pc.line_note(stored(page(1, **OCR)), [{'text': 'w', 'page': 1}], True)))
@@ -687,7 +850,7 @@ class ReportHelperTests(SimpleTestCase):
         lines = {'L1': {'possible': False, 'words': [], 'text': alone['text']}}
         for check in (None, typed):
             self.assertIsNone(pc.report_mark(check, lines))
-            self.assertIsNone(pc.report_mark(check, {'L1': {'possible': False, 'words': [[1, 'not checked: x']]}}))
+            self.assertIsNone(pc.report_mark(check, {'L1': {'possible': False, 'words': [[1, 'not matched: x']]}}))
 
     def test_which_quotes_of_a_noted_line_carry_the_short_words(self):
         facts = stored(page(1), page(2, **SCAN), total=3)
@@ -703,9 +866,9 @@ class ReportHelperTests(SimpleTestCase):
         self.assertFalse(pc.quote_noted(None, 2, 3))
         words = pc.quote_words(facts, named, False)
         self.assertEqual((pc.quote_short(named, words, 2, 3), pc.quote_short(named, words, 1, 3)),
-                         ('not checked: picture of a page', None))
+                         ('not matched: scan or photo of a page', None))
         self.assertEqual(pc.quote_short(possible, pc.quote_words(facts, possible, False), None, 3),
-                         'not checked: page not named')
+                         'not matched: page not named')
         self.assertIsNone(pc.quote_short(None, words, 2, 3))
 
 
@@ -761,5 +924,5 @@ class DocumentedLimitTests(SimpleTestCase):
         control = stored(page(1, chars=531, hidden=300, body=231, cover=1.0, dpi=300.0))
         self.assertEqual([item['kind'] for item in pc.page_check(control)['warnings']], ['hidden_text'])
         self.assertEqual(pc.line_note(control, self.QUOTE, True)['text'],
-                         'The quotes for this code may have been checked against hidden text on page 1 rather than '
+                         'The quotes for this code may have been matched to hidden text on page 1 rather than to '
                          'what the page shows. Compare them with the page before approving.')

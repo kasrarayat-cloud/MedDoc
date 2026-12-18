@@ -131,7 +131,7 @@ class KindTests(SimpleTestCase):
         raw, made, warned = checked(corpus.scan())
         self.assertEqual(warned, {'picture': [1]})
         self.assertEqual((first(raw)['chars'], first(raw)['cover'], first(raw)['dpi']), (0, 1.0, 300.0))
-        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:35], 'Page 1 is a picture of a page. Quot')
+        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:42], 'Page 1 is a scan or photo of a page, so it')
 
     def test_a_low_resolution_scan_is_one_rule(self):
         self.assertEqual(checked(corpus.scan((1240, 1604)))[2], {'picture': [1], 'low_resolution': [1]})
@@ -174,7 +174,7 @@ class KindTests(SimpleTestCase):
         raw, made, warned = checked(corpus.stationery())
         self.assertEqual(warned, {'picture': [1]})
         self.assertEqual((first(raw)['chars'], first(raw)['cover'], first(raw)['body']), (143, 1.0, 143))
-        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a scan or photo of a page.'))
         self.assertEqual(checked(corpus.stationery(corpus.LAST_LINES * 2))[2], {})  # 286 characters: typed
         # a header or footer band at an edge, or a stamp-sized scrap mid-page, is not body text: still a picture
         for name, data in (('a fax header', corpus.scan(header='FAX FROM MADE-UP CLINIC 555-0100 PAGE 1/3')),
@@ -195,14 +195,14 @@ class KindTests(SimpleTestCase):
                 raw, made, warned = checked(corpus.scan_lines((54, y, corpus.SIGNED, 9, 0)))
                 self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 56))
                 self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith(
-                    'Page 1 may be a picture of a page.'))
+                    'Page 1 may be a scan or photo of a page.'))
         raw, made, warned = checked(corpus.scan_lines((54, 80, corpus.SIGNED, 9, 0), (54, 70, corpus.REVIEWED, 9, 0)))
         self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 91))
-        self.assertIn('which may be a picture of a page', pc.line_note(made, [{'text': 'w', 'page': 1}], False)['text'])
+        self.assertIn('which may be a scan or photo of a page', pc.line_note(made, [{'text': 'w', 'page': 1}], False)['text'])
         # in the bottom band (60 points) the line is a footer, and the page surely a picture
         raw, made, warned = checked(corpus.scan_lines((54, 60, corpus.SIGNED, 9, 0)))
         self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 0))
-        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a scan or photo of a page, so'))
 
     def test_band_text_never_dilutes_hidden_text_nor_counts_toward_a_picture_or_drawn_text(self):
         # the second refutation (D983, MEDIUM): a scan's sparse text layer - three lines, 148 hidden characters - beside
@@ -212,7 +212,7 @@ class KindTests(SimpleTestCase):
             with self.subTest(lines=lines):
                 raw, made, warned = checked(corpus.scan_lines(*corpus.RELEASE_BANDS, ocr=lines))
                 self.assertEqual((warned, first(raw)['hidden'], first(raw)['body']), ({'hidden_text': [1]}, hidden, 0))
-                self.assertIn('may have been checked against hidden text on page 1',
+                self.assertIn('may have been matched to hidden text on page 1',
                               pc.line_note(made, [{'text': 'A cited sentence.', 'page': 1}], True)['text'])
         # a sparse layer (57 hidden) beside a typed line in the body (59) fails the half, and the page falls back to the
         # picture rule: it may be a picture of a page
@@ -224,7 +224,7 @@ class KindTests(SimpleTestCase):
         # under words drawn as outlines leaves them drawn text
         raw, made, warned = checked(corpus.scan_lines(*corpus.RELEASE_BANDS))
         self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'picture': [1]}, 232, 0))
-        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a scan or photo of a page, so'))
         footer = 'Faxed 12/01/2026 14:32 by Made-up Clinic - Page 1 of 3'
         raw, _made, warned = checked(corpus.drawn(1500, caption=footer))
         self.assertEqual((warned, first(raw)['chars'], first(raw)['body']), ({'drawn_text': [1]}, 44, 0))
@@ -328,9 +328,9 @@ class KindTests(SimpleTestCase):
         block = ((54, 600, 'Sincerely,', 11, 0), (54, 560, 'Made-up Surgeon, MD', 11, 0))
         raw, made, warned = checked(corpus.scan_lines(*block, pixels=(1275, 1650), soft=True))
         self.assertEqual((warned, first(raw)['body'], first(raw)['cover']), ({'picture': [1]}, 27, 1.0))
-        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a scan or photo of a page.'))
         self.assertEqual(first(raw)['solid'], 0.0)  # no image that is not see-through covers it
-        self.assertIn('page 1, which may be a picture of a page,',
+        self.assertIn('page 1, which may be a scan or photo of a page,',
                       pc.line_note(made, [{'text': 'Made-up Surgeon, MD', 'page': 1}], False)['text'])
         # ...never nothing (D983's principle: a picture of a page saved with an alpha channel is see-through too, and a
         # stamp of 33 characters typed on it may be all its text), and surely one with no body text: a stamp under
@@ -338,7 +338,7 @@ class KindTests(SimpleTestCase):
         raw, made, warned = checked(corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026 BY MADE-UP CLINIC', 10, 0),
                                                       soft=True))
         self.assertEqual((warned, first(raw)['body']), ({'picture': [1]}, 33))
-        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a picture of a page.'))
+        self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 may be a scan or photo of a page.'))
         for name, data in (('an 18-character stamp', corpus.scan_lines((250, 400, 'RECEIVED 12/01/2026', 10, 0),
                                                                       soft=True)),
                            ('no text', corpus.scan_lines(soft=True)),
@@ -346,7 +346,7 @@ class KindTests(SimpleTestCase):
             with self.subTest(page=name):
                 raw, made, warned = checked(data)
                 self.assertEqual(warned, {'picture': [1]})
-                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a scan or photo of a page, so'))
 
     def test_text_shown_at_alpha_0_is_hidden(self):
         # refutation D976 (LOW): a text layer made invisible by a transparent graphics state (/ca 0 /CA 0) instead of
@@ -418,7 +418,7 @@ class KindTests(SimpleTestCase):
         self.assertAlmostEqual(first(raw)['dpi'], 300.0, places=3)
         raw, made, warned = checked(corpus.merged(corpus.scan(under=40), 0.5))
         self.assertEqual((warned, first(raw)['hidden'], first(raw)['chars']), ({'hidden_text': [1]}, 1836, 1836))
-        self.assertIn('checked against hidden text on page 1',
+        self.assertIn('matched to hidden text on page 1',
                       pc.line_note(made, [{'text': 'A cited sentence.', 'page': 1}], True)['text'])
         self.assertEqual(checked(corpus.merged(corpus.scan((1240, 1604)), 0.5))[2],
                          {'picture': [1], 'low_resolution': [1]})
@@ -491,7 +491,7 @@ class KindTests(SimpleTestCase):
         # the refutation's own input: a 1950x2700 picture drawn at (72, 72), 468 x 648 points - Word's largest
         raw, made, warned = checked(corpus.scan((1950, 2700), margin=72))
         self.assertEqual((warned, round(first(raw)['cover'], 3), first(raw)['dpi']), ({'picture': [1]}, 0.626, 300.0))
-        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:30], 'Page 1 is a picture of a page.')
+        self.assertEqual(pc.page_check(made)['warnings'][0]['text'][:36], 'Page 1 is a scan or photo of a page,')
         for name, margins in corpus.WORD_MARGINS.items():
             for pixels in ((1950, 2700), (2480, 3508)):  # a Letter-shaped and an A4-shaped scan, pasted into Word
                 with self.subTest(margins=name, pixels=pixels):
@@ -523,7 +523,7 @@ class KindTests(SimpleTestCase):
                 raw, made, warned = checked(data)
                 self.assertEqual(warned, {'picture': [1]})
                 self.assertEqual(round(first(raw)['images'], 3), share)
-                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a picture of a page.'))
+                self.assertTrue(pc.page_check(made)['warnings'][0]['text'].startswith('Page 1 is a scan or photo of a page, so'))
         self.assertEqual(first(checked(corpus.tiles(2, 2))[0])['dpi'], 300.0)  # its tiles' resolution
         # a received stamp typed on the pasted scan (18 characters, under DRAWN_CHARS) leaves its page one with no
         # machine-readable text: still a picture; a 26-character caption makes it a page with text (COVER_AREA)
@@ -563,7 +563,7 @@ class FileTests(SimpleTestCase):
         raw, made, _warned = checked(corpus.typed(lines=5, pages=205))
         self.assertEqual((raw['pages'], len(raw['page']), made['checked']), (205, 200, 200))
         self.assertEqual(pc.page_check(made)['state'], 'partly_checked')
-        self.assertEqual(pc.page_check(made)['text'], 'Pages 201–205 were not checked.')
+        self.assertEqual(pc.page_check(made)['text'], 'Pages 201–205 could not be looked at for scans or hidden text.')
 
     def test_the_pdfs_other_tests_build_read_as_their_pages_show(self):
         expected = {
@@ -694,7 +694,7 @@ class LimitTests(SimpleTestCase):
             part = pc._read(corpus.typed(pages=3), time.monotonic() + 0.5)  # the child's own reading, in-process
         self.assertEqual([item['read'] for item in part['page']], [True, False, False])
         self.assertTrue(part['late'])
-        self.assertEqual(pc.page_check(pc.record(part, SHA))['text'], 'Pages 2 and 3 were not checked.')
+        self.assertEqual(pc.page_check(pc.record(part, SHA))['text'], 'Pages 2 and 3 could not be looked at for scans or hidden text.')
 
     def test_a_page_past_the_deadline_mid_page_is_unread(self):
         visitor = pc._Visitor((0, 0, 612, 792), 0, 1.0, time.monotonic() - 1, {})

@@ -113,7 +113,7 @@ class SecondCheckLineTests(PhysicianReportScanCase):
         for words in ('45378', 'Line M1 · Modifiers: none', 'Needs your review', 'Decision needed',
                       'Reason: The second check read a diagnostic colonoscopy to the cecum.',
                       f'Second check: no verdict. {own}', '“colonoscopy to the cecum”',
-                      "The coding review's quotation, not checked against the document · Page 1",
+                      'Quoted by the coding review, not matched to the file word for word · Page 1',
                       '1 code line has no saved decision: 45378 (M1).'):
             self.assertIn(words, text)
         # once approved, the approved PDF lists it with who approved it
