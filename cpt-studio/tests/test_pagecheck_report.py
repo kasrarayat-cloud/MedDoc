@@ -235,7 +235,7 @@ class PdfTests(TestCase):
         index = customer.citation_index(round_)
         page_notes = {row['line']: customer.code_json(row, index, None, False, page_facts=FACTS)['page_note']
                       for row in customer.line_rows(round_)}
-        self.assertEqual(page_notes['L3'], {'kinds': [], 'pages': [], 'text': UNCITED})
+        self.assertEqual(page_notes['L3'], {'kinds': [], 'pages': [], 'text': UNCITED, 'reads': None})
         self.assertEqual({line for line, note in page_notes.items() if pagecheck.reported(note)}, {'L1', 'L2'})
         self.assertEqual(snap['release_3']['pages']['notes'],
                          {line: note for line, note in page_notes.items() if pagecheck.reported(note)})
@@ -392,7 +392,7 @@ class ReportStateTests(r.CustomerCase, TestCase):
                 uncited = {row['line'] for row in customer.line_rows(round_) if not customer.cited(row, index)}
                 self.assertEqual(uncited, {'L1', 'L3'} if citations is None else set())
                 self.assertEqual({line: note for line, note in self.api_notes(enc).items() if note},
-                                 {line: {'kinds': [], 'pages': [], 'text': UNCITED} for line in uncited})
+                                 {line: {'kinds': [], 'pages': [], 'text': UNCITED, 'reads': None} for line in uncited})
                 earlier = self.stored_by_release_44(enc, content=copy)
                 recorded = recorded_state(str(earlier.pk))
                 self.assertEqual(customer.report_state(enc.pk, round_, exports.PDF),
@@ -431,7 +431,8 @@ class ReportStateTests(r.CustomerCase, TestCase):
         Round.objects.filter(pk=round_.pk).update(context={**round_.context, 'icd10': 'on'})
         noted = ('The coding service did not locate the quotes for this diagnosis in the file, so they were not '
                  'checked against it. Compare them with the document before approving.')
-        self.assertEqual(self.api_notes(enc), {'L1': None, 'D1': {'kinds': [], 'pages': [], 'text': noted},
+        self.assertEqual(self.api_notes(enc), {'L1': None,
+                                               'D1': {'kinds': [], 'pages': [], 'text': noted, 'reads': None},
                                                'D2': None})
         status, made = self.post(enc)
         self.assertEqual(status, 201)

@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-16 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-18 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -275,7 +275,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-16');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-18');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -881,7 +881,8 @@ test('a Word document is viewed as the PDF the coding review read, with the note
   assert.equal(app.CONVERTED_NOTE, 'Shown as the PDF the coding review read (converted from the Word file).');
   const panel = dom(app.viewerPanel(doc)).one('section.viewer-panel');
   const children = panel.children.filter(child => typeof child !== 'string').map(child => child.attr('class') || child.attr('id'));
-  assert.deepEqual(children, ['viewer-toolbar', 'viewer-frame pdf-viewer', 'viewer-mark', 'viewer-note', 'viewer-bottom'],
+  // release 4.7: the chosen quote's second reading of the page image, on its own line after the mark's note
+  assert.deepEqual(children, ['viewer-toolbar', 'viewer-frame pdf-viewer', 'viewer-mark', 'viewer-read', 'viewer-note', 'viewer-bottom'],
     'the notes sit under the viewer: what a chosen quote marked, then that the PDF is a converted one');
   assert.equal(panel.one('div#documentViewer').attr('data-view-url'), doc.document.view_url);
   assert.equal(panel.all('iframe').length, 0);
@@ -2794,7 +2795,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-16', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-18', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });

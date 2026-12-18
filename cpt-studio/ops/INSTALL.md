@@ -985,7 +985,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-12-16`), which the server pins (specification 3.6), so that
+  customer-2026-12-18`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1239,8 +1239,9 @@ reinstall's preflight baseline.
 
 ## Release 3's features: on, off, and a specialty added (FEATURES-SPEC 9.9)
 
-Release 3 (FEATURES-SPEC R3-1) adds four settings, release 4.1 a fifth, `CMS_FACTS` (D-R41-5), and the specialty
-check a sixth, `SPECIALTY_CHECK` (D572; the six together are "the six" below). Each is a constant in
+Release 3 (FEATURES-SPEC R3-1) adds four settings, release 4.1 a fifth, `CMS_FACTS` (D-R41-5), the specialty
+check a sixth, `SPECIALTY_CHECK` (D572), and release 4.7's quote check a seventh, `QUOTE_CHECK` (R47-7; the seven
+together are "the seven" below). Each is a constant in
 `ops/install.py` beside `CODING_EFFORT`, written by `runtime_env` into every
 container it gives the coder's effort: the web and the worker of an `app` (the
 incoming web of a blue/green switch included), a `switch-back`'s earlier pair,
@@ -1256,6 +1257,16 @@ the worker starts with one.
 | `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein` and `bariatrics-weight-loss`, comma-separated with no spaces, each once |
 | `CMS_FACTS` | `CPT_STUDIO_CMS_FACTS` | `checker` (release 4.1, D-R41-5; releases 3.2 to 4 named no value, so settings.py's `off`) | `off`; `checker` (in a round coded with ICD-10 on, the checker is also told CMS's facts for the codes and modifiers the first coder wrote: **Release 4.1's reference facts**, below) |
 | `SPECIALTY_CHECK` (D572) | `CPT_STUDIO_SPECIALTY_CHECK` | `on` | `off` (nothing sent; every request as before); `record` (the specialty check runs and is recorded, and never stops a document - the fallback if the paid check shows too many false stops); `on` (a document that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) |
+| `QUOTE_CHECK` (release 4.7, R47-7) | `CPT_STUDIO_QUOTE_CHECK` | `on` | `off` (nothing sent; every request and every round's rows as before); `on` (one Fable second reading, per coding round, of the quotes that come from pages with no text layer - a picture of a page or drawn text: `studio/quotecheck.py` - and a ready line whose quotes were not every one read on its page waits for a person; nothing else changes) |
+
+Release 4.7: the quote check's own effort, `CPT_STUDIO_QUOTE_CHECK_EFFORT`, is given
+no value either (the coder's, `high`), and its default in the settings stays `off`.
+Its run (purpose `quote_check`) is CPT Studio's cost, counted on the Spending page
+and gated by the document's ceiling at its own send, never against a later coder
+send; it is kept out of `studio.jobs.PURPOSES`, so an unknown one never blocks an
+undo or a `switch-back`, and the operator reconciles it from the document's
+console page (its Quote check runs). No migration: a line's reading is a key of
+its stored row.
 
 D572: the specialty check's own effort, `CPT_STUDIO_SPECIALTY_CHECK_EFFORT`, is
 given no value by the installer: every install runs the coder's effort
@@ -1311,14 +1322,14 @@ test changes with it, in the same reviewed commit. `cptstudio/settings.py`'s
 defaults never move with it: they stay `off`, `off`, `high` and
 `gastroenterology`, release 2's behaviour, so the flags-off pins hold on every
 head (D-X-41).
-The `app` receipt records the six as `features`: the environment names and
+The `app` receipt records the seven as `features`: the environment names and
 the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated
 (`all` as `all`),
 beside `coding` - in the receipt of a success, in that of a blue/green switch
 that fails from S1 on, the step that starts the incoming web, whichever pair
 serves after its undo, and in that of a failure once the new pair runs (a
 refusal before S1 started nothing and records none). The post-check reads the
-same six names from the running web and worker (FEATURES-SPEC 9.6).
+same seven names from the running web and worker (FEATURES-SPEC 9.6).
 
 **At once, for the auto-answer: the answer hold (R3-13), with no deploy.** On
 the admin host's operator console, with the operator's second factor: `POST
@@ -1363,7 +1374,7 @@ declaration.**
    `docs/foundation/mutations/` (the ruled-act door's directory). It names the
    new revision, and its expected delta is **nothing but the image ids and the
    setting**: the web's and the worker's image ids; the changed key at its new
-   value in both containers' environment, the other five as they were; no
+   value in both containers' environment, the other six as they were; no
    migration applied (the change carries none: a revision with a migration the
    running one lacks is not a settings change, and stops here); no session
    ended; the clinical counts unchanged. Its HIPAA line is dated and
@@ -1380,15 +1391,15 @@ declaration.**
    out, a tab open across it is asked to reload, and coding pauses while the
    worker is handed over.
 5. **After**: the `app` receipt's `features` names the new value; the
-   post-check reads the six from the running containers and compares them with
+   post-check reads the seven from the running containers and compares them with
    the declaration. A difference the declaration does not name is the finding.
 
 **A `switch-back` does not undo a setting.** It starts the earlier pair with
-this installer's constants, the six as it gives every container (as it does
+this installer's constants, the seven as it gives every container (as it does
 the coder's effort), so after a settings change it returns the earlier image
 with the new value. The way back is the reverse change by the same procedure;
 for the auto-answer, the hold first, at once. A `switch-back` to release 2
-shows neither feature only because release 2 reads none of the six
+shows neither feature only because release 2 reads none of the seven
 (FEATURES-SPEC 9.7). Its close fails every round coded with an ICD-10 mode
 that is its document's latest and stands stopped or queued - a member's Stop,
 a round the close itself cancels, a queue left - so release 2 offers Retry, a
@@ -1405,7 +1416,7 @@ switch-back undone before its switch, an undo that leaves this revision's web
 serving or offers to keep it - names those rounds in its message: they keep
 Retry, not Resume, on this revision too (a recorded limit of an incident
 path).
-The `switch-back` receipt records the six it gave the earlier pair as
+The `switch-back` receipt records the seven it gave the earlier pair as
 `features`, as the `app` receipt does: in the receipt of a success, and in
 that of a failure from B2 on, the step that starts the earlier web (a refusal
 before it started nothing and records none).

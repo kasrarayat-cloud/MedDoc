@@ -65,7 +65,12 @@ warnings (the owner's D956 row 2 and D967) make it customer-2026-12-16, every co
 NEW_BUILD) - since its page draws the document's page check and each line's page note: a page of release 4.4 (the build
 of 2026-12-09, the installed one, now RELEASE_1_BUILD) left open across the install is told to reload, never approving a
 code without being shown that its quotes come from a picture of a page; release 4.3's build joins the builds named
-nowhere but here."""
+nowhere but here. Release 4.7's quote check (the owner's D1071) makes it customer-2026-12-18, every copy in one commit -
+the copy list git grep -l of release 4.5's value in the tree: the 22 files of VERSION_COPIES, this module and
+tests/test_bulk_refute17b.py (its NEW_BUILD) - since its page reads each quote's second reading of the page image
+(page_note.reads) and draws it beside the quote: a page of release 4.5 (the build of 2026-12-16, the installed one, now
+RELEASE_1_BUILD) left open across the install is told to reload, never approving a line without being shown what that
+reading found; release 4.4's build joins the builds named nowhere but here."""
 from __future__ import annotations
 
 import importlib.util
@@ -86,29 +91,31 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# Dictation's release of table sections and Auto mode (lane B; the lead's D795; the Excel release's was the build of
-# 2026-12-03, D544), kept by the merge of release 4.3 into lane B (D795: the release that lands second keeps its
-# own build): the build every copy names
-CURRENT_BUILD = 'customer-2026-12-16'  # release 4.5's page warnings
+# The build every copy names: release 4.7's quote check (the owner's D1071), after release 4.5's page warnings (the build
+# of 2026-12-16) and Dictation's release of table sections and Auto mode (lane B; the lead's D795: the build of
+# 2026-12-09, kept by the merge of release 4.3 into lane B - the release that lands second keeps its own build)
+CURRENT_BUILD = 'customer-2026-12-18'  # release 4.7's quote check
 # the bulk upload's first build (REFUTE-9's R9S-2, the lead's D637), named by every copy until repair 17b moved it (the
 # lead's D820 Q2 (8)): never installed, named nowhere but here now
 BULK_FIRST_BUILD = 'customer-2026-12-04'
-# The build before this one: release 4.3's - the bulk upload with its repair 17b (the lead's D820 Q2 (8)), installed
-# 2026-12-12 (the lead's D868) - the installed build, what a page left open across this release's install sends,
-# and the build a switch-back returns to (tests/test_bulk_contract.py, tests/test_dictation_client_build.py). The name is release 2's, when the build before was release 1's, and is kept so that
+# The build before this one: release 4.5's - the page warnings, installed 2026-12-17 (before it release 4.4's, installed
+# 2026-12-15, and release 4.3's, the bulk upload with its repair 17b, installed 2026-12-12: the lead's D868) - the
+# installed build, what a page left open across this release's install sends, and the build a switch-back returns to
+# (tests/test_bulk_contract.py, tests/test_dictation_client_build.py). The name is release 2's, when the build before was release 1's, and is kept so that
 # its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
 # build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-12-09'  # release 4.4's (Dictation's table sections and Auto mode), installed 2026-12-15
-RELEASE_43_BUILD = 'customer-2026-12-10'  # release 4.3's, the build before it: named nowhere but here
+RELEASE_1_BUILD = 'customer-2026-12-16'  # release 4.5's (the page warnings), installed 2026-12-17
+RELEASE_44_BUILD = 'customer-2026-12-09'  # release 4.4's, the build before it, installed 2026-12-15: named nowhere but here
+RELEASE_43_BUILD = 'customer-2026-12-10'  # release 4.3's, the build before that: named nowhere but here
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
-# release 2's, release 3's, release 4's, release 4.2's (the Excel release's) and release 4.3's, the build before this
-# one (the bulk upload's first build, never installed, between release 4.2's and release 4.3's: the build a
-# switch-back returns to stays last)
+# release 2's, release 3's, release 4's, release 4.2's (the Excel release's), release 4.3's, release 4.4's and release
+# 4.5's, the build before this one (the bulk upload's first build, never installed, between release 4.2's and release
+# 4.3's: the build a switch-back returns to stays last)
 BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
-                 'customer-2026-12-03', BULK_FIRST_BUILD, RELEASE_43_BUILD, RELEASE_1_BUILD)
+                 'customer-2026-12-03', BULK_FIRST_BUILD, RELEASE_43_BUILD, RELEASE_44_BUILD, RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

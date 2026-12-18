@@ -207,9 +207,12 @@ def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, wo
     (``note``: the line's, as the page shows it; ``pages``: how many pages the file has) carries short words after its
     locator - its OWN page's (``words``: the snapshot's, pagecheck.quote_words; refutation D976), never the line's
     first kind for every quote, and never "checked" for an uncited line (pagecheck.quote_short) - and never in the
-    row's details or its evidence reference, which the Excel file's check compares."""
+    row's details or its evidence reference, which the Excel file's check compares. Release 4.7 (R47-6): a quote the
+    quote check read again carries its second reading's words in their place (pagecheck.read_short: the note's 'reads',
+    by the quote's index - the note and item['quotes'] are customer._quoted's, in the same order) - "second reading of
+    the page image: ...", never a match with the file."""
     out = []
-    for quote in item['quotes']:
+    for position, quote in enumerate(item['quotes']):
         page = quote.get('page')
         if page:
             locator = f'Page {page}'
@@ -217,7 +220,7 @@ def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, wo
             locator = TEXT_LOCATOR if text_source else NO_PAGE
         if not verified:
             locator = f'{REVIEW_QUOTE} · {locator}'
-        short = pagecheck.quote_short(note, words, page, pages)
+        short = pagecheck.read_short(note, position) or pagecheck.quote_short(note, words, page, pages)
         if short:
             locator = f'{locator} · {short}'
         # a citation is the document's own words, printed as cleaned; the fallback quotation is the coding review's

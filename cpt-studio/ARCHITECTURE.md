@@ -442,6 +442,24 @@ already (`physician_report.REVIEW_QUOTE`), so the sentence would only say it aga
 notes alone, on the page and in the API; its PDF report prints what release 4.4's printed, so a stored one is never
 made again, nor counted, for them; the Excel file prints none of it either.
 
+Release 4.7's quote check (the owner's D1071; R47-1 to R47-9; `studio/quotecheck.py` and `studio/fable/quotecheck.py`).
+"Computed by code, never by a model" stays true of the page facts and the warnings; the quote check is a separate,
+named result: one Fable second reading, per coding round, of the quotes that come only from pages with no text layer
+(`pagecheck.reads_again`: uncited, the check ran, every quote's page a picture or drawn text - the one predicate the
+step and every surface read). It runs in the code job after the combination and the official list's holds and before
+the answer step's rules and both done writes; it sends one request - the coder's shape over the coder's own document
+block retitled 'Document' with citations off, the quotes and their pages and nothing else - through `jobs._send` with
+a refusal that ends the step and never the round; its purpose, `quote_check`, is outside `jobs.PURPOSES` (gated by the
+ceiling at its own send, counted on the Spending page, never against a later coder send, never a switch-back hazard).
+Code reads the reply's ids and four answer words only. Each line it covers keeps `page_reading` in its stored row (no
+migration), and a ready line whose quotes were not every one read on its page - a reading refused, failed, unknown,
+capped or not made included - moves to needs_review; nothing else changes, and the round is written done whatever ends
+the check. The surfaces read the reading back by the quote's index (`customer.quote_reads`, built in one loop with
+`quotes`): `page_note.reads` and its sentence, each quote's words on the page, in the viewer and after its locator in
+the PDF report (whose mark carries them); the console's round card shows its counts and, with the content open, each
+line's reading, and its runs are listed with their reconcile. Switched off (the settings' default) it sends nothing and
+every request and done write is as before.
+
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line
 is noted only where every citation page is `hidden_text`. A layer that rule misses (under 50 hidden characters, or
@@ -1030,7 +1048,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-16` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-18` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

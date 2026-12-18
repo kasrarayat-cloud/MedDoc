@@ -60,8 +60,8 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (audit, billing, bulk, customer, hosts, jobs, models, pagecheck, paging, read_audit, request_meta,
-               second_factor, security_events, sessions, specialty, spend, state)
+from . import (audit, billing, bulk, customer, hosts, jobs, models, pagecheck, paging, quotecheck, read_audit,
+               request_meta, second_factor, security_events, sessions, specialty, spend, state)
 from .fable import pricing
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
@@ -441,7 +441,10 @@ def round_view(round_, *, content=False) -> dict:
             'automatic_after': (models.CodingRound.objects.filter(pk=round_.automatic_from_id)
                                 .values_list('number', flat=True).first() if round_.automatic_from_id else None),
             # release 4.5: the page check, shown with the content closed (page_check_view; the round's own column)
-            'page_check': page_check_view(round_)}
+            'page_check': page_check_view(round_),
+            # release 4.7 (R47-5): the quote check - with the content closed its fixed words and counts, with it open
+            # each line's reading (studio.quotecheck.card: the round's own stored rows, no statement, never a quote)
+            'quote_check': quotecheck.card(round_, content=content)}
     if not content:
         return view
     done = round_.state == models.CodingRound.DONE
@@ -561,6 +564,9 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
             # D572: the Specialty check card (its verified words only with the content open) and the check's runs
             'specialty_card': specialty.card(rounds, content=content),
             'specialty_runs': [run_view(run, content=content) for run in specialty.runs_of(encounter)],
+            # release 4.7 (R47-5): the quote check's runs, each with its reconcile when its outcome is not known - they
+            # count on the Spending page and against no coding limit
+            'quote_check_runs': [run_view(run, content=content) for run in quotecheck.runs_of(encounter)],
             'decision_counts': sorted(actions.items()), 'decision_total': len(decisions),
             'answer_total': models.CodingAnswer.objects.filter(encounter_id=encounter.pk).count(),
             'decisions': decisions if content else [],
