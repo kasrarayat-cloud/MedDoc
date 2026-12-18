@@ -743,7 +743,12 @@ RELEASE_3_BLOBS = {
     # rest of the block reads, so a near miss that declares a time line waits as one that reads does; a block that
     # cannot be read at all keeps the unread block's rule; combine with ``anesthesia`` only; no coder request's bytes
     # move and no pin moves; it was f14424d0)
-    'studio/fable/result.py': 'f00f4a7fe797f000b74aeb346c1547805e98d907',
+    # (S2's sixth repair, R6-CLIN-3, 2026-12-18, the lead's D1088 - the rulings' Clarification 5: CPT Studio's own
+    # question for a waiting line, asked by an anesthesia round's waiting rule, is always its own question naming
+    # only that line (_Questions.apart) - never folded into a question with the same words, and none folded into
+    # it; every other question merges as before; combine with ``anesthesia`` only; no coder request's bytes move
+    # and no pin moves; it was f00f4a7f)
+    'studio/fable/result.py': '10759bf8d6bc6f26f668f4262adbfd361832defb',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

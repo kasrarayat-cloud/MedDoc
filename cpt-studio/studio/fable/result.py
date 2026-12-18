@@ -297,6 +297,18 @@ block's rule then adds only what it adds to any waiting line: CPT Studio's reaso
 (ANESTHESIA_UNREAD), no block on the row, and what was written kept in the problems. A block that cannot be read at
 all - none, no object, an object with no "kind" that is exactly that word - declares no kind, so its line keeps the
 unread block's rule alone (a ready one to a person). No code is read, and an answered round is read as before.
+
+S2's sixth repair (the lead's D1088, the rulings' Clarification 5). R6-CLIN-3: CPT Studio's own question for a
+waiting line - the one an anesthesia round's waiting rule asks about a waiting line no question names, after the DX
+round's questions - is always its own question, naming only that line (_Questions.apart): it never merges into
+another question whose words are the same, and no question merges into it. Asked through today's merge, it folded
+into a question of the round with the same text - a question of the reader's naming only a diagnosis line, in the
+words CPT Studio uses for the waiting line's code, then named the waiting line too, its lines no longer the DX
+round's (R3-CLIN-3) - and two waiting lines carrying one code were asked one question. Each now gets a question of
+its own in the same words, the page showing each with its own line. Every other question merges as before - the
+reader's, the checker's, the reviews' own and the DX round's fallback, CPT Studio's own question about a
+needs_answer line of the DX reading among them -, so every round that is not an anesthesia round is combined
+exactly as before.
 """
 from __future__ import annotations
 
@@ -767,7 +779,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     Studio's own; held for a person with DIRECTION_UNASKED in a round that asked the office nothing. S2's fifth repair,
     R5-CLIN-1 (Clarification 4): that kind is read from the block as written (_declared_kind), whether or not the rest
     of the block reads, so a near miss that declares a time line waits as one that reads does, its unread block's reason
-    and problem beside it; a block that cannot be read at all declares no kind and keeps the unread block's rule."""
+    and problem beside it; a block that cannot be read at all declares no kind and keeps the unread block's rule.
+    S2's sixth repair, R6-CLIN-3 (Clarification 5): CPT Studio's own question for a waiting line no question names is
+    always its own, naming only that line (_Questions.apart) - never folded into a question with the same words, and
+    none folded into it."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -945,7 +960,10 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # round does not ask yet is asked about it (R4-CLIN-1), after the DX round's questions - one question a text,
         # so two waiting lines' reviews writing the same words are asked it together, and never folded into a question
         # the DX round asks, which would change what it names (R3-CLIN-3) -; and one no question names - by its
-        # affects, its own question or an id - gets CPT Studio's own question, as any waiting line does
+        # affects, its own question or an id - gets CPT Studio's own question, as any waiting line does. S2's sixth
+        # repair, R6-CLIN-3 (the lead's D1088, Clarification 5): that question is always its own, naming only that
+        # line (_Questions.apart) - never folded into a question with the same words, the DX round's or another
+        # waiting line's, and none folded into it
         for row in codes:
             if row['line'] in waiting:
                 row['status'] = NEEDS_ANSWER
@@ -954,7 +972,7 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                 for text in own.get(row['line'], ()):
                     questions.add(text, [row['line']], 'checker')
                 if not questions.names(row['line']):
-                    questions.add(UNASKED_QUESTION.format(code=row['code']), [row['line']], 'studio')
+                    questions.apart(UNASKED_QUESTION.format(code=row['code']), [row['line']], 'studio')
         out['questions'] = questions.out()
     if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block onto its row, read leniently - last
         for row, value, block in zip(codes, written, blocks):
@@ -2031,6 +2049,17 @@ class _Questions:
             entry = self.by_text[folded] = _Entry(len(self.entries), text, folded, source)
             self.entries.append(entry)
         self._name(entry, lines, plain)
+        return entry
+
+    def apart(self, text: str, lines: list[str], source: str) -> _Entry:
+        """S2's sixth repair, R6-CLIN-3 (the lead's D1088, the rulings' Clarification 5), called only by an anesthesia
+        round's waiting rule, for CPT Studio's own question about a waiting line: a question asked now as its own,
+        naming ``lines`` alone by today's naming - never the question with the same text (folded), when there is one,
+        and never one a later question with that text is folded into: it is kept out of ``by_text``, the folded-text
+        index today's merge reads. Every other question is asked through add() and merges as before."""
+        entry = _Entry(len(self.entries), text, _folded(text), source)
+        self.entries.append(entry)
+        self._name(entry, lines, True)
         return entry
 
     def _name(self, entry: _Entry, lines: list[str], plain: bool):

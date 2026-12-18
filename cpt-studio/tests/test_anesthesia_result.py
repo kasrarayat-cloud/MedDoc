@@ -71,7 +71,14 @@
   word after a short abbreviation and its period or a Roman numeral and its colon - each leave the diagnoses unread,
   the reader unchanged; the texts now forbid each by a principle, not a list of forms
   (tests/test_anesthesia_prompts.py, SixthRepairTests), and the lens's two controls, labels the reader takes for no
-  marker, read exactly.
+  marker, read exactly. R6-CLIN-3 (CptStudiosOwnQuestionIsItsOwnTests: the lens's T2 and T4 kept as regression tests):
+  CPT Studio's own question for a waiting line no question names is always its own question, naming only that line -
+  never folded into a question with the same words, the reader's, the checker's, the DX round's or another waiting
+  line's, and none folded into it -, so every question of the reader's or the checker's names what it names in the
+  DX round of the same reads; every other question merges as before, the DX reading's own fallback question among
+  them. AnsweredRoundTests' round whose three waiting lines share one code, and WaitingStaysWaitingTests' control
+  whose three do, are amended on purpose: three questions in CPT Studio's words, one a line, where each pinned one
+  naming all three.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -727,15 +734,16 @@ class WaitingStaysWaitingTests(SimpleTestCase):
                          [['QK', 'P2'], ['QZ', 'P2'], ['P2'], ['QX', 'P2']])
         self.assertEqual(combined['codes'][0]['second_check']['verdict'], 'disagree')
         # the control: the same answers, the round asking the office one question - every waiting line waits, L3 among
-        # them (R4-CLIN-3), one no question names asked about by CPT Studio's own question
+        # them (R4-CLIN-3), each no question names asked about by CPT Studio's own question about it alone (S2's sixth
+        # repair, R6-CLIN-3, the lead's D1088; amended on purpose: one question named L2, L3 and M1)
         combined, state_ = self.outcome(lines, reviews, [missed],
                                         questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}])
         self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in combined['codes']],
                          [('L1', 'needs_answer', None), ('L2', 'needs_answer', None), ('L3', 'needs_answer', None),
                           ('M1', 'needs_answer', None)])
         self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
-                         [(DIRECTION, ['L1'], 'reader'), (result.UNASKED_QUESTION.format(code=TIME),
-                                                           ['L2', 'L3', 'M1'], 'studio')])
+                         [(DIRECTION, ['L1'], 'reader')] + [(result.UNASKED_QUESTION.format(code=TIME), [label], 'studio')
+                                                          for label in ('L2', 'L3', 'M1')])
         self.assertEqual(state_, state.AWAITING_ANSWER)
         # a question the checker alone asked is the round's question too
         checker_asks = [{**reviews[0], 'question_ids': ['C1']}] + reviews[1:]
@@ -1063,8 +1071,9 @@ class AnsweredRoundTests(SimpleTestCase):
 
     def test_an_answered_round_holds_no_waiting_line_for_a_person_whatever_it_asked(self):
         # WaitingStaysWaitingTests' round that asked nothing, made after an office answer: every waiting line waits - the
-        # disputed one, the one a review says needs an answer, the missed code -, one CPT Studio question about the
-        # code they share; the ready line stays ready
+        # disputed one, the one a review says needs an answer, the missed code -, each on CPT Studio's own question
+        # about it, naming it alone, in the same words for the code they share (S2's sixth repair, R6-CLIN-3, the
+        # lead's D1088; amended on purpose: one question named all three); the ready line stays ready
         lines = [self.line(TIME, 'needs_answer'), self.line(TIME, 'ready'), self.line(BLOCK, 'ready', kind='separate')]
         reviews = [self.review('L1', lines[0], 'disagree', status='needs_answer'),
                    self.review('L2', lines[1], 'agree', status='needs_answer'), self.review('L3', lines[2], 'agree')]
@@ -1079,8 +1088,8 @@ class AnsweredRoundTests(SimpleTestCase):
                                  [('L1', expected, reason), ('L2', expected, reason), ('L3', 'ready', None),
                                   ('M1', expected, reason)])
                 self.assertEqual([(q['text'], q['lines'], q['source']) for q in combined['questions']],
-                                 [(result.UNASKED_QUESTION.format(code=TIME), ['L1', 'L2', 'M1'], 'studio')]
-                                 if answered else [])
+                                 [(result.UNASKED_QUESTION.format(code=TIME), [label], 'studio')
+                                  for label in ('L1', 'L2', 'M1')] if answered else [])
                 self.assertEqual(derived(combined), state.AWAITING_ANSWER if answered else state.NEEDS_REVIEW)
                 self.assertEqual([decisions.allowed_actions(row, None, True) for row in combined['codes']],
                                  [[], [], ['approve', 'reject'], []] if answered else [['approve', 'reject']] * 4)
@@ -1748,3 +1757,147 @@ class SectionWordCostTests(SimpleTestCase):
         for line in ('- **Diagnosis pointers:** D1 first, then D2.', 'Art line: none placed.'):
             with self.subTest(line=line):
                 self.assertTrue(result.diagnosis_sections_read(reader, answer(line)))
+
+
+class CptStudiosOwnQuestionIsItsOwnTests(SimpleTestCase):
+    """S2's sixth repair, R6-CLIN-3 (the lead's D1088; the rulings' Clarification 5): CPT Studio's own question for a
+    waiting line - asked by an anesthesia round's waiting rule about a waiting line no question names, after the DX
+    round's questions - is always its own question, naming only that line: it never merges into another question whose
+    words are the same, and none merges into it. Through today's merge it folded into a question of the round with the
+    same text, which then named the waiting line too - a question of the reader's no longer naming what it names in the
+    DX round of the same reads (R3-CLIN-3) - and two waiting lines of one code shared one question. The lens's T2 and T4
+    (verify-r6-clinical/test_probe_r6_targeted.py) kept as regression tests, their inputs as the lens wrote them; every
+    other question merges as before (the control: the DX reading's own fallback question). Synthetic values in the code
+    shape, never coding advice."""
+
+    TEXT = result.UNASKED_QUESTION.format(code=CANDIDATE)  # CPT Studio's words for the lens's code, 00811
+
+    @staticmethod
+    def line(block, status='ready'):
+        """The lens's line(): a time line of the lens's code, its pricing modifier written before the office answered."""
+        return {'code': CANDIDATE, 'units': None, 'modifiers': ['QK', 'P2'], 'status': status, 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question': None, 'question_ids': [],
+                'diagnosis_pointers': ['D1'], 'anesthesia': block}
+
+    @staticmethod
+    def agree(label, item):
+        """The lens's agree(): a review of ``label`` stating exactly the line's own code, units, modifiers and status."""
+        return {'line': label, 'code': item['code'], 'verdict': 'agree', 'correct_code': item['code'],
+                'correct_units': item['units'], 'correct_modifiers': list(item['modifiers']),
+                'correct_status': item['status'], 'reason': 'Synthetic.', 'evidence': [{'quote': 'cold snare', 'page': 1}],
+                'question': None, 'question_ids': [], 'correct_diagnosis_pointers': ['D1']}
+
+    @staticmethod
+    def asked(out):
+        return [(q['id'], q['text'], q['lines'], q['codes'], q['source']) for q in out['questions']]
+
+    def test_t2_a_time_line_s_question_is_its_own_beside_the_reader_s_in_the_same_words(self):
+        # the lens's T2: the reader asks, naming only the diagnosis, a question whose words are CPT Studio's own question
+        # about the time line's code; the time line - agreed to, ready - waits in round 1 (the floor). CPT Studio's
+        # question for it folded into the reader's, which then named L1 and D1 where the DX round's names D1 alone
+        item = self.line(f.anesthesia())
+        reader = f.reader_result([item], diagnoses=[f.diagnosis('K63.5', 'needs_answer')],
+                                 questions=[{'id': 'Q1', 'question': self.TEXT, 'affects': ['D1']}])
+        checker = f.checker_result([self.agree('L1', item)],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', status='needs_answer')])
+        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=False)
+        dx = result.combine(reader, checker, diagnoses=True)
+        self.assertEqual(self.asked(dx), [('q1', self.TEXT, ['D1'], ['K63.5'], 'reader')])
+        self.assertEqual(self.asked(anes), [('q1', self.TEXT, ['D1'], ['K63.5'], 'reader'),
+                                            ('q2', self.TEXT, ['L1'], [CANDIDATE], 'studio')])
+        self.assertEqual(anes['questions'][:1], dx['questions'])  # the reader's question is the DX round's
+        self.assertEqual(anes['diagnoses'], dx['diagnoses'])
+        (row,) = anes['codes']
+        self.assertEqual((row['status'], row.get('studio_reason')), ('needs_answer', None))
+        self.assertEqual(dx['codes'][0]['status'], 'ready')
+        self.assertEqual(derived(anes), state.AWAITING_ANSWER)
+        self.assertEqual(decisions.allowed_actions(row, None, True), [])
+        # an answered round reads the line as the DX round does: the floor applies only before any office answer
+        answered = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
+        self.assertEqual(answered['questions'], dx['questions'])
+        self.assertEqual([without(row, 'anesthesia') for row in answered['codes']], dx['codes'])
+
+    def test_t4_a_missed_code_s_question_is_its_own_beside_the_reader_s_naming_no_line(self):
+        # the lens's T4, an answered round: the round-2 reader is shown CPT Studio's round-1 question verbatim among the
+        # practice's answers (prompts.practice_context) and asks it again naming no line; the checker adds the second
+        # provider's line with the same code, listed needs_answer. CPT Studio's question for M1 folded into the reader's,
+        # which then named M1 where the DX round's names no line (so it holds every ready line, D519)
+        item = self.line(f.anesthesia())
+        missed = {**self.line({**f.anesthesia(), 'provider': 'anesthesiologist'}), 'status': 'needs_answer',
+                  'modifiers': ['QK', 'P2']}
+        reader = f.reader_result([item], diagnoses=[f.diagnosis('Z12.11', 'ready')],
+                                 questions=[{'id': 'Q1', 'question': self.TEXT, 'affects': []}])
+        checker = f.checker_result([self.agree('L1', item)], missed=[missed],
+                                   diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        dx = result.combine(reader, checker, diagnoses=True)
+        self.assertEqual(self.asked(dx), [('q1', self.TEXT, [], [], 'reader')])
+        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=True)
+        self.assertEqual(self.asked(anes), [('q1', self.TEXT, [], [], 'reader'),
+                                            ('q2', self.TEXT, ['M1'], [CANDIDATE], 'studio')])
+        self.assertEqual(anes['questions'][:1], dx['questions'])
+        self.assertEqual(anes['diagnoses'], dx['diagnoses'])
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in anes['codes']],
+                         [('L1', 'needs_review', result.HELD_WHILE_AGREEING), ('M1', 'needs_answer', None)])
+        self.assertEqual(derived(anes), state.AWAITING_ANSWER)
+        self.assertEqual([decisions.allowed_actions(row, None, True) for row in anes['codes']],
+                         [['approve', 'reject'], []])
+        # round 1's reading of the same answers: the time line waits too (the floor), each on its own question
+        first = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=False)
+        self.assertEqual(self.asked(first), [('q1', self.TEXT, [], [], 'reader'),
+                                             ('q2', self.TEXT, ['L1'], [CANDIDATE], 'studio'),
+                                             ('q3', self.TEXT, ['M1'], [CANDIDATE], 'studio')])
+
+    def test_none_is_folded_into_it_a_later_waiting_line_s_review_question_in_those_words_is_its_own(self):
+        # round 1: two time lines of one code, both agreed to; L2's review writes CPT Studio's words for that code on
+        # itself. L1 waits on CPT Studio's own question; L2's review's question is asked about L2 alone, as the
+        # checker's (R4-CLIN-1), never folded into L1's - both had named one question, CPT Studio's
+        first, second = self.line(f.anesthesia()), self.line({**f.anesthesia(), 'provider': 'anesthesiologist'})
+        reader = f.reader_result([first, second], diagnoses=[f.diagnosis('Z12.11', 'ready')])
+        checker = f.checker_result([self.agree('L1', first), {**self.agree('L2', second), 'question': self.TEXT}],
+                                   diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        self.assertEqual(self.asked(anes), [('q1', self.TEXT, ['L1'], [CANDIDATE], 'studio'),
+                                            ('q2', self.TEXT, ['L2'], [CANDIDATE], 'checker')])
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in anes['codes']],
+                         [('L1', 'needs_answer', None), ('L2', 'needs_answer', None)])
+        self.assertEqual(derived(anes), state.AWAITING_ANSWER)
+
+    def test_two_waiting_lines_of_one_code_are_each_asked_their_own_question(self):
+        # round 1, the reader asking the office only about the diagnosis: two time lines of one code wait (the floor),
+        # each on CPT Studio's own question naming it alone, in the same words - the page shows each with its line
+        first, second = self.line(f.anesthesia()), self.line({**f.anesthesia(), 'provider': 'anesthesiologist'})
+        reader = f.reader_result([first, second], diagnoses=[f.diagnosis('K63.5', 'needs_answer', question_ids=['Q1'])],
+                                 questions=[{'id': 'Q1', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}])
+        checker = f.checker_result([self.agree('L1', first), self.agree('L2', second)],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', status='needs_answer')])
+        anes = result.combine(reader, checker, diagnoses=True, anesthesia=True)
+        dx = result.combine(reader, checker, diagnoses=True)
+        self.assertEqual(self.asked(anes), [('q1', 'Was the lesion confirmed?', ['D1'], ['K63.5'], 'reader'),
+                                            ('q2', self.TEXT, ['L1'], [CANDIDATE], 'studio'),
+                                            ('q3', self.TEXT, ['L2'], [CANDIDATE], 'studio')])
+        self.assertEqual(anes['questions'][:1], dx['questions'])
+        self.assertEqual([row['status'] for row in anes['codes']], ['needs_answer', 'needs_answer'])
+
+    def test_control_every_other_question_merges_as_before_the_dx_reading_s_own_fallback_among_them(self):
+        # a line the reader lists needs_answer, agreed to, that no question names gets CPT Studio's question in the DX
+        # reading itself (the DX round's fallback, release 2's merge): folded into the reader's question in its words,
+        # which then names the line and the diagnosis - in the DX round and in the anesthesia round alike, round 1 and
+        # answered: that question is the DX round's (R3-CLIN-3), never the waiting rule's, so it is left as it was
+        waiting = self.line(f.anesthesia(), status='needs_answer')
+        reader = f.reader_result([waiting], diagnoses=[f.diagnosis('K63.5', 'needs_answer')],
+                                 questions=[{'id': 'Q1', 'question': self.TEXT, 'affects': ['D1']}])
+        checker = f.checker_result([self.agree('L1', waiting)],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', status='needs_answer')])
+        dx = result.combine(reader, checker, diagnoses=True)
+        self.assertEqual(self.asked(dx), [('q1', self.TEXT, ['L1', 'D1'], [CANDIDATE, 'K63.5'], 'reader')])
+        for answered in (False, True):
+            with self.subTest(answered=answered):
+                anes = result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered)
+                self.assertEqual(anes['questions'], dx['questions'])
+                self.assertEqual([(row['line'], row['status']) for row in anes['codes']], [('L1', 'needs_answer')])
+        # and without anesthesia the waiting rule is never read, ``answered`` with it: the DX round's reading, and
+        # release 2's, which folds CPT Studio's question for L1 into the reader's question in its words
+        self.assertEqual(result.combine(reader, checker, diagnoses=True, answered=True), dx)
+        release_2 = result.combine(reader, checker, diagnoses=False)
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in release_2['questions']],
+                         [(self.TEXT, ['L1'], 'reader')])
