@@ -32,7 +32,10 @@ as amended by the owner's D461: code around Fable checks its output against the 
 with the list's sentence, and a D line the list rejects takes the second check's own code, still for a person, when
 every review of it names that code, the round asks nothing about the line (fable_result.asked_about; the lead's D519)
 and the list confirms it (fable_result.checked_diagnoses). Nothing else here holds,
-drops or changes a code or a status, and no approval is refused for what the list says.
+drops or changes a code or a status, and no approval is refused for what the list says - but release 4.7's quote check
+(studio.quotecheck, R47-4): a ready line whose quotes come from pages with no text layer moves to needs_review unless a
+second reading of the page images read every one of them on its page; it changes no code, unit, modifier or quote and
+no other status, and never fails, cancels or queues a round.
 
 The answer step (release 3, R3-11 and R3-12; lane A). With AUTO_ANSWER on, after the combination the round is written
 running with its codes and questions, the finder and the answer checker read its own document for the answers to its
@@ -167,20 +170,21 @@ INSURANCE = ('medicare', 'medicaid', 'commercial', 'unknown')
 QUEUE_DEADLINE = timedelta(minutes=120)
 REQUEUE_SECONDS = 2  # a job queued again (no free slot) waits this long in its thread
 STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead thread or process left 'running'
-# A running code job no thread of this process runs is taken for dead after this long: a round's seven sends of up to
+# A running code job no thread of this process runs is taken for dead after this long: a round's eight sends of up to
 # 96,000 output tokens each - the specialty check's three (D572: its two reads and its referee, studio.specialty), the
-# reader's, the checker's and, from release 3, the document search's two (R3-11) - at 960 s each at the slowest rate
-# measured (100 tokens a second, whatever the effort: the bound is max_tokens at that rate), and the document's
-# preparation: 7 x 960 + 70 = 6,790 s (D-F-20: 3,600 s before release 3, which covered the coder's two sends; 5,400 s
-# for release 3's four); release 4.5's page check adds at most its wait for the date stage's PDF turn and its bounded
-# parse (pagecheck.WAIT_SECONDS 150 + pagecheck.SECONDS 45): 6,985 s, still under this threshold (tests hold the sum).
+# reader's, the checker's, from release 3 the document search's two (R3-11) and, from release 4.7, the quote check's one
+# (studio.quotecheck, R47-1) - at 960 s each at the slowest rate measured (100 tokens a second, whatever the effort: the
+# bound is max_tokens at that rate), and the document's preparation: 8 x 960 + 70 = 7,750 s (D-F-20: 3,600 s before
+# release 3, which covered the coder's two sends; 5,400 s for release 3's four; 7,200 s for release 4.5's seven);
+# release 4.5's page check adds at most its wait for the date stage's PDF turn and its bounded parse
+# (pagecheck.WAIT_SECONDS 150 + pagecheck.SECONDS 45): 7,945 s, under this threshold (tests hold the sum).
 # A date job's own threshold (settings.STALE_RUNNING_SECONDS) is unchanged: its PDF read may now wait one page check's
 # child (at most 45 s) for the turn, and a job a thread of this process runs is never swept anyway (_live). Never below
 # the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
-# StopBoundTests holds the rule): a worker asked to stop sends neither a check's read nor an answer send
-# (worker_stopping), so a parked worker can still finish only one send in flight, or the coder's two. The worker's own
-# threads are never swept (_live).
-CODE_STALE_SECONDS = 7200
+# StopBoundTests holds the rule): a worker asked to stop sends neither a check's read, an answer send nor the quote
+# check's (worker_stopping), so a parked worker can still finish only one send in flight, or the coder's two. The worker's
+# own threads are never swept (_live).
+CODE_STALE_SECONDS = 8400
 RECONCILE_NOTE_CHARS = 12
 STOPPED_MESSAGE = 'Stopped by a workspace member; nothing more was sent.'
 BUSY_MESSAGE = 'Wait for processing to finish (or stop it) first.'
@@ -936,9 +940,15 @@ def _code(job, round_):
     # release 3 (R3-8): the second lookup; release 3.2 (D-R32-5): the official list read on the D lines
     found = _diagnosis_fields(round_, first, combined, checker, sections_read,
                               fable_result.asked_about(reader, checker)) if icd10 else {}
+    citations = fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10))
+    # release 4.7 (R47-1 to R47-4): the quote check - one Fable second reading of the quotes that come from pages with
+    # no text layer - after the combination and the official list's holds and before the answer step's rules and both
+    # done writes: it may only move a ready line to needs_review, and nothing it meets ends the round (studio.quotecheck;
+    # with the switch off it returns the very rows it was given, so the done write is release 4.6's)
+    from . import quotecheck  # here: studio.quotecheck imports this module
+    combined, found = quotecheck.step(job, round_, document, coder, combined, found, citations)
     written = dict(checker_result=checker, codes=combined['codes'], questions=combined['questions'],
-                   problems=combined['problems'],
-                   citations=fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10)), **found)
+                   problems=combined['problems'], citations=citations, **found)
     round_done = {'codes': len(combined['codes']), 'questions': len(combined['questions']),
                   **({'diagnoses': len(found['diagnoses'])} if icd10 else {})}  # coding.round_done's counts
     done = {'round': str(round_.pk), 'reader_run': str(reader_run.pk), 'checker_run': str(checker_run.pk),

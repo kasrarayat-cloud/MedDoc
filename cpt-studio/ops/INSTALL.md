@@ -3047,7 +3047,9 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   finishes at most one check send in flight, or the coder's two, never both. The
   coding job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
   below the stop timeout (release 3's answer step raised it to 5,400 s for a
-  round's four sends, D-F-20; D572 to 7,200 s for its seven), so the stale sweep
+  round's four sends, D-F-20; D572 to 7,200 s for its seven; release 4.7's quote
+  check, one more send a worker asked to stop never starts, to 8,400 s for its
+  eight), so the stale sweep
   never settles a stage a parked worker could still be finishing; a stage
   still running when the 3,600 s pass is killed with the worker and settled as
   any stage cut short (a send in flight recorded unknown, never sent again; the

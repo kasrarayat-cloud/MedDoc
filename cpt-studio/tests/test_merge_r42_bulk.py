@@ -125,11 +125,13 @@ class StoppedBatchFileTests(r.CustomerCase, TestCase):
 
 class RunLabelsTests(SimpleTestCase):
     def test_one_map_names_the_coders_the_date_reads_and_the_specialty_checks_runs(self):
+        # release 4.7 (R47-5): and the quote check's one
         self.assertEqual(operator.RUN_LABELS, {**jobs.PURPOSE_LABELS,
                                                dates.DATE_READER: 'Date of service read (the text)',
                                                dates.DATE_VIEWER: 'Date of service read (the pages as printed)',
                                                dates.DATE_REFEREE: 'Date of service referee',
-                                               **fable_specialty.RUN_LABELS})
+                                               **fable_specialty.RUN_LABELS,
+                                               'quote_check': 'Quote check (page images)'})
         tree = ast.parse((ROOT / 'studio' / 'operator.py').read_text(encoding='utf-8'))
         defined = [node for node in tree.body if isinstance(node, ast.Assign)
                    and any(isinstance(target, ast.Name) and target.id == 'RUN_LABELS' for target in node.targets)]
@@ -138,7 +140,9 @@ class RunLabelsTests(SimpleTestCase):
 
 class SpendingTests(r.CustomerCase, TestCase):
     def test_both_sides_runs_are_spending(self):
-        self.assertEqual(spend.SPENDING_PURPOSES, jobs.PURPOSES + dates.PURPOSES + fable_specialty.PURPOSES)
+        # release 4.7 (R47-5): the quote check's run counts on the Spending page, as the specialty check's do
+        self.assertEqual(spend.SPENDING_PURPOSES, jobs.PURPOSES + dates.PURPOSES + fable_specialty.PURPOSES
+                         + ('quote_check',))
 
     def test_the_average_counts_a_document_the_check_stopped_and_never_one_with_date_reads_alone(self):
         now = timezone.now()

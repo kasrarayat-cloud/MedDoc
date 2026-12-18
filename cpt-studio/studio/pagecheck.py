@@ -692,6 +692,28 @@ def report_mark(stored, lines=None) -> Optional[str]:
     return 'pages-' + hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:32]
 
 
+
+# --- release 4.7: the lines read again from the page images (the owner's D1071; R47-3) ---------------------------------
+
+def reads_again(stored, quotes, cited: bool) -> bool:
+    """Release 4.7 (R47-3): whether a line's quotes are read again from the page images (studio.quotecheck) - the one
+    predicate the quote check's step (studio.quotecheck.in_check) and every surface (studio.customer.page_note) read.
+    ``stored``: the round's page_facts; ``quotes``: the line's quotes as the page shows them (studio.customer.quotes);
+    ``cited``: whether they are the API's citations (studio.customer.cited). True when the line is uncited, the page check
+    ran, it has a quote, every quote names a page of the file and every such page is a picture (sure or maybe) or drawn
+    text (NO_TEXT_KINDS: a page with no machine-readable text) - line_note's NOTE_UNCHECKED branch with every page in
+    NO_TEXT_KINDS. Never a hidden-text or fill-in-box page alone, which has text; nor an unread, unflagged or typed one;
+    nor a line one of whose quotes names no page of the file (NOTE_POSSIBLE's)."""
+    if cited or not isinstance(quotes, (list, tuple)) or not quotes:
+        return False
+    found = readable(stored)
+    if found is None or not found['ok']:
+        return False
+    numbers = [item.get('page') if isinstance(item, dict) else None for item in quotes]
+    if not all(_page_number(n) is not None and n <= found['pages'] for n in numbers):
+        return False
+    return all(n in found['page'] and bool(set(found['page'][n]['kinds']) & set(NO_TEXT_KINDS)) for n in numbers)
+
 # --- the words' parts ------------------------------------------------------------------------------------------------
 
 def _runs(pages) -> list:

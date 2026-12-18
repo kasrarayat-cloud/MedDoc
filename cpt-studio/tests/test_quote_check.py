@@ -1,0 +1,515 @@
+"""Release 4.7 (R47-1 to R47-5, R47-7, R47-9; the build plan's 3.1 and 3.4-3.10, and 8): the quote check in the coding
+stage (studio.quotecheck, through the shipped path studio.jobs._code). Off by default: nothing sent, every request and
+done write as before. On: one request a pass, after the coder's two, for the lines whose quotes come only from pages with
+no text layer (studio.pagecheck.reads_again, the one predicate); each such line keeps its reading (page_reading) in its
+stored row, and a ready line whose quotes were not every one read on its page - a refused, failed, unknown, unread or
+capped reading included - moves to needs_review, nothing else of any row changing; the round is written done whatever
+ends the check. Its run is its own purpose, outside the coder's ceiling, reused for the very same request and never sent
+again when it may have been billed. Synthetic documents only (tests/support/pdf_corpus.py); no real AI call: every
+answer is the shared fake coder's."""
+import json
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from studio import customer, decisions, jobs, models, pagecheck, quotecheck, state
+from studio.fable import DECLINED, FAILED, TOO_LONG, UNAVAILABLE
+from studio.fable import client as fable_client
+from studio.fable import quotecheck as fq
+from tests.support import coding as f
+from tests.support import pdf_corpus as corpus
+
+Round, Run = models.CodingRound, models.ProviderRun
+ON = override_settings(QUOTE_CHECK='on')
+Q1, Q2, Q3 = 'Polyp removed by cold snare from the sigmoid colon.', 'No bleeding at the end.', 'Biopsies were taken.'
+
+
+def quote(text, page):
+    return {'quote': text, 'page': page}
+
+
+def line(code, status='ready', *evidence, question=None):
+    """A reader's code line with its own evidence quotes (the coding review's words and pages)."""
+    return {**f.code(code, status, question=question), 'evidence': list(evidence)}
+
+
+def plain_reader(result):
+    """A reader answer with one section per code and no citation: every quote is the coding review's own."""
+    blocks = [f.text_block('I read the whole note.\n')]
+    for number, item in enumerate(result.get('codes', []), start=1):
+        blocks += [f.text_block(f"\nLINE L{number} {item['code']}\n"), f.text_block('The note says so.')]
+    return f.message(blocks + [f.text_block(f.fenced(result))])
+
+
+def plain_checker(result):
+    blocks = [f.text_block('I read the whole note first.\n')]
+    for item in result.get('reviews', []):
+        blocks += [f.text_block(f"\nREVIEW {item['line']} {item['code']}\n"), f.text_block('It is documented.')]
+    return f.message(blocks + [f.text_block(f.fenced(result))])
+
+
+def agree(lines, *, verdicts=None):
+    verdicts = verdicts or {}
+    return f.checker_result([f.review(item['code'], verdicts.get(f'L{number}', 'agree'), line=f'L{number}',
+                                      status=item['status'] if item['status'] != 'needs_answer' else 'needs_answer')
+                             for number, item in enumerate(lines, start=1)])
+
+
+def outcome(state_, kind, *, sent=True, status=None):
+    return fable_client.Outcome(state=state_, sent=sent, failure_kind=kind, http_status=status, error='synthetic')
+
+
+class QuoteCheckCase(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.originals = tempfile.TemporaryDirectory()
+        cls.override = override_settings(ORIGINALS_DIR=Path(cls.originals.name))
+        cls.override.enable()
+        cls.drawn = corpus.joined(corpus.drawn(), corpus.drawn())  # two pages whose words are drawn shapes
+        cls.mixed = corpus.joined(corpus.typed(), corpus.drawn())  # page 1 typed, page 2 drawn
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.override.disable()
+        cls.originals.cleanup()
+        super().tearDownClass()
+
+    def setUp(self):
+        self.ws = f.workspace()
+        self.user = f.member(self.ws)
+
+    def document(self, data=None, **values):
+        self.enc = f.encounter(self.ws, self.user, service_date=values.get('service_date', '2026-10-05'),
+                               insurance=values.get('insurance', 'medicare'), title=values.get('title', 'Synthetic'))
+        self.rev = f.upload(self.enc, self.user, data=self.drawn if data is None else data,
+                            filename=values.get('filename', 'synthetic-note.pdf'))
+        return self.rev
+
+    def fake(self, lines, *, check=None, verdicts=None, cited=False, coder=f.FakeCoder, **kwargs):
+        reader = f.reader_result(lines)
+        made = f.reader_message if cited else plain_reader
+        checked = f.checker_message if cited else plain_checker
+        return coder(reader=f.succeeded(made(reader)), checker=kwargs.pop('checker', None)
+                     or f.succeeded(checked(agree(lines, verdicts=verdicts))), quote_check=check, **kwargs)
+
+    def code(self, fake, trigger=Round.UPLOAD, *, start=True):
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            if start:
+                jobs.start_round(self.enc, self.rev, trigger, self.user)
+            job = jobs.claim_next()
+            jobs.run_job(job)
+        round_ = jobs.latest_round(self.enc)
+        round_.refresh_from_db()
+        return round_
+
+    def rows(self, round_):
+        return {row['line']: row for row in round_.codes}
+
+    def check_runs(self, enc=None):
+        return list(Run.objects.filter(encounter=enc or self.enc, purpose=fq.PURPOSE).order_by('created_at', 'pk'))
+
+    def checked_events(self, enc=None):
+        return list(models.AuditEvent.objects.filter(encounter=enc or self.enc, event=quotecheck.EVENT)
+                    .order_by('created_at', 'pk'))
+
+    def assertHeldUnread(self, round_, why, lines=('L1',)):
+        self.assertEqual(round_.state, Round.DONE)
+        rows = self.rows(round_)
+        for name in lines:
+            with self.subTest(line=name, why=why):
+                reading = rows[name][quotecheck.KEY]
+                self.assertEqual(reading['why'], why)
+                self.assertTrue(all(answer == fq.NOT_READ for answer in reading['quotes'] if answer is not None))
+                self.assertEqual((rows[name]['status'], reading['held']), ('needs_review', True))
+
+
+class SwitchTests(QuoteCheckCase):
+    def test_off_by_default_nothing_is_sent_and_nothing_written(self):
+        self.assertEqual(settings.QUOTE_CHECK, 'off')
+        self.assertEqual(settings.QUOTE_CHECK_MODES, quotecheck.MODES)
+        self.document()
+        round_ = self.code(self.fake([line('45385', 'ready', quote(Q1, 1))]))  # no quote_check answer: never sent
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertNotIn(quotecheck.KEY, self.rows(round_)['L1'])
+        self.assertEqual(self.rows(round_)['L1']['status'], 'ready')
+        self.assertEqual(self.check_runs(), [])
+        self.assertEqual(self.checked_events(), [])
+
+    @override_settings(QUOTE_CHECK='maybe')
+    def test_a_value_outside_the_switch_is_refused(self):
+        with self.assertRaises(ImproperlyConfigured):
+            quotecheck.mode()
+
+    def test_the_decidable_statuses_are_decisions(self):
+        self.assertEqual(quotecheck.DECIDABLE, decisions.DECIDABLE)
+
+    def test_with_no_line_in_the_check_every_request_and_done_write_is_as_before(self):
+        # the differential: the switch off, and on over a round with no line in the check (cited lines on drawn pages,
+        # and uncited lines on a typed page): the coder's requests and counts, and the done write, are the same
+        made = {}
+        for name, data, cited, page in (('cited', None, True, 1), ('typed page', 'mixed', False, 1)):
+            for switch in ('off', 'on'):
+                with self.subTest(case=name, switch=switch), override_settings(QUOTE_CHECK=switch):
+                    self.document(self.mixed if data == 'mixed' else None)
+                    fake = self.fake([line('45385', 'ready', quote(Q1, page)), line('45380', 'ready', quote(Q2, page))],
+                                     cited=cited)
+                    round_ = self.code(fake)
+                    self.assertEqual(fake.roles(), ['reader', 'checker'])
+                    made[(name, switch)] = (
+                        [(fable_client.canonical(request.params), request.sha256) for _, request in fake.calls],
+                        [fable_client.canonical(fable_client.count_params(request)) for request in fake.counts],
+                        json.dumps([round_.codes, round_.diagnoses, round_.citations, round_.questions,
+                                    round_.problems, round_.state], sort_keys=True, default=str))
+            self.assertEqual(made[(name, 'off')][2], made[(name, 'on')][2])
+            self.assertEqual(len(made[(name, 'off')][1]), 2)
+        self.assertEqual(self.check_runs(), [])
+
+
+@ON
+class ReadingTests(QuoteCheckCase):
+    def test_every_quote_on_its_page_holds_nothing_and_keeps_each_reading(self):
+        self.document()
+        lines = [line('45385', 'ready', quote(Q1, 1)), line('45380', 'ready', quote(Q2, 2), quote(Q3, 2))]
+        fake = self.fake(lines, check=f.quote_check_answering('as_written', {Q3: 'other_words'}))
+        round_ = self.code(fake)
+        self.assertEqual((round_.state, fake.roles()), (Round.DONE, ['reader', 'checker', 'quote_check']))
+        self.assertEqual(len(fake.counts), 3)  # the check's own free count, after the coder's two
+        rows = self.rows(round_)
+        self.assertEqual(rows['L1'][quotecheck.KEY], {'v': 1, 'quotes': ['as_written'], 'why': '', 'held': False})
+        self.assertEqual(rows['L2'][quotecheck.KEY], {'v': 1, 'quotes': ['as_written', 'other_words'], 'why': '',
+                                                     'held': False})
+        self.assertEqual([rows[name]['status'] for name in ('L1', 'L2')], ['ready', 'ready'])  # in other words: on it
+        runs = self.check_runs()
+        self.assertEqual([(run.state, run.purpose, run.scope['round']) for run in runs],
+                         [(Run.SUCCEEDED, 'quote_check', str(round_.pk))])
+        self.assertNotIn('quote_check', jobs.PURPOSES)
+        events = self.checked_events()
+        self.assertEqual(len(events), 1)
+        self.assertEqual({key: value for key, value in events[0].data.items() if key != 'round'},
+                         {'lines': 2, 'quotes': 3, 'as_written': 2, 'other_words': 1, 'not_on_page': 0,
+                          'unreadable': 0, 'not_read': 0, 'held': 0, 'reason': ''})
+        self.assertEqual(events[0].data['round'], str(round_.pk))
+
+    def test_a_quote_not_on_its_page_holds_its_ready_line_and_nothing_else(self):
+        lines = [line('45385', 'ready', quote(Q1, 1)), line('45380', 'ready', quote(Q2, 2)),
+                 line('45378', 'not_supported', quote(Q3, 2))]
+        made = {}
+        for switch in ('off', 'on'):
+            with override_settings(QUOTE_CHECK=switch):
+                self.document()
+                check = f.quote_check_answering('as_written', {Q1: 'not_on_page', Q2: 'unreadable'})
+                made[switch] = self.rows(self.code(self.fake(lines, check=check, verdicts={'L2': 'disagree'})))
+        before, after = made['off'], made['on']
+        self.assertEqual([before[name]['status'] for name in ('L1', 'L2', 'L3')],
+                         ['ready', 'needs_review', 'not_supported'])
+        self.assertEqual(after['L1']['status'], 'needs_review')  # held: toward a person
+        self.assertEqual(after['L1'][quotecheck.KEY], {'v': 1, 'quotes': ['not_on_page'], 'why': '', 'held': True})
+        self.assertEqual(after['L2']['status'], 'needs_review')  # already a person's: no other status moves
+        self.assertEqual(after['L2'][quotecheck.KEY], {'v': 1, 'quotes': ['unreadable'], 'why': '', 'held': False})
+        self.assertNotIn(quotecheck.KEY, after['L3'])  # not_supported: never checked
+        for name in ('L1', 'L2', 'L3'):  # every other key of every row is as the switch off writes it
+            with self.subTest(line=name):
+                self.assertEqual({key: value for key, value in after[name].items() if key not in ('status', 'page_reading')},
+                                 {key: value for key, value in before[name].items() if key != 'status'})
+                self.assertNotIn('studio_reason', after[name])
+        # the held line stays decidable and keeps the document in the queue
+        self.enc.refresh_from_db()
+        self.assertEqual(self.enc.state, state.NEEDS_REVIEW)
+        self.assertIn('needs_review', decisions.DECIDABLE)
+
+    def test_a_needs_answer_line_is_not_checked(self):
+        self.document()
+        lines = [line('45385', 'needs_answer', quote(Q1, 1), question='Was a snare used?')]
+        round_ = self.code(self.fake(lines))  # no quote_check answer: never sent
+        self.assertNotIn(quotecheck.KEY, self.rows(round_)['L1'])
+        self.assertEqual(self.check_runs(), [])
+
+    def test_a_shared_quote_is_asked_once_and_takes_one_answer_on_every_line(self):
+        self.document()
+        lines = [line('45385', 'ready', quote(Q1, 1), quote('  ', 1)), line('45380', 'ready', quote(Q1.replace(' ', '  '), 1))]
+        fake = self.fake(lines, check=f.quote_check_answering('not_on_page'))
+        rows = self.rows(self.code(fake))
+        sent = fake.calls[-1][1]
+        text = sent.stored['messages'][0]['content'][1]['text']
+        listed = json.loads(text[text.index('['):text.index('\n\nRead ')])
+        self.assertEqual(listed, [{'id': 'Q1', 'page': 1, 'quotation': Q1}])
+        self.assertEqual(rows['L1'][quotecheck.KEY]['quotes'], ['not_on_page', None])  # a blank quote: None
+        self.assertEqual(rows['L2'][quotecheck.KEY]['quotes'], ['not_on_page'])
+        self.assertTrue(rows['L1'][quotecheck.KEY]['held'] and rows['L2'][quotecheck.KEY]['held'])
+
+    def test_a_mixed_line_and_a_typed_line_are_not_checked_a_drawn_one_is(self):
+        self.document(self.mixed)
+        lines = [line('45385', 'ready', quote(Q1, 2)), line('45380', 'ready', quote(Q2, 1)),
+                 line('45378', 'ready', quote(Q3, 1), quote(Q1, 2)), line('43239', 'ready', quote(Q2, 3))]
+        fake = self.fake(lines, check=f.quote_check_answering('as_written'))
+        rows = self.rows(self.code(fake))
+        self.assertEqual([name for name in ('L1', 'L2', 'L3', 'L4') if quotecheck.KEY in rows[name]], ['L1'])
+        self.assertIn('\n\nRead page 2 of the document as printed.', fake.calls[-1][1].stored['messages'][0]['content'][1]['text'])
+
+    def test_the_request_carries_the_quotes_and_their_pages_and_nothing_else(self):
+        markers = {'practice': 'Zqpracticemarker Clinic', 'member': 'zqmembermarker', 'title': 'Zqtitlemarker note',
+                   'file': 'zqfilemarker.pdf', 'reason': 'Zqreasonmarker documents it.'}
+        self.ws = f.workspace(markers['practice'])
+        self.user = f.user(markers['member'])
+        models.Membership.objects.create(user=self.user, workspace=self.ws, role=models.Membership.REVIEWER)
+        self.document(title=markers['title'], filename=markers['file'], service_date='2026-07-19',
+                      insurance='medicaid')
+        lines = [{**line('45385', 'ready', quote(Q1, 1)), 'reason': markers['reason'], 'modifiers': ['59']}]
+        fake = self.fake(lines, check=f.quote_check_answering('as_written'))
+        round_ = self.code(fake)
+        request = fake.calls[-1][1]
+        stored = fable_client.canonical(request.stored).decode()
+        for marker in (*markers.values(), 'zqfilemarker', '2026-07-19', 'medicaid', 'Medicaid', '45385', '"L1"',
+                       'ready', 'needs_review', '"59"'):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker.lower(), stored.lower())
+        block = request.stored['messages'][0]['content'][0]
+        self.assertEqual((block['title'], 'citations' in block), ('Document', False))
+        self.assertEqual(block['source'], fake.calls[0][1].stored['messages'][0]['content'][0]['source'])
+        self.assertIn(json.dumps(Q1), request.stored['messages'][0]['content'][1]['text'])
+        self.assertEqual(round_.state, Round.DONE)
+
+
+@ON
+class FailClosedTests(QuoteCheckCase):
+    """Every way the check can end without its reading leaves each line in it not read, with why, and holds the ready
+    ones; the round is written done (never failed, cancelled or queued again for the check)."""
+
+    LINES = [line('45385', 'ready', quote(Q1, 1))]
+
+    def run_with(self, check=None, **kwargs):
+        self.document()
+        return self.code(self.fake(self.LINES, check=check, **kwargs))
+
+    def test_the_run_kinds(self):
+        for why, check in (
+                (FAILED, outcome('failed', FAILED, status=500)),
+                (DECLINED, f.succeeded(f.quote_check_message({'Q1': 'as_written'}, stop='refusal'))),
+                (TOO_LONG, f.succeeded(f.quote_check_message({'Q1': 'as_written'}, stop='max_tokens'))),
+                (UNAVAILABLE, outcome('not_sent', UNAVAILABLE, sent=False)),
+                ('unknown', mock.Mock(side_effect=RuntimeError('synthetic: the coder raised'))),
+                ('reply', f.succeeded(f.message([f.text_block('Q1 is on the page.')])))):
+            round_ = self.run_with(check)
+            self.assertHeldUnread(round_, why)
+            self.assertEqual(len(self.check_runs()), 1)
+            self.assertEqual(self.checked_events()[0].data['reason'], why)
+
+    def test_a_hold_set_after_the_coders_sends(self):
+        def checker(request):
+            first = Run.objects.filter(encounter=self.enc).order_by('created_at').first()
+            models.InterpreterHold.objects.create(reason='auth', http_status=401, vendor_status='authentication_error',
+                                                  violations=[], run=first)
+            return f.succeeded(plain_checker(agree(self.LINES)))
+        self.assertHeldUnread(self.run_with(checker=checker), 'hold')
+        self.assertEqual(self.check_runs(), [])
+
+    def test_a_failed_count(self):
+        class CountFails(f.FakeCoder):
+            def count_input_tokens(self, request):
+                return None if request.stored['system'] == fq.SYSTEM else super().count_input_tokens(request)
+        self.assertHeldUnread(self.run_with(f.quote_check_answering(), coder=CountFails), 'busy')
+        self.assertEqual(self.check_runs(), [])
+
+    @override_settings(DOCUMENT_CEILING_USD='8.8')  # the coder's two pass ($8.544, then $8.760); the check's would not
+    def test_the_ceiling_at_its_own_send(self):
+        self.assertHeldUnread(self.run_with(f.quote_check_answering()), 'ceiling')
+        self.assertEqual(self.check_runs(), [])
+
+    def test_no_free_slot(self):
+        taken, real = [], jobs._take_slot
+
+        def slot():
+            taken.append(1)
+            if len(taken) == 3:
+                raise jobs.Requeue('every provider slot is in use')
+            return real()
+        with mock.patch.object(jobs, '_take_slot', slot):
+            round_ = self.run_with(f.quote_check_answering())
+        self.assertHeldUnread(round_, 'busy')
+
+    def test_a_members_stop(self):
+        def checker(request):
+            models.Encounter.objects.filter(pk=self.enc.pk).update(stopped_at=timezone.now())
+            return f.succeeded(plain_checker(agree(self.LINES)))
+        self.assertHeldUnread(self.run_with(f.quote_check_answering(), checker=checker), 'stopped')
+
+    def test_the_worker_stopping(self):
+        stopping = []
+
+        def checker(request):
+            stopping.append(True)
+            return f.succeeded(plain_checker(agree(self.LINES)))
+        with jobs.worker_stop_signal(lambda: bool(stopping)):
+            round_ = self.run_with(f.quote_check_answering(), checker=checker)
+        self.assertHeldUnread(round_, 'stopping')
+        self.assertEqual(self.check_runs(), [])
+
+    def test_an_exception_inside_the_step(self):
+        with mock.patch.object(fq, 'request', side_effect=RuntimeError('synthetic')):
+            self.assertHeldUnread(self.run_with(f.quote_check_answering()), 'error')
+
+    def test_no_quote_that_can_be_sent(self):
+        self.LINES = [line('45385', 'ready', quote('x' * (fq.QUOTE_CHARS + 1), 1))]
+        self.assertHeldUnread(self.run_with(), 'unsent')
+        self.assertEqual(self.check_runs(), [])
+
+    def test_an_outcome_that_could_not_be_recorded(self):
+        real = jobs._finish_run
+
+        def finish(run, outcome_, **kwargs):
+            if run.purpose == fq.PURPOSE:
+                raise RuntimeError('synthetic: the write failed')
+            return real(run, outcome_, **kwargs)
+        with mock.patch.object(jobs, '_finish_run', finish):
+            round_ = self.run_with(f.quote_check_answering())
+        self.assertHeldUnread(round_, 'unknown')
+        self.assertEqual([run.state for run in self.check_runs()], [Run.UNKNOWN])
+
+
+@ON
+class ReuseTests(QuoteCheckCase):
+    LINES = [line('45385', 'ready', quote(Q1, 1))]
+
+    def test_a_resume_after_a_reading_sends_nothing_and_reads_the_same(self):
+        self.document()
+        first = self.code(self.fake(self.LINES, check=f.quote_check_answering('not_on_page')))
+        Round.objects.filter(pk=first.pk).update(state=Round.CANCELLED)
+        fake = self.fake(self.LINES)  # nothing may be sent: neither the coder's reads nor the check
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.resume(self.enc, self.user)
+        again = self.code(fake, start=False)
+        self.assertEqual((again.pk, again.state, fake.roles()), (first.pk, Round.DONE, []))
+        self.assertEqual(self.rows(again)['L1'][quotecheck.KEY], self.rows(first)['L1'][quotecheck.KEY])
+        self.assertEqual(len(self.check_runs()), 1)
+
+    def test_a_kept_run_that_may_have_been_billed_is_never_sent_again(self):
+        for state_, why in ((Run.UNKNOWN, 'unknown'), (Run.SENDING, 'unknown')):
+            with self.subTest(state=state_):
+                self.document()
+                first = self.code(self.fake(self.LINES, check=f.quote_check_answering()))
+                Run.objects.filter(pk=self.check_runs()[0].pk).update(state=state_, reconciled_at=None)
+                fake = self.fake(self.LINES)  # a Retry reads afresh, and never sends the check again
+                Round.objects.filter(pk=first.pk).update(state=Round.FAILED, failure_kind=FAILED)
+                with mock.patch.object(fable_client, 'coder', return_value=fake):
+                    jobs.retry(self.enc, self.user)
+                round_ = self.code(fake, start=False)
+                self.assertEqual(fake.roles(), ['reader', 'checker'])
+                self.assertHeldUnread(round_, why)
+                self.assertEqual(len(self.check_runs()), 1)
+
+    def test_a_later_round_reuses_the_same_quotes_and_sends_once_for_others(self):
+        self.document()
+        first = self.code(self.fake(self.LINES, check=f.quote_check_answering()))
+        for lines, sends in ((self.LINES, 0), ([line('45385', 'ready', quote(Q2, 2))], 1)):
+            Round.objects.filter(encounter=self.enc).update(state=Round.FAILED, failure_kind=FAILED)
+            fake = self.fake(lines, check=f.quote_check_answering())
+            with mock.patch.object(fable_client, 'coder', return_value=fake):
+                jobs.retry(self.enc, self.user)
+            round_ = self.code(fake, start=False)
+            self.assertNotEqual(round_.pk, first.pk)
+            self.assertEqual(fake.roles().count('quote_check'), sends)
+            self.assertEqual(self.rows(round_)['L1'][quotecheck.KEY]['quotes'], ['as_written'])
+        self.assertEqual(len(self.check_runs()), 2)
+
+
+class DiagnosisTests(SimpleTestCase):
+    """The step over a diagnosis row (ICD-10 on): a D line in the check is read and held as a code line is."""
+
+    def test_a_diagnosis_in_the_check_is_held_and_one_outside_is_not(self):
+        facts = pagecheck.record({'ok': True, 'pages': 2, 'fields': 0, 'xfa': False, 'late': False,
+                                  'page': [page(1, chars=0, paints=1500, turn=[0, 0, 0, 0]), page(2)]}, 'e' * 64)
+        codes = [{'line': 'L1', 'code': '45385', 'status': 'ready', 'evidence': [quote(Q1, 2)]}]
+        diagnoses = [{'line': 'D1', 'code': 'K63.5', 'status': 'ready', 'evidence': [quote(Q2, 1)]},
+                     {'line': 'D2', 'code': 'K57.30', 'status': 'ready', 'evidence': [quote(Q3, 2)]}]
+        round_ = SimpleNamespace(pk='r', revision_id='v', page_facts=facts)
+        with override_settings(QUOTE_CHECK='on'), \
+                mock.patch.object(quotecheck, '_reading', return_value=({'Q1': 'not_on_page'}, '')) as reading, \
+                mock.patch.object(quotecheck, '_audit'):
+            combined, found = quotecheck.step(None, round_, None, None, {'codes': codes, 'questions': []},
+                                              {'diagnoses': diagnoses, 'diagnosis_reference': {}}, {})
+        sent = reading.call_args.args[4]
+        self.assertEqual(sent, [{'id': 'Q1', 'page': 1, 'quotation': Q2}])
+        self.assertEqual(combined['codes'], codes)  # page 2 is typed: not in the check
+        self.assertEqual(found['diagnoses'][0]['status'], 'needs_review')
+        self.assertEqual(found['diagnoses'][0][quotecheck.KEY], {'v': 1, 'quotes': ['not_on_page'], 'why': '',
+                                                                 'held': True})
+        self.assertEqual(found['diagnoses'][1], diagnoses[1])
+        self.assertEqual(found['diagnosis_reference'], {})
+        self.assertEqual(diagnoses[0]['status'], 'ready')  # the rows given are never changed in place
+
+
+def page(n, **facts):
+    base = {'n': n, 'read': True, 'chars': 1500, 'hidden': 0, 'cover': 0.0, 'dpi': None, 'paints': 0,
+            'turn': [1500, 0, 0, 0], 'rotate': 0, 'wide': False, 'widgets': 0}
+    return {**base, **facts}
+
+
+SCAN = {'chars': 0, 'cover': 1.0, 'dpi': 300.0, 'turn': [0, 0, 0, 0]}
+MAYBE = {'chars': 300, 'hidden': 0, 'body': 120, 'cover': 1.0, 'dpi': 300.0, 'turn': [300, 0, 0, 0]}
+DRAWN = {'chars': 0, 'paints': 1500, 'turn': [0, 0, 0, 0]}
+OCR = {'chars': 1400, 'hidden': 1400, 'cover': 1.0, 'dpi': 300.0}
+FIELDS = {'widgets': 3}
+
+
+class TriggerTests(SimpleTestCase):
+    """R47-3: reads_again is line_note's NOTE_UNCHECKED branch with every quote's page in NO_TEXT_KINDS, over a grid of
+    lines and pages; and the step's selection is the same rule (in_check, over customer.quotes and customer.cited)."""
+
+    def facts(self, *, unread=False, total=None):
+        pages = [page(1), page(2, **SCAN), page(3, **DRAWN), page(4, **OCR), page(5, **FIELDS), page(6, **MAYBE),
+                 page(7, **{**SCAN, 'widgets': 2})]
+        if unread:
+            pages.append({'n': 8, 'read': False})
+        return pagecheck.record({'ok': True, 'pages': total or len(pages), 'fields': 0, 'xfa': False, 'late': False,
+                                 'page': pages}, 'e' * 64)
+
+    def test_the_grid(self):
+        records = {'checked': self.facts(), 'unread page': self.facts(unread=True),
+                   'partly checked': self.facts(total=12), 'not checked': pagecheck.record(
+                       {'ok': False, 'error': 'time', 'pages': 7}, 'e' * 64), 'none': None}
+        page_sets = [(), (1,), (2,), (3,), (4,), (5,), (6,), (7,), (8,), (2, 3), (2, 1), (3, 4), (6, 3), (2, None),
+                     (None,), (99,), (12,), (2, 2), (0,), ('2',)]
+        seen = set()
+        for record_name, stored in records.items():
+            found = pagecheck.readable(stored)
+            for numbers in page_sets:
+                quotes = [{'text': f'Quote {index}.', 'page': n} for index, n in enumerate(numbers)]
+                for cited in (False, True):
+                    note = pagecheck.line_note(stored, quotes, cited)
+                    unchecked = (note is not None and note['text'].startswith('The quotes for this code come from')
+                                 and found is not None and found['ok']
+                                 and all(set(found['page'][n]['kinds']) & set(pagecheck.NO_TEXT_KINDS)
+                                         for n in note['pages']))
+                    with self.subTest(record=record_name, pages=numbers, cited=cited):
+                        self.assertEqual(pagecheck.reads_again(stored, quotes, cited), unchecked)
+                        seen.add(unchecked)
+        self.assertEqual(seen, {True, False})
+        stored = self.facts()
+        for numbers, expected in (((2,), True), ((3,), True), ((6,), True), ((7,), True), ((2, 3, 6), True),
+                                  ((4,), False), ((5,), False), ((1,), False), ((2, 1), False), ((2, None), False)):
+            with self.subTest(pages=numbers):
+                self.assertEqual(pagecheck.reads_again(stored, [{'text': 'q', 'page': n} for n in numbers], False),
+                                 expected)
+
+    def test_the_steps_selection_is_the_surfaces_rule(self):
+        stored = self.facts()
+        rows = [{'line': f'L{index}', 'code': '45385', 'status': status, 'evidence': [quote(Q1, n) for n in numbers]}
+                for index, (numbers, status) in enumerate(
+                    (((2,), 'ready'), ((3,), 'needs_review'), ((2,), 'needs_answer'), ((2,), 'not_supported'),
+                     ((1,), 'ready'), ((2, 1), 'ready'), ((4,), 'ready'), ((2,), 'ready')), start=1)]
+        citations = {'L8': [{'text': 'Cited words.', 'page': 2, 'source': 'reader'}]}
+        index = customer.citations_index(citations)
+        chosen = [row['line'] for row in rows if quotecheck.in_check(row, index, stored)]
+        self.assertEqual(chosen, ['L1', 'L2'])
+        for row in rows:
+            with self.subTest(line=row['line']):
+                self.assertEqual(quotecheck.in_check(row, index, stored),
+                                 row['status'] in decisions.DECIDABLE and pagecheck.reads_again(
+                                     stored, customer.quotes(row, index), customer.cited(row, index)))

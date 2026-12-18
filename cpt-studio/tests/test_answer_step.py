@@ -2195,18 +2195,22 @@ class StopSignalTests(SimpleTestCase):
             self.assertTrue(jobs.worker_stopping())
         self.assertFalse(jobs.worker_stopping())
 
-    def test_the_stale_seconds_cover_a_rounds_seven_sends(self):
+    def test_the_stale_seconds_cover_a_rounds_eight_sends(self):
         from studio.fable import docx_package
+        from studio.fable import quotecheck as fable_quotecheck
         from studio.fable import specialty as fable_specialty
 
-        self.assertEqual(jobs.CODE_STALE_SECONDS, 7200)  # D-F-20's 5,400 s; D572 (N2): the specialty check's three
-        self.assertEqual(jobs.stale_threshold(jobs.CODE), 7200)
-        # the rule (lane A2's refutation round 1, stop-4; D-X-57: the rule is tested, not the value): a round's seven
-        # sends - the specialty check's three (D572), the coder's two and the answer step's two - of max_tokens at the
-        # slowest rate measured (100 tokens a second), and the document's preparation, fit
+        # D-F-20's 5,400 s; D572 (N2): the specialty check's three, 7,200 s; release 4.7 (R47-1): the quote check's one
+        self.assertEqual(jobs.CODE_STALE_SECONDS, 8400)
+        self.assertEqual(jobs.stale_threshold(jobs.CODE), 8400)
+        # the rule (lane A2's refutation round 1, stop-4; D-X-57: the rule is tested, not the value): a round's eight
+        # sends - the specialty check's three (D572), the coder's two, the answer step's two and the quote check's one
+        # (release 4.7: its purposes are in no jobs.PURPOSES, so the sum names its tuple by hand - without it the rule
+        # reads seven and passes for the wrong reason) - of max_tokens at the slowest rate measured (100 tokens a
+        # second), and the document's preparation, fit
         slowest = 100
-        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
-        self.assertEqual(sends, 7)
+        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES) + len(fable_quotecheck.PURPOSES)
+        self.assertEqual(sends, 8)
         self.assertLessEqual(sends * fable_client.MAX_TOKENS / slowest + docx_package.CONVERT_SECONDS,
                              jobs.CODE_STALE_SECONDS)
 

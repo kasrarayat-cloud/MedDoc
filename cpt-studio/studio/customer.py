@@ -1116,8 +1116,14 @@ def retry_now(encounter, round_, running: bool, withdrawn: bool) -> bool:
 
 def citation_index(round_) -> dict:
     """{line: [(text, page)]} of the round's citations, each line's reader citations then its checker's."""
+    return citations_index(round_.citations)
+
+
+def citations_index(citations) -> dict:
+    """citation_index's reading of a round's ``citations`` as stored - or, release 4.7, as the coding stage is about
+    to store them (studio.quotecheck reads its lines' quotes before the done write, by this one rule)."""
     index: dict = {}
-    citations = round_.citations if isinstance(round_.citations, dict) else {}
+    citations = citations if isinstance(citations, dict) else {}
     for key, items in citations.items():
         if not isinstance(key, str) or not isinstance(items, list):
             continue

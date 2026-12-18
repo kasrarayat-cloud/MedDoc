@@ -117,11 +117,15 @@ class WhereItRunsTests(PageCheckCase):
                 self.assertEqual((round_.state, round_.page_facts), (Round.DONE, None))
 
     def test_the_time_budget_still_covers_a_round(self):
-        # the rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse
-        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
+        # the rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse - and,
+        # release 4.7, the quote check's one send, whose purpose is in no jobs.PURPOSES, named by hand (without it the
+        # sum would read 6,985 s and pass for the wrong reason)
+        from studio.fable import quotecheck as fable_quotecheck
+
+        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES) + len(fable_quotecheck.PURPOSES)
         worst = (sends * fable_client.MAX_TOKENS / 100 + docx_package.CONVERT_SECONDS + pagecheck.WAIT_SECONDS
                  + pagecheck.SECONDS)
-        self.assertEqual(worst, 6985)
+        self.assertEqual(worst, 7945)
         self.assertLessEqual(worst, jobs.CODE_STALE_SECONDS)
 
 

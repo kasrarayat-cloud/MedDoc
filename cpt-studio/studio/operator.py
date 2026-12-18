@@ -63,6 +63,7 @@ from django.views.decorators.csrf import csrf_protect
 from . import (audit, billing, bulk, customer, hosts, jobs, models, pagecheck, paging, read_audit, request_meta,
                second_factor, security_events, sessions, specialty, spend, state)
 from .fable import pricing
+from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 from .fable import specialty as fable_specialty
 from .storage import OriginalCorrupted
@@ -75,11 +76,13 @@ UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
 # What the console calls each run it shows: the coder's four sends (jobs.PURPOSE_LABELS, D-X-68), the bulk upload's
 # three date reads (studio.dates: A, B and the referee C) and, from D572, the specialty check's three
 # (studio.fable.specialty.RUN_LABELS), kept apart so jobs.PURPOSE_LABELS stays the coder's own (tests/test_answer_holds.py
-# pins it to studio_run_round3's four purposes). One map: the merge of main's release 4.2 into the bulk upload met two
-# definitions of it, the later of which would have dropped the date reads' labels.
+# pins it to studio_run_round3's four purposes), and from release 4.7 the quote check's one (R47-5:
+# studio.fable.quotecheck.RUN_LABELS). One map: the merge of main's release 4.2 into the bulk upload met two definitions
+# of it, the later of which would have dropped the date reads' labels.
 RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read (the text)',
               bulk.DATE_VIEWER: 'Date of service read (the pages as printed)',
-              bulk.DATE_REFEREE: 'Date of service referee', **fable_specialty.RUN_LABELS}
+              bulk.DATE_REFEREE: 'Date of service referee', **fable_specialty.RUN_LABELS,
+              **fable_quotecheck.RUN_LABELS}
 DONE = {'reconciled': 'The reconciliation was recorded.', 'retried': 'A new coding round was queued.',
         'released': 'The standing holds were released.'}
 
