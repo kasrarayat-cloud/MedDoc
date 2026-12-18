@@ -387,6 +387,21 @@ the field left out does (_said); it stated another value until then, which kept 
 though its review agreed and stated correct_status ready of that very code (D-R32-1 (b)). Every other reader reads
 such a value as it read it, the gap named beside it, and an item whose code is so written is no line, its marker the
 gap's (R10-1).
+
+S2's eleventh repair (the lead's D1108, the rulings' Clarification 10). R11-1: a list a gap broke has lost its places
+from the first item the gap took on. In the reader's diagnoses, the checker's missed codes or its missed diagnoses, an
+item a named gap took - no object, its code left out or in another shape - may hold several lines (a list inside the
+list, a list of codes, one text naming several codes) or push the later items down a place, so a reply written from
+the complete answer names lines past the list's end, or lines that are there with another code. A section marker of
+that list's letter naming the taken item's line or any later one, that no line places, is the gap's (GapLines.takes,
+_taken_place) and stands where that line's marker would, still repeating nothing and rising; until then only the
+taken item's own label was, so such a reply's sections read as unread and D-X-134 kept a reader's not_supported
+diagnosis not_supported though a complete, placed review disputed it. A marker naming a line before that item, or one
+a line places (its label and its code), reads as before; a quote is filed under a line only where its marker's label
+and code are that line's (_section_events), and a diagnosis review belongs only to the D line holding its code
+(_dx_place; an unplaced one reaches every D and E line, D-X-52) - so reading the sections past a broken list files no
+quote and places no review on another line's code. The combination, the corrections and the citations take that one
+reading (round_reads, gap_lines). Every round that is not an anesthesia round is read exactly as before.
 """
 from __future__ import annotations
 
@@ -910,7 +925,11 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     S2's tenth repair (the lead's D1105, the rulings' Clarification 9; module docstring), with ``anesthesia`` alone:
     every value present in a shape the form does not give its key is a gap, as a missing key is (R10-2: form_gaps),
     and what a review states of its line so written states nothing (_said), never another value; ``sections_read`` and
-    ``reader_read`` are those studio.jobs reads past the gaps (R10-1: round_reads)."""
+    ``reader_read`` are those studio.jobs reads past the gaps (R10-1: round_reads).
+
+    S2's eleventh repair (the lead's D1108, the rulings' Clarification 10; module docstring), with ``anesthesia`` alone:
+    studio.jobs reads the sections past a list a gap broke from the first item it took on (R11-1: round_reads,
+    GapLines.takes)."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
                         anesthesia=anesthesia, answered=answered)[0]
 
@@ -1334,13 +1353,22 @@ def form_reads(reader: object, checker: object, sections_read: bool, reader_read
 class GapLines(NamedTuple):
     """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9): the lines of a round that a named gap
     took away (gap_lines) - a section marker naming one of them, which no line of the answers can place, is the gap's,
-    never an unplaced marker (_sections_read, _taken_place)."""
+    never an unplaced marker (_sections_read, _taken_place). S2's eleventh repair, R11-1 (the lead's D1108, the
+    rulings' Clarification 10): a list a gap broke has lost its places from the first item the gap took on - that item
+    may hold several lines (a list inside the list, a list of codes, one text naming several codes) or push the later
+    items down a place -, so the lines it took are that item's and every later one of its list (takes)."""
     lists: frozenset  # the letters of the lists a gap took away whole: left out, renamed, or written as no list
     labels: frozenset  # the labels of the items a gap took away: no object, or their code left out or not text
 
     def takes(self, label: str) -> bool:
-        """Whether a named gap took away the line ``label`` names (its whole list, or that item)."""
-        return label[:1] in self.lists or label in self.labels
+        """Whether a named gap took away the line ``label`` names: every line of a list it took whole; and (S2's
+        eleventh repair, R11-1) in a list it broke, the line of the first item it took and every later one - a line
+        past the list's end, or one that is there with another code, among them -, never a line before that item."""
+        letter, number = label[:1], label[1:]
+        if letter in self.lists:
+            return True
+        first = min((int(taken[1:]) for taken in self.labels if taken[:1] == letter), default=None)
+        return first is not None and number.isascii() and number.isdigit() and int(number) >= first
 
 
 # S2's tenth repair (R10-1): the lists whose lines a section marker names and a gap can take away - the reader's
@@ -1357,7 +1385,9 @@ def gap_lines(reader: object, checker: object) -> GapLines:
     diagnoses (E): every line of a list left out or renamed (GAP_KEY) or written as something that is neither a list nor
     null (GAP_LIST: what the readers read of it - a single diagnosis read as a list of one - places its own markers as
     before), and the line of an item that is no object (GAP_OBJECT) or whose code is left out (GAP_KEY) or - S2's tenth
-    repair, R10-2 - written in a shape the form does not give it, a list, an object or a number (GAP_TEXT). A list
+    repair, R10-2 - written in a shape the form does not give it, a list, an object or a number (GAP_TEXT); and (S2's
+    eleventh repair, R11-1, the lead's D1108, the rulings' Clarification 10) every later line of a list such an item
+    broke (GapLines.takes: the list has lost its places from that item on). A list
     present and empty or null, and a code written as null or as text that names no code, are no gap and take nothing: a
     marker naming such a line cannot be placed, as before. The reader's code lines and the reviews' lines are never
     taken (an answer whose codes or reviews cannot be read cannot be shown). ``reader`` and ``checker``: the answers as
@@ -1390,8 +1420,11 @@ def round_reads(reader_message: object, checker_message: object, reader: object,
     is the gap's, never an unplaced marker), then folded by form_reads - so a gap that is the checker's alone, every
     other marker placed, reads as Clarification 8 says (each D line no less review than the complete reading of what is
     there gives it), whether the reply's analysis names the line the gap took or not, while sections that cannot be
-    read for any other reason read as before (D-X-83, D-X-134). Every other round's reading is exactly as before.
-    ``reader`` and ``checker``: the two answers as read (read_reader, read_checker)."""
+    read for any other reason read as before (D-X-83, D-X-134). S2's eleventh repair, R11-1 (the lead's D1108, the
+    rulings' Clarification 10): a list a gap broke has lost its places from the first item the gap took on, so the
+    lines past it a reply names - past the list's end, or there with another code - are the gap's too (GapLines.takes).
+    Every other round's reading is exactly as before. ``reader`` and ``checker``: the two answers as read (read_reader,
+    read_checker)."""
     taken = gap_lines(reader, checker) if anesthesia else None
     sections_read = diagnosis_sections_read(reader_message, checker_message, taken=taken)
     reader_read = reader_sections_read(reader_message, taken=taken)
@@ -2651,7 +2684,9 @@ def _sections_read(text: str, role: str, codes: dict[str, str], taken: Optional[
     name (citations'). ``taken`` (S2's tenth repair, R10-1, the lead's D1105, the rulings' Clarification 9; given only
     in an anesthesia round): the lines a named gap took away (gap_lines) - a marker that is exactly one of the answer's
     own, naming such a line, is the gap's, never an unplaced marker, and stands where that line's marker would, so it
-    still repeats nothing and rises (_taken_place); every other line reads as before. Without it every answer reads as
+    still repeats nothing and rises (_taken_place); every other line reads as before. S2's eleventh repair, R11-1 (the
+    lead's D1108, the rulings' Clarification 10): in a list a gap broke, such a line is the first item the gap took and
+    every later one (GapLines.takes), a marker no line places naming it the gap's. Without it every answer reads as
     before."""
     final = final_answer(text)
     limit = final[1] if final is not None else len(text)
@@ -2735,17 +2770,22 @@ def _place(line: str, role: str, codes: dict[str, str]) -> Optional[tuple[int, i
 
 def _taken_place(line: str, role: str, codes: dict[str, str], taken: GapLines) -> Optional[tuple[int, int]]:
     """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9), read only in an anesthesia round
-    (_sections_read with ``taken``): _place's (kind's place, label's number) for a line that is exactly one of the
-    answer's own markers - its kind's word, a label of that kind's letter and a code, as _place reads them - naming a
-    label that none of ``codes`` holds only because a named gap took its line away (``taken``, gap_lines): the marker is
-    the gap's, already named in the problems, and stands where that line's marker would. Its code is not compared: the
-    gap took the line, or the line's code. Else None - a marker naming a line no gap took, or a line that is there with
-    another code, cannot be placed, as before."""
+    (_sections_read with ``taken``, for a line _place placed nowhere): _place's (kind's place, label's number) for a
+    line that is exactly one of the answer's own markers - its kind's word, a label of that kind's letter and a code,
+    as _place reads them - that no line of ``codes`` places only because a named gap took its line away (``taken``,
+    gap_lines): the marker is the gap's, already named in the problems, and stands where that line's marker would. Its
+    code is not compared: the gap took the line, or the line's code. S2's eleventh repair, R11-1 (the lead's D1108, the
+    rulings' Clarification 10): in a list a gap broke, a marker naming the line of the first item it took or any later
+    one (GapLines.takes) - a line past the list's end, or one that is there with another code, the item having held
+    several lines or pushed the later ones down a place - is the gap's; until then only a label none of ``codes`` held,
+    the taken item's own, was, so the markers of a reply written for the complete answer left its sections unread.
+    Else None - a marker naming a line no gap took, a line before that item among them, cannot be placed, as before (a
+    marker a line places - its label and its code - is _place's, read as before)."""
     for pattern, marks in ((_MARKER, _ROLE_MARKS[role]), (_DX_MARKER, _DX_ROLE_MARKS[role])):
         found = pattern.fullmatch(line)
         if found and marks.get(found.group(1)) == found.group(2)[0]:
             label = found.group(2)
-            if label not in codes and taken.takes(label):
+            if taken.takes(label):  # S2's eleventh repair (R11-1): whether or not a line holds that label
                 return _SECTION_ORDER[role].index(found.group(1)), int(label[1:])
             return None
     return None

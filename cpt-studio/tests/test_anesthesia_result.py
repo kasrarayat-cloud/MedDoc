@@ -137,6 +137,14 @@
   states nothing, never another value, so the round reads as the same answer with that key left out; null still
   nothing there. CombineTests' unread block written as no object is amended on purpose: the gap named after its line's
   'as written' one.
+- S2's eleventh repair (the lead's D1108; the rulings' Clarification 10). R11-1 (ABrokenListLosesItsPlacesTests: the
+  eleventh re-attack's repro and shift probes kept, with F1's and F1b's two and three missed diagnoses and the rich
+  five-diagnosis fixture, round 1 and the answered round): a list a gap broke has lost its places from the first item
+  the gap took on - a reply's markers, written for the complete answer, naming that item's line or a later one (past
+  the list's end, or there with another code) that no line places are the gap's, so D2 (rich: D3 and D4) goes to a
+  person as the complete answer gives it; a marker before the item, or one a line places, reads as before; the
+  reader's diagnoses broken the same ways place no review and file no quote on another line's code; the missed codes
+  so broken cannot be shown, as before.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -3435,3 +3443,298 @@ class ShapeGapTests(SimpleTestCase):
         for written in (None, {**f.anesthesia(), 'kind': 'block'}):
             self.assertEqual(result.form_gaps(MissingKeyTests.set_at(reader, ('codes', 1, 'anesthesia'), written),
                                               checker), [])
+
+
+# S2's eleventh repair (the lead's D1108; the rulings' Clarification 10): the eleventh re-attack's answers
+# (verify-r11/lens_common.py, test_r11_repro.py, test_r11_shift.py), read here and through the job path
+# (tests/test_anesthesia_mode.py) - synthetic values in the code shape, never coding advice
+MORE_MISSED = ('K62.1', 'K59.00')  # a second and a third missed diagnosis's codes (the first is K57.30)
+# never less review than the complete answer: toward a person or the office's answer, never away (MissingKeyTests')
+TOWARD = MissingKeyTests.TOWARD
+BROKEN_LISTS = ('wrapped in one more list', 'one item whose code is the list of every code',
+                'one text item naming every code', 'a leading item that is no object')
+
+
+def with_missed_diagnoses(checker, count):
+    """A copy of ``checker`` listing ``count`` missed diagnoses - its first (K57.30), then one of each MORE_MISSED code,
+    each a copy of the first - so that its reply carries DXMISSED E1 .. E<count>."""
+    out = json.loads(json.dumps(checker))
+    first = out['missed_diagnoses'][0]
+    out['missed_diagnoses'] = [first] + [{**json.loads(json.dumps(first)), 'code': code}
+                                         for code in MORE_MISSED[:count - 1]]
+    return out
+
+
+def rich_round():
+    """(reader, checker) - the eleventh re-attack's rich fixture (verify-r11/lens_common.rich): every key of both
+    anesthesia forms, every list holding items - six code lines, five diagnoses, two missed codes and two missed
+    diagnoses. L1 a time line ready (Q1, the direction question), L2 ready, L3 not_supported agreed, L4 not_supported
+    disputed (disagree), L5 not_supported whose agreeing review states correct_status ready (D-R32-1 (b)), L6 the same
+    code as L1 for the second provider (the once-rule), ready; D1 ready, D2 not_supported agreed, D3 not_supported
+    disputed, D4 not_supported held (agree, correct_status ready), D5 needs_answer agreed; E1, E2. In the complete
+    answer D3 and D4 go to a person and D2 stays not_supported."""
+    def line(code, status, block, *, units=None, modifiers=(), question_ids=(), pointers=('D1',)):
+        return {'code': code, 'units': units, 'modifiers': list(modifiers), 'status': status,
+                'reason': 'Synthetic.', 'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                'question_ids': list(question_ids), 'diagnosis_pointers': list(pointers), 'anesthesia': block}
+
+    def review(label, item, **over):
+        return {'line': label, 'code': item['code'], 'verdict': 'agree', 'correct_code': item['code'],
+                'correct_units': item['units'], 'correct_modifiers': list(item['modifiers']),
+                'correct_status': item['status'], 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': [],
+                'correct_diagnosis_pointers': list(item['diagnosis_pointers']), 'correct_anesthesia': item['anesthesia'],
+                **over}
+
+    def diagnosis(code, status):
+        return {'code': code, 'status': status, 'reason': 'Synthetic.',
+                'evidence': [{'quote': f.DX_QUOTE, 'page': 1}], 'question_ids': []}
+
+    def dx_review(label, code, verdict, correct_status, listed):
+        return {**diagnosis(code, listed), 'line': label, 'verdict': verdict, 'correct_code': code,
+                'correct_status': correct_status}
+
+    no_time = f.anesthesia('no_time', segments=(), minutes=None)
+    codes = [line(TIME, 'ready', f.anesthesia(provider='anesthesiologist'), modifiers=['QK', 'P2'],
+                  question_ids=['Q1']),
+             line(QUALIFYING, 'ready', f.anesthesia('qualifying', segments=(), minutes=None, procedure=None), units=1),
+             line(CANDIDATE, 'not_supported', f.anesthesia(provider='anesthesiologist'), pointers=()),
+             line('00813', 'not_supported', no_time, pointers=()),
+             line('01922', 'not_supported', no_time, pointers=()),
+             line(TIME, 'ready', f.anesthesia(provider='crna'), modifiers=['QX', 'P2'], question_ids=['Q1'])]
+    reader = {'document_kind': 'synthetic anesthesia record', 'services_found': ['anesthesia for a colonoscopy'],
+              'codes': codes,
+              'diagnoses': [diagnosis('Z12.11', 'ready'), diagnosis('K63.5', 'not_supported'),
+                            diagnosis('D12.5', 'not_supported'), diagnosis('I10', 'not_supported'),
+                            diagnosis('K64.9', 'needs_answer')],
+              'documentation_problems': ['The record is not signed.'],
+              'questions': [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1', 'L6']},
+                            {'id': 'Q2', 'question': 'Was the hemorrhoid documented by the surgeon?',
+                             'affects': ['D5']}]}
+    missed = [line(BLOCK, 'ready', f.anesthesia('separate', segments=(), minutes=None, mode='peripheral_block'),
+                   units=1, question_ids=['C1']),
+              line('64447', 'needs_answer', f.anesthesia('separate', segments=(), minutes=None,
+                                                         mode='peripheral_block'), units=1, question_ids=['C1'])]
+    checker = {'reviews': [review('L1', codes[0], question_ids=['Q1']), review('L2', codes[1]), review('L3', codes[2]),
+                           review('L4', codes[3], verdict='disagree', correct_status='ready'),
+                           review('L5', codes[4], correct_status='ready'),
+                           review('L6', codes[5], question_ids=['Q1'])],
+               'missed_codes': missed,
+               'diagnosis_reviews': [dx_review('D1', 'Z12.11', 'agree', 'ready', 'ready'),
+                                     dx_review('D2', 'K63.5', 'agree', 'not_supported', 'not_supported'),
+                                     dx_review('D3', 'D12.5', 'disagree', 'ready', 'ready'),
+                                     dx_review('D4', 'I10', 'agree', 'ready', 'ready'),
+                                     dx_review('D5', 'K64.9', 'agree', 'needs_answer', 'needs_answer')],
+               'missed_diagnoses': [diagnosis('K57.30', 'ready'), diagnosis('K62.1', 'ready')],
+               'questions': [{'id': 'C1', 'question': 'Which payer is billed for the nerve block?',
+                              'affects': ['L3', 'M1', 'M2']}]}
+    return reader, checker
+
+
+def broken_lists(answer, key):
+    """{name: a copy of ``answer`` whose list ``key`` is written as the eleventh re-attack wrote it - a list a gap broke
+    at its first item, every line it held still in it: wrapped in one more list ([[E1, E2]]); one item whose code is the
+    list of every code; one text item naming every code; a leading item that is no object, every item one place later
+    (BROKEN_LISTS, in that order). ``answer`` is never changed."""
+    items = json.loads(json.dumps(answer[key]))
+    codes = [item['code'] for item in items]
+
+    def cut(value):
+        out = json.loads(json.dumps(answer))
+        out[key] = value
+        return out
+    return {BROKEN_LISTS[0]: cut([items]), BROKEN_LISTS[1]: cut([{**items[0], 'code': codes}]),
+            BROKEN_LISTS[2]: cut([', '.join(codes)]), BROKEN_LISTS[3]: cut(['The lines below follow.'] + items)}
+
+
+def broken_list_rounds():
+    """[(name, reader, checker, the D lines a complete, placed review disputes)] - F1 and F1b, each with a missed code
+    and two or three missed diagnoses, and the rich fixture: the rounds whose missed diagnoses are broken."""
+    out = []
+    for dispute in ('F1', 'F1b'):
+        reader, base = disputed_diagnosis_round(dispute)
+        for count in (2, 3):
+            out.append((f'{dispute} with {count} missed diagnoses', reader,
+                        with_missed_diagnoses(with_missed_code(base), count), ('D2',)))
+    reader, checker = rich_round()
+    out.append(('rich', reader, checker, ('D3', 'D4')))
+    return out
+
+
+class ABrokenListLosesItsPlacesTests(SimpleTestCase):
+    """S2's eleventh repair, R11-1 (the lead's D1108; the rulings' Clarification 10): a list a gap broke has lost its
+    places from the first item the gap took on. The eleventh re-attack's probes (verify-r11/test_r11_repro.py,
+    test_r11_shift.py) kept as regression tests: F1 and F1b with two, and with three, missed diagnoses (E1 K57.30, E2
+    K62.1, E3 K59.00) and the rich five-diagnosis fixture (rich_round), each checker's reply written as a coder writes
+    it, every section under its own marker for the COMPLETE answer (written_whole), its final answer's missed
+    diagnoses written as the four broken lists (broken_lists) - the item a gap took held every line, or pushed the
+    later ones down a place, so the reply's markers name lines past the list's end, or lines that are there with
+    another code. Each such marker is the gap's (GapLines.takes, _taken_place), the sections are read past it
+    (round_reads), and a gap of the checker's alone reads as Clarification 8 says: D2 (F1, F1b) - D3 and D4 (rich) - to
+    a person, approve and reject allowed, as the complete answer gives them, in round 1 and in the answered round, no
+    line less review than the complete answer, none ready. A marker naming a line before the taken item that no line
+    places still leaves the sections unread (D-X-134 as before), and one a line places reads as before. The reader's
+    diagnoses broken the same ways: every diagnosis review still belongs only to the D line holding its code
+    (_dx_place; one that does not is placed nowhere and reaches every D and E line, D-X-52), and no quote is filed under
+    a line whose code its marker does not name, even with the round's sections read (_section_events). The missed codes
+    broken the same ways cannot be shown - the answer is Unreadable, the round fails, as before. A DX round of the same
+    replies reads them as before. Synthetic values in the code shape, never coding advice."""
+
+    read = staticmethod(SectionsReadPastTheGapsTests.read)
+    rows = staticmethod(SectionsReadPastTheGapsTests.rows)
+
+    def test_r11_1_each_broken_list_d2_d3_d4_go_to_a_person_as_the_complete_answer_gives_them(self):
+        seen = set()
+        for name, reader, checker, disputed in broken_list_rounds():
+            labels = [f'E{number}' for number in range(1, len(checker['missed_diagnoses']) + 1)]
+            for answered in (False, True):
+                complete, reads = self.read(*written_whole(reader, checker), answered=answered)
+                self.assertEqual(reads, (True, True))
+                whole = self.rows(complete)
+                for label in disputed:
+                    self.assertEqual((whole[label]['status'], decisions.allowed_actions(whole[label], None, True)),
+                                     ('needs_review', ['approve', 'reject']), label)
+                for form, cut in broken_lists(checker, 'missed_diagnoses').items():
+                    with self.subTest(round=name, form=form, answered=answered):
+                        seen.add(form)
+                        reader_message, checker_message = written_whole(reader, checker, cut_checker=cut)
+                        parsed = result.read_reader(reader_message), result.read_checker(checker_message)
+                        # the gap takes E1, the item it broke, and with it every later line of the list
+                        taken = result.gap_lines(*parsed)
+                        self.assertEqual(taken, result.GapLines(frozenset(), frozenset({'E1'})))
+                        self.assertTrue(all(taken.takes(label) for label in labels))
+                        gaps = result.form_gaps(*parsed)
+                        self.assertTrue(gaps)
+                        self.assertTrue(all((gap.answer, gap.part) == ('checker', 'missed_diagnoses') for gap in gaps))
+                        # the class the eleventh re-attack found: the reply's markers name lines past the list's end
+                        # or lines that are there with another code - read without the gaps its sections cannot be
+                        # read exactly, and read past them they are
+                        self.assertIs(result.diagnosis_sections_read(reader_message, checker_message), False)
+                        self.assertIs(result.diagnosis_sections_read(reader_message, checker_message, taken=taken),
+                                      True)
+                        self.assertIs(result.reader_sections_read(reader_message, taken=taken), True)
+                        combined, reads = self.read(reader_message, checker_message, answered=answered)
+                        self.assertEqual(reads, (False, False))  # a gap of the checker's alone: Clarification 8
+                        rows = self.rows(combined)
+                        for label in disputed:  # the tenth repair kept each not_supported, no action allowed
+                            self.assertEqual((rows[label]['status'], decisions.allowed_actions(rows[label], None, True)),
+                                             ('needs_review', ['approve', 'reject']), label)
+                        for label, row in rows.items():  # no line less review than the complete answer gives it
+                            if label in whole:
+                                self.assertIn(row['status'], TOWARD[whole[label]['status']], label)
+                        self.assertNotIn('ready', [row['status'] for row in rows.values()])
+                        self.assertEqual(combined['problems'][-len(gaps):], [gap.text for gap in gaps])
+                        # a DX round of the same replies reads them as before: its own reading, never past a gap
+                        self.assertEqual(result.round_reads(reader_message, checker_message, *parsed,
+                                                            anesthesia=False),
+                                         (False, result.reader_sections_read(reader_message)))
+        self.assertEqual(seen, set(BROKEN_LISTS))
+
+    def test_gap_lines_takes_a_broken_list_from_the_first_item_it_took_on(self):
+        reader, base = disputed_diagnosis_round('F1')
+        checker = with_missed_diagnoses(with_missed_code(base), 3)
+        # broken at its second item: E1, before it, is never taken; E2, E3 and every later line are
+        at_two = json.loads(json.dumps(checker))
+        at_two['missed_diagnoses'][1] = 'K62.1'
+        taken = result.gap_lines(reader, at_two)
+        self.assertEqual(taken, result.GapLines(frozenset(), frozenset({'E2'})))
+        self.assertEqual([taken.takes(label) for label in ('E1', 'E2', 'E3', 'E4', 'E12')],
+                         [False, True, True, True, True])
+        self.assertFalse(any(taken.takes(label) for label in ('D1', 'D2', 'M1', 'L1')))
+        # two items taken: from the first of them on
+        two = json.loads(json.dumps(at_two))
+        two['missed_diagnoses'][2]['code'] = ['K59.00']
+        taken = result.gap_lines(reader, two)
+        self.assertEqual(taken.labels, frozenset({'E2', 'E3'}))
+        self.assertEqual([taken.takes(label) for label in ('E1', 'E2', 'E3', 'E4')], [False, True, True, True])
+        # each list by its own letter: the reader's diagnoses broken at D2 take D2 on, never an E line
+        reader_at_two = json.loads(json.dumps(reader))
+        reader_at_two['diagnoses'][1]['code'] = ['K63.5']
+        taken = result.gap_lines(reader_at_two, checker)
+        self.assertEqual([taken.takes(label) for label in ('D1', 'D2', 'D3', 'E1', 'E3')],
+                         [False, True, True, False, False])
+        # a whole list taken takes every line of it, as before; no gap takes nothing
+        self.assertTrue(all(result.gap_lines(reader, {**checker, 'missed_diagnoses': 'K57.30'}).takes(f'E{number}')
+                            for number in (1, 2, 9)))
+        self.assertEqual(result.gap_lines(reader, checker), result.GapLines(frozenset(), frozenset()))
+        self.assertFalse(any(result.gap_lines(reader, checker).takes(label) for label in ('D1', 'E1', 'M1', 'L1')))
+
+    def test_a_marker_before_the_taken_item_reads_as_before_and_one_a_line_places_too(self):
+        reader, base = disputed_diagnosis_round('F1')
+        checker = with_missed_diagnoses(with_missed_code(base), 3)
+        at_two = json.loads(json.dumps(checker))
+        at_two['missed_diagnoses'][1] = 'K62.1'  # broken at E2: E1 placed by E1, E2's marker the gap's, E3 by E3
+        before = json.loads(json.dumps(at_two))
+        before['missed_diagnoses'][0]['code'] = 'K64.9'  # and E1, before the break, listed with another code
+        shifted = broken_lists(checker, 'missed_diagnoses')[BROKEN_LISTS[3]]
+        cases = {
+            'broken at E2, the reply written for the complete answer': (at_two, None, (False, False), 'needs_review'),
+            # a marker naming a line before the taken item that no line places is no marker of the gap's: unplaced,
+            # the sections unread, D-X-134 keeping D2 not_supported - as before
+            'E1 before the break, listed with another code': (before, None, (False, True), 'not_supported'),
+            # the reply written for the shifted answer itself: every marker one a line places - read as before
+            'a leading item that is no object, the reply written for it': (shifted, shifted, (False, False),
+                                                                          'needs_review'),
+        }
+        for name, (cut, written_for, want, d2) in cases.items():
+            for answered in (False, True):
+                with self.subTest(case=name, answered=answered):
+                    reader_message = r.dx_reader_message(reader)
+                    checker_message = r.dx_checker_message(cut, sections=r.dx_checker_message(
+                        checker if written_for is None else written_for)['content'][1:-1])
+                    combined, reads = self.read(reader_message, checker_message, answered=answered)
+                    self.assertEqual(reads, want)
+                    rows = self.rows(combined)
+                    self.assertEqual(rows['D2']['status'], d2)
+                    self.assertNotIn('ready', [row['status'] for row in rows.values()])
+
+    def test_the_reader_s_diagnoses_broken_the_same_ways_place_no_review_or_quote_on_another_code(self):
+        reader, base = disputed_diagnosis_round('F1')
+        checker = with_missed_diagnoses(with_missed_code(base), 2)
+        complete = result.citations(*written_whole(reader, checker), diagnoses=True)
+        quotes = sorted(json.dumps(item, sort_keys=True) for items in complete.values() for item in items)
+        seen = set()
+        for form, cut in broken_lists(reader, 'diagnoses').items():
+            with self.subTest(form=form):
+                seen.add(form)
+                reader_message, checker_message = written_whole(reader, checker, cut_reader=cut)
+                parsed = result.read_reader(reader_message), result.read_checker(checker_message)
+                taken = result.gap_lines(*parsed)
+                self.assertTrue(all(taken.takes(label) for label in ('D1', 'D2', 'D3')))
+                self.assertFalse(any(taken.takes(label) for label in ('E1', 'E2', 'M1')))
+                # read past the gaps both replies read exactly; the reader's gap leaves the diagnoses unread
+                self.assertIs(result.diagnosis_sections_read(reader_message, checker_message, taken=taken), True)
+                self.assertEqual(result.round_reads(reader_message, checker_message, *parsed, anesthesia=True),
+                                 (False, False))
+                for answered in (False, True):
+                    combined, _reads = self.read(reader_message, checker_message, answered=answered)
+                    rows = self.rows(combined)
+                    # each review belongs only to the D line holding its code; one that does not is placed nowhere
+                    # and reaches every D and E line (D-X-52)
+                    own = {label: [review for review in checker['diagnosis_reviews'] if review['line'] == label
+                                   and review['code'] == row['code']] for label, row in rows.items() if label[0] == 'D'}
+                    unplaced = len(checker['diagnosis_reviews']) - sum(len(found) for found in own.values())
+                    self.assertGreater(unplaced, 0)
+                    for label, found in own.items():
+                        self.assertEqual((rows[label]['second_check']['reviews'],
+                                          rows[label]['second_check']['unplaced']), (len(found), unplaced), label)
+                    self.assertNotIn('ready', [row['status'] for row in rows.values()])
+                # no quote filed under a line whose code its marker does not name - even with the round's sections
+                # read (form_read True): a D or E line holds a quote only where a marker names it with its code
+                cited = result.citations(reader_message, checker_message, diagnoses=True, form_read=True, taken=taken)
+                self.assertEqual(sorted(key for key in cited if key[0] in 'DE'), ['E1', 'E2'])
+                self.assertEqual(sorted(json.dumps(item, sort_keys=True) for items in cited.values() for item in items),
+                                 quotes)
+        self.assertEqual(seen, set(BROKEN_LISTS))
+
+    def test_the_missed_codes_broken_the_same_ways_cannot_be_shown_as_before(self):
+        reader, base = disputed_diagnosis_round('F1')
+        checker = with_missed_code(base)
+        checker['missed_codes'].append({**json.loads(json.dumps(checker['missed_codes'][0])), 'code': '64447'})
+        for form, cut in broken_lists(checker, 'missed_codes').items():
+            with self.subTest(form=form):
+                _reader_message, checker_message = written_whole(reader, checker, cut_checker=cut)
+                with self.assertRaises(result.Unreadable):  # the round fails, nothing guessed - as before
+                    result.read_checker(checker_message)
+                # were it read, its markers would be read past the break as a broken diagnoses list's are
+                self.assertTrue(all(result.gap_lines(reader, cut).takes(label) for label in ('M1', 'M2', 'M3')))

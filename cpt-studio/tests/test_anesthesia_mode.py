@@ -57,6 +57,13 @@ E1's code, names in its analysis a line the gap took, and that marker is the gap
 reject allowed, in round 1 and in the answered round, the corrections and the citations taking the same reading; a
 marker naming a line no gap took still leaves the sections unread, D-X-134 as before
 (SectionsReadPastTheGapsThroughTheJobTests: the tenth re-attack's job probe kept as a regression test).
+S2's eleventh repair (the lead's D1108, the rulings' Clarification 10), R11-1: a list a gap broke has lost its places
+from the first item the gap took on - a reply written for the complete answer whose final answer writes its missed
+diagnoses as one of the four broken lists (wrapped in one more list, one item whose code lists every code, one text
+naming every code, a leading item that is no object) is read past the break: D2 (the rich fixture: D3 and D4) stored
+needs_review with approve and reject, in round 1 and in the answered round; the missed codes so broken fail the round
+Unreadable, as before; the reader's diagnoses so broken place each review on its own code alone
+(ABrokenListLosesItsPlacesThroughTheJobTests: the eleventh re-attack's repro probe kept as a regression test).
 Synthetic data only; nothing is sent."""
 import json
 import tempfile
@@ -74,8 +81,9 @@ from studio.fable import prompts
 from studio.fable import result
 from tests.support import coding as f
 from tests.support import rounds as r
-from tests.test_anesthesia_result import (DISPUTES, MARKER_CUTS, disputed_diagnosis_cuts, disputed_diagnosis_round,
-                                         marker_cuts, with_missed_code, written_whole)
+from tests.test_anesthesia_result import (BROKEN_LISTS, DISPUTES, MARKER_CUTS, TOWARD, broken_lists,
+                                         disputed_diagnosis_cuts, disputed_diagnosis_round, marker_cuts, rich_round,
+                                         with_missed_code, with_missed_diagnoses, written_whole)
 from tests.test_r3_dx_job import facts_text, lists_answer, not_checked_answer
 
 Round, Run = models.CodingRound, models.ProviderRun
@@ -1256,3 +1264,138 @@ class SectionsReadPastTheGapsThroughTheJobTests(ModeCase):
         self.assertEqual((rows['D2']['status'], decisions.allowed_actions(rows['D2'], None, True)),
                          ('not_supported', []))
         self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
+
+
+class ABrokenListLosesItsPlacesThroughTheJobTests(ModeCase):
+    """S2's eleventh repair, R11-1 (the lead's D1108; the rulings' Clarification 10), through the shipped job path with
+    the shared fake coder: the eleventh re-attack's reproduction (verify-r11/test_r11_repro.py, test_r11_shift.py)
+    kept as a regression test. F1 with two and with three missed diagnoses (tests/test_anesthesia_result.py:
+    with_missed_diagnoses) and the rich five-diagnosis fixture (rich_round), each checker's reply written as a coder
+    writes it, every section under its own marker for the COMPLETE answer (written_whole), its final answer's missed
+    diagnoses written as the four broken lists (broken_lists): [[E1, E2]], one item whose code is the list of every code,
+    one text item naming every code, a leading item that is no object. D2 (rich: D3 and D4) is stored needs_review and
+    a member may approve or reject it, as the complete answer gives them, in round 1 and in the answered round (round 1
+    coded whole, every question it asks answered, round 2 coded with the cut); no line less review than the complete
+    answer, none ready, the gap named, the corrections told the sections are unread and no quote filed under a D or E
+    line, as for every gap in the diagnosis part. The same class for the missed codes cannot be shown: broken the same
+    ways, the checker's answer is Unreadable and the round fails, as before. The reader's diagnoses broken the same
+    ways: every diagnosis review is stored only on the D line holding its code, one that is not counted as placed
+    nowhere on every D line (D-X-52), no line ready, no quote under a D or E line. Synthetic data only; nothing is
+    sent."""
+
+    ANSWER = 'Dr. A personally performed it; no trainee; every condition was met.'
+
+    def run_with(self, round_, reader_message, checker_message):
+        """``round_`` (queued) coded by the shared fake answering the two messages: (the round read again, done; the
+        sections' reading the job gave the corrections - _diagnosis_fields' fifth argument)."""
+        fake = f.FakeCoder(reader=f.succeeded(reader_message), checker=f.succeeded(checker_message))
+        with mock.patch.object(jobs, '_diagnosis_fields', wraps=jobs._diagnosis_fields) as fields:
+            round_, _fake = self.code_job(round_, fake)
+        self.assertEqual(fields.call_count, 1)
+        return round_, fields.call_args.args[4]
+
+    def answered_round(self, reader, checker, messages):
+        """Round 1 of a new document coded with the complete answers, every question it asks answered, then round 2
+        coded with ``messages``: (round 2, the sections' reading the job gave its corrections)."""
+        enc, rev, user = self.document()
+        whole, _told = self.run_with(self.made(enc, rev, user), *written_whole(reader, checker))
+        asked = decisions.round_questions(whole)
+        self.assertTrue(asked)
+        second = decisions.record_answers(models.Encounter.objects.get(pk=enc.pk), user,
+                                          [(ident, self.ANSWER) for ident, _item in asked])
+        second, told = self.run_with(second, *messages)
+        self.assertEqual((second.number, second.trigger), (2, Round.ANSWERS))
+        return second, told
+
+    @staticmethod
+    def stored(round_):
+        return {row['line']: row for row in round_.codes + round_.diagnoses}
+
+    @ALL_ON
+    def test_r11_1_each_broken_list_d2_d3_d4_go_to_a_person_in_round_one_and_the_answered_round(self):
+        seen = set()
+        reader, base = disputed_diagnosis_round('F1')
+        rich_reader, rich_checker = rich_round()
+        rounds = [('F1 with 2 missed diagnoses', reader, with_missed_diagnoses(with_missed_code(base), 2), ('D2',)),
+                  ('F1 with 3 missed diagnoses', reader, with_missed_diagnoses(with_missed_code(base), 3), ('D2',)),
+                  ('rich', rich_reader, rich_checker, ('D3', 'D4'))]
+        for name, reader_, checker_, disputed in rounds:
+            # the complete answer, both rounds: the statuses each cut is held to, the disputed lines with a person
+            enc, rev, user = self.document()
+            first_whole, told = self.run_with(self.made(enc, rev, user), *written_whole(reader_, checker_))
+            self.assertIs(told, True)
+            second_whole, told = self.answered_round(reader_, checker_, written_whole(reader_, checker_))
+            self.assertIs(told, True)
+            complete = {1: self.stored(first_whole), 2: self.stored(second_whole)}
+            for number, rows in complete.items():
+                for label in disputed:
+                    self.assertEqual((rows[label]['status'], decisions.allowed_actions(rows[label], None, True)),
+                                     ('needs_review', ['approve', 'reject']), (name, number, label))
+            for form, cut in broken_lists(checker_, 'missed_diagnoses').items():
+                seen.add(form)
+                with self.subTest(round=name, form=form):
+                    messages = written_whole(reader_, checker_, cut_checker=cut)
+                    enc, rev, user = self.document()
+                    first, told_first = self.run_with(self.made(enc, rev, user), *messages)
+                    self.assertEqual(models.Encounter.objects.get(pk=enc.pk).state, state.AWAITING_ANSWER)
+                    second, told_second = self.answered_round(reader_, checker_, messages)
+                    for number, round_, told in ((1, first, told_first), (2, second, told_second)):
+                        rows = self.stored(round_)
+                        self.assertEqual(jobs.round_anesthesia(round_), MODE)
+                        for label in disputed:  # the tenth repair stored each not_supported, no action allowed
+                            self.assertEqual((rows[label]['status'],
+                                              decisions.allowed_actions(rows[label], None, True)),
+                                             ('needs_review', ['approve', 'reject']), (number, label))
+                        for label, row in rows.items():  # no line less review than the complete answer gives it
+                            if label in complete[number]:
+                                self.assertIn(row['status'], TOWARD[complete[number][label]['status']],
+                                              (number, label))
+                        self.assertNotIn('ready', [row['status'] for row in rows.values()])
+                        self.assertIs(told, False)  # a gap in the diagnosis part: the corrections told so
+                        self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
+                        self.assertTrue([text for text in round_.problems if 'final answer as written' in text])
+        self.assertEqual(seen, set(BROKEN_LISTS))
+
+    @ALL_ON
+    def test_the_missed_codes_broken_the_same_ways_fail_the_round_unreadable_as_before(self):
+        reader, base = disputed_diagnosis_round('F1')
+        checker = with_missed_code(base)
+        checker['missed_codes'].append({**json.loads(json.dumps(checker['missed_codes'][0])), 'code': '64447'})
+        seen = set()
+        for form, cut in broken_lists(checker, 'missed_codes').items():
+            seen.add(form)
+            with self.subTest(form=form):
+                reader_message, checker_message = written_whole(reader, checker, cut_checker=cut)
+                enc, rev, user = self.document()
+                round_ = self.made(enc, rev, user)
+                fake = f.FakeCoder(reader=f.succeeded(reader_message), checker=f.succeeded(checker_message))
+                with mock.patch.object(fable_client, 'coder', return_value=fake):
+                    jobs.run_job(jobs.claim_next())
+                round_.refresh_from_db()
+                self.assertEqual((round_.state, round_.failure_kind), (Round.FAILED, 'unreadable'))
+                self.assertEqual((round_.codes, round_.diagnoses or []), ([], []))  # nothing stored, nothing read
+        self.assertEqual(seen, set(BROKEN_LISTS))
+
+    @ALL_ON
+    def test_the_reader_s_diagnoses_broken_the_same_ways_place_each_review_on_its_own_code_alone(self):
+        reader, base = disputed_diagnosis_round('F1')
+        checker = with_missed_diagnoses(with_missed_code(base), 2)
+        seen = set()
+        for form, cut in broken_lists(reader, 'diagnoses').items():
+            seen.add(form)
+            with self.subTest(form=form):
+                enc, rev, user = self.document()
+                round_, told = self.run_with(self.made(enc, rev, user), *written_whole(reader, checker, cut_reader=cut))
+                rows = self.stored(round_)
+                own = {label: [review for review in checker['diagnosis_reviews'] if review['line'] == label
+                               and review['code'] == row['code']] for label, row in rows.items() if label[0] == 'D'}
+                unplaced = len(checker['diagnosis_reviews']) - sum(len(found) for found in own.values())
+                self.assertGreater(unplaced, 0)
+                for label, found in own.items():
+                    self.assertEqual((rows[label]['second_check']['reviews'], rows[label]['second_check']['unplaced']),
+                                     (len(found), unplaced), label)
+                self.assertNotIn('ready', [row['status'] for row in rows.values()])
+                self.assertIs(told, False)
+                self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
+                self.assertTrue([text for text in round_.problems if 'final answer as written' in text])
+        self.assertEqual(seen, set(BROKEN_LISTS))
