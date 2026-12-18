@@ -136,9 +136,9 @@ def store_original(workspace_id, data: bytes, filename: str):
 
 
 # The exact shape of a name store_original writes: '<the practice's id>/<48 lowercase hex characters><suffix>', the
-# suffix one of STORED_SUFFIXES (intake checks an upload's; a converted PDF's is '.pdf') or none - release 4.5's pattern,
-# character for character (release 4.6, R46-SEC-1: tests/test_r46_formats.py holds them equal). So one separator, and
-# no '.', '..' or empty segment, no backslash and no capital letter.
+# suffix one of STORED_SUFFIXES (intake checks an upload's; a converted PDF's is '.pdf') or none - release 4.5's
+# pattern, character for character (release 4.6, R46-SEC-1: tests/test_r46_formats.py holds them equal). So one
+# separator, and no '.', '..' or empty segment, no backslash and no capital letter.
 STORAGE_NAME_RE = re.compile(r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/([0-9a-f]{48}(?:'
                              + '|'.join(re.escape(suffix) for suffix in sorted(STORED_SUFFIXES)) + r')?)')
 

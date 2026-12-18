@@ -90,8 +90,8 @@ PICTURE_REFUSED_TEXT = {
     pictures.TOO_LARGE: 'This scan is too large to read in one piece. Split it into smaller files and upload each one.',
     pictures.UNREADABLE: CONVERT_TEXTS['image'],
     # release 4.6 (R46-LENS-2): a panorama - more than pictures.MAX_RATIO times wider than tall - is no page to read
-    pictures.TOO_WIDE: ('This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos of one page '
-                        'each.'),
+    pictures.TOO_WIDE: ('This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos of one '
+                        'page each.'),
 }
 BUSY_TEXT = 'The coding service is busy. Try again in a few minutes.'  # studio.jobs.FAILURE_TEXT[BUSY], word for word
 STORAGE_TEXT = 'The stored document could not be read back unchanged.'

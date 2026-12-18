@@ -875,7 +875,9 @@ scale and counted toward `MAX_PAGES` (`pieces`; the clinical lens's R46-LENS-2),
 as tall - a panorama - refused (`TOO_WIDE`); transparency on white, palette, CMYK and the
 like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches);
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
-written object by object with no date, producer or EXIF, so the same picture always gives the same bytes. HEIC/HEIF
+written object by object with no date, producer or EXIF, and each picture its pixels alone - no comment, text
+chunk, XMP or colour profile of the upload (`encode` empties the page's metadata first; the security lens's
+R46-SEC-2) - so the same picture always gives the same bytes. HEIC/HEIF
 needs pillow-heif (requirements.txt); a file it cannot open is refused, never decoded otherwise. The original stays
 stored exactly as uploaded - under a stored name with no suffix (`storage.STORED_SUFFIXES`: release 4.5's `.pdf`,
 `.docx` and `.txt` alone, so a switch-back's release 4.5 reads, checks and disposes of it; what a file is comes from

@@ -252,7 +252,8 @@ most 3,300 pixels on a page's longer side; a picture more than three times as ta
 - cut, top to bottom, into pages at most twice as tall as wide, each cut at the row with the least ink in the last
 sixth of its page, in order and with nothing dropped, each at the picture's own pixels; a page of more than 50 million
 pixels, more than 200 pages - cut pages counted - one more than three times as wide as it is tall (a panorama), or a
-PDF too large to send is refused, never decoded past its size). The original is stored exactly as uploaded (under a stored
+PDF too large to send is refused, never decoded past its size; each page's picture is its pixels alone, with no
+comment, text chunk, XMP or EXIF of the upload). The original is stored exactly as uploaded (under a stored
 name with no suffix, one release 4.5 reads after a switch-back: R46-SEC-1); the PDF is the
 round's view, and its pages are what the page check reads - a picture page as a scan.
 

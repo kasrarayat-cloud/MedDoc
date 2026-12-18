@@ -38,7 +38,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
-from PIL import Image, ImageChops, ImageDraw, ImageFile, ImageFont, ImageStat, TiffImagePlugin
+from PIL import (Image, ImageChops, ImageDraw, ImageFile, ImageFont, ImageStat, PngImagePlugin, TiffImagePlugin)
 from pypdf import PdfReader
 
 from studio import converter_server, customer, jobs, models, operator, pagecheck, record_bundle, storage
@@ -248,6 +248,22 @@ def inked_rows(picture) -> list:
     if start is not None:
         runs.append((start, height - 1))
     return runs
+
+
+def jpeg_segments(data: bytes) -> list:
+    """The marker of each segment of a JPEG stream before its first scan (SOS, 0xDA, included)."""
+    if data[:2] != b'\xff\xd8':
+        raise AssertionError('not a JPEG stream')
+    found, at = [], 2
+    while at + 4 <= len(data):
+        if data[at] != 0xFF:
+            raise AssertionError(f'no marker at {at}')
+        marker = data[at + 1]
+        found.append(marker)
+        if marker == 0xDA:
+            return found
+        at += 2 + int.from_bytes(data[at + 2:at + 4], 'big')
+    raise AssertionError('no scan')
 
 
 def heic_bytes():
@@ -735,6 +751,68 @@ class LongPictureTests(SimpleTestCase):
         with self.assertRaises(pictures.PictureRefused) as caught:  # the same photo with no orientation: a panorama
             pictures.pdf_of(formats.JPEG, encoded(stored, 'JPEG', quality=95))
         self.assertEqual(caught.exception.code, pictures.TOO_WIDE)
+
+
+class MetadataTests(SimpleTestCase):
+    """The security lens's R46-SEC-2: the pictures in the PDF made of an upload are its pixels alone - no comment,
+    text chunk, XMP or EXIF of the upload (a scanner's or an app's note, a name, a phone's place) rides into the PDF
+    the coder is sent and the round keeps. One test a format; each upload's marks are checked present first."""
+    MARK = 'SYNTHETIC-PROBE-METADATA-MARK'
+    # a picture stream's segments before its scan: the start, JFIF's APP0, its tables and frame - nothing else
+    PIXELS_ONLY = {0xD8, 0xE0, 0xDB, 0xC0, 0xC4, 0xDA}
+
+    def exif(self):
+        exif = Image.Exif()
+        exif[0x010E] = self.MARK  # ImageDescription
+        exif[0x013B] = self.MARK  # Artist
+        return exif.tobytes()
+
+    def xmp(self):
+        return f'<x:xmpmeta xmlns:x="adobe:ns:meta/"><dc>{self.MARK}</dc></x:xmpmeta>'.encode()
+
+    def assert_pixels_only(self, upload, fmt, marks=1):
+        self.assertGreaterEqual(upload.count(self.MARK.encode()), marks)  # the control: the upload carries them
+        pdf = pictures.pdf_of(fmt, upload)
+        self.assertNotIn(self.MARK.encode(), pdf)
+        for page in PdfReader(io.BytesIO(pdf)).pages:
+            picture = page['/Resources']['/XObject']['/Im0'].get_object()
+            if picture['/Filter'] == '/DCTDecode':
+                found = jpeg_segments(picture._data)
+                self.assertLessEqual(set(found), self.PIXELS_ONLY, [hex(marker) for marker in found])
+
+    def test_a_jpegs_comment_xmp_and_exif_stay_in_the_original(self):
+        upload = encoded(note_picture((300, 400)), 'JPEG', quality=90, comment=self.MARK, exif=self.exif(),
+                         xmp=self.xmp())
+        self.assertIn(b'\xff\xfe', upload)  # its COM segment
+        self.assert_pixels_only(upload, formats.JPEG, marks=4)
+
+    def test_a_pngs_text_chunks_xmp_and_exif_stay_in_the_original(self):
+        info = PngImagePlugin.PngInfo()
+        for key in ('comment', 'Comment', 'Description', 'Author'):
+            info.add_text(key, self.MARK)
+        info.add_itxt('XML:com.adobe.xmp', self.xmp().decode())
+        info.add_text('Title', self.MARK, zip=True)
+        upload = encoded(note_picture((300, 400)), 'PNG', pnginfo=info, exif=self.exif())
+        self.assertEqual(Image.open(io.BytesIO(upload)).info.get('Title'), self.MARK)  # the compressed one's control
+        self.assert_pixels_only(upload, formats.PNG, marks=7)
+
+    def test_a_tiffs_description_tags_and_xmp_stay_in_the_original(self):
+        tags = {270: self.MARK, 315: self.MARK, 305: self.MARK, 700: self.xmp()}
+        upload = encoded(note_picture((300, 400)).convert('L'), 'TIFF', tiffinfo=tags)
+        self.assert_pixels_only(upload, formats.TIFF, marks=4)
+
+    def test_a_webps_exif_and_xmp_stay_in_the_original(self):
+        upload = encoded(note_picture((300, 400)), 'WEBP', quality=90, exif=self.exif(), xmp=self.xmp())
+        self.assert_pixels_only(upload, formats.WEBP, marks=3)
+
+    def test_a_heics_exif_and_xmp_stay_in_the_original(self):
+        try:
+            import pillow_heif
+        except ImportError:
+            self.skipTest(HEIF_ABSENT)
+        pillow_heif.register_heif_opener()
+        upload = encoded(note_picture((300, 400)), 'HEIF', quality=90, exif=self.exif(), xmp=self.xmp())
+        self.assert_pixels_only(upload, formats.HEIF, marks=3)
 
 
 class PageCheckTests(SimpleTestCase):

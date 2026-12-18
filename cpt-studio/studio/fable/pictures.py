@@ -36,7 +36,9 @@ What the child does, in order, and why:
   large on each, and a short last page is never enlarged.
 - Two-tone pages are kept losslessly (Flate, one bit a pixel); every other page as a JPEG of JPEG_QUALITY. The PDF is
   written here, object by object, holding nothing but the pages - no date, producer, identifier or EXIF (a phone's
-  location stays in the original alone) - so the same picture always gives the same bytes and a later round reads back
+  location stays in the original alone), and each picture its pixels alone: no comment, text chunk, XMP or colour
+  profile of the upload (release 4.6, R46-SEC-2: encode) - so the same picture always gives the same bytes and a
+  later round reads back
   the same stored view (studio.jobs._keep_view). A PDF that would pass docx_package.MAX_PDF_BYTES, the most a request
   can carry, is refused once it passes it, before any more is encoded.
 
@@ -271,8 +273,12 @@ def scaled(image, page):
 def encode(page, box=None) -> Page:
     """``page`` ('1', 'L' or 'RGB') as a PDF picture: a two-tone page Flate-compressed at one bit a pixel (Pillow's
     rows, packed and padded to a byte, white 1 - the PDF's own DeviceGray reading of one bit), any other a JPEG;
-    ``box``: its PDF page's size in points, where pieces gave one."""
+    ``box``: its PDF page's size in points, where pieces gave one. The picture is the page's pixels alone (the security
+    lens's R46-SEC-2): the page - made here from the upload, never the opened file itself - has its metadata emptied
+    first, for Pillow's JPEG writer reads a comment from it (a JPEG's COM segment, a PNG's 'comment' text chunk), and
+    nothing else the upload carried - its text chunks, XMP, EXIF, colour profile - may ride along either."""
     width, height = page.size
+    page.info = {}
     if page.mode == '1':
         return Page(width, height, b'/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode',
                     zlib.compress(page.tobytes(), 6), box)
