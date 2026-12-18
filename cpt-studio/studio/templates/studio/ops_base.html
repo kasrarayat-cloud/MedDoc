@@ -58,7 +58,7 @@
   {% endblock %}
   <main id="main">
     {# Release 4.6 (R46-7): every signed-in console page (it names its section) says while a hold stands that coding is paused - and (R46-LENS-3) Dictation's note sends with it, its note writer obeying these holds (DS-D-11) #}
-    {% if section %}{% ops_standing_holds as standing %}{% if standing %}<p class="notice error hold-banner" role="status">Coding is paused, and so are Dictation's note sends: {{ standing }} standing hold(s). Every coding request and every Dictation note send is refused until they are released on the Encounters page, which resumes both.</p>{% endif %}{% endif %}
+    {% if section %}{% ops_standing_holds as standing %}{% if standing %}<p class="notice error hold-banner" role="status">Coding is paused, and so are Dictation's note sends: {{ standing }} standing hold(s). Every coding request and every Dictation note send is refused until they are released on the Encounters page, which resumes both, unless Dictation holds its own (released with manage dictation_hold --release).</p>{% endif %}{% endif %}
     {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
     {% if done %}<p class="notice done" role="status">{{ done }}</p>{% endif %}
     {% block content %}{% endblock %}

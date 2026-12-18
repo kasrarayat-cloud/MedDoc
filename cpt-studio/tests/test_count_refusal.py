@@ -641,9 +641,12 @@ class ConsoleHoldTests(ConsoleCase):
 
     def test_every_console_page_says_coding_is_paused_while_a_hold_stands_and_none_after_the_release(self):
         from dictation.note import stage as note_stage
+        # the re-attack's note (D1099): the banner's "which resumes both" says what the card says of it - unless
+        # Dictation holds its own, released apart
         banner = ("Coding is paused, and so are Dictation's note sends: 1 standing hold(s). Every coding request and "
                   "every Dictation note send is refused until they are released on the Encounters page, which resumes "
-                  'both.')
+                  'both, unless Dictation holds its own (released with manage dictation_hold --release).')
+        self.assertIn('unless Dictation holds its own (released with manage dictation_hold --release)', BOTH)
         self.assertFalse(note_stage.note_hold_stands())
         pages = ('/ops/', f'/ops/encounters/{self.enc.pk}', '/ops/people', '/ops/spending', '/ops/activity')
         for url in pages:
