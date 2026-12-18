@@ -59,16 +59,25 @@ def cost_usd(usage: object) -> Optional[Decimal]:
     return total / _MILLION
 
 
-def worst_case_usd(input_tokens: int, max_tokens: int, *, attempts: int = 1) -> Decimal:
+def worst_case_usd(input_tokens: int, max_tokens: int, *, attempts: int = 1, cache_write: bool = False) -> Decimal:
     """The most one send can cost (see above): ``attempts`` attempts of a request whose input the API counted at
     ``input_tokens`` tokens, each writing at most ``max_tokens``. ValueError when a figure is not a whole positive
-    number - with no count there is no worst case, and the send is not made."""
+    number - with no count there is no worst case, and the send is not made.
+
+    ``cache_write`` (release 4.7, R47-8 (a)): the request is sent with the API's cache mark
+    (studio.fable.client.CACHE_MARK), so each attempt may write its counted input to the 5-minute cache, billed at the
+    cache-write rate, above the input rate - a fallback model writing its own cache entry at a rate no higher -: each
+    attempt's counted input and margin are priced at that rate. The partial answers a fallback continues from lie after
+    the mark, so nothing writes them to the cache, and they stay at the input rate. Without it the figure is as before."""
     for name, value in (('input_tokens', input_tokens), ('max_tokens', max_tokens), ('attempts', attempts)):
         if type(value) is not int or value < 1:
             raise ValueError(f'the worst case of a send needs {name} as a whole positive number')
     read = attempts * (input_tokens + MARGIN_TOKENS) + max_tokens * (attempts * (attempts - 1) // 2)
     written = attempts * max_tokens
-    return (Decimal(read) * RATES['input'] + Decimal(written) * RATES['output']) / _MILLION
+    cost = Decimal(read) * RATES['input'] + Decimal(written) * RATES['output']
+    if cache_write:  # the counted input and its margin, every attempt, at the write rate rather than the input rate
+        cost += Decimal(attempts * (input_tokens + MARGIN_TOKENS)) * (RATES['cache_write'] - RATES['input'])
+    return cost / _MILLION
 
 
 def usd(amount: Optional[Decimal]) -> Optional[str]:
