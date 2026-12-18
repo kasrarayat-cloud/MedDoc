@@ -166,3 +166,15 @@ marked.
 - **The text chase ends here.** A line the shared reader still takes for a marker that the texts do not plainly forbid
   keeps failing closed (the round's diagnoses go to a person); further such forms are recorded as known limits and
   measured on the paid pair B, not chased with more words.
+
+## Clarification 7, 2026-12-18 (the lead's decision D1096, after S2's eighth re-attack; appended, nothing above changed)
+
+- **The principle is about analysis lines only.** Read literally, "no line begins with ... a longer word that begins
+  with one ... or with Diagnosis" also covers the final JSON's own keys ("missed_codes", "missed_diagnoses", the
+  diagnosis keys); a model renaming a key to obey it would silently drop what that key carries. Both texts say "no
+  analysis line" there; the JSON's form is unchanged.
+- **A final answer missing a key its form requires is not read as an empty list.** In an anesthesia round, a reader's
+  or checker's final JSON that lacks a key the anesthesia form requires is read as that part unread, and the round
+  fails closed toward a person, never as "nothing there". DX rounds are unchanged (byte-identical to main).
+- The residual lead forms the eighth re-attack found ("Dr. Endo (L1) ...", a coder writing CPT Studio's exact
+  question) stay known limits (Clarification 6).
