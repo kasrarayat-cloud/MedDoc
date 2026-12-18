@@ -200,3 +200,14 @@ marked.
 - **The form names what it requires precisely:** a line's anesthesia block key is required (present; null still
   means no block), so a block written under another key is a named gap; and a value that is not a list where the
   form requires a list (a single quote object, say) is a named gap, never silently dropped.
+
+## Clarification 9, 2026-12-18 (the lead's decision D1105, after S2's tenth re-attack; appended, nothing above changed)
+
+- **Whether the analysis's sections were read exactly is read past the gaps.** A section marker that cannot be placed
+  only because a named gap took away the line or the code it names (a missed list renamed or left out, an item's
+  code left out) is the gap's - already named - never an unplaced marker; so a gap that is the checker's alone,
+  with every other marker placed, is read as Clarification 8 says (no D line less review than the complete reading of
+  what is there). Sections that cannot be read for any other reason read as before (D-X-83, D-X-134).
+- **A value in a shape the form does not give it is a named gap, as a missing key is** - a list or an object where the
+  form gives a code or a word, a single value where it gives a list, a number for a code - never read as another
+  value or as nothing; null still means nothing there.
