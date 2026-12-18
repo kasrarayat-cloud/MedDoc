@@ -880,9 +880,13 @@ gives two different dots-an-inch figures across and down (`resolution`, `pixel_a
 page's own tags; a fax's standard mode, 204 x 98) - its pixels never resampled, its PDF page that shape and its picture
 drawn into it, so the page check's lower dpi figure is the coarser axis's; every shape rule here reads that shape, a
 turn upright that trades width and height trades the figures, and equal, near (1%), missing, unitless or implausible
-(over 4 times apart) figures are square pixels, byte for byte as before (repair round 2, the re-attack's R46C-2); a
+(over 4 times apart) figures are square pixels, a picture that is not cut byte for byte as before (repair round 2, the
+re-attack's R46C-2; a cut one's pages are this release's cut, the re-attack's R46D-ID-1) - KNOWN LIMIT: the page check
+reads a picture's resolution at its drawn size, so a standard-mode fax page longer than about 16.8 inches is not
+warned low-resolution (R46D-CP-2); a
 page more than `MAX_RATIO` (3) times as tall as wide - a long screenshot - cut, top to bottom, into pages at least as
-tall as wide and at most `CUT_RATIO` (2) times as tall, no more of them than `MAX_PAGES` leaves with the pages before
+tall as wide (but a strip under 1.5 rows across whose rows are odd in number, which none fits) and at most `CUT_RATIO`
+(2) times as tall, no more of them than `MAX_PAGES` leaves with the pages before
 (refused before any is cut when even the fewest would pass it): of every such cutting, one whose least even cut is as
 even as any allows - a cut as even as the row its page ends with, by that row's spread (`spreads`: how unevenly its
 greys spread, each row read once; a row of one grey, a gap between lines on any plain background, spreads none) -

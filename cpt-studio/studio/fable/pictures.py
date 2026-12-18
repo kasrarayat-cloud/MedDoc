@@ -27,12 +27,19 @@ What the child does, in order, and why:
   placement - so a reader sees the page as it was sent, and the page check's lower dpi figure reads its coarser axis (a
   standard-mode fax: 98, low-resolution). A turn upright that trades its width and height (Orientation 5 to 8) trades
   the figures too. Figures equal or within 1% of each other (ASPECT_SAME), missing, zero, negative, not numbers, more
-  than ASPECT_MOST (4) times apart, or with no unit: square pixels, every byte as before.
+  than ASPECT_MOST (4) times apart, or with no unit: square pixels as before - and, for a picture that is not cut,
+  every byte as repair round 1 made it (a cut one's pages are cut by this round's rule, by intent not round 1's: the
+  re-attack's R46D-ID-1).
+  KNOWN LIMIT (the re-attack's R46D-CP-2, the lead's D1104): the page check reads a picture's resolution at the size it
+  is drawn at - its PDF page's longer side PAGE_LONG_SIDE, 11 inches - so a page longer than that as sent is read as
+  sharper than it was sent: a standard-mode fax page longer than about 16.8 inches (1,650 of its 98-an-inch lines) is
+  drawn at 150 or more of them an inch and is not warned low-resolution, where a Letter, A4 or legal page is.
 - A page whose longer side is more than MAX_RATIO times its shorter side is never squeezed onto one PDF page (the
   clinical lens's R46-LENS-2, the lead's D1091: a phone's long screenshot, 1170 x 14000 pixels, became a page under an
   inch wide, its text about 2 points tall). A tall one is cut, top to bottom, into pages each at least as tall as it is
   wide - never wider than tall - and at most CUT_RATIO times as tall, no more of them than MAX_PAGES leaves with the
-  pages before (each cut page counts toward it: TOO_MANY_PAGES, before any is cut, when even the fewest would pass it).
+  pages before (each cut page counts toward it: TOO_MANY_PAGES, before any is cut, when even the fewest would pass it);
+  only a strip under 1.5 rows across whose rows are odd in number, which no such cutting fits, takes pages of a row up.
   Of every such cutting it takes one whose least even cut is as even as any allows (repair round 3, the re-attack's
   R46D-CP-1, the lead's D1104: round 2 kept the fewest pages, and where they left fewer rows to spare than a line of
   text is tall a cut ran through a line, in light mode too): a cut is as even as the row its page ends with, by that

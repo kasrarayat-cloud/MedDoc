@@ -117,9 +117,14 @@ class WhereItRunsTests(PageCheckCase):
                 self.assertEqual((round_.state, round_.page_facts), (Round.DONE, None))
 
     def test_the_time_budget_still_covers_a_round(self):
-        # the rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse - a wait
-        # that grows with the documents coded at once (release 4.6's repair round 2, R46C-3): at the settings default
-        # of 4 and at the installer's 8 (ops/install.py INSTALLED_FIGURES)
+        """The rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse - a wait
+        that grows with the documents coded at once (release 4.6's repair round 2, R46C-3): at the settings default of
+        4 and at the installer's 8 (ops/install.py INSTALLED_FIGURES). The sum counts the document's conversion as
+        docx_package.CONVERT_SECONDS (70 s, a conversion's own bound), not the worker's wait for the converter's queue
+        (document.converter_wait_seconds(): 300 s at 4, 580 s at 8 - with it the sums are 7,215 s and 7,695 s, past
+        CODE_STALE_SECONDS): a known limit (the re-attack's R46D-MEM-1, the lead's D1104) with no practical effect -
+        mark_stale never sweeps a job one of the worker's own threads runs, and its startup sweep settles every other
+        running one."""
         sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
         for figure, total in ((4, 6985), (8, 7185)):
             with self.subTest(figure=figure), override_settings(CONCURRENT_DOCUMENTS=figure):
@@ -127,6 +132,33 @@ class WhereItRunsTests(PageCheckCase):
                          + pagecheck.turn_wait_seconds() + pagecheck.SECONDS)
                 self.assertEqual(worst, total)
                 self.assertLessEqual(worst, jobs.CODE_STALE_SECONDS)
+
+    def test_the_budget_counts_a_conversions_own_bound_not_the_converter_queues_wait(self):
+        """The known limit the time budget's words state (the re-attack's R46D-MEM-1, the lead's D1104): with the
+        worker's wait for the converter's queue in place of CONVERT_SECONDS the sums pass CODE_STALE_SECONDS - 7,215 s
+        at 4, 7,695 s at 8 - and jobs.py's comment and the budget test's docstring both say the sum counts
+        CONVERT_SECONDS, not that wait, and why it has no practical effect."""
+        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
+        for figure, total in ((4, 7215), (8, 7695)):
+            with self.subTest(figure=figure), override_settings(CONCURRENT_DOCUMENTS=figure):
+                waited = (sends * fable_client.MAX_TOKENS / 100 + fable_document.converter_wait_seconds()
+                          + pagecheck.turn_wait_seconds() + pagecheck.SECONDS)
+                self.assertEqual(waited, total)
+                self.assertGreater(waited, jobs.CODE_STALE_SECONDS)
+        lines = Path(jobs.__file__).read_text(encoding='utf-8').splitlines()
+        at = next(index for index, line in enumerate(lines) if line.startswith('CODE_STALE_SECONDS = '))
+        top = at
+        while lines[top - 1].startswith('#'):  # the comment just above it
+            top -= 1
+        comment = ' '.join(' '.join(line.lstrip('#') for line in lines[top:at]).split())
+        docstring = ' '.join(WhereItRunsTests.test_the_time_budget_still_covers_a_round.__doc__.split())
+        for name, said in (('jobs.py', comment), ('the budget test', docstring)):
+            for phrase in ('CONVERT_SECONDS (70 s, a conversion\'s own bound), not the worker\'s wait for the '
+                           'converter\'s queue', '300 s at 4, 580 s at 8', '7,215 s and 7,695 s', 'R46D-MEM-1',
+                           'D1104', 'mark_stale never sweeps a job one of',
+                           'startup sweep settles every other running'):
+                with self.subTest(text=name, phrase=phrase):
+                    self.assertIn(phrase, said)
 
 
 class ReuseTests(PageCheckCase):

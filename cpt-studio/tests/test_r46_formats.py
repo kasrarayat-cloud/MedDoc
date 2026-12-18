@@ -1014,6 +1014,39 @@ class LongPictureTests(SimpleTestCase):
                          'This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos of one '
                          'page each.')
 
+    def test_the_documents_say_the_cut_rule_and_no_more(self):
+        # the lead's D1104: API.md, ARCHITECTURE.md and pictures' docstring say the rule - pages never wider than tall
+        # and at most twice as tall, the least even cut as even as any cutting allows, then the fewest pages - and say
+        # a page ends at a row of one grey only where some such cutting allows it, never that every cut falls between
+        # lines; round 2's words (the fewest pages, each aimed at the same height) and its known limit are gone
+        root = Path(settings.BASE_DIR)
+        said = {'API.md': (root / 'API.md').read_text(encoding='utf-8'),
+                'ARCHITECTURE.md': (root / 'ARCHITECTURE.md').read_text(encoding='utf-8'),
+                'pictures.py': pictures.__doc__}
+        said = {name: ' '.join(text.split()) for name, text in said.items()}
+        for name, phrases in (
+                ('API.md', ('cut, top to bottom, into pages at least as tall as wide and at most twice as tall',
+                            'one whose least even cut is as even as any allows', 'then the fewest pages that allows',
+                            'wherever some such cutting ends every page but the last at a row of one grey, every page '
+                            'but the last ends at one', 'nearest its aim on a tie')),
+                ('ARCHITECTURE.md', ('into pages at least as tall as wide (but a strip under 1.5 rows across whose '
+                                     'rows are odd in number, which none fits) and at most `CUT_RATIO` (2) times as '
+                                     'tall',
+                                     'one whose least even cut is as even as any allows',
+                                     'then the fewest pages that allows', 'nearest its aim on a tie')),
+                ('pictures.py', ('never wider than tall - and at most CUT_RATIO times as tall',
+                                 'one whose least even cut is as even as any allows',
+                                 'then the fewest pages that allows',
+                                 'wherever some such cutting ends every page but the last at a row of one grey, every '
+                                 'page but the last ends at one'))):
+            for phrase in phrases:
+                with self.subTest(text=name, phrase=phrase):
+                    self.assertIn(phrase, said[name])
+            for gone in ('into the fewest pages at most', 'each aimed at the same height', 'every cut in a gap',
+                         'KNOWN LIMIT of the fewest pages', 'CUT_SHARE', 'most_even`'):
+                with self.subTest(text=name, gone=gone):
+                    self.assertNotIn(gone, said[name])
+
     def test_a_photos_orientation_is_applied_before_it_is_called_tall_or_wide(self):
         stored = Image.new('L', (1300, 300), 255)  # stored sideways: upright it is 300 wide and 1300 tall
         exif = Image.Exif()
@@ -1031,8 +1064,9 @@ class ResolutionTests(SimpleTestCase):
     a fax's standard mode, 204 x 98 - takes its true shape: its PDF page is width / 204 by height / 98 in shape, its
     pixels drawn into it unchanged (no row invented), so the page reads as it was sent and the page check's lower dpi
     figure is the coarser axis's. Every shape decision reads that shape - too wide, the cut, the page's size; a turn
-    upright turns the figures with it; equal, near, missing or implausible figures are square pixels, byte for byte as
-    repair round 1 made them."""
+    upright turns the figures with it; equal, near, missing or implausible figures are square pixels - a picture that is
+    not cut byte for byte as repair round 1 made it (the re-attack's R46D-ID-1: a cut one's pages are this release's
+    cut). The page check reads the resolution at the size a page is drawn at: a known limit (R46D-CP-2)."""
 
     def kinds(self, pdf):
         made = pagecheck.record(pagecheck.facts(pdf), hashlib.sha256(pdf).hexdigest())
@@ -1136,9 +1170,46 @@ class ResolutionTests(SimpleTestCase):
             with self.subTest(dpi=dpi):
                 self.assertEqual(aspect(dpi), 1.0)
 
+    def test_the_page_check_reads_a_faxs_resolution_at_its_drawn_size_a_known_limit_past_16_8_inches(self):
+        # the re-attack's R46D-CP-2 (the lead's D1104), as pictures' docstring and API.md state it: a standard-mode fax
+        # page is drawn with its longer side 11 inches, so the page check's lines an inch are its lines over 11 - under
+        # 150 up to 1,649 lines (16.83 inches as sent: Letter, A4 and legal are warned), 150 from 1,650 (16.84 inches)
+        for lines, low in ((1078, True), (1145, True), (1372, True), (1649, True), (1650, False), (1960, False)):
+            with self.subTest(lines=lines):
+                pdf = pictures.pdf_of(formats.TIFF, encoded(fax_page(lines), 'TIFF', compression='group4',
+                                                            dpi=(204, 98)))
+                made, kinds = self.kinds(pdf)
+                self.assertEqual(made['page'][0]['dpi'], round(lines / 11, 1))
+                self.assertEqual('low_resolution' in kinds, low)
+        said = {'pictures.py': ' '.join(pictures.__doc__.split()),
+                'API.md': ' '.join((Path(settings.BASE_DIR) / 'API.md').read_text(encoding='utf-8').split())}
+        for name, text in said.items():
+            for phrase in ('R46D-CP-2', 'resolution at the size it is drawn at',
+                           'a standard-mode fax page longer than about 16.8 inches',
+                           'not warned low-resolution, where a Letter, A4 or legal page is'):
+                with self.subTest(text=name, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+    def test_the_byte_identity_with_round_1_is_said_of_a_picture_that_is_not_cut(self):
+        # the re-attack's R46D-ID-1 (the lead's D1104): repair rounds 2 and 3 chose a tall picture's cuts anew, so the
+        # words claim round 1's bytes only for a picture that is not cut - here, and in pictures' docstring and
+        # ARCHITECTURE.md
+        said = {'pictures.py': ' '.join(pictures.__doc__.split()),
+                'ARCHITECTURE.md': ' '.join((Path(settings.BASE_DIR) / 'ARCHITECTURE.md').read_text(
+                    encoding='utf-8').split()),
+                'ResolutionTests': ' '.join(ResolutionTests.__doc__.split())}
+        for name, phrase in (('pictures.py', 'for a picture that is not cut, every byte as repair round 1 made it'),
+                             ('ARCHITECTURE.md', 'a picture that is not cut byte for byte as before'),
+                             ('ResolutionTests', 'a picture that is not cut byte for byte as repair round 1 made it')):
+            with self.subTest(text=name):
+                self.assertIn(phrase, said[name])
+                self.assertIn('R46D-ID-1', said[name])
+        self.assertNotIn('square pixels, every byte as before', said['pictures.py'])
+        self.assertNotIn('figures are square pixels, byte for byte as before', said['ARCHITECTURE.md'])
+
     def test_square_missing_or_implausible_figures_make_round_1s_bytes(self):
-        # repair round 1's module (c528635b, its pinned fixture) never read a resolution: every picture whose figures
-        # are equal, within 1%, missing, more than 4 times apart or without a unit makes exactly its bytes
+        # repair round 1's module (c528635b, its pinned fixture) never read a resolution: every picture that is not cut
+        # whose figures are equal, within 1%, missing, more than 4 times apart or without a unit makes exactly its bytes
         old = round_1_pictures()
         page = note_picture((850, 1100))
         cases = {'a two-tone TIFF at 300 x 300': (formats.TIFF, encoded(page.convert('1'), 'TIFF',

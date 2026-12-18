@@ -193,7 +193,12 @@ STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead t
 # for release 3's four); release 4.5's page check adds at most its wait for the date stage's PDF turn and its bounded
 # parse (pagecheck.turn_wait_seconds(), one child's 50 s turn for each other document coded at once - 150 s at the
 # settings default of 4, 350 s at the installer's 8 (release 4.6's repair round 2, R46C-3) - + pagecheck.SECONDS
-# 45): 6,985 s at 4 and 7,185 s at 8, still under this threshold (tests hold both sums).
+# 45): 6,985 s at 4 and 7,185 s at 8, still under this threshold (tests hold both sums). The sum counts the document's
+# conversion as docx_package.CONVERT_SECONDS (70 s, a conversion's own bound), not the worker's wait for the
+# converter's queue (fable.document.converter_wait_seconds(): 300 s at 4, 580 s at 8 - with it the sums are 7,215 s
+# and 7,695 s, past this threshold): a known limit (release 4.6's re-attack R46D-MEM-1, the lead's D1104) with no
+# practical effect - mark_stale never sweeps a job one of this process's threads runs (_live), and the worker's
+# startup sweep settles every other running one.
 # A date job's own threshold (settings.STALE_RUNNING_SECONDS) is unchanged: its PDF read may now wait one page check's
 # child (at most 45 s) for the turn, and a job a thread of this process runs is never swept anyway (_live). Never below
 # the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
