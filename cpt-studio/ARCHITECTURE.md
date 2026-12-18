@@ -141,8 +141,8 @@ for Word files), run as three long-running roles - web, worker and converter - a
   (`connect_timeout`). The worker and every management command keep 60 s and no check: a worker thread's connection
   holds its provider slot's session lock across a send (`studio.jobs._take_slot`). A connection lost while a request
   runs answers 503 (6).
-- **The worker** (`run_worker`, 5.2): one process of `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads, in 1,536 MiB
-  (`WORKER_LIMITS`). In production it converts no Word file itself: it is given the converter's socket and told that
+- **The worker** (`run_worker`, 5.2): one process of `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads, in 2,560 MiB
+  (`WORKER_LIMITS`; 1,536 MiB before release 4.6's 8 documents at once, the lead's D1097). In production it converts no Word file itself: it is given the converter's socket and told that
   the converter is required (`CPT_STUDIO_CONVERTER_SOCKET`, `CPT_STUDIO_CONVERTER_REQUIRED`; `ops/install.py`
   `service_args`).
 - **The converter** (`studio/converter_server.py`; release 1, E3 and A7; 5.12): a container of its own,

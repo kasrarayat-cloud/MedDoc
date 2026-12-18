@@ -3356,7 +3356,11 @@ def installed_image(ctx) -> str:
 
 # The worker's container limits (memory and swap, pids, the /tmp tmpfs): service_args starts it with them, and the image
 # phase's conversion gate (image_conversion) converts a Word file under the same ones, so the gate is the worker's case.
-WORKER_LIMITS = ('1536m', 256, '1g')
+# Release 4.6 (the lead's D1097, beside R46-C's 8 documents at once): 2,560 MiB, where 1,536 MiB was sized for 4 - 8
+# documents of 23 MiB (the largest PDF a round sends) were measured at +751 MiB at their peak in the worker's process,
+# a process peak of 1,036 MiB, before the ICD-10 tables, the page check's child and Dictation's threads. Memory and
+# memory + swap stay equal (hardening: no swap); the pids and /tmp are unchanged, as are the converter's and the web's.
+WORKER_LIMITS = ('2560m', 256, '1g')
 # The web's (release 2, R2-6, D-R2-17): gunicorn's four sync processes, forked from one master that holds the loaded
 # application (deploy/gunicorn.conf.py), each serving one request at a time. The worst case measured - every process
 # hashing a sign-in's password after the largest upload, download and report - is about 610 MiB of the gibibyte, which

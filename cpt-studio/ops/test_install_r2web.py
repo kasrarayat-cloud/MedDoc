@@ -75,10 +75,15 @@ class WebContainerTests(unittest.TestCase):
         self.assertEqual(install.WEB_LIMITS, ('1g', 128, '256m'))
 
     def test_the_worker_and_the_one_shots_keep_their_own_limits(self):
+        # release 4.6 (the lead's D1097): the worker's 2,560 MiB for 8 documents at once (1,536 MiB was sized for 4);
+        # memory and memory + swap equal, so still no swap, and its pids and /tmp unchanged
         worker = install.service_args('worker', IMAGE, REVISION, 'disabled', '')
         self.assertEqual((flags(worker, '--memory'), flags(worker, '--memory-swap'), flags(worker, '--pids-limit')),
-                         (['1536m'], ['1536m'], ['256']))
-        self.assertEqual(install.WORKER_LIMITS, ('1536m', 256, '1g'))
+                         (['2560m'], ['2560m'], ['256']))
+        self.assertEqual(flags(worker, '--tmpfs'), ['/tmp:rw,noexec,nosuid,nodev,size=1g'])
+        self.assertEqual(install.WORKER_LIMITS, ('2560m', 256, '1g'))
+        self.assertEqual(install.CONVERTER_LIMITS, ('1536m', 128, '1g'))  # the converter's and the web's unchanged
+        self.assertEqual(install.WEB_LIMITS, ('1g', 128, '256m'))
         argv = one_shot_argv()
         self.assertEqual((flags(argv, '--memory'), flags(argv, '--memory-swap'), flags(argv, '--pids-limit')),
                          (['768m'], ['768m'], ['128']))

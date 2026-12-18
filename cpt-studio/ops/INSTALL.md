@@ -2675,7 +2675,8 @@ pinned size is read - one this user cannot read is skipped, and named if a pin i
 no file holds refuses the phase and nothing is copied. The worker reads a release's archive
 once a process, only the release in force on a round's date, its Tabular List alone: about a second and some 100 MB
 above the worker's own, measured on the FY2026-April archive with the worker's imports (one read 213 MB at its peak,
-all three releases held 288 MB, of the worker's 1,536 MB); threads that reach it together wait for that one read
+all three releases held 288 MB, of the worker's 1,536 MB then - 2,560 MB since release 4.6, D1097); threads that
+reach it together wait for that one read
 (INST-4). It holds the archive to its sha256 again; with no archive installed, or one not the pinned file, the checker
 is given the guidelines alone, under a heading that names them alone (INST-2), and an archive placed later - this
 phase rerun under a running worker - is read on the next round, never "not installed" for the life of the process
@@ -3113,7 +3114,13 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   output tokens a minute each, use under half of either - and a ramp-limit
   refusal (a 429 `rate_limit_error` whose code is `ramp_limit_exceeded`, which a
   sudden burst from a quiet organization can meet) still fails its round busy
-  for a human retry, never sent again automatically; it writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
+  for a human retry, never sent again automatically. The worker's container
+  has 2,560 MiB of memory, without swap, for them (`WORKER_LIMITS`; the lead's
+  D1097), where 1,536 MiB was sized for 4: 8 documents of 23 MiB - the
+  largest PDF a round sends - were measured at +751 MiB at their peak in the
+  worker's process, a process peak of 1,036 MiB, before the ICD-10 tables, the
+  page check's child and Dictation's threads; the converter's and the web's
+  limits are unchanged. The installer writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
   release 1 wrote `max`), into a switch-back's earlier pair too. The question
   stage's figures (`CPT_STUDIO_QUESTION_*`) are no longer written: an earlier
   revision's pair that a `switch-back` starts reads its own defaults for them,

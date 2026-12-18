@@ -348,10 +348,10 @@ class ImageCheckTests(unittest.TestCase):
                                      *install.hardening(*install.WORKER_LIMITS), '-e',
                                      'CPT_STUDIO_SECRET_KEY=image-smoke-check-only', IMAGE, 'manage', 'shell', '-c'])
         # the worker's runtime: its user, a read-only root, /tmp a tmpfs, its memory and pids, and no network
-        for flag in ('--read-only', f'{install.APP_UID}:{install.APP_UID}', '--network', 'none', '1536m'):
+        for flag in ('--read-only', f'{install.APP_UID}:{install.APP_UID}', '--network', 'none', '2560m'):
             self.assertIn(flag, args)
         self.assertTrue(any(arg.startswith('/tmp:rw,noexec') for arg in args))
-        self.assertEqual(install.WORKER_LIMITS, ('1536m', 256, '1g'))  # service_args starts the worker with them
+        self.assertEqual(install.WORKER_LIMITS, ('2560m', 256, '1g'))  # service_args starts the worker with them
         self.assertIn('*hardening(*WORKER_LIMITS)', (APP_ROOT / 'ops' / 'install.py').read_text(encoding='utf-8'))
         # the application's own entry point, the one the worker converts with, on the synthetic document built here
         self.assertIn('from studio.fable import document', source)
@@ -657,7 +657,12 @@ class InstallDocTests(unittest.TestCase):
                        f"`CPT_STUDIO_CONCURRENT_DOCUMENTS` as {install.INSTALLED_FIGURES['CONCURRENT_DOCUMENTS']}",
                        '500,000 input and 100,000 output tokens a minute',
                        'about 6,000 output tokens a minute each',
-                       'a ramp-limit refusal', 'still fails its round busy for a human retry'):
+                       'a ramp-limit refusal', 'still fails its round busy for a human retry',
+                       # D1097: the worker's memory for 8 documents at once, and why - its own sentence
+                       '`WORKER_LIMITS`', '2,560 MiB of memory, without swap', 'where 1,536 MiB was sized for 4',
+                       '8 documents of 23 MiB', '+751 MiB at their peak in the worker\'s process',
+                       'a process peak of 1,036 MiB',
+                       'before the ICD-10 tables, the page check\'s child and Dictation\'s threads'):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.said)
         # and no time bound reasoned at an effort: the bound is max_tokens at the slowest rate measured
