@@ -127,8 +127,9 @@ The ceilings, and why these:
   reader or the coding review can use is lost, and a 48-megapixel photo's page stays a few megabytes.
 - SPREAD_BUDGET, 50,000 rows a file whose spread is read (repair round 5, the lead's D1110): a picture at least 1,000
   pixels wide within MAX_PIXELS has at most 50,000 rows, so every such picture alone keeps the exact rule, whatever its
-  figures; reading that many and deciding the cut over them adds about a second to round 2's time (measured in one
-  process on pictures built to read slowest: 1.03 s at most), where round 4 read every frame's.
+  figures; reading that many and deciding the cut over them adds at most about 2.5 s to round 2's time (measured
+  through the bounded child on pictures built to read slowest: 0.9 s for 48,001 rows 1,000 pixels wide, 2.4 s for
+  49,032 rows 8,164 pixels wide), where round 4 read every frame's.
 - MAX_RATIO 3, CUT_RATIO 2 (the lead's D1091): a Letter page is 1.29 times as tall as wide, a phone's screen about
   2.2; past three times, one page would shrink a picture's text below what a reader or the coding review can use. A
   cut page of at most twice its width keeps a phone screenshot's pixels (1,170 wide: 5.5 inches at 213 an inch), and
