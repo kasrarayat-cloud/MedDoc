@@ -36,7 +36,10 @@ UnreadBlockThroughTheJobTests' ready line whose block reads waits (amended on pu
 (the lead's D1072; Clarification 4): the floor reads the kind as the block is written, so a near miss that declares a
 time line waits as one that reads does - decisions.record refuses its approval in round 1 - and in a round that asked
 nothing goes to a person with CPT Studio's never-asked reason (NearMissTimeBlockThroughTheJobTests: the lens's job-path
-probe and its third shape kept as regression tests). Synthetic data only; nothing is sent."""
+probe and its third shape kept as regression tests). R5BI-1: the coding stage reads ``answered`` for every round, a
+stored context that is not an object read as {}, so such a round is coded exactly as main codes it, never failed
+(NonObjectContextTests: the byte-identity lens's probe kept as a regression test). Synthetic data only; nothing is
+sent."""
 import json
 import tempfile
 from pathlib import Path
@@ -950,3 +953,47 @@ class RoundAnesthesiaTests(SimpleTestCase):
             with self.subTest(context=context):
                 self.assertEqual(jobs.round_anesthesia(SimpleNamespace(context=context)), expected)
         self.assertEqual((jobs.ANESTHESIA_KEY, jobs.ANESTHESIA_MODE, jobs.ANESTHESIA_MODES), (KEY, MODE, (MODE,)))
+
+
+class NonObjectContextTests(ModeCase):
+    """S2's fifth repair, R5BI-1 (the fifth re-attack's byte-identity lens): studio.jobs reads combine's ``answered``
+    for every round, and read it as ``context.get('answers')`` on the round's stored context - so a round whose stored
+    context is a JSON value that is not an object failed with an AttributeError, where main's _code reads that context
+    only through prompts.practice_context, which reads a non-object as {}. Nothing writes such a context; the read now
+    takes a non-object as {} too, so such a round is coded exactly as main codes it. The lens's probe
+    (verify-r5-byte-identity/dj/test_probe_r5_context.py) kept as a regression test: a gastroenterology practice's round
+    (ICD-10 off, release 2's path) coded to done, set back to cancelled - as a worker that stopped after both paid reads
+    leaves it - its context hand-set to a value that is not an object, then resumed, both paid reads reused and nothing
+    sent: done, its codes, questions and problems as they were. Synthetic values only."""
+
+    NOT_AN_OBJECT = (['synthetic context that is not an object'], 'synthetic context that is not an object', 7, True)
+
+    @ALL_OFF
+    def test_a_resumed_round_whose_stored_context_is_not_an_object_is_coded_as_main_codes_it(self):
+        for number, value in enumerate(self.NOT_AN_OBJECT, start=1):
+            with self.subTest(context=value):
+                ws = f.workspace(f'Synthetic GI practice {number}', slug=f.GI)
+                user = f.member(ws)
+                enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare')
+                jobs.start_round(enc, f.paste(enc, user), Round.UPLOAD, user)
+                fake = f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)),
+                                   checker=f.succeeded(r.checker_message(r.CHECKER)))
+                with mock.patch.object(fable_client, 'coder', return_value=fake):
+                    jobs.run_job(jobs.claim_next())
+                round_ = jobs.latest_round(enc)
+                self.assertEqual(round_.state, Round.DONE)
+                self.assertNotIn(KEY, round_.context)  # a round of another category: never marked
+                done = (json.dumps(round_.codes), json.dumps(round_.questions), json.dumps(round_.problems))
+                Round.objects.filter(pk=round_.pk).update(state=Round.CANCELLED, finished_at=None, context=value)
+                stored = Round.objects.get(pk=round_.pk)
+                self.assertEqual(stored.context, value)
+                self.assertEqual((jobs.round_anesthesia(stored), jobs.round_icd10(stored)), (None, None))
+                self.assertIsNotNone(jobs.resume(models.Encounter.objects.get(pk=enc.pk), user))
+                never = f.FakeCoder()
+                with mock.patch.object(fable_client, 'coder', return_value=never):
+                    job = jobs.run_job(jobs.claim_next())
+                round_.refresh_from_db()
+                self.assertEqual((round_.state, round_.failure_kind, job.state, len(never.calls)),
+                                 (Round.DONE, '', models.Job.SUCCEEDED, 0))
+                self.assertEqual((json.dumps(round_.codes), json.dumps(round_.questions), json.dumps(round_.problems)),
+                                 done)
