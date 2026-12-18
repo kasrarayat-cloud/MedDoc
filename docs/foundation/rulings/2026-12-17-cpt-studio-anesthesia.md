@@ -149,3 +149,20 @@ marked.
   failing closed (the diagnoses go to a person).
 - **CPT Studio's own question for a waiting line is always its own question** (Clarification 4's fallback), naming only
   that line: it never merges into another question whose words are the same.
+
+## Clarification 6, 2026-12-18 (the lead's decision D1093, after S2's seventh re-attack; appended, nothing above changed)
+
+- **The principle keeps the fifth repair's longer-word clause.** The sixth repair's sentence dropped it, and a full
+  sentence such as one beginning "Lines L1 and L2 ..." or "Reviewed L1 ..." is still taken for a marker by the shared
+  reader. Both texts say: every analysis line is a full sentence beginning with an ordinary word, never a heading or a
+  label; and no line begins with a section marker's word, with a longer word that begins with one, or with
+  "Diagnosis", in any letter case and after any mark, unless the line is that marker itself.
+- **Clarification 5's second bullet is narrowed: CPT Studio's own questions merge only with each other.** Two waiting
+  lines of one code get ONE question in CPT Studio's words naming both lines, as before the sixth repair - the page
+  and the next round show a question's words and codes, never its lines, so two questions in the same words could not
+  be told apart (R7-CLIN-2). CPT Studio's own question never merges into a coder's question, and a coder's question
+  never merges into one of CPT Studio's (R6-CLIN-3). The DX fallback's merge for lines the reader itself lists
+  needs_answer stays the DX round's (Clarification 3).
+- **The text chase ends here.** A line the shared reader still takes for a marker that the texts do not plainly forbid
+  keeps failing closed (the round's diagnoses go to a person); further such forms are recorded as known limits and
+  measured on the paid pair B, not chased with more words.
