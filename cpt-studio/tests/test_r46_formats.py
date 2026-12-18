@@ -1262,10 +1262,15 @@ class LongPictureTests(SimpleTestCase):
                          'page each.')
 
     def test_the_documents_say_the_cut_rule_and_no_more(self):
-        # the lead's D1104: API.md, ARCHITECTURE.md and pictures' docstring say the rule - pages never wider than tall
-        # and at most twice as tall, the least even cut as even as any cutting allows, then the fewest pages - and say
-        # a page ends at a row of one grey only where some such cutting allows it, never that every cut falls between
-        # lines; round 2's words (the fewest pages, each aimed at the same height) and its known limit are gone
+        # the lead's D1104 and D1106: API.md, ARCHITECTURE.md and pictures' docstring say the rule - pages never wider
+        # than tall and at most twice as tall, no more than the pages left with the fewest a TIFF's later pages need
+        # (R46E-BUDGET-1), the least even cut as even as any cutting allows, then the fewest pages, then the least sum
+        # of the cuts' spreads (R46E-CROSS-1) - and say a page ends at a row of one grey only where some such cutting
+        # allows it, never that every cut falls between lines; that a strip under 1.5 rows across may take pages of one
+        # row, wider than tall over a row across and more than twice as tall as wide under half a row across
+        # (R46E-WORDS-1); that a row of little ink can be more even than a photo's row, so a cut can still cross a line
+        # (a known limit, R46E-CROSS-1); and that a PDF can grow past round 2's and past MAX_PDF_BYTES (a known limit).
+        # Round 2's words, round 3's strip words and its rule's "keeps both" are gone
         root = Path(settings.BASE_DIR)
         said = {'API.md': (root / 'API.md').read_text(encoding='utf-8'),
                 'ARCHITECTURE.md': (root / 'ARCHITECTURE.md').read_text(encoding='utf-8'),
@@ -1273,24 +1278,57 @@ class LongPictureTests(SimpleTestCase):
         said = {name: ' '.join(text.split()) for name, text in said.items()}
         for name, phrases in (
                 ('API.md', ('cut, top to bottom, into pages at least as tall as wide and at most twice as tall',
+                            "with the pages before and the fewest a TIFF's later pages need",
                             'one whose least even cut is as even as any allows', 'then the fewest pages that allows',
+                            "then, where that cut spreads any, the least sum of the cuts' spreads",
+                            'each cut at the most even row that keeps all three',
                             'wherever some such cutting ends every page but the last at a row of one grey, every page '
-                            'but the last ends at one', 'nearest its aim on a tie')),
-                ('ARCHITECTURE.md', ('into pages at least as tall as wide (but a strip under 1.5 rows across whose '
-                                     'rows are odd in number, which none fits) and at most `CUT_RATIO` (2) times as '
-                                     'tall',
+                            'but the last ends at one', 'nearest its aim on a tie',
+                            "R46E-CROSS-1: a row of little ink - a line's ascender tips or descender tails - can be "
+                            "more even than a photo's row",
+                            'where keeping every line whole takes a more uneven worst, more pages or a greater sum',
+                            'but a strip under 1.5 rows across, which may take pages of one row: over a row across '
+                            'wider than tall, under half a row across more than twice as tall as wide',
+                            "so its PDF can be larger than round 2's - 1.86 times at worst measured - and one round 2 "
+                            'made under the limit can be refused')),
+                ('ARCHITECTURE.md', ('into pages at least as tall as wide (but a strip under 1.5 rows across, which '
+                                     'may take pages of one row: over a row across wider than tall, under half a row '
+                                     "across more than `CUT_RATIO` times as tall as wide - the re-attack's "
+                                     'R46E-WORDS-1) and at most `CUT_RATIO` (2) times as tall',
+                                     "and the fewest a TIFF's later frames need (`_ahead`",
                                      'one whose least even cut is as even as any allows',
-                                     'then the fewest pages that allows', 'nearest its aim on a tie')),
+                                     'then the fewest pages that allows',
+                                     "then, where that cut spreads any, the least sum of the cuts' spreads",
+                                     'nearest its aim on a tie',
+                                     "KNOWN LIMIT (R46E-CROSS-1): a row of little ink, a line's ascender tips or "
+                                     "descender tails, can be more even than a photo's row",
+                                     "so its PDF can be larger than round 2's - 1.86 times at worst measured")),
                 ('pictures.py', ('never wider than tall - and at most CUT_RATIO times as tall',
+                                 "and the fewest a TIFF's later frames need",
+                                 "A strip under 1.5 rows across may take pages of one row (the re-attack's "
+                                 'R46E-WORDS-1): over one row across, where its rows are odd in number and no such '
+                                 'cutting fits, they are wider than tall, and under half a row across more than '
+                                 'CUT_RATIO times as tall as wide',
                                  'one whose least even cut is as even as any allows',
                                  'then the fewest pages that allows',
+                                 "then, where that least even cut spreads any, the least sum of the cuts' spreads",
+                                 'each cut at the most even row that keeps all three',
                                  'wherever some such cutting ends every page but the last at a row of one grey, every '
-                                 'page but the last ends at one'))):
+                                 'page but the last ends at one',
+                                 "KNOWN LIMIT (the re-attack's R46E-CROSS-1, the lead's D1106): a row's spread stands "
+                                 "in for a gap between lines, and a row of little ink - a line's ascender tips or "
+                                 "descender tails - can be more even than a photo's row",
+                                 'a more uneven worst, more pages or a greater sum',
+                                 '1.86 times (3840 x 11573)', 'are refused (TOO_LARGE) at 25.6 and 25.3 MB',
+                                 'a frame whose header reads but whose pixels prove unreadable only when decoded is '
+                                 'counted'))):
             for phrase in phrases:
                 with self.subTest(text=name, phrase=phrase):
                     self.assertIn(phrase, said[name])
             for gone in ('into the fewest pages at most', 'each aimed at the same height', 'every cut in a gap',
-                         'KNOWN LIMIT of the fewest pages', 'CUT_SHARE', 'most_even`'):
+                         'KNOWN LIMIT of the fewest pages', 'CUT_SHARE', 'most_even`', 'that keeps both',
+                         'whose rows are odd in number, which none fits', 'a strip a few pixels wide aside',
+                         'only a strip under 1.5 rows across whose rows are odd in number'):
                 with self.subTest(text=name, gone=gone):
                     self.assertNotIn(gone, said[name])
 
