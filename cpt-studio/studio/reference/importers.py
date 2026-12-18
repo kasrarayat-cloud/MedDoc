@@ -32,11 +32,12 @@ only by studio.reference.cms_facts for the second check of an anesthesia round o
   services under CPT codes 00100 to 01999", which the same page states unchanged for CY 2023, 2024, 2025, 2026 and 2027
   (fetched 2026-12-18; the build's receipt). The zip holds the one table twice, and nothing else: the workbook
   CY_2022_Anesthesia_Base_Units_110921.xlsx (one sheet) and its "Section 508 compliant version" as tab-separated text.
-  Both are read, each with the standard library alone, and must state the same rows; each writes its header in three
-  rows - CODE above nothing, and 2022 above BASE above UNIT: the columns CODE and 2022 BASE UNIT - then one row per code,
-  the code as five digits with its leading zeros written and its base units a whole number. Those two columns are the
-  only ones; a row the layout does not give refuses the whole file. One row per code, {"base_units": n}, as the file
-  states it - never a time unit, a conversion factor or a payer's value, which the file does not hold.
+  Both are read, each with the standard library alone, and must state the same rows; each writes its header in
+  three rows - CODE above nothing, and 2022 above BASE above UNIT: the columns CODE and 2022 BASE UNIT - then one row
+  per code, the code as five digits with its leading zeros written and its base units a whole number. Those two
+  columns are the only ones; a row the layout does not give refuses the whole file. One row per code,
+  {"base_units": n}, as the file states it - never a time unit, a conversion factor or a payer's value, which the
+  file does not hold.
 """
 from __future__ import annotations
 
@@ -168,7 +169,8 @@ BASE_UNITS_CODE = re.compile(r'0(?:0[1-9][0-9]{2}|1[0-9]{3})')
 BASE_UNITS_VALUE = re.compile(r'[0-9]{1,2}')
 BASE_UNITS_LEAST, BASE_UNITS_MOST = 0, 30
 # The window CMS states the file for: its year, then each year since that CMS's page says the base units are unchanged
-# for (CY 2023 to CY 2027). Fixed here, so a re-import can never widen it: a later year's statement is a reviewed change.
+# for (CY 2023 to CY 2027). Fixed here, so a re-import can never widen it: a later year's statement is a reviewed
+# change.
 BASE_UNITS_WINDOW = (date(2022, 1, 1), date(2027, 12, 31))
 # The workbook's parts, read with the standard library alone (ElementTree), by these namespaces
 XLSX_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -604,9 +606,9 @@ def _archive_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, owner: str)
 
 
 def _book_xml(book: zipfile.ZipFile, name: str, member: str):
-    """The part ``name`` of the workbook ``member``, parsed. Refused whole: a part that is missing or cannot be read, one
-    holding a NUL byte or not UTF-8, or declaring a document type or an entity (so no entity is ever expanded, and no
-    other encoding can hide a declaration), and one that is not well-formed XML."""
+    """The part ``name`` of the workbook ``member``, parsed. Refused whole: a part that is missing or cannot be read,
+    one holding a NUL byte or not UTF-8, or declaring a document type or an entity (so no entity is ever expanded, and
+    no other encoding can hide a declaration), and one that is not well-formed XML."""
     try:
         info = book.getinfo(name)
     except KeyError:
@@ -655,7 +657,8 @@ def _shared_strings(book: zipfile.ZipFile, name: str, member: str) -> list:
 def _book_rows(data: bytes, member: str) -> list:
     """The workbook ``member``'s one sheet as rows of two cells, its columns A and B: [[A's text, B's text], ...], from
     its row 1 on, a cell not written ''. BASE_UNITS_HEADER's rows are read by their text; every row after them must
-    write its code as text (t="s": a code written as a number has lost its leading zeros) and its base units as a number.
+    write its code as text (t="s": a code written as a number has lost its leading zeros) and its base units as a
+    number.
     Refused whole: a file that is no workbook; no sheet or more than one; the sheet or the shared strings not where the
     workbook's relationships say; a row left out, out of order or written twice (each row's number is its place); a cell
     not placed in its row, of a column other than A and B, written twice, holding a formula or an inline string, or of
@@ -671,12 +674,13 @@ def _book_rows(data: bytes, member: str) -> list:
         targets = {}
         for relation in _book_xml(book, 'xl/_rels/workbook.xml.rels', member).findall(
                 f'{{{XLSX_PACKAGE}}}Relationship'):
-            targets.setdefault(relation.get('Id'), []).append((relation.get('Type') or '', relation.get('Target') or ''))
+            targets.setdefault(relation.get('Id'), []).append(
+                (relation.get('Type') or '', relation.get('Target') or ''))
         sheet = targets.get(sheets[0].get(f'{{{XLSX_RELATIONSHIPS}}}id'), [])
         strings = [target for found in targets.values() for kind, target in found if kind.endswith('/sharedStrings')]
         if len(sheet) != 1 or not sheet[0][0].endswith('/worksheet') or len(strings) > 1:
-            raise ReferenceImportError(f'{member}: its sheet or its shared strings are not where its relationships say; '
-                                       'nothing was imported.')
+            raise ReferenceImportError(f'{member}: its sheet or its shared strings are not where its relationships '
+                                       'say; nothing was imported.')
         shared = _shared_strings(book, _book_path(strings[0], member), member) if strings else []
         found_rows = _book_xml(book, _book_path(sheet[0][1], member), member).findall(
             f'{{{XLSX_MAIN}}}sheetData/{{{XLSX_MAIN}}}row')
@@ -684,8 +688,8 @@ def _book_rows(data: bytes, member: str) -> list:
     for expected, row in enumerate(found_rows, start=1):
         number = row.get('r')
         if number is None or not XLSX_ROW.fullmatch(number) or int(number) != expected:
-            raise ReferenceImportError(f'{member}: row {number!r} where row {expected} was expected (its rows are 1, 2, '
-                                       '3 and on, none left out); nothing was imported.')
+            raise ReferenceImportError(f'{member}: row {number!r} where row {expected} was expected (its rows are 1, '
+                                       '2, 3 and on, none left out); nothing was imported.')
         cells = {}
         for cell in row.findall(f'{{{XLSX_MAIN}}}c'):
             place = XLSX_CELL.fullmatch(cell.get('r') or '')
@@ -787,7 +791,8 @@ def parse_anesthesia_base_units(data: bytes, effective_start: date) -> ParsedTab
         if year != str(effective_start.year):
             raise ReferenceImportError(f'{book.filename} is the {year} file; the declared effective start '
                                        f'{effective_start.isoformat()} is not in that year.')
-        book_data, text_data = _archive_member(archive, book, 'the archive'), _archive_member(archive, text, 'the archive')
+        book_data = _archive_member(archive, book, 'the archive')
+        text_data = _archive_member(archive, text, 'the archive')
     book_table = _base_unit_table(_book_rows(book_data, book.filename), book.filename, year)
     text_table = _base_unit_table(_text_rows(text_data, text.filename), text.filename, year)
     if book_table != text_table:
