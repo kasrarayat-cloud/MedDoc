@@ -5,12 +5,13 @@ conversion runs (studio.fable.conversion.convert_in_child; studio.fable.document
 
 What the child does, in order, and why:
 
-- Nothing is decoded before its size is known. The file is opened for its header alone (Pillow reads a picture's size
-  there), by its own format's decoder only (Pillow's formats=[...]: never another kind than the one its name and bytes
-  agree on - studio.fable.formats.agrees, checked again first), with Pillow's own decompression-bomb guard set to
-  MAX_PIXELS and its warning raised as an error. Every page's size is then checked here against MAX_PIXELS, and the
-  running sum against MAX_TOTAL_PIXELS, before that page is decoded - Pillow checks only a file's first picture, never
-  a TIFF's later pages. A decompression bomb is refused, never decoded.
+- Nothing is decoded before its size is known. The file's bytes are held to MAX_BYTES first; it is then opened for its
+  header alone (Pillow reads a picture's size there), by its own format's decoder only (Pillow's formats=[...]: never
+  another kind than the one its name and bytes agree on - studio.fable.formats.agrees, checked again first), with
+  Pillow's own decompression-bomb guard set to MAX_PIXELS and its warning raised as an error. Every page's size is
+  then checked here against MAX_PIXELS, and the running sum against MAX_TOTAL_PIXELS, before that page is decoded -
+  Pillow checks only a file's first picture, never a TIFF's later pages. A decompression bomb is refused, never
+  decoded.
 - Every page of a TIFF is kept, in order, up to MAX_PAGES; a file with more is refused, never cut short. A JPEG, PNG,
   WebP or HEIC/HEIF is one page: its first picture (an animation's later frames, a HEIC's other images - a burst, a
   depth map - are not pages of a document).
@@ -30,6 +31,9 @@ What the child does, in order, and why:
   can carry, is refused once it passes it, before any more is encoded.
 
 The ceilings, and why these:
+- MAX_BYTES, 15 MiB: the upload's own limit (settings.MAX_UPLOAD_BYTES; the converter takes no more, MAX_REQUEST_BYTES;
+  a test holds the three equal), so a file the store took is never refused here for its size, and nothing larger is
+  ever opened.
 - MAX_PIXELS, 50 million a page: a 48-megapixel phone photo (8,064 x 6,048) and a Letter page scanned at 600 dpi (33.7
   million) fit; a page of more is no document photo this needs, and decoding it costs up to 200 MB of memory.
 - MAX_TOTAL_PIXELS, 2,000 million: 200 Letter pages scanned at 300 dpi (1,683 million) fit; it bounds what one file can
@@ -51,6 +55,7 @@ from typing import NamedTuple
 from . import formats
 from .docx_package import MAX_PDF_BYTES
 
+MAX_BYTES = 15 * 1024 * 1024
 MAX_PIXELS = 50_000_000
 MAX_TOTAL_PIXELS = 2_000_000_000
 MAX_PAGES = 200
@@ -89,6 +94,8 @@ def pdf_of(fmt: str, data: bytes) -> bytes:
     a bounded child: the module's docstring says what it does, in order."""
     if fmt not in formats.PICTURE_FORMATS or not formats.agrees(fmt, data):
         raise PictureRefused(UNREADABLE, 'its bytes are not a picture of its format')
+    if len(data) > MAX_BYTES:
+        raise PictureRefused(TOO_LARGE, f'a file larger than {MAX_BYTES:,} bytes')
     image = _pillow(fmt)
     previous = image.MAX_IMAGE_PIXELS
     image.MAX_IMAGE_PIXELS = MAX_PIXELS  # Pillow's own guard, a second one behind the checks below

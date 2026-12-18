@@ -864,9 +864,10 @@ the worker's wait hold unchanged. `conversion.convert_in_child` runs LibreOffice
 opens the file as that format or fails) - KNOWN LIMIT: a Word package's `safe_package` (E1's limits, E2's removals,
 release 2's refusals) reads OOXML and has no counterpart for these, so such a file reaches LibreOffice as uploaded,
 bounded by the profile's link block, the bounded child and the sealed converter. `pictures.pdf_of` makes a picture
-into PDF pages: opened for its header only, by its own format's decoder only, every page's size checked before it is
-decoded (`MAX_PIXELS` 50 million a page, `MAX_TOTAL_PIXELS`, `MAX_PAGES` 200 - the page check's own - with Pillow's
-decompression-bomb guard set to the same and its warning an error: a bomb is refused, never decoded); upright by its
+into PDF pages: its bytes held to the upload's 15 MiB (`MAX_BYTES`), then opened for its header only, by its own
+format's decoder only, every page's size checked before it is decoded (`MAX_PIXELS` 50 million a page,
+`MAX_TOTAL_PIXELS`, `MAX_PAGES` 200 - the page check's own - with Pillow's decompression-bomb guard set to the same and
+its warning an error: a bomb is refused, never decoded); upright by its
 EXIF orientation (each TIFF page its own); a TIFF's every page in order; transparency on white, palette, CMYK and the
 like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches);
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF

@@ -32,6 +32,7 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -375,7 +376,8 @@ class SentenceTests(SimpleTestCase):
         scanner = r.scan_customer()
         hits = scanner.scan_json({'sentences': sentences}, scanner.scan_context())
         self.assertEqual([hit for hit in hits if hit['severity'] == 'hard'], [])
-        control = scanner.scan_json({'sentences': ['You have no credit left: buy more tokens.']}, scanner.scan_context())
+        control = scanner.scan_json({'sentences': ['You have no credit left: buy more tokens.']},
+                                    scanner.scan_context())
         self.assertTrue([hit for hit in control if hit['severity'] == 'hard'])  # the scan's own positive control
         self.assertEqual(customer.ORIGINAL_ONLY, 'This document has no PDF copy yet. Download the original file '
                                                  'instead: it can contain links and embedded content.')
@@ -510,6 +512,18 @@ class PictureTests(SimpleTestCase):
         self.assertEqual(caught.exception.code, pictures.TOO_LARGE)
         self.assertEqual(pictures.MAX_PAGES, pagecheck.MAX_PAGES)  # every page of a scan is page-checked
         self.assertEqual(pictures.MAX_PDF_BYTES, docx_package.MAX_PDF_BYTES)
+
+    def test_a_file_past_the_byte_ceiling_is_refused_before_it_is_opened(self):
+        data = encoded(banded(), 'PNG')
+        with mock.patch.object(pictures, 'MAX_BYTES', len(data) - 1), \
+                mock.patch.object(Image, 'open', side_effect=AssertionError('opened')), \
+                self.assertRaises(pictures.PictureRefused) as caught:
+            pictures.pdf_of(formats.PNG, data)
+        self.assertEqual(caught.exception.code, pictures.TOO_LARGE)
+        with mock.patch.object(pictures, 'MAX_BYTES', len(data)):  # at the ceiling: made
+            self.assertEqual(len(page_pictures(pictures.pdf_of(formats.PNG, data))), 1)
+        self.assertEqual(pictures.MAX_BYTES, settings.MAX_UPLOAD_BYTES)
+        self.assertEqual(pictures.MAX_BYTES, converter_server.MAX_REQUEST_BYTES)
 
     def test_a_webp_and_an_animation_are_their_first_picture_and_the_same_picture_gives_the_same_bytes(self):
         frames = [Image.new('RGB', (120, 90), (200, 0, 0)), Image.new('RGB', (120, 90), (0, 0, 200))]
