@@ -49,9 +49,12 @@ facts slot (prompts.checker_instruction_dx's facts, after the ICD-10-CM facts wh
 then also holds the facts cms_facts reads from them for the first coder's codes and modifiers, exactly as written:
 the HCPCS Level II modifiers' descriptors and - for a Medicare claim alone, Medicare's NCCI tables - the NCCI
 practitioner PTP edits of its code pairs and its codes' practitioner MUEs (_with_cms_facts; refutation round 1,
-F-r1-0-0 and F-r1-0-2). A round coded with ICD-10 off never carries the key, so its context and both its
-requests stay release 2's; nor does one made with the switch off, whose requests are as before. The reader is never
-told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
+F-r1-0-0 and F-r1-0-2) - and, the anesthesia build's S4, for an anesthesia round of a Medicare claim alone, CMS's
+anesthesia base units of its codes (rulings R3 (c), (d)): whether a round is an anesthesia round is passed to
+cms_facts from the mark the round is made with (context_snapshot) and reads back (round_anesthesia), so every other
+round keeps and is told exactly what it was before. A round coded with ICD-10 off never carries the key, so its context
+and both its requests stay release 2's; nor does one made with the switch off, whose requests are as before. The
+reader is never told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
 
 The anesthesia mode (ruling R1, the owner's D960; the anesthesia build's S1). A round made in an anesthesia workspace
 (studio.features.anesthesia_for, asked in modes_for from the one read of the workspace with its category) with ICD-10
@@ -359,7 +362,7 @@ def context_snapshot(encounter) -> dict:
         if isinstance(corrected, str) and corrected.strip():
             context[CORRECTED_DATE_KEY] = corrected
         if cms_facts == CMS_FACTS_CHECKER:  # release 3.2 (D503): only with ICD-10 on, so release 2's context holds
-            context[CMS_FACTS_KEY] = _cms_facts_entry(context)
+            context[CMS_FACTS_KEY] = _cms_facts_entry(context, anesthesia)  # S4: the mark set just below
         if anesthesia:  # ruling R1 (D960): only with ICD-10 on, as the CMS facts, so every other round's context holds
             context[ANESTHESIA_KEY] = ANESTHESIA_MODE
     found = found_answers_in_force(encounter.pk)
@@ -1598,13 +1601,16 @@ def _lists_date(round_) -> Optional[date]:
         return None
 
 
-def _cms_facts_entry(context: dict) -> dict:
+def _cms_facts_entry(context: dict, anesthesia=False) -> dict:
     """Release 3.2 (D503): what a round made with the CMS facts' mode 'checker' keeps under CMS_FACTS_KEY -
     studio.reference.cms_facts.context_entry for the date of service its ``context`` gives as _lists_date reads it (the
     corrected date first) and the insurance it keeps (Medicare's NCCI tables only for a Medicare claim: refutation
-    round 1, F-r1-0-0 and F-r1-0-2), so the sources it reads are chosen once, when it is made."""
+    round 1, F-r1-0-0 and F-r1-0-2), so the sources it reads are chosen once, when it is made. The anesthesia build's
+    S4: and ``anesthesia``, whether the round is marked an anesthesia round (context_snapshot gives the mark exactly
+    when this is true), so CMS's anesthesia base units are kept for an anesthesia round of a Medicare claim alone."""
     from .reference import cms_facts
-    return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)), context.get('insurance'))
+    return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)), context.get('insurance'),
+                                   anesthesia=bool(anesthesia))
 
 
 def _with_cms_facts(facts: str, round_, reader) -> str:
@@ -1615,10 +1621,12 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
     found, gives ``facts`` exactly, so its request is as before, byte for byte. A database error leaves the block out
     (cms_facts.checker_block logs it); a kept entry or source that is not as it was made fails the round before its
     checker is sent (cms_facts.KeptSourcesChanged, fail closed) - built only for a checker that is sent (_code;
-    REPAIR-2, BLK-R2-1)."""
+    REPAIR-2, BLK-R2-1). The anesthesia build's S4: whether the round is an anesthesia round is read from its own mark
+    (round_anesthesia), never the live workspace, so only an anesthesia round of a Medicare claim is told CMS's
+    anesthesia base units, and any other round keeping them fails closed."""
     from .reference import cms_facts
     block = cms_facts.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
-                                    _lists_date(round_))
+                                    _lists_date(round_), anesthesia=round_anesthesia(round_) is not None)
     return '\n\n'.join(part for part in (facts, block) if part)
 
 
