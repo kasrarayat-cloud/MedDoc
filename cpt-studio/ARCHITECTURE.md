@@ -259,13 +259,7 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   `refusal` (declined) or `max_tokens` (too long); an HTTP or stream error is `failed` with its status and type; a
   timeout or lost connection after the request started is `unknown`. A message served by a fallback is recorded as such
   (operators see it). Modes (`CPT_STUDIO_CODING_MODE`): `disabled` (default), `replay` (recorded messages by request
-  sha256), `live`. Release 4.7 (R47-8 (a)): with `CPT_STUDIO_PROMPT_CACHE=on` (the installer's; the settings' default
-  is `off`) the reader's, the checker's and the quote check's sends carry the API's cache mark - its 5-minute cache - on
-  their document block, after the system text and before the instruction, so a later read of the same system text and
-  document reads them from the cache (`studio/jobs.py` `sent_request`). Only the stream is given the mark: the request's
-  stored form, its sha256, its token count and every byte the model is sent are as before (`tests/test_prompt_cache.py`
-  strips the mark from every pinned request and finds it byte for byte, its wire too); such a send's worst case prices
-  its counted input at the cache-write rate, and its run says it carried the mark.
+  sha256), `live`.
 - `credentials.py` - the credentials file read strictly as data: a regular file, not a symlink, owner-only, at most
   32,000 bytes, `ANTHROPIC_API_KEY` required, `ANTHROPIC_WORKSPACE_ID` optional.
 - `document.py` - the original as the API reads it: a PDF as a base64 document block with citations; a Word file

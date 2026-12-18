@@ -55,14 +55,6 @@ practitioner PTP edits of its code pairs and its codes' practitioner MUEs (_with
 F-r1-0-0 and F-r1-0-2). A round coded with ICD-10 off never carries the key, so its context and both its
 requests stay release 2's; nor does one made with the switch off, whose requests are as before. The reader is never
 told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
-
-The prompt cache (release 4.7, R47-8 (a); the owner's D1079 and D1082). With settings.PROMPT_CACHE 'on'
-(prompt_cache), the reader's, the checker's and the quote check's sends carry the API's cache mark on their document
-block (CACHED_PURPOSES, sent_request), so a later read of the same system text and document - an answered round, a
-Retry, Review again - reads them from the API's cache while it lasts. Nothing else of any request changes: its stored
-form, its sha256 (the replay key and every reuse's key) and its token count are the request without the mark, so the
-model is sent the same tokens either way (tests/test_prompt_cache.py). Such a send's worst case prices its counted input
-at the cache-write rate, and its run says it carried the mark (scope 'cached').
 """
 from __future__ import annotations
 
@@ -82,7 +74,6 @@ from types import SimpleNamespace
 from typing import NamedTuple, Optional
 
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection, transaction
 from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
@@ -98,7 +89,6 @@ from .fable import (BUSY, CEILING, CONVERT, DECLINED, DOCUMENT, FAILED, HOLD, ST
 from .fable import answers as fable_answers
 from .fable import document as fable_document
 from .fable import pricing, prompts
-from .fable import quotecheck as fable_quotecheck  # Django-free; it loads the SDK inside request() only (R2-4)
 from .fable import result as fable_result
 
 log = logging.getLogger(__name__)
@@ -124,14 +114,6 @@ ANSWER_PURPOSES = (ANSWER_FINDER, ANSWER_CHECKER)
 # (migration 0028; tests/test_models.py pins both conditions to these two names).
 PURPOSES = (READER, CHECKER, ANSWER_FINDER, ANSWER_CHECKER)
 DECIDING_PURPOSES = (READER, CHECKER)
-# Release 4.7 (R47-8 (a); the owner's D1079 and D1082): the sends that carry the API's cache mark while the switch reads
-# 'on' (prompt_cache, sent_request) - the reader's, the checker's and the quote check's, whose system text and document
-# a later read of the same document repeats (an answered round, a Retry, Review again). Never the reads a document is
-# given once - the specialty check's, the answer step's, the bulk upload's date reads (studio.bulk sends those itself) -
-# where a mark would only pay the cache's write price.
-CACHED_PURPOSES = (READER, CHECKER, fable_quotecheck.PURPOSE)
-PROMPT_CACHE_MODES = ('off', 'on')  # settings.PROMPT_CACHE_MODES
-PROMPT_CACHE_ON = 'on'
 # Release 3 (ruling D-X-68): what the console calls each coding send - the round card's runs (studio.operator.run_view)
 # and the standing holds' runs (templates/studio/ops_index.html) - and D431's tab once it merges
 PURPOSE_LABELS = {READER: 'Coding review', CHECKER: 'Second check', ANSWER_FINDER: 'Document search',
@@ -1951,29 +1933,6 @@ def _service_date(round_):
         return None
 
 
-def prompt_cache() -> str:
-    """The prompt cache's switch (settings.PROMPT_CACHE, read here alone; release 4.7, R47-8 (a)): 'off' sends every
-    request as before; 'on' sends CACHED_PURPOSES' with the API's cache mark (sent_request). A value outside
-    PROMPT_CACHE_MODES - which only an override in a test could give, settings.py refusing it at import - is refused."""
-    value = getattr(settings, 'PROMPT_CACHE', 'off')
-    if value not in PROMPT_CACHE_MODES:
-        raise ImproperlyConfigured(f'PROMPT_CACHE must be one of {", ".join(PROMPT_CACHE_MODES)}, not {value!r}.')
-    return value
-
-
-def sent_request(purpose, request):
-    """The request _send sends for ``purpose`` (release 4.7, R47-8 (a)): ``request`` itself; or - for one of
-    CACHED_PURPOSES while the switch reads 'on' - the same request carrying the API's cache mark on its document block
-    (studio.fable.client.cached), whose parameters, stored form, sha256 and attempts are the very objects they were: its
-    count, its worst case's count, its reservation, its replay key and its reuse are as before, and only what goes on the
-    wire carries the mark (its worst case prices the counted input at the cache-write rate: _worst_case)."""
-    if purpose not in CACHED_PURPOSES or prompt_cache() != PROMPT_CACHE_ON:
-        return request
-    from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
-
-    return fable_client.cached(request)
-
-
 def _send(job, round_, purpose, request, coder, *, refused=None):
     """One send under the discipline: the Stop, a standing hold and the spend ceiling checked - the send's worst case,
     every attempt it may make, from the API's count of the request (_worst_case) -, a provider slot taken without
@@ -1983,15 +1942,10 @@ def _send(job, round_, purpose, request, coder, *, refused=None):
     ``refused`` (release 3, R3-11; D-F-49, D-X-60): what a refusal inside the send calls - a hold, the ceiling, a failed
     count (through _worst_case) or an outcome that could not be recorded - in place of _fail, the coder's default, which
     ends the round failed. The answer step passes _answer_refused, which ends the step and never the round: it replaces
-    _fail, never wraps it. One discipline for every send, never a copy.
-
-    Release 4.7 (R47-8 (a)): the request is sent as sent_request gives it - with the API's cache mark for one of
-    CACHED_PURPOSES while the switch reads 'on' - and its run says so (scope 'cached'), since the request it stores is
-    the request without the mark."""
+    _fail, never wraps it. One discipline for every send, never a copy."""
     refused = refused or _fail
     from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
 
-    request = sent_request(purpose, request)
     encounter = job.encounter
     if _stop_requested(job, encounter):
         raise StageCancelled(STOPPED_MESSAGE)
@@ -2013,8 +1967,7 @@ def _send(job, round_, purpose, request, coder, *, refused=None):
             requested_model=fable_client.MODEL,
             scope={'round': str(round_.pk), 'mode': coder.mode, 'effort': request.params['output_config']['effort'],
                    'worst_usd': pricing.usd(worst), 'worst_basis': 'count' if counted else 'replay',
-                   'input_tokens_counted': counted, 'attempts': request.attempts, 'slot': slot,
-                   **({'cached': True} if request.cached else {})})  # release 4.7: sent with the cache mark
+                   'input_tokens_counted': counted, 'attempts': request.attempts, 'slot': slot})
         try:
             if _stop_requested(job, encounter):
                 run.state, run.error, run.finished_at = (Run.CANCELLED, 'Stopped before sending; nothing was sent.',
@@ -2076,10 +2029,7 @@ def _worst_case(round_, purpose, request, coder, *, refused=None):
         audit.record(round_.encounter.workspace, 'provider.count_failed', encounter=round_.encounter,
                      round=str(round_.pk), purpose=purpose)
         refused(round_, BUSY)
-    # release 4.7 (R47-8 (a)): a request sent with the cache mark may write its counted input to the cache, at the
-    # cache-write rate, so its worst case prices that input there (pricing.worst_case_usd); any other is as before
-    return counted, pricing.worst_case_usd(counted, request.params['max_tokens'], attempts=request.attempts,
-                                           cache_write=request.cached)
+    return counted, pricing.worst_case_usd(counted, request.params['max_tokens'], attempts=request.attempts)
 
 
 def _counted_input(coder, request):

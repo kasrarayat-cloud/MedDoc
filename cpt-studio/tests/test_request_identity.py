@@ -542,10 +542,7 @@ RELEASE_3_BLOBS = {
     # re-measured twice in two fresh processes on two test databases (r4a, r4b), equal value for value; every
     # answer-step and flags-off request kept; it was 3ebd5a4b)
     'studio/fable/prompts.py': 'f79d59b50d25bb79ffbf2a517a9ff639c86ca88c',
-    # (release 4.7, R47-8 (a), the owner's D1079: worst_case_usd's cache_write - a send carrying the cache mark prices
-    # its counted input and margin at the cache-write rate; without it every figure is as before; no request's bytes
-    # move and no pin moves - tests/test_prompt_cache.py holds both; it was bbb4d81e)
-    'studio/fable/pricing.py': '96d60ed974cbdd63354db346e96dbb5428feca31',
+    'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
     # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
     # request's bytes move, the F2 pins unchanged; it was de78256e742906b7 after refutation round 2's fail-closed
@@ -662,12 +659,7 @@ RELEASE_3_BLOBS = {
     'studio/fable/result.py': '48d05bc1e85e2eec06c43c0c5f14d47cf073638d',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
-    # (release 4.7, R47-8 (a), the owner's D1079 and D1082: the cache mark - CACHE_MARK, Request.cached and .sent,
-    # cache_marked and cached; the stream alone is given the mark, and only for a request studio.jobs.sent_request
-    # marks (settings.PROMPT_CACHE 'on', the default 'off'); every request's parameters, stored form, sha256 and
-    # count are as they were, so no pin here moves - tests/test_prompt_cache.py holds every one of them with the mark
-    # on, its wire too; it was 6fdc4640)
-    'studio/fable/client.py': '687938ca832cb6b052e15ae08fcf9408cf0c3dc1',
+    'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move

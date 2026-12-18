@@ -26,19 +26,9 @@ count fails for any reason it is None and nothing is sent (studio.jobs fails the
 request may bill every attempt it makes: the requested model's and, with server-side fallbacks, each fallback's
 (Request.attempts; the ``default`` form retries a declined request once, on the model recommended for its refusal
 category), and the spend check counts them all.
-
-The prompt cache (release 4.7, R47-8 (a); the owner's D1079 and D1082): a request may be sent with the API's cache mark
-(CACHE_MARK, its 5-minute cache) on its document block - the first block of the one user message, after the system text
-and before the instruction, so the varying text comes after the mark (cached; studio.jobs.sent_request decides which
-sends carry it). The API then keeps the prompt up to the mark - the system text and the document - for a later read of
-the same prefix. The mark is the only difference: the request's parameters, its stored form, its sha256 (the replay
-key) and the token count's parameters are the request without it, and only the stream is given it (Request.sent), so
-the model is sent the same tokens either way (tests/test_prompt_cache.py strips it and finds every pinned request byte
-for byte).
 """
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import json
 import logging
@@ -76,9 +66,6 @@ HOLD_STATUS = {401: AUTH, 402: QUOTA, 403: PERMISSION, 404: REFUSED}
 HOLD_TYPE = {'authentication_error': AUTH, 'permission_error': PERMISSION, 'billing_error': QUOTA}
 RATE_LIMIT_TYPE, OVERLOADED_TYPE = 'rate_limit_error', 'overloaded_error'
 DOCUMENT_TYPES = ('invalid_request_error', 'request_too_large')
-# Release 4.7 (R47-8 (a)): the API's cache mark, its 5-minute cache (no ttl: the default), which a cached request's
-# document block carries on the wire (cache_marked) and nothing else does
-CACHE_MARK = {'type': 'ephemeral'}
 
 
 def canonical(value: Any) -> bytes:
@@ -88,19 +75,10 @@ def canonical(value: Any) -> bytes:
 
 @dataclass(frozen=True)
 class Request:
-    # the request, the document's data included: the keyword arguments of client.beta.messages.stream but for the cache
-    # mark (``sent``), and what the token count takes (count_params)
-    params: dict
-    stored: dict  # the same with the document's base64 replaced (ProviderRun.request_body); never the cache mark
+    params: dict  # the keyword arguments of client.beta.messages.stream, the document's data included
+    stored: dict  # the same with the document's base64 replaced (ProviderRun.request_body)
     sha256: str  # of canonical(stored): the request's identity, and its replay key
     attempts: int  # the attempts one send of it may bill: the requested model's and each fallback's (FIX-SPEC 4)
-    cached: bool = False  # release 4.7 (R47-8 (a)): sent with the cache mark on its document block (cached())
-
-    @property
-    def sent(self) -> dict:
-        """The keyword arguments of client.beta.messages.stream: ``params`` itself, or - when ``cached`` - ``params``
-        with CACHE_MARK on its document block and nothing else changed (cache_marked)."""
-        return cache_marked(self.params) if self.cached else self.params
 
 
 def fallback_attempts(fallbacks) -> int:
@@ -128,35 +106,9 @@ def build_request(*, system: str, document, instruction: str, effort: str) -> Re
                    attempts=1 + fallback_attempts(FALLBACKS))
 
 
-def cache_marked(params: dict) -> dict:
-    """``params`` with CACHE_MARK on its document block (release 4.7, R47-8 (a)): build_request's one user message's
-    first block, after the system text and before the instruction. A new dict, whose message and block are new dicts
-    too: ``params`` is never changed (a text document's block and stored block are one object), and nothing but the one
-    key is added. ValueError for parameters of any other shape - no document block first, another block count, a mark
-    already there - so a request built some other way is never sent with a mark in another place."""
-    messages = params.get('messages') if isinstance(params, dict) else None
-    content = messages[0].get('content') if isinstance(messages, list) and len(messages) == 1 and isinstance(
-        messages[0], dict) else None
-    if not (isinstance(content, list) and len(content) == 2 and isinstance(content[0], dict)
-            and content[0].get('type') == 'document' and 'cache_control' not in content[0]):
-        raise ValueError("only a request of build_request's shape is sent with the cache mark")
-    block, instruction = content
-    return {**params, 'messages': [{**messages[0], 'content': [{**block, 'cache_control': dict(CACHE_MARK)},
-                                                               instruction]}]}
-
-
-def cached(request: Request) -> Request:
-    """``request`` to be sent with the cache mark (Request.sent): its parameters, stored form, sha256 and attempts the
-    very objects they were, so its token count, its reservation, its replay key and every reuse by its sha256 are as
-    before. ValueError (cache_marked) for a request not of build_request's shape."""
-    cache_marked(request.params)  # the shape is checked here, before anything is reserved or sent
-    return dataclasses.replace(request, cached=True)
-
-
 def count_params(request: Request) -> dict:
     """The token count's keyword arguments for ``request``: its model, system, messages (the document included),
-    output_config and betas - count_tokens takes no max_tokens and no fallbacks, and never the cache mark (release 4.7:
-    a cached request's count is the request's own, byte for byte)."""
+    output_config and betas - count_tokens takes no max_tokens and no fallbacks."""
     return {key: request.params[key] for key in COUNT_KEYS if key in request.params}
 
 
@@ -319,7 +271,7 @@ class LiveCoder:
         def latency():
             return round((time.monotonic() - started) * 1000, 1)
         try:
-            with sdk.beta.messages.stream(**request.sent) as stream:  # release 4.7: the cache mark when cached
+            with sdk.beta.messages.stream(**request.params) as stream:
                 request_id = getattr(stream, 'request_id', '') or ''
                 message = stream.get_final_message()
             data = message.model_dump(mode='json')

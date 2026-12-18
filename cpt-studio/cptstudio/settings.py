@@ -409,16 +409,6 @@ if QUOTE_CHECK not in QUOTE_CHECK_MODES:
 QUOTE_CHECK_EFFORT = _env('QUOTE_CHECK_EFFORT', CODING_EFFORT)
 if QUOTE_CHECK_EFFORT not in CODING_EFFORTS:
     raise RuntimeError('CPT_STUDIO_QUOTE_CHECK_EFFORT must be low, medium, high, xhigh or max.')
-# Release 4.7 (R47-8 (a); the owner's D1079 and D1082): the prompt cache's switch - 'off' (the default: every request
-# goes on the wire as before, so every pin holds on every head, D-X-41) or 'on' (the reader's, the checker's and the
-# quote check's sends carry the API's cache mark on their document block, so a later read of the same system text and
-# document reads them from the API's cache; the model is sent the same tokens either way: studio.jobs.sent_request,
-# studio.fable.client.cached) - read by studio.jobs.prompt_cache alone; the installer writes 'on' (ops/install.py
-# PROMPT_CACHE, a reviewed constant). A value outside its set is refused here, at import.
-PROMPT_CACHE_MODES = ('off', 'on')
-PROMPT_CACHE = _env('PROMPT_CACHE', 'off')
-if PROMPT_CACHE not in PROMPT_CACHE_MODES:
-    raise RuntimeError('CPT_STUDIO_PROMPT_CACHE must be off or on.')
 # The owner's two figures (class d), one default each here, which the installer gives every container: the most one
 # document's revision may cost - every coding run already on it, priced from its usage (a run whose cost is not known
 # counts at its reserved worst case), plus the next send's worst case (jobs.spent_usd, fable.pricing.worst_case_usd) -
