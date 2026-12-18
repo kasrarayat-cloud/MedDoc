@@ -64,6 +64,10 @@ naming every code, a leading item that is no object) is read past the break: D2 
 needs_review with approve and reject, in round 1 and in the answered round; the missed codes so broken fail the round
 Unreadable, as before; the reader's diagnoses so broken place each review on its own code alone
 (ABrokenListLosesItsPlacesThroughTheJobTests: the eleventh re-attack's repro probe kept as a regression test).
+The anesthesia build's S5, item 1 (the plan's section 6): studio.jobs gives combine the round's own date of service -
+the date a member corrected, else the one typed at upload - so a ready line whose block gives another date is held,
+CPT Studio's sentence naming both, and a gastroenterology practice's round of the same answers reads no block
+(BlockDateThroughTheJobTests).
 Synthetic data only; nothing is sent."""
 import json
 import tempfile
@@ -1399,3 +1403,64 @@ class ABrokenListLosesItsPlacesThroughTheJobTests(ModeCase):
                 self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
                 self.assertTrue([text for text in round_.problems if 'final answer as written' in text])
         self.assertEqual(seen, set(BROKEN_LISTS))
+
+
+class BlockDateThroughTheJobTests(ModeCase):
+    """The anesthesia build's S5, item 1 (the plan's section 6: the block's date equals the round's date of service),
+    through the shipped job path with the shared fake coder: studio.jobs gives combine the round's own date of
+    service - the date a member corrected, else the one typed at upload (_lists_date, as its page reads it) - so a
+    ready line whose block gives another date goes to needs_review with CPT Studio's sentence naming both dates, and
+    one giving the round's date stays ready; a gastroenterology practice's round of the same answers reads no block.
+    Round 1, a line of no time (the floor leaves it to the round's rules). Synthetic values in the code shape, never
+    coding advice."""
+
+    @staticmethod
+    def fake(day):
+        """A round-1 reader listing one ready line of no time whose block gives ``day``, agreed to exactly."""
+        item = {'code': OTHER, 'units': 1, 'modifiers': [], 'status': 'ready', 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': [],
+                'diagnosis_pointers': ['D1'],
+                'anesthesia': f.anesthesia('separate', segments=(), minutes=None, date=day)}
+        reader = f.reader_result([item], diagnoses=[f.diagnosis('Z12.11', 'ready', reason='Synthetic.')])
+        review = {**r.review('L1', OTHER, 'agree'), 'correct_diagnosis_pointers': ['D1']}
+        checker = f.checker_result([review], diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))))
+
+    def line(self, day, *, corrected=None, ws=None):
+        """Round 1 of a new document (typed 2026-10-05; ``corrected`` the date a member corrected it to) coded with a
+        block giving ``day``: (its one code row, the round)."""
+        enc, rev, user = self.document(ws)
+        if corrected is not None:
+            enc.user_values = {**enc.user_values, 'service_date_corrected': corrected}
+            enc.save(update_fields=['user_values'])
+        round_, _fake = self.code_job(self.made(enc, rev, user), self.fake(day))
+        (row,) = round_.codes
+        return row, round_
+
+    @ALL_ON
+    def test_s5_a_block_dated_otherwise_than_the_round_holds_its_ready_line_and_the_round_s_date_reads_ready(self):
+        row, round_ = self.line('2026-10-04')
+        self.assertEqual(jobs.round_anesthesia(round_), MODE)
+        self.assertEqual((row['status'], row['studio_reason']),
+                         ('needs_review', result.DATE_NOT_THE_SERVICE_DATE.format(date='2026-10-04',
+                                                                                 service='2026-10-05')))
+        self.assertEqual((row['code'], row['units'], row['anesthesia']['date']), (OTHER, 1, '2026-10-04'))
+        row, _round = self.line('2026-10-05')
+        self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+
+    @ALL_ON
+    def test_s5_the_date_a_member_corrected_is_the_round_s_date_of_service(self):
+        row, round_ = self.line('2026-10-04', corrected='2026-10-04')
+        self.assertEqual(round_.context['service_date_corrected'], '2026-10-04')
+        self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+        row, _round = self.line('2026-10-05', corrected='2026-10-04')
+        self.assertEqual((row['status'], row['studio_reason']),
+                         ('needs_review', result.DATE_NOT_THE_SERVICE_DATE.format(date='2026-10-05',
+                                                                                 service='2026-10-04')))
+
+    @ALL_ON
+    def test_s5_a_gastroenterology_practice_s_round_of_the_same_answers_reads_no_block(self):
+        row, round_ = self.line('2026-10-04', ws=f.workspace('Synthetic digestive care', slug=f.GI))
+        self.assertIsNone(jobs.round_anesthesia(round_))
+        self.assertEqual((row['status'], row.get('studio_reason'), 'anesthesia' in row), ('ready', None, False))

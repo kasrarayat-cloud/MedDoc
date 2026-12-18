@@ -810,7 +810,12 @@ RELEASE_3_BLOBS = {
     # (the anesthesia build's S5, item 3, 2026-12-18 - the plan's section 5: in an anesthesia round a review's
     # correct_modifiers is compared with its line's in order, not as a multiset (_said's ``ordered``); combine with
     # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 0640025c)
-    'studio/fable/result.py': '05a957afbfd29e7b881bfaef393dcc8c8603f7be',
+    # (the anesthesia build's S5, item 1, 2026-12-18 - the plan's section 6: in an anesthesia round each line's block
+    # is checked - its times, its minutes against its segments, a time line's units and minutes, another line's
+    # minutes, its date against the round's date of service (combine's ``service_date``) - a ready line failing one
+    # held with CPT Studio's reason, nothing else of it changed; combine with ``anesthesia`` only; no coder request's
+    # bytes move and no pin moves; it was 05a957af)
+    'studio/fable/result.py': '288e7ece7e3d86ffb7755f76d32c9f26eb313d2d',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

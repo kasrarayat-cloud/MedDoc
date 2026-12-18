@@ -1032,8 +1032,12 @@ def _code(job, round_):
     # fifth repair, R5BI-1: read for every round, so a stored context that is not an object is read as {}, as
     # prompts.practice_context reads it - such a round is coded as main codes it, never failed here
     answered = bool((context if isinstance(context, dict) else {}).get('answers'))
+    # the anesthesia build's S5, item 1 (the plan's section 6): an anesthesia round's blocks are checked against the
+    # round's own date of service - the date a member corrected, else the one typed at upload (_lists_date, as its
+    # page reads it) -, read by combine only with ``anesthesia``, so every other round is combined as before
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read,
-                                    reader_read=reader_read, anesthesia=bool(anesthesia), answered=answered)
+                                    reader_read=reader_read, anesthesia=bool(anesthesia), answered=answered,
+                                    service_date=_lists_date(round_))
     # release 3 (R3-8): the second lookup; release 3.2 (D-R32-5): the official list read on the D lines
     found = _diagnosis_fields(round_, first, combined, checker, sections_read,
                               fable_result.asked_about(reader, checker)) if icd10 else {}

@@ -428,6 +428,18 @@ modifier first and physical status last (A8) - not as a multiset (_said's ``orde
 same modifiers in another order are other modifiers: D-R32-1 holds a ready line an agreeing review states them of, its
 second check showing that review and HELD_WHILE_AGREEING its reason ("another ... modifiers"), and such a review is no
 carried disagreement (D-R32-6). Every other round compares them as a multiset, as before.
+Item 1, the validation holds that are no code list (the plan's section 6; the rulings' "Holds never change a line"):
+after every rule above, each line's block that reads is checked (_block_holds) - each segment stops after it starts
+and the segments run forward within a day, in order, not overlapping, passing midnight once at most (_times: each time
+read as the first moment at or after the one before it); minutes are the sum of the segments; a line paid by anesthesia
+time - the kind its block declares, never its code - gives no units and, when ready, minutes, and a line of any other
+kind gives no minutes; the block's date, when it gives one, is the round's date of service, when the round has one
+(combine's ``service_date``, studio.jobs' _lists_date). A ready line whose block fails a check goes to needs_review,
+CPT Studio's reason the checks' sentences in order (TIMES_*, TIME_LINE_*, OTHER_LINE_MINUTES,
+DATE_NOT_THE_SERVICE_DATE); a line of any other status keeps it, and no check changes anything else of a line. A block
+that cannot be read is checked by none of them (the unread block's rule holds its line). The floor under the always-ask
+rule - a ready time line in a round with no office answer held, keyed on the kind its block declares - is S2's, built
+in its fourth and fifth repairs (_timed, _declared_kind: such a line waits for the office), and stands.
 """
 from __future__ import annotations
 
@@ -609,6 +621,21 @@ if _TIME_KIND not in ANESTHESIA_KINDS:
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
 _CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
 _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
+# The anesthesia build's S5, item 1 (the plan's section 6, the validation holds that are no code list; the rulings'
+# "Holds never change a line"): CPT Studio's own reasons, under 'studio_reason', on a ready line of an anesthesia round
+# that its block's checks hold (_block_holds) - each a fact of what the reply wrote, in plain words, saying no more than
+# the code knows, never a coding or payer rule; a line held for several carries each sentence, in the order the checks
+# run, as its one reason. The times are read as _times reads them: a stop at its start is no stop after it; segments
+# that need a day or more to run forward overlap or are out of order, or pass midnight more than once
+TIMES_STOP_AT_START = "This line's time segment {start} to {stop} does not stop after it starts."
+TIMES_OUT_OF_ORDER = "This line's time segments overlap, are out of order or span a day or more."
+TIMES_NO_SEGMENTS = "This line gives anesthesia minutes ({minutes}) but no time segments."
+TIMES_NOT_THE_SUM = "This line's anesthesia minutes ({minutes}) are not the sum of its time segments ({total} minutes)."
+TIME_LINE_UNITS = "This line is paid by anesthesia time but gives units ({units}), where a time line gives minutes."
+TIME_LINE_NO_MINUTES = 'This line is paid by anesthesia time but gives no minutes.'
+OTHER_LINE_MINUTES = 'This line is not paid by anesthesia time but gives minutes ({minutes}).'
+DATE_NOT_THE_SERVICE_DATE = "This line's anesthesia date ({date}) is not the date of service ({service})."
+_DAY_MINUTES = 24 * 60  # the clock's day: a segment's times carry no date of their own
 # S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring): the form each anesthesia text
 # gives its final answer - from 'Use this shape:' to the paragraph after it, read as JSON at import, found exactly once
 # in each text or the import fails -, so a key the form requires is read from the text the coder is sent and never
@@ -869,7 +896,8 @@ def listing(reader: dict, *, diagnoses: bool = False, anesthesia: bool = False) 
 # --- the combination --------------------------------------------------------------------------------------------------
 
 def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_read: bool = True,
-            reader_read: bool = False, anesthesia: bool = False, answered: bool = False) -> dict[str, list]:
+            reader_read: bool = False, anesthesia: bool = False, answered: bool = False,
+            service_date: Optional[date] = None) -> dict[str, list]:
     """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
     (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
@@ -964,9 +992,12 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     block keeping its own reading.
 
     The anesthesia build's S5 (module docstring), with ``anesthesia`` alone: a review's correct_modifiers is compared
-    with its line's in order, not as a multiset (item 3)."""
+    with its line's in order, not as a multiset (item 3); and each line's block is checked (_block_holds, item 1) - a
+    ready line whose block fails a check goes to needs_review with CPT Studio's reason, the check's sentences, and
+    nothing else of it changes. ``service_date`` (read only with ``anesthesia``): the round's date of service, a date or
+    None - studio.jobs passes _lists_date's - which a block's date is checked against."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
-                        anesthesia=anesthesia, answered=answered)[0]
+                        anesthesia=anesthesia, answered=answered, service_date=service_date)[0]
 
 
 def asked_about(reader: dict, checker: dict) -> list[str]:
@@ -985,7 +1016,8 @@ def asked_about(reader: dict, checker: dict) -> list[str]:
 
 
 def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read: bool = True,
-                 reader_read: bool = False, anesthesia: bool = False, answered: bool = False) -> tuple[dict, list]:
+                 reader_read: bool = False, anesthesia: bool = False, answered: bool = False,
+                 service_date: Optional[date] = None) -> tuple[dict, list]:
     """(combine's dict, the labels asked_about gives - none without ``diagnoses``): combine's body, so that the lines
     the round asks about are read where the hold reads them."""
     # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): in an anesthesia round the keys its form
@@ -1184,6 +1216,15 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                     # left out wrote nothing - it is a gap, named in the problems below in place of this line
                     out['problems'].append(ANESTHESIA_WRITTEN.format(line=row['line'], code=row['code'],
                                                                      written=json.dumps(value, ensure_ascii=False)))
+        # the anesthesia build's S5, item 1 (the plan's section 6; the rulings' "Holds never change a line"): each
+        # block's checks (_block_holds) - after every rule above, so the lines they read are the round's, and a ready
+        # line alone moves, to needs_review with the checks' sentences as CPT Studio's reason; every other status, and
+        # everything of a line but its status and reason, as it was
+        holds = _block_holds(codes, blocks, service_date)
+        for row in codes:
+            if row['status'] == READY and row['line'] in holds:
+                row['status'] = NEEDS_REVIEW
+                row.setdefault('studio_reason', ' '.join(holds[row['line']]))
     if gaps:  # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): a final answer that lacks a key its
         # form requires fails the round closed toward a person - every ready line, code or diagnosis, to needs_review,
         # no other status moved (a waiting line stays waiting, a not_supported line not_supported: S2-CLIN-1), CPT
@@ -2371,6 +2412,79 @@ def _declared_kind(value: object) -> Optional[str]:
     return kind if isinstance(kind, str) else None
 
 
+def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date]) -> dict[str, list[str]]:
+    """The anesthesia build's S5, item 1 (the plan's section 6; the rulings' "Holds never change a line"), read only in
+    an anesthesia round, last but the gaps (combine with ``anesthesia``): {the label of a code line - a reader's line or
+    a missed code, ``codes`` as the round's rules left them, ``blocks`` their blocks as anesthesia_block reads them, in
+    the same order -: the sentences of the checks its block fails, in order}. A line whose block cannot be read is
+    checked by none of them: the unread block's rule holds it already (ANESTHESIA_UNREAD). Each check compares what the
+    reply wrote with what the reply wrote, or with the round's date of service, and reads no code, code family, code
+    list or payer rule (D358, D568; the plan's section 6 exclusions):
+    - the times (_times): each segment stops after it starts, and the segments run forward within a day - in order, not
+      overlapping, passing midnight once at most;
+    - minutes are the sum of the segments: a block that gives minutes and no segment, or minutes that are not the sum of
+      segments that run forward, is held (TIMES_NO_SEGMENTS, TIMES_NOT_THE_SUM);
+    - a line paid by anesthesia time - the kind its block declares, never its code - gives no units (the plan's
+      settlement a: its units null) and, when ready, minutes; a line of any other kind gives no minutes (A8: "on any
+      other line, minutes are null");
+    - the block's date, when it gives one, is the round's date of service, when the round has one (``service_date``,
+      studio.jobs' _lists_date: the date a member corrected, else the one typed at upload) - with either unknown there
+      is nothing to compare, and nothing is held for it.
+    combine moves only a ready line it lists here - to needs_review, with these sentences as CPT Studio's reason -, so
+    "when ready" is the moving rule's; a line of any other status, and everything of a line but its status and reason,
+    are as without them (D390 (c): nothing may narrow or drop a code Fable writes)."""
+    out = {}
+    for row, block in zip(codes, blocks):
+        if block is None:
+            continue
+        found, total = _times(block['segments'])
+        minutes = block['minutes']
+        if minutes is not None and not block['segments']:
+            found.append(TIMES_NO_SEGMENTS.format(minutes=minutes))
+        elif minutes is not None and total is not None and minutes != total:
+            found.append(TIMES_NOT_THE_SUM.format(minutes=minutes, total=total))
+        if block['kind'] == _TIME_KIND:
+            if row['units'] is not None:
+                found.append(TIME_LINE_UNITS.format(units=row['units']))
+            if minutes is None:
+                found.append(TIME_LINE_NO_MINUTES)
+        elif minutes is not None:
+            found.append(OTHER_LINE_MINUTES.format(minutes=minutes))
+        if block['date'] is not None and service_date is not None and block['date'] != service_date.isoformat():
+            found.append(DATE_NOT_THE_SERVICE_DATE.format(date=block['date'], service=service_date.isoformat()))
+        if found:
+            out[row['line']] = found
+    return out
+
+
+def _times(segments: list) -> tuple[list[str], Optional[int]]:
+    """S5, item 1: the times of a block that reads (anesthesia_block: each segment {start, stop}, HH:MM) - (the
+    sentences that hold it, their total minutes when they run forward, else None). Each time is read as the first moment
+    at or after the time before it - a stop after its own start, a start at or after the stop before it - so a time
+    earlier than the one before it passes midnight. The segments run forward when the last stop comes less than a day
+    after the first start: that allows one midnight crossing and no more (two need more than a day), and it tells
+    segments that overlap or run out of order - which need a day or more read so - from a crossing; else
+    TIMES_OUT_OF_ORDER. A segment that stops at its start (0 minutes read so) is TIMES_STOP_AT_START, its first such one
+    named. The clock carries no day, so an anesthetic of a day or more reads as out of order and goes to a person."""
+    found, first, now, total = [], None, None, 0
+    for segment in segments:
+        start, stop = _clock_minutes(segment['start']), _clock_minutes(segment['stop'])
+        if start == stop and not found:
+            found.append(TIMES_STOP_AT_START.format(start=segment['start'], stop=segment['stop']))
+        begin = start if now is None else now + (start - now) % _DAY_MINUTES
+        first = begin if first is None else first
+        now = begin + (stop - start) % _DAY_MINUTES
+        total += now - begin
+    if now is not None and now - first >= _DAY_MINUTES:
+        return found + [TIMES_OUT_OF_ORDER], None
+    return found, total
+
+
+def _clock_minutes(text: str) -> int:
+    """A time written HH:MM (_CLOCK, as anesthesia_block reads it) as minutes after midnight."""
+    return int(text[:2]) * 60 + int(text[3:])
+
+
 def _review_questions(codes: list[dict], waiting: set, matched: dict[str, list[dict]],
                       questions: _Questions) -> dict[str, list[str]]:
     """S2's fourth repair, R4-CLIN-1 (the lead's decision), read only in an anesthesia round: {the label of a waiting
@@ -3088,7 +3202,7 @@ def _iso_day(value: object) -> bool:
 
 def _segment(value: object) -> bool:
     """A segment of anesthesia time: exactly {start, stop}, each HH:MM (whether stop comes after start, and the
-    segments' order, are the holds' - the plan's section 6, a later step)."""
+    segments' order, are the holds' - the plan's section 6, built in S5: _times, _block_holds)."""
     return (isinstance(value, dict) and set(value) == {'start', 'stop'}
             and all(isinstance(value[key], str) and _CLOCK.fullmatch(value[key]) for key in ('start', 'stop')))
 

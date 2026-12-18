@@ -164,12 +164,20 @@
   anesthesia round a review's correct_modifiers is compared with its line's in order, so the same modifiers in another
   order hold a ready line (D-R32-1, HELD_WHILE_AGREEING), in round 1 and in the answered round, a time line of round 1
   left to the floor as before; the DX round of the same answers compares them as a multiset and keeps the line ready.
+  Item 1 (BlockChecksTests): each line's block is checked - a segment that does not stop after it starts, segments
+  that overlap, are out of order or pass midnight twice (one crossing allowed), minutes that are not the sum of their
+  segments or have none, a time line's units and missing minutes, another line's minutes, a date that is not the round's
+  date of service - each holding a ready line with its sentence, several in order, and moving no other status; the line
+  otherwise as the same answers' DX reading gives it; an unread block the unread block's rule's alone; every other round
+  reads none of it. A segment written before an earlier one reads as the next morning when the whole fits in a day (a
+  known limit, pinned).
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
 import itertools
 import json
 import sys
+from datetime import date
 from types import SimpleNamespace
 
 from django.test import SimpleTestCase
@@ -4170,3 +4178,146 @@ class OrderedModifiersTests(SimpleTestCase):
         reader, checker = self.answers(['QZ', 'P2'], ['P2', 'QZ'])
         (row,) = combine(reader, checker, diagnoses=True, anesthesia=True)['codes']
         self.assertEqual((row['status'], row.get('studio_reason')), ('needs_review', result.DIRECTION_UNASKED))
+
+
+class BlockChecksTests(SimpleTestCase):
+    """The anesthesia build's S5, item 1 (the plan's section 6; the rulings' "Holds never change a line"): in an
+    anesthesia round each line's block is checked - its times (each segment stops after it starts; the segments run
+    forward within a day: in order, not overlapping, passing midnight once at most), its minutes against their segments,
+    a time line's units and minutes, another line's minutes, and its date against the round's date of service. A ready
+    line whose block fails a check goes to needs_review, CPT Studio's reason the checks' sentences in order; a line of
+    any other status keeps it and every line keeps everything else - code, units, modifiers, block, reasons, quotes and
+    second check, as the same answers read with no check. A block that cannot be read is the unread block's rule's
+    alone, and every other round reads none of it. Synthetic values in the code shape, never coding advice."""
+
+    DAY = date(2026, 10, 5)
+
+    @staticmethod
+    def block(kind='time', segments=(('08:02', '08:29'),), minutes=27, **fields):
+        return f.anesthesia(kind, segments=segments, minutes=minutes, **fields)
+
+    def row(self, block, *, status='ready', units=None, answered=True, service_date=DAY, verdict='agree'):
+        """(the line's row, the same answers' row read with no check: a DX round's, its block beside it) of one line
+        carrying ``block``, its review saying ``verdict``."""
+        reader, checker = round_of([coded(TIME, status, block, units=units)])
+        checker['reviews'][0]['verdict'] = verdict
+        (row,) = combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered,
+                         service_date=service_date)['codes']
+        (plain,) = combine(stripped(reader), checker, diagnoses=True)['codes']
+        return row, plain
+
+    def assert_held(self, block, *reasons, units=None, service_date=DAY):
+        row, plain = self.row(block, units=units, service_date=service_date)
+        self.assertEqual((row['status'], row['studio_reason']), ('needs_review', ' '.join(reasons)))
+        self.assertEqual(plain['status'], 'ready')  # the DX round of the same answers keeps it ready
+        self.assertEqual(without(row, 'status', 'studio_reason', 'anesthesia'), without(plain, 'status', 'anesthesia'))
+        self.assertEqual(row['anesthesia'], result.anesthesia_block(block))  # the block as written, never changed
+
+    def assert_ready(self, block, *, units=None, service_date=DAY):
+        row, _plain = self.row(block, units=units, service_date=service_date)
+        self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+
+    def test_s5_a_segment_that_does_not_stop_after_it_starts_holds_a_ready_line(self):
+        self.assert_held(self.block(segments=(('10:00', '10:00'),), minutes=0),
+                         result.TIMES_STOP_AT_START.format(start='10:00', stop='10:00'))
+        # only the first such segment is named; the others read as before
+        self.assert_held(self.block(segments=(('10:00', '10:00'), ('10:30', '10:30'), ('11:00', '11:20')), minutes=20),
+                         result.TIMES_STOP_AT_START.format(start='10:00', stop='10:00'))
+
+    def test_s5_segments_out_of_order_or_overlapping_or_passing_midnight_twice_hold_a_ready_line(self):
+        for name, segments, minutes in (
+                ('overlap', (('09:00', '10:00'), ('09:30', '11:00')), 150),
+                ('out of order', (('10:00', '11:00'), ('08:00', '10:30')), 210),
+                ('a segment inside another', (('08:00', '12:00'), ('09:00', '10:00')), 300),
+                ('midnight twice', (('20:00', '23:00'), ('01:00', '22:00'), ('01:00', '02:00')), 1320),
+                ('a day or more', (('08:00', '20:00'), ('21:00', '08:30')), 1410)):
+            with self.subTest(name):
+                # the minutes are not checked against segments that do not run forward
+                self.assert_held(self.block(segments=segments, minutes=minutes), result.TIMES_OUT_OF_ORDER)
+
+    def test_s5_times_that_run_forward_hold_nothing_one_midnight_crossing_allowed(self):
+        for name, segments, minutes in (
+                ('one segment', (('08:02', '08:29'),), 27),
+                ('two with a gap', (('07:40', '07:58'), ('08:35', '10:11')), 114),
+                ('touching', (('08:00', '09:00'), ('09:00', '09:30')), 90),
+                ('across midnight', (('23:00', '01:00'),), 120),
+                ('midnight between two', (('22:00', '23:50'), ('00:10', '01:00')), 160),
+                ('just under a day', (('08:00', '20:00'), ('21:00', '07:59')), 1379),
+                # a known limit, recorded: the clock carries no day, so a segment written before an earlier one reads
+                # as the next morning when the whole fits in a day - its minutes still checked against their sum
+                ('listed before, read as the next morning', (('10:00', '11:00'), ('08:00', '09:00')), 120),
+                ('none, and no minutes', (), None)):
+            with self.subTest(name):
+                kind = 'time' if minutes is not None else 'separate'
+                self.assert_ready(self.block(kind, segments=segments, minutes=minutes))
+
+    def test_s5_minutes_are_the_sum_of_their_segments(self):
+        self.assert_held(self.block(segments=(('08:00', '08:20'),), minutes=30),
+                         result.TIMES_NOT_THE_SUM.format(minutes=30, total=20))
+        self.assert_held(self.block(segments=(('07:40', '07:58'), ('08:35', '10:11')), minutes=136),
+                         result.TIMES_NOT_THE_SUM.format(minutes=136, total=114))  # the gap not counted
+        self.assert_held(self.block(segments=(), minutes=27), result.TIMES_NO_SEGMENTS.format(minutes=27))
+        self.assert_held(self.block(segments=(('23:50', '00:20'),), minutes=40),
+                         result.TIMES_NOT_THE_SUM.format(minutes=40, total=30))  # read across midnight
+
+    def test_s5_a_time_line_gives_no_units_and_when_ready_minutes(self):
+        self.assert_held(self.block(), result.TIME_LINE_UNITS.format(units=2), units=2)
+        self.assert_held(self.block(), result.TIME_LINE_UNITS.format(units=0), units=0)
+        self.assert_held(self.block(segments=(), minutes=None), result.TIME_LINE_NO_MINUTES)
+        # a waiting time line without minutes - the office asked when it ended, as pair B's c15h - is not moved
+        row, _plain = self.row(self.block(segments=(), minutes=None), status='needs_answer')
+        self.assertEqual((row['status'], row.get('studio_reason')), ('needs_answer', None))
+
+    def test_s5_a_line_of_no_time_gives_no_minutes(self):
+        for kind in ('no_time', 'qualifying', 'separate'):
+            with self.subTest(kind=kind):
+                self.assert_held(self.block(kind, segments=(('13:40', '13:55'),), minutes=15),
+                                 result.OTHER_LINE_MINUTES.format(minutes=15), units=1)
+                self.assert_ready(self.block(kind, segments=(('13:40', '13:55'),), minutes=None), units=1)
+                self.assert_ready(self.block(kind, segments=(), minutes=None), units=1)
+
+    def test_s5_the_block_s_date_is_the_round_s_date_of_service(self):
+        self.assert_held(self.block(date='2026-10-04'),
+                         result.DATE_NOT_THE_SERVICE_DATE.format(date='2026-10-04', service='2026-10-05'))
+        self.assert_ready(self.block(date='2026-10-05'))
+        # either unknown: nothing to compare
+        self.assert_ready(self.block(date=None))
+        self.assert_ready(self.block(date='2026-10-04'), service_date=None)
+
+    def test_s5_a_line_failing_several_checks_carries_each_sentence_in_order(self):
+        self.assert_held(self.block(segments=(('09:00', '10:00'), ('09:30', '11:00')), minutes=150, date='2026-10-04'),
+                         result.TIMES_OUT_OF_ORDER, result.TIME_LINE_UNITS.format(units=3),
+                         result.DATE_NOT_THE_SERVICE_DATE.format(date='2026-10-04', service='2026-10-05'), units=3)
+        self.assert_held(self.block(segments=(('10:00', '10:00'), ('10:30', '11:00')), minutes=45),
+                         result.TIMES_STOP_AT_START.format(start='10:00', stop='10:00'),
+                         result.TIMES_NOT_THE_SUM.format(minutes=45, total=30))
+
+    def test_s5_a_check_moves_a_ready_line_alone_and_changes_nothing_else(self):
+        failing = self.block(segments=(('08:00', '08:20'),), minutes=30, date='2026-10-04')
+        for status, verdict, expected in (('needs_answer', 'agree', 'needs_answer'),
+                                          ('not_supported', 'agree', 'not_supported'),
+                                          ('ready', 'disagree', 'needs_review')):
+            with self.subTest(status=status, verdict=verdict):
+                row, plain = self.row(failing, status=status, verdict=verdict)
+                self.assertEqual((row['status'], row.get('studio_reason')), (expected, None))
+                self.assertEqual(without(row, 'anesthesia'), without(plain, 'anesthesia'))
+        # round 1: a time line is the floor's, as S2 built it - this round asked nothing, so a person decides it with
+        # the never-asked reason -; a ready line of no time is checked as in the answered round
+        row, _plain = self.row(failing, answered=False)
+        self.assertEqual((row['status'], row['studio_reason']), ('needs_review', result.DIRECTION_UNASKED))
+        row, _plain = self.row(self.block('separate', segments=(('13:40', '13:55'),), minutes=15), units=1,
+                               answered=False)
+        self.assertEqual((row['status'], row['studio_reason']),
+                         ('needs_review', result.OTHER_LINE_MINUTES.format(minutes=15)))
+
+    def test_s5_an_unread_block_is_the_unread_block_s_rule_alone_and_every_other_round_reads_none_of_it(self):
+        unread = {**self.block(segments=(('08:00', '08:20'),), minutes=30), 'mode': 'MAC'}
+        row, _plain = self.row(unread)
+        self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
+                         ('needs_review', result.ANESTHESIA_UNREAD, None))
+        reader, checker = round_of([coded(TIME, 'ready', self.block(segments=(('08:00', '08:20'),), minutes=30),
+                                          units=2)])
+        for kwargs in ({}, {'service_date': self.DAY}):
+            with self.subTest(kwargs=kwargs):
+                (row,) = combine(reader, checker, diagnoses=True, **kwargs)['codes']
+                self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
