@@ -17,6 +17,12 @@ another shape failing the round before its checker is sent, and nothing but the 
 release 4.1 (round 2's BLK-R2-1, to its class): a Resume that reuses the paid checker sends nothing and builds no block,
 so a kept source not as kept fails only a pass that sends its checker.
 
+The anesthesia build's S4 (rulings R3 (c) and (d); the build plan's section 8): the importer of CMS's anesthesia base
+units, on its two members built here in memory in the layout of CMS's 2022 file (no spreadsheet is committed) - the
+two columns read from both and the rows they state compared, each code's base units as written, and the whole file
+refused on any deviation, never a row skipped; its window, CMS's own, never widened by an import
+(AnesthesiaBaseUnitsImportTests).
+
 Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
 value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
 """
@@ -29,6 +35,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 from unittest import mock
+from xml.sax.saxutils import escape as xml_escape
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -43,7 +50,7 @@ from studio.fable import prompts
 from studio.fable import result as fable_result
 from studio.models import ReferenceCodeFact, ReferenceSource
 from studio.reference import cms_facts, importers
-from studio.reference.importers import HCPCS_MODIFIERS, PTP, ReferenceImportError
+from studio.reference.importers import ANESTHESIA_BASE_UNITS, HCPCS_MODIFIERS, PTP, ReferenceImportError
 from studio.reference.store import MUE
 from tests.support import coding as f
 from tests.support import rounds as r
@@ -465,6 +472,275 @@ class PtpImportTests(SourcesMixin, TestCase):
                          '--expected-sha256', sha, '--expected-sha256', sha, '--release', 'October-2026', '--url',
                          HCPCS_URL, '--effective-start', '2026-10-01', '--effective-end', '2026-12-31',
                          '--retrieved-at', '2026-12-01T06:02:42Z', stdout=io.StringIO())
+
+
+# --- the anesthesia base units: CMS's file in its layout (the anesthesia build's S4) ---------------------------------
+# CMS's zip as fetched on 2026-12-18 (the build's receipt): the workbook BU_BOOK - one sheet, its codes shared strings
+# with their leading zeros, its base units numbers - and its Section 508 text BU_TEXT, tab-separated ASCII lines ended
+# by CR LF; each writes the header CODE above nothing and 2022 above BASE above UNIT, then a row per code. Both are built
+# here in memory (no spreadsheet is ever committed: scripts/hooks/pre-commit). The rows are synthetic values in the
+# file's shape - one a 0 and one the file's most, 30 - never CMS's word on a code.
+BU_BOOK = 'CY_2022_Anesthesia_Base_Units_110921.xlsx'
+BU_TEXT = 'Section 508 compliant version of CY_2022_Anesthesia_Base_Units_110921.txt'
+BU_URL = 'https://www.cms.gov/files/zip/2022-anesthesia-base-units-cpt-code.zip'
+BU_WINDOW = {'effective_start': date(2022, 1, 1), 'effective_end': date(2027, 12, 31)}
+BU_HEADER = (('CODE', '2022'), ('', 'BASE'), ('', 'UNIT'))
+BU_ROWS = (('00100', '5'), ('00537', '10'), ('00811', '4'), ('00812', '3'), ('01990', '30'), ('01999', '0'))
+XLSX_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+XLSX_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+XLSX_PACKAGE = 'http://schemas.openxmlformats.org/package/2006/relationships'
+
+
+def bu_text(rows=BU_ROWS, header=BU_HEADER, end='\r\n') -> bytes:
+    """The Section 508 text of ``header`` and ``rows`` (each a tuple of its cells), as CMS writes it."""
+    return ('\r\n'.join('\t'.join(cells) for cells in (*header, *rows)) + end).encode('ascii')
+
+
+def bu_cells(rows=BU_ROWS, header=BU_HEADER) -> list:
+    """The workbook's rows as CMS writes them, each cell ('s', text) - a shared string -, ('n', text) - a number - or
+    None: A1 CODE text and B1 the year a number, B2 and B3 text, then each code text and its base units a number."""
+    out = [[('s', header[0][0]), ('n', header[0][1])]]
+    out += [[('s', first) if first else None, ('s', second)] for first, second in header[1:]]
+    return out + [[('s', code), ('n', units)] for code, units in rows]
+
+
+def bu_book(cells=None, *, sheets=1, rows_xml=None, part_edits=None) -> bytes:
+    """A workbook in the layout of CMS's: ``cells`` (bu_cells' shape; a cell ('raw', xml) is written as given, its
+    '{ref}' its place) on its first sheet - and on each of ``sheets`` - its shared strings in their own part;
+    ``rows_xml`` {row number: the row's XML} replaces a row as written; ``part_edits`` {part: (old, new)} edits a
+    part's XML, the old text asserted once."""
+    cells = bu_cells() if cells is None else cells
+    strings, rows = [], []
+    for number, row in enumerate(cells, start=1):
+        written = []
+        for column, cell in zip('ABCDE', row):
+            if cell is None:
+                continue
+            kind, value = cell
+            ref = f'{column}{number}'
+            if kind == 's':
+                if value not in strings:
+                    strings.append(value)
+                written.append(f'<c r="{ref}" t="s"><v>{strings.index(value)}</v></c>')
+            elif kind == 'n':
+                written.append(f'<c r="{ref}"><v>{value}</v></c>')
+            else:
+                written.append(value.format(ref=ref))
+        rows.append((rows_xml or {}).get(number, f'<row r="{number}">{"".join(written)}</row>'))
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    sheet = f'{head}<worksheet xmlns="{XLSX_MAIN}"><sheetData>{"".join(rows)}</sheetData></worksheet>'
+    parts = {
+        '[Content_Types].xml': f'{head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+        'xl/workbook.xml': (f'{head}<workbook xmlns="{XLSX_MAIN}" xmlns:r="{XLSX_RELS}"><sheets>'
+                            + ''.join(f'<sheet name="2022anesBASE_FR{n}" sheetId="{n}" r:id="rId{n}"/>'
+                                      for n in range(1, sheets + 1)) + '</sheets></workbook>'),
+        'xl/_rels/workbook.xml.rels': (
+            f'{head}<Relationships xmlns="{XLSX_PACKAGE}">'
+            + ''.join(f'<Relationship Id="rId{n}" Type="{XLSX_RELS}/worksheet" Target="worksheets/sheet{n}.xml"/>'
+                      for n in range(1, sheets + 1))
+            + f'<Relationship Id="rIdS" Type="{XLSX_RELS}/sharedStrings" Target="sharedStrings.xml"/></Relationships>'),
+        'xl/sharedStrings.xml': (f'{head}<sst xmlns="{XLSX_MAIN}">'
+                                 + ''.join(f'<si><t>{xml_escape(text)}</t></si>' for text in strings) + '</sst>'),
+        **{f'xl/worksheets/sheet{n}.xml': sheet for n in range(1, sheets + 1)},
+    }
+    for part, (old, new) in (part_edits or {}).items():
+        assert parts[part].count(old) == 1, f'{old!r} must occur once in {part}'
+        parts[part] = parts[part].replace(old, new)
+    return zip_bytes({name: text.encode('utf-8') for name, text in parts.items()})
+
+
+def bu_members(rows=BU_ROWS, *, book=None, text=None) -> dict:
+    """CMS's zip's two members, both of ``rows`` unless ``book`` or ``text`` is given."""
+    return {BU_BOOK: book if book is not None else bu_book(bu_cells(rows)),
+            BU_TEXT: text if text is not None else bu_text(rows)}
+
+
+def bu_both(rows) -> dict:
+    """The two members, each stating ``rows`` - so a row both members share is read by the row rules alone."""
+    return bu_members(rows)
+
+
+class AnesthesiaBaseUnitsImportTests(SourcesMixin, TestCase):
+    """The importer of kind cms-anesthesia-base-units: the two columns of both members, each code's base units as the
+    file states them, and the whole file refused on any deviation - never a row skipped (the build's S4)."""
+
+    def load_bu(self, members=None, *, name='base-units.zip', **overrides):
+        path, sha = self.archive(members if members is not None else bu_members(), name)
+        kwargs = {'expected_sha256': sha, 'release': '2022', 'url': BU_URL, 'retrieved_at': RETRIEVED, **BU_WINDOW}
+        kwargs.update(overrides)
+        return importers.import_cms_anesthesia_base_units(path, **kwargs)
+
+    def refused(self, members, words='', **overrides):
+        """The import of ``members`` refused, ``words`` in its message, and nothing written."""
+        with self.assertRaises(ReferenceImportError) as caught:
+            self.load_bu(members, **overrides)
+        self.assertIn(words, str(caught.exception))
+        self.assertFalse(ReferenceSource.objects.exists())
+        self.assertFalse(ReferenceCodeFact.objects.exists())
+        return str(caught.exception)
+
+    def test_both_members_are_read_and_each_code_s_base_units_stored_as_the_file_states_them(self):
+        source = self.load_bu()
+        stored = {row.code: (row.modifier, row.facts) for row in ReferenceCodeFact.objects.filter(source=source)}
+        self.assertEqual(stored, {code: ('', {'base_units': int(units)}) for code, units in BU_ROWS})
+        self.assertEqual(stored['00100'], ('', {'base_units': 5}))  # the leading zeros kept, as written
+        self.assertEqual(stored['01999'], ('', {'base_units': 0}))  # a 0 the file states is its value
+        self.assertEqual((source.key, source.kind, source.release, source.effective_start, source.effective_end,
+                          source.row_count, source.url),
+                         ('cms-anesthesia-base-units-2022', ANESTHESIA_BASE_UNITS, '2022', date(2022, 1, 1),
+                          date(2027, 12, 31), len(BU_ROWS), BU_URL))
+        self.assertEqual(source.title, f'CMS anesthesia base units by CPT code ({BU_BOOK}; {BU_TEXT})')
+        self.assertEqual(source.scope_note, importers.SCOPE_NOTES[ANESTHESIA_BASE_UNITS])
+        self.assertIn('CODE and 2022 BASE UNIT', source.scope_note)  # the file's own words for its two columns
+        self.assertEqual(source.license_note, importers.LICENSE_NOTE)
+        # the parser alone, on the same bytes: the rows in the file's order, each keyed by its code with no modifier
+        table = importers.parse_anesthesia_base_units(zip_bytes(bu_members()), date(2022, 1, 1))
+        self.assertEqual(table.rows, tuple((code, '', {'base_units': int(units)}) for code, units in BU_ROWS))
+        self.assertEqual(table.member, f'{BU_BOOK}; {BU_TEXT}')
+        # the text's last line may end with CR LF or not
+        self.assertEqual(importers.parse_anesthesia_base_units(zip_bytes(bu_members(text=bu_text(end=''))),
+                                                               date(2022, 1, 1)).rows, table.rows)
+
+    def test_the_kind_is_a_one_file_kind_the_command_takes(self):
+        self.assertIs(importers.IMPORTERS[ANESTHESIA_BASE_UNITS], importers.import_cms_anesthesia_base_units)
+        self.assertIn(ANESTHESIA_BASE_UNITS, importers.ONE_FILE_KINDS)
+        self.assertEqual(ANESTHESIA_BASE_UNITS, 'cms-anesthesia-base-units')
+        path, sha = self.archive(bu_members(), 'base-units.zip')
+        argv = ['--kind', ANESTHESIA_BASE_UNITS, '--release', '2022', '--url', BU_URL, '--effective-start',
+                '2022-01-01', '--effective-end', '2027-12-31', '--retrieved-at', '2026-12-18T20:35:59Z']
+        with self.assertRaisesRegex(CommandError, 'takes exactly one --zip'):
+            call_command('import_reference', *argv, '--zip', str(path), '--zip', str(path), '--expected-sha256', sha,
+                         '--expected-sha256', sha, stdout=io.StringIO())
+        out = io.StringIO()
+        call_command('import_reference', *argv, '--zip', str(path), '--expected-sha256', sha, stdout=out)
+        self.assertEqual(out.getvalue().strip(),
+                         f'Loaded cms-anesthesia-base-units-2022: {len(BU_ROWS)} rows from CMS anesthesia base units '
+                         f'by CPT code ({BU_BOOK}; {BU_TEXT}), effective 2022-01-01 to 2027-12-31, sha256 {sha}.')
+
+    def test_a_deviating_row_anywhere_refuses_the_whole_file_never_skipped(self):
+        # each deviation written by both members alike, between rows that read - so only the rows' own rules can
+        # refuse it, and a row skipped instead would import the others
+        rows = list(BU_ROWS)
+        deviations = {
+            'a lost leading zero': ('0813', '5'), 'a code below the scope': ('00099', '5'),
+            'a code past the scope': ('02000', '5'), 'a code of six digits': ('008130', '5'),
+            'a letter in the code': ('0081A', '5'), 'a space before the code': (' 00813', '5'),
+            'a space after the code': ('00813 ', '5'), 'no code': ('', '5'),
+            'a decimal': ('00813', '5.0'), 'a sign': ('00813', '-1'), 'past the most': ('00813', '31'),
+            'no value': ('00813', ''), 'a word': ('00813', 'five'), 'an exponent': ('00813', '5E0'),
+            'a space in the value': ('00813', ' 5'), 'a duplicate code': ('00537', '10'),
+        }
+        for name, row in deviations.items():
+            with self.subTest(deviation=name):
+                self.refused(bu_both(rows[:3] + [row] + rows[3:]), 'nothing was imported')
+        for name, row in {'three cells': ('00813', '5', 'X'), 'one cell': ('00813',)}.items():
+            with self.subTest(deviation=name):
+                text = bu_text(rows[:3] + [row] + rows[3:])
+                self.refused(bu_members(text=text), 'cells where the file has two')
+
+    def test_a_column_missing_or_renamed_refuses_the_whole_file(self):
+        for header in ((('CPT CODE', '2022'), ('', 'BASE'), ('', 'UNIT')), (('CODE', '2022'), ('', 'BASE'), ('', 'UNITS')),
+                       (('Code', '2022'), ('', 'BASE'), ('', 'UNIT')), (('CODE', '2022'), ('', 'BASE UNIT'), ('', '')),
+                       (('CODE', '2022'), ('', 'BASE')), (('CODE', '2023'), ('', 'BASE'), ('', 'UNIT')),
+                       (('CODE', ''), ('', 'BASE'), ('', 'UNIT')), ()):
+            with self.subTest(header=header):
+                members = bu_members(book=bu_book(bu_cells(header=header) if len(header) == 3 else (
+                    [[('s', a) if a else None, ('s', b)] for a, b in header]
+                    + [[('s', code), ('n', units)] for code, units in BU_ROWS])), text=bu_text(header=header))
+                self.refused(members, 'its header is')
+        # a header right in one member and wrong in the other
+        self.refused(bu_members(text=bu_text(header=(('CODE', '2022'), ('', 'BASE'), ('', 'UNITS')))), 'its header is')
+        # a third column, in the text or in the workbook
+        self.refused(bu_members(text=bu_text(rows=[(code, units, 'x') for code, units in BU_ROWS])),
+                     'cells where the file has two')
+        wide = bu_cells()
+        wide[5] = wide[5] + [('s', 'SYNTHETIC DESCRIPTOR')]
+        self.refused(bu_members(book=bu_book(wide)), 'that is not column A or B')
+
+    def test_no_rows_refuses(self):
+        self.refused(bu_both([]), 'has no data rows')
+        self.refused(bu_members(book=bu_book([]), text=b''), 'its header is')
+
+    def test_a_second_sheet_a_second_member_or_a_member_left_out_refuses(self):
+        self.refused(bu_members(book=bu_book(sheets=2)), 'holds 2 sheets, not one')
+        self.refused({**bu_members(), 'CY_2022_Anesthesia_Base_Units_110922.xlsx': bu_book()}, 'one of each')
+        self.refused({**bu_members(), BU_TEXT.replace('110921', '110922'): bu_text()}, 'one of each')
+        self.refused({**bu_members(), 'readme.pdf': b'%PDF synthetic'}, 'and nothing else')
+        self.refused({**bu_members(), 'folder/': b''}, 'and nothing else')
+        self.refused({BU_BOOK: bu_book()}, 'one of each')
+        self.refused({BU_TEXT: bu_text()}, 'one of each')
+        self.refused({BU_BOOK.replace('110921', '110922'): bu_book(), BU_TEXT: bu_text()}, 'one date stamp')
+
+    def test_the_two_members_must_state_the_same_rows_in_the_same_order(self):
+        rows = list(BU_ROWS)
+        for name, other in (('a value', rows[:2] + [('00811', '5')] + rows[3:]), ('a row more', rows + [('01996', '3')]),
+                            ('a row fewer', rows[:-1]), ('another order', rows[1:] + rows[:1])):
+            with self.subTest(differs=name):
+                self.refused(bu_members(text=bu_text(other)), 'do not state the same rows')
+                self.refused(bu_members(book=bu_book(bu_cells(other))), 'do not state the same rows')
+
+    def test_the_workbook_s_cells_must_be_written_as_cms_writes_them(self):
+        cells = bu_cells()
+        number_code = [list(row) for row in cells]
+        number_code[3][0] = ('n', '100')  # a code written as a number: its leading zeros lost
+        self.refused(bu_members(book=bu_book(number_code)), 'its code is not written as text')
+        text_units = [list(row) for row in cells]
+        text_units[3][1] = ('s', '5')
+        self.refused(bu_members(book=bu_book(text_units)), 'its base units are not written as a number')
+        for name, cell in (('a formula', ('raw', '<c r="{ref}"><f>2+3</f><v>5</v></c>')),
+                           ('an inline string', ('raw', '<c r="{ref}" t="inlineStr"><is><t>5</t></is></c>')),
+                           ('a boolean', ('raw', '<c r="{ref}" t="b"><v>1</v></c>')),
+                           ('a string result', ('raw', '<c r="{ref}" t="str"><v>5</v></c>')),
+                           ('a missing shared string', ('raw', '<c r="{ref}" t="s"><v>999</v></c>'))):
+            with self.subTest(cell=name):
+                odd = [list(row) for row in cells]
+                odd[4][1] = cell
+                self.refused(bu_members(book=bu_book(odd)), 'nothing was imported')
+        # a row out of its place, written twice or left out; a cell placed in another row
+        for name, rows_xml in (('a row left out', {5: ''}), ('a row out of order', {5: '<row r="7"></row>'}),
+                               ('a cell of another row', {5: '<row r="5"><c r="A6" t="s"><v>1</v></c></row>'}),
+                               ('a cell written twice', {5: '<row r="5"><c r="B5"><v>5</v></c><c r="B5"><v>5</v></c>'
+                                                         '</row>'})):
+            with self.subTest(row=name):
+                self.refused(bu_members(book=bu_book(rows_xml=rows_xml)), 'nothing was imported')
+        # a part that declares a document type, or is not the XML or the place its relationships say
+        doctype = '<!DOCTYPE sst [<!ENTITY a "00100">]>'
+        self.refused(bu_members(book=bu_book(part_edits={'xl/sharedStrings.xml': ('<sst ', f'{doctype}<sst ')})),
+                     'declares a document type')
+        self.refused(bu_members(book=bu_book(part_edits={'xl/worksheets/sheet1.xml': ('</sheetData>', '')})),
+                     'not well-formed XML')
+        self.refused(bu_members(book=bu_book(part_edits={'xl/_rels/workbook.xml.rels': (
+            'Target="worksheets/sheet1.xml"', 'Target="../../outside.xml"')})), 'not one the workbook can hold')
+        self.refused(bu_members(book=b'PK not a workbook'), 'is not a valid workbook')
+
+    def test_the_file_s_year_must_be_the_window_s_and_the_window_the_one_cms_states(self):
+        older = {BU_BOOK.replace('2022', '2021'): bu_book(), BU_TEXT.replace('2022', '2021'): bu_text()}
+        self.refused(older, 'is the 2021 file')
+        for window in ({'effective_start': date(2022, 1, 1), 'effective_end': date(2028, 12, 31)},
+                       {'effective_start': date(2023, 1, 1), 'effective_end': date(2027, 12, 31)},
+                       {'effective_start': date(2026, 1, 1), 'effective_end': date(2026, 12, 31)}):
+            with self.subTest(window=window):
+                self.refused(bu_members(), 'CMS states its anesthesia base units for 2022-01-01 to 2027-12-31',
+                             **window)
+        self.assertEqual(importers.BASE_UNITS_WINDOW, (date(2022, 1, 1), date(2027, 12, 31)))
+
+    def test_the_window_cannot_be_extended_by_importing_again(self):
+        source = self.load_bu()
+        path, sha = self.archive(bu_members(), 'base-units.zip')
+        self.assertEqual(sha, source.sha256)
+        later = {'effective_start': date(2022, 1, 1), 'effective_end': date(2028, 12, 31)}
+        for overrides in (later, {'release': '2022-again'}, {'release': '2022-again', **later}):
+            with self.subTest(overrides=overrides), self.assertRaises(ReferenceImportError):
+                self.load_bu(**overrides)
+        # another file of the kind over the same years: refused too (two sources of one kind never cover one date)
+        other = bu_members(BU_ROWS[:-1])
+        with self.assertRaisesRegex(ReferenceImportError, 'already covers part of'):
+            self.load_bu(other, name='other.zip', release='2022b')
+        # the same file under the same metadata: answered as already loaded, nothing written
+        self.assertEqual(self.load_bu().pk, source.pk)
+        self.assertEqual(list(ReferenceSource.objects.values_list('key', 'effective_start', 'effective_end')),
+                         [('cms-anesthesia-base-units-2022', date(2022, 1, 1), date(2027, 12, 31))])
+        self.assertEqual(ReferenceCodeFact.objects.count(), len(BU_ROWS))
 
 
 # --- the lookup and the block ----------------------------------------------------------------------------------------
