@@ -230,6 +230,13 @@ form and gives no example, and the reader is unchanged. The text chase ends ther
 reader still takes for a marker that the texts do not plainly forbid keeps failing closed (the round's
 diagnoses go to a person), a known limit measured on the paid pair B. They stay 'anesthesia@1' until the
 first install.
+S2's eighth repair made that sentence speak of analysis lines only, in both texts, by one checked replacement
+of the seventh repair's words (the lead's D1096, the rulings' Clarification 7): read literally, its "no line
+begins with a section marker's word, with a longer word that begins with one, or with "Diagnosis"" also
+covered the final JSON's own keys - "missed_codes", "missed_diagnoses", the diagnosis keys -, and a model
+renaming a key to obey it would silently drop what that key carries (the eighth re-attack). It now says "no
+analysis line begins"; nothing else in the sentence or in either text moves, and the JSON's form is unchanged.
+They stay 'anesthesia@1' until the first install.
 """
 from __future__ import annotations
 
@@ -913,6 +920,21 @@ _SECTION_LONGER_OR_DIAGNOSIS = ' -, with a longer word that begins with one, or 
 _SECTION_PRINCIPLE_LONGER = anchored(_SECTION_PRINCIPLE, [(_SECTION_OR_DIAGNOSIS, _SECTION_LONGER_OR_DIAGNOSIS)])
 _A8_WORDS_LONGER = anchored(_A8_WORDS_PRINCIPLE, [(_SECTION_PRINCIPLE, _SECTION_PRINCIPLE_LONGER)])
 _A8_CHECKS_WORDS_LONGER = anchored(_A8_CHECKS_WORDS_PRINCIPLE, [(_SECTION_PRINCIPLE, _SECTION_PRINCIPLE_LONGER)])
+# S2's eighth repair (the lead's D1096, the rulings' Clarification 7; the texts stay 'anesthesia@1' until the first
+# install), one (anchor, replacement) applied by anchored() to the words the seventh repair left, its anchor found
+# exactly once at import: the principle is about analysis lines only. Read literally, the seventh repair's "no line
+# begins with a section marker's word, with a longer word that begins with one, or with "Diagnosis"" also covered the
+# final JSON's own keys - "missed_codes", "missed_diagnoses", the diagnosis keys -, and a model renaming a key to obey
+# it would silently drop what that key carries (the eighth re-attack). The sentence now says "no analysis line
+# begins" - nothing else in it or in either text moves, and the JSON's form is unchanged -: _SECTION_PRINCIPLE_LONGER
+# with that one change, then each text's A8 with the seventh repair's sentence replaced by it, one checked replacement
+# in each
+_NO_LINE_BEGINS = 'no line begins'
+_NO_ANALYSIS_LINE_BEGINS = 'no analysis line begins'
+_SECTION_PRINCIPLE_ANALYSIS = anchored(_SECTION_PRINCIPLE_LONGER, [(_NO_LINE_BEGINS, _NO_ANALYSIS_LINE_BEGINS)])
+_A8_WORDS_ANALYSIS = anchored(_A8_WORDS_LONGER, [(_SECTION_PRINCIPLE_LONGER, _SECTION_PRINCIPLE_ANALYSIS)])
+_A8_CHECKS_WORDS_ANALYSIS = anchored(_A8_CHECKS_WORDS_LONGER,
+                                     [(_SECTION_PRINCIPLE_LONGER, _SECTION_PRINCIPLE_ANALYSIS)])
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     (_DOCUMENT_SENTENCE, _A1_SENT),
@@ -924,7 +946,7 @@ READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
     ('\n}\n\nQuestions. Write every question once',
-     f'\n}}\n\n{_A8_WORDS_LONGER}\n\nQuestions. Write every question once'),
+     f'\n}}\n\n{_A8_WORDS_ANALYSIS}\n\nQuestions. Write every question once'),
     (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_NAMED),
     (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
 ])
@@ -938,5 +960,5 @@ CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     ('"question_ids": [], "diagnosis_pointers": []}',
      f'"question_ids": [], "diagnosis_pointers": [], "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}}}'),
     ("\n}\n\nQuestions. The first coder's questions are given",
-     f"\n}}\n\n{_A8_CHECKS_WORDS_LONGER}\n\nQuestions. The first coder's questions are given"),
+     f"\n}}\n\n{_A8_CHECKS_WORDS_ANALYSIS}\n\nQuestions. The first coder's questions are given"),
 ])
