@@ -136,3 +136,16 @@ marked.
   no analysis line, bullet, label or heading may begin with one in any letter case, after a dash, a number, a bullet
   or emphasis, unless it is that marker. The shared reader stays as it is. The texts give no example.
 - Nothing installed carries an anesthesia round, so the texts stay `anesthesia@1` until the first install.
+
+## Clarification 5, 2026-12-18 (the lead's decision D1088, after S2's sixth re-attack; appended, nothing above changed)
+
+- **The section-marker sentence states a principle, not a list of forms** (the owner's rule-by-principle, D324). Each
+  re-attack found another lead the shared reader treats as a marker - "Diagnosis review D1:", "Dx: Missed ...",
+  "Art. line:", "(p. 1) End ..." - and each named form left the next one open. Both anesthesia texts now say: every
+  analysis line is a full sentence that begins with an ordinary word, never a heading or a label (a word or an
+  abbreviation followed by a colon, a period or a bracket); and no line begins with one of the marker words or with
+  "Diagnosis", in any letter case and after any mark, unless the line is that marker itself. The texts still give no
+  example and list no lead forms; the shared reader stays as it is; a line the reader still takes for a marker keeps
+  failing closed (the diagnoses go to a person).
+- **CPT Studio's own question for a waiting line is always its own question** (Clarification 4's fallback), naming only
+  that line: it never merges into another question whose words are the same.
