@@ -119,6 +119,8 @@
   line -, while null and a block present that cannot be read read as before; tests.support.coding.formed gives a block
   key left out as null, as its absence was read until then, so every test written before reads what it read (amended
   on purpose in that one place).
+  R9-5 (ListRequiredTests: the probe X kept): a value that is neither a list nor null where the form gives a list of
+  objects is a gap where it stands, never walked as a list of one.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -2817,3 +2819,110 @@ class BlockKeyTests(SimpleTestCase):
                     self.assertEqual((rows['L1']['status'], rows['L1']['anesthesia']), ('needs_review', None))
                     self.assertEqual((rows['L2']['status'], rows['L2'].get('studio_reason')), ('ready', None))
 
+
+class ListRequiredTests(SimpleTestCase):
+    """S2's ninth repair, R9-5 (the lead's D1103; the rulings' Clarification 8): in an anesthesia round a value that is
+    neither a list nor null where the form gives a list of objects is a gap of its own (GAP_LIST), named where it
+    stands and never walked as a list of one. The ninth re-attack's probe X (verify-r9/test_r9_probe.py) kept as a
+    regression test - a line's quote list written as a single object, which _evidence reads as no quote at all, was
+    read by the gap walk as a list of one: no gap, the line ready with its quote dropped -; then each place of either
+    form that gives a list of objects, its value written as a single object in turn: one gap, at that place, the round
+    held, a gap of the diagnosis part read as unread sections are; what the readers make of such a value is what
+    form_gaps says (a single diagnosis, diagnosis review or question read as a list of one, a single quote as none, the
+    codes, reviews or missed codes Unreadable); null there reads as before, and a DX round reads none of it. Synthetic
+    values in the code shape, never coding advice."""
+
+    @staticmethod
+    def place(path):
+        """``path`` as a gap names it: "codes item 2, evidence"."""
+        parts = []
+        for step in path:
+            if isinstance(step, int):
+                parts[-1] = f'{parts[-1]} item {step + 1}'
+            else:
+                parts.append(step)
+        return ', '.join(parts)
+
+    @staticmethod
+    def at(answer, path):
+        for step in path:
+            answer = answer[step]
+        return answer
+
+    def test_x_a_quote_list_written_as_one_object_is_a_named_gap(self):
+        reader, checker = disputed_diagnosis_round(None)
+        quote = {'quote': 'qualifying circumstance documented', 'page': 2}
+        single = MissingKeyTests.set_at(reader, ('codes', 1, 'evidence'), quote)
+        listed = MissingKeyTests.set_at(reader, ('codes', 1, 'evidence'), [quote])
+        gap = result.GAP_LIST.format(answer="coding review's", where='codes item 2, evidence')
+        self.assertEqual([(found.answer, found.part, found.text) for found in result.form_gaps(single, checker)],
+                         [('reader', 'codes', gap)])
+        self.assertEqual(result.form_gaps(listed, checker), [])
+        for answered in (False, True):
+            with self.subTest(answered=answered):
+                combined = result.combine(single, checker, diagnoses=True, anesthesia=True, answered=answered,
+                                          sections_read=True, reader_read=True)
+                (row,) = [row for row in combined['codes'] if row['line'] == 'L2']
+                # read as no quote at all (_evidence), and so named, the line no longer ready
+                self.assertEqual((row['evidence'], row['status'], row['studio_reason']),
+                                 ([], 'needs_review', result.ANSWER_PART_UNREAD))
+                self.assertEqual(combined['problems'][-1], gap)
+                self.assertNotIn('ready', [row['status'] for row in combined['codes'] + combined['diagnoses']])
+                # written as a list it reads as before: the quote kept, the line ready
+                (kept,) = [row for row in result.combine(listed, checker, diagnoses=True, anesthesia=True,
+                                                         answered=answered, sections_read=True,
+                                                         reader_read=True)['codes'] if row['line'] == 'L2']
+                self.assertEqual((kept['evidence'], kept['status']), ([quote], 'ready'))
+
+    def test_each_list_of_objects_written_as_one_object_is_a_gap_where_it_stands(self):
+        reader, checker = MissingKeyTests.answers()
+        reached = set()
+        for role, answer in (('reader', reader), ('checker', checker)):
+            for path, shape, keys in MissingKeyTests.paths(role, answer):
+                if not (isinstance(shape, list) and shape and isinstance(shape[0], dict)):
+                    continue
+                reached.add((role, keys[-1]))
+                single = MissingKeyTests.set_at(answer, path, self.at(answer, path)[0])
+                nulled = MissingKeyTests.set_at(answer, path, None)
+                pair = (single, checker) if role == 'reader' else (reader, single)
+                with self.subTest(path=(role, *path)):
+                    gap = result.GAP_LIST.format(answer="coding review's" if role == 'reader' else "second check's",
+                                                 where=self.place(path))
+                    self.assertEqual([(found.answer, found.part, found.text) for found in result.form_gaps(*pair)],
+                                     [(role, path[0], gap)])
+                    self.assertEqual(result.form_gaps(*((nulled, checker) if role == 'reader' else (reader, nulled))),
+                                     [])
+                    if path in (('codes',), ('reviews',), ('missed_codes',)):
+                        # the readers' own reading: the answer cannot be shown (read_reader, read_checker)
+                        with self.assertRaises(result.Unreadable):
+                            result.read_reader(single) if role == 'reader' else result.read_checker(single)
+                        continue
+                    for answered in (False, True):
+                        combined = result.combine(*pair, diagnoses=True, anesthesia=True, answered=answered,
+                                                  sections_read=True, reader_read=True)
+                        rows = {row['line']: row for row in combined['codes'] + combined['diagnoses']}
+                        self.assertNotIn('ready', [row['status'] for row in rows.values()])
+                        self.assertEqual(combined['problems'][-1], gap)
+                        if path[0] in ('diagnoses', 'diagnosis_reviews', 'missed_diagnoses'):
+                            self.assertTrue(all(row['studio_reason'] == result.SECTIONS_UNREAD
+                                                for row in combined['diagnoses']))
+                        # what the readers make of it, as form_gaps says: a quote as none, a diagnosis or a question
+                        # as a list of one
+                        if path[-1] == 'evidence' and path[0] in ('codes', 'missed_codes', 'diagnoses',
+                                                                   'missed_diagnoses'):
+                            letter = {'codes': 'L', 'missed_codes': 'M', 'diagnoses': 'D', 'missed_diagnoses': 'E'}
+                            self.assertEqual(rows[f'{letter[path[0]]}{path[1] + 1}']['evidence'], [])
+                        elif path in (('diagnoses',), ('missed_diagnoses',)):
+                            letter = 'D' if path == ('diagnoses',) else 'E'
+                            self.assertEqual(sorted(label for label in rows if label[0] == letter), [f'{letter}1'])
+                        elif path == ('questions',):
+                            self.assertIn(self.at(answer, path)[0]['question'],
+                                          [question['text'] for question in combined['questions']])
+                    # a DX round of the same answers reads none of it
+                    dx = result.combine(*pair, diagnoses=True)
+                    self.assertFalse([text for text in dx['problems'] if 'final answer as written' in text])
+        # every list of objects of both forms was reached: a line's quotes, each diagnosis list, both questions lists
+        self.assertEqual(reached, {('reader', 'codes'), ('reader', 'evidence'), ('reader', 'diagnoses'),
+                                   ('reader', 'questions'), ('checker', 'reviews'), ('checker', 'evidence'),
+                                   ('checker', 'missed_codes'), ('checker', 'diagnosis_reviews'),
+                                   ('checker', 'missed_diagnoses'), ('checker', 'questions')})
