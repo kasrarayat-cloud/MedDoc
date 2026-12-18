@@ -256,7 +256,8 @@ where a Letter, A4 or legal page is), and every shape rule below reads that shap
 tall as it is
 wide (a long screenshot) cut, top to bottom, into pages at least as tall as wide and at most twice as tall, no more of
 them than the 200-page limit leaves with the pages before and the fewest a TIFF's later pages need (each TIFF page's
-size read ahead, before any page is cut: repair round 4, the lead's D1106) - of every such cutting, one whose least even
+size and colour mode read ahead, before any page is cut, so a page refused for either is refused at its turn, as round 2
+refused it: repair rounds 4 and 5, the lead's D1106 and D1110) - of every such cutting, one whose least even
 cut is as even as any allows (a cut is as even as the row its page ends with, by the spread of that row's greys: a row
 of one grey, as a gap between lines is on a plain light or dark background, spreads none, so wherever some such cutting
 ends every page but the last at a row of one grey, every page but the last ends at one), then the fewest pages that
@@ -264,13 +265,20 @@ allows, then, where that cut spreads any, the least sum of the cuts' spreads, ea
 all three, nearest its aim on a tie (repair rounds 3 and 4, the lead's D1104 and D1106; a known limit, R46E-CROSS-1: a
 row of little ink - a line's ascender tips or descender tails - can be more even than a photo's row, so where a photo
 forces the worst up a cut can still run through a line, where keeping every line whole takes a more uneven worst, more
-pages or a greater sum) - so none is a sliver or wider than it is tall (but a strip under 1.5 rows across, which may
-take pages of one row: over a row across wider than tall, under half a row across more than twice as tall as wide), in
-order and with nothing dropped, each at the picture's own pixels; a page of more than 50 million pixels, more than 200
-pages - cut pages counted - one more than three times as wide as it is tall (a panorama), or a PDF too large to send (a
-known limit of repair round 4: a picture cut into more pages than the fewest keeps more of its pixels on its shorter
-pages, so its PDF can be larger than round 2's - 1.86 times at worst measured - and one round 2 made under the limit can
-be refused) is refused, never decoded past its size; each page's picture is its pixels alone, with no
+pages or a greater sum) - its rows' spreads read within a budget of 50,000 rows a file, a page past it cut by round 2's
+rule, none read: the fewest pages, each cut at the most even row of a window around its aim (repair round 5, the lead's
+D1110: a picture at least 1,000 pixels wide keeps the rule above alone, and the lens's scan of 39 tall frames, which
+round 4 could not make in its time, is made within it again; known limits: a page past the budget can be cut through a
+line as round 2 cut it, and a screenshot with no row of one grey - on a gradient across, or with a rule down its full
+height - takes up to about half a second and a few pages more than round 2, to keep its lines whole) - so none is a
+sliver or wider than it is tall (but a strip under 1.5 rows across, which may take pages of one row: over a row across
+wider than tall, under half a row across more than twice as tall as wide), in order and with nothing dropped, each at
+the picture's own pixels (every page of one picture at one pixel scale, at most 3,300 on its longer side: repair round
+5, the lead's D1110); a page of more than 50 million pixels, more than 200 pages - cut pages counted - one more than
+three times as wide as it is tall (a panorama), or a PDF too large to send (refused once its pages' pictures pass the
+limit; a cut picture's pages are at one pixel scale, so its PDF is about round 2's - at most 1.003 times measured - and
+one round 2 made just under the limit could pass it) is refused, never decoded past its size; each page's picture is its
+pixels alone, with no
 comment, text chunk, XMP or EXIF of the upload). The original is stored exactly as uploaded (under a stored
 name with no suffix, one release 4.5 reads after a switch-back: R46-SEC-1); the PDF is the
 round's view, and its pages are what the page check reads - a picture page as a scan.

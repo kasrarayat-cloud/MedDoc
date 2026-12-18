@@ -1456,8 +1456,14 @@ class LongPictureTests(SimpleTestCase):
         # allows it, never that every cut falls between lines; that a strip under 1.5 rows across may take pages of one
         # row, wider than tall over a row across and more than twice as tall as wide under half a row across
         # (R46E-WORDS-1); that a row of little ink can be more even than a photo's row, so a cut can still cross a line
-        # (a known limit, R46E-CROSS-1); and that a PDF can grow past round 2's and past MAX_PDF_BYTES (a known limit).
-        # Round 2's words, round 3's strip words and its rule's "keeps both" are gone
+        # (a known limit, R46E-CROSS-1). Repair round 5 (the lead's D1110): that a file's spreads are read within a
+        # budget of 50,000 rows and a frame past it is cut by round 2's rule (R46F-TIME-1), a picture at least 1,000
+        # pixels wide keeping the exact rule alone; that a frame past it can be cut through a line (n5) and a
+        # screenshot with no row of one grey takes half a second and a few pages more (R46F-TIME-2) - known limits;
+        # that every page of a cut picture is at one pixel scale, so its PDF is about round 2's, and a picture is
+        # refused once its pages' pictures pass MAX_PDF_BYTES (R46F-WORDS-1); and that the read-ahead stops at a colour
+        # mode flattened refuses, a frame that fails only once decoded still counted (R46F-WORDS-2). Round 2's words,
+        # round 3's strip words, its rule's "keeps both" and round 4's byte growth are gone
         root = Path(settings.BASE_DIR)
         said = {'API.md': (root / 'API.md').read_text(encoding='utf-8'),
                 'ARCHITECTURE.md': (root / 'ARCHITECTURE.md').read_text(encoding='utf-8'),
@@ -1476,8 +1482,15 @@ class LongPictureTests(SimpleTestCase):
                             'where keeping every line whole takes a more uneven worst, more pages or a greater sum',
                             'but a strip under 1.5 rows across, which may take pages of one row: over a row across '
                             'wider than tall, under half a row across more than twice as tall as wide',
-                            "so its PDF can be larger than round 2's - 1.86 times at worst measured - and one round 2 "
-                            'made under the limit can be refused')),
+                            "its rows' spreads read within a budget of 50,000 rows a file, a page past it cut by round "
+                            "2's rule, none read",
+                            'a picture at least 1,000 pixels wide keeps the rule above alone',
+                            'known limits: a page past the budget can be cut through a line as round 2 cut it',
+                            'takes up to about half a second and a few pages more than round 2, to keep its lines '
+                            'whole',
+                            'every page of one picture at one pixel scale',
+                            "each TIFF page's size and colour mode read ahead",
+                            "so its PDF is about round 2's - at most 1.003 times measured")),
                 ('ARCHITECTURE.md', ('into pages at least as tall as wide (but a strip under 1.5 rows across, which '
                                      'may take pages of one row: over a row across wider than tall, under half a row '
                                      "across more than `CUT_RATIO` times as tall as wide - the re-attack's "
@@ -1489,7 +1502,16 @@ class LongPictureTests(SimpleTestCase):
                                      'nearest its aim on a tie',
                                      "KNOWN LIMIT (R46E-CROSS-1): a row of little ink, a line's ascender tips or "
                                      "descender tails, can be more even than a photo's row",
-                                     "so its PDF can be larger than round 2's - 1.86 times at worst measured")),
+                                     "budget, `SPREAD_BUDGET`, 50,000 rows whose spread is read",
+                                     "is cut by round 2's rule, none read",
+                                     'so it keeps the exact rule alone',
+                                     'KNOWN LIMITS: a frame past the budget can be cut through a line as round 2 cut '
+                                     'it',
+                                     'takes up to about half a second and a few pages more than round 2',
+                                     'every page of a cut picture whose most rows pass `MAX_SIDE` and its width at one '
+                                     'pixel scale',
+                                     'or for a colour mode `flattened` refuses, read from its header',
+                                     "so its PDF is about round 2's - at most 1.003 times measured")),
                 ('pictures.py', ('never wider than tall - and at most CUT_RATIO times as tall',
                                  "and the fewest a TIFF's later frames need",
                                  "A strip under 1.5 rows across may take pages of one row (the re-attack's "
@@ -1506,16 +1528,31 @@ class LongPictureTests(SimpleTestCase):
                                  "in for a gap between lines, and a row of little ink - a line's ascender tips or "
                                  "descender tails - can be more even than a photo's row",
                                  'a more uneven worst, more pages or a greater sum',
-                                 '1.86 times (3840 x 11573)', 'are refused (TOO_LARGE) at 25.6 and 25.3 MB',
-                                 'a frame whose header reads but whose pixels prove unreadable only when decoded is '
-                                 'counted'))):
+                                 "and only within its file's budget, SPREAD_BUDGET rows whose spread is read, spent "
+                                 'frame by frame',
+                                 "A frame whose rows to read would pass what its file has left is cut by round 2's "
+                                 'rule instead, none of them read',
+                                 'a picture at least 1,000 pixels wide within MAX_PIXELS has at most 50,000 rows, so '
+                                 'every such picture alone keeps the exact rule',
+                                 'Every frame takes the one-grey test first, not counted',
+                                 "KNOWN LIMIT (n5, recorded in the lead's D1110): a frame past the budget is cut as "
+                                 'round 2 cut it',
+                                 "KNOWN LIMIT (the re-attack's R46F-TIME-2, accepted by the lead's D1110)",
+                                 'is scaled by the one factor that scales a page of its width and most rows to '
+                                 'MAX_SIDE, its whole pixels rounded up',
+                                 "so its PDF is about round 2's: at most 1.003 times",
+                                 'or for a colour mode flattened refuses, read from its header',
+                                 'KNOWN LIMIT: a frame that fails only once its pixels are decoded',
+                                 "is refused (TOO_LARGE) once its pages' pictures, as they are encoded, pass "
+                                 'docx_package.MAX_PDF_BYTES'))):
             for phrase in phrases:
                 with self.subTest(text=name, phrase=phrase):
                     self.assertIn(phrase, said[name])
             for gone in ('into the fewest pages at most', 'each aimed at the same height', 'every cut in a gap',
                          'KNOWN LIMIT of the fewest pages', 'CUT_SHARE', 'most_even`', 'that keeps both',
                          'whose rows are odd in number, which none fits', 'a strip a few pixels wide aside',
-                         'only a strip under 1.5 rows across whose rows are odd in number'):
+                         'only a strip under 1.5 rows across whose rows are odd in number', '1.86 times',
+                         '25.6 and 25.3 MB', 'prove unreadable only when decoded'):
                 with self.subTest(text=name, gone=gone):
                     self.assertNotIn(gone, said[name])
 

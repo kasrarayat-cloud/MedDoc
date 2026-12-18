@@ -889,7 +889,12 @@ tall as wide (but a strip under 1.5 rows across, which may take pages of one row
 under half a row across more than `CUT_RATIO` times as tall as wide - the re-attack's R46E-WORDS-1) and at most
 `CUT_RATIO` (2) times as tall, no more of them than `MAX_PAGES` leaves with the pages before and the fewest a TIFF's
 later frames need (`_ahead`: each frame's size, figures and turn read before any frame is cut, no pixel decoded; refused
-before any is cut when even the fewest would pass it - repair round 4, the re-attack's R46E-BUDGET-1, the lead's D1106):
+before any is cut when even the fewest would pass it - repair round 4, the re-attack's R46E-BUDGET-1, the lead's D1106;
+it stops at the first frame refused before its pixels are read, for its size or shape or for a colour mode `flattened`
+refuses, read from its header - `_flattens`, `flattened`'s own first check: repair round 5, the re-attack's
+R46F-WORDS-2, the lead's D1110 - so that frame is refused at its turn, as round 2 refused it; KNOWN LIMIT: a frame that
+fails only once its pixels are decoded is counted, so where the frames' fewest pages pass `MAX_PAGES` such a file is
+refused as too many pages where round 2 refused it as unreadable):
 of every such cutting, one whose least even cut is as even as any allows - a cut as even as the row its page ends with,
 by that row's spread (`spreads`: how unevenly its greys spread; a row of one grey, a gap between lines on any plain
 background, spreads none) - then the fewest pages that allows, then, where that cut spreads any, the least sum of the
@@ -899,7 +904,16 @@ within the pages left, `_ends`, first only whether each is of one grey, `one_gre
 cutting ends every page but the last at one; one pass for the least worst - of the cuttings into the fewest pages where
 the pages left are no more, else of a cutting of any count, `_least_worst` - and only where the latter's fewest pages
 pass the pages left a pass a spare page or a halving search over the distinct spreads above it, `_fewest`; one more pass
-for the sum, `_fewest_sum` - repair round 4, the re-attack's R46E-TIME-1, the lead's D1106;
+for the sum, `_fewest_sum` - repair round 4, the re-attack's R46E-TIME-1, the lead's D1106; and within a file's budget,
+`SPREAD_BUDGET`, 50,000 rows whose spread is read (`_Budget`, spent frame by frame): a frame whose rows to read would
+pass what is left is cut by round 2's rule, none read - the fewest pages, each cut at the most even row of a window
+around its aim (`_fewest_cuts`, 2fd19efe's code) - and every frame takes the one-grey test first, not counted; a picture
+at least 1,000 pixels wide within `MAX_PIXELS` has at most 50,000 rows, so it keeps the exact rule alone - repair round
+5, the re-attack's R46F-TIME-1, the lead's D1110: round 4 read every frame's, and a scan of 39 tall frames round 2 made
+in 43 s ran out of its time; KNOWN LIMITS: a frame past the budget can be cut through a line as round 2 cut it (round
+4's n5), and a screenshot with no row of one grey - on a gradient across, or with a rule down its full height - takes up
+to about half a second and a few pages more than round 2, to keep its lines whole (the re-attack's R46F-TIME-2,
+accepted);
 repair round 3, the re-attack's R46D-CP-1, the lead's D1104 - round 2 kept the fewest pages, and where they left fewer
 rows to spare than a line is tall its cut crossed a line) - KNOWN LIMIT (R46E-CROSS-1): a row of little ink, a line's
 ascender tips or descender tails, can be more even than a photo's row, so where a photo forces the worst up a cut can
@@ -907,14 +921,16 @@ still cross a line where keeping every line whole takes a more uneven worst, mor
 row dropped or repeated, every cut page at one scale and counted toward `MAX_PAGES` (the clinical lens's R46-LENS-2),
 and one more than three times as wide
 as tall - a panorama - refused (`TOO_WIDE`); transparency on white, palette, CMYK and the
-like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches);
+like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches),
+every page of a cut picture whose most rows pass `MAX_SIDE` and its width at one pixel scale, a page of its most rows'
+(`scaled`, its whole pixels rounded up: repair round 5, the re-attack's R46F-WORDS-1, the lead's D1110);
 each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
 written object by object with no date, producer or EXIF, and each picture its pixels alone - no comment, text
 chunk, XMP or colour profile of the upload (`encode` empties the page's metadata first; the security lens's
-R46-SEC-2) - so the same picture always gives the same bytes (KNOWN LIMIT, repair round 4, the lead's D1106: a picture
-cut into more pages than its fewest keeps more of its pixels on its shorter pages, each scaled down less by `MAX_SIDE`,
-so its PDF can be larger than round 2's - 1.86 times at worst measured - and one round 2 made under `MAX_PDF_BYTES`
-can be refused as too large). HEIC/HEIF
+R46-SEC-2) - so the same picture always gives the same bytes; a picture is refused as too large once its pages'
+pictures pass `MAX_PDF_BYTES` (a cut picture's pages at one pixel scale, so its PDF is about round 2's - at most 1.003
+times measured, repair round 5, the lead's D1110 - and one round 2 made just under `MAX_PDF_BYTES` could pass it).
+HEIC/HEIF
 needs pillow-heif (requirements.txt); a file it cannot open is refused, never decoded otherwise. The original stays
 stored exactly as uploaded - under a stored name with no suffix (`storage.STORED_SUFFIXES`: release 4.5's `.pdf`,
 `.docx` and `.txt` alone, so a switch-back's release 4.5 reads, checks and disposes of it; what a file is comes from

@@ -40,9 +40,12 @@ What the child does, in order, and why:
   wide - never wider than tall - and at most CUT_RATIO times as tall, no more of them than MAX_PAGES leaves with the
   pages before and the fewest a TIFF's later frames need (each cut page counts toward it: TOO_MANY_PAGES, before any is
   cut, when even the fewest would pass it; a TIFF's frames are read ahead for theirs from their headers alone, before
-  any frame is cut - repair round 4, the re-attack's R46E-BUDGET-1, the lead's D1106; KNOWN LIMIT: a frame whose header
-  reads but whose pixels prove unreadable only when decoded is counted, so where the frames' fewest pages pass MAX_PAGES
-  such a file is refused as too many pages before any frame is decoded, where round 2 refused it as unreadable). A strip
+  any frame is cut, up to the first frame refused before its pixels are read: for its size or shape, or for a colour
+  mode flattened refuses, read from its header, so that frame is refused as round 2 refused it, at its turn - repair
+  round 4, the re-attack's R46E-BUDGET-1, the lead's D1106; the colour mode, repair round 5, the re-attack's
+  R46F-WORDS-2, the lead's D1110. KNOWN LIMIT: a frame that fails only once its pixels are decoded - its data cut
+  short, a 32-bit grey whose values pass 16 bits - is counted, so where the frames' fewest pages pass MAX_PAGES such a
+  file is refused as too many pages before any frame is decoded, where round 2 refused it as unreadable). A strip
   under 1.5 rows across may take pages of one row (the re-attack's R46E-WORDS-1): over one row across, where its rows
   are odd in number and no such cutting fits, they are wider than tall, and under half a row across more than CUT_RATIO
   times as tall as wide. Of every such cutting it takes one whose least even cut is as even as any allows (repair round
@@ -56,22 +59,42 @@ What the child does, in order, and why:
   at the most even row that keeps all three, the one nearest its aim on a tie (pieces). Its rows are read only where
   they can decide the cut (repair round 4, R46E-TIME-1: round 3 read every row's spread, and a scan round 2 made in 45 s
   ran out of its time): first whether each row a page can end at, in some such cutting, is of one grey, then a row's
-  spread only where no such cutting ends every page but the last at one. So wherever some such cutting ends every page
-  but the last at a row of one grey, every page but the last ends at one: the lens's 1170 x 14000 screenshot, whose
-  fewest pages, six, cannot keep every line whole, is cut into seven that do. KNOWN LIMIT (the re-attack's R46E-CROSS-1,
+  spread only where no such cutting ends every page but the last at one - and only within its file's budget,
+  SPREAD_BUDGET rows whose spread is read, spent frame by frame (repair round 5, the re-attack's R46F-TIME-1, the lead's
+  D1110: round 4 read them all, and a scan round 2 made in 43 s ran out of its time). A frame whose rows to read would
+  pass what its file has left is cut by round 2's rule instead, none of them read: the fewest pages, each cut at the
+  most even row of a window of a sixth of a page of the most rows around its aim (round 2's code: its cuts exactly).
+  Every frame takes the one-grey test first, not counted; a picture at least 1,000 pixels wide within MAX_PIXELS has at
+  most 50,000 rows, so every such picture alone keeps the exact rule, and a scan of tall frames with no row of one grey
+  reads its first frames' rows and cuts the rest by round 2's rule (the lens's bigS_39.tif: the first of its 39). So
+  wherever some such cutting ends every page but the last at a row of one grey, every page but the last ends at one:
+  the lens's 1170 x 14000 screenshot, whose fewest pages, six, cannot keep every line whole, is cut into seven that do.
+  KNOWN LIMIT (the re-attack's R46E-CROSS-1,
   the lead's D1106): a row's spread stands in for a gap between lines, and a row of little ink - a line's ascender tips
   or descender tails - can be more even than a photo's row, so where a photo forces the worst up a cut can still run
   through a line where every cutting that keeps the lines whole has a more uneven worst, more pages or a greater sum (at
   each of the 118 heights where the round-3 lens's photo sweeps still find one, keeping the lines whole at the same
-  worst takes one page more). The next page begins with the row after a cut and the last holds what is left: no row is
+  worst takes one page more). KNOWN LIMIT (n5, recorded in the lead's D1110): a frame past the budget is cut as round
+  2 cut it, so where its fewest pages leave fewer rows to spare than a line of text is tall, a cut can run through a
+  line - a picture under 1,000 pixels wide with more than 50,000 rows to read (round 4's n5_spare17.png, 177 x
+  258,500), or a scan's later frames. KNOWN LIMIT (the re-attack's R46F-TIME-2, accepted by the lead's D1110): a
+  realistic picture with no row of one grey - a screenshot on a soft gradient across, or with a rule down its full
+  height - keeps the exact rule, reading its rows: up to about half a second more than round 2, and a few pages more,
+  to keep its lines whole (the lens's 1170 x 30,000 gradient screenshot: 13 pages from round 2, 13 to 16 from rounds 4
+  and 5). The next page begins with the row after a cut and the last holds what is left: no row is
   dropped or repeated and the pages stay in order. A wide one (a panorama) is refused (TOO_WIDE): it is no page of a
   document, and cut it would split each line of its text.
 - Colours a PDF picture cannot hold as they are become ones it can: transparency is laid on white; palette, CMYK, YCbCr,
   LAB and HSV pictures become RGB; 16-bit grey becomes 8-bit grey (a 32-bit grey whose values fit 16 bits likewise);
   two-tone pages stay two-tone. A floating-point or otherwise unreadable picture is refused.
 - A page longer than MAX_SIDE pixels on its longer side is scaled down to it (LANCZOS; its shape kept, its pixels'
-  figures read before); a smaller page keeps its pixels. The pixel ceilings and MAX_SIDE count pixels, whatever their
-  shape.
+  figures read before); a smaller page keeps its pixels. Where the most rows a page cut from a picture holds pass both
+  MAX_SIDE and its width, every page cut from it is scaled by the one factor that scales a page of its width and most
+  rows to MAX_SIDE, its whole pixels rounded up (repair round 5, the re-attack's R46F-WORDS-1, the lead's D1110: round
+  4 scaled each cut page on its own, so more, shorter pages kept more pixels and a PDF grew past round 2's): 300 pixels
+  an inch of its drawn size, or a pixel's rounding more, whatever its cutting. Any other cut picture's pages are at one
+  scale as before: none scaled where its width and most rows are within MAX_SIDE (every phone screenshot's), else each
+  by its width's factor. The pixel ceilings and MAX_SIDE count pixels, whatever their shape.
 - Each page is one picture covering one PDF page whose longer side is PAGE_LONG_SIDE points (11 inches, a Letter page's
   longer side) and whose shape is the page's own (page_size) - so release 4.5's page check reads it exactly as it reads
   a scanned page: a picture, low_resolution
@@ -83,13 +106,12 @@ What the child does, in order, and why:
   location stays in the original alone), and each picture its pixels alone: no comment, text chunk, XMP or colour
   profile of the upload (release 4.6, R46-SEC-2: encode) - so the same picture always gives the same bytes and a
   later round reads back
-  the same stored view (studio.jobs._keep_view). A PDF that would pass docx_package.MAX_PDF_BYTES, the most a request
-  can carry, is refused once it passes it, before any more is encoded. KNOWN LIMIT (the lead's D1106, measured in repair
-  round 4): a picture cut into more pages than its fewest has shorter pages, each scaled down less by MAX_SIDE, so its
-  PDF is larger than round 2's - a wide desktop screenshot of text up to 1.69 times (2560 x 10230 pixels: three pages
-  for two), and at worst, text set solid with rows of one grey only a page of its width apart, 1.86 times (3840 x 11573)
-  - and one round 2 made under MAX_PDF_BYTES can pass it: 2048 x 22539 and 2560 x 17927 of such text, 20.8 and 15.9 MB
-  from round 2, are refused (TOO_LARGE) at 25.6 and 25.3 MB.
+  the same stored view (studio.jobs._keep_view). A picture is refused (TOO_LARGE) once its pages' pictures, as they
+  are encoded, pass docx_package.MAX_PDF_BYTES, the most a request can carry - before any more is encoded. A cut
+  picture's pages are at one pixel scale (above), so its PDF is about round 2's: at most 1.003 times on the lens's and
+  round 4's byte probes (repair round 5, the lead's D1110; round 4's grew to 2.15 times, and were refused where round 2
+  made them) - its whole pixels rounded up, and a page beyond round 2's fewest has its own JPEG header - so a PDF round
+  2 made just under MAX_PDF_BYTES could pass it and be refused.
 
 The ceilings, and why these:
 - MAX_BYTES, 15 MiB: the upload's own limit (settings.MAX_UPLOAD_BYTES; the converter takes no more, MAX_REQUEST_BYTES;
@@ -103,6 +125,10 @@ The ceilings, and why these:
   two equal), so every page of a scan is checked.
 - MAX_SIDE, 3,300 pixels: 300 pixels an inch on an 11-inch page, the resolution documents are scanned at; nothing a
   reader or the coding review can use is lost, and a 48-megapixel photo's page stays a few megabytes.
+- SPREAD_BUDGET, 50,000 rows a file whose spread is read (repair round 5, the lead's D1110): a picture at least 1,000
+  pixels wide within MAX_PIXELS has at most 50,000 rows, so every such picture alone keeps the exact rule, whatever its
+  figures; reading that many and deciding the cut over them adds about a second to round 2's time (measured in one
+  process on pictures built to read slowest: 1.03 s at most), where round 4 read every frame's.
 - MAX_RATIO 3, CUT_RATIO 2 (the lead's D1091): a Letter page is 1.29 times as tall as wide, a phone's screen about
   2.2; past three times, one page would shrink a picture's text below what a reader or the coding review can use. A
   cut page of at most twice its width keeps a phone screenshot's pixels (1,170 wide: 5.5 inches at 213 an inch), and
@@ -438,17 +464,15 @@ def _cuts(page, height, least, most, room, across, budget) -> list:
     the others' spreads are read (spreads, each row once) - only where they are no more than ``budget`` (its file's,
     _Budget) has left, and taken from it; else the page is cut by round 2's rule (_fewest_cuts; repair round 5, the
     re-attack's R46F-TIME-1, the lead's D1110: a scan round 2 made in 43 s ran out of its time) - and the least worst
-    within ``room`` found: where ``room`` is
-    the fewest pages, in one pass over the cuttings of that many (_least_worst, its layers); else the least worst of a
-    cutting of any count in one pass (_least_worst) and, only where the fewest pages at it pass ``room``, the least
-    worst within ``room`` - in a pass a page ``room`` leaves spare (_least_worst, its layers) where those are fewer than
-    a halving search's passes over those rows' distinct spreads above it, else by that search, each tried by _fewest.
-    Then, where that worst is
-    above 0, of the cuttings at it into the fewest pages, those whose ends' spreads sum least (_fewest_sum, one more
-    pass: repair round 4, the re-attack's R46E-CROSS-1 - once a photo forced the worst up, round 3's cut, chosen top to
-    bottom, could paint itself into a line of text a cutting at the same worst kept whole), each cut at the most even
-    end that keeps them, nearest its aim on a tie (_choose); at a worst of 0 every cut is round 3's. Exact integers
-    throughout."""
+    within ``room`` found: where ``room`` is the fewest pages, in one pass over the cuttings of that many (_least_worst,
+    its layers); else the least worst of a cutting of any count in one pass (_least_worst) and, only where the fewest
+    pages at it pass ``room``, the least worst within ``room`` - in a pass a page ``room`` leaves spare (_least_worst,
+    its layers) where those are fewer than a halving search's passes over those rows' distinct spreads above it, else by
+    that search, each tried by _fewest. Then, where that worst is above 0, of the cuttings at it into the fewest pages,
+    those whose ends' spreads sum least (_fewest_sum, one more pass: repair round 4, the re-attack's R46E-CROSS-1 - once
+    a photo forced the worst up, round 3's cut, chosen top to bottom, could paint itself into a line of text a cutting
+    at the same worst kept whole), each cut at the most even end that keeps them, nearest its aim on a tie (_choose); at
+    a worst of 0 every cut is round 3's. Exact integers throughout."""
     zero, other = [], []  # the page ends at a row of one grey, and the rest, top to bottom
     for first, last in _ends(height, least, most, room):
         for end, flat in zip(range(first, last + 1), one_grey(page, first - 1, last)):
