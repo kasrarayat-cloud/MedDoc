@@ -8,6 +8,9 @@ Held here:
   Release 3.1 (R4-7) changed every report in two ways - the AMA's line on every page and the ® mark where the report
   names the CPT® code set - so the oracle is release 2's own modules with exactly those changes applied, as written
   here (RELEASE_31_PDF, RELEASE_31_REPORT): the parity holds today's report to release 2's bytes and those changes.
+  Release 4.6 (R46-6) words the coding review's quotation plainly (physician_report.REVIEW_QUOTE, "Quoted by the coding
+  review, not matched to the file word for word"), on every uncited quote of every report: the oracle carries that one
+  change too, as written here (RELEASE_46_REPORT).
   Release 4.5's per-line note (the lead's D988: a line whose quotes include none the API located is noted, with no page
   check too) is the page's and the API's alone - the PDF labels every such quote the coding review's quotation, not
   checked against the document, already, so it prints nothing of the note (the lead's D991) - and the parity holds
@@ -78,6 +81,18 @@ RELEASE_31_PDF = (
      "        _draw_text(canv, MARGIN_X, FOOTER_RULE_Y - 25, AMA_LINE, BODY, 7, SECONDARY)\n"
      "        canv.restoreState()\n"),
 )
+# Release 4.6 (R46-6; the plan's section 4.4): the coding review's quotation in plain words, the one change release 4.6
+# made to a report with no release-3 content - its anchor read exactly once, as release 3.1's are; the words written
+# here, never read from today's module, so a change to them fails the parity below until it is made here too
+RELEASE_2_REVIEW_QUOTE = "The coding review's quotation, not checked against the document"
+RELEASE_46_REPORT = (
+    (f'REVIEW_QUOTE = "{RELEASE_2_REVIEW_QUOTE}"',
+     "REVIEW_QUOTE = 'Quoted by the coding review, not matched to the file word for word'"),
+    # the repair round (the clinical lens's R46-LENS-8): the review-scope row of a report whose every quote is the
+    # coding review's own, in release 4.6's words as REVIEW_QUOTE's were
+    ("return ('Source excerpts', \"The coding review's own quotations, not checked against the document\", True)",
+     "return ('Source excerpts', \"The coding review's own quotations, not matched to the file word for word\", True)"),
+)
 RELEASE_31_REPORT = (
     ("caption='CPT suggestion',", "caption='CPT® suggestion',"),
     ("'CPT suggestions', 'Status and saved decision of each line'",
@@ -134,7 +149,8 @@ def oracle(name: str, *, release_31: bool = True) -> types.ModuleType:
     release 2's behaviour for a round with no release-3 content: the point under test), except that release 2's report
     draws with release 2's physician_pdf and release 2's exports names release 2's physician_report. The report and the
     drawing carry release 3.1's changes (RELEASE_31_PDF, RELEASE_31_REPORT); ``release_31`` False loads release 2's own
-    two, as they were, for the control that the changes are there and are the only ones."""
+    two, as they were, for the control that the changes are there and are the only ones. Release 2's report carries
+    release 4.6's REVIEW_QUOTE words with release 3.1's changes (RELEASE_46_REPORT)."""
     key = name if release_31 or name == 'exports' else f'{name}_without_31'
     if key in _ORACLES:
         return _ORACLES[key]
@@ -144,7 +160,7 @@ def oracle(name: str, *, release_31: bool = True) -> types.ModuleType:
     elif name == 'physician_report':
         text = _replaced(_source('physician_report.py'), 'from . import customer, decisions, models\n')
         text = _replaced(text, 'from . import physician_pdf as pdf\n')
-        loaded = _exec(key, _release_31(text, RELEASE_31_REPORT) if release_31 else text,
+        loaded = _exec(key, _release_31(text, RELEASE_31_REPORT + RELEASE_46_REPORT) if release_31 else text,
                        {'customer': customer, 'decisions': decisions, 'models': models,
                         'pdf': oracle('physician_pdf', release_31=release_31)})
     else:
@@ -203,7 +219,7 @@ def uncited_lines(round_) -> set:
             if customer.quotes(row, index) and not customer.cited(row, index)}
 
 
-UNCITED_START = 'The coding service did not locate the quotes for this code in the file, so they were not checked '
+UNCITED_START = 'The quotes for this code were not matched to the file word for word.'
 
 
 def assert_uncited_noted_by_the_api_alone(test, snap, round_):
@@ -286,7 +302,7 @@ class ReleaseTwoParityTests(TestCase):
                     self.assertEqual(made, r2_report.render(expected, encounter=encounter, round_=round_))
                     assert_uncited_noted_by_the_api_alone(self, snap, round_)
                     self.assertIn('cpt-studio-customer-export@3', flat(made))
-                    self.assertNotIn('did not locate', flat(made))
+                    self.assertNotIn(UNCITED_START, flat(made))
 
     def test_the_oracle_is_release_2s_own_files(self):
         for name, blob in BLOBS.items():
@@ -319,8 +335,14 @@ class ReleaseTwoParityTests(TestCase):
                 self.assertEqual(len(today), len(then))
                 self.assertTrue(all(page.count(ama.AMA_LINE) == 1 for page in today))
                 self.assertFalse(any('American Medical Association' in page or '®' in page for page in then))
+                # and release 4.6's REVIEW_QUOTE words (RELEASE_46_REPORT), whose longer locator may wrap elsewhere: the
+                # pages compared with their white space squeezed once those words are set back
+                self.assertEqual(any(physician_report.REVIEW_QUOTE in ' '.join(page.split()) for page in today),
+                                 kind == DRAFT)  # the draft prints the uncited L2's quote; the approved, L1 alone
                 for now_page, then_page in zip(today, then):
-                    self.assertEqual(now_page.replace(f'\n{ama.AMA_LINE}', '').replace('CPT®', 'CPT'), then_page)
+                    now_page = ' '.join(now_page.replace(f'\n{ama.AMA_LINE}', '').replace('CPT®', 'CPT').split())
+                    self.assertEqual(now_page.replace(physician_report.REVIEW_QUOTE, RELEASE_2_REVIEW_QUOTE),
+                                     ' '.join(then_page.split()))
                 self.assertEqual(PdfReader(io.BytesIO(theirs)).metadata['/Subject'], 'CPT coding summary')
                 self.assertEqual(PdfReader(io.BytesIO(made)).metadata['/Subject'], 'CPT® coding summary')
 
@@ -859,11 +881,15 @@ class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
                 # round 2 offers no found answer of its own: the answer step changes nothing its draft prints; release
                 # 3.1 (R4-7; its refutation, complete-0): the AMA's line it was drawn with. Release 4.5 (the lead's
                 # D991): no 'pages' - the round has no page check, and its uncited line's per-line note (D988) is the
-                # page's and the API's alone, never printed, so never in a report's state (repair 3 had marked it)
-                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None,
-                                                        'notice': ama.AMA_LINE})
+                # page's and the API's alone, never printed, so never in a report's state (repair 3 had marked it).
+                # Release 4.6 (the clinical lens's R46-LENS-7): 'quotes' - that line's quotes ARE printed, each
+                # labelled REVIEW_QUOTE, so the state carries those words
                 round_ = state.latest_round(enc)
                 self.assertTrue(uncited_lines(round_))
+                self.assertRegex(customer.quote_mark(round_), r'^quotes-[0-9a-f]{32}$')
+                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None,
+                                                        'notice': ama.AMA_LINE,
+                                                        'quotes': customer.quote_mark(round_)})
                 self.assertIsNone(customer.page_mark(round_))
         self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('approved', True)])
 

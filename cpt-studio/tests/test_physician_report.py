@@ -209,7 +209,7 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
         self.assertNotIn('Page 1', text)
         self.assertNotIn('Patient', text)  # the record has no patient field, so the report shows none
         # an uncited line's evidence is the coding review's own quotation, and says so
-        self.assertIn("The coding review's quotation, not checked against the document", text)
+        self.assertIn('Quoted by the coding review, not matched to the file word for word', text)  # release 4.6's words (R46-6)
 
     def test_a_long_case_flows_over_pages_with_every_code_and_footer(self):
         enc = self.encounter()

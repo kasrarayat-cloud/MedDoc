@@ -93,7 +93,9 @@ class RefutedCase(r.CustomerCase, TestCase):
         for kind in ('approved', 'draft'):
             text = flat(text_of(self.pdf(enc, kind)))
             self.assertNotIn('has a source.', text)
-            self.assertIn("The coding review's own quotations, not checked against the document", text)
+            # release 4.6 (the clinical lens's R46-LENS-8): the review-scope row in release 4.6's words
+            self.assertIn("The coding review's own quotations, not matched to the file word for word", text)
+            self.assertNotIn('checked against', text)
             self.assertNotIn('Exact words from the document', text)
 
     # --- L1-4, L2-4, L2-6, L2-7: characters no report font draws ----------------------------------------------------------
@@ -166,9 +168,9 @@ class RefutedCase(r.CustomerCase, TestCase):
             for page in text_of(self.pdf(enc, 'draft')):
                 page = ' '.join(page.split())
                 if 'second passage:' in page:
-                    self.assertIn('not checked against the document · Page 3', page, n1)
+                    self.assertIn('not matched to the file word for word · Page 3', page, n1)
                 if 'first passage:' in page:
-                    self.assertIn('not checked against the document · Page 2', page, n1)
+                    self.assertIn('not matched to the file word for word · Page 2', page, n1)
 
     # --- L2-1, L4-6, L4-7, L2-2: stored values too tall for one row --------------------------------------------------------
 

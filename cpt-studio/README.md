@@ -54,8 +54,8 @@ node tests/frontend/app.test.cjs                     # the page's logic on its o
 `CPT_STUDIO_CODING_REPLAY_DIR`; `live` sends, with the key read from `CPT_STUDIO_ANTHROPIC_CREDENTIALS_FILE`, and only for
 a synthetic-attested document, with `CPT_STUDIO_AUTHORIZATION_REF` set, at an owner's or reviewer's request.
 
-- Worker: `manage.py run_worker` (`CPT_STUDIO_CONCURRENT_DOCUMENTS` threads, default 4; `--once` drains the queue and
-  exits).
+- Worker: `manage.py run_worker` (`CPT_STUDIO_CONCURRENT_DOCUMENTS` threads, default 4 - an installed worker is given
+  8, release 4.6's R46-C; `--once` drains the queue and exits).
 - Accounts and the workspace: `manage.py provision` (passwords from files, never argv).
 - Reference data: `manage.py import_reference` (CMS PFS RVU and practitioner MUE, sha256-pinned; descriptors are never
   imported) and `manage.py import_passages` (the bundled CMS policy passages).

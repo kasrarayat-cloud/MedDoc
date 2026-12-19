@@ -74,7 +74,9 @@
   const introText = limit => (Number.isInteger(limit) ? `Choose up to ${limit} PDF files. ${INTRO}` : `Choose PDF files. ${INTRO}`);
   const READ_ONLY = 'Your role in this practice cannot upload documents.';
   const ATTEST = 'I confirm these documents are synthetic and contain no real patient information.';
-  const PDF_ONLY = 'Not a PDF: upload a Word or text file on its own, with its date of service.';
+  // release 4.6 (R46-F): a batch takes PDF files only; any other file - a Word or text file, a photo or scan - is
+  // uploaded on its own
+  const PDF_ONLY = 'Not a PDF: upload it on its own, with its date of service.';
   const TOO_LARGE = 'Larger than 15 MB.';
   const EMPTY = 'The file is empty.';
   // more files chosen than a batch takes: none is taken, said before anything is sent (the owner's D636)

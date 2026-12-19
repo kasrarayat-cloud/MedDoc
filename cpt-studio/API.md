@@ -236,6 +236,63 @@ Fields: `file` (PDF, DOCX or TXT, at most 15 MiB) or `text` (a paste, at most 40
 `synthetic_attestation` (`yes`, required); `client_key` (a UUID per upload attempt: a repeat within 24 hours answers
 with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 is queued in the same transaction.
 
+Release 4.6 (R46-F, the owner's D1075): `file` may also be an old Word file (`.doc`), an RTF (`.rtf`) or OpenDocument
+text file (`.odt`), or a photo or scan - `.jpg`/`.jpeg`, `.png`, `.heic`/`.heif`, `.tif`/`.tiff` or `.webp` (the
+formats `studio/fable/formats.py` names; `document.media_type` is the file's own: `application/msword`,
+`application/rtf`, `application/vnd.oasis.opendocument.text`, `image/jpeg`, `image/png`, `image/heic`, `image/heif`,
+`image/tiff`, `image/webp`). A file is taken only when its own bytes agree with its suffix - a magic number, and for
+`.doc` and `.odt` a structure at a fixed place (an OLE2 file whose root holds a WordDocument stream; a zip whose first
+entry is the OpenDocument text type) - else `400` "The file is named <suffix> but is not <a Word document | an RTF
+document | an OpenDocument text document | a JPEG picture | a PNG picture | a HEIC or HEIF picture | a TIFF picture |
+a WebP picture>."; any other suffix `400` "Upload a PDF, Word (DOCX or DOC), RTF, ODT or TXT file, or a photo or scan
+(JPG, PNG, HEIC, TIFF or WebP).". Each is made into a PDF before it is coded, where and as a Word file is (the
+converter service; `studio/fable/conversion.py`): the three text formats by LibreOffice, a picture by
+`studio/fable/pictures.py` (upright by its EXIF orientation, a TIFF's every page in order, transparency on white, at
+most 3,300 pixels on a page's longer side; a page whose file gives two different dots-an-inch figures across and down
+- a fax's standard mode, 204 x 98 - in its true shape, its pixels drawn into the page unchanged, so the page check
+reads its coarser figure (a known limit, R46D-CP-2: the page check reads a picture's resolution at the size it is drawn
+at, its longer side 11 inches, so a standard-mode fax page longer than about 16.8 inches is not warned low-resolution,
+where a Letter, A4 or legal page is), and every shape rule below reads that shape; a picture more than three times as
+tall as it is
+wide (a long screenshot) cut, top to bottom, into pages at least as tall as wide and at most twice as tall, no more of
+them than the 200-page limit leaves with the pages before and the fewest a TIFF's later pages need (each TIFF page's
+size and colour mode read ahead, before any page is cut, so a page refused for either is refused at its turn, as round 2
+refused it: repair rounds 4 and 5, the lead's D1106 and D1110) - of every such cutting, one whose least even
+cut is as even as any allows (a cut is as even as the row its page ends with, by the spread of that row's greys: a row
+of one grey, as a gap between lines is on a plain light or dark background, spreads none, so wherever some such cutting
+ends every page but the last at a row of one grey, every page but the last ends at one), then the fewest pages that
+allows, then, where that cut spreads any, the least sum of the cuts' spreads, each cut at the most even row that keeps
+all three, nearest its aim on a tie (repair rounds 3 and 4, the lead's D1104 and D1106; a known limit, R46E-CROSS-1: a
+row of little ink - a line's ascender tips or descender tails - can be more even than a photo's row, so where a photo
+forces the worst up a cut can still run through a line, where keeping every line whole takes a more uneven worst, more
+pages or a greater sum) - its rows' spreads read within a budget of 50 million pixels a file (the rows read times
+their width), a page past it cut by round 2's rule, none read: the fewest pages, each cut at the most even row of a
+window around its aim (repair rounds 5 and 6, the lead's D1110 and D1115: every picture within 50 million pixels keeps
+the rule above alone, however narrow, and the lens's scan of 39 tall frames, which round 4 could not make in its time,
+is made within it again; known limits: a scan's page past the budget can be cut through a line as round 2 cut it, and a
+picture with no row of one grey - a screenshot on a gradient across, or with a rule down its full height - takes longer
+than round 2, more the more of its pixels are read, and a few pages more, to keep its lines whole: up to about 2 s
+more for a phone screenshot on a gradient at the narrowest widths (R46H-WORDS-1, the lead's D1126), at most 2.4 s
+measured, for a picture built to read slowest - a known limit, R46H-COST-3: a very narrow, very tall strip, 177 x
+258,500 pixels, takes about 2.9 s where round 2 takes 0.54 s) - so
+none is a sliver or wider than it is tall (but a strip under 1.5 rows across, which may take pages of one row: over a
+row across wider than tall, under half a row across more than twice as tall as wide), in order and with nothing
+dropped, each at the picture's own pixels and mode (a page longer than 3,300 pixels scaled down to it, any other kept
+as it is, a two-tone one two-tone: repair round 6, the lead's D1115; a page whose pixels are not square is read by the
+page check lower across than down by its pixel's aspect where each is wider than tall, as round 2 drew it; a known
+limit, R46H-PIXELS-1: a cut page holds up to twice its width in rows, so on a two-tone picture a cut page can pass 3,300
+pixels and be drawn scaled and grey - a rare shape, about a 3% scale); a page of
+more than 50 million pixels, more than 200 pages - cut pages counted - one more than three times as wide as it is tall
+(a panorama),
+or a PDF too large to send (a known limit, R46F-WORDS-1: a cut picture's pages - more, shorter pages than round 2's,
+each scaled down less - can pass the limit where round 2's did not, so a dense, wide picture round 2 converted, drawing
+such pages smaller, is refused as too large; repair round 6's byte fallback, which made such a file again with round
+2's cut, is removed, the lead's D1126) is refused, never decoded past its size; each page's picture
+is its pixels alone, with no
+comment, text chunk, XMP or EXIF of the upload). The original is stored exactly as uploaded (under a stored
+name with no suffix, one release 4.5 reads after a switch-back: R46-SEC-1); the PDF is the
+round's view, and its pages are what the page check reads - a picture page as a scan.
+
 **The bulk upload** (`studio/bulk.py`; the page's Upload many view, `bulk.js`): each file of a batch is posted here on
 its own, with `batch` (a UUID the page makes for the batch), `workspace` (the practice the batch was started in) and no
 `service_date` (refused `400` with one): a PDF only (any other file, or a paste, `400` "Upload many takes PDF files
@@ -502,30 +559,46 @@ before anything is read.
 ```
 
 Release 4.5 (the page warnings; the owner's D956 row 2 and D967; `studio/pagecheck.py`). A picture-only page reads
-right to the coding service, but a quote from it carries no citation, so nothing on it is checked against the file. The
-worker checks the pages of the PDF each round sends (computed by code, never by a model, and never changing what is
-sent), and every sentence below is the server's - the page and the PDF report print it as given:
+right to the coding service, but a quote from it carries no citation, so nothing on it is matched to the file word for
+word. The worker checks the pages of the PDF each round sends (computed by code, never by a model, and never changing
+what is sent), and every sentence below is the server's - the page and the PDF report print it as given. Release 4.6
+(R46-6) words them plainly: "a scan or photo of a page" for a picture page, "its words are an image" for drawn text,
+"matched to the file" said only of what the API cited (here, a hidden text layer) or could not cite; every action and
+every key as before:
 - `document.page_check` is that check for the round shown (the latest, while it codes too: it appears seconds after the
   upload), or null when there is none - a paste, a text file, a round not yet at its check, or a round coded by release
   4.4. Else `state` is `checked`, `partly_checked` (some pages unread, or past the first 200: `text` names them, "Pages
-  201–260 were not checked.") or `not_checked` (`text` says why: "The pages could not be checked for pictures or hidden
-  text (the file could not be read in time). Compare the quotes with the document before approving."; a check another
-  release made reads so too: "...(the check was made by another release, whose rules differ)..."); `pages` is how many
+  201–260 could not be looked at for scans or hidden text.") or `not_checked` (`text` says why: "CPT Studio could not
+  look at these pages for scans or hidden text (the file took too long to read). Compare the quotes with the document
+  before approving."; a check another release made reads so too: "...(another version looked at them, by other
+  rules)..."); `pages` is how many
   pages the file has (null when not known); `warnings` - possibly empty - each name a `kind` and its `pages`, with its
-  sentence: `picture` ("Page 2 is a picture of a page. Quotes from it cannot be checked against the file, so compare
-  them with the page before approving." - a picture of a page covering most of it, inside margins too, and on a page
-  with no text but a stamp a quarter of it; under 200 characters of text outside its header and footer bands - and where
-  more than a stamp shows in its body, "Page 2 may be a picture of a page. Quotes from it may not be checked against the
-  file...", as a scan with a typed signature line and a typed page's last lines on a letterhead picture alike read),
-  `drawn_text` (words drawn as shapes), `hidden_text` (text the page does not show - a scanner's text layer behind a
-  picture, or text hidden another way - at least as much as its body shows, which quotes are checked against instead of
-  what the page shows; where the page shows some text too, the sentence says they "may be"), `low_resolution` (a picture
-  under 150 dpi: check numbers and codes), `sideways` (the page as shown does not read upright; a page's rotation flag
-  alone never warns, nor does a stamp up its margin), `form_fields` (words typed into form fields may not be checked)
-  and `xfa` (the document is an XFA form; `pages` []). Pages are grouped ("Pages 2, 5 and 7–9 are pictures of
+  sentence: `picture` ("Page 2 is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be
+  matched to the file word for word: compare them with the page before approving." - a picture of a page covering most
+  of it, inside margins too, and on a page
+  with no text but a stamp a quarter of it; under 200 characters of text outside its header and footer bands - those
+  sure words only where its text layer holds no character at all, and where it holds some, hidden or shown, "Page 2 is
+  a scan or photo of a page. Some of its words may be searchable, but quotes from it may not be matched to the file
+  word for word: compare them with the page before approving." (release 4.6's repair round 2, R46C-4) - and where
+  more than a stamp shows in its body, "Page 2 may be a scan or photo of a page. Quotes from it may not be matched to
+  the file word for word...", as a scan with a typed signature line and a typed page's last lines on a letterhead
+  picture alike read), `drawn_text` (words drawn as shapes: "Page 3 looks like typed text, but its words are an image
+  that cannot be searched..."), `hidden_text` (text the page does not show - a scanner's text layer behind a picture,
+  or text hidden another way - at least as much as its body shows: "A quote matched on it was matched to that hidden
+  text, not to what the page shows...", what a citation on the page would mean, never that one was made (release 4.6,
+  R46-LENS-1); where the page shows some text too, it "may have been"), `low_resolution` (a low-resolution image, under
+  150 dpi at its placed size: check numbers and codes - only what is measured), `sideways` (the
+  page as shown is turned sideways or upside down: its text runs at a right angle; a picture page flagged only for being
+  wider than it is tall says so as a possibility, "Page 2 is wider than it is tall: if it is turned sideways, check
+  codes from it against the page." (R46-LENS-6); a page's rotation flag alone never warns, nor does a stamp up its
+  margin), `form_fields` (fill-in boxes:
+  words typed into them may not be matched to the file) and `xfa` (the document is a fill-in PDF form of a kind the page
+  cannot fully show, an XFA form; `pages` []). Pages are grouped ("Pages 2, 5 and 7–9 are scans or photos of
   pages..."). Where the check cannot tell, it warns: a picture under a clip it does not follow shape for shape counts
   over the clip's whole box. A null `page_check` on a coded PDF or Word document is a round coded before page checks:
-  the document page says its pages were not checked.
+  the document page says "This document was coded before CPT Studio looked at pages for scans and hidden text...".
+  The document's viewer reads this same check: where a quote's page has no text it can search, its note says the
+  page's words are an image, or that it is a scan or photo of a page, only where a warning here names that page.
 - The page rules are heuristics, and these known gaps read "checked, no warnings" (the lead's D988): a scan covering
   0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page scan
   beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern.
@@ -541,32 +614,35 @@ sent), and every sentence below is the server's - the page and the PDF report pr
   `page_check` of a document of such pages reads checked with no warnings. The check keeps no facts of a read page it
   did not flag, so covering it needs a new page check, a later release's.
 - `codes[].page_note` and `diagnoses[].page_note`: null, or `{kinds, pages, text}` for a line whose quotes may not
-  have been checked against the file. The per-line rule (the lead's D988), one precise rule that reads no page: a line
+  have been matched to the file word for word. The per-line rule (the lead's D988), one precise rule that reads no page: a line
   whose quotes include none the API located - no citation at all, the coding review's own quotes only - is always
   noted, whatever `page_check` says and with none (a paste, a text file, a round coded by release 4.4, a check that
-  did not run): "The coding service did not locate the quotes for this code in the file, so they were not checked
-  against it. Compare them with the document before approving." ("this diagnosis" on a diagnosis), `kinds` [] and
+  did not run): "The quotes for this code were not matched to the file word for word. Compare them with the document
+  before approving." ("this diagnosis" on a diagnosis), `kinds` [] and
   `pages` [] - the note names no page. It says what is known and no more (the lead's D995): the coding service attached
   no citation to the line - nothing searches the file for its quotes, which a paste or a typed page may hold word for
   word - and their pages are the coding review's own, so it sends the member to the document. Where a check found
-  more, the one note says both, "not checked" once: an uncited line whose every quote page is a page of the file that
-  is a picture, drawn text, hidden text or form fields ("The quotes for this code come from page 2, a picture of a
-  page, and the coding service did not locate them in the file, so they were not checked against it. Compare them with
-  the page before approving."; "page 2, which may be a picture of a page," for a page that may be one), its `kinds`
-  and those `pages`; an uncited quote that names no page of the file while the file has pages with no text ("Not every
-  quote for this code names a page of this file, and the coding service did not locate the quotes in the file, so they
-  were not checked against it; page 2, a picture of a page, could be where they come from. Compare them with that page
-  before approving."), those pages. A
+  more, the one note says both, "matched to the file word for word" once: an uncited line whose every quote page is a
+  page of the file that is a picture, drawn text, hidden text or form fields ("The quotes for this code come from page
+  2, a scan or photo of a page, and were not matched to the file word for word. Compare them with the page
+  before approving."; "pages 1–3, whose words are an image," for drawn text; "page 2, which may be a scan or photo of
+  a page," for a page that may be one), its `kinds` and those `pages`; an uncited quote that names no page of the file
+  while the file has pages with no text ("Not every quote for this code names a page of this file, and the quotes were
+  not matched to the file word for word; page 2, a scan or photo of a page, may be where they come from. Compare them
+  with that page before approving."), those pages. A
   line with at least one citation never takes the per-line note - only a cited line whose every citation page has
-  hidden text is noted ("The quotes for this code were checked against hidden text on page 3, not against what the page
-  shows..."; "may have been checked" where a page shows text too). A line with no quote has no note. `low_resolution`
+  hidden text is noted ("The quotes for this code were matched to hidden text on page 3, not to what the page
+  shows..."; "may have been matched" where a page shows text too). A line with no quote has no note. `low_resolution`
   and `sideways` never make a note on their own. One note per line: its quotes share it. A round coded by release 4.4
   keeps `page_check` null and every cited line's note null; its uncited lines take the per-line note. The PDF report
   prints no line's note sentence: a noted line's quotes carry their pages' short words after their locators ("not
-  checked: picture of a page"), and the per-line note alone (`kinds` []) prints nothing - the report already labels
-  every uncited quote "The coding review's quotation, not checked against the document" (the lead's D991). So the note
-  never lists a report release 4.4 made of a round it coded as earlier, nor makes it again or counts it toward a limit:
-  such a report prints what one made now prints, with an uncited line or without.
+  matched: scan or photo of a page"; "matched to hidden text" of a citation), and the per-line note alone (`kinds` [])
+  prints nothing - the report already labels every uncited quote "Quoted by the coding review, not matched to the file
+  word for word" (the lead's D991; release 4.6's words; the report's section on the check is "Pages to check"). So the
+  note never lists a report release 4.4 made of a round it coded as earlier, nor makes it again or counts it toward a
+  limit. Those labels are release 4.6's words, though: a PDF stored before release 4.6 with an uncited quote printed
+  it as "The coding review's quotation, not checked against the document", so it is listed earlier and made again on
+  its next request, once (the clinical lens's R46-LENS-7: below); one whose every quote was cited is not.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
@@ -631,9 +707,26 @@ round).
   could not be opened.". Release 3 (the lead's decisions-4 A-Q3): a latest round stopped with an answer found in the
   document that CPT Studio withdrew is never resumed, so it is served as a failed round - `phase` `failed`, the
   sentence "Stopped: an answer it used was withdrawn.", `can_resume` false and `can_retry` as release 2 offers a
-  retry; the document's `state` stays `stopped`.
+  retry; the document's `state` stays `stopped`. Release 4.6 (R46-7): a round failed while an operator's hold stands -
+  an account refusal, a token count the account refused among them (a count's status and type, the documented spend
+  cap, or a 400 a free count of a request with no document in it shares; never the API's words) - reads "Coding is
+  paused for every practice on this installation until CPT Studio's team resumes it. Nothing is wrong with this
+  document, and your answers are kept. Try again later.", `can_retry` true: a Retry fails as fast while the hold
+  stands, and codes once the operator released it. Any other count that fails stays "The coding service is busy.
+  Try again in a few minutes." Release 4.6 (R46-F): a conversion of an upload of another format that fails says what
+  was uploaded - "The Word file could not be opened." (`.doc`), "The RTF file could not be opened.", "The OpenDocument
+  file could not be opened.", "The photo or scan could not be opened. Save it as a JPEG or a PDF and upload it again." -
+  and a refused picture why: "This photo or scan is too large to read (over 50 million pixels a page). Save it at a
+  smaller size and upload it again.", "This scan has more than 200 pages. Split it into smaller files and upload each
+  one.", "This scan is too large to read in one piece. Split it into smaller files and upload each one." or (release
+  4.6, a panorama) "This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos of one page
+  each."; the API's
+  refusal of the PDF made of one reads "The Word file could not be read." (`.doc`), "The RTF file could not be read.",
+  "The OpenDocument file could not be read." or "The photo or scan could not be read.".
 - `document`: `original_url` is an upload's download (null for a paste); `view_url` is the in-page view (`?view=1`);
-  for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it).
+  for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it) -
+  and from release 4.6 for every other upload made into a PDF alike (an old Word, RTF or OpenDocument file, a photo or
+  scan), each with its own `media_type`.
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the
   exact size of the view (the review page checks its frame of the view against it).
 - `document.view_conversion` (integrated refutation rounds 1 and 2, viewer-0 and viewer-1) names the stored conversion
@@ -698,8 +791,13 @@ round).
   complete-0 and -1): the state also names the AMA's line the report was drawn with, so a report made before release
   3.1 - which records no line, or no state at all, and prints none - or before the line's words changed (the AMA's own
   wording, another year) is earlier, and asking for that report again makes it again with the line as it is now; the
-  TXT and CSV exports of an earlier release are earlier for the same reason. The page's sentence for an earlier report
-  is unchanged ("made before a later decision or coding review").
+  TXT and CSV exports of an earlier release are earlier for the same reason. Release 4.6 (the clinical lens's
+  R46-LENS-7): a PDF's state also names the words it prints of the quotes the API cited none of - each one's label,
+  "Quoted by the coding review, not matched to the file word for word", and the review-scope row ("The coding review's
+  own quotations, not matched to the file word for word" where every excerpt is one; R46-LENS-8) - so a PDF stored
+  before release 4.6 with such a quote, which records none, or one printed in words a later release rewrites, is
+  earlier and made again; a PDF whose quotes are all cited records none and is judged as before. The page's sentence
+  for an earlier report is unchanged ("made before a later decision or coding review").
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 
@@ -876,7 +974,10 @@ Without `view`: the upload as an attachment, exactly as stored (`404` for a past
 download is the PDF its coding review read, the file the in-page view shows (release 1, C6). The Word file itself comes
 only with `?format=original`, which the page asks for after warning that it can contain links and embedded content; a
 Word document with no converted PDF yet answers the plain download `409` with `details.original_url`, and serves its
-Word file only by that address. Each download is recorded with the format it served. With `view=1`: what the
+Word file only by that address. Each download is recorded with the format it served. Release 4.6 (R46-F): an old Word,
+RTF or OpenDocument file is downloaded as a Word document is, and the `409` reads "This document has no PDF copy yet.
+Download the original file instead: it can contain links and embedded content." for all four; a photo or scan
+downloads as itself, as a PDF does, and its view is the PDF made of it. With `view=1`: what the
 in-page viewer shows (the PDF or text, the pasted text, or a Word document's converted PDF), `Content-Disposition:
 inline`, `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors 'self'`. A stored file that no longer
 matches its sha256 answers `409`. Release 2 (R2-15): a PDF view of a stored file carries `ETag: "<uuid>"`, derived with

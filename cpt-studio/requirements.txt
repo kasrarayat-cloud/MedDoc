@@ -8,6 +8,10 @@
 # 2026-12-03 (the bulk upload): pypdf added at the version requirements-dev.txt and the rebuild already pin (no dependencies).
 # 2026-12-14 (release 4.4, the lead's D914): Django 5.2.17 to 5.2.20, the version the rebuild already pins (a8cdba373), for the nine
 # advisories pip_audit reports against 5.2.17. 5.2.20 declares 5.2.17's dependencies (asgiref>=3.8.1, sqlparse>=0.3.1), so nothing else moves.
+# 2026-12-18 (release 4.6, R46-F): pillow-heif added for HEIC/HEIF photos (it depends on pillow alone, already pinned), at
+# 1.9.0 (the lead's D1089: 1.1.1 carries CVE-2026-28231; 1.9.0 requires pillow>=13.0.0, which is pinned; nothing else moves).
+# Pinned by hand in a build session with no network, the way this file pins every package (name==version, no hashes): its
+# availability for Python 3.12 on linux/amd64 and pip_audit are to be confirmed in a clean venv before the image is built.
 annotated-types==0.8.0
 anthropic==2.11.0
 anyio==4.16.0
@@ -29,6 +33,7 @@ jiter==0.19.0
 opentelemetry-api==1.45.2
 packaging==26.3
 pillow==13.0.0
+pillow-heif==1.9.0
 psycopg==3.3.5
 psycopg-binary==3.3.5
 pyasn1==0.6.5

@@ -2785,7 +2785,7 @@ test('R9-PAGE-1: the files not taken are named with why in a card of their own -
     file('visit-6-scan.pdf', bulk.MAX_BYTES + 10)]);
   const named = () => doc.slot.querySelectorAll('#bulkMissing li').map(li => li.text);
   // (the words written out: a tree without them fails on what it says, not on a missing name)
-  const expected = ['visit-4.docx: Not a PDF: upload a Word or text file on its own, with its date of service.',
+  const expected = ['visit-4.docx: Not a PDF: upload it on its own, with its date of service.',
     'visit-5.pdf: The file is empty.', 'visit-6-scan.pdf: Larger than 15 MB.'];
   assert.deepEqual(named(), expected, 'the files not taken are named nowhere');
   assert.equal(doc.slot.querySelector('#bulkMissingTitle')?.text, 'Not taken (3)');
@@ -2803,7 +2803,7 @@ test('R9-PAGE-1: the files not taken are named with why in a card of their own -
   assert.deepEqual(page.state.ui.entries, []);
   assert.equal(named().length, 22);
   assert.ok(named().includes('n20.pdf: a batch takes at most 20 files'), named().slice(0, 3));
-  assert.ok(named().includes('x.docx: Not a PDF: upload a Word or text file on its own, with its date of service.'));
+  assert.ok(named().includes('x.docx: Not a PDF: upload it on its own, with its date of service.'));
   assert.equal(said(doc), 'A batch takes at most 20 files: choose up to 20 now and upload the rest as the next batch.');
 });
 
