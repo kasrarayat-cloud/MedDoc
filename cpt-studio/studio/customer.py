@@ -1169,7 +1169,9 @@ def quote_reads(row, index) -> Optional[list]:
     line's quotes as quotes() shows them - one answer word per shown quote, in the same order: the worst among the
     evidence quotes merged into it (studio.fable.quotecheck.worst: not_on_page, unreadable, not_read, other_words,
     as_written) - or None for a line the check never read (no page_reading) and for a cited line. A stored reading whose
-    length is not its evidence's, or that was not made (its why), reads not_read for every quote, never on the page."""
+    length is not its evidence's, or that was not made (its why), reads not_read for every quote, never on the page.
+    None too for a line one of whose quotes shown() rewrote (R47B-CLIN-1, the lead's D1095): the words shown are not
+    the words the reading read, so no surface presents them as read on the page (_quoted)."""
     return _quoted(row, index)[1]
 
 
@@ -1188,12 +1190,18 @@ def _reading_answers(row) -> Optional[dict]:
 
 def _quoted(row, index) -> tuple:
     """(quotes(), quote_reads()) of one line, in one loop: each shown quote once, and beside it the worst answer of the
-    evidence quotes merged into it (none for a cited line or a line with no reading)."""
+    evidence quotes merged into it (none for a cited line or a line with no reading). R47B-CLIN-1 (the lead's D1095):
+    none either for a line one of whose quotes the vendor-name filter (shown) rewrote - "organ of Corti" is shown
+    "organ of the system" - for the reading read the stored words, never the shown ones: such a line's quotes carry no
+    reading and its note is the one a line with no reading has (studio.pagecheck.note), so no rewritten words are ever
+    presented as read on the page. The filter itself, and what every line shows, are unchanged."""
     is_cited = cited(row, index)
     answers = None if is_cited else _reading_answers(row)
     found = [(text, page, None) for text, page in index[row['line']]] if is_cited else [
         (shown(item.get('quote')), item.get('page'), position) for position, item in enumerate(row.get('evidence') or ())
         if isinstance(item, dict) and isinstance(item.get('quote'), str) and item['quote'].strip()]
+    if answers is not None and any(text != row['evidence'][position]['quote'] for text, _page, position in found):
+        answers = None  # R47B-CLIN-1: a quote shown() rewrote - the line shows no reading
     out, reads, seen = [], [], {}
     for text, page, position in found:
         key = (' '.join(text.split()), _page(page))

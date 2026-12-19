@@ -474,7 +474,9 @@ the check. The surfaces read the reading back by the quote's index (`customer.qu
 `quotes`): `page_note.reads` and its sentence, each quote's words on the page, in the viewer and after its locator in
 the PDF report (whose mark carries them); the console's round card shows its counts and, with the content open, each
 line's reading, and its runs are listed with their reconcile. Switched off (the settings' default) it sends nothing and
-every request and done write is as before.
+every request and done write is as before. A line one of whose quotes the vendor-name filter (`customer.shown`)
+rewrote shows no reading on any surface, and the PDF report prints none after a quote the filter rewrote as it is
+printed (`physician_report.said`): the words shown are not the words read (the lead's D1095, R47B-CLIN-1).
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line

@@ -182,6 +182,18 @@ class QuoteReadsTests(SimpleTestCase):
         made = {**row('45385', 'ready', [('Made-up a.', 2)], read('as_written')), 'line': 'L1'}
         self.assertIsNone(customer.quote_reads(made, index))
 
+    def test_a_line_whose_quote_the_name_filter_rewrote_shows_no_reading(self):
+        # R47B-CLIN-1 (the lead's D1095): the reading read the stored words; the filter shows "organ of the system" for
+        # "organ of Corti" - so that line carries no reading on any surface, and the filter itself is unchanged
+        index = customer.citations_index({})
+        renamed = row('45385', 'ready', [('The organ of Corti was examined.', 2), ('Made-up b.', 3)],
+                      read('as_written', 'as_written'))
+        self.assertEqual(customer.quotes(renamed, index), [{'text': 'The organ of the system was examined.', 'page': 2},
+                                                           {'text': 'Made-up b.', 'page': 3}])
+        self.assertIsNone(customer.quote_reads(renamed, index))
+        plain = row('45380', 'ready', [('Made-up a.', 2)], read('as_written'))
+        self.assertEqual(customer.quote_reads(plain, index), ['as_written'])  # every other line as before
+
 
 class SurfaceCase(r.CustomerCase, TestCase):
     def setUp(self):
@@ -252,6 +264,29 @@ class ApiTests(SurfaceCase):
         self.assertEqual(record['rounds'][0]['codes'][0]['page_note'], self.detail(enc)['codes'][0]['page_note'])
         self.assertEqual(record['rounds'][0]['codes'][0]['page_note']['reads'], ['as_written'])
 
+    def test_no_rewritten_quote_is_presented_as_read_on_the_page(self):
+        # R47B-CLIN-1 (the lead's D1095): a line one of whose quotes the vendor-name filter rewrote shows no reading -
+        # reads null and the note a line with no reading has - whatever the reading found; its status (a hold
+        # included) is as stored, and every other line keeps its reading
+        codes = [row('45385', 'ready', [('The organ of Corti was examined.', 2)], read('as_written')),
+                 row('45380', 'needs_review', [('Dr. Claude Martin saw the patient.', 2), ('Made-up b.', 3)],
+                     read('as_written', 'not_on_page', held=True)),
+                 row('45378', 'ready', [('Made-up c.', 4)], read('as_written'))]
+        payload = self.detail(self.written(codes))
+        notes = {code['line']: code['page_note'] for code in payload['codes']}
+        quotes = {code['line']: [quote['text'] for quote in code['quotes']] for code in payload['codes']}
+        self.assertEqual(quotes['L1'], ['The organ of the system was examined.'])  # the filter, as before
+        self.assertEqual(quotes['L2'], ['Dr. The system Martin saw the patient.', 'Made-up b.'])
+        self.assertEqual(notes['L1'], {'kinds': ['drawn_text'], 'pages': [2], 'reads': None,
+                                       'text': 'The quotes for this code come from page 2, whose words are an image, '
+                                               'and were not matched to the file word for word. Compare them with the '
+                                               'page before approving.'})
+        self.assertIsNone(notes['L2']['reads'])
+        self.assertNotIn('second reading', notes['L2']['text'].lower())
+        self.assertEqual({code['line']: code['status_label'] for code in payload['codes']}['L2'], 'Needs your review')
+        self.assertEqual(notes['L3']['reads'], ['as_written'])
+        self.assertTrue(notes['L3']['text'].startswith('Checked by a second reading of the page image'))
+
 
 class ReportTests(TestCase):
     ROWS = [row('45385', 'needs_review', [('Made-up a.', 2), ('Made-up b.', 3)],
@@ -274,6 +309,26 @@ class ReportTests(TestCase):
         marks = [customer.page_mark(_round(rows)) for rows in (self.ROWS, bare, other)]
         self.assertEqual(len(set(marks)), 3)
         self.assertNotIn('reads', customer.page_lines(_round(bare), FACTS)['L1'])  # no reading: release 4.6's mark
+
+    def test_no_reading_follows_a_quote_the_name_filter_rewrote_in_print(self):
+        # R47B-CLIN-1 (the lead's D1095): L1's quote is rewritten by the page's own filter (customer._quoted: no
+        # reading on the line); L2's only as the PDF prints it - an invisible character splits the name, so the page
+        # shows the stored words and their reading, and the printing joins the name up and rewrites it (said's second
+        # pass): neither printed quote is followed by a reading's words, each by its page's short words instead; L3's is
+        rows = [row('45385', 'ready', [('The organ of Corti was examined.', 2)], read('as_written'), line='L1'),
+                row('45380', 'ready', [('Dr. Cl\u200baude Martin saw the patient.', 4)], read('as_written'), line='L2'),
+                row('45378', 'ready', [('Made-up c.', 3)], read('as_written'), line='L3')]
+        index = customer.citations_index({})
+        self.assertEqual(customer.quote_reads(rows[1], index), ['as_written'])  # the page shows the stored words
+        snap, pdf = doubled(FACTS, rows=rows, citations={})
+        text = flat(pdf)
+        self.assertIn('The organ of the system was examined.', text)  # the filter, as before
+        self.assertIn('Dr. The system Martin saw the patient.', text)
+        self.assertIn('Page 2 · not matched: words are an image', text)
+        self.assertIn('Page 4 · not matched: scan or photo of a page', text)
+        self.assertNotIn('Page 2 · second reading', text)
+        self.assertNotIn('Page 4 · second reading', text)
+        self.assertIn('Page 3 · second reading of the page image: on the page', text)
 
 
 def _round(rows):

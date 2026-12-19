@@ -668,6 +668,11 @@ off (nothing else: no code, line, status, reason, practice, member, date or insu
   page") - so a report made before a reading, or with another, is made again;
 - with the switch off (`QUOTE_CHECK`, the settings' default), and for every line the reading did not cover, `reads` is
   null and the note is the one above.
+- a line one of whose quotes the vendor-name filter rewrote (a word it takes for a vendor's or a model's name is
+  shown as "the system") shows no reading either - `reads` null and the note above, whatever the reading found, its
+  status as stored - for the reading read the stored words, never the shown ones; nor does the PDF report print a
+  reading's words after a quote the filter rewrote as it is printed (the lead's D1095, R47B-CLIN-1). The filter
+  itself is unchanged.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the

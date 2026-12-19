@@ -220,7 +220,9 @@ def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, wo
     row's details or its evidence reference, which the Excel file's check compares. Release 4.7 (R47-6): a quote the
     quote check read again carries its second reading's words in their place (pagecheck.read_short: the note's 'reads',
     by the quote's index - the note and item['quotes'] are customer._quoted's, in the same order) - "second reading of
-    the page image: ...", never a match with the file."""
+    the page image: ...", never a match with the file. R47B-CLIN-1 (the lead's D1095): never after a quote the name
+    filter rewrote as it is printed (said's second pass: a name an invisible character split, joined up by the
+    printing) - those printed words were never read; the page's own first pass is customer._quoted's."""
     out = []
     for position, quote in enumerate(item['quotes']):
         page = quote.get('page')
@@ -230,11 +232,14 @@ def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, wo
             locator = TEXT_LOCATOR if text_source else NO_PAGE
         if not verified:
             locator = f'{REVIEW_QUOTE} · {locator}'
-        short = pagecheck.read_short(note, position) or pagecheck.quote_short(note, words, page, pages)
+        # a citation is the document's own words, printed as cleaned; the fallback quotation is the coding review's
+        printed = quote['text'] if verified else said(quote['text'])
+        renamed = not verified and printed != pdf.clean_text(quote['text'])  # R47B-CLIN-1: no reading beside it
+        short = (None if renamed else pagecheck.read_short(note, position)) or pagecheck.quote_short(note, words, page,
+                                                                                                    pages)
         if short:
             locator = f'{locator} · {short}'
-        # a citation is the document's own words, printed as cleaned; the fallback quotation is the coding review's
-        out.append(pdf.EvidenceItem(quote=quote['text'] if verified else said(quote['text']), locator=locator))
+        out.append(pdf.EvidenceItem(quote=printed, locator=locator))
     return tuple(out)
 
 
