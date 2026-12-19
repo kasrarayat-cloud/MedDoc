@@ -85,7 +85,7 @@ BOLD, TEXT, NUMBER = 1, 2, 3  # the cellXfs a cell names
 # appended (D-X-26)
 HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
            'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes',
-           'Anesthesia', 'Anesthesia minutes', 'CMS base units (Medicare)', "Second check's anesthesia details")
+           'Anesthesia details', 'Anesthesia minutes', 'CMS base units (Medicare)', "Second check's anesthesia details")
 WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60, 60, 12, 14, 60)  # None: D's follows its values
 ABOUT_WIDTHS = (34, 100)
 # The third sheet (release 3, R3-17): one row per approved diagnosis, as the PDF's Diagnoses section lists it; its No.

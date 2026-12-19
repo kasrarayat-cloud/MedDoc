@@ -416,8 +416,13 @@ class ThroughTheApiTests(BaseUnitsMixin, CodingPathCase):
         first = round_.codes[0]
         self.assertEqual((first['status'], first['studio_reason']),
                          ('needs_review', result.STATED_ANESTHESIA.format(fields='its minutes')))
-        text = ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(
-            self.report(enc, round_, 'draft', 'pdf'))).pages).split())
+        content = self.report(enc, round_, 'draft', 'pdf')
+        # the shipped scanner reads the report as a customer does: no hard rule catches a word of it - its format label
+        # @5 among them (allowed beside @3 and @4); a soft hit is the fixture's own coding review's words
+        scanner = r.scan_customer()
+        hits = scanner.scan_pdf(scanner.read_pdf(content), scanner.scan_context(), 'draft')
+        self.assertEqual([hit for hit in hits if hit['severity'] == 'hard'], [])
+        text = ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(content)).pages).split())
         for words in ('Anesthesia: Nurse anesthetist (CRNA) · Paid by anesthesia time · 08:02 to 08:29 · 27 minutes',
                       'CMS base units (Medicare): 3', "Second check's anesthesia details:", 'export@5',
                       result.STATED_ANESTHESIA.format(fields='its minutes')):
@@ -429,6 +434,9 @@ class ThroughTheApiTests(BaseUnitsMixin, CodingPathCase):
         self.assertEqual(round_.codes[0]['status'], 'ready')
         content = self.report(enc, round_, 'approved', 'xlsx', approve=('L1',))
         self.assertEqual(physician_xlsx.problems(content), ())
+        scanner = r.scan_customer()
+        hits = scanner.scan_xlsx(scanner.read_xlsx(content), scanner.scan_context(), 'approved')
+        self.assertEqual([hit for hit in hits if hit['severity'] == 'hard'], [])
         codes = rows_of(cells_of(content)['Approved codes'])
         self.assertEqual([codes[4][letter][1] for letter in 'OPQR'], list(physician_xlsx.HEADERS[14:]))
         row = codes[5]

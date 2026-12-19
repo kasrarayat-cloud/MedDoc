@@ -607,8 +607,14 @@ class AnsweredRoundThroughTheJobTests(ModeCase):
         enc, second, _user = self.answered(gi)
         anes_enc, anes, _anes_user = self.answered()
         self.assertEqual((jobs.round_anesthesia(second), jobs.round_anesthesia(anes)), (None, MODE))
-        self.assertEqual([{key: value for key, value in row.items() if key != 'anesthesia'} for row in anes.codes],
-                         second.codes)
+        # the round's own block set aside, and with it the second check's copy of the details its review states
+        # (the anesthesia build's S6; amended on purpose)
+        def plain(row):
+            out = {key: value for key, value in row.items() if key != 'anesthesia'}
+            if isinstance(out.get('second_check'), dict):
+                out['second_check'] = {key: value for key, value in out['second_check'].items() if key != 'anesthesia'}
+            return out
+        self.assertEqual([plain(row) for row in anes.codes], second.codes)
         self.assertEqual(anes.questions, second.questions)
         self.assertEqual((anes_enc.state, enc.state), (state.AWAITING_ANSWER, state.AWAITING_ANSWER))
 

@@ -56,7 +56,7 @@ SYNTHETIC = 'Synthetic data · Not for billing or claims'
 HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
            'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes',
            # the anesthesia build's S6, the third writer: O to R, appended (amended on purpose)
-           'Anesthesia', 'Anesthesia minutes', 'CMS base units (Medicare)', "Second check's anesthesia details")
+           'Anesthesia details', 'Anesthesia minutes', 'CMS base units (Medicare)', "Second check's anesthesia details")
 DX_HEADERS = ('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
               'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter')
 AMA = ama.AMA_LINE  # release 3.1 (R4-7): the row above every sheet's closing marker
