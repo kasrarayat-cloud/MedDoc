@@ -271,20 +271,23 @@ window around its aim (repair rounds 5 and 6, the lead's D1110 and D1115: every 
 the rule above alone, however narrow, and the lens's scan of 39 tall frames, which round 4 could not make in its time,
 is made within it again; known limits: a scan's page past the budget can be cut through a line as round 2 cut it, and a
 picture with no row of one grey - a screenshot on a gradient across, or with a rule down its full height - takes longer
-than round 2, more the more of its pixels are read, and a few pages more, to keep its lines whole: up to about 1.2 s
-more for a phone screenshot on a gradient, at most 2.4 s measured, for a picture built to read slowest) - so
+than round 2, more the more of its pixels are read, and a few pages more, to keep its lines whole: up to about 2 s
+more for a phone screenshot on a gradient at the narrowest widths (R46H-WORDS-1, the lead's D1126), at most 2.4 s
+measured, for a picture built to read slowest - a known limit, R46H-COST-3: a very narrow, very tall strip, 177 x
+258,500 pixels, takes about 2.9 s where round 2 takes 0.54 s) - so
 none is a sliver or wider than it is tall (but a strip under 1.5 rows across, which may take pages of one row: over a
 row across wider than tall, under half a row across more than twice as tall as wide), in order and with nothing
 dropped, each at the picture's own pixels and mode (a page longer than 3,300 pixels scaled down to it, any other kept
 as it is, a two-tone one two-tone: repair round 6, the lead's D1115; a page whose pixels are not square is read by the
-page check lower across than down by its pixel's aspect where each is wider than tall, as round 2 drew it); a page of
+page check lower across than down by its pixel's aspect where each is wider than tall, as round 2 drew it; a known
+limit, R46H-PIXELS-1: a cut page holds up to twice its width in rows, so on a two-tone picture a cut page can pass 3,300
+pixels and be drawn scaled and grey - a rare shape, about a 3% scale); a page of
 more than 50 million pixels, more than 200 pages - cut pages counted - one more than three times as wide as it is tall
 (a panorama),
-or a PDF too large to send (where a cut picture's pages - more, shorter pages than round 2's, each scaled down less -
-pass the limit, the whole file is made again with round 2's cut, round 2's PDF byte for byte, and refused only where
-that passes it too: repair round 6, the lead's D1115; a known limit: the first making's time up to the limit is added,
-so a file round 2 makes or refuses in more than about half its time limit, whose cut pages pass the limit only late,
-can pass that time limit and fail where round 2 did not) is refused, never decoded past its size; each page's picture
+or a PDF too large to send (a known limit, R46F-WORDS-1: a cut picture's pages - more, shorter pages than round 2's,
+each scaled down less - can pass the limit where round 2's did not, so a dense, wide picture round 2 converted, drawing
+such pages smaller, is refused as too large; repair round 6's byte fallback, which made such a file again with round
+2's cut, is removed, the lead's D1126) is refused, never decoded past its size; each page's picture
 is its pixels alone, with no
 comment, text chunk, XMP or EXIF of the upload). The original is stored exactly as uploaded (under a stored
 name with no suffix, one release 4.5 reads after a switch-back: R46-SEC-1); the PDF is the

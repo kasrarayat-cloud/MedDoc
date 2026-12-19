@@ -1554,10 +1554,12 @@ class LongPictureTests(SimpleTestCase):
         # (R46G-PHONE-1); that a picture with no row of one grey takes a time that grows with its pixels read, up to
         # MAX_PIXELS, its measured bound stated (R46F-TIME-2, R46G-WORDS-1); that a page within MAX_SIDE keeps its
         # pixels and its mode, and the page check reads pixels that are not square lower across by their aspect
-        # (R46G-SCALE-1, R46G-WORDS-2); and the byte fallback - a file whose exact pages pass MAX_PDF_BYTES built again
-        # by round 2's cut, round 2's PDF byte for byte, refused only where that passes it too - with its time a known
-        # limit. Round 2's words, round 3's strip words, its rule's "keeps both", round 4's byte growth, and round 5's
-        # one pixel scale, 50,000 rows and half a second are gone
+        # (R46G-SCALE-1, R46G-WORDS-2). The lead's D1126: repair round 6's byte fallback removed, that a PDF past
+        # MAX_PDF_BYTES is refused once it passes it, in its one build, and a dense, wide picture round 2 converted can
+        # so be refused (a known limit, R46F-WORDS-1); the known limits R46H-PIXELS-1 (a two-tone cut page drawn
+        # scaled and grey) and R46H-COST-3 (a very narrow, very tall strip's time); and the phone figure corrected
+        # (R46H-WORDS-1). Round 2's words, round 3's strip words, its rule's "keeps both", round 4's byte growth, round
+        # 5's one pixel scale, 50,000 rows and half a second, and round 6's second build and its time are gone
         root = Path(settings.BASE_DIR)
         said = {'API.md': (root / 'API.md').read_text(encoding='utf-8'),
                 'ARCHITECTURE.md': (root / 'ARCHITECTURE.md').read_text(encoding='utf-8'),
@@ -1581,15 +1583,19 @@ class LongPictureTests(SimpleTestCase):
                             'every picture within 50 million pixels keeps the rule above alone, however narrow',
                             "known limits: a scan's page past the budget can be cut through a line as round 2 cut it",
                             'takes longer than round 2, more the more of its pixels are read',
-                            'up to about 1.2 s more for a phone screenshot on a gradient, at most 2.4 s measured',
+                            'up to about 2 s more for a phone screenshot on a gradient at the narrowest widths '
+                            '(R46H-WORDS-1', 'at most 2.4 s measured, for a picture built to read slowest - a known '
+                            'limit, R46H-COST-3: a very narrow, very tall strip',
                             "each at the picture's own pixels and mode (a page longer than 3,300 pixels scaled down to "
                             'it, any other kept as it is, a two-tone one two-tone',
                             'a page whose pixels are not square is read by the page check lower across than down by '
                             "its pixel's aspect where each is wider than tall",
+                            'a known limit, R46H-PIXELS-1: a cut page holds up to twice its width in rows, so on a '
+                            'two-tone picture a cut page can pass 3,300 pixels and be drawn scaled and grey',
                             "each TIFF page's size and colour mode read ahead",
-                            "the whole file is made again with round 2's cut, round 2's PDF byte for byte, and refused "
-                            'only where that passes it too',
-                            "a known limit: the first making's time up to the limit is added")),
+                            'or a PDF too large to send (a known limit, R46F-WORDS-1',
+                            'so a dense, wide picture round 2 converted, drawing such pages smaller, is refused as too '
+                            'large')),
                 ('ARCHITECTURE.md', ('into pages at least as tall as wide (but a strip under 1.5 rows across, which '
                                      'may take pages of one row: over a row across wider than tall, under half a row '
                                      "across more than `CUT_RATIO` times as tall as wide - the re-attack's "
@@ -1609,15 +1615,20 @@ class LongPictureTests(SimpleTestCase):
                                      '2 cut it',
                                      'takes longer than round 2 by a time that grows with its pixels read, up to '
                                      '`MAX_PIXELS`',
-                                     'up to about 1.2 s for a phone screenshot on a gradient across, at most 2.4 s '
-                                     'for a picture built to read slowest',
+                                     'up to about 2 s for a phone screenshot on a gradient across at the narrowest '
+                                     'widths, at most 2.4 s for a picture built to read slowest',
+                                     "KNOWN LIMIT, the re-attack's R46H-COST-3: a very narrow, very tall strip",
                                      'a smaller page kept at its pixels and mode, a two-tone one two-tone',
                                      'is read by the page check lower across than down by its pixel\'s aspect where '
                                      'each is wider than tall',
+                                     "KNOWN LIMIT (the re-attack's R46H-PIXELS-1): a cut page holds up to `CUT_RATIO` "
+                                     'times its true width in rows, so on a two-tone picture an exact-cut page can '
+                                     'pass `MAX_SIDE` and be drawn scaled and grey',
                                      'or for a colour mode `flattened` refuses, read from its header',
-                                     "built again with round 2's cut on every frame and its scaling, round 2's PDF "
-                                     'byte for byte, refused as too large only where that passes `MAX_PDF_BYTES` too',
-                                     "KNOWN LIMIT: the first build's time up to `MAX_PDF_BYTES` is added")),
+                                     "a PDF that would pass `MAX_PDF_BYTES` is refused as too large once its pages' "
+                                     'pictures pass it, before any more is encoded',
+                                     "KNOWN LIMIT (the re-attack's R46F-WORDS-1, the lead's D1126)",
+                                     'is refused as too large where round 2 drew such pages smaller and converted it')),
                 ('pictures.py', ('never wider than tall - and at most CUT_RATIO times as tall',
                                  "and the fewest a TIFF's later frames need",
                                  "A strip under 1.5 rows across may take pages of one row (the re-attack's "
@@ -1648,22 +1659,25 @@ class LongPictureTests(SimpleTestCase):
                                  "measured by repair round 6, the re-attack's R46G-WORDS-1",
                                  'so it takes longer than round 2 by a time that grows with the pixels read, up to '
                                  'MAX_PIXELS',
-                                 'up to about 1.2 s more for a phone screenshot on a gradient across',
+                                 'up to about 2 s more for a phone screenshot on a gradient across at the '
+                                 'narrowest widths',
                                  'and at most 2.4 s measured, for a picture built to read slowest',
                                  'a smaller page keeps its pixels and its mode, a two-tone page two-tone',
                                  'so the page check reads a page whose pixels are not square lower across than down by '
                                  "its pixel's aspect where each is wider than tall",
                                  'or for a colour mode flattened refuses, read from its header',
                                  'KNOWN LIMIT: a frame that fails only once its pixels are decoded',
-                                 "where its pages' pictures, as they are encoded, pass docx_package.MAX_PDF_BYTES, "
-                                 'the most a request can carry, that build stops at that page',
-                                 "the whole file is built again with round 2's cut on every frame (_fewest_cuts) and "
-                                 "its scaling - round 2's PDF, byte for byte - and refused (TOO_LARGE) only where that "
-                                 'passes MAX_PDF_BYTES too',
-                                 'The second build takes back unread the pages of each frame the first made as round '
-                                 '2 makes them',
-                                 "KNOWN LIMIT (repair round 6): the first build's time up to the page that passed "
-                                 "MAX_PDF_BYTES is added to the second's",
+                                 'A PDF that would pass docx_package.MAX_PDF_BYTES, the most a request can carry, is '
+                                 'refused once it passes it, before any more is encoded',
+                                 "KNOWN LIMIT (the re-attack's R46F-WORDS-1, the lead's D1126)",
+                                 'so a dense, wide picture whose exact pages pass MAX_PDF_BYTES is refused (TOO_LARGE) '
+                                 'where round 2 drew such pages smaller and converted it',
+                                 "KNOWN LIMIT (the re-attack's R46H-PIXELS-1, the lead's D1126; as at c716db43)",
+                                 'so on a two-tone picture an exact-cut page can pass MAX_SIDE and be drawn scaled and '
+                                 'grey',
+                                 "KNOWN LIMIT (the re-attack's R46H-COST-3, the lead's D1126): the picture built to "
+                                 'read slowest is a very narrow, very tall strip',
+                                 'and takes about 2.9 s through the bounded child where round 2 takes 0.54 s',
                                  'SPREAD_BUDGET, MAX_PIXELS pixels a file whose spread is read, its rows read times '
                                  'their width'))):
             for phrase in phrases:
@@ -1678,7 +1692,10 @@ class LongPictureTests(SimpleTestCase):
                          '300 pixels an inch of its drawn',
                          'SPREAD_BUDGET rows', 'pixels wide within MAX_PIXELS has at most 50,000 rows',
                          'a budget of 50,000 rows', 'at least 1,000 pixels wide', '`SPREAD_BUDGET`, 50,000 rows',
-                         'is scaled by the one factor', "once its pages' pictures pass the limit;"):
+                         'is scaled by the one factor', "once its pages' pictures pass the limit;",
+                         'about 1.2 s', "built again with round 2's cut", "made again with round 2's cut", '_PastCap',
+                         'The second build takes back', "first build's time", "first making's time",
+                         "round 2's PDF, byte for byte", "round 2's PDF byte for byte", '_Record.kept'):
                 with self.subTest(text=name, gone=gone):
                     self.assertNotIn(gone, said[name])
 
