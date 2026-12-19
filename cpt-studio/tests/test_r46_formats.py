@@ -1308,88 +1308,42 @@ class LongPictureTests(SimpleTestCase):
             original = colour.crop((0, top, 1700, top + 3280))
             self.assertLess(ImageStat.Stat(ImageChops.difference(picture, original)).mean[0], 3)
 
-    def test_a_picture_whose_exact_pages_pass_the_pdf_limit_is_made_as_round_2_made_it(self):
-        # repair round 6 (the lead's D1115: the re-attack's R46F-WORDS-1, met by a byte fallback): where the exact cut
-        # makes more, shorter pages than round 2's fewest, each scaled down less by MAX_SIDE, a picture's PDF can pass
-        # MAX_PDF_BYTES where round 2's did not - 2,996 x 16,540 of text set solid: 26.9 MB, refused, where round 2 made
-        # 12.5 MB. Then the whole file is built again with round 2's cut on every frame - its fewest pages, each at its
-        # window's most even row (_fewest_cuts, 2fd19efe's code) - so its PDF is round 2's byte for byte, refused
-        # (too_large) only where that passes the limit too; the first build stops at the page whose picture takes it
-        # past the limit. In small, with MAX_SIDE 150: 200 x 1,050 of text set solid, its rows of one grey 209, 419, 629
-        # and 839 alone - the exact rule's five pages of 210 rows (two pass the most, 400) drawn 143 x 150, round 2's
-        # three about 86 x 150
+    def test_a_picture_whose_exact_pages_pass_the_pdf_limit_is_refused_as_too_large(self):
+        # the lead's D1126 (the owner's D1116 and D1117): repair round 6's byte fallback - the whole file built again by
+        # round 2's cut where its exact pages passed MAX_PDF_BYTES - is removed. A file is built once, each frame by the
+        # exact rule within its file's budget, and refused (too_large) once its pages' pictures pass the limit, before
+        # any more is encoded, in c716db43's words; round 2's cut is never tried for it. A known limit (the re-attack's
+        # R46F-WORDS-1): the exact cut's more, shorter pages, each scaled down less by MAX_SIDE, can pass the limit
+        # where round 2's fewest did not. In small, with MAX_SIDE 150: 200 x 1,050 of text set solid, its rows of one
+        # grey 209, 419, 629 and 839 alone - the exact rule's five pages of 210 rows drawn 143 x 150, round 2's three
+        # about 86 x 150, its PDF within each limit below
         solid = solid_text()
         data = encoded(solid, 'PNG')
         values = pictures.spreads(solid)
         self.assertEqual([row for row, value in enumerate(values) if value == 0], [209, 419, 629, 839])
-        second_heights = round_2_heights(values, 200, 400)
-        self.assertEqual(len(second_heights), 3)
         with mock.patch.object(pictures, 'MAX_SIDE', 150):
             exact = made_pages(solid, [210] * 5, 200, 400)
-            second = made_pages(solid, second_heights, 200, 400)
-        exact_pdf, second_pdf = pictures.pdf(exact), pictures.pdf(second)
+            second = made_pages(solid, round_2_heights(values, 200, 400), 200, 400)
+        exact_pdf = pictures.pdf(exact)
         self.assertEqual(([page.width for page in exact], [page.height for page in exact]), ([143] * 5, [150] * 5))
-        self.assertLess(len(second_pdf), pictures_size(exact[:3]))  # the control: round 2's PDF is within each limit
-        decoded, real = [], ImageFile.ImageFile.load
-
-        def spy(image):
-            if image.tile:
-                decoded.append(image.size)
-            return real(image)
-        # each limit: the PDF made (or the refusal), the builds - True the exact cut's, False round 2's - the pages
-        # encoded in all and the picture's decodes
-        for cap, want, builds, encodes, decodes in (
-                (len(exact_pdf), exact_pdf, [True], 5, 1),  # within the limit: the exact cut, one build
-                (len(exact_pdf) - 1, second_pdf, [True, False], 5 + 3, 2),  # its pictures within, its PDF past it
-                (pictures_size(exact[:3]), second_pdf, [True, False], 4 + 3, 1),  # past it at its fourth page: stopped
-                (pictures_size(second) - 1, pictures.TOO_LARGE, [True, False], 2 + 3, 1)):  # round 2's past it too
-            decoded.clear()
+        self.assertEqual(len(second), 3)
+        self.assertLess(len(pictures.pdf(second)), pictures_size(exact[:3]))  # the control: round 2's within each limit
+        # each limit: the PDF made, or the refusal, and the pages encoded
+        for cap, want, encodes in ((len(exact_pdf), exact_pdf, 5),  # within the limit: the exact cut's PDF
+                                   (pictures_size(exact[:3]), pictures.TOO_LARGE, 4)):  # past it at its fourth page
             with self.subTest(cap=cap), mock.patch.object(pictures, 'MAX_SIDE', 150), \
                     mock.patch.object(pictures, 'MAX_PDF_BYTES', cap), \
-                    mock.patch.object(pictures, '_pages', wraps=pictures._pages) as built, \
                     mock.patch.object(pictures, 'encode', wraps=pictures.encode) as encoding, \
-                    mock.patch.object(ImageFile.ImageFile, 'load', spy):
+                    mock.patch.object(pictures, '_fewest_cuts', wraps=pictures._fewest_cuts) as fell:
                 if isinstance(want, bytes):
                     self.assertEqual(pictures.pdf_of(formats.PNG, data), want)
                 else:
                     with self.assertRaises(pictures.PictureRefused) as caught:
                         pictures.pdf_of(formats.PNG, data)
-                    self.assertEqual(caught.exception.code, want)
-                self.assertEqual([call.args[5] for call in built.call_args_list], builds)
-                self.assertEqual((encoding.call_count, len(decoded)), (encodes, decodes))
+                    self.assertEqual((caught.exception.code, str(caught.exception)),
+                                     (want, 'pages larger than a request can carry'))
+                self.assertEqual((encoding.call_count, fell.call_count), (encodes, 0))
 
-    def test_a_second_build_takes_back_unread_the_pages_the_first_made_as_round_2_makes_them(self):
-        # the byte fallback's second build makes every page as round 2 makes it; a frame the first build made so - not
-        # cut, cut into one page, or cut by round 2's rule past the budget - it takes back unread, and the frame the
-        # first build stopped in it reads no more (repair round 6, the lead's D1115). A scan of a plain page and the
-        # text set solid above, the limit passed in the text, decodes each frame once; the text first and the plain
-        # page after, the limit passed in the plain page, decodes the text twice (its exact cut is not round 2's) and
-        # the plain page once - and each is round 2's PDF, byte for byte
-        plain = Image.new('L', (120, 100), 255)
-        ImageDraw.Draw(plain).rectangle((10, 40, 100, 52), fill=30)
-        solid = solid_text()
-        with mock.patch.object(pictures, 'MAX_SIDE', 150):
-            exact = made_pages(solid, [210] * 5, 200, 400)
-            second = made_pages(solid, round_2_heights(pictures.spreads(solid), 200, 400), 200, 400)
-            page = pictures.encode(pictures.scaled(Image, plain.copy()))
-        loads, real = [], TiffImagePlugin.TiffImageFile.load
-
-        def spy(image):
-            if image.tile:
-                loads.append(image.tell())
-            return real(image)
-        for frames, cap, pages, decoded in (
-                ((plain, solid), len(page.data) + pictures_size(exact[:3]), [page] + second, [0, 1]),
-                ((solid, plain), pictures_size(exact) + len(page.data) - 1, second + [page], [0, 1, 0])):
-            scan = multipage_tiff([frame.copy() for frame in frames])
-            loads.clear()
-            with self.subTest(frames=[frame.size for frame in frames]), mock.patch.object(pictures, 'MAX_SIDE', 150), \
-                    mock.patch.object(pictures, 'MAX_PDF_BYTES', cap), \
-                    mock.patch.object(pictures, '_pages', wraps=pictures._pages) as built, \
-                    mock.patch.object(TiffImagePlugin.TiffImageFile, 'load', spy):
-                self.assertEqual(pictures.pdf_of(formats.TIFF, scan), pictures.pdf(pages))
-                self.assertEqual([call.args[5] for call in built.call_args_list], [True, False])
-                self.assertEqual(loads, decoded)
     def test_once_a_photo_forces_the_worst_up_the_cut_keeps_a_line_whole_at_the_same_worst(self):
         # the re-attack's R46E-CROSS-1 (the lead's D1106): once a photo forced the least worst cut up, round 3 chose
         # each cut, top to bottom, at its most even row, and could paint itself into a line of text a cutting at the
