@@ -1,0 +1,26 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Cedar Ridge Retina Center (fictional practice)
+Operative note - vitrectomy and retinal detachment repair, right eye
+
+Patient: Leopold Hargreaves-Mensah (fictional)
+Synthetic record: SYN-EY-0011
+Date of surgery: 2026-11-18
+Place of service: Ambulatory surgery center
+Insurance: Medicare
+Surgeon: Dr. Tobias Renwick-Achebe, MD, Retina (fictional)
+Anesthesia: retrobulbar block given by the surgeon; monitored anesthesia care by the anesthesia team.
+
+Preoperative diagnosis: rhegmatogenous retinal detachment of the right eye, macula off for two days, from a single superior horseshoe tear; no proliferative vitreoretinopathy.
+Postoperative diagnosis: same.
+Procedure: pars plana vitrectomy with repair of the retinal detachment - drainage of subretinal fluid through the break, endolaser around the break and gas tamponade - right eye.
+
+Description
+The time-out confirmed the right eye. Retrobulbar block with 4 mL of a lidocaine and bupivacaine mixture. Prepped and draped. Three 25-gauge trocars were placed 4 mm behind the limbus. Core vitrectomy; the posterior hyaloid was already detached. The vitreous base was shaved all around with scleral depression, freeing the flap of the horseshoe tear at 12 o'clock. The subretinal fluid was drained through the tear as the eye was filled with air, and the retina flattened. Three rows of endolaser were placed around the tear. The air was then replaced with 20% sulfur hexafluoride. The trocars were removed and the sclerotomies sealed on their own. Pressure normal to palpation. Subconjunctival cefazolin and dexamethasone.
+The lens is clear and was left in place. No scleral buckle was placed, and no membrane was peeled.
+
+Complications: none. Estimated blood loss: none.
+
+Plan: face down for 24 hours, then on the right side; no flying or travel to high altitude while gas remains; visit on day 1.
+
+Electronically signed: Dr. Tobias Renwick-Achebe, MD (fictional), 2026-11-18 13:35

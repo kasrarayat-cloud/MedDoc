@@ -11229,3 +11229,34 @@ verbatim below.
   so before anything is sent. Supersedes D555's told default (200 a batch; one batch at a time meaning uploads spaced 60 s).
 - Built by the bulk helper after its full-suite run on 957d0915a ends (it must not edit the worktree while that suite
   runs), recorded as a ruling in the branch's commit (AGENTS.md: the receiving session records it), with failing-first
+
+## Owner direction, 2026-12-18 — Ophthalmology (eyes), everything related to eyes, added like the other categories and released with 4.6
+
+Given on 2026-12-18 in session a46db068 (DECISIONS D1120, about 22:15Z), verbatim:
+
+> i got snother task which is high priorty and it should relase into 4.6 release tho we have to add another workflow
+> category related to eyes everything related to eyes tell me what it is and how long does it take?
+
+and, on the lead's answer (about 1-2 days; one category, optometry included), about 22:35Z, verbatim:
+
+> start the eye tho server is strong
+
+The category name is the lead's, offered to the owner as D558's were: "Ophthalmology (eyes)", one category for all eye
+care, optometry included. He may rename it or ask for optometry apart.
+
+### Session interpretation, 2026-12-18 (a46db068, the lead, on receipt) — recorded, not owner-ruled (DECISIONS D1120)
+
+(a) One workspace category is added beside the five: "Ophthalmology (eyes)", slug `ophthalmology-eyes` (its name's
+letters and digits joined by hyphens, as D558's (a) reads a slug), its logins `owner-eyes` and, opt-in for the release
+checks, `review-agent-eyes`, the owner's password root-only in `/etc/cpt-studio/initial-credentials-<slug>.json`, built
+exactly as D558 built Vascular surgery (vein) and Bariatrics (weight loss) and D390 built Neurosurgery and Orthopedic
+Surgery: no engine, list or routing (D358, D568), the coding path unchanged, release 3's features reaching it through
+the installed scope 'all'; the specialty shown wherever the others are.
+
+(b) "Everything related to eyes" is the specialty check's subject text: eye examinations and visits, eye diagnostic
+tests, cataract surgery, retina care (intravitreal injections, lasers and surgery), glaucoma, cornea, eyelid, orbit and
+tear-duct surgery, strabismus, pediatric eye care, refraction and contact lenses, and eye trauma.
+
+(c) "Released with 4.6": its own branch from main (f638499c), merged after release 4.6, installed in the same act under
+one declaration covering both. The owner's D1117 applies: a paid test on a test copy as soon as it is built (keys
+frozen before the documents), a repair only for what that test fails, and the one pre-merge refutation pass.

@@ -1,0 +1,28 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Operative note - external dacryocystorhinostomy, left
+
+Patient: Constance Whitlock-Abara (fictional)
+Synthetic record: SYN-EY-0018
+Date of surgery: 2026-12-01
+Place of service: Hospital outpatient department
+Insurance: Medicare
+Surgeon: Dr. Samuel Odhiambo-Hart, MD, Oculoplastic Surgery (fictional)
+Anesthesia: general, by the anesthesia team.
+
+Indication
+63-year-old woman with constant watering of the left eye for a year. At her visit on 2026-11-03, irrigation of the left side passed nothing to the nose and clear mucus came back through the upper punctum; no redness or swelling over the sac and no infection. The right side passes freely.
+
+Preoperative diagnosis: acquired obstruction of the left nasolacrimal duct.
+Postoperative diagnosis: same.
+Procedure: external dacryocystorhinostomy with silicone intubation, left.
+
+Description
+The time-out confirmed the left side. The left nasal cavity was packed with oxymetazoline pledgets. A curved incision on the side of the nose; dissection to the anterior lacrimal crest; the periosteum and the sac were lifted from the fossa. A bony opening of about 12 by 15 mm was made with rongeurs into the nose. The sac and the nasal lining were opened as flaps, and the posterior flaps sutured together. Silicone tubes were passed through both canaliculi, through the opening into the nose, and tied. The anterior flaps were sutured, then the muscle and the skin.
+
+Complications: none. Estimated blood loss: 20 mL.
+
+Plan: no nose blowing for a week; antibiotic ointment to the incision; skin sutures out at one week; tubes out at three months.
+
+Electronically signed: Dr. Samuel Odhiambo-Hart, MD (fictional), 2026-12-01 14:20

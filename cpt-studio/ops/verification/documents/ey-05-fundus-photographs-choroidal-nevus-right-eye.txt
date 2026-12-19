@@ -1,0 +1,25 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Cedar Ridge Retina Center (fictional practice)
+Fundus photography report
+
+Patient: Henrietta Blackwood-Osei (fictional)
+Synthetic record: SYN-EY-0005
+Date of service: 2026-11-10
+Place of service: Office
+Insurance: commercial
+Interpreted by: Dr. Tobias Renwick-Achebe, MD, Retina (fictional)
+Indication: flat pigmented lesion of the right choroid found at her examination on 2026-10-27; baseline photographs, to follow it for growth.
+
+Photographs
+Color fundus photographs of the right eye: the posterior pole and the inferotemporal periphery, with a scale.
+
+Findings
+Right eye: a flat, slate-gray choroidal lesion about 2.5 by 2.0 disc diameters in the inferotemporal mid-periphery, 4 disc diameters from the optic nerve, with drusen over it; no orange pigment, no subretinal fluid, no margin touching the optic nerve. Optic nerve and macula normal.
+
+Interpretation
+Choroidal nevus of the right eye with low-risk features; baseline recorded.
+
+Plan: photographs again in six months, then yearly if unchanged.
+
+Electronically signed: Dr. Tobias Renwick-Achebe, MD (fictional), 2026-11-10 12:15

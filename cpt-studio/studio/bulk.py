@@ -347,7 +347,9 @@ OWN_HELD_ROLE = ('{files} held for a paused reading, at a person\'s request on {
 PERSON_CONFIRMS_TEXT = ('A person confirms these dates: they are the ones the readings could not settle. Sign in as '
                         'yourself to confirm them.')
 # (each short enough to be shown whole in a file's row on a phone: the lead's D629 (10), (11))
-REFUSED_TEXT = 'Upload many takes PDF files only: upload a Word or text file on its own.'
+# release 4.6 (R46-F): a batch still takes PDF files only - every file's date is read from its PDF before it is coded -
+# while the one-file upload takes the other formats too (studio.storage.ALLOWED_SUFFIXES), each on its own
+REFUSED_TEXT = 'Upload many takes PDF files only: upload any other file on its own.'
 # the batch's own sentences (studio.api answers them): its practice, its person, its size, one at a time
 BATCH_PRACTICE_TEXT = 'Upload many could not tell this batch\'s practice. Reload the page and upload again.'
 BATCH_ACCESS_TEXT = ('You no longer have access to the practice this batch was started in, so no more of its files are '
@@ -797,7 +799,10 @@ def _send(job, encounter, revision, request, coder, purpose):
     own code, unchanged): the Stop, a provider slot taken without waiting (Requeue when none is free), a standing hold,
     the count's audit row before the count and the ceiling over the count's worst case, the run reserved before any
     network I/O and marked sending, one send, its outcome and any hold it sets recorded, the slot's loss noted.
-    (the run, the outcome), or NotRead before anything is sent."""
+    (the run, the outcome), or NotRead before anything is sent. Release 4.6 (R46-7): a count the ACCOUNT refused is held
+    as the coding path holds it (studio.jobs.held_count: its run and hold recorded, NotRead('hold'), so the hold's
+    release reads it again and nothing loops while it stands), and a send's 400 the account's control count shares is
+    the account's refusal too (studio.jobs.account_outcome)."""
     from .fable import client as fable_client
     from .fable import pricing
 
@@ -813,6 +818,10 @@ def _send(job, encounter, revision, request, coder, purpose):
                          request_sha256=request.sha256)
             counted = jobs._counted_input(coder, request)
             if counted is None:
+                if jobs.held_count(coder, request, encounter=encounter, revision=revision, purpose=purpose,
+                                   scope={'date_read': str(encounter.pk), 'job': str(job.pk)},
+                                   requested_by=job.requested_by, adapter_version=dates.ADAPTER_VERSIONS[purpose]):
+                    raise NotRead('hold')
                 audit.record(encounter.workspace, 'provider.count_failed', encounter=encounter, purpose=purpose)
                 raise NotRead('busy')
             worst = pricing.worst_case_usd(counted, request.params['max_tokens'], attempts=request.attempts)
@@ -851,6 +860,8 @@ def _send(job, encounter, revision, request, coder, purpose):
     finally:
         held = jobs._release_slot(slot)
     jobs._fresh_connection()
+    outcome = jobs.account_outcome(coder, outcome, encounter=encounter, round_=None, purpose=purpose,
+                                   effort=request.params['output_config']['effort'])
     try:
         with transaction.atomic():
             jobs._finish_run(run, outcome, slot_held=held)

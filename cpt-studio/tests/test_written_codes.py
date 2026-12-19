@@ -160,3 +160,45 @@ class VeinAndBariatricWrittenCodeTests(SimpleTestCase):
             f.text_block('\nEND'),
             f.text_block(f.fenced(f.reader_result([f.code('#43290')])))])
         self.assertEqual(texts(result.citations(reader, None), 'L1'), ['the balloon was filled with 600 mL of saline'])
+
+
+class OphthalmologyWrittenCodeTests(SimpleTestCase):
+    """Owner direction 2026-12-18 (D1120): Fable codes Ophthalmology (eyes) as it codes the others, so its add-on and
+    resequenced codes written with the CPT book's marks are read as D390's reading reads any code - with no change to
+    the reading: the cataract codes with a drainage device or with endoscopic cyclophotocoagulation ("#66989",
+    "#66991", "#66987", "#66988"), the strabismus add-ons ("+67335", "+67320", "+67331", "+67332"), the ophthalmic
+    endoscope ("+66990") and the corneal graft's preparation ("+65757"). A pin of the reading as it is; it decides no
+    code (D358)."""
+
+    def test_the_eye_codes_marked_are_read_as_the_codes_they_mark(self):
+        cases = {'#66989': '66989', '#66991': '66991', '#66987': '66987', '#66988': '66988', '+67335': '67335',
+                 '+67320': '67320', '+67331': '67331', '+67332': '67332', '+66990': '66990', '+65757': '65757',
+                 '#+66991': '66991', '66984': '66984', '67028': '67028', 'J2777': 'J2777', '0671T': '0671T'}
+        for written, read in cases.items():
+            with self.subTest(written=written):
+                self.assertEqual(result._written_code(written), read)
+        for kept in ('+ 67335', '66984-RT', '#66991-RT', '##66991', '#+#66989', '+6733', '67028 ', 'j2777'):
+            with self.subTest(kept=kept):
+                self.assertEqual(result._written_code(kept), kept)
+
+    def test_a_strabismus_round_with_its_marked_add_on_keeps_every_line_and_its_units(self):
+        answer = f.reader_message(f.reader_result([f.code('67312'), f.code('+67335'), f.code('#66991')]))
+        checker = f.message([f.text_block(f.fenced(f.checker_result([
+            r.review('L1', '67312'), r.review('L2', '+67335'), r.review('L3', '66991')])))])
+        lines = result.combine(result.read_reader(answer), result.read_checker(checker))['codes']
+        self.assertEqual([(line['line'], line['code'], line['units'], line['status']) for line in lines],
+                         [('L1', '67312', 1, 'ready'), ('L2', '67335', 1, 'ready'), ('L3', '66991', 1, 'ready')])
+        # a missed add-on the second check writes with its mark is that code
+        missed = result.read_checker(f.message([f.text_block(f.fenced(f.checker_result(
+            [r.review('L1', '67312')], missed=[r.missed('+67335')])))]))
+        self.assertEqual([line['code'] for line in result.combine(result.read_reader(f.reader_message(
+            f.reader_result([f.code('67312')]))), missed)['codes']], ['67312', '67335'])
+
+    def test_a_resequenced_cataract_code_with_its_mark_files_its_citations_under_its_line(self):
+        reader = f.message([
+            f.text_block('LINE L1 #66991\n'),
+            f.text_block('Stent placed.', [f.page_cite('two trabecular micro-bypass stents were placed nasally', 1)]),
+            f.text_block('\nEND'),
+            f.text_block(f.fenced(f.reader_result([f.code('#66991')])))])
+        self.assertEqual(texts(result.citations(reader, None), 'L1'),
+                         ['two trabecular micro-bypass stents were placed nasally'])

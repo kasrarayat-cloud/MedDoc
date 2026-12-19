@@ -2053,20 +2053,28 @@ def soffice_convert(data: bytes, work=None) -> bytes:
     the environment is built from nothing; soffice runs in a session of its own, whose process group is told to the
     parent before it is waited on (studio.bounded.report_group: the parent kills it whatever happens here) and is
     killed here too, whatever happens."""
+    return soffice_file(data, work)
+
+
+def soffice_file(data: bytes, work=None, *, name='document.docx', infilter=None) -> bytes:
+    """soffice_convert's every step for the file ``data`` written as ``name`` in the work folder, with LibreOffice told
+    its import filter when ``infilter`` names one - release 4.6 (R46-F): an old Word, RTF or OpenDocument text file
+    (studio.fable.conversion), which LibreOffice then opens as that format or not at all. A Word package's command is
+    soffice_convert's, word for word: no filter is named for it."""
     own = work is None
     work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX)) if own else Path(work)
     try:
-        home, profile, out, tmp = (work / name for name in ('home', 'profile', 'out', 'tmp'))
+        home, profile, out, tmp = (work / part for part in ('home', 'profile', 'out', 'tmp'))
         for folder in (home, profile, out, tmp, profile / 'user'):
             folder.mkdir(mode=0o700)
         (profile / 'user' / 'registrymodifications.xcu').write_text(PROFILE_SETTINGS, encoding='utf-8')
-        source = work / 'document.docx'
+        source = work / name
         fd = os.open(source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'wb') as handle:
             handle.write(data)
         command = [SOFFICE, f'-env:UserInstallation={profile.as_uri()}', '--headless', '--invisible', '--norestore',
-                   '--nologo', '--nodefault', '--nolockcheck', '--convert-to', 'pdf', '--outdir', str(out),
-                   str(source)]
+                   '--nologo', '--nodefault', '--nolockcheck', *([f'--infilter={infilter}'] if infilter else []),
+                   '--convert-to', 'pdf', '--outdir', str(out), str(source)]
         env = {'HOME': str(home), 'TMPDIR': str(tmp), 'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8'}
         process = subprocess.Popen(command, env=env, cwd=str(work), stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,

@@ -11,8 +11,8 @@ it records is the work of one of the practice's specialties.
   instructions hold server data only: the practice's specialties, the specialties CPT Studio codes with the work each
   covers (SUBJECTS, descriptions for Fable - nothing here matches them against a document, D568) as they are listed to
   the practice (listed: anesthesia's row, with its overlap sentence, only to a practice that holds anesthesia - ruling
-  R3 (i) on the owner's D960 - so every other practice is sent the five rows it was sent before), and for the referee
-  the two verdicts.
+  R3 (i) on the owner's D960 - so every other practice is sent the six rows, Ophthalmology (eyes) the sixth, as it is
+  sent without anesthesia), and for the referee the two verdicts.
 - The guards on an answer (read_answer) are mechanical: the final answer is one fenced JSON object with exactly the keys
   and nothing after it; the verdict is one of four words; a slug is one this practice names or one of the specialties
   listed to it; and a quote of read A or C counts as the document's words only when it lies inside the document's own
@@ -64,9 +64,10 @@ NO_ANSWER = 'no_answer'
 
 # The specialties CPT Studio codes, in their fixed order, each with its name (provision.SPECIALTIES' names, held equal
 # by tests/test_specialty_requests.py) and the work it covers, word for word as the specification gives them - the
-# last, anesthesia's, word for word as the anesthesia build plan gives it (the owner's D960; ruling R3 (i)), and listed
-# only to a practice that holds anesthesia (listed). They are descriptions for Fable: no code matches them against a
-# document (D568).
+# sixth, Ophthalmology (eyes), the work the owner's D1120 names (the lead's ruling, (b)), written as the others are;
+# and the last, anesthesia's, word for word as the anesthesia build plan gives it (the owner's D960; ruling R3 (i)),
+# listed only to a practice that holds anesthesia (listed). They are descriptions for Fable: no code matches them
+# against a document (D568).
 SUBJECTS = {
     'gastroenterology': (
         'Gastroenterology',
@@ -89,6 +90,13 @@ SUBJECTS = {
         'obesity and weight loss: medical weight management and its medicines, nutrition and behavior counseling, '
         'endoscopic sleeve and intragastric balloon, sleeve gastrectomy, gastric bypass, duodenal switch, revisions, and '
         'follow-up after weight-loss surgery'),
+    'ophthalmology-eyes': (
+        'Ophthalmology (eyes)',
+        'the eyes, eyelids, tear ducts and orbits: eye examinations and visits, eye diagnostic tests (optical '
+        'coherence tomography, visual fields, fundus photography, angiography, biometry), cataract surgery, retina '
+        'care (intravitreal injections, lasers, vitrectomy and retinal detachment repair), glaucoma (lasers, '
+        'surgery and stents), cornea, eyelid, orbit and tear-duct surgery, strabismus, pediatric eye care, '
+        'refraction and contact lenses, and eye trauma'),
     ANESTHESIA: (
         'Anesthesia',
         'anesthesia care by an anesthesiologist, nurse anesthetist or anesthesiologist assistant, recorded on an '
@@ -99,9 +107,9 @@ SUBJECTS = {
 # Ruling R3 (i) (the owner's D960; measured first by D987 on release 4.4's code, where an anesthesia record stopped in a
 # GI practice as another specialty's, and with its colonoscopy note as mixed): anesthesia's row is listed only to a
 # practice that holds anesthesia - SUBJECTS' own key, ANESTHESIA (studio.fable.anesthesia's one copy), read from the
-# practice's own slugs (listed), since this module is told the practice and never its workspace - so the five other
-# specialties' practices are sent the requests they were sent before, byte for byte (tests/test_specialty_requests.py).
-# An anesthesia practice stands alone (ruling R2).
+# practice's own slugs (listed), since this module is told the practice and never its workspace - so the six other
+# specialties' practices are sent the requests they are sent without it, byte for byte
+# (tests/test_specialty_requests.py). An anesthesia practice stands alone (ruling R2).
 
 _RULES = ("Decide only from the care the document itself records: the visit, examination, procedure, study or treatment "
           "it documents as done, with its findings and plan. A past history, a list of medicines or earlier surgeries, "
@@ -237,8 +245,8 @@ def listed(practice_slugs) -> dict:
 def _lists(practice) -> str:
     """The two lists every instruction starts with: the practice's specialties, then the specialties CPT Studio codes
     that are listed to it (listed) with the work each covers, and the overlap paragraph - with anesthesia's sentence
-    after it where anesthesia's row is listed (R3 (i)). Any other practice's text is the five rows' and the paragraph's,
-    exactly as before."""
+    after it where anesthesia's row is listed (R3 (i)). Any other practice's text is the six rows' (Ophthalmology
+    (eyes) the sixth) and the paragraph's, exactly as it is without anesthesia."""
     practice = list(practice)
     own = '\n'.join(f'- {name} (id: {slug})' for slug, name in practice)
     rows = listed(slug for slug, _name in practice)

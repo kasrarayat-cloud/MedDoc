@@ -13,6 +13,17 @@ observed before each send. Nothing is ever sent again automatically: a round reu
 outcome that may have reached the vendor is recorded unknown, and Resume and Retry of its round wait for an operator's
 reconcile; a stage that died is settled as it would have settled itself, never cancelled past a send it made.
 
+A count the account refused (release 4.6, R46-7; the owner's D1062 finding). With no count nothing is sent, as ever;
+a count the API refused for the ACCOUNT - by its status and type (401, 402, 403, 404, the account error types, a 429
+whose type is not a rate limit's - one with no type is no evidence, R46-LENS-5), a documented spend limit's code
+(R46-LENS-4: every one the pinned SDK lists), or, for a 400 invalid_request_error only, a free control
+count of a request with no document in it refused as well (account_refusal) - is held (held_count): a run of its own
+purpose, COUNT_REFUSED, never sent and costing nothing, and the InterpreterHold naming it, so every practice's coding
+pauses until an operator releases it with a note (D39's precedent), and the member reads that coding is paused, never
+that the service is busy. A send the API refused with that 400 is the account's too when its control is refused
+(account_outcome): held, never "This PDF could not be read". The API's prose is never read, and a document's own 400
+never holds anything.
+
 ICD-10-CM diagnoses (release 3, R3-8; D430). A round's ICD-10 mode is fixed when the round is made (context_snapshot,
 D-X-54: studio.features.for_workspace's value, kept in the context only when it is 'on' or 'checker') and the round is
 coded by it, never by the live setting, so a Resume after the flag moved never pairs a release-2 reader with a DX
@@ -85,6 +96,7 @@ every other round's reading is as before. A change to the anesthesia texts makes
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import functools
 import hashlib
 import json
@@ -146,6 +158,12 @@ PURPOSE_LABELS = {READER: 'Coding review', CHECKER: 'Second check', ANSWER_FINDE
                   ANSWER_CHECKER: 'Document search check'}
 PROVIDER = 'anthropic'
 ADAPTER_VERSION = 'cptstudio-fable-coder@2'  # release 3 (R3-8): a label on every coding run, never part of a request
+# Release 4.6 (R46-7): ProviderRun.purpose of the run a token count the account refused leaves - never sent, costing
+# nothing, in no purpose tuple (so no spend, sweep, round card or installer close meets it): the standing hold's run
+# (held_count) - 13 of the column's 16 characters; and the purpose a control count's provider.counting row names (it
+# makes no run)
+COUNT_REFUSED = 'count_refused'
+COUNT_CONTROL = 'count_control'
 # Release 3 (D-X-54): the ICD-10 modes a round can be coded with - studio.features.for_workspace's value for its
 # workspace when the round is made, kept in its context under ICD10_KEY only when it is one of these
 ICD10_ON, ICD10_CHECKER = 'on', 'checker'
@@ -214,7 +232,14 @@ STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead t
 # measured (100 tokens a second, whatever the effort: the bound is max_tokens at that rate), and the document's
 # preparation: 7 x 960 + 70 = 6,790 s (D-F-20: 3,600 s before release 3, which covered the coder's two sends; 5,400 s
 # for release 3's four); release 4.5's page check adds at most its wait for the date stage's PDF turn and its bounded
-# parse (pagecheck.WAIT_SECONDS 150 + pagecheck.SECONDS 45): 6,985 s, still under this threshold (tests hold the sum).
+# parse (pagecheck.turn_wait_seconds(), one child's 50 s turn for each other document coded at once - 150 s at the
+# settings default of 4, 350 s at the installer's 8 (release 4.6's repair round 2, R46C-3) - + pagecheck.SECONDS
+# 45): 6,985 s at 4 and 7,185 s at 8, still under this threshold (tests hold both sums). The sum counts the document's
+# conversion as docx_package.CONVERT_SECONDS (70 s, a conversion's own bound), not the worker's wait for the
+# converter's queue (fable.document.converter_wait_seconds(): 300 s at 4, 580 s at 8 - with it the sums are 7,215 s
+# and 7,695 s, past this threshold): a known limit (release 4.6's re-attack R46D-MEM-1, the lead's D1104) with no
+# practical effect - mark_stale never sweeps a job one of this process's threads runs (_live), and the worker's
+# startup sweep settles every other running one.
 # A date job's own threshold (settings.STALE_RUNNING_SECONDS) is unchanged: its PDF read may now wait one page check's
 # child (at most 45 s) for the turn, and a job a thread of this process runs is never swept anyway (_live). Never below
 # the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
@@ -235,7 +260,10 @@ DESTROYED_MESSAGE = 'This document was destroyed; nothing of it can be coded.'
 FAILURE_TEXT = {
     UNREADABLE: 'The coding result could not be read. Try again.',
     CEILING: 'This document reached its spending limit.',
-    HOLD: 'Coding is paused on this installation. Try again later.',
+    # release 4.6 (R46-7): a hold stops every practice until an operator releases it - said plainly, never "credit"
+    # or "tokens" (the customer denylist), and never that the document is at fault
+    HOLD: ("Coding is paused for every practice on this installation until CPT Studio's team resumes it. Nothing is "
+           "wrong with this document, and your answers are kept. Try again later."),
     BUSY: 'The coding service is busy. Try again in a few minutes.',
     CONVERT: fable_document.CONVERT_TEXT,
     DOCUMENT: 'This document could not be read.',
@@ -663,6 +691,117 @@ def _record_hold(run, outcome):
     return existing or models.InterpreterHold.objects.create(
         reason=outcome.hold, http_status=outcome.http_status, vendor_status=outcome.error_type[:40], violations=[],
         run=run)
+
+
+# --- a refusal of the account (release 4.6, R46-7; the plan's section 5) ----------------------------------------------
+
+class AccountRefusal(NamedTuple):
+    """What account_refusal decided: ``reason``, the InterpreterHold reason, or '' (not the account's: today's busy, or
+    the document's refusal on a send); ``refusal``, the answer that decided it (the refusal asked about, or the control
+    count's); ``control``, the control count's refusal when it decided, else None."""
+    reason: str
+    refusal: object
+    control: object
+
+
+def account_refusal(coder, refusal, *, encounter, round_, purpose, effort) -> AccountRefusal:
+    """Whether ``refusal`` - the API's refusal of ``purpose``'s token count or send (a client.CountRefusal) - was the
+    ACCOUNT's, from its status, type and stable code alone, never the API's prose: client.count_hold_reason's (401,
+    402, 403, 404, the account error types, a 429 whose type is not a rate limit's - never one with no type, an edge's
+    page: R46-LENS-5 - and the documented spend limits, R46-LENS-4) - or, for a 400 invalid_request_error only,
+    which a document's own refusal shares, the coder's free control count of a request with no document in it
+    (client.LiveCoder.count_control) refused as well: its own count_hold_reason, or ACCOUNT where it is refused with
+    that 400 too. The control's provider.counting row is written before it is asked, as every count's
+    (D4), and nothing is asked when that row cannot be written. A control that counts, cannot tell or is refused for
+    the moment (a rate limit, an overload, a server error), and a coder with no control count, decide nothing (''):
+    a hold stops every practice until an operator acts, so a document's own 400 must never set one. ``round_`` is None
+    for a read that has no round (the bulk upload's date reads)."""
+    from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
+    status = getattr(refusal, 'http_status', None)
+    error_type = getattr(refusal, 'error_type', '') or ''
+    reason = fable_client.count_hold_reason(status, error_type, getattr(refusal, 'error_code', '') or '')
+    if reason:
+        return AccountRefusal(reason, refusal, None)
+    control_count = getattr(coder, 'count_control', None)
+    if status != 400 or error_type != fable_client.INVALID_REQUEST_TYPE or not callable(control_count):
+        return AccountRefusal('', refusal, None)
+    try:
+        audit.record(encounter.workspace, 'provider.counting', encounter=encounter,
+                     **({'round': str(round_.pk)} if round_ is not None else {}), purpose=COUNT_CONTROL,
+                     request_sha256=fable_client.control_sha256(effort))
+        control = control_count(effort)
+    except Exception as exc:  # noqa: BLE001 - logged by class: nothing asked, or no answer read - it cannot tell
+        log.warning('the control count after a refused %s request was not made (%s)', purpose, type(exc).__name__)
+        return AccountRefusal('', refusal, None)
+    if not isinstance(control, fable_client.CountRefusal):
+        return AccountRefusal('', refusal, None)
+    held = fable_client.count_hold_reason(control.http_status, control.error_type, control.error_code)
+    if not held and control.http_status == 400 and control.error_type == fable_client.INVALID_REQUEST_TYPE:
+        held = fable_client.ACCOUNT
+    return AccountRefusal(held, control, control) if held else AccountRefusal('', refusal, None)
+
+
+def held_count(coder, request, *, encounter, revision, purpose, round_=None, scope=None, requested_by=None,
+               service_date=None, adapter_version=ADAPTER_VERSION) -> bool:
+    """Whether a token count of ``request`` that gave no number was refused by the ACCOUNT (the coder's
+    refused_count, by account_refusal) - and is then held: one transaction writes a run of its own purpose
+    (COUNT_REFUSED: never sent, it counts nothing against a ceiling and is in no purpose tuple) holding the counted
+    request, the deciding status and the deciding answer's operator words (``scope`` and the count's purpose with
+    them), and the InterpreterHold naming it; provider.count_failed then names the hold, its status and its type.
+    False - today's busy - when the coder recorded no refusal (a fake, a timeout, the credentials refused), the
+    refusal is not the account's, or the rows could not be written (logged by class)."""
+    from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
+    refused = getattr(coder, 'refused_count', None)
+    if not isinstance(refused, fable_client.CountRefusal):
+        return False
+    decided = account_refusal(coder, refused, encounter=encounter, round_=round_, purpose=purpose,
+                              effort=request.params['output_config']['effort'])
+    if not decided.reason:
+        return False
+    deciding, control = decided.refusal, decided.control
+    try:
+        with transaction.atomic():
+            run = Run.objects.create(
+                encounter=encounter, revision=revision, provider=PROVIDER, adapter_version=adapter_version,
+                request_sha256=request.sha256, request_body=request.stored, contexts=[], state=Run.NOT_SENT,
+                sent=False, http_status=deciding.http_status, authorization_ref=settings.AUTHORIZATION_REF,
+                requested_by=requested_by, service_date=service_date, purpose=COUNT_REFUSED,
+                endpoint=coder.endpoint, requested_model=request.params['model'],
+                scope={**(scope or {}), 'counted_for': purpose, 'failure_kind': HOLD, 'error_type': refused.error_type,
+                       'control': ({'http_status': control.http_status, 'error_type': control.error_type}
+                                   if control is not None else None)},
+                error=deciding.detail, finished_at=timezone.now())
+            models.InterpreterHold.objects.create(reason=decided.reason, http_status=deciding.http_status,
+                                                  vendor_status=deciding.error_type[:40], violations=[], run=run)
+    except Exception as exc:  # noqa: BLE001 - logged by class: today's busy stands
+        log.warning('the hold of a %s count the account refused could not be recorded (%s)', purpose,
+                    type(exc).__name__)
+        return False
+    audit.record(encounter.workspace, 'provider.count_failed', encounter=encounter,
+                 **({'round': str(round_.pk)} if round_ is not None else {}), purpose=purpose, hold=decided.reason,
+                 http_status=deciding.http_status, error_type=deciding.error_type)
+    return True
+
+
+def account_outcome(coder, outcome, *, encounter, round_, purpose, effort):
+    """``outcome`` as the account check reads it (the plan's section 5.3; MC finding 2). The send path reads a send the
+    API refused with 400 invalid_request_error as the document's refusal (DOCUMENT), and the account refuses so too
+    (D1062: no credit left): when the coder's free control count is refused as well (account_refusal), the outcome is
+    a HOLD of its reason instead, so the hold is recorded with the run (_record_hold) and the member is told coding is
+    paused, never that the PDF could not be read. Any other outcome, a control that counts or cannot tell, a coder with
+    none, or an error here (logged by class): ``outcome`` as it was."""
+    from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
+    if not (outcome.failure_kind == DOCUMENT and outcome.http_status == 400
+            and outcome.error_type == fable_client.INVALID_REQUEST_TYPE):
+        return outcome
+    try:
+        refused = fable_client.CountRefusal(http_status=400, error_type=outcome.error_type, error_code='',
+                                            detail=outcome.error)
+        decided = account_refusal(coder, refused, encounter=encounter, round_=round_, purpose=purpose, effort=effort)
+    except Exception as exc:  # noqa: BLE001 - logged by class: the document's refusal stands
+        log.warning('the account check of a refused %s send failed (%s)', purpose, type(exc).__name__)
+        return outcome
+    return dataclasses.replace(outcome, failure_kind=HOLD, hold=decided.reason) if decided.reason else outcome
 
 
 # --- the answer hold (release 3, the kill switch: FEATURES-SPEC R3-13; D-F-19, D-F-36) ---------------------------------
@@ -1895,14 +2034,32 @@ def _stored_conversion(round_):
     round as a fresh conversion would, and a round's own view is read back only once the converter has accepted the
     file - the PDF made to decide is neither read nor stored (round 2, rounds[0]: a view release 1's worker recorded
     unchecked was otherwise coded with an import or an object missing); the acceptance is remembered for the round in
-    this worker process, so a requeued pass does not convert again (round 3, rounds[3])."""
+    this worker process, so a requeued pass does not convert again (round 3, rounds[3]).
+
+    Release 4.6 (R46-F): every other converted kind - an old Word, RTF or OpenDocument text file, a photo or scan - reads
+    the stored PDF back in the same way, so its pages stay one PDF across the revision's rounds; release 2's package
+    check reads a Word package's own structure and is never run on one (none was ever made of it); a stored PDF that can
+    no longer be read back unchanged, or lies outside the practice's folder, is made afresh
+    (fable_document.convert_upload, by the file's own media type)."""
     stored = (Round.objects.filter(revision_id=round_.revision_id, view_pdf_storage_name__isnull=False)
               .exclude(view_pdf_storage_name='').order_by('-number').first())
     if stored is None:
         return None
     workspace_id = round_.encounter.workspace_id
 
+    def reuse_other(data, media_type):
+        try:
+            return read_own_original(workspace_id, SimpleNamespace(storage_name=stored.view_pdf_storage_name,
+                                                                   sha256=stored.view_pdf_sha256))
+        except (OriginalCorrupted, OSError):
+            log.warning('round %s: the stored conversion of round %s could not be read back; converting again',
+                        round_.pk, stored.pk)
+            return fable_document.convert_upload(data, media_type)
+
     def reuse(data):
+        media_type = getattr(round_.revision.source_file, 'media_type', None)  # prepare read it: no statement
+        if media_type in fable_document.OTHER_CONVERTED_TYPES:
+            return reuse_other(data, media_type)
         # the check runs first: a file it refuses ends the round, resumed or not
         fresh = fable_document.needs_fresh_conversion(data)
         if fresh and stored.pk != round_.pk:
@@ -1928,7 +2085,9 @@ def _stored_conversion(round_):
 
 
 def _keep_view(round_, document, encounter):
-    """Record on ``round_`` the PDF a Word document was converted to, as it is sent (CodingRound.view_pdf_*): the file
+    """Record on ``round_`` the PDF a Word document was converted to - and from release 4.6 (R46-F) any other converted
+    kind (fable_document.CONVERTED_KINDS: an old Word, RTF or OpenDocument file, a photo or scan), whose original stays
+    stored as uploaded - as it is sent (CodingRound.view_pdf_*): the file
     an earlier round of the revision stored when the bytes are the same - only one of the practice's own stored files
     (storage.in_practice_folder), so a crafted row's name is never copied onto a new round - else stored now
     (storage.store_original). A failure to store is logged. With no earlier round's view in the encounter, coding goes
@@ -1938,7 +2097,7 @@ def _keep_view(round_, document, encounter):
     one up to MAX_PDF_BYTES) fails as a document too large to send does, DOCUMENT with the Word file's sentence, since
     every retry meets the same refusal (refutation round 2, rounds[4]); any other store failure fails 'storage', and a
     retry codes it again."""
-    if document.kind != 'docx' or round_.view_pdf_sha256 == document.sha256:
+    if document.kind not in fable_document.CONVERTED_KINDS or round_.view_pdf_sha256 == document.sha256:
         return
     earlier = (Round.objects.filter(revision_id=round_.revision_id, view_pdf_sha256=document.sha256,
                                     view_pdf_storage_name__isnull=False).exclude(view_pdf_storage_name='')
@@ -1966,7 +2125,10 @@ def _keep_view(round_, document, encounter):
 # Release 4.5 (D956 row 2, D967): the page check. Only two worker stages exist (STAGES), so this one call in _code
 # covers every round - an upload's, a batch's, an answers round, a retry, an automatic round and a resumed one; both
 # places that write a round done come after it.
-PAGE_CHECKED_KINDS = ('pdf', 'docx')  # a text file and a paste have no pages to check
+# a text file and a paste have no pages to check; every PDF a round sends is checked - a PDF, or the one made of a Word
+# file or (release 4.6, R46-F) of an old Word, RTF or OpenDocument file or a photo or scan: a picture page is read as a
+# picture, so its warnings stand as a scan's
+PAGE_CHECKED_KINDS = ('pdf',) + fable_document.CONVERTED_KINDS
 PAGE_REUSE_LIMIT = 20  # earlier rounds of the revision looked at for a record to reuse
 
 
@@ -1976,10 +2138,10 @@ def _page_check(round_, document):
     is sent changes), never in the web. A text file or a paste is not checked (NULL). The round's own record stands when
     it was made for these bytes by this version and can stand (pagecheck.current: a resumed or requeued pass parses
     nothing); else an earlier round's of the same revision, bytes and version is reused; else the PDF is parsed in a
-    bounded child (pagecheck.facts: dates' limits, the date stage's turn - at most pagecheck.WAIT_SECONDS of waiting,
-    then not checked 'busy'). A Word file's conversion is the round's own, so its facts are this round's. The write goes
-    through _update_round inside a savepoint; whatever fails - the parse, the database - is logged by its class name
-    alone and the round goes on: the check never fails, stops or holds a round past its own limits."""
+    bounded child (pagecheck.facts: dates' limits, the date stage's turn - at most pagecheck.turn_wait_seconds() of
+    waiting, then not checked 'busy'). A Word file's conversion is the round's own, so its facts are this round's. The
+    write goes through _update_round inside a savepoint; whatever fails - the parse, the database - is logged by its
+    class name alone and the round goes on: the check never fails, stops or holds a round past its own limits."""
     if document.kind not in PAGE_CHECKED_KINDS:
         return
     try:
@@ -2094,6 +2256,9 @@ def _send(job, round_, purpose, request, coder, *, refused=None):
     finally:
         held = _release_slot(slot)
     _fresh_connection()
+    # release 4.6 (R46-7): a 400 the account's control count shares is the account's refusal, held with the run
+    outcome = account_outcome(coder, outcome, encounter=encounter, round_=round_, purpose=purpose,
+                              effort=request.params['output_config']['effort'])
     try:
         with transaction.atomic():
             _finish_run(run, outcome, slot_held=held)
@@ -2120,7 +2285,8 @@ def _worst_case(round_, purpose, request, coder, *, refused=None):
     purpose and the request's sha256, never its content - is written BEFORE the count is asked for, for every coder that
     has an endpoint; a record that cannot be written raises, and nothing is counted or sent. Nothing about the request
     changes: the count is handed the same object as before. ``refused``: _send's (release 3, R3-11): what a failed count
-    calls in place of _fail - the answer step's ends the step, never the round."""
+    calls in place of _fail - the answer step's ends the step, never the round. Release 4.6 (R46-7): a count the
+    ACCOUNT refused (held_count) calls it with HOLD, its run and hold recorded first; any other failed count, BUSY."""
     refused = refused or _fail
     if not coder.endpoint:
         return None, Decimal(0)
@@ -2129,9 +2295,13 @@ def _worst_case(round_, purpose, request, coder, *, refused=None):
     counted = _counted_input(coder, request)
     if counted is None:
         log.warning('round %s: the %s request could not be counted; nothing was sent', round_.pk, purpose)
-        audit.record(round_.encounter.workspace, 'provider.count_failed', encounter=round_.encounter,
-                     round=str(round_.pk), purpose=purpose)
-        refused(round_, BUSY)
+        if held_count(coder, request, encounter=round_.encounter, revision=round_.revision, purpose=purpose,
+                      round_=round_, scope={'round': str(round_.pk)}, service_date=_service_date(round_)):
+            refused(round_, HOLD)
+        else:
+            audit.record(round_.encounter.workspace, 'provider.count_failed', encounter=round_.encounter,
+                         round=str(round_.pk), purpose=purpose)
+            refused(round_, BUSY)
     return counted, pricing.worst_case_usd(counted, request.params['max_tokens'], attempts=request.attempts)
 
 
@@ -2476,8 +2646,7 @@ def _document_of(revision):
     if revision.kind == models.SourceRevision.PASTE:
         return SimpleNamespace(kind='paste')
     media_type = getattr(revision.source_file, 'media_type', None)
-    return SimpleNamespace(kind={fable_document.PDF: 'pdf', fable_document.DOCX: 'docx',
-                                 fable_document.TEXT: 'txt'}.get(media_type, ''))
+    return SimpleNamespace(kind=fable_document.KINDS.get(media_type, ''))  # release 4.6: every kind (KINDS)
 
 
 def _abandoned_fields(round_, kind) -> dict:

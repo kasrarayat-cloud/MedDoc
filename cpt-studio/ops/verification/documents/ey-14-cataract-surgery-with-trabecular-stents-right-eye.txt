@@ -1,0 +1,27 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Operative note - cataract surgery with trabecular stents, right eye
+
+Patient: Philippa Strand-Okonkwo (fictional)
+Synthetic record: SYN-EY-0014
+Date of surgery: 2026-11-24
+Place of service: Ambulatory surgery center
+Insurance: Medicare
+Surgeon: Dr. Helena Vasquez-Moreau, MD, Glaucoma (fictional)
+Anesthesia: topical and intracameral lidocaine by the surgeon; monitored anesthesia care by the anesthesia team.
+
+Preoperative diagnoses: age-related nuclear cataract of both eyes, visually significant in the right eye (best corrected 20/50); primary open-angle glaucoma of both eyes, mild stage, on one drop in each eye.
+Postoperative diagnoses: same.
+Procedure: phacoemulsification with a posterior chamber lens in the capsular bag, and two trabecular micro-bypass stents placed through the same incision, right eye.
+Lens implanted: one-piece hydrophobic acrylic, +20.0 D.
+
+Description
+The time-out confirmed the right eye, the lens and the stents. Prepped with povidone-iodine 5% and draped; lid speculum. A 2.4 mm temporal clear corneal incision and a paracentesis. Intracameral lidocaine 1% and a dispersive viscoelastic. Capsulorhexis of about 5.5 mm, hydrodissection, phacoemulsification of the nucleus, and irrigation and aspiration of the cortex. The lens was placed in the bag. The chamber was filled with a cohesive viscoelastic; with the microscope and the head tilted and a gonioscopy lens on the cornea, two trabecular micro-bypass stents were placed nasally into Schlemm's canal through the temporal incision with their injector, both seen well seated with a little blood coming back. The viscoelastic was removed and the wounds hydrated; watertight. Intracameral moxifloxacin.
+No iris hooks or ring and no capsular tension ring were used.
+
+Complications: none. Estimated blood loss: none.
+
+Plan: prednisolone acetate and moxifloxacin four times a day in the right eye; stop the glaucoma drop in the right eye and continue it in the left; visits on day 1, at one week and at one month.
+
+Electronically signed: Dr. Helena Vasquez-Moreau, MD (fictional), 2026-11-24 11:40

@@ -1909,12 +1909,13 @@ class TheAnesthesiaCheckerIsToldTheBaseUnitsTests(BaseUnitsMixin, CodingPathCase
         self.assertEqual(text.count('Anesthesia base units'), 2)
 
     def test_every_other_round_is_sent_what_it_is_sent_with_no_base_units_installed(self):
-        # the five other categories' rounds and an anesthesia round of any other claim, the same lines (the codes
-        # written as anesthesia codes, so a row of the kind would answer them), before and after the kind is installed
+        # the six other categories' rounds (main's eyes, D1120, merged at S6) and an anesthesia round of any other
+        # claim, the same lines (the codes written as anesthesia codes, so a row of the kind would answer them), before
+        # and after the kind is installed
         self.load_all()
         control_before = self.coded(self.anes)
         others = [(f.workspace(f'Synthetic {slug} practice', slug=slug), 'medicare')
-                  for slug in (f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS)]
+                  for slug in (f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES)]
         others += [(self.anes, insurance) for insurance in ('commercial', 'medicaid', None)]
         before = [self.coded(ws, insurance=insurance) for ws, insurance in others]
         self.load_base_units()

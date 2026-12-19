@@ -1,0 +1,26 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Cedar Ridge Retina Center (fictional practice)
+Procedure note - intravitreal injection, right eye
+
+Patient: Ambrose Takahashi-Wren (fictional)
+Synthetic record: SYN-EY-0009
+Date of procedure: 2026-11-16
+Place of service: Office
+Insurance: Medicare
+Physician: Dr. Tobias Renwick-Achebe, MD, Retina (fictional)
+
+Indication
+Wet age-related macular degeneration of the right eye with active choroidal neovascularization; third monthly loading injection. The left eye has no macular degeneration. Continuing the loading series was decided at his visit on 2026-10-19; nothing was examined today beyond the injection's own checks.
+
+Drug
+Faricimab 6 mg in 0.05 mL from a single-dose vial, drawn up through a filter needle. The whole labeled dose was given; none of the labeled amount was discarded.
+
+Procedure
+The time-out confirmed the right eye and the drug. Topical proparacaine, then a lidocaine 3.5% gel pledget. Povidone-iodine 5% to the lashes, lid margins and conjunctiva. Lid speculum. The injection was given 4.0 mm behind the limbus inferotemporally with a 30-gauge needle, and a cotton tip was pressed on the site as the needle was withdrawn. Afterward: counting-fingers vision present, optic nerve perfused on indirect ophthalmoscopy, pressure 18 mmHg at 10 minutes.
+
+Complications: none. Instructions after the injection given, with the after-hours number.
+
+Plan: next injection in four weeks, with optical coherence tomography at that visit.
+
+Electronically signed: Dr. Tobias Renwick-Achebe, MD (fictional), 2026-11-16 14:30

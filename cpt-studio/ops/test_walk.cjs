@@ -860,7 +860,7 @@ test('the walk\'s own search: white space and NFKC ignored, exact case first, ev
   assert.deepEqual([run.scope, run.count, run.pages, run.note], ['continued', 1, [1, 2], 'Marked on page 1, continuing onto page 2.']);
   const elsewhere = search({ text: 'Impression: antral erythema.', page: 1 }, document);
   assert.deepEqual([elsewhere.status, elsewhere.pages, elsewhere.note], ['not_found', [],
-    'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.'], 'never another page');
+    'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.'], 'never another page');
   const anywhere = search({ text: 'antral erythema', page: null }, document);
   assert.deepEqual([anywhere.scope, anywhere.pages, anywhere.note], ['document', [2], 'Marked on page 2.']);
   assert.equal(search({ text: 'erythema', page: null }, document).note, 'These words appear 2 times, on pages 1 and 2. Each is marked.');
@@ -890,17 +890,52 @@ test('the walk\'s own search: white space and NFKC ignored, exact case first, ev
 test('the notes when nothing is found: N1 where the page has searchable text, N2 where it has none, character for character', () => {
   const text = items('Bowel preparation was rated adequate.');
   assert.equal(search({ text: 'absent words', page: 1 }, documentOf(text)).note,
-    'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.');
+    'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.');
   assert.equal(search({ text: 'absent words', page: null }, documentOf(text)).note,
-    'The exact words were not found in the searchable text of this document, so nothing is marked.');
+    'These exact words are not in the searchable words of this document, so nothing is marked.');
   for (const page of [items(), items(' ', EOL, ' ')]) {
     assert.equal(search({ text: 'absent words', page: 1 }, documentOf(page, text)).note,
-      'Page 1 has no text the viewer can search (it may be a scanned image), so nothing is marked. Page 1 is shown.');
+      'Page 1 has no words that can be searched, so nothing is marked. Page 1 is shown.');
   }
   assert.equal(search({ text: 'absent words', page: null }, documentOf(items(), items(' '))).note,
-    'This document has no text the viewer can search (it may be a scanned image), so nothing is marked.');
+    'This document has no words that can be searched, so nothing is marked.');
   assert.equal(search({ text: 'absent words', page: null }, documentOf(items(), text)).note,
-    'The exact words were not found in the searchable text of this document, so nothing is marked.');
+    'These exact words are not in the searchable words of this document, so nothing is marked.');
+});
+
+test('release 4.6 (R46-6, settlement 1.l): the walk words a page with no text to search from the document\'s own page check, as the viewer does, and holds the viewer to it', () => {
+  // the server's page check (document.page_check, its warnings' kinds and pages) names why a page has no text: words that
+  // are an image, a scan or photo of a page - else the walk says no more than the reading shows, as the viewer must
+  const text = items('Bowel preparation was rated adequate.');
+  const blank = documentOf(items(), text);
+  const result = walk.ownSearch({ text: 'absent words', page: 1 }, walk.documentModels(blank), blank.pageCount);
+  const warned = (kind, pages) => ({ state: 'checked', pages: 2, text: null, warnings: [{ kind, pages, text: 'The server\'s words.' }] });
+  assert.equal(walk.pdfQuoteNote(result, warned('drawn_text', [1])), "Page 1's words are an image that cannot be searched, so nothing is marked. Page 1 is shown.");
+  assert.equal(walk.pdfQuoteNote(result, warned('picture', [1])), 'Page 1 is a scan or photo of a page that cannot be searched, so nothing is marked. Page 1 is shown.');
+  for (const check of [null, undefined, {}, warned('picture', [2]), warned('low_resolution', [1]), { warnings: 'x' }, { warnings: [{ kind: 'drawn_text', pages: ['1'] }] }]) {
+    assert.equal(walk.pdfQuoteNote(result, check), 'Page 1 has no words that can be searched, so nothing is marked. Page 1 is shown.', JSON.stringify(check));
+  }
+  const found = walk.ownSearch({ text: 'absent words', page: 2 }, walk.documentModels(blank), blank.pageCount);
+  assert.equal(walk.pdfQuoteNote(found, warned('drawn_text', [2])), 'These exact words are not in the searchable words of page 2, so nothing is marked. Page 2 is shown.');
+  // the reading carries the document's page check (chooseQuotes: the encounter's own), and the viewer's note is held to
+  // the sentence it requires - the generic one on a drawn page is refused, and so is the drawn one with no warning
+  const blankPaper = { ...DRAWN, ink: 0, low: 255, markPixels: 0, markContent: 0 };
+  const reading = (note, pageCheck) => ({ ...pdfReading(blank, [drawn(1, [], [], blankPaper), drawn(2, layerOf(blank, 2))],
+    { status: 'not_found', pages: [], count: 0, note, seen: new Map([[1, SEEN], [2, SEEN]]) }), pageCheck });
+  const quote = { code: '43239', line: 'L1', text: 'absent words', page: 1 };
+  const drawnNote = "Page 1's words are an image that cannot be searched, so nothing is marked. Page 1 is shown.";
+  const plain = 'Page 1 has no words that can be searched, so nothing is marked. Page 1 is shown.';
+  assert.doesNotMatch(walk.judgeQuote(quote, reading(drawnNote, warned('drawn_text', [1]))).problems.join(), /the note does not say what was done/);
+  assert.match(walk.judgeQuote(quote, reading(plain, warned('drawn_text', [1]))).problems.join(), /the note does not say what was done, as written/);
+  assert.match(walk.judgeQuote(quote, reading(drawnNote, null)).problems.join(), /the note does not say what was done, as written/);
+  const control = walk.judgeQuote(quote, reading(plain, null));
+  assert.deepEqual([control.outcome, control.problems], ['not_found', []], 'control: the reading is otherwise clean');
+  assert.deepEqual([walk.judgeQuote(quote, reading(drawnNote, warned('drawn_text', [1]))).outcome], ['not_found']);
+  // chooseQuotes reads the check from the encounter the walk was served (pageCheckOf), as the page does
+  assert.deepEqual(walk.pageCheckOf({ document: { page_check: warned('picture', [1]) } }), warned('picture', [1]));
+  for (const enc of [null, {}, { document: null }, { document: { page_check: null } }, { document: { page_check: 'checked' } }]) {
+    assert.equal(walk.pageCheckOf(enc), null, JSON.stringify(enc));
+  }
 });
 
 test('a chosen quote is judged against the walk\'s own reading: the viewer\'s marks, count, pages and note held to it, never taken at its word', () => {
@@ -913,7 +948,7 @@ test('a chosen quote is judged against the walk\'s own reading: the viewer\'s ma
   assert.deepEqual(judge(right), { outcome: 'once', off_page: 0, mismatched: 0, missed: 0, cut: 0, blank: 0, flags: 0, no_text: false, pages: 0,
     layers: 0, misaligned: 0, unseen: 0, problems: [] });
   // "not found" passes only where the walk finds nothing either (FM-4 M1, RCW-2 a)
-  const silent = judge([], { status: 'not_found', pages: [], count: 0, note: 'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.' });
+  const silent = judge([], { status: 'not_found', pages: [], count: 0, note: 'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.' });
   assert.deepEqual([silent.outcome, silent.missed], ['unresolved', 1]);
   assert.match(silent.problems.join(), /the viewer says not_found, the walk's own search finds 1/);
   // the case, the count, other words, more than the words
@@ -1077,7 +1112,7 @@ test('S3, B5 and B6: a page the quote requires is drawn, shows ink where it has 
   assert.deepEqual(walk.seenMeasures({ ...SEEN, inkBlocks: walk.SEEN_INK_BLOCKS - 1, inkScreen: 0 }), { paper: 0, ink: null });
   assert.equal(walk.seenProblem({ ...SEEN, inkBlocks: walk.SEEN_INK_BLOCKS - 1, inkScreen: 0 }), '');
   // a quote not found: its page shown, drawn and seen; a page with no text needs no ink (a blank page), and no marks
-  const n2 = 'Page 2 has no text the viewer can search (it may be a scanned image), so nothing is marked. Page 2 is shown.';
+  const n2 = 'Page 2 has no words that can be searched, so nothing is marked. Page 2 is shown.';
   const blankPaper = { ...DRAWN, ink: 0, low: 255, markPixels: 0, markContent: 0 };
   const shown = (canvas, seen = SEEN) => walk.judgeQuote({ ...quote, page: 2 }, pdfReading(document, [drawn(1, tokens), drawn(2, [], [], canvas)],
     { status: 'not_found', pages: [], count: 0, note: n2, seen: new Map([[2, seen]]) }));
@@ -1086,7 +1121,7 @@ test('S3, B5 and B6: a page the quote requires is drawn, shows ink where it has 
   const gray = { blocks: 400, tiles: 1, paperBlocks: 400, paperDifference: 400 * 16.5, inkBlocks: 0, inkCanvas: 0, inkScreen: 0 };
   assert.match(shown(blankPaper, gray).problems.join(), /page 2 is shown, but what the member sees of it is not its drawing/);
   // the page of a quote not found that has text must show ink: the white canvas (R3CS-2)
-  const n1 = 'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.';
+  const n1 = 'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.';
   const white = walk.judgeQuote({ ...quote, text: 'absent words' }, pdfReading(document, [drawn(1, tokens, [], { ...DRAWN, ink: 0, markPixels: 0, markContent: 0 }), drawn(2, [])],
     { status: 'not_found', pages: [], count: 0, note: n1 }));
   assert.match(white.problems.join(), /page 1 is shown, but its canvas shows no ink, though the page has text/);
@@ -1164,7 +1199,7 @@ test('every quote chosen is counted, the last one marked judged again after each
   const tokens = layerOf(document);
   const quote = { code: '43239', line: 'L1', text: 'Cold forceps biopsies were taken.', page: 1 };
   const good = { quote, reading: pdfReading(document, [drawn(1, tokens, marked(tokens, [0, quote.text, 0]))]) };
-  const n1 = 'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.';
+  const n1 = 'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.';
   const absent = { quote: { ...quote, text: 'absent words' }, reading: pdfReading(document, [drawn(1, tokens)], { status: 'not_found', pages: [], count: 0, note: n1 }) };
   const made = walk.quoteMarkChecks([good, good, absent]);
   assert.equal(made.status, 'pass', made.reason);
@@ -1830,8 +1865,8 @@ test('every quote is chosen and judged by the walk\'s own reading through the pa
     assert.equal(made.status, 'pass', made.reason);
     assert.deepEqual([made.data.marked_once, made.data.not_found, made.data.no_text], [3, 2, 0]);
     assert.deepEqual(chosen.map(item => item.reading.note), [
-      'The exact words were not found in the searchable text of page 2, so nothing is marked. Page 2 is shown.',
-      'The exact words were not found in the searchable text of page 1, so nothing is marked. Page 1 is shown.',
+      'These exact words are not in the searchable words of page 2, so nothing is marked. Page 2 is shown.',
+      'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.',
       'Marked on page 1.', 'Marked on page 1.', 'Marked on page 1.']);
     assert.deepEqual(violations, []);
     await context.close();
@@ -1845,7 +1880,7 @@ test('every quote is chosen and judged by the walk\'s own reading through the pa
     assert.equal(made.status, 'pass', made.reason);
     assert.deepEqual([made.data.marked_once, made.data.not_found, made.data.no_text, made.data.flags], [1, 1, 1, 0]);
     assert.equal(chosen[0].reading.note, 'Marked on page 1.');
-    assert.equal(chosen[1].reading.note, 'Page 2 has no text the viewer can search (it may be a scanned image), so nothing is marked. Page 2 is shown.');
+    assert.equal(chosen[1].reading.note, 'Page 2 has no words that can be searched, so nothing is marked. Page 2 is shown.');
     assert.ok([...chosen[0].reading.pagesRead.get(1).tokens].some(token => token.copy), 'the viewer flags the copy');
     assert.deepEqual(violations, []);
     await context.close();
@@ -5875,4 +5910,17 @@ test('D558: --workspace names a vein or a weight-loss workspace exactly, its par
     assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name.toLowerCase() }).join(),
       /signed in to the workspace/, 'compared exactly, as provisioning stores a name');
   }
+});
+
+test('D1120: --workspace names an eye workspace exactly, its parentheses and spaces as they are', () => {
+  const name = 'Ophthalmology (eyes)';
+  const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.',
+    workspace: { id: 'w1', name, specialty: name } };
+  assert.equal(walk.parseArgs([...REQUIRED, '--workspace', name]).workspace, name);
+  assert.equal(walk.parseArgs([...REQUIRED, `--workspace=${name}`]).workspace, name);
+  assert.deepEqual(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name }), []);
+  assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: 'Gastroenterology' }).join(),
+    /signed in to the workspace "Ophthalmology \(eyes\)", not "Gastroenterology"/);
+  assert.match(walk.sessionProblems(session, { allowLiveProvider: true, workspace: name.toLowerCase() }).join(),
+    /signed in to the workspace/, 'compared exactly, as provisioning stores a name');
 });

@@ -7,6 +7,7 @@ reading of them) and the QuillMD mark, inline, so the frame names no image file 
     {% ops_mark %}             the mark on its forest square (the light pages: sign-in, security key, setup)
     {% ops_mark dark=True %}   the mark alone, for the forest side of the console
     {% ops_billing_on as on %} whether billing is on: while it is off the console names no billing address (G1)
+    {% ops_standing_holds as n %} how many InterpreterHolds stand (release 4.6, R46-7: every console page's banner)
 
 The mark's paths are the front page's own (front/quillmd/site/index.html, symbol logoMark), copied as they are written
 there; tests/test_r4_console.py holds the two equal."""
@@ -43,3 +44,12 @@ def ops_billing_on() -> bool:
     to it only while it is on (G1; round 1 of the integration's refutation, INT-r1-5-2)."""
     from studio import billing  # here, as ops_initials imports studio.customer
     return billing.enabled()
+
+
+@register.simple_tag(name='ops_standing_holds')
+def ops_standing_holds() -> int:
+    """How many InterpreterHolds stand (studio.jobs.standing_holds, the one reader of them): while any does, every
+    coding request is refused, so every console page says so until an operator releases them (release 4.6, R46-7:
+    a refused count's hold among them)."""
+    from studio import jobs  # here, as ops_initials imports studio.customer
+    return jobs.standing_holds().count()

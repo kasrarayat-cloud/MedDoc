@@ -4,7 +4,7 @@ max_tokens, the server-side fallbacks, the effort) over the coder's own document
 instructions and request identities are pinned (measured twice at build); nothing but server data reaches an
 instruction (no file name, practice name, member, date of service or insurance); the order in which a practice's
 specialties were added never moves an identity; the referee is told the two reads' verdict words, specialty names and
-page numbers only - never a word of the document, a quote or a reasoning. CPT Studio's five specialties are the
+page numbers only - never a word of the document, a quote or a reasoning. CPT Studio's seven specialties are the
 platform's own; the module is Django-free, loads the SDK inside request() only, and carries no pattern; its blob is
 pinned in this file's own one-row table (never RELEASE_3_BLOBS, which accuracy-41 rewrites). Synthetic data only; no
 real AI call: every answer is the shared fake coder's."""
@@ -37,9 +37,16 @@ PASTE = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFinding
 # REPAIR-2 with L1's shown_quote and L2's word of care; the anesthesia build's S1 with anesthesia's row, listed only to
 # a practice that holds anesthesia, and the guard's listed set - ruling R3 (i) on the owner's D960; it was 34df9ac4;
 # S2, after S1's refutation (F2): the slug read from its one copy, studio/fable/anesthesia.py - SUBJECTS' row keyed by
-# it - and no copy of its own; no instruction and no request moves (TEXT_PINS, IDENTITY_PINS); it was 1c296fc2)
-BLOBS = {'studio/fable/specialty.py': '05ab914976d97e82a841cd44194d8c0079d82e15'}
-# sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one
+# it - and no copy of its own; no instruction and no request moves (TEXT_PINS, IDENTITY_PINS); it was 1c296fc2;
+# D1120 on main with the sixth specialty, Ophthalmology (eyes) - df919816 there; and the anesthesia build's S6, the
+# merge of main: SUBJECTS holds both, Ophthalmology (eyes) the sixth and anesthesia's row the last - it was 05ab9149
+# on the branch)
+BLOBS = {'studio/fable/specialty.py': 'eeac6524d97b3038010fcb6d8049fb5f4cc0500d'}
+# sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one.
+# D1120 moved the four instruction pins and every identity below, and nothing else: every instruction lists CPT
+# Studio's specialties, and that list gained one line, the sixth's (Ophthalmology (eyes), after Bariatrics (weight
+# loss)) - with that line taken out, each value is the one pinned before, byte for byte (measured at build). The
+# anesthesia build's S6 merge of main moves none of them: anesthesia's row is listed to an anesthesia practice alone
 TEXT_PINS = {
     'SYSTEM_TEXT':
         '7a842366b9ee84fdd0b9cfa088d42ac061f63a0a1c2479d328fb9a876698f7da',
@@ -48,41 +55,41 @@ TEXT_PINS = {
     'SYSTEM_REFEREE':
         'ebdb7cadc97458774ab3181c6bb1cdc41d6f32a93c926191eef149bbdc9b0801',
     ('instruction', 'gi', 'cite'):
-        '6606ea59bda4e80a9c1fb6c3a01092e1b19f55cac207503a39a2b122eb3f3658',
+        'e8c01f0ebd737e35155f076265c2014356baef272247001b25cf040400e0f0d4',
     ('instruction', 'gi', 'plain'):
-        '4b9a0cb5cfa6cc2b8c99fd6d6d83c53921fd3fe0d1f86447646b2d0c56c671f8',
+        '6aa7a84445d860ecec0561cfa31949c9ef62b5230a78b6e6d23cb10ac34710c1',
     ('instruction', 'vein+bariatrics', 'cite'):
-        '5ca0f84520def8c24325535154ae91c7de96e6c04bd07d11d215be1b67e8c75b',
+        '1c73a054a5ea6f78cee2e7aa6171271b4b18f75aa1270d4deeb40f94e0fe7c0f',
     ('instruction', 'vein+bariatrics', 'plain'):
-        'cbad18d80683d165ccd52ac7558062872b8c10ab681c3e774c989deccb4ecf7d',
+        '2d84d280633c5ba1b48b658256db8bbba2e427e5d13bcdabca4b27c117055dc1',
 }
 # each request's identity (its sha256) over a text file, a paste and PDF_BYTES, for a GI practice and a vein and
 # bariatrics one, read A and read B: twelve values, measured twice at build
 IDENTITY_PINS = {
     ('text file', 'gi', fs.TEXT):
-        '1e13bdcde8e9183dcb31bc39466a9029029b7acd6d053ad241fb149c6086acb5',
+        '212578a42bb5df1e15b2d16afb85451d759aae5227a44c735f5baf49a9520d43',
     ('text file', 'gi', fs.PAGES):
-        '5513f1a0c6a1382ed9c0722a57f15df2f8bdead5bd9f523545e8e62a52d5a604',
+        '6a535624ec1aaad9a33f23de1d2840de95ecedcfe2c6d1f2a08b0562decfbba6',
     ('paste', 'gi', fs.TEXT):
-        '34bdcb5c2d91c9630c74fc9de650160e8068063f061a69feee1964cd3ea4d143',
+        '0ba1062e40da357a07bcae2026f4ca67104caf7b4d14547fdf0d23e8c4378b4d',
     ('paste', 'gi', fs.PAGES):
-        'f9c2386c589e8c4b95b8cb0773addacf97f49a086a0e279b7a8f6e01bd017681',
+        '841113832043295eb9020f1dc080ce05b96e20f9a07b864ecaf4c982dd620885',
     ('pdf', 'gi', fs.TEXT):
-        '5f557d179c576ea81e582a0871977485a0a6fcfa664fe3d019dca22a05fac039',
+        '742114e0146ae0cfbbdafd6e3743bcc72dd140874473d672b200aeef1a4a861f',
     ('pdf', 'gi', fs.PAGES):
-        '996c977f5e01f1b9e5024e2a93bac7d1d0faf90287c4a84acf8019d8f3472bd4',
+        '9eb8f59a3423ebaa57d2e40b566ca47150f27338465309a99120806c48a84984',
     ('text file', 'vein+bariatrics', fs.TEXT):
-        '4e21c8cb96a88427c113305566e6580656ab58353bb10d57ff392d8f195d2b7a',
+        '962fe6ef097dac54eaea12d4fd3b1db839c1ff711a5bbde96d1b026312fae119',
     ('text file', 'vein+bariatrics', fs.PAGES):
-        '6a40de170f29fec3c746c8ae1783e2db26fa52d83a66d946be70ddaad3d08af1',
+        '2eebcf1ac4b8f578e525882770215f713e1e2c2d66c1be6c78df74766198060a',
     ('paste', 'vein+bariatrics', fs.TEXT):
-        '92672024fd10fdfecef40b8230cf5f7d5e3e0038612bb587ea93fc990460bd2a',
+        'd5060f3e87f182541e07fd20d221b61997ba354ecb6df44d9031b492cc6f7bdd',
     ('paste', 'vein+bariatrics', fs.PAGES):
-        '017ed74a94a5aea84a295e3e2e90fc05c443f608981d594eb99a2817d0f9576e',
+        '9328f33eb35a00ee368a26948b5c8ec7ade9da042283442dd4944b55da4d8b26',
     ('pdf', 'vein+bariatrics', fs.TEXT):
-        '18c7c2aaf98849b77b199169a4cb4c040ee26046cefa71a1bd948af04351dce7',
+        'ab19deec155e729e23781ce279a8febcb9588ecfb2bcc4bf127af1dfad6e185e',
     ('pdf', 'vein+bariatrics', fs.PAGES):
-        '82f7ea0ca980153f5d73dab46d23b434908f9ede0e80d04b1e45dc0be7e6e893',
+        'c7ede37628449a870b3822c95df833319b1d683db55317b10cb3ac3f9c38a771',
 }
 PRACTICES = {'gi': GI_PRACTICE, 'vein+bariatrics': VEIN_BARIATRICS}
 # Ruling R3 (i) (the owner's D960): an anesthesia practice - the one practice told of anesthesia's row and its overlap
@@ -90,25 +97,41 @@ PRACTICES = {'gi': GI_PRACTICE, 'vein+bariatrics': VEIN_BARIATRICS}
 # its two instructions' sha256 and its six request identities (a text file, a paste and PDF_BYTES; read A and read B),
 # measured twice at build
 ANESTHESIA_PRACTICE = [(f.ANESTHESIA, 'Anesthesia')]
+# The anesthesia build's S6 merge of main moved all eight: main's D1120 added Ophthalmology (eyes)'s row, which is listed
+# to every practice, so an anesthesia practice is told it too, before anesthesia's own row; with that row taken out of
+# SUBJECTS each is the value pinned before the merge (ANESTHESIA_PINS_BEFORE_THE_MERGE, measured at 041cedacb), byte
+# for byte (test_the_merge_of_main_moved_the_anesthesia_pins_by_the_eye_row_alone). Measured twice at the merge
 ANESTHESIA_TEXT_PINS = {
     ('instruction', 'anesthesia', 'cite'):
-        '1a186ad21bd1657c609efdb2c3f6acd67f41725b842a44303708cc22da76d50e',
+        'dfea4626635abd0063bee2fd10be4e8305f2a3475eeb86e808d646d2ca826afe',
     ('instruction', 'anesthesia', 'plain'):
-        '8ea99a320e99210de50ad1bf9b531c201630d99c6b844b1da8563fc6b2f046e8',
+        '2400d02aaba6c85872193c26f79aa89919e0923397c92160cf05a47936b16d8a',
 }
 ANESTHESIA_IDENTITY_PINS = {
     ('text file', 'anesthesia', fs.TEXT):
-        '3e10d46828f26580a4d1c38e5b8f2847462288a7c98a181ffe6cb71b361d8255',
+        'dc3e0b092e4436524f81f786a4ecc75fe01ec021b42d869bf4a850f2b2ab9773',
     ('text file', 'anesthesia', fs.PAGES):
-        'a2b7dfc57dfe25ce11289fc7e55f23f8866e402a9baa641630cbe954ae155aa4',
+        '176e02e119f8ec0689c7d03c5e7c5bb0887490354eadf46a7e993fd9d7659fec',
     ('paste', 'anesthesia', fs.TEXT):
-        '954c7ade139dc68ed4aea02169ba22aa6596f8a664036c7a7846685e51fea710',
+        '98e567af7532de5e6cc9aa1119e74cc8bf8d66933d9d73eced1827a4b2f16415',
     ('paste', 'anesthesia', fs.PAGES):
-        'd329b2dce188f9fdf7639e8ad5528745af08049e6a09decf5093a5e76e5543f4',
+        '0add5af6e85bbcf5d42d6144d5739b29e6447523abea4bd76aaa4821880d5e16',
     ('pdf', 'anesthesia', fs.TEXT):
-        '9747942f95375804753b4ec7554690255c0f2fc9448750c85c84ba863249a143',
+        '60cd7805112bf5f8174440fff7925fe643d62c6467764bfca63ab94617c4c8cc',
     ('pdf', 'anesthesia', fs.PAGES):
-        '9417258d343becde693c9818c8d3f6328e80fb40eda4052539b673639c3825da',
+        '03e8c8f5e64cdc757fe1f5689911137732dbbf945bbc9aec9c5ca03d44c4f26b',
+}
+# before the merge (041cedacb), the eight values above as they were: with the eyes row taken out, the merged module
+# gives each of them again
+ANESTHESIA_PINS_BEFORE_THE_MERGE = {
+    ('instruction', 'anesthesia', 'cite'): '1a186ad21bd1657c609efdb2c3f6acd67f41725b842a44303708cc22da76d50e',
+    ('instruction', 'anesthesia', 'plain'): '8ea99a320e99210de50ad1bf9b531c201630d99c6b844b1da8563fc6b2f046e8',
+    ('text file', 'anesthesia', fs.TEXT): '3e10d46828f26580a4d1c38e5b8f2847462288a7c98a181ffe6cb71b361d8255',
+    ('text file', 'anesthesia', fs.PAGES): 'a2b7dfc57dfe25ce11289fc7e55f23f8866e402a9baa641630cbe954ae155aa4',
+    ('paste', 'anesthesia', fs.TEXT): '954c7ade139dc68ed4aea02169ba22aa6596f8a664036c7a7846685e51fea710',
+    ('paste', 'anesthesia', fs.PAGES): 'd329b2dce188f9fdf7639e8ad5528745af08049e6a09decf5093a5e76e5543f4',
+    ('pdf', 'anesthesia', fs.TEXT): '9747942f95375804753b4ec7554690255c0f2fc9448750c85c84ba863249a143',
+    ('pdf', 'anesthesia', fs.PAGES): '9417258d343becde693c9818c8d3f6328e80fb40eda4052539b673639c3825da',
 }
 # The plan's words (BUILD-PLAN-v1 section 3), written out here so the module's own constants are checked against them
 ANESTHESIA_ROW = ('anesthesia care by an anesthesiologist, nurse anesthetist or anesthesiologist assistant, recorded '
@@ -294,7 +317,8 @@ class PlatformTests(SimpleTestCase):
         self.assertEqual(set(fs.SUBJECTS), set(provision.SPECIALTIES))
         self.assertEqual({slug: name for slug, (name, _subjects) in fs.SUBJECTS.items()},
                          {slug: name for slug, (name, _profiles) in provision.SPECIALTIES.items()})
-        self.assertEqual(list(fs.SUBJECTS), [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.ANESTHESIA])
+        self.assertEqual(list(fs.SUBJECTS), [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES,
+                                             f.ANESTHESIA])
         self.assertEqual(fs.ANESTHESIA, f.ANESTHESIA)  # the row R3 (i) lists only to a practice that holds it
         self.assertEqual(specialty.MODES, settings.SPECIALTY_CHECK_MODES)
         self.assertEqual(settings.SPECIALTY_CHECK, 'off')  # the default: every request of release 4 as it was
@@ -347,16 +371,17 @@ class PlatformTests(SimpleTestCase):
 class AnesthesiaRowTests(SimpleTestCase):
     """Ruling R3 (i) (the owner's D960; the anesthesia build plan, section 3): anesthesia's row - the plan's words - and
     one overlap sentence are listed only to a practice that holds anesthesia (fs.listed). Every other practice is told
-    the five rows and the overlap paragraph exactly as before - TEXT_PINS and IDENTITY_PINS above hold that, unchanged -
-    and an anesthesia practice's own texts and identities are pinned apart."""
+    the six rows (Ophthalmology (eyes), the owner's D1120, the sixth) and the overlap paragraph exactly as without
+    anesthesia - TEXT_PINS and IDENTITY_PINS above hold that, as main pins them - and an anesthesia practice's own
+    texts and identities are pinned apart."""
 
-    FIVE = [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS]
+    SIX = [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES]
     OWN_GI = "The practice's specialties:\n- Gastroenterology (id: gastroenterology)\n\n"
     OWN_ANESTHESIA = "The practice's specialties:\n- Anesthesia (id: anesthesia)\n\n"
 
     def from_gi(self, gi_text):
-        """An anesthesia practice's text built from a GI practice's: its own line, the sixth row after the fifth, and the
-        overlap sentence after the paragraph - nothing else differs."""
+        """An anesthesia practice's text built from a GI practice's: its own line, the seventh row after the sixth (the
+        eyes row), and the overlap sentence after the paragraph - nothing else differs."""
         self.assertEqual(gi_text.count(self.OWN_GI), 1)
         self.assertEqual(gi_text.count('\n\n' + fs._OVERLAP), 1)
         return (gi_text.replace(self.OWN_GI, self.OWN_ANESTHESIA)
@@ -376,17 +401,17 @@ class AnesthesiaRowTests(SimpleTestCase):
         unsure, missing = fs.Read(verdict='unsure'), fs.Read.missing(None, fs.SHAPE)
         self.assertEqual(fs.referee_instruction(ANESTHESIA_PRACTICE, unsure, missing),
                          self.from_gi(fs.referee_instruction(GI_PRACTICE, unsure, missing)))
-        self.assertEqual(list(fs.listed([f.ANESTHESIA])), [*self.FIVE, f.ANESTHESIA])
+        self.assertEqual(list(fs.listed([f.ANESTHESIA])), [*self.SIX, f.ANESTHESIA])
 
     def test_no_other_practice_is_told_of_anesthesia(self):
-        practices = [[(slug, fs.SUBJECTS[slug][0])] for slug in self.FIVE]
+        practices = [[(slug, fs.SUBJECTS[slug][0])] for slug in self.SIX]
         practices += [VEIN_BARIATRICS, [(f.GI, 'Gastroenterology'), (f.BARIATRICS, 'Bariatrics (weight loss)')],
                       [(f.SYNTHETIC_CATEGORY, 'Synthetic coding')], []]
         unsure = fs.Read(verdict='unsure')
         for practice in practices:
             slugs = [slug for slug, _name in practice]
             with self.subTest(practice=slugs):
-                self.assertEqual(list(fs.listed(slugs)), self.FIVE)
+                self.assertEqual(list(fs.listed(slugs)), self.SIX)
                 for text in (fs.instruction(practice, cite=True), fs.instruction(practice, cite=False),
                              fs.referee_instruction(practice, unsure, unsure)):
                     self.assertNotIn('anesthesia', text.casefold())
@@ -410,3 +435,87 @@ class AnesthesiaRowTests(SimpleTestCase):
         # six identities of their own, none a pin of the other specialties' practices
         self.assertEqual(len(set(measured.values())), 6)
         self.assertFalse(set(measured.values()) & set(IDENTITY_PINS.values()))
+
+    def test_the_merge_of_main_moved_the_anesthesia_pins_by_the_eye_row_alone(self):
+        # the anesthesia build's S6 merge of main: an anesthesia practice is told every row listed to it, and main's
+        # D1120 added one, Ophthalmology (eyes), before anesthesia's - so its two instructions and six identities moved.
+        # With that row taken out of SUBJECTS, each is the one pinned before the merge (at 041cedacb), byte for byte
+        without = {slug: row for slug, row in fs.SUBJECTS.items() if slug != f.EYES}
+        self.assertEqual(len(without), len(fs.SUBJECTS) - 1)
+        measured = {}
+        with mock.patch.object(fs, 'SUBJECTS', without):
+            for cite, name in ((True, 'cite'), (False, 'plain')):
+                measured[('instruction', 'anesthesia', name)] = sha(fs.instruction(ANESTHESIA_PRACTICE, cite=cite))
+            for kind, document in documents().items():
+                for purpose in (fs.TEXT, fs.PAGES):
+                    measured[(kind, 'anesthesia', purpose)] = fs.request(
+                        document, purpose=purpose, practice=ANESTHESIA_PRACTICE, effort='high').sha256
+        self.assertEqual(measured, ANESTHESIA_PINS_BEFORE_THE_MERGE)
+        # and with it, every one moved (the pins above)
+        self.assertFalse(set(measured.values()) & {*ANESTHESIA_TEXT_PINS.values(), *ANESTHESIA_IDENTITY_PINS.values()})
+
+
+# sha256 of the five subject texts as they were before D1120 added the sixth (measured on b4d36f2c8): adding a specialty
+# changes no other specialty's words
+FIVE_SUBJECTS = {
+    'gastroenterology': '4df3395ad3f7593f5df5957640212671201a79fcc233c2c961a7bc8994651ba2',
+    'neurosurgery': 'd674581389f3b23a86453a47f944fd9b34758597f7e5b7d7a30b5555f1e13a15',
+    'orthopedic-surgery': '9dd41addb372b1963c25c3af23f5da907a5e46941774c5b9c4bc88171d4d62f2',
+    'vascular-surgery-vein': 'ca57fac0825dc755594b685cee1da47bcb2ff45e0cfd4894c373c781e6c05db2',
+    'bariatrics-weight-loss': 'd20600fc6557e75b850e24bbe531aba93e52fd1757371a59ff06b011b8546da1',
+}
+
+
+class OphthalmologyInTheCheckTests(SimpleTestCase):
+    """The owner's D1120: Ophthalmology (eyes) is the sixth of CPT Studio's specialties the check's requests list, with
+    the work it covers as the lead's ruling (b) names it - so an eye practice is asked about its own specialty, and an
+    eye document read by another practice can be named for what it is - by the same three reads, with no rule of its
+    own (D568). Server data only; synthetic text only."""
+
+    # the work the ruling's (b) and the lead's D1120 name, each in the subject text as written there
+    FAMILIES = ('eye examinations and visits', 'eye diagnostic tests', 'optical coherence tomography', 'visual fields',
+                'fundus photography', 'angiography', 'biometry', 'cataract surgery', 'retina care',
+                'intravitreal injections', 'lasers', 'vitrectomy and retinal detachment repair',
+                'glaucoma (lasers, surgery and stents)', 'cornea, eyelid, orbit and tear-duct surgery', 'strabismus',
+                'pediatric eye care', 'refraction and contact lenses', 'eye trauma')
+
+    def test_the_sixth_subject_names_every_family_and_the_other_five_are_as_they_were(self):
+        name, subjects = fs.SUBJECTS[f.EYES]
+        self.assertEqual(name, 'Ophthalmology (eyes)')
+        for family in self.FAMILIES:
+            with self.subTest(family=family):
+                self.assertIn(family, subjects)
+        # (anesthesia's row, the last, is AnesthesiaRowTests': the S6 merge of main)
+        self.assertEqual({slug: sha(text) for slug, (_name, text) in fs.SUBJECTS.items()
+                          if slug not in (f.EYES, f.ANESTHESIA)}, FIVE_SUBJECTS)
+
+    def test_an_eye_practice_is_asked_about_its_own_specialty_among_the_six(self):
+        practice = [(f.EYES, 'Ophthalmology (eyes)')]
+        for cite in (True, False):
+            with self.subTest(cite=cite):
+                text = fs.instruction(practice, cite=cite)
+                self.assertIn("The practice's specialties:\n- Ophthalmology (eyes) (id: ophthalmology-eyes)\n\n", text)
+                listed = text.split('The specialties CPT Studio codes, each with the work it covers:\n', 1)[1]
+                lines = listed.split('\n\n', 1)[0].split('\n')
+                # every row listed to it - every row but anesthesia's, listed to an anesthesia practice alone (R3 (i);
+                # the S6 merge of main)
+                self.assertEqual([line.split(' (id: ', 1)[1].split('): ', 1)[0] for line in lines],
+                                 [slug for slug in fs.SUBJECTS if slug != f.ANESTHESIA])
+                self.assertEqual(list(fs.listed([f.EYES])), [slug for slug in fs.SUBJECTS if slug != f.ANESTHESIA])
+                self.assertEqual(lines[-1], f'- Ophthalmology (eyes) (id: {f.EYES}): {fs.SUBJECTS[f.EYES][1]}')
+
+    def test_a_read_naming_ophthalmology_as_the_other_specialty_is_usable_and_named(self):
+        words = 'phacoemulsification of the right lens with a posterior chamber lens implant'
+        text = f'SYNTHETIC OPERATIVE NOTE\nProcedure: {words}.\n'
+        made = fable_document._text_document('paste', fable_document.PASTE_TITLE, text, sha(text))
+        document = fs.variant(made, citations=True)
+        message = f.specialty_message('other', other=f.EYES, quote=words, cite=words, text=text)
+        read = fs.read_answer(message, purpose=fs.TEXT, practice_slugs=[f.GI], document=document)
+        self.assertEqual((read.verdict, read.other_slug, read.why, read.quote_ok), (fs.OTHER, f.EYES, '', True))
+        # an eye practice's own read of it is "ours"
+        ours = fs.read_answer(f.specialty_message('ours', practice=f.EYES), purpose=fs.PAGES, practice_slugs=[f.EYES],
+                              document=fs.variant(made, citations=False))
+        self.assertEqual((ours.verdict, ours.practice_slug, ours.why), (fs.OURS, f.EYES, ''))
+        # the referee is told the name, from server data
+        told = fs.referee_instruction(GI_PRACTICE, read, fs.Read(verdict=fs.OURS, practice_slug=f.GI))
+        self.assertIn('- Reading 1, from the document\'s text: "other", naming Ophthalmology (eyes).', told)

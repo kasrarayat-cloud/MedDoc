@@ -27,6 +27,7 @@ from tests.test_anesthesia_mode import anesthesia_workspace
 
 PLAIN_STATIC = {**settings.STORAGES, 'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}}
 GI, ORTHO, VEIN, BARIATRICS = f.GI, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS
+EYES = f.EYES  # main's D1120, merged into the anesthesia build at S6
 NEURO, ANESTHESIA = f.NEUROSURGERY, f.ANESTHESIA
 TWO = 'Vascular surgery (vein) and Bariatrics (weight loss)'
 KNEE = 'right total knee arthroplasty, cemented'
@@ -427,7 +428,8 @@ class AnesthesiaStandsAloneTests(r.CustomerCase, TestCase):
 
     def test_anesthesia_is_never_added_to_another_practice(self):
         gi = f.workspace('Synthetic digestive care', slug=GI)
-        for practice in (self.vein, gi):
+        eyes = f.workspace('Synthetic eye care', slug=EYES)  # the S6 merge of main: an eye practice too
+        for practice in (self.vein, gi, eyes):
             with self.subTest(practice=practice.name):
                 refused = self.act(practice, 'add', ANESTHESIA)
                 self.assertEqual(refused.status_code, 409)
@@ -444,7 +446,7 @@ class AnesthesiaStandsAloneTests(r.CustomerCase, TestCase):
         self.assertFalse(models.AuditEvent.objects.filter(event__startswith='operator.specialty').exists())
 
     def test_no_specialty_is_added_to_an_anesthesia_practice(self):
-        for slug in (GI, NEURO, ORTHO, VEIN, BARIATRICS):
+        for slug in (GI, NEURO, ORTHO, VEIN, BARIATRICS, EYES):  # the S6 merge of main: eyes refused too
             with self.subTest(slug=slug):
                 refused = self.act(self.anesthesia, 'add', slug)
                 self.assertEqual(refused.status_code, 409)
@@ -468,7 +470,9 @@ class AnesthesiaStandsAloneTests(r.CustomerCase, TestCase):
         vein, anesthesia = self.loaded(self.vein), self.loaded(self.anesthesia)
         with self.assertNumQueries(0):
             cards = (specialty.workspace_card(vein), specialty.workspace_card(anesthesia))
-        self.assertEqual([slug for slug, _name in cards[0]['addable']], [GI, NEURO, ORTHO, BARIATRICS])
+        # main's D1120 made Ophthalmology (eyes) addable to another practice (the S6 merge; amended on purpose):
+        # anesthesia still is not
+        self.assertEqual([slug for slug, _name in cards[0]['addable']], [GI, NEURO, ORTHO, BARIATRICS, EYES])
         self.assertEqual(cards[1]['addable'], [])
 
     def test_a_column_that_would_mix_them_is_read_as_not_added(self):

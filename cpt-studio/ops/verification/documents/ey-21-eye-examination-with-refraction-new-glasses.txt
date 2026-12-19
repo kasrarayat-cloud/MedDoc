@@ -1,0 +1,31 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Eye examination, established patient
+
+Patient: Annika Sorensen-Bello (fictional)
+Synthetic record: SYN-EY-0021
+Date of service: 2026-12-07
+Place of service: Office
+Insurance: commercial health plan; her plan covers refraction
+Clinician: Dr. Jonah Whitfield-Sato, OD, Optometry (fictional)
+
+Chief complaint: blurred distance vision for two months, worst when driving at night.
+
+History
+29-year-old, in glasses since age 12, last examined here in July 2024. No eye disease, no eye surgery, no medicines.
+
+Examination
+Visual acuity with her current glasses: right 20/40, left 20/30.
+Manifest refraction: right -3.25 -1.00 x 175, to 20/20; left -2.75 -0.75 x 010, to 20/20.
+Pupils, ocular motility and confrontation fields normal. Pressure 14 mmHg right and 15 mmHg left.
+Slit lamp: lids, conjunctiva, corneas, anterior chambers and lenses normal in both eyes.
+Dilated fundus examination: optic nerves and maculae normal; peripheral retina flat with no breaks in either eye.
+
+Assessment
+Myopia and regular astigmatism of both eyes, increased since her current glasses; otherwise healthy eyes.
+
+Plan
+New glasses prescription given. Eye examination yearly.
+
+Electronically signed: Dr. Jonah Whitfield-Sato, OD (fictional), 2026-12-07 13:15

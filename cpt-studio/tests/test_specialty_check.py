@@ -1172,8 +1172,9 @@ class SeveralSpecialtiesTests(CheckCase):
 
 class AnesthesiaPracticeTests(CheckCase):
     """Ruling R3 (i) (the owner's D960) through the shipped job path: an anesthesia practice's reads are told
-    anesthesia's row and its overlap sentence, and may name any of the five; a gastroenterology practice's are told the
-    five rows alone, and a read of it naming anesthesia is no answer (the guard's listed set)."""
+    anesthesia's row and its overlap sentence, and may name any of the six others; a gastroenterology practice's are
+    told the six rows alone (Ophthalmology (eyes), main's D1120, the sixth), and a read of it naming anesthesia is no
+    answer (the guard's listed set)."""
 
     def setUp(self):
         super().setUp()

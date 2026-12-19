@@ -213,7 +213,7 @@ class MarkedWithIcd10OnTests(ModeCase):
         added = models.Category.objects.create(slug='cardiology', name='Synthetic cardiology',
                                                profiles_version='synthetic@1')
         others = [f.workspace(f'Synthetic {slug} practice', slug=slug)
-                  for slug in (f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS)]
+                  for slug in (f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES)]  # S6: main's eyes
         others += [f.workspace('Synthetic practice'), models.Workspace.objects.create(name='Synthetic cardiology',
                                                                                      category=added)]
         for ws in others:

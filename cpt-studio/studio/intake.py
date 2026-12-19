@@ -166,7 +166,7 @@ def create_encounter(*, membership, user, title, service_date='', insurance='unk
     if data is not None:
         if len(data) > settings.MAX_UPLOAD_BYTES:
             raise ValidationError(f'The file is larger than {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.')
-        media_type = media_type_for(filename, data[:8])
+        media_type = media_type_for(filename, data)  # release 4.6 (R46-F): every format's check reads what it needs
         if batch is not None and media_type != ALLOWED_SUFFIXES['.pdf']:
             raise ValidationError(bulk.REFUSED_TEXT)
     elif batch is not None:

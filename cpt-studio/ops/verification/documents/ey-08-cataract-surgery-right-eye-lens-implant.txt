@@ -1,0 +1,29 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Operative note - cataract surgery, right eye
+
+Patient: Imogen Castellano-Price (fictional)
+Synthetic record: SYN-EY-0008
+Date of surgery: 2026-12-02
+Place of service: Ambulatory surgery center
+Insurance: Medicare
+Surgeon: Dr. Miriam Okafor-Lindqvist, MD, Ophthalmology (fictional)
+Anesthesia: topical and intracameral lidocaine by the surgeon; monitored anesthesia care by the anesthesia team, Dr. Rafael Montague-Byrne, MD (fictional).
+
+Preoperative diagnosis: age-related nuclear cataract of both eyes, visually significant in the right eye (best corrected 20/60, with glare when driving at night). The left eye is to be done later.
+Postoperative diagnosis: same.
+Procedure: phacoemulsification of the right lens with a posterior chamber intraocular lens in the capsular bag.
+Lens implanted: one-piece hydrophobic acrylic, +21.0 D, right eye.
+
+Description
+The time-out confirmed the right eye and the lens. The right eye was prepped with povidone-iodine 5% and draped, and a lid speculum was placed. A 2.4 mm temporal clear corneal incision and a paracentesis were made. Preservative-free lidocaine 1% was injected into the anterior chamber, then a dispersive viscoelastic. A continuous curvilinear capsulorhexis of about 5.5 mm was made with a cystotome and forceps. Hydrodissection. The nucleus was removed by phacoemulsification with a chop technique, and the cortex with irrigation and aspiration. The capsular bag was filled with a cohesive viscoelastic, and the lens was injected into the bag and centered. The viscoelastic was removed. The wounds were hydrated and were watertight. Intracameral moxifloxacin was given.
+No iris hooks or ring, no capsular tension ring, no sutures and no other device were used; the pupil stayed well dilated throughout.
+
+Estimated blood loss: none. Complications: none. Specimens: none.
+She left in good condition with a shield over the right eye.
+
+Plan
+Prednisolone acetate and moxifloxacin drops four times a day in the right eye; visits on day 1, at one week and at one month.
+
+Electronically signed: Dr. Miriam Okafor-Lindqvist, MD (fictional), 2026-12-02 09:25

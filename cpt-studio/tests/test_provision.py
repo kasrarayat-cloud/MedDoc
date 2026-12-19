@@ -662,7 +662,7 @@ class VeinAndBariatricsProvisionTests(ProvisionCommand, TestCase):
 
         from studio.management.commands import provision
         self.assertEqual(sorted(provision.SPECIALTIES), ['anesthesia', 'bariatrics-weight-loss', 'gastroenterology',
-                                                         'neurosurgery', 'orthopedic-surgery',
+                                                         'neurosurgery', 'ophthalmology-eyes', 'orthopedic-surgery',
                                                          'vascular-surgery-vein'])
         for slug, (name, _) in provision.SPECIALTIES.items():
             with self.subTest(slug=slug):
@@ -670,8 +670,111 @@ class VeinAndBariatricsProvisionTests(ProvisionCommand, TestCase):
                 self.assertEqual(provision._read(slug), provision._read(name))
 
 
+class OphthalmologyEyesProvisionTests(ProvisionCommand, TestCase):
+    """Owner direction 2026-12-18 (D1120): Ophthalmology (eyes) is a workspace category beside the other five,
+    provisioned as they are (D390, D558): its own category and workspace, an owner and a review agent (owner-eyes and
+    review-agent-eyes), and one login serving one workspace - so the new practice's people never reach another
+    practice."""
+
+    EYES, EYES_NAME = 'ophthalmology-eyes', 'Ophthalmology (eyes)'
+
+    def refusal(self, *argv):
+        with self.assertRaises(CommandError) as caught:
+            self.run_command(*argv)
+        return str(caught.exception)
+
+    def test_the_new_specialty_is_its_own_category_and_workspace(self):
+        for slug, owner, agent in (('gastroenterology', 'owner1', 'agent1'),
+                                   ('neurosurgery', 'owner-neuro', 'review-agent-neuro'),
+                                   ('orthopedic-surgery', 'owner-ortho', 'review-agent-ortho'),
+                                   ('vascular-surgery-vein', 'owner-vein', 'review-agent-vein'),
+                                   ('bariatrics-weight-loss', 'owner-bariatrics', 'review-agent-bariatrics')):
+            self.provision(slug, owner, agent)
+        out = self.provision(self.EYES, 'owner-eyes', 'review-agent-eyes')
+        self.assertEqual(out, 'created human account owner-eyes (owner)\n'
+                              'created agent account review-agent-eyes (reviewer)\n'
+                              f'workspace {models.Workspace.objects.get(category__slug=self.EYES).pk} '
+                              '(Ophthalmology (eyes), ophthalmology-eyes) created\n')
+        self.assertEqual(sorted(models.Category.objects.values_list('slug', 'name', 'profiles_version')),
+                         [('bariatrics-weight-loss', 'Bariatrics (weight loss)', 'fable-coding@1'),
+                          ('gastroenterology', 'Gastroenterology', 'gi-profiles@3'),
+                          ('neurosurgery', 'Neurosurgery', 'fable-coding@1'),
+                          ('ophthalmology-eyes', 'Ophthalmology (eyes)', 'fable-coding@1'),
+                          ('orthopedic-surgery', 'Orthopedic Surgery', 'fable-coding@1'),
+                          ('vascular-surgery-vein', 'Vascular surgery (vein)', 'fable-coding@1')])
+        # the new workspace holds its own owner and agent and nobody else; every account serves one workspace
+        workspace = models.Workspace.objects.get(category__slug=self.EYES)
+        self.assertEqual(workspace.name, self.EYES_NAME)
+        self.assertTrue(workspace.synthetic_only)
+        self.assertEqual(sorted(workspace.memberships.values_list('user__username', 'role', 'active',
+                                                                  'user__actor_kind')),
+                         [('owner-eyes', 'owner', True, 'human'), ('review-agent-eyes', 'reviewer', True, 'agent')])
+        for user in models.User.objects.all():
+            with self.subTest(user=user.username):
+                self.assertEqual(user.memberships.count(), 1)
+        # a second run is idempotent: the accounts kept, the workspace existing, no category or workspace added
+        out = self.provision(self.EYES, 'owner-eyes', 'review-agent-eyes')
+        self.assertIn('kept human account owner-eyes (owner)', out)
+        self.assertIn('kept agent account review-agent-eyes (reviewer)', out)
+        self.assertIn('(Ophthalmology (eyes), ophthalmology-eyes) existing', out)
+        self.assertEqual((models.Category.objects.count(), models.Workspace.objects.count()), (6, 6))
+
+    def test_the_new_specialtys_logins_never_join_another_practice(self):
+        self.provision('gastroenterology', 'owner1', 'agent1')
+        self.provision('vascular-surgery-vein', 'owner-vein', 'review-agent-vein')
+        self.provision(self.EYES, 'owner-eyes', 'review-agent-eyes')
+        before = sorted(models.Membership.objects.values_list('user__username', 'workspace__name', 'role', 'active'))
+        # the eye practice's owner as a reviewer of the vein practice; the vein agent as the eye practice's agent;
+        # Gastroenterology's owner into the eye practice
+        self.assertEqual(self.refusal('--specialty', 'vascular-surgery-vein', '--workspace-name',
+                                      'Vascular surgery (vein)', '--reviewer-username', 'owner-eyes',
+                                      '--reviewer-password-file', self.secret('r', REVIEWER_PASSWORD)),
+                         "Account owner-eyes already serves the Ophthalmology (eyes) workspace 'Ophthalmology "
+                         "(eyes)'; this run is for the Vascular surgery (vein) workspace 'Vascular surgery (vein)'; "
+                         "one login serves one workspace until a workspace switcher exists (D390).")
+        self.assertEqual(self.refusal('--specialty', self.EYES, '--owner-username', 'owner-eyes',
+                                      '--owner-password-file', self.secret('o', OWNER_PASSWORD),
+                                      '--agent-username', 'review-agent-vein',
+                                      '--agent-password-file', self.secret('a', AGENT_PASSWORD)),
+                         "Account review-agent-vein already serves the Vascular surgery (vein) workspace 'Vascular "
+                         "surgery (vein)'; this run is for the Ophthalmology (eyes) workspace 'Ophthalmology "
+                         "(eyes)'; one login serves one workspace until a workspace switcher exists (D390).")
+        self.assertEqual(self.refusal('--specialty', self.EYES, '--owner-username', 'owner1', '--owner-password-file',
+                                      self.secret('o1', OWNER_PASSWORD)),
+                         "Account owner1 already serves the Gastroenterology workspace 'Gastroenterology'; this run is "
+                         "for the Ophthalmology (eyes) workspace 'Ophthalmology (eyes)'; one login serves one "
+                         "workspace until a workspace switcher exists (D390).")
+        # refused as a whole: nothing joined, nothing changed, no password set
+        self.assertEqual(sorted(models.Membership.objects.values_list('user__username', 'workspace__name', 'role',
+                                                                      'active')), before)
+        self.assertTrue(models.User.objects.get(username='owner-eyes').check_password(OWNER_PASSWORD))
+
+    def test_the_new_specialtys_names_are_its_alone(self):
+        # read by letters and digits, case aside: the slug and spelling variants name the specialty (refutation
+        # N7-1-1), and so does each part of its name - the word before its bracket and the word inside (REPAIR-1, TEN-1)
+        for name in ('Ophthalmology (eyes)', 'ophthalmology-eyes', 'OPHTHALMOLOGY EYES', 'Ophthalmology (Eyes)',
+                     'Ophthalmology', 'Eyes', 'North Shore Ophthalmology'):
+            with self.subTest(name=name):
+                self.assertEqual(self.refusal('--workspace-name', name, '--owner-username', 'drgi',
+                                              '--owner-password-file', self.secret('g', OWNER_PASSWORD)),
+                                 f"{name!r} names the {self.EYES_NAME} specialty, and this run is for "
+                                 "Gastroenterology.")
+        self.assertEqual(self.refusal('--specialty', self.EYES, '--workspace-name', 'Bariatrics (Weight Loss)',
+                                      '--owner-username', 'dre', '--owner-password-file',
+                                      self.secret('e', OWNER_PASSWORD)),
+                         "'Bariatrics (Weight Loss)' names the Bariatrics (weight loss) specialty, and this run is for "
+                         "Ophthalmology (eyes).")
+        self.assertFalse(models.Workspace.objects.exists())
+        self.assertFalse(models.Category.objects.exists())
+        # a practice's own name is its own: a second eye practice under another name is a new workspace
+        out = self.run_command('--specialty', self.EYES, '--workspace-name', 'Lakeshore Eye Center',
+                               '--owner-username', 'own-le', '--owner-password-file',
+                               self.secret('le', OWNER_PASSWORD))
+        self.assertIn('(Lakeshore Eye Center, ophthalmology-eyes) created', out)
+
+
 class AnesthesiaProvisionTests(ProvisionCommand, TestCase):
-    """The owner's D960 (2026-12-16; rulings R1 to R3, 2026-12-17): Anesthesia is a workspace category beside the five,
+    """The owner's D960 (2026-12-16; rulings R1 to R3, 2026-12-17): Anesthesia is a workspace category beside the six,
     provisioned as they are (D390) - its own category ('anesthesia', 'Anesthesia', 'fable-coding@1') and workspace, an
     owner and a review agent, and one login serving one workspace - and a practice of its own (R2)."""
 
@@ -713,3 +816,20 @@ class AnesthesiaProvisionTests(ProvisionCommand, TestCase):
         out = self.run_command('--specialty', 'anesthesia', '--workspace-name', 'Lakeshore Anesthesia Group',
                                '--owner-username', 'own-la', '--owner-password-file', self.secret('la', OWNER_PASSWORD))
         self.assertIn('(Lakeshore Anesthesia Group, anesthesia) created', out)
+
+    def test_neither_the_eye_nor_the_anesthesia_name_is_the_others(self):
+        # the S6 merge of main (the owner's D1120, Ophthalmology (eyes)) into the anesthesia build: each of the two
+        # specialties' names is its own, read by provisioning's one rule (_new_name_problem): a new anesthesia practice
+        # is never named for eyes, nor a new eye practice for anesthesia
+        for slug, name, named, run_for in (
+                ('anesthesia', 'Ophthalmology (eyes)', 'Ophthalmology (eyes)', 'Anesthesia'),
+                ('anesthesia', 'North Shore Eyes', 'Ophthalmology (eyes)', 'Anesthesia'),
+                ('ophthalmology-eyes', 'Anesthesia', 'Anesthesia', 'Ophthalmology (eyes)'),
+                ('ophthalmology-eyes', 'Lakeshore Anesthesia Group', 'Anesthesia', 'Ophthalmology (eyes)')):
+            with self.subTest(slug=slug, name=name):
+                with self.assertRaises(CommandError) as caught:
+                    self.run_command('--specialty', slug, '--workspace-name', name, '--owner-username', 'own-x',
+                                     '--owner-password-file', self.secret('x', OWNER_PASSWORD))
+                self.assertEqual(str(caught.exception),
+                                 f"{name!r} names the {named} specialty, and this run is for {run_for}.")
+        self.assertFalse(models.Workspace.objects.exists())
