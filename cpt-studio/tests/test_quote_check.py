@@ -320,6 +320,29 @@ class FailClosedTests(QuoteCheckCase):
         self.assertHeldUnread(self.run_with(f.quote_check_answering(), coder=CountFails), 'busy')
         self.assertEqual(self.check_runs(), [])
 
+    def test_a_count_the_account_refused_is_held_as_release_4_6_holds_it_and_ends_only_the_check(self):
+        # the merge of release 4.6 (R46-7): the check's own token count refused for the ACCOUNT is held as any send's
+        # is - a run of its own purpose (jobs.COUNT_REFUSED, counted for the check, never sent) and the hold naming it,
+        # which pauses every practice until an operator releases it - and it ends the check alone: the line not read,
+        # why 'hold', held; the round is written done, and the check itself made no run
+        class AccountRefused(f.FakeCoder):
+            def count_input_tokens(self, request):
+                if request.stored['system'] == fq.SYSTEM:
+                    self.counts.append(request)
+                    self.refused_count = fable_client.CountRefusal(http_status=401, error_type='authentication_error',
+                                                                   error_code='', detail='synthetic: refused')
+                    return None
+                self.refused_count = None
+                return super().count_input_tokens(request)
+        round_ = self.run_with(f.quote_check_answering(), coder=AccountRefused)
+        self.assertHeldUnread(round_, 'hold')
+        self.assertEqual(self.check_runs(), [])
+        (run,) = Run.objects.filter(encounter=self.enc, purpose=jobs.COUNT_REFUSED)
+        self.assertEqual((run.scope['counted_for'], run.scope['round'], run.state, run.sent),
+                         (fq.PURPOSE, str(round_.pk), Run.NOT_SENT, False))
+        self.assertEqual(models.InterpreterHold.objects.get(run=run).reason, 'auth')
+        self.assertEqual(self.checked_events()[0].data['reason'], 'hold')
+
     @override_settings(DOCUMENT_CEILING_USD='8.8')  # the coder's two pass ($8.544, then $8.760); the check's would not
     def test_the_ceiling_at_its_own_send(self):
         self.assertHeldUnread(self.run_with(f.quote_check_answering()), 'ceiling')
