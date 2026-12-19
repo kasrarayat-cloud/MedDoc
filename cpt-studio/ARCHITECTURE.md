@@ -22,9 +22,11 @@ Specialties (owner directions 2026-11-22, 2026-12-03 and 2026-12-18, DECISIONS D
 Neurosurgery, Orthopedic Surgery, Vascular surgery (vein), Bariatrics (weight loss) and Ophthalmology (eyes), each a
 workspace category provisioned the same way (`manage provision --specialty`; ops/INSTALL.md, provision). A workspace's
 specialty is a label: the page names it (the upload form's Specialty field and the review heading, rendered from the
-member's workspace) and so does the PDF report's Specialty cell. Nothing on the coding path reads it - Fable codes every
+member's workspace) and so does the PDF report's Specialty cell. The coder's requests never name it - Fable codes every
 specialty, with no engine, code list, routing or specialty rule (D358), so a Neurosurgery, Orthopedic Surgery, Vascular
-surgery (vein), Bariatrics (weight loss) or Ophthalmology (eyes) document runs exactly the GI path. "Subcategories"
+surgery (vein), Bariatrics (weight loss) or Ophthalmology (eyes) document runs exactly the GI path. The specialty check
+(5.3a, D572) does read it on the coding path: before a document's first coding it reads the practice's specialties, to
+stop a document that is not the practice's own. "Subcategories"
 (D558's "subjects") are what they are for GI: the coverage of the synthetic verification
 documents, not a choice a member makes and not rules. One login serves one workspace until a workspace switcher exists:
 provisioning never adds an account to a second workspace. A workspace is found by its name exactly as stored; a new

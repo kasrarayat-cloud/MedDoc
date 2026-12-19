@@ -3,9 +3,10 @@
 The specialties (owner directions of 2026-10-23, 2026-11-22, 2026-12-03 and 2026-12-18, DECISIONS D390, D558 and
 D1120): Gastroenterology, Neurosurgery, Orthopedic Surgery, Vascular surgery (vein), Bariatrics (weight loss) and
 Ophthalmology (eyes), each a workspace category. A workspace's specialty is a label - the page and the PDF report show
-it - and nothing on the coding path reads it: Fable codes every specialty, with no engine, code list or routing
-(D358).
-One named exception, release 3's (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to
+it - and the coder's requests never name it: Fable codes every specialty, with no engine, code list or routing (D358).
+The specialty check (D572; studio.specialty.gate, ARCHITECTURE.md 5.3a) does read it on the coding path: before a
+document's first coding it reads the practice's specialties, to stop a document that is not the practice's own.
+Release 3's features read it too (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to
 tell whether release 3's two features (ICD-10-CM diagnoses, and answers found in the document) act in that workspace at
 all (settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
 owner's D459, the lead's D-X-92): then every specialty provisioned here, and any added later, is inside the features'
