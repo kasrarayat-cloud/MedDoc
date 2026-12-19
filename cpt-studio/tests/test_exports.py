@@ -868,9 +868,10 @@ class AmaLineStateTests(ExportCase):
         state_of = customer.report_state
 
         def release_3_state(encounter_id, *args, **kwargs):  # release 4.5's report_state also takes the round
-            # release 3 recorded neither the line (release 3.1) nor the page check (release 4.5)
+            # release 3 recorded neither the line (release 3.1) nor the page check (release 4.5) nor the words of its
+            # uncited quotes (release 4.6, the clinical lens's R46-LENS-7)
             return {key: value for key, value in state_of(encounter_id, *args, **kwargs).items()
-                    if key not in ('notice', 'pages')}
+                    if key not in ('notice', 'pages', 'quotes')}
         with mock.patch.object(ama, 'AMA_LINE', ''), mock.patch.object(customer, 'report_state', release_3_state):
             made = self.export(kind)
         self.assertEqual(made.status_code, 201, made.content)

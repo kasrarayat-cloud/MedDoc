@@ -143,8 +143,8 @@ for Word files), run as three long-running roles - web, worker and converter - a
   (`connect_timeout`). The worker and every management command keep 60 s and no check: a worker thread's connection
   holds its provider slot's session lock across a send (`studio.jobs._take_slot`). A connection lost while a request
   runs answers 503 (6).
-- **The worker** (`run_worker`, 5.2): one process of `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads, in 1,536 MiB
-  (`WORKER_LIMITS`). In production it converts no Word file itself: it is given the converter's socket and told that
+- **The worker** (`run_worker`, 5.2): one process of `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads, in 2,560 MiB
+  (`WORKER_LIMITS`; 1,536 MiB before release 4.6's 8 documents at once, the lead's D1097). In production it converts no Word file itself: it is given the converter's socket and told that
   the converter is required (`CPT_STUDIO_CONVERTER_SOCKET`, `CPT_STUDIO_CONVERTER_REQUIRED`; `ops/install.py`
   `service_args`).
 - **The converter** (`studio/converter_server.py`; release 1, E3 and A7; 5.12): a container of its own,
@@ -228,7 +228,9 @@ Immutable rows refuse updates and deletes through the ORM, bulk ones included; a
 `intake.create_encounter` is the one place an encounter is made: the attestation, the original stored once, the first
 revision and coding round 1, in one transaction. A repeated POST of one upload attempt (`client_key`) within 24 hours
 answers with the encounter the first made. A file is a PDF, a DOCX or plain text (its name and first bytes must agree),
-at most 15 MiB; a paste at most 400,000 characters. `storage.store_original` writes each original once under `ORIGINALS_DIR/<workspace>/` (random name, 0600,
+at most 15 MiB - from release 4.6 (R46-F; 5.12a) also an old Word, RTF or OpenDocument text file, or a photo or scan
+(JPEG, PNG, HEIC/HEIF, TIFF, WebP), each taken only when its own bytes agree with its suffix
+(`studio/fable/formats.py`); a paste at most 400,000 characters. `storage.store_original` writes each original once under `ORIGINALS_DIR/<workspace>/` (random name, 0600,
 exclusive create) and verifies its sha256 on every read, so a changed file is refused rather than served.
 
 ### 5.2 Jobs and the worker
@@ -236,7 +238,8 @@ exclusive create) and verifies its sha256 on every read, so a changed file is re
 upload, answers or retry -> `jobs.start_round` (round n+1, queued, with the context as it is now) -> Job `code` ->
 `stage_code`: prepare the document -> READER send -> CHECKER send -> combine -> round done -> encounter state.
 
-The worker (`run_worker`) is one process running `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads (default 4), each claiming
+The worker (`run_worker`) is one process running `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads (default 4; the installer
+gives 8 from release 4.6, R46-C - `ops/install.py` `INSTALLED_FIGURES`), each claiming
 queued jobs with `SELECT ... FOR UPDATE OF job SKIP LOCKED` on its own connection - since the bulk upload, the oldest
 job of the practice with the fewest jobs running (`jobs._practice_running`), so one practice's batch of a hundred never
 keeps another practice's documents waiting behind all of it, and within a practice its other work before its batch work
@@ -392,7 +395,8 @@ note types is recorded as that specialty (`specialty.from_template`, the hand-of
 A picture-only page reads right through the API's page picture, but a quote from it carries no citation, so nothing on
 it is verified (D967's paid probes). The code job (`jobs._code`, after the document is prepared and its Word view kept,
 before the specialty check and the coder) records on the round, in `CodingRound.page_facts` (migration 0032, nullable),
-which pages of the PDF it sends cannot have their quotes checked against the file: `picture` (a covering picture -
+which pages of the PDF it sends cannot have their quotes matched to the file word for word: `picture` (a covering
+picture -
 images spanning 70% of the page's width or height, covering 55% of it together, so a scan inside margins counts, and on
 a page with no text outside its header and footer bands but a scrap (under 20 characters) any images over a quarter of
 it - beside under 200 characters outside those bands; it IS a picture of a page where its body shows a stamp at most,
@@ -407,20 +411,25 @@ images (they cover, never hide) and forms pypdf never reads (it walks them itsel
 past pypdf's own 5,000, any further one, as pypdf does). A record another release made reads as not checked. It is
 computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
 child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
-the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most 150 s), with pypdf's plain extraction and an
+the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most `turn_wait_seconds()`: one child's 50 s turn
+for each other document coded at once - 150 s at the settings default of 4, 350 s at the installer's 8, as the
+converter's wait grows with the figure; repair round 2, R46C-3), with pypdf's plain extraction and an
 operator visitor that keeps its own graphics state; images are measured from their dictionaries, never decoded. The web
 never imports pypdf. What is stored is numbers, booleans and fixed words only - never a word of the document, a name or
 a field value - with the derived warnings and the check's version; a resumed pass, or a later round of the same bytes,
 reuses it. Three states every surface keeps apart: NULL (no check: a paste, a text file, a round not yet at its check, a
 round coded by release 4.4), not checked (with why) and checked or partly checked (warnings possibly empty). The API
 keeps NULL as it is (`document.page_check` null for a round release 4.4 coded, as it read); the document page says of a
-coded PDF or Word document with none that its pages were not checked, being coded before page checks
+coded PDF or Word document with none that it was coded before CPT Studio looked at pages for scans and hidden text
 (`pagecheck.CODED_BEFORE_WORDS`), in its Pages to check panel and review dialog, and the PDF report prints nothing of
 the check (such a report is release 4.4's, so none goes stale at the install). The words are built once, in
 `pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and diagnosis's
 `page_note`); the page, the PDF report (the check's sentences, and a noted quote's short words) and the console print
 them as given. A failure of the check is logged by its class name and never fails, stops or holds the round past its own
-limits.
+limits. Release 4.6 (R46-6; the owner's D1070) words every sentence plainly - "a scan or photo of a page" for a picture
+page, "its words are an image" for drawn text, "matched to the file" said only of what the API cited (a hidden text
+layer) or could not cite - with every action and placeholder kept; the document viewer's note on a page with no text
+to search reads the same check (`document.page_check`'s warnings: their kinds and pages) instead of guessing.
 
 The page rules are heuristics with known gaps, each of which reads "checked, no warnings" (the lead's D988): a scan
 covering 0.25 to 0.55 of a page beside 20 or more typed characters in its body; a scan split into bands; a full-page
@@ -428,21 +437,26 @@ scan beside a typed index block of 200 or more characters; a scan inside an anno
 (the visitor walks neither). The per-line rule covers them for a line with no citation at all - one precise rule that
 reads no page: a code or diagnosis line whose quotes include none the API located (the coding review's own quotes
 only) is noted on the page and in the API's `page_note`, whatever the check says and with no check at all - a paste, a
-text file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The coding
-service did not locate the quotes for this code in the file, so they were not checked against it. Compare them with the
-document before approving." - what is known and no more, the lead's D995: no code searches the file for a quote, and the
+text file, a round release 4.4 coded - in one sentence worded on the server once (`pagecheck.NOTE_UNCITED`: "The quotes
+for this code were not matched to the file word for word. Compare them with the document before approving." - what is
+known and no more, the lead's D995: no code searches the file for a quote, and the
 quotes' pages are the coding review's own). A scan with no text layer carries no citation, so a line quoted only from
 such a page a rule missed is noted all the same; a line with at least one citation never takes the note, whatever its
 pages. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
-no page of the file may come from, the one note says both, "not checked" once. A cited line is noted only where every
+no page of the file may come from, the one note says both, "matched to the file word for word" once. A cited line is
+noted only where every
 citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
 short words alone, from the kinds and pages a page rule named - a merged note's exactly as before the per-line rule,
 never the rule's clause - and the per-line note alone (`kinds` []) prints nothing (`pagecheck.reported`; the lead's
-D991): the report labels every uncited quote "The coding review's quotation, not checked against the document"
+D991): the report labels every uncited quote "Quoted by the coding review, not matched to the file word for word"
 already (`physician_report.REVIEW_QUOTE`), so the sentence would only say it again, and the report's mark
 (`pagecheck.report_mark`) never names it. So a round release 4.4 coded changes at the install by its uncited lines'
-notes alone, on the page and in the API; its PDF report prints what release 4.4's printed, so a stored one is never
-made again, nor counted, for them; the Excel file prints none of it either.
+notes alone, on the page and in the API, and its PDF report is never made again, nor counted, for them; the Excel
+file prints none of it either. Release 4.6 rewords the labels themselves, though (R46-6; the review-scope row since
+the clinical lens's R46-LENS-8), so a PDF's state also marks the words it prints of quotes the API cited none of
+(`customer.quote_mark`, the state's `quotes`: `physician_report.quote_words`, R46-LENS-7): a PDF stored before
+release 4.6 with such a quote - printed in earlier words, its state naming none - is made again on its next request,
+once; one whose every quote was cited is not.
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line
@@ -839,6 +853,105 @@ counting `documents`, `objects`, `controls` and `fields`), nothing of it is rebu
   later round converts the file again, keeps it - zoom and place included - when a round reads the same file back,
   draws held bytes only as the conversion its detail names, and keeps no copy of a document whose detail names no PDF
   view (`app.js` `dropRefused`).
+
+### 5.12a The common upload formats (release 4.6, R46-F: `studio/fable/formats.py`, `conversion.py`, `pictures.py`)
+
+The owner's D1075 ("i want custoemr able to uplado atleast the famous formats"). Beside a PDF, a Word package and plain
+text, an upload may be an old Word file (`.doc`), an RTF or an OpenDocument text file (`.odt`), or a photo or scan
+(`.jpg`/`.jpeg`, `.png`, `.heic`/`.heif`, `.tif`/`.tiff`, `.webp`). `formats.agrees` is the one test of a file's own
+bytes against its suffix, in the web's upload check and again in the converter's child: a magic number, and for `.doc`
+an OLE2 file whose root storage holds a WordDocument stream (its directory walked through the allocation table, each
+sector and entry once), for `.odt` a zip whose first entry is the stored OpenDocument text type, for `.heic`/`.heif` an
+HEVC-coded HEIF brand. A disagreement is refused with a plain sentence, never guessed.
+
+Each is made into the PDF the coding review reads exactly where and as a Word file is (`document.convert_upload`): by
+the converter service, the request naming the file's `format` (a request that names none is a Word package, so an
+earlier worker and this converter meet across the switch); in-process only in tests and local runs; under the Word
+conversion's limits (`CONVERT_SECONDS`, `CONVERT_MEMORY_BYTES`, `MAX_PDF_BYTES`), so the converter's stop timeout and
+the worker's wait hold unchanged. `conversion.convert_in_child` runs LibreOffice on the three text formats
+(`docx_package.soffice_file`: the same throwaway home, profile and environment, told the format's import filter, so it
+opens the file as that format or fails) - KNOWN LIMIT: a Word package's `safe_package` (E1's limits, E2's removals,
+release 2's refusals) reads OOXML and has no counterpart for these, so such a file reaches LibreOffice as uploaded,
+bounded by the profile's link block, the bounded child and the sealed converter. `pictures.pdf_of` makes a picture
+into PDF pages: its bytes held to the upload's 15 MiB (`MAX_BYTES`), then opened for its header only, by its own
+format's decoder only, every page's size checked before it is decoded (`MAX_PIXELS` 50 million a page,
+`MAX_TOTAL_PIXELS`, `MAX_PAGES` 200 - the page check's own - with Pillow's decompression-bomb guard set to the same and
+its warning an error: a bomb is refused, never decoded); upright by its
+EXIF orientation (each TIFF page its own); a TIFF's every page in order; a page in its file's true shape where the file
+gives two different dots-an-inch figures across and down (`resolution`, `pixel_aspect`: Pillow's `info['dpi']`, a TIFF
+page's own tags; a fax's standard mode, 204 x 98) - its pixels never resampled, its PDF page that shape and its picture
+drawn into it, so the page check's lower dpi figure is the coarser axis's; every shape rule here reads that shape, a
+turn upright that trades width and height trades the figures, and equal, near (1%), missing, unitless or implausible
+(over 4 times apart) figures are square pixels, a picture that is not cut byte for byte as before (repair round 2, the
+re-attack's R46C-2; a cut one's pages are this release's cut, the re-attack's R46D-ID-1) - KNOWN LIMIT: the page check
+reads a picture's resolution at its drawn size, so a standard-mode fax page longer than about 16.8 inches is not
+warned low-resolution (R46D-CP-2); a
+page more than `MAX_RATIO` (3) times as tall as wide - a long screenshot - cut, top to bottom, into pages at least as
+tall as wide (but a strip under 1.5 rows across, which may take pages of one row: over a row across wider than tall,
+under half a row across more than `CUT_RATIO` times as tall as wide - the re-attack's R46E-WORDS-1) and at most
+`CUT_RATIO` (2) times as tall, no more of them than `MAX_PAGES` leaves with the pages before and the fewest a TIFF's
+later frames need (`_ahead`: each frame's size, figures and turn read before any frame is cut, no pixel decoded; refused
+before any is cut when even the fewest would pass it - repair round 4, the re-attack's R46E-BUDGET-1, the lead's D1106;
+it stops at the first frame refused before its pixels are read, for its size or shape or for a colour mode `flattened`
+refuses, read from its header - `_flattens`, `flattened`'s own first check: repair round 5, the re-attack's
+R46F-WORDS-2, the lead's D1110 - so that frame is refused at its turn, as round 2 refused it; KNOWN LIMIT: a frame that
+fails only once its pixels are decoded is counted, so where the frames' fewest pages pass `MAX_PAGES` such a file is
+refused as too many pages where round 2 refused it as unreadable):
+of every such cutting, one whose least even cut is as even as any allows - a cut as even as the row its page ends with,
+by that row's spread (`spreads`: how unevenly its greys spread; a row of one grey, a gap between lines on any plain
+background, spreads none) - then the fewest pages that allows, then, where that cut spreads any, the least sum of the
+cuts' spreads (the re-attack's R46E-CROSS-1), each cut at the most even row that keeps all three, nearest its aim on a
+tie (`pieces`, `_cuts`: a row read only where it can decide the cut - only the rows a page can end at in some cutting
+within the pages left, `_ends`, first only whether each is of one grey, `one_grey`, the others' spreads only where no
+cutting ends every page but the last at one; one pass for the least worst - of the cuttings into the fewest pages where
+the pages left are no more, else of a cutting of any count, `_least_worst` - and only where the latter's fewest pages
+pass the pages left a pass a spare page or a halving search over the distinct spreads above it, `_fewest`; one more pass
+for the sum, `_fewest_sum` - repair round 4, the re-attack's R46E-TIME-1, the lead's D1106; and within a file's budget,
+`SPREAD_BUDGET` (`MAX_PIXELS`) pixels whose spread is read, each frame's rows read times its width (`_Record.left`,
+spent frame by frame): a frame whose pixels to read would pass what is left is cut by round 2's rule, none read - the
+fewest pages, each cut at the most even row of a window around its aim (`_fewest_cuts`, 2fd19efe's code) - and every
+frame takes the one-grey test first, not counted; a picture has fewer rows a page can end at than rows, so every
+picture within `MAX_PIXELS` keeps the exact rule alone, however narrow - repair round 5, the re-attack's R46F-TIME-1,
+the lead's D1110: round 4 read every frame's, and a scan of 39 tall frames round 2 made in 43 s ran out of its time;
+counted in pixels by repair round 6, the re-attack's R46G-PHONE-1, the lead's D1115: round 5's 50,000 rows sent a
+750-wide phone screenshot past them to round 2's rule, through its lines; KNOWN LIMITS: a scan's frame past the budget
+can be cut through a line as round 2 cut it, and a picture with no row of one grey - on a gradient across, or with a
+rule down its full height - takes longer than round 2 by a time that grows with its pixels read, up to `MAX_PIXELS`,
+and a few pages more, to keep its lines whole (the re-attack's R46F-TIME-2, accepted; its bound, the re-attack's
+R46G-WORDS-1 and R46H-WORDS-1, measured through the bounded child: up to about 2 s for a phone screenshot on a gradient
+across at the narrowest widths, at most 2.4 s for a picture built to read slowest - KNOWN LIMIT, the re-attack's
+R46H-COST-3: a very narrow, very tall strip, round 4's n5_spare17.png, about 2.9 s against round 2's 0.54 s);
+repair round 3, the re-attack's R46D-CP-1, the lead's D1104 - round 2 kept the fewest pages, and where they left fewer
+rows to spare than a line is tall its cut crossed a line) - KNOWN LIMIT (R46E-CROSS-1): a row of little ink, a line's
+ascender tips or descender tails, can be more even than a photo's row, so where a photo forces the worst up a cut can
+still cross a line where keeping every line whole takes a more uneven worst, more pages or a greater sum - in order, no
+row dropped or repeated, every cut page at one scale and counted toward `MAX_PAGES` (the clinical lens's R46-LENS-2),
+and one more than three times as wide
+as tall - a panorama - refused (`TOO_WIDE`); transparency on white, palette, CMYK and the
+like as RGB, 16-bit grey as 8-bit; at most `MAX_SIDE` 3,300 pixels on a page's longer side (300 an inch on 11 inches),
+a smaller page kept at its pixels and mode, a two-tone one two-tone (`scaled`, 2fd19efe's: repair round 6, the
+re-attack's R46G-SCALE-1 and R46G-SCALE-2, the lead's D1115 - round 5's one pixel scale for a cut picture redrew pages
+below their own pixels), so a page whose pixels are not square is read by the page check lower across than down by its
+pixel's aspect where each is wider than tall, as round 2 drew it (the re-attack's R46G-WORDS-2) - KNOWN LIMIT (the
+re-attack's R46H-PIXELS-1): a cut page holds up to `CUT_RATIO` times its true width in rows, so on a two-tone picture an
+exact-cut page can pass `MAX_SIDE` and be drawn scaled and grey, a rare shape, about a 3% scale;
+each page one picture on a page whose longer side is 11 inches, two-tone pages losslessly, others as JPEG; the PDF
+written object by object with no date, producer or EXIF, and each picture its pixels alone - no comment, text
+chunk, XMP or colour profile of the upload (`encode` empties the page's metadata first; the security lens's
+R46-SEC-2) - so the same picture always gives the same bytes; a PDF that would pass `MAX_PDF_BYTES` is refused as too
+large once its pages' pictures pass it, before any more is encoded (`_pages`, in its one build). KNOWN LIMIT (the
+re-attack's R46F-WORDS-1, the lead's D1126): a cut picture's more, shorter pages, each scaled down less, can make a PDF
+larger than round 2's, so a dense, wide picture whose exact pages pass `MAX_PDF_BYTES` is refused as too large where
+round 2 drew such pages smaller and converted it; repair round 6's byte fallback, which built such a file again by
+round 2's cut, is removed (the lead's D1126): that second build could pass `CONVERT_SECONDS` where round 2 did not.
+HEIC/HEIF
+needs pillow-heif (requirements.txt); a file it cannot open is refused, never decoded otherwise. The original stays
+stored exactly as uploaded - under a stored name with no suffix (`storage.STORED_SUFFIXES`: release 4.5's `.pdf`,
+`.docx` and `.txt` alone, so a switch-back's release 4.5 reads, checks and disposes of it; what a file is comes from
+its row, never its stored name - R46-SEC-1); the PDF is the round's view (`jobs._keep_view`, read back by later rounds:
+`_stored_conversion`), its pages what the page check reads - a picture page as a scan, with its warnings. A
+word-processing upload (`storage.WORD_TYPES`) downloads as a Word document does (C6); a photo or scan as itself. The
+bulk upload stays PDF-only: its date is read from the PDF's text before coding.
 
 ### 5.13 The bulk upload (`studio/bulk.py`, `studio/dates.py`, `studio/bulk_api.py`, `static/studio/bulk.js`)
 

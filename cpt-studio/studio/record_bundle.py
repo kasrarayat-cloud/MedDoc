@@ -87,7 +87,9 @@ FORMAT = 'cpt-studio-record-bundle@1'
 PRACTICE_FORMAT = 'cpt-studio-practice-export@1'
 TOO_LARGE = 'This document is too large for one bundle; download the original and the report separately.'
 PDF_MEDIA = customer.PDF
-STORED_SUFFIXES = ('.pdf', '.docx', '.zip')  # already compressed: stored as they are, never deflated again
+# already compressed: stored as they are, never deflated again (release 4.6, R46-F: an OpenDocument file is a zip, and
+# a JPEG, PNG, HEIC/HEIF or WebP picture is compressed; an old Word, RTF or TIFF file may not be, and is deflated)
+STORED_SUFFIXES = ('.pdf', '.docx', '.zip', '.odt', '.jpg', '.jpeg', '.png', '.heic', '.heif', '.webp')
 Round, Decision, Answer, Export = models.CodingRound, models.CodeDecision, models.CodingAnswer, models.ExportArtifact
 NOTICE_FILE = 'NOTICE.txt'  # release 3.1 (R4-7): the AMA's line as a file of its own (notice_bytes)
 
@@ -203,7 +205,8 @@ def document_files(encounter, *, every_report=False) -> list:
     if source is not None:
         files.append((f'original/{customer.safe_name(source.original_name)}',
                       read_own_original(encounter.workspace_id, source)))
-        view = customer.converted_view(encounter) if source.media_type == customer.DOCX else None
+        # the PDF the coding review read: a Word document's, and from release 4.6 any converted upload's
+        view = customer.converted_view(encounter) if source.media_type in customer.CONVERTED_TYPES else None
         if view is not None:
             stem = (source.original_name or 'document').rsplit('.', 1)[0]
             data = read_own_original(encounter.workspace_id, SimpleNamespace(storage_name=view.view_pdf_storage_name,

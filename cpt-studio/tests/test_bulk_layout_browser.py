@@ -76,7 +76,7 @@ STEPS = 17  # the reads each layout run meets (the driver's own list): two since
 LAYOUT = ['320x568x1', '360x740x1', '390x844x1', '430x932x1', '1280x800x1', '427x267x3', '320x200x4']
 SIGHT = ['320x568x1', '390x844x1', '1280x800x1', '844x390x1', '640x400x2', '427x267x3']
 # what the page names of the files the sight run chooses that the batch does not take (R9-PAGE-1)
-NOT_TAKEN = ['visit-4.docx: Not a PDF: upload a Word or text file on its own, with its date of service.',
+NOT_TAKEN = ['visit-4.docx: Not a PDF: upload it on its own, with its date of service.',
              'visit-5.pdf: The file is empty.']
 CARDSTILL = LAYOUT + ['505x800x1', '720x800x1', '810x800x1', '1000x800x1', '1090x800x1']
 # repair 11's runs (the driver's own lists)

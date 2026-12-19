@@ -1,6 +1,8 @@
 """Release 4.5's page warnings (the owner's D956 row 2 and D967): which pages of the PDF a round sends cannot have their
-quotes checked against the file, computed by code from the PDF itself - never by a model, and never changing what the
-coder is sent.
+quotes matched to the file word for word, computed by code from the PDF itself - never by a model, and never changing
+what the coder is sent. Release 4.6 (R46-6; the owner's D1070) words them plainly - "a scan or photo of a page", "its
+words are an image" - and says "matched to the file" only of what the API cited, or could not cite: the words block
+below.
 
 D967's paid probes settled why: the coder reads a picture-only page right through the API's page picture, but a quote
 from it carries no citation (a scan with no text layer cannot be cited), so nothing on it is verified. A member must
@@ -13,16 +15,21 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     say it MAY be one (the second refutation, D983: an e-signature or index line typed on a scan has the
                     facts of a typed page's last lines on a letterhead picture, and the safe side of that tie is a soft
                     warning on both, never an all-clear on the scan) - as they do where only see-through images cover
-                    the page and its body shows DRAWN_CHARS characters or more (a letter's soft-masked template)
+                    the page and its body shows DRAWN_CHARS characters or more (a letter's soft-masked template). They
+                    say its words cannot be searched, nor its quotes matched, only where its text layer holds no
+                    character at all; with some text, hidden or shown, its words may be searchable (release 4.6's
+                    repair round 2, R46C-4: PICTURE_TEXT_WORDS)
     drawn_text      under DRAWN_CHARS characters of text outside its edge bands, no covering picture, at least
                     DRAWN_PAINTS path paints (words drawn as outlines): the same "no machine-readable text" fact
     hidden_text     at least HIDDEN_CHARS hidden characters, and at least as many as its body shows - half of the page's
                     text outside its edge bands, so a header, a footer or a stamp never dilutes it - text in render mode
                     3 or 7 or shown at alpha 0, or painted before an opaque covering picture that hides it (a scanner's
                     text layer) - with or without a picture; a covered page whose hidden layer fails that half is judged
-                    by the picture rule. Its words say the page's quotes ARE checked against that hidden text only where
-                    it is nearly all of the page's text (under DRAWN_CHARS shown, bands included); beside text that is
-                    shown they say the quotes MAY be (a citation can be the shown words)
+                    by the picture rule. Its words say what a match on the page means - a quote matched on it IS
+                    matched to that hidden text only where it is nearly all of the page's text (under DRAWN_CHARS
+                    shown, bands included); beside text that is shown, it MAY be (a citation can be the shown words)
+                    - and never that a quote was matched: only the API's citation says that, on its line's note
+                    (release 4.6, the clinical lens's R46-LENS-1)
     low_resolution  a picture or hidden_text page whose covering picture is under LOW_DPI at its placed size - the
                     highest figure of the images that make it up (a mixed-raster scan's text layer, not its background),
                     of its opaque images and stencil masks while it has one (never a see-through overlay's)
@@ -31,7 +38,9 @@ then compare such quotes with the page. The warnings say which pages, and why:
                     (a scanner sets it to turn a sideways scan upright, and the viewer honours it). Turned text in the
                     page's edge bands (EDGE_BAND: a header, a footer, a stamp up the margin) never counts - upright text
                     there does, for it reads upright -, and on a covered page turned text counts only past a stamp
-                    (STAMP_CHARS)
+                    (STAMP_CHARS). Its words are sure where its text runs turned (turned_text); a picture page that is
+                    sideways only for being wider than tall - an upright landscape photo is too - says so as a
+                    possibility (release 4.6, R46-LENS-6)
     form_fields     the page has form fields (widgets): a filled-in value can be drawn by the field's appearance with
                     no /V entry, so presence is the safe test
     xfa             the document is an XFA form (document-level)
@@ -52,7 +61,7 @@ rule covers them for a line with no citation at all: a code or diagnosis line wh
 located - the coding review's own quotes only - is noted on the page and in the API (line_note's NOTE_UNCITED),
 whatever the check says and with no check at all. A scan with no text layer carries no citation (D967), so a line
 quoted only from such a page a rule missed is noted all the same; a line with one citation is not, whatever its pages.
-The PDF report already labels each uncited quote the coding review's quotation, not checked against the document
+The PDF report already labels each uncited quote as quoted by the coding review, not matched to the file word for word
 (REVIEW_QUOTE), so it prints nothing of the rule's note (the lead's D991: below).
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
@@ -88,13 +97,15 @@ stored at all (a database failure, logged) reads the same way.
 The per-line rule (D988) needs no check, so it reads every round alike - a paste, a text file and a round release 4.4
 coded included: each uncited line's page_note is NOTE_UNCITED (merged with the page's words where a check ran and they
 apply), on the page and in the API. The PDF report prints no line note's sentence (D983), the rule's included (the
-lead's D991): it labels every uncited quote REVIEW_QUOTE already ("The coding review's quotation, not checked against
-the document": studio.physician_report), so the sentence would only say it again. What a report prints of a line's
+lead's D991): it labels every uncited quote REVIEW_QUOTE already ("Quoted by the coding review, not matched to the
+file word for word": studio.physician_report), so the sentence would only say it again. What a report prints of a line's
 note is its quotes' short words (quote_words), from the kinds and pages a page rule named - a merged note's as before
 the rule, never the rule's clause - and the per-line rule's note alone (kinds [], no page) prints nothing at all
 (reported), so the report's mark (report_mark) never names it. So the one change a round release 4.4 coded shows at the
 install is that note, on the page and in the API: its cited lines' page_note stays null, its page_check null, and its
-PDF report - the stored one and one made now alike - prints nothing of either, so none is made again.
+PDF report - the stored one and one made now alike - prints nothing of either, so none is made again for them. (Release
+4.6 rewords REVIEW_QUOTE itself, so a stored PDF with an uncited quote is made again once for those words - the
+report's state marks them apart, studio.customer.quote_mark - never for a note: R46-LENS-7.)
 """
 from __future__ import annotations
 
@@ -165,118 +176,150 @@ ROTATIONS = (0, 90, 180, 270)  # a page's /Rotate as stored: a quarter turn cloc
 SHA256 = re.compile(r'[0-9a-f]{64}')
 
 # --- the words (built here once; every surface prints them as given) -------------------------------------------------
+# Release 4.6 (R46-6; the owner's D1070 and D1071, the lead's D1078): every sentence short and plain - "a scan or
+# photo of a page" for a picture page, "its words are an image" for drawn text; "matched to the file" said only of what
+# the API cited (a citation: here, of a hidden text layer) or could not cite (every other quote), never of a reading of
+# a page; every action ("compare ... before approving") and every placeholder kept, so the code that assembles them is
+# release 4.5's. The repair round (the clinical lens's R46-LENS-1): a page's sentence never says a quote WAS matched -
+# a hidden-text page's says what a match on it would mean - and a line's note says its quotes were matched only where
+# the API cited them, and never that they could not be (an uncited line's: they were not matched to the file word for
+# word). R46-LENS-6: nothing measures blur, so no sentence says so; a picture page sideways only for being wider than
+# tall is said to be so as a possibility. The PDF report prints the panel's sentences and the short words below
+# (studio.physician_report), so a report whose page check printed something is made again on its next request
+# (report_mark); a line note's sentence is never printed, nor marked.
 # a warning's sentence: (one page, several pages); {pages} is "Page 2" or "Pages 2, 5 and 7–9"
 WARNING_WORDS = {
-    PICTURE: ('{pages} is a picture of a page. Quotes from it cannot be checked against the file, so compare them '
-              'with the page before approving.',
-              '{pages} are pictures of pages. Quotes from them cannot be checked against the file, so compare them '
-              'with the pages before approving.'),
-    DRAWN_TEXT: ('{pages} shows its words as drawn shapes, not text. Quotes from it cannot be checked against the '
-                 'file, so compare them with the page before approving.',
-                 '{pages} show their words as drawn shapes, not text. Quotes from them cannot be checked against the '
-                 'file, so compare them with the pages before approving.'),
-    LOW_RESOLUTION: ('{pages} is a low-resolution picture. Small print on it may be misread, so check numbers and '
-                     'codes from it against the page.',
-                     '{pages} are low-resolution pictures. Small print on them may be misread, so check numbers and '
-                     'codes from them against the pages.'),
-    SIDEWAYS: ('{pages} does not read upright. Check codes from it against the page.',
-               '{pages} do not read upright. Check codes from them against the pages.'),
-    FORM_FIELDS: ('{pages} has form fields. Words typed into them may not be checked against the file, so compare '
-                  'quotes from it with the page before approving.',
-                  '{pages} have form fields. Words typed into them may not be checked against the file, so compare '
-                  'quotes from them with the pages before approving.'),
+    PICTURE: ('{pages} is a scan or photo of a page, so its words cannot be searched. Quotes from it cannot be matched '
+              'to the file word for word: compare them with the page before approving.',
+              '{pages} are scans or photos of pages, so their words cannot be searched. Quotes from them cannot be '
+              'matched to the file word for word: compare them with the pages before approving.'),
+    DRAWN_TEXT: ('{pages} looks like typed text, but its words are an image that cannot be searched. Quotes from it '
+                 'cannot be matched to the file word for word: compare them with the page before approving.',
+                 '{pages} look like typed text, but their words are an image that cannot be searched. Quotes from them '
+                 'cannot be matched to the file word for word: compare them with the pages before approving.'),
+    LOW_RESOLUTION: ('{pages} is a low-resolution image. Small print on it may be misread: check numbers and codes '
+                     'from it against the page.',
+                     '{pages} are low-resolution images. Small print on them may be misread: check numbers and codes '
+                     'from them against the pages.'),
+    SIDEWAYS: ('{pages} is turned sideways or upside down. Check codes from it against the page.',
+               '{pages} are turned sideways or upside down. Check codes from them against the pages.'),
+    FORM_FIELDS: ('{pages} has fill-in boxes. Words typed into them may not be matched to the file: compare quotes '
+                  'from it with the page before approving.',
+                  '{pages} have fill-in boxes. Words typed into them may not be matched to the file: compare quotes '
+                  'from them with the pages before approving.'),
 }
+# sideways has a second, hedged sentence (R46-LENS-6): for a picture page flagged only for being wider than it is tall,
+# with no turned text on it (turned_text) - the sure one is for text that runs turned
+SIDEWAYS_WIDE_WORDS = (
+    '{pages} is wider than it is tall: if it is turned sideways, check codes from it against the page.',
+    '{pages} are wider than they are tall: if they are turned sideways, check codes from them against the pages.')
 # picture has a second, soft sentence: for a page that may be a picture of a page - its body shows STAMP_CHARS
 # characters or more (the second refutation, D983)
 PICTURE_MAYBE_WORDS = (
-    '{pages} may be a picture of a page. Quotes from it may not be checked against the file, so compare them with the '
-    'page before approving.',
-    '{pages} may be pictures of pages. Quotes from them may not be checked against the file, so compare them with the '
-    'pages before approving.')
+    '{pages} may be a scan or photo of a page. Quotes from it may not be matched to the file word for word: compare '
+    'them with the page before approving.',
+    '{pages} may be scans or photos of pages. Quotes from them may not be matched to the file word for word: compare '
+    'them with the pages before approving.')
+# ...and the sure one says its words "cannot be searched" and its quotes "cannot be matched" only where the page's text
+# layer holds no character at all (its facts' chars: release 4.6's repair round 2, the re-attack's R46C-4 - a scan's
+# small hidden layer that hides_text does not count, a fax header's line, a typed stamp can be searched, and a quote from
+# them cited); a picture page with some text, hidden or shown, says so as a possibility - as does one whose facts are
+# not kept, for it is not known to hold none
+PICTURE_TEXT_WORDS = (
+    '{pages} is a scan or photo of a page. Some of its words may be searchable, but quotes from it may not be matched '
+    'to the file word for word: compare them with the page before approving.',
+    '{pages} are scans or photos of pages. Some of their words may be searchable, but quotes from them may not be '
+    'matched to the file word for word: compare them with the pages before approving.')
 # hidden_text has two sentences: for pages under a covering picture (a scanner's text layer), and for the others
 HIDDEN_PICTURE_WORDS = (
-    '{pages} is a picture of a page with hidden text behind it, often added by a scanner. Quotes from it are checked '
-    'against that hidden text, not against what the page shows, so compare them with the page before approving.',
-    '{pages} are pictures of pages with hidden text behind them, often added by a scanner. Quotes from them are '
-    'checked against that hidden text, not against what the pages show, so compare them with the pages before '
-    'approving.')
+    '{pages} is a scan or photo of a page with hidden text behind it, usually added by the scanner. A quote matched '
+    'on it was matched to that hidden text, not to what the page shows: compare quotes from it with the page before '
+    'approving.',
+    '{pages} are scans or photos of pages with hidden text behind them, usually added by the scanner. A quote matched '
+    'on them was matched to that hidden text, not to what the pages show: compare quotes from them with the pages '
+    'before approving.')
 HIDDEN_ONLY_WORDS = (
-    '{pages} has text that is not shown on the page. Quotes from it are checked against that hidden text, not against '
-    'what the page shows, so compare them with the page before approving.',
-    '{pages} have text that is not shown on the pages. Quotes from them are checked against that hidden text, not '
-    'against what the pages show, so compare them with the pages before approving.')
+    '{pages} has text that the page does not show. A quote matched on it was matched to that hidden text, not to what '
+    'the page shows: compare quotes from it with the page before approving.',
+    '{pages} have text that the pages do not show. A quote matched on them was matched to that hidden text, not to '
+    'what the pages show: compare quotes from them with the pages before approving.')
 # ...and, where the page also shows text (at least DRAWN_CHARS characters), a hedged pair of each: a citation from it may
 # be the shown words (refutation D976)
 HIDDEN_PICTURE_SHOWN_WORDS = (
-    '{pages} is a picture of a page with hidden text behind it, often added by a scanner, beside some text it shows. '
-    'Quotes from it may be checked against that hidden text rather than what the page shows, so compare them with the '
-    'page before approving.',
-    '{pages} are pictures of pages with hidden text behind them, often added by a scanner, beside some text they show. '
-    'Quotes from them may be checked against that hidden text rather than what the pages show, so compare them with the '
-    'pages before approving.')
+    '{pages} is a scan or photo of a page with hidden text behind it, usually added by the scanner, beside some text '
+    'it shows. A quote matched on it may have been matched to that hidden text rather than to what the page shows: '
+    'compare quotes from it with the page before approving.',
+    '{pages} are scans or photos of pages with hidden text behind them, usually added by the scanner, beside some text '
+    'they show. A quote matched on them may have been matched to that hidden text rather than to what the pages '
+    'show: compare quotes from them with the pages before approving.')
 HIDDEN_SHOWN_WORDS = (
-    '{pages} has text that is not shown on the page beside text that is. Quotes from it may be checked against that '
-    'hidden text rather than what the page shows, so compare them with the page before approving.',
-    '{pages} have text that is not shown on the pages beside text that is. Quotes from them may be checked against that '
-    'hidden text rather than what the pages show, so compare them with the pages before approving.')
-XFA_WORDS = ('This file is an XFA form, whose typed words may not be shown or checked here. Compare the quotes with '
-             'the document before approving.')
-NOT_CHECKED_WORDS = ('The pages could not be checked for pictures or hidden text ({why}). Compare the quotes with the '
-                     'document before approving.')
-NOT_CHECKED_WHY = {TIME: 'the file could not be read in time', BUSY: 'the check was busy',
-                   MEMORY: 'the file was too large to read', ENCRYPTED: 'the file is password-protected'}
-NOT_CHECKED_WHY[OTHER_RELEASE] = 'the check was made by another release, whose rules differ'
+    '{pages} has text that the page does not show, beside text that it does. A quote matched on it may have been '
+    'matched to that hidden text rather than to what the page shows: compare quotes from it with the page before '
+    'approving.',
+    '{pages} have text that the pages do not show, beside text that they do. A quote matched on them may have been '
+    'matched to that hidden text rather than to what the pages show: compare quotes from them with the pages before '
+    'approving.')
+XFA_WORDS = ('This file is a fill-in PDF form of a kind this page cannot fully show (an XFA form): words typed into it '
+             'may not appear here or be matched to the file. Compare the quotes with the document before approving.')
+NOT_CHECKED_WORDS = ('CPT Studio could not look at these pages for scans or hidden text ({why}). Compare the quotes '
+                     'with the document before approving.')
+NOT_CHECKED_WHY = {TIME: 'the file took too long to read', BUSY: 'the page check was busy',
+                   MEMORY: 'the file is too large', ENCRYPTED: 'the file is password-protected'}
+# a record another release made: "another version", never "an earlier" one - a later release's record, read after a
+# switch-back, is another version's too (readable: any other VERSION reads as not checked)
+NOT_CHECKED_WHY[OTHER_RELEASE] = 'another version looked at them, by other rules'
 NOT_CHECKED_WHY_ELSE = 'the file could not be read'
-UNCHECKED_WORDS = ('{pages} was not checked.', '{pages} were not checked.')
+UNCHECKED_WORDS = ('{pages} could not be looked at for scans or hidden text.',) * 2  # one form for both numbers
 # what the document page says of a coded PDF or Word document whose round shown has no check (its own copy, CODED_BEFORE
 # in static/studio/app.js, is pinned to this one: tests/test_pagecheck_customer.py)
-CODED_BEFORE_WORDS = ('The pages of this document were not checked for pictures or hidden text: it was coded before '
-                      'page checks. Compare the quotes with the document before approving.')
+CODED_BEFORE_WORDS = ('This document was coded before CPT Studio looked at pages for scans and hidden text. Compare '
+                      'the quotes with the document before approving.')
 # a line's note: each of its pages named once, by the first of its kinds in this order (one page, several pages)
 NOTE_SEGMENTS = {
-    PICTURE: ('{pages}, a picture of a page,', '{pages}, pictures of pages,'),
-    'picture_maybe': ('{pages}, which may be a picture of a page,', '{pages}, which may be pictures of pages,'),
-    DRAWN_TEXT: ('{pages}, which shows its words as drawn shapes,', '{pages}, which show their words as drawn shapes,'),
-    'hidden_picture': ('{pages}, a picture of a page with hidden text behind it,',
-                       '{pages}, pictures of pages with hidden text behind them,'),
-    HIDDEN_TEXT: ('{pages}, which has text that is not shown on the page,',
-                  '{pages}, which have text that is not shown on the pages,'),
-    FORM_FIELDS: ('{pages}, which has form fields,', '{pages}, which have form fields,'),
+    PICTURE: ('{pages}, a scan or photo of a page,', '{pages}, scans or photos of pages,'),
+    'picture_maybe': ('{pages}, which may be a scan or photo of a page,',
+                      '{pages}, which may be scans or photos of pages,'),
+    DRAWN_TEXT: ('{pages}, whose words are an image,', '{pages}, whose words are an image,'),
+    'hidden_picture': ('{pages}, a scan or photo of a page with hidden text behind it,',
+                       '{pages}, scans or photos of pages with hidden text behind them,'),
+    HIDDEN_TEXT: ('{pages}, which has text the page does not show,', '{pages}, which have text the pages do not show,'),
+    FORM_FIELDS: ('{pages}, which has fill-in boxes,', '{pages}, which have fill-in boxes,'),
 }
 # the per-line rule (the lead's D988): a line whose quotes include none the API located - no citation at all, the coding
-# review's own quotes only - was checked against nothing, whatever its pages say, so it is noted with or without a
-# page check (a paste, a text file, a round release 4.4 coded, a check that did not run). It is page-independent, so it
-# covers what the page rules cannot see for a line with no citation at all (their known gaps: the module docstring) -
-# never a line with one: a quote the API cited from a hidden text layer hides_text misses is noted on no line
-# (UNCOVERED: the module docstring). Its words say what is known and no more (the lead's D995): the coding service
-# attached no citation to the line - nothing here searches the file for a quote, so no note says one was "not found"
-# in it - and the quotes' pages are the coding review's own, so the rule's note alone sends the member to the
-# document, never to a page. Where an uncited line's pages are flagged too, the one note says both (NOTE_UNCHECKED,
-# NOTE_POSSIBLE), with "not checked" once; {page} is 'pages' when the quotes name more than one. These sentences are
-# the page's and the API's: no report prints a line note's sentence (D983), and the rule's note alone prints nothing
-# at all (reported; the lead's D991: REVIEW_QUOTE says it already)
-NOTE_UNCITED = ('The coding service did not locate the quotes for this {noun} in the file, so they were not checked '
-                'against it. Compare them with the document before approving.')
-NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} and the coding service did not locate them in the '
-                  'file, so they were not checked against it. Compare them with the {page} before approving.')
-NOTE_HIDDEN = ('The quotes for this {noun} were checked against hidden text on {pages}, not against what the {page} '
-               '{shows}. Compare them with the {page} before approving.')
-NOTE_HIDDEN_MAYBE = ('The quotes for this {noun} may have been checked against hidden text on {pages} rather than what '
+# review's own quotes only - was matched to nothing, whatever its pages say, so it is noted with or without a page check
+# (a paste, a text file, a round release 4.4 coded, a check that did not run). It is page-independent, so it covers what
+# the page rules cannot see for a line with no citation at all (their known gaps: the module docstring) - never a line
+# with one: a quote the API cited from a hidden text layer hides_text misses is noted on no line (UNCOVERED: the module
+# docstring). Its words say what is known and no more (the lead's D995): the coding service attached no citation to
+# the line, so its quotes were not matched to the file word for word - nothing here searches the file for a quote, so
+# no note says one was "not found" in it - and the quotes' pages are the coding review's own, so the rule's note alone
+# sends the member to the document, never to a page. Where an uncited line's pages are flagged too, the one note says
+# both (NOTE_UNCHECKED, NOTE_POSSIBLE), "matched to the file word for word" once; {page} is 'pages' when the quotes name
+# more than one. NOTE_POSSIBLE keeps its fixed opening, which possible() reads and no other sentence begins with
+# (tests/test_pagecheck_rules.py). These sentences are the page's and the API's: no report prints a line note's sentence
+# (D983), and the rule's note alone prints nothing at all (reported; the lead's D991: REVIEW_QUOTE says it already)
+NOTE_UNCITED = ('The quotes for this {noun} were not matched to the file word for word. Compare them with the document '
+                'before approving.')
+NOTE_UNCHECKED = ('The quotes for this {noun} come from {segments} and were not matched to the file word for word. '
+                  'Compare them with the {page} before approving.')
+NOTE_HIDDEN = ('The quotes for this {noun} were matched to hidden text on {pages}, not to what the {page} {shows}. '
+               'Compare them with the {page} before approving.')
+NOTE_HIDDEN_MAYBE = ('The quotes for this {noun} may have been matched to hidden text on {pages} rather than to what '
                      'the {page} {shows}. Compare them with the {page} before approving.')  # a page shows text too
-NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and the coding service did not locate the '
-                 'quotes in the file, so they were not checked against it; {segments} could be where they come from. '
-                 'Compare them with {that} before approving.')
+NOTE_POSSIBLE = ('Not every quote for this {noun} names a page of this file, and the quotes were not matched to the '
+                 'file word for word; {segments} may be where they come from. Compare them with {that} before '
+                 'approving.')
 NOUNS = ('code', 'diagnosis')
 # the short words a report appends to a noted quote's locator (studio.physician_report), from the quote's OWN page as
 # its line's note describes that page (refutation D976: one set of words for the whole line called a typed form page a
-# picture, and an uncited quote "checked"): an uncited line's quote by its page's first NOTE_KINDS kind - never
-# "checked", for nothing checked it; QUOTE_SHORT_MAYBE for a page that may be a picture -, a cited line's by whether its
-# page shows text too, and a quote naming no page of the file by NOTE_SHORT_POSSIBLE
-QUOTE_SHORT = {PICTURE: 'not checked: picture of a page', DRAWN_TEXT: 'not checked: drawn text',
-               HIDDEN_TEXT: 'not checked: page with hidden text', FORM_FIELDS: 'not checked: form fields'}
-QUOTE_SHORT_MAYBE = 'not checked: may be a picture of a page'
-CITED_SHORT, CITED_SHORT_MAYBE = 'checked against hidden text', 'may be checked against hidden text'
-NOTE_SHORT_POSSIBLE = 'not checked: page not named'
+# picture, and an uncited quote "checked"): an uncited line's quote by its page's first NOTE_KINDS kind - never "matched
+# to" anything, for the API cited none of them; QUOTE_SHORT_MAYBE for a page that may be a picture -, a cited line's by
+# whether its page shows text too, and a quote naming no page of the file by NOTE_SHORT_POSSIBLE
+QUOTE_SHORT = {PICTURE: 'not matched: scan or photo of a page', DRAWN_TEXT: 'not matched: words are an image',
+               HIDDEN_TEXT: 'not matched: page with hidden text', FORM_FIELDS: 'not matched: fill-in boxes'}
+QUOTE_SHORT_MAYBE = 'not matched: may be a scan or photo'
+CITED_SHORT, CITED_SHORT_MAYBE = 'matched to hidden text', 'may be matched to hidden text'
+NOTE_SHORT_POSSIBLE = 'not matched: page not named'
 
 
 # --- numbers as stored: finite, clamped, rounded (Postgres's JSON refuses NaN) -------------------------------------
@@ -380,8 +423,8 @@ def picture_sure(facts: dict) -> bool:
 
 
 def all_hidden(facts: dict) -> bool:
-    """Whether a page's hidden text is nearly all of its text (it shows under DRAWN_CHARS characters): its quotes ARE
-    checked against the hidden text; beside text it shows, they only MAY be."""
+    """Whether a page's hidden text is nearly all of its text (it shows under DRAWN_CHARS characters): a quote matched on
+    it IS matched to the hidden text; beside text it shows, it only MAY be."""
     return facts['chars'] - facts['hidden'] < DRAWN_CHARS
 
 
@@ -391,11 +434,15 @@ def reads_sideways(facts: dict, picture: bool) -> bool:
     is not the page's direction - on a page whose text pypdf reads, at least TURN_CHARS characters: codes shown in a
     font no reader can map count nothing; turned text in the edge bands is never counted), or it is surely a picture
     page (``picture``) shown wider than tall."""
+    return turned_text(facts) or (picture and facts['wide'])
+
+
+def turned_text(facts: dict) -> bool:
+    """reads_sideways' first half: the page's own text says it does not read upright (its words are sure, SIDEWAYS's;
+    a page sideways only for being a picture wider than tall takes SIDEWAYS_WIDE_WORDS - R46-LENS-6)."""
     upright, turned = facts['turn'][0], sum(facts['turn'][1:])
     least = STAMP_CHARS if covered(facts) else TURN_CHARS  # on a covered page, a turned stamp is not its direction
-    if turned >= least and turned > upright and facts['chars'] >= TURN_CHARS:
-        return True
-    return picture and facts['wide']
+    return turned >= least and turned > upright and facts['chars'] >= TURN_CHARS
 
 
 def page_kinds(facts: dict) -> list:
@@ -533,13 +580,17 @@ def page_check(stored) -> Optional[dict]:
 
 def warning_text(kind: str, pages: list, facts: dict) -> str:
     """The sentence of one warning: ``kind`` on ``pages`` (``facts``: readable's page entries, which tell a hidden_text
-    page under a covering picture from one without, and a page that is a picture of a page from one that may be)."""
+    page under a covering picture from one without, a page that is a picture of a page from one that may be - and one
+    whose text layer holds no character from one with some (R46C-4) - and a sideways page whose text runs turned from
+    one only wider than tall)."""
     if kind == XFA:
         return XFA_WORDS
-    if kind == PICTURE:
-        sure = [n for n in pages if facts.get(n) is None or picture_sure(facts[n])]
+    if kind == PICTURE:  # R46C-4: the sure words only where the page holds no text at all - its facts say so
         maybe = [n for n in pages if facts.get(n) is not None and not picture_sure(facts[n])]
-        return ' '.join(_sentence(words, group) for words, group in ((WARNING_WORDS[PICTURE], sure),
+        textless = [n for n in pages if n not in maybe and facts.get(n) is not None and facts[n]['chars'] == 0]
+        some = [n for n in pages if n not in maybe and n not in textless]
+        return ' '.join(_sentence(words, group) for words, group in ((WARNING_WORDS[PICTURE], textless),
+                                                                     (PICTURE_TEXT_WORDS, some),
                                                                      (PICTURE_MAYBE_WORDS, maybe)) if group)
     if kind == HIDDEN_TEXT:
         groups: dict = {}
@@ -550,6 +601,11 @@ def warning_text(kind: str, pages: list, facts: dict) -> str:
         order = (((True, True), HIDDEN_PICTURE_WORDS), ((True, False), HIDDEN_PICTURE_SHOWN_WORDS),
                  ((False, True), HIDDEN_ONLY_WORDS), ((False, False), HIDDEN_SHOWN_WORDS))
         return ' '.join(_sentence(words, groups[key]) for key, words in order if key in groups)
+    if kind == SIDEWAYS:  # R46-LENS-6: sure where its text runs turned, a possibility where it is only wide
+        sure = [n for n in pages if facts.get(n) is None or turned_text(facts[n])]
+        wide = [n for n in pages if facts.get(n) is not None and not turned_text(facts[n])]
+        return ' '.join(_sentence(words, group) for words, group in ((WARNING_WORDS[SIDEWAYS], sure),
+                                                                     (SIDEWAYS_WIDE_WORDS, wide)) if group)
     return _sentence(WARNING_WORDS[kind], pages)
 
 
@@ -559,12 +615,12 @@ def line_note(stored, quotes, cited: bool, noun: str = 'code') -> Optional[dict]
     line's quotes as the page shows them (customer.quotes: [{text, page}]); ``cited``: whether they are the API's
     citations (customer.cited: at least one citation); ``noun``: 'code' or 'diagnosis'.
 
-    - A cited line: when every citation page has hidden text (its quotes were checked against text the page does not
+    - A cited line: when every citation page has hidden text (its quotes were matched to text the page does not
       show). Citation pages are the API's own, so they are reliable. Never otherwise, and never without a check - so a
       quote cited from a hidden layer hides_text misses is noted on no line (UNCOVERED: the module docstring, D995).
     - An uncited line (its quotes are the coding review's own, none the API located, and their pages too) is always
       noted, whatever the check and with none (D988): NOTE_UNCITED - {kinds: [], pages: []}: the note names no page.
-      Where a check ran and its pages say more, the one note says both, "not checked" once:
+      Where a check ran and its pages say more, the one note says both, "matched to the file word for word" once:
       - every quote page is a page of the file flagged picture, drawn_text, hidden_text or form_fields: NOTE_UNCHECKED,
         its kinds and those pages;
       - a quote names no page, or no page of the file, while the file has pages with no machine-readable text:
@@ -614,9 +670,9 @@ def reported(note) -> bool:
     """Whether a report prints anything of ``note`` (line_note's): a note a page rule made - it names its kinds and the
     pages they are on, and its quotes take those pages' short words (quote_words) - never the per-line rule's note alone
     on an uncited line (D988: kinds [], pages []), which names no page and whose sentence would only say again what the
-    report says on each of its quotes (studio.physician_report.REVIEW_QUOTE: "The coding review's quotation, not checked
-    against the document"): the page and the API show it, a report never (the lead's D991). No report prints any line
-    note's sentence (D983); a merged note prints its quotes' short words, never the rule's clause."""
+    report says on each of its quotes (studio.physician_report.REVIEW_QUOTE: "Quoted by the coding review, not matched
+    to the file word for word"): the page and the API show it, a report never (the lead's D991). No report prints
+    any line note's sentence (D983); a merged note prints its quotes' short words, never the rule's clause."""
     return isinstance(note, dict) and isinstance(note.get('kinds'), list) and bool(note['kinds'])
 
 
@@ -683,7 +739,8 @@ def report_mark(stored, lines=None) -> Optional[str]:
     again. A line note's sentence is the page's alone, never printed by the PDF, and never in the digest (D983); nor is
     the per-line rule's note on an uncited line (D988), of which a report prints nothing (reported) - so a round with no
     check, or a check of every page that found nothing, is marked None whatever its lines, and a PDF release 4.4 stored
-    of a round it coded is never made again, nor charged, for a note it never printed (the lead's D991)."""
+    of a round it coded is never made again, nor charged, for a note it never printed (the lead's D991). The words a
+    report prints on an uncited quote itself are marked apart (studio.customer.quote_mark, release 4.6's R46-LENS-7)."""
     check = page_check(stored)
     if not prints(check):
         return None
@@ -777,7 +834,9 @@ def _segments(pages: list, kinds_of: dict, facts: dict) -> str:
 MAX_PAGES = dates.PDF_PAGES  # the first 200 pages are checked; a longer file is partly checked
 SECONDS = dates.PDF_TEXT_SECONDS  # the child's wall clock (45 s), which bounded.run_bounded keeps
 MEMORY_BYTES = dates.PDF_TEXT_MEMORY_BYTES  # the child's address-space growth (768 MiB)
-WAIT_SECONDS = 150  # the longest wait for the date stage's turn; past it the check is not made (BUSY)
+# one child's longest turn - its wall clock (SECONDS, 45 s) and 5 s to end it and hand the turn on: the longest wait for
+# the date stage's turn is one such turn for each other document the worker codes at once (turn_wait_seconds)
+TURN_SECONDS = 50
 SOFT_SECONDS = 38  # inside the child: past this, what was read is returned and the remaining pages are unread
 STACK_DEPTH = 256  # graphics states saved (q) and not restored, per page
 FORM_DEPTH = 32  # forms open inside one another (cycles and fan-out are pypdf's own limit to keep)
@@ -809,19 +868,33 @@ class _Deadline(Exception):
     """The child's soft deadline passed: the page being read is unread and no further page is read."""
 
 
-def facts(data, *, seconds=SECONDS, memory_bytes=MEMORY_BYTES, wait_seconds=WAIT_SECONDS,
+def turn_wait_seconds() -> int:
+    """The longest wait for the date stage's turn - past it the check is not made (BUSY): one child's longest turn
+    (TURN_SECONDS) for each other document the worker codes at once (settings.CONCURRENT_DOCUMENTS, this one apart; at
+    least one turn), as the worker's wait for the converter grows with the figure (studio.fable.document.
+    converter_wait_seconds). Release 4.5's 150 s at the settings default of 4; 350 s at the installer's 8 (repair round
+    2, the re-attack's R46C-3: 8 heavy documents at once, 4 of their 8 checks were busy at a fixed 150 s, none of 4 at
+    once). Read as a check is made: Django's settings are imported here, so this module stays Django-free at import."""
+    from django.conf import settings
+
+    return TURN_SECONDS * max(1, int(settings.CONCURRENT_DOCUMENTS) - 1)
+
+
+def facts(data, *, seconds=SECONDS, memory_bytes=MEMORY_BYTES, wait_seconds=None,
           soft_seconds=SOFT_SECONDS) -> dict:
     """The check's answer for a PDF's bytes, for ``record``: {'ok': True, 'pages', 'fields', 'xfa', 'page': [one entry
     per page looked at, the first MAX_PAGES], 'late': whether the soft deadline ended the reading} or {'ok': False,
     'error': a fixed word} - not a PDF, encrypted (only an empty password is tried), unreadable, past its time or
-    memory, busy (the date stage's turn was not free within ``wait_seconds``), or failed. Never raises; logs an error's
-    class name only. The worker's call only: pypdf is loaded here, before the fork, so each bounded child inherits
-    it."""
+    memory, busy (the date stage's turn was not free within ``wait_seconds``: turn_wait_seconds() unless given), or
+    failed. Never raises; logs an error's class name only. The worker's call only: pypdf is loaded here, before the
+    fork, so each bounded child inherits it."""
     from . import bounded
     import pypdf  # noqa: F401 - loaded here, in the worker, so the bounded child inherits it (never in the web)
 
     if not isinstance(data, bytes) or data.lstrip()[:5] != b'%PDF-':
         return {'ok': False, 'error': NOT_A_PDF}
+    if wait_seconds is None:
+        wait_seconds = turn_wait_seconds()
     if not dates._TEXT_TURN.acquire(timeout=wait_seconds):
         return {'ok': False, 'error': BUSY}
     try:

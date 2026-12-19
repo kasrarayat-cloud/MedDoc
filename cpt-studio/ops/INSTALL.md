@@ -372,13 +372,14 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   files are neither required nor mounted. The new web and worker are both given
   `CPT_STUDIO_CODING_MODE` (the mode given), `CPT_STUDIO_CODING_EFFORT` (`high`,
   the effort release 2 runs: R2-33, set under the owner's permission D433 after
-  the paid test D434; release 1 ran `max`) and the two owner figures
-  `CPT_STUDIO_DOCUMENT_CEILING_USD`
-  and `CPT_STUDIO_CONCURRENT_DOCUMENTS` at the defaults the revision's
-  `cptstudio/settings.py` gives them (read without running it; each must be
-  given exactly once, as one `_env('<name>', '<value>')` call, and be valid - a
-  non-negative amount of US dollars, a whole number of documents of at least 1 -
-  or nothing is started); every one-shot is given them too. They replace the
+  the paid test D434; release 1 ran `max`) and the two owner figures:
+  `CPT_STUDIO_DOCUMENT_CEILING_USD` at the default the revision's
+  `cptstudio/settings.py` gives it, and `CPT_STUDIO_CONCURRENT_DOCUMENTS` as 8,
+  the installer's own figure since release 4.6 (R46-C), where that file's
+  default stays 4 (each default is read without running the file; each must
+  be given exactly once, as one `_env('<name>', '<value>')` call, and be valid
+  - a non-negative amount of US dollars, a whole number of documents of at
+  least 1 - or nothing is started); every one-shot is given them too. They replace the
   question stage's `CPT_STUDIO_QUESTION_*` figures, which no container is given
   now. Corti (`CPT_STUDIO_PROVIDER_MODE`), the participants and the interpreter
   are named disabled. Live, both are given
@@ -1652,6 +1653,25 @@ hold an Excel export, and accepts each such failure only when its reason reads
 same check, a failure on a document not listed, or any other failed check is a
 finding.
 
+**The new upload formats after a switch-back to release 4.5** (release 4.6,
+R46-F; the re-attacks' R46C-SIS-2, R46C-SIS-3, R46D-SIS-1 and R46D-SIS-2, kept
+as known limits by the lead's D1099 and D1104). A document uploaded in one of
+release 4.6's new formats - an old Word (`.doc`), RTF or OpenDocument text
+(`.odt`) file, or a photo or scan - keeps its original after a switch-back to
+release 4.5: stored under a bare name 4.5 reads (R46-SEC-1), it is read,
+verified, exported and disposed of as any upload is. But 4.5 shows no in-page
+view of its converted PDF, leaves that PDF out of the record bundle and the
+practice export, and offers a `.doc`, `.rtf` or `.odt` original as a plain
+download without 4.6's warning - 4.5 guards only a Word `.docx`. Nor can 4.5
+code such a document again (R46D-SIS-1): answering its questions, Retry or
+Resume fails the round with 4.5's own words, "This kind of document cannot be
+coded." - 4.5 never coded these formats; coding them is 4.6's. And 4.5's
+operator console serves such an original as `encounter-<reference>.bin`, under
+its own media type (R46D-SIS-2): 4.5 names only the formats it took. Nothing
+that worked before is lost (4.5 never took these formats), and the
+alternative, 4.5 refusing these files, would block their disposal
+(R46-SEC-1's HIGH).
+
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
 revision's declaration and installer
@@ -1927,7 +1947,25 @@ send sets an `InterpreterHold` (the build specification, 3.3), released on this
 revision's operator console. The earlier revision's interpreter reads the same
 table: a hold this revision set also pauses its readings, which is right - it
 names the same Anthropic account - and it is released there with `manage
-interpreter_hold`.
+interpreter_hold`. Release 4.6 (R46-7): a token count the account refuses
+sets a hold too, on positive evidence only: its status and type, as a
+send's; a spend-limit code the pinned SDK documents
+(`enforced_spend_limit_reached` or `contract_spend_limit_reached` on a 429,
+`linked_organization_spend_limit_reached` on a 402), whose hold's reason is
+`quota`; or a 400 `invalid_request_error` that a free count of a request
+with no document in it shares, whose hold's reason is `account` (often no
+credit left). A 429 with no error type (a page that is not the API's error,
+such as an edge's rate limit) is no such evidence: its round fails busy. The
+hold names a run of the purpose `count_refused` (never sent, costing
+nothing; the receipts list it among the runs by purpose and state). While
+any hold stands, every console page says coding is paused, and Dictation's
+note sends are paused too: its note writer obeys these holds (DS-D-11).
+After the account is put right, the operator releases them on the console's
+first page with a note (`POST /ops/holds/release`) before anything is sent
+again, which resumes coding and Dictation's note sends alike - unless
+Dictation holds its own (`dictation/models.py`, released with `manage
+dictation_hold --release`) - and members press Retry: their answers are
+kept. Dictation's own token count sets no hold here (not in this release).
 
 ### Which image runs each in-image script
 
@@ -2646,7 +2684,8 @@ pinned size is read - one this user cannot read is skipped, and named if a pin i
 no file holds refuses the phase and nothing is copied. The worker reads a release's archive
 once a process, only the release in force on a round's date, its Tabular List alone: about a second and some 100 MB
 above the worker's own, measured on the FY2026-April archive with the worker's imports (one read 213 MB at its peak,
-all three releases held 288 MB, of the worker's 1,536 MB); threads that reach it together wait for that one read
+all three releases held 288 MB, of the worker's 1,536 MB then - 2,560 MB since release 4.6, D1097); threads that
+reach it together wait for that one read
 (INST-4). It holds the archive to its sha256 again; with no archive installed, or one not the pinned file, the checker
 is given the guidelines alone, under a heading that names them alone (INST-2), and an archive placed later - this
 phase rerun under a running worker - is read on the next round, never "not installed" for the life of the process
@@ -3074,9 +3113,23 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   number of documents the one worker codes at once (its threads, each holding
   one provider slot). The installer writes, into every web, worker and one-shot
   container of the app image it starts (never the converter or the database),
-  the defaults the revision's `cptstudio/settings.py` gives them (the
-  specification's: 25 US dollars and 4), so a figure moves by a change of that
-  file in a release; it writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
+  the ceiling the revision's `cptstudio/settings.py` gives (the
+  specification's 25 US dollars), so it moves by a change of that file in a
+  release, and `CPT_STUDIO_CONCURRENT_DOCUMENTS` as 8, its own figure
+  (`INSTALLED_FIGURES`; release 4.6, the lead's D1086), where that file's
+  default stays 4, what a worker no installer started reads. It is 8 because a
+  paid response's own rate-limit headers gave the funded organization 500,000
+  input and 100,000 output tokens a minute, and 8 sends at once, at about 6,000
+  output tokens a minute each, use under half of either - and a ramp-limit
+  refusal (a 429 `rate_limit_error` whose code is `ramp_limit_exceeded`, which a
+  sudden burst from a quiet organization can meet) still fails its round busy
+  for a human retry, never sent again automatically. The worker's container
+  has 2,560 MiB of memory, without swap, for them (`WORKER_LIMITS`; the lead's
+  D1097), where 1,536 MiB was sized for 4: 8 documents of 23 MiB - the
+  largest PDF a round sends - were measured at +751 MiB at their peak in the
+  worker's process, a process peak of 1,036 MiB, before the ICD-10 tables, the
+  page check's child and Dictation's threads; the converter's and the web's
+  limits are unchanged. The installer writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
   release 1 wrote `max`), into a switch-back's earlier pair too. The question
   stage's figures (`CPT_STUDIO_QUESTION_*`) are no longer written: an earlier
   revision's pair that a `switch-back` starts reads its own defaults for them,

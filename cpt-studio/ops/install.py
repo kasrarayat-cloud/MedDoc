@@ -3358,7 +3358,11 @@ def installed_image(ctx) -> str:
 
 # The worker's container limits (memory and swap, pids, the /tmp tmpfs): service_args starts it with them, and the image
 # phase's conversion gate (image_conversion) converts a Word file under the same ones, so the gate is the worker's case.
-WORKER_LIMITS = ('1536m', 256, '1g')
+# Release 4.6 (the lead's D1097, beside R46-C's 8 documents at once): 2,560 MiB, where 1,536 MiB was sized for 4 - 8
+# documents of 23 MiB (the largest PDF a round sends) were measured at +751 MiB at their peak in the worker's process,
+# a process peak of 1,036 MiB, before the ICD-10 tables, the page check's child and Dictation's threads. Memory and
+# memory + swap stay equal (hardening: no swap); the pids and /tmp are unchanged, as are the converter's and the web's.
+WORKER_LIMITS = ('2560m', 256, '1g')
 # The web's (release 2, R2-6, D-R2-17): gunicorn's four sync processes, forked from one master that holds the loaded
 # application (deploy/gunicorn.conf.py), each serving one request at a time. The worst case measured - every process
 # hashing a sign-in's password after the largest upload, download and report - is about 610 MiB of the gibibyte, which
@@ -3461,10 +3465,20 @@ def worker_credential_mounts(participants: list[str] | tuple[str, ...], interpre
 # never constants of this script: every container this installer starts (the web, the worker and each one-shot:
 # runtime_env) is given both, at the values the revision's own cptstudio/settings.py gives them (coding_figures reads
 # its defaults - 25 US dollars a document and 4 documents at once, the specification's - without running it), so the
-# installed environment states them and settings.py stays their one copy. They replace the question stage's pair
+# installed environment states them and settings.py stays their one copy - but for the documents at once, which from
+# release 4.6 the installer states itself (INSTALLED_FIGURES: 8; R46-C). They replace the question stage's pair
 # (QUESTION_DOCUMENT_CEILING_USD, QUESTION_ROUND_CONCURRENCY), which no container is given now: an earlier revision's
 # pair a switch-back starts reads its own defaults for them, the values this installer gave before.
 CODING_FIGURES = ('DOCUMENT_CEILING_USD', 'CONCURRENT_DOCUMENTS')
+# Release 4.6 (R46-C; the lead's D1086): a figure the installer gives in place of the revision's default - the documents
+# coded at once, 8, where settings.py's default stays 4 (what a worker no installer started reads: a test, a local
+# run). Why 8: a paid response's own rate-limit headers gave the funded organization 500,000 input and 100,000 output
+# tokens a minute, and 8 sends at once at about 6,000 output tokens a minute each (the app's measured 100 a second) use
+# under half of either; a ramp-limit refusal still fails its round busy for a human retry, never sent again
+# automatically. The figure bounds the worker's threads and its provider slots alike (studio.jobs._take_slot). The
+# settings default is still read and checked (coding_figures), and a switch-back's earlier pair, started by this
+# installer, is given the same figure.
+INSTALLED_FIGURES = {'CONCURRENT_DOCUMENTS': '8'}
 SETTINGS_SOURCE = SELF.parents[1] / 'cptstudio' / 'settings.py'
 
 
@@ -3472,8 +3486,10 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
     """{'CPT_STUDIO_<name>': value} for each of CODING_FIGURES: the default the revision's cptstudio/settings.py gives
     it (its one ``_env('<name>', '<value>')`` call, read with ast - nothing is imported or run; ``source``: that file's
     text, read from SETTINGS_SOURCE when not given), checked as a setting of its kind is checked - the ceiling a
-    non-negative amount of US dollars, the concurrency a whole number of documents, at least 1. InstallError when a
-    figure is missing, given more than once or malformed: no container is started without both."""
+    non-negative amount of US dollars, the concurrency a whole number of documents, at least 1 - or, for one of
+    INSTALLED_FIGURES, the installer's own figure, checked the same way (release 4.6: the documents at once, 8), the
+    file's default read and checked all the same. InstallError when a figure is missing, given more than once or
+    malformed: no container is started without both."""
     from decimal import Decimal, InvalidOperation
 
     text = source if source is not None else SETTINGS_SOURCE.read_text(encoding='utf-8')
@@ -3503,6 +3519,11 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
         if not good:
             raise InstallError(f'cptstudio/settings.py gives {name} the default {value!r}, which it would refuse; '
                                'nothing was started.')
+        figures[f'CPT_STUDIO_{name}'] = value
+    for name, value in INSTALLED_FIGURES.items():  # release 4.6 (R46-C): the installer's own, in the default's place
+        if name not in CODING_FIGURES or not (value.isascii() and value.isdigit() and int(value) >= 1):
+            raise InstallError(f'The installer gives {name} {value!r}, which no worker would take; nothing was '
+                               'started.')
         figures[f'CPT_STUDIO_{name}'] = value
     return figures
 
