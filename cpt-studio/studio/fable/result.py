@@ -963,7 +963,11 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     held does) and keeps what was written in the round's problems (ANESTHESIA_WRITTEN, after the diagnoses'): it never
     makes the answer Unreadable, and it changes nothing else of the line - its code, units, modifiers, reason, quotes,
     question and second check are as without it. Applied last, so no later rule readies a line it held. Without it a
-    block is never read, and every row is what it was.
+    block is never read, and every row is what it was. The anesthesia build's S6 (the plan's section 5): a reader
+    line's second check also carries, under ANESTHESIA_BLOCK, the anesthesia details the review it shows states
+    (correct_anesthesia), as anesthesia_block reads a line's block - None where that review states none that reads
+    whole -, as its pointers are carried; nothing reads them but the page (studio.customer), so every status, reason,
+    question and hold is as without them.
 
     ``anesthesia`` also keeps waiting lines waiting (S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2; the
     lead's Clarification 2; module docstring): a reader line listed needs_answer, a reader line a review that belongs
@@ -1073,6 +1077,10 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         review = _review(item)
         if diagnoses and 'correct_diagnosis_pointers' in item:  # release 3: for the line's second check, as written
             review['pointers'] = item['correct_diagnosis_pointers']
+        if anesthesia:  # the anesthesia build's S6 (the plan's section 5): the anesthesia details a review states, as
+            # anesthesia_block reads a line's - None for none it states that read whole -, stored on its line's second
+            # check by _second_check when it is the review shown, as the pointers are; read for nothing else
+            review[ANESTHESIA_BLOCK] = anesthesia_block(item.get(CORRECT_ANESTHESIA))
         label, hits = _placement(review, by_label, every)
         if label is not None:
             if diagnoses:  # release 3.2 (D-R32-1): what it states of its line, beside its verdict
@@ -2561,8 +2569,9 @@ def _stated_holds(checker: dict, by_label: dict[str, dict], every: list[dict], c
     a correct_* field left out does (_said): it is no key the form walk requires (_FORM_UNREAD), so a review that leaves
     it out says nothing of the block, never that it agrees. Whatever its verdict - a disagreement leaves a line ready
     only where D-R32-6 carries it -, combine moves only a ready line, to needs_review, its block's own sentences first;
-    nothing of the line changes, and the review's details are not copied anywhere. The date, physical status, mode and
-    procedure a review states are not read (the plan names five fields)."""
+    nothing of the line changes (the anesthesia build's S6: the shown review's details, read whole as a line's block
+    is, are kept on the line's second check for the page alone - never read by a hold or a decision). The date,
+    physical status, mode and procedure a review states are not read here (the plan names five fields)."""
     block_of = {row['line']: block for row, block in zip(codes, blocks)}
     out = {}
     for item in checker.get('reviews') or ():

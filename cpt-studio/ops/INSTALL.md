@@ -782,8 +782,10 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   `--specialty neurosurgery` or `--specialty orthopedic-surgery` (owner direction
   2026-11-22, D390), `--specialty vascular-surgery-vein` (Vascular surgery (vein)),
   `--specialty bariatrics-weight-loss` (Bariatrics (weight loss); owner
-  direction 2026-12-03, D558) or `--specialty ophthalmology-eyes` (Ophthalmology
-  (eyes); owner direction 2026-12-18, D1120) provisions that specialty's own workspace (named after it
+  direction 2026-12-03, D558), `--specialty ophthalmology-eyes` (Ophthalmology
+  (eyes); owner direction 2026-12-18, D1120) or `--specialty anesthesia` (Anesthesia;
+  owner direction 2026-12-16, D960 - a practice of its own, never mixed with another
+  specialty, ruling R2) provisions that specialty's own workspace (named after it
   unless `--workspace-name` says otherwise), with a review agent when
   `--agent-username` names one (earlier installs named them `review-agent-neuro`
   and `review-agent-ortho`; D558's are `review-agent-vein` and
@@ -988,7 +990,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-12-16`), which the server pins (specification 3.6), so that
+  customer-2026-12-19`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1256,7 +1258,7 @@ the worker starts with one.
 | `ICD10` | `CPT_STUDIO_ICD10` | `checker` (release 3.2, D-R32-7; release 3 installed `on`) | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
 | `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
-| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein`, `bariatrics-weight-loss` and `ophthalmology-eyes`, comma-separated with no spaces, each once |
+| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein`, `bariatrics-weight-loss`, `ophthalmology-eyes` and `anesthesia`, comma-separated with no spaces, each once (an anesthesia workspace's answer step is off whatever `AUTO_ANSWER` says, R3-CLIN-2) |
 | `CMS_FACTS` | `CPT_STUDIO_CMS_FACTS` | `checker` (release 4.1, D-R41-5; releases 3.2 to 4 named no value, so settings.py's `off`) | `off`; `checker` (in a round coded with ICD-10 on, the checker is also told CMS's facts for the codes and modifiers the first coder wrote: **Release 4.1's reference facts**, below) |
 | `SPECIALTY_CHECK` (D572) | `CPT_STUDIO_SPECIALTY_CHECK` | `on` | `off` (nothing sent; every request as before); `record` (the specialty check runs and is recorded, and never stops a document - the fallback if the paid check shows too many false stops); `on` (a document that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) |
 
@@ -1416,8 +1418,9 @@ before it started nothing and records none).
 **Every category, and a narrower scope.** Release 3 installs the scope `all`
 (D-X-92): neurosurgery and orthopedic surgery have ICD-10 from the install, as
 gastroenterology does, and so does a category added later, with no change of
-the scope; vascular surgery (vein) and bariatrics (weight loss) (D558) and
-ophthalmology (eyes) (D1120) have it from their provisioning, as the others do. No category has the answer step: release 3 installs `AUTO_ANSWER`
+the scope; vascular surgery (vein) and bariatrics (weight loss) (D558),
+ophthalmology (eyes) (D1120) and anesthesia (D960; its rounds marked `anesthesia@1`
+and sent the anesthesia texts, ruling R1) have it from their provisioning, as the others do. No category has the answer step: release 3 installs `AUTO_ANSWER`
 `off` (D-X-140 (3)), so it starts in none of them until a reviewed change turns
 it on (**By setting**, above), and then in every category the scope holds.
 Accuracy is measured on gastroenterology's documents; the
@@ -2357,8 +2360,8 @@ recomputes every state.
   remove the container (`docker rm`).
 - Rotating the two passwords: `--phase provision --owner-username … --reset-passwords`,
   with `--specialty neurosurgery`, `--specialty orthopedic-surgery`, `--specialty
-  vascular-surgery-vein`, `--specialty bariatrics-weight-loss` or `--specialty
-  ophthalmology-eyes` (and that
+  vascular-surgery-vein`, `--specialty bariatrics-weight-loss`, `--specialty
+  ophthalmology-eyes` or `--specialty anesthesia` (and that
   specialty's owner and agent) for those workspaces, and `--workspace-name` for
   any workspace, Gastroenterology's included, that was given its own name. The installer keeps one
   workspace per specialty, its pair of files naming it; a second workspace of a

@@ -37,6 +37,14 @@ CPT® codes"), the draft's heading and row caption ("CPT® suggestions", "CPT® 
 with no code - and the AMA's line on every page, which studio.physician_pdf draws (studio.ama). "CPT STUDIO" and the
 footer's "CPT-<ref>" name the product and the encounter, not the code set, and keep none. The format labels stay
 @3 and @4: they name what a report holds, and the line is a fixed notice of every report, as the synthetic footer is.
+
+The anesthesia build's S6 (the plan's section 7; ruling R1): a code line of an anesthesia round prints, after its
+release-3 lines, its anesthesia details in the page's words (_anesthesia_words: the clinician's role, the kind, the time
+segments, the minutes - never units or time units, R3 (a) and (b) -, the physical status as written, the anesthetic,
+the line it is an add-on to and its date), CMS's base units of its code beside a Medicare claim, and the second
+check's details where they differ - never a quotation, so the approved report's Excel file can carry every line -; its
+reason opens with CPT Studio's own (studio.customer.code_reason, S2's R3-CLIN-5). A report that prints any of it - or
+a CPT Studio reason on a code line - is cpt-studio-customer-export@5; every other report is @3 or @4 exactly as before.
 """
 from __future__ import annotations
 
@@ -48,6 +56,22 @@ from . import physician_pdf as pdf
 DRAFT, APPROVED = models.ExportArtifact.DRAFT, models.ExportArtifact.APPROVED
 FORMAT_VERSION = 'cpt-studio-customer-export@3'  # release 2's: a report with no release-3 content (U-Q4)
 FORMAT_VERSION_R3 = 'cpt-studio-customer-export@4'  # a report that prints release 3's content (R3-17)
+FORMAT_VERSION_ANESTHESIA = 'cpt-studio-customer-export@5'  # the anesthesia build's S6: it prints anesthesia content
+# The anesthesia build's S6: a code line's anesthesia details in the page's own words (studio/static/studio/app.js
+# ANESTHESIA_KINDS, ANESTHESIA_ROLES, ANESTHETIC_MODES, MINUTES_NOT_GIVEN; tests/test_anesthesia_surfaces.py holds the
+# two equal), each line opening with its prefix, which the Excel file's cells rebuild
+ANESTHESIA_KIND_WORDS = {'time': 'Paid by anesthesia time', 'no_time': 'No anesthesia time',
+                         'qualifying': 'Qualifying circumstance', 'separate': 'Reported apart from the anesthesia'}
+ANESTHESIA_ROLE_WORDS = {'anesthesiologist': 'Anesthesiologist', 'crna': 'Nurse anesthetist (CRNA)',
+                         'anesthesiologist_assistant': 'Anesthesiologist assistant',
+                         'not_documented': "Clinician's role not documented"}
+ANESTHETIC_MODE_WORDS = {'general': 'General anesthesia', 'spinal': 'Spinal', 'epidural': 'Epidural',
+                         'peripheral_block': 'Peripheral block', 'mac': 'Monitored anesthesia care',
+                         'other': 'Another anesthetic', 'not_documented': 'Anesthetic not documented'}
+MINUTES_NOT_GIVEN = 'Minutes not given'
+ANESTHESIA_PREFIX = 'Anesthesia: '
+BASE_UNITS_PREFIX = 'CMS base units (Medicare): '
+SECOND_ANESTHESIA_PREFIX = "Second check's anesthesia details: "
 AGENT_LINE = 'Agent-executed synthetic review — not clinical approval'
 SYNTHETIC_FOOTER = 'Synthetic data · Not for billing or claims'
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
@@ -254,6 +278,15 @@ def _reviewers(decided) -> str | None:
     return ', '.join(label for _, label in members) if members else None
 
 
+def _format_version(items, shown3: bool, r3) -> str:
+    """The report's format label: @5 when it prints anesthesia content (the anesthesia build's S6: a code line's
+    anesthesia words, or a CPT Studio reason on a code line - exports.release_3_snapshot's 'studio_reasons'), else @4
+    with release 3's content printed, else release 2's @3 (U-Q4)."""
+    if any(_anesthesia_words(item) for item in items) or r3.get('studio_reasons'):
+        return FORMAT_VERSION_ANESTHESIA
+    return FORMAT_VERSION_R3 if shown3 else FORMAT_VERSION
+
+
 def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianReport:
     """The report for ``snap`` (exports.snapshot of ``round_``); ``all_lines`` is how many code lines the round has."""
     kind = snap['kind']
@@ -283,7 +316,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
             details = [when(decision.created_at), f'Line {item["line"]} · {_modifier_words(item["modifiers"])}']
             if decision.reviewer_kind == models.User.AGENT:
                 details.append(AGENT_LINE)
-            details += _line_words(extras.get(item['line']))
+            details += _line_words(extras.get(item['line'])) + _anesthesia_words(item)
             row = pdf.CodeRow(code=item['code'], caption='Approved code', label=f'Approved by {_label(decision.reviewer)}',
                               details=tuple(details), status='Approved')
         else:
@@ -293,7 +326,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
             if decision is not None and decision.action == models.CodeDecision.APPROVE \
                     and decision.reviewer_kind == models.User.AGENT:
                 details.append(AGENT_LINE)
-            details += _line_words(extras.get(item['line']))
+            details += _line_words(extras.get(item['line'])) + _anesthesia_words(item)
             row = pdf.CodeRow(code=item['code'], caption='CPT® suggestion', label=item['status_label'],
                               details=tuple(details), status=_row_state(item))
         rows.append(pdf.CodeRow(
@@ -404,7 +437,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
              _excerpt_scope(sourced, quoted, index),
              ('Prepared', f'{when(as_of) or "Not recorded"} by {_named(snap["generated_by"])}', False),
              *((_corrected_scope(corrected),) if corrected else ()),
-             ('Report format', f'PDF · {FORMAT_VERSION_R3 if shown3 else FORMAT_VERSION}', False))
+             ('Report format', f'PDF · {_format_version(items, shown3, r3)}', False))
     identity = f'{title} · {ref} · Coding review {number}'
     agent_closing = ''
     if kind == APPROVED and agent_approvals:
@@ -470,6 +503,46 @@ def _line_words(extra) -> list:
         out.append(extra['fact'])
     if extra.get('chosen'):
         out.append(CHOSEN_LINE)
+    return out
+
+
+def minutes_words(minutes) -> str:
+    """A block's minutes as the page says them: '27 minutes', '1 minute', or MINUTES_NOT_GIVEN."""
+    if type(minutes) is int and minutes >= 0:
+        return f'{minutes} {"minute" if minutes == 1 else "minutes"}'
+    return MINUTES_NOT_GIVEN
+
+
+def anesthesia_details(block) -> str:
+    """A block (studio.customer.anesthesia_json's) in words, as the page's anesthesiaWords gives them, in the block's
+    order: the clinician's role, the kind, the time segments ('08:02 to 08:29', joined by commas), the minutes (on a time
+    line, or where given), 'physical status' and the status as written, the anesthetic, 'add-on to' the line, the date;
+    each value the server's, a value outside its words left out."""
+    times = ', '.join(f'{item.get("start")} to {item.get("stop")}' for item in block.get('segments') or ()
+                      if isinstance(item, dict))
+    minutes = block.get('minutes')
+    status = block.get('physical_status')
+    parts = (ANESTHESIA_ROLE_WORDS.get(block.get('role'), ''), ANESTHESIA_KIND_WORDS.get(block.get('kind'), ''),
+             times, minutes_words(minutes) if block.get('kind') == 'time' or type(minutes) is int else '',
+             f'physical status {said(status).strip()}' if present(status) else '',
+             ANESTHETIC_MODE_WORDS.get(block.get('mode'), ''),
+             f'add-on to {block["add_on_to"]}' if isinstance(block.get('add_on_to'), str) else '',
+             block['date'] if isinstance(block.get('date'), str) else '')
+    return ' · '.join(part for part in parts if part)
+
+
+def _anesthesia_words(item) -> list:
+    """What a code line of an anesthesia round prints after its release-3 lines (module docstring): its details, CMS's
+    base units of its code (a Medicare claim's), and the second check's details where they differ; [] for a line with
+    none of them - every line of every other round."""
+    out = []
+    mine, theirs = item.get(customer.fable_result.ANESTHESIA_BLOCK), item.get('second_check_anesthesia')
+    if isinstance(mine, dict):
+        out.append(ANESTHESIA_PREFIX + anesthesia_details(mine))
+    if type(item.get('base_units')) is int:
+        out.append(f'{BASE_UNITS_PREFIX}{item["base_units"]}')
+    if isinstance(theirs, dict):
+        out.append(SECOND_ANESTHESIA_PREFIX + anesthesia_details(theirs))
     return out
 
 

@@ -237,7 +237,14 @@ def stripped(answer, key='codes'):
 
 
 def without(row, *keys):
-    return {key: value for key, value in row.items() if key not in keys}
+    """``row`` without ``keys`` - and, where 'anesthesia' is one of them, without its second check's anesthesia details
+    too: the anesthesia build's S6 keeps the review's stated details there (combine; amended on purpose - every
+    comparison that sets a round's own block aside sets the second check's aside with it, and SecondCheckDetailsTests
+    reads them)."""
+    out = {key: value for key, value in row.items() if key not in keys}
+    if 'anesthesia' in keys and isinstance(out.get('second_check'), dict):
+        out['second_check'] = {key: value for key, value in out['second_check'].items() if key != 'anesthesia'}
+    return out
 
 
 def carrying(line, block):
@@ -4535,7 +4542,10 @@ class StatedReviewTests(SimpleTestCase):
         self.assertEqual(plain['status'], 'ready')  # every other round reads none of it
         self.assertEqual(without(held, 'status', 'studio_reason', 'anesthesia'), without(plain, 'status'))
         self.assertEqual(held['anesthesia'], f.anesthesia())  # the line's own block, never the review's
-        self.assertNotIn('correct_anesthesia', json.dumps(held['second_check']))  # not copied (the surfaces' step)
+        # kept on the second check, read whole as a line's block (the anesthesia build's S6, the surfaces' step;
+        # amended on purpose: S5 copied nothing there)
+        self.assertNotIn('correct_anesthesia', json.dumps(held['second_check']))
+        self.assertEqual(held['second_check']['anesthesia'], result.anesthesia_block(other))
         # a line whose own block does not read is the unread block's rule's alone
         row = self.row(other, block={**f.anesthesia(), 'mode': 'MAC'})
         self.assertEqual((row['status'], row['studio_reason']), ('needs_review', result.ANESTHESIA_UNREAD))

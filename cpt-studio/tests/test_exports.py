@@ -545,12 +545,13 @@ class ExcelTests(ExportCase):
         self.approve('45385')
         first = self.export('approved', 'xlsx')
         self.assertEqual(first.status_code, 201)
-        with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@3'):  # a later release's writer
+        # a later release's writer (the anesthesia build's S6 made this one @3; amended on purpose)
+        with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@4'):
             second = self.export('approved', 'xlsx')
             self.assertEqual(second.status_code, 201)
             self.assertNotEqual(second.json()['id'], first.json()['id'])
             row = models.AuditEvent.objects.get(event='export.created', data__export=second.json()['id'])
-            self.assertEqual(row.data['writer'], 'xlsx-writer@3')
+            self.assertEqual(row.data['writer'], 'xlsx-writer@4')
             self.assertEqual(self.export('approved', 'xlsx').json()['id'], second.json()['id'])  # its own: reused
         # back to this writer (a switch-back): the newest stored file is another writer's and is never answered; this
         # writer's own earlier file, still current by release 3's rule (every stored copy judged newest first, D-X-84),

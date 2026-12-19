@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-16: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-19: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-16';
+const CLIENT_VERSION = 'customer-2026-12-19';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -94,6 +94,12 @@ const DECISION_ID = /^[A-Za-z0-9-]{1,64}$/;
 // wrote them, 0 included (it writes 0 on a code it does not support), and shown as that number: "0 units".
 const UNITS_NOT_GIVEN = 'Units not given';
 const MODIFIERS_NOT_GIVEN = 'Modifiers not given';
+// The anesthesia build's S6 (R1): a line's anesthesia details, the second check's where they differ and CMS's base
+// units (Medicare), as served; nothing computed: minutes, never time units (R3 (b)).
+const ANESTHESIA_KINDS = { time: 'Paid by anesthesia time', no_time: 'No anesthesia time', qualifying: 'Qualifying circumstance', separate: 'Reported apart from the anesthesia' };
+const ANESTHESIA_ROLES = { anesthesiologist: 'Anesthesiologist', crna: 'Nurse anesthetist (CRNA)', anesthesiologist_assistant: 'Anesthesiologist assistant', not_documented: "Clinician's role not documented" };
+const ANESTHETIC_MODES = { general: 'General anesthesia', spinal: 'Spinal', epidural: 'Epidural', peripheral_block: 'Peripheral block', mac: 'Monitored anesthesia care', other: 'Another anesthetic', not_documented: 'Anesthetic not documented' };
+const MINUTES_NOT_GIVEN = 'Minutes not given';
 const REVIEW_COPY = {
   approve: { eyebrow: 'APPROVE', title: 'Make the decision visible.', button: 'Approve code' },
   reject: { eyebrow: 'REJECT', title: 'Leave a clear record.', button: 'Reject code' },
@@ -1148,9 +1154,37 @@ function modifiersLabel(code) {
   return `${modifiers.length === 1 ? 'Modifier' : 'Modifiers'} ${modifiers.join(', ')}`;
 }
 
-// The line as the review dialog states it: its units and its modifiers, so two lines of one code read apart.
+// The line as the review dialog states it: its units (or minutes) and its modifiers, so two lines of one code read apart.
 function lineDetail(code) {
-  return `${unitsLabel(code?.units)} · ${modifiersLabel(code)}`;
+  return `${amountLabel(code)} · ${modifiersLabel(code)}`;
+}
+
+function minutesLabel(minutes) {
+  return Number.isInteger(minutes) && minutes >= 0 ? plural(minutes, 'minute', 'minutes') : MINUTES_NOT_GIVEN;
+}
+
+// Units, or on a time line whose units are not given (R3 (a)) its minutes.
+function amountLabel(code) {
+  const block = record(code?.anesthesia);
+  return block.kind === 'time' && !(Number.isInteger(code.units) && code.units >= 0) ? minutesLabel(block.minutes) : unitsLabel(code?.units);
+}
+
+function anesthesiaWords(block) {
+  return [lookup(ANESTHESIA_ROLES, block.role, ''), lookup(ANESTHESIA_KINDS, block.kind, ''),
+    objects(block.segments).map(item => `${text(item.start)} to ${text(item.stop)}`).join(', '),
+    block.kind === 'time' || Number.isInteger(block.minutes) ? minutesLabel(block.minutes) : '',
+    text(block.physical_status) && `physical status ${text(block.physical_status)}`, lookup(ANESTHETIC_MODES, block.mode, ''),
+    text(block.add_on_to) && `add-on to ${text(block.add_on_to)}`, text(block.date)].filter(Boolean).join(' · ');
+}
+
+function anesthesiaLines(code) {
+  const mine = record(code?.anesthesia), theirs = record(code?.second_check_anesthesia), procedure = record(mine.procedure);
+  const page = Number.isInteger(procedure.page) && procedure.page > 0 ? ` (page ${procedure.page})` : '';
+  const line = (words, kind) => `<p class="${kind}">${escapeHtml(words)}</p>`;
+  return (mine.kind ? line(`Anesthesia: ${anesthesiaWords(mine)}`, 'code-pointers code-anesthesia') : '')
+    + (text(procedure.quote) ? line(`Procedure: "${text(procedure.quote)}"${page}`, 'code-hint') : '')
+    + (Number.isInteger(code?.base_units) ? line(`CMS base units (Medicare): ${code.base_units}`, 'code-hint') : '')
+    + (theirs.kind ? line(`Second check's anesthesia details: ${anesthesiaWords(theirs)}`, 'code-pointers') : '');
 }
 
 // The second check's verdict on one code, and its reason as written. Without a verdict the server's reason opens with
@@ -1942,10 +1976,11 @@ function codeRow(code, doc, position = 0) {
   const question = text(code.question);
   const actions = allowedActions(code, doc);
   return `<li class="code-row" id="code-${rowKey(rowRef(code, position, doc))}" tabindex="-1" data-code="${escapeHtml(code.code)}" data-line="${escapeHtml(lineOf(code, doc))}" data-status="${escapeHtml(codeStatus(code).key)}"${decision ? ` data-decision="${escapeHtml(decision.action)}"` : ''} data-units="${escapeHtml(Number.isInteger(code.units) && code.units >= 0 ? code.units : '')}" data-modifiers="${escapeHtml((modifiersOf(code) || []).join(' '))}">`
-    + `<div class="code-head"><span class="code-number">${escapeHtml(code.code)}</span><span class="code-units">${escapeHtml(unitsLabel(code.units))}</span><span class="code-modifiers">${escapeHtml(modifiersLabel(code))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
+    + `<div class="code-head"><span class="code-number">${escapeHtml(code.code)}</span><span class="code-units">${escapeHtml(amountLabel(code))}</span><span class="code-modifiers">${escapeHtml(modifiersLabel(code))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
     + `<div class="code-descriptor"><span class="code-label">${escapeHtml(DESCRIPTOR_LABEL)}</span><p>${escapeHtml(DESCRIPTOR_NOTE)}</p></div>`
     + `<div class="code-why"><span class="code-label">${escapeHtml(REASON_LABEL)}</span><p class="code-reason">${escapeHtml(text(code.reason) || 'No reason was given for this code.')}</p></div>`
     + pointersLine(code, doc)
+    + anesthesiaLines(code)
     + `<p class="code-check" data-check="${check.verdict}">${icon(check.verdict === 'agrees' ? 'circle-check' : 'info')}<span><strong>${escapeHtml(check.label)}</strong>${check.reason ? ` ${escapeHtml(check.reason)}` : ''}</span></p>`
     + (question ? `<p class="code-question">${icon('help')}<span>${escapeHtml(question)}</span></p>` : '')
     + codeQuotes(code, doc, position)
@@ -6001,6 +6036,8 @@ if (typeof module === 'object' && module.exports) {
     pollDelay, parseRoute, isClientOutdated, errorText, newClientKey, durationText, clockOffset, elapsedText, findPassage,
     canReview, stateLabel, codesOf, lineOf, roundNumber, findLine, questionsOf, answersOf, notesOf, progressPhase, isBusy,
     shouldPoll, codeStatus, currentDecision, shownStatus, unitsLabel, modifiersLabel, lineDetail, secondCheck, quotesOf,
+    minutesLabel, amountLabel, anesthesiaWords, anesthesiaLines, ANESTHESIA_KINDS, ANESTHESIA_ROLES, ANESTHETIC_MODES,
+    MINUTES_NOT_GIVEN,
     quoteKey, viewerUrl, viewerKind, allowedActions, decisionTarget, decisionBody, answersPayload, insuranceLabel,
     insuranceText, tallyText, exportOffered, readinessText, exportStatusText, emptyCodesText, documentRow, inQueue, listBody,
     listDescription, inviteMarkup, overviewView, documentsView, howItWorksView, messageView, uploadAck, ackView, reviewMeta,

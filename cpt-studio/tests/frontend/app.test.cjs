@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-16 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-19 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -275,7 +275,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-16');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-19');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -2827,7 +2827,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-16', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-19', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -12544,4 +12544,71 @@ test('R4.5 (D995): the review dialog of a line whose note names no page shows th
     await app.handleDecision('reject', nothing.codes[0].line, fakeElement());
     assert.deepEqual(shown(), [UNCITED_NOTE.text, false], 'no warning: the note alone');
   });
+});
+
+// --- the anesthesia build's S6 (ruling R1; the plan's section 7; S2's R3-CLIN-5) -------------------------------------
+// A line's anesthesia details as served (code.anesthesia), the second check's where they differ
+// (code.second_check_anesthesia) and CMS's base units on a Medicare claim (code.base_units): drawn after the line's
+// pointers, in words, nothing computed; on a time line whose units are not given, its minutes stand in their place.
+// Synthetic values in the code shape, never coding advice.
+const S6_BLOCK = {
+  kind: 'time', role: 'crna', add_on_to: null, date: '2026-11-02', segments: [{ start: '08:02', stop: '08:29' }],
+  minutes: 27, physical_status: 'P2', mode: 'mac', procedure: { quote: 'Screening colonoscopy to the cecum', page: 1 },
+};
+function anesthesiaDoc() {
+  const doc = clone(fixture('encounter-ready.json'));
+  Object.assign(doc.codes[0], { units: null, anesthesia: clone(S6_BLOCK), base_units: 5,
+    second_check_anesthesia: { ...clone(S6_BLOCK), segments: [{ start: '08:04', stop: '08:29' }], minutes: 25, procedure: null } });
+  Object.assign(doc.codes[1], { anesthesia: { ...clone(S6_BLOCK), kind: 'separate', segments: [], minutes: null, procedure: null } });
+  return doc;
+}
+
+test('S6: a time line shows its minutes where its units are not given, the review dialog too, and every other line its units', () => {
+  const doc = anesthesiaDoc();
+  const rows = dom(render(doc)).all('li.code-row');
+  assert.equal(rows[0].one('.code-units').text, '27 minutes');
+  assert.equal(app.lineDetail(doc.codes[0]), `27 minutes · ${app.modifiersLabel(doc.codes[0])}`);
+  assert.equal(rows[1].one('.code-units').text, app.unitsLabel(doc.codes[1].units), 'a line of no time keeps its units');
+  // a time line whose minutes are not given says so, never a number; one that gives units shows its units
+  assert.equal(app.amountLabel({ units: null, anesthesia: { ...S6_BLOCK, minutes: null } }), app.MINUTES_NOT_GIVEN);
+  assert.equal(app.amountLabel({ units: 3, anesthesia: clone(S6_BLOCK) }), '3 units');
+  assert.equal(app.amountLabel({ units: null, anesthesia: null }), 'Units not given');
+  assert.equal(app.minutesLabel(1), '1 minute');
+});
+
+test('S6: the anesthesia lines follow the pointers, in the server\'s words, and only on a line that has them', () => {
+  const doc = anesthesiaDoc();
+  const rows = dom(render(doc)).all('li.code-row');
+  const first = rows[0];
+  const details = first.one('p.code-anesthesia');
+  assert.equal(details.text, 'Anesthesia: Nurse anesthetist (CRNA) · Paid by anesthesia time · 08:02 to 08:29 · 27 minutes · physical status P2 · Monitored anesthesia care · 2026-11-02');
+  const after = first.all('p').map(item => item.text);
+  assert.deepEqual(after.filter(text => /^(Procedure|CMS base units|Second check's anesthesia)/.test(text)), [
+    'Procedure: "Screening colonoscopy to the cecum" (page 1)', 'CMS base units (Medicare): 5',
+    "Second check's anesthesia details: Nurse anesthetist (CRNA) · Paid by anesthesia time · 08:04 to 08:29 · 25 minutes · physical status P2 · Monitored anesthesia care · 2026-11-02"]);
+  // after the reason and before the second check's verdict
+  const html = render(doc);
+  const row = html.slice(html.indexOf(`data-line="${doc.codes[0].line}"`));
+  assert.ok(row.indexOf('code-anesthesia') > row.indexOf('code-reason') && row.indexOf('code-anesthesia') < row.indexOf('code-check'));
+  // a line of no time: its role, kind and anesthetic, no minutes, no base units, no second check's details
+  assert.equal(rows[1].one('p.code-anesthesia').text, 'Anesthesia: Nurse anesthetist (CRNA) · Reported apart from the anesthesia · physical status P2 · Monitored anesthesia care · 2026-11-02');
+  assert.equal(rows[1].all('p').some(item => /^(CMS base units|Second check's anesthesia|Procedure)/.test(item.text)), false);
+  // every other line, and every line of every fixture, draws none of it (the keys null)
+  for (const row of rows.slice(2)) assert.equal(row.one('p.code-anesthesia'), null);
+  for (const name of ENCOUNTERS) assert.equal(render(fixture(name)).includes('code-anesthesia'), false, name);
+});
+
+test('S6: every word is the server\'s value named, a value outside the words is left out, and the text is escaped', () => {
+  assert.deepEqual(Object.keys(app.ANESTHESIA_KINDS), ['time', 'no_time', 'qualifying', 'separate']);
+  assert.deepEqual(Object.keys(app.ANESTHESIA_ROLES), ['anesthesiologist', 'crna', 'anesthesiologist_assistant', 'not_documented']);
+  assert.deepEqual(Object.keys(app.ANESTHETIC_MODES), ['general', 'spinal', 'epidural', 'peripheral_block', 'mac', 'other', 'not_documented']);
+  assert.equal(app.anesthesiaWords({ kind: 'qualifying', role: 'surgeon', mode: 'laughing', segments: 'x', minutes: '27', add_on_to: 'L1' }),
+    'Qualifying circumstance · add-on to L1');
+  const planted = { ...clone(S6_BLOCK), physical_status: '<b>P2</b>', procedure: { quote: '<img src=x>', page: 0 } };
+  const lines = app.anesthesiaLines({ anesthesia: planted, second_check_anesthesia: null, base_units: null });
+  assert.ok(lines.includes('physical status &lt;b&gt;P2&lt;/b&gt;') && lines.includes('&lt;img src=x&gt;'));
+  assert.equal(lines.includes('(page 0)'), false, 'a page that is no page is not named');
+  assert.equal(app.anesthesiaLines({ anesthesia: null, second_check_anesthesia: null, base_units: null }), '');
+  assert.equal(app.anesthesiaLines({ base_units: 6 }), '<p class="code-hint">CMS base units (Medicare): 6</p>');
+  assert.equal(app.anesthesiaLines({ base_units: '6' }), '', 'a base unit that is no whole number is not drawn');
 });

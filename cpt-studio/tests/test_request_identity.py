@@ -823,7 +823,10 @@ RELEASE_3_BLOBS = {
     # line stating other minutes, segments, kind, provider or add_on_to in its correct_anesthesia holds a ready line,
     # read leniently and kept out of the form's gaps; combine with ``anesthesia`` only; no coder request's bytes move
     # and no pin moves; it was 4e4e23f7)
-    'studio/fable/result.py': 'aadbf166f7247b3cbc6354708bb67e837d024609',
+    # (the anesthesia build's S6, 2026-12-19 - the plan's section 5: in an anesthesia round a reader line's second check
+    # also keeps the anesthesia details its shown review states, read whole as a line's block is, for the page alone;
+    # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was aadbf166)
+    'studio/fable/result.py': '45cb0dad4f71b7c5a337d8df62258cb0e23b2dff',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     # (release 4.6, R46-7, 2026-12-18: a token count the API refused keeps what it answered - its status, error type

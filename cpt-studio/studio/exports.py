@@ -147,12 +147,14 @@ def snapshot(encounter, round_, current, kind, user, now) -> dict:
     keys are read exactly as release 2 reads them; 'release_3' holds what release 3 adds (release_3_snapshot)."""
     index = customer.citation_index(round_)
     approved = set(customer.approved_lines(round_, current))
+    # the anesthesia build's S6: the round's base units, read once under the export's lock (a savepoint of its own)
+    units = customer.base_units_of(round_, savepoint=True)
     items = []
     for row in customer.line_rows(round_):
         if kind == APPROVED and row['line'] not in approved:
             continue
         decision = current.get(row['line'])
-        shown = customer.code_json(row, index, decision, can_review=False)
+        shown = customer.code_json(row, index, decision, can_review=False, base_units=units)
         items.append({**shown, 'decided': decision})
     context = round_.context if isinstance(round_.context, dict) else {}
     service_date = context.get('service_date')
@@ -261,8 +263,13 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         # which can be, the practice's typed answers alone. Read as the draft reads it, from the workspace loaded with
         # the document; its state says which way, so the step's switch makes it again (D-X-84)
         offers = customer.answer_step(encounter.workspace)
+    # the anesthesia build's S6: the report's lines whose reason opens with CPT Studio's own (customer.code_reason,
+    # S2's R3-CLIN-5), which the format label reads (physician_report._format_version) - [] for every round no
+    # anesthesia rule held, so every other report's state is as before
+    said = {row['line']: customer.studio_reason_shown(row) for row in customer.line_rows(round_)}
     return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
-            'shown': shown, 'offers': offers, 'pages': customer.page_report(round_, view)}
+            'shown': shown, 'offers': offers, 'pages': customer.page_report(round_, view),
+            'studio_reasons': [item['line'] for item in items if said.get(item['line'])]}
 
 
 def _offered_now(row, round_, found) -> bool:

@@ -65,6 +65,12 @@ warnings (the owner's D956 row 2 and D967) make it customer-2026-12-16, every co
 NEW_BUILD) - since its page draws the document's page check and each line's page note: a page of release 4.4 (the build
 of 2026-12-09, the installed one, now RELEASE_1_BUILD) left open across the install is told to reload, never approving a
 code without being shown that its quotes come from a picture of a page; release 4.3's build joins the builds named
+nowhere but here. The anesthesia build's S6 (the owner's D960) makes it customer-2026-12-19, every copy in one commit -
+the copy list git grep -l of release 4.6's value in the tree (the build of 2026-12-16, which release 4.6 and the
+Ophthalmology (eyes) category kept): the 22 files of VERSION_COPIES, this module and tests/test_bulk_refute17b.py
+(its NEW_BUILD) - since its page draws a code line's anesthesia details and every CPT Studio reason on a code line: a
+page of release 4.6 (the installed one, now RELEASE_1_BUILD) left open across the install is told to reload, never
+approving an anesthesia time line without being shown its minutes; release 4.4's build joins the builds named
 nowhere but here."""
 from __future__ import annotations
 
@@ -89,7 +95,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Dictation's release of table sections and Auto mode (lane B; the lead's D795; the Excel release's was the build of
 # 2026-12-03, D544), kept by the merge of release 4.3 into lane B (D795: the release that lands second keeps its
 # own build): the build every copy names
-CURRENT_BUILD = 'customer-2026-12-16'  # release 4.5's page warnings
+CURRENT_BUILD = 'customer-2026-12-19'  # the anesthesia build's S6 (its surfaces)
 # the bulk upload's first build (REFUTE-9's R9S-2, the lead's D637), named by every copy until repair 17b moved it (the
 # lead's D820 Q2 (8)): never installed, named nowhere but here now
 BULK_FIRST_BUILD = 'customer-2026-12-04'
@@ -101,14 +107,15 @@ BULK_FIRST_BUILD = 'customer-2026-12-04'
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-12-09'  # release 4.4's (Dictation's table sections and Auto mode), installed 2026-12-15
+RELEASE_1_BUILD = 'customer-2026-12-16'  # release 4.5's page warnings, kept by release 4.6 and eyes, installed 2026-12-19
+RELEASE_44_BUILD = 'customer-2026-12-09'  # release 4.4's (Dictation's table sections and Auto mode): named nowhere but here
 RELEASE_43_BUILD = 'customer-2026-12-10'  # release 4.3's, the build before it: named nowhere but here
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
 # release 2's, release 3's, release 4's, release 4.2's (the Excel release's) and release 4.3's, the build before this
 # one (the bulk upload's first build, never installed, between release 4.2's and release 4.3's: the build a
 # switch-back returns to stays last)
 BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
-                 'customer-2026-12-03', BULK_FIRST_BUILD, RELEASE_43_BUILD, RELEASE_1_BUILD)
+                 'customer-2026-12-03', BULK_FIRST_BUILD, RELEASE_43_BUILD, RELEASE_44_BUILD, RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'

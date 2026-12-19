@@ -64,7 +64,11 @@ const RELEASE3 = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys, '
 // carries page_note, null for a round with no page check, as the server serves it
 const R45 = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.document.keys, 'page_check');
 const R45_NOTE = () => (R45 ? { page_note: null } : {});
-const R3_CODE = () => (RELEASE3 ? { diagnoses: [], second_check_diagnoses: null, reference: null, ...R45_NOTE() } : {});
+// THE ANESTHESIA BUILD'S S6: whether the contract lists a code row's anesthesia keys - then each code carries them, null
+// for a line of any other round, as the server serves it
+const ANES = Object.prototype.hasOwnProperty.call(CONTRACT.types.code.keys, 'base_units');
+const ANES_KEYS = () => (ANES ? { anesthesia: null, second_check_anesthesia: null, base_units: null } : {});
+const R3_CODE = () => (RELEASE3 ? { diagnoses: [], second_check_diagnoses: null, reference: null, ...R45_NOTE(), ...ANES_KEYS() } : {});
 // and whether its round lists found_used (lane U's 0c0e52243: how many answers found in the document the round was
 // coded with, a withdrawn one included - the automatic round's banner says it); 0 for none
 const FOUND_USED = RELEASE3 && Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.round.keys, 'found_used');
@@ -2703,9 +2707,9 @@ test('the evidence says per document pass or fail with the reasons of every fail
 });
 
 test('the walk names the current customer build and refuses to upload unless paid requests are accepted', () => {
-  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-16' });
+  assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-12-19' });
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
-  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-16' };"));
+  assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-12-19' };"));
   assert.ok(source.includes('chromium.launch(browserOptions(opts.out))'));  // headless, its downloads inside --out (X1-8)
   assert.equal(walk.browserOptions(scratch()).headless, true);
   const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.' };

@@ -53,12 +53,19 @@ HEADER = 'X-CPT-Studio-Client'
 # lands second keeps its own build, and the installed one is the build before it. So a page of release 4.3 left open
 # across this release's install is told to reload - its Dictation page never signs an Auto pick it draws without
 # its type - and after a switch-back a page of this release meets release 4.3's 409 and reloads into its page.
-# customer-2026-12-16 (release 4.5's page warnings, the owner's D956 row 2 and D967; studio/pagecheck.py): the build
+# The build of 2026-12-16 (release 4.5's page warnings, the owner's D956 row 2 and D967; studio/pagecheck.py): the build
 # that draws the document's "Pages to check" panel, each line's page note and the review dialog's (document.page_check,
 # page_note), so a page of release 4.4 (the build of 2026-12-09, the installed one) left open across this install is
 # told to reload and never approves a code without being shown that its quotes come from a picture of a page; after a
-# switch-back a page of this release meets release 4.4's 409 and reloads into release 4.4's page.
-VERSION = 'customer-2026-12-16'
+# switch-back a page of this release meets release 4.4's 409 and reloads into release 4.4's page. Releases 4.6 and the
+# Ophthalmology (eyes) category kept it.
+# customer-2026-12-19 (the anesthesia build's S6, the owner's D960; rulings R1 to R3): the build that draws a code
+# line's anesthesia details - its minutes in the place of units not given on a time line, the second check's details
+# where they differ, CMS's base units on a Medicare claim - and every CPT Studio reason on a code line (S2's R3-CLIN-5),
+# so a page of release 4.6 (the build of 2026-12-16, the installed one) left open across this install is told to
+# reload and never approves an anesthesia time line without being shown its minutes; after a switch-back a page of
+# this release meets release 4.6's 409 and reloads into release 4.6's page.
+VERSION = 'customer-2026-12-19'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 

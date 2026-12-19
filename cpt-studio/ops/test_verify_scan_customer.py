@@ -171,7 +171,8 @@ def encounter_json() -> dict:
                    'decision': {**({'id': DECISION_ID} if DECISION_IDS else {}), 'action': 'approve', 'by': 'Review agent',
                                 'at': '2026-11-20T07:52:10Z', 'note': ''},
                    'allowed_actions': ['revoke'], 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None,
-                   'page_note': None}],  # release 4.5
+                   'page_note': None,  # release 4.5
+                   'anesthesia': None, 'second_check_anesthesia': None, 'base_units': None}],  # the anesthesia S6
         'diagnoses': [], 'questions': [], 'answers': [], 'notes': [],
         'readiness': {'draft': True, 'approved': True, 'blockers': []},
         'reports': [{'id': DRAFT_ID, 'kind': 'draft', 'fmt': 'txt', 'filename': 'synthetic-egd-draft.txt',

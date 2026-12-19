@@ -25,11 +25,19 @@ lists the answers this coding review used, that they are in the PDF, with its ad
 passages and typed words, like quotations and reasons, are the PDF's alone. A report with none of release 3's content
 gives the same file with columns L to N empty and the third sheet saying it lists no diagnosis.
 
+The anesthesia build's S6, the third writer (WRITER @3; columns appended, never reordered, D-X-26): each code row also
+holds, in columns O to R, the anesthesia lines the PDF prints under it (physician_report._anesthesia_words) - the line's
+anesthesia details in the PDF's words, its minutes as a number, CMS's base units of its code as a number (a Medicare
+claim's), and the second check's details where they differ - each line rebuilt from its cells and compared whole, so a
+line this layout cannot carry refuses the file (line-notes-differ). A report with none of it gives the same file as
+before with columns O to R empty but their headers, under the new writer's name.
+
 A text cell is the PDF's printed form of its value: clean_text, then the white space a ReportLab Paragraph prints
 (ReportLab's own strip and split, so the two cannot drift), then only the characters XML 1.0 forbids replaced by U+FFFD
 (an "About" row then says so); never cut (a cell over 32,767 UTF-16 units refuses the file). Every text cell is an
-inline string with a quote prefix and no formula exists anywhere; numbers are only No., Units of one to fifteen digits
-and About's two counts, so a code keeps its leading zeros. Eight parts, no metadata part, the zip's entries stored with
+inline string with a quote prefix and no formula exists anywhere; numbers are only No., Units of one to fifteen digits,
+an anesthesia line's minutes and its code's CMS base units, and About's two counts, so a code keeps its leading
+zeros. Eight parts, no metadata part, the zip's entries stored with
 a fixed time: the same report gives the same bytes, and nothing reads the clock, the locale or the time zone.
 
 problems() is the gate every made file passes before it is stored (exports.render_xlsx): a closed world, which
@@ -61,8 +69,9 @@ SHEET_NAMES = ('Approved codes', 'About this file', 'Approved diagnoses')
 PARTS = ('[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml',
          'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml')
 CELL_LIMIT = 32767  # a cell's text, in UTF-16 code units (Excel's limit)
-# D-X-29: changed by any release that changes the bytes write() makes - @2: release 3's content and release 3.1's line
-WRITER = 'xlsx-writer@2'
+# D-X-29: changed by any release that changes the bytes write() makes - @2: release 3's content and release 3.1's line;
+# @3: the anesthesia build's S6, columns O to R
+WRITER = 'xlsx-writer@3'
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -72,10 +81,12 @@ PACKAGE_RELS = 'http://schemas.openxmlformats.org/package/2006/relationships'
 HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
 BOLD, TEXT, NUMBER = 1, 2, 3  # the cellXfs a cell names
-# The ® names the code set (release 3.1, R4-7); L to N are release 3's, appended (D-X-26)
+# The ® names the code set (release 3.1, R4-7); L to N are release 3's, O to R the anesthesia build's (S6), each
+# appended (D-X-26)
 HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
-           'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes')
-WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60)  # None: D's width follows its values (units_width)
+           'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes',
+           'Anesthesia', 'Anesthesia minutes', 'CMS base units (Medicare)', "Second check's anesthesia details")
+WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60, 60, 12, 14, 60)  # None: D's follows its values
 ABOUT_WIDTHS = (34, 100)
 # The third sheet (release 3, R3-17): one row per approved diagnosis, as the PDF's Diagnoses section lists it; its No.
 # is the PDF's number of that row, which continues the code rows' (a report of three codes numbers its diagnoses 4, 5..)
@@ -278,6 +289,28 @@ def _line_words(parts) -> list:
     return ([POINTERS_PREFIX + pointers] if pointers else []) + ([SECOND_PREFIX + second] if second else []) + rest
 
 
+def anesthesia_parts(item) -> tuple:
+    """(the line's anesthesia details in words, its minutes, its code's CMS base units, the second check's details in
+    words) of a snapshot item - the cells O to R hold, '' or None where it has none - built with physician_report's own
+    helpers (the anesthesia build's S6)."""
+    mine = item.get(physician_report.customer.fable_result.ANESTHESIA_BLOCK)
+    theirs = item.get('second_check_anesthesia')
+    minutes = mine.get('minutes') if isinstance(mine, dict) else None
+    return (physician_report.anesthesia_details(mine) if isinstance(mine, dict) else '',
+            minutes if type(minutes) is int and minutes >= 0 else None,
+            item.get('base_units') if type(item.get('base_units')) is int else None,
+            physician_report.anesthesia_details(theirs) if isinstance(theirs, dict) else '')
+
+
+def _anesthesia_lines(parts) -> list:
+    """The anesthesia lines the PDF prints under a code row, rebuilt from anesthesia_parts' cells: what proves the
+    split is whole (the minutes are inside the details' words too, so the number is the words' own)."""
+    details, _minutes, base_units, second = parts
+    return (([physician_report.ANESTHESIA_PREFIX + details] if details else [])
+            + ([f'{physician_report.BASE_UNITS_PREFIX}{base_units}'] if base_units is not None else [])
+            + ([physician_report.SECOND_ANESTHESIA_PREFIX + second] if second else []))
+
+
 def _diagnosis_words(dx) -> tuple:
     """The lines the PDF prints on an approved diagnosis's row, rebuilt from the third sheet's cells (when it was
     approved, its official title, its line and release, the official list's note, the agent's marking), in
@@ -334,8 +367,9 @@ def check(report, items, snapshot_part=None) -> None:
         if not modifiers.startswith(MODIFIERS_PREFIX) or row.details[1] != f'Line {item["line"]} · {modifiers}':
             raise Refused('line-and-modifiers-differ')
         extra = extras.get(item['line'])
-        lines = physician_report._line_words(extra)
-        if list(row.details[base:]) != lines or _line_words(line_parts(extra)) != lines:
+        lines = physician_report._line_words(extra) + physician_report._anesthesia_words(item)
+        if (list(row.details[base:]) != lines
+                or _line_words(line_parts(extra)) + _anesthesia_lines(anesthesia_parts(item)) != lines):
             raise Refused('line-notes-differ')
         if row.evidence_ref not in (f'Evidence {number:02d}', 'No excerpt'):
             raise Refused('evidence-ref-differs')
@@ -451,6 +485,7 @@ class _Layout:
             widest = max(widest, len(units[2] if units[1] == 'number' else self.text(units[2])))
             agent = row.details[2] if decision.reviewer_kind == models.User.AGENT else None
             pointers, second, rest = line_parts(self.extras.get(item['line']))
+            details, minutes, base_units, second_details = anesthesia_parts(item)
             sheet.row((1, 'number', str(number), NUMBER), (2, 'text', row.code, TEXT),
                       (3, 'text', physician_report._modifier_words(item['modifiers'])[len(MODIFIERS_PREFIX):], TEXT),
                       units, (5, 'text', service, TEXT),
@@ -458,7 +493,10 @@ class _Layout:
                       (7, 'text', physician_report.when(decision.created_at), TEXT),
                       (8, 'text', agent, TEXT), (9, 'text', item['line'], TEXT), (10, 'text', encounter, TEXT),
                       (11, 'text', row.evidence_ref, TEXT), (12, 'text', pointers, TEXT), (13, 'text', second, TEXT),
-                      (14, 'text', ' '.join(rest), TEXT))
+                      (14, 'text', ' '.join(rest), TEXT), (15, 'text', details, TEXT),
+                      *(((16, 'number', str(minutes), NUMBER),) if minutes is not None else ()),
+                      *(((17, 'number', str(base_units), NUMBER),) if base_units is not None else ()),
+                      (18, 'text', second_details, TEXT))
         sheet.skip()
         sheet.close(report.footer_note)
         return sheet, units_width(widest)
@@ -540,7 +578,7 @@ class _Layout:
         about.row((1, 'text', report.closing_text, TEXT))
         about.close(report.footer_note)
         widths = tuple(widest if width is None else width for width in WIDTHS)
-        return (_worksheet(codes, 'N', widths, selected=True, frozen=True),
+        return (_worksheet(codes, 'R', widths, selected=True, frozen=True),
                 _worksheet(about, 'B', ABOUT_WIDTHS, selected=False, frozen=False),
                 _worksheet(diagnoses, 'K', DX_WIDTHS, selected=False, frozen=True))
 
@@ -688,17 +726,20 @@ ABOUT_ROWS = (22, 23, 24, 25, 26)
 # The cells _Layout writes, by (t, s): a text cell in bold, a text cell, a number (X1-11, one level down from the rows).
 _BOLD_CELL, _TEXT_CELL, _NUMBER_CELL = ('inlineStr', str(BOLD)), ('inlineStr', str(TEXT)), (None, str(NUMBER))
 _CODE_CELLS = {'A': (_NUMBER_CELL,), 'D': (_NUMBER_CELL, _TEXT_CELL),
-               **{column: (_TEXT_CELL,) for column in 'BCEFGHIJKLMN'}}
+               **{column: (_TEXT_CELL,) for column in 'BCEFGHIJKLMNOR'},
+               **{column: (_NUMBER_CELL,) for column in 'PQ'}}  # the anesthesia build's S6: minutes, base units
 # What the writer always writes there (refutation round 2, gate-0): every column of a code row but C, F and H, whose
 # text is saved free text that can print nothing. About's values are all always there: the strip's and the record's
 # read the not-recorded words when they print nothing (_shown, prints_nothing; inject-1), Approved by among them.
-_CODE_ROW_ALWAYS = frozenset('ABDEGIJK')  # L to N (release 3) hold a line's pointers and notes, which it may not have
+# L to N (release 3) hold a line's pointers and notes, and O to R (the anesthesia build's S6) its anesthesia lines,
+# which it may not have
+_CODE_ROW_ALWAYS = frozenset('ABDEGIJK')
 # A diagnosis row of the third sheet (release 3): its number, then text; always its number, code (the not-recorded words
 # when the coding review's code prints nothing: inject-1), line, approval time and encounter - its letter (none from the
 # 13th on), title, release, member's name, agent marking and note may print nothing
 _DX_CELLS = {'A': (_NUMBER_CELL,), **{column: (_TEXT_CELL,) for column in 'BCDEFGHIJK'}}
 _DX_ROW_ALWAYS = frozenset('ACEHK')
-LAST_COLUMNS = {CODES: 'N', ABOUT: 'B', DIAGNOSES: 'K'}
+LAST_COLUMNS = {CODES: 'R', ABOUT: 'B', DIAGNOSES: 'K'}
 SHEET_WIDTHS = {CODES: WIDTHS, ABOUT: ABOUT_WIDTHS, DIAGNOSES: DX_WIDTHS}
 
 
@@ -853,7 +894,7 @@ def _row_cells(kind: str, count: int, index: int) -> tuple:
     if index == count - 2:  # the AMA's line (release 3.1), whose text the line check reads
         return {'A': (_TEXT_CELL,)}, {'A'}
     if kind in (CODES, DIAGNOSES):
-        headers = 'ABCDEFGHIJKLMN' if kind == CODES else 'ABCDEFGHIJK'
+        headers = 'ABCDEFGHIJKLMNOPQR' if kind == CODES else 'ABCDEFGHIJK'
         if index == 1:  # the title
             return {'A': (_TEXT_CELL,)}, {'A'}
         if index == 2:  # the headers

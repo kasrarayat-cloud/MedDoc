@@ -537,14 +537,14 @@ class MarkedNoteSignedTests(SignedCase):
     def test_a_page_of_release_4_4_left_open_is_told_to_reload_and_never_signs_or_meets_changed(self):
         """The Dictation refutation's refute:signing (LOW): release 4.4's page (the build of 2026-12-09) signs the shown
         text's own sha256 and never reads a cell's `strong`, so on a marked note - whose digest holds its runs - its every
-        Sign was answered CHANGED until a reload by hand, the build it named being this release's too. This release names
-        customer-2026-12-16 (studio.client_contract, every copy moved as the page-warnings branch moved it, 312a36c1f), so
-        that page's Sign of the plain digest is answered client_outdated before any view runs, and nothing is signed or
+        Sign was answered CHANGED until a reload by hand, the build it named being this release's too. This release names a
+        later build (studio.client_contract, every copy moved as the page-warnings branch moved it, 312a36c1f, and by the
+        anesthesia build's surfaces), so that page's Sign of the plain digest is answered client_outdated before any view runs, and nothing is signed or
         written; this release's own build reaches the view (its refusal is the view's own, never client_outdated)."""
         import hashlib
 
         from studio import client_contract
-        from tests.test_cux_client_contract import RELEASE_1_BUILD  # release 4.4's build, the installed one
+        from tests.test_cux_client_contract import RELEASE_1_BUILD  # the build before this one, the installed one
         dictation, _template = self.replayed('table')
         review = self.detail(dictation)['review']
         self.assertTrue(any(cell['strong'] for line in review['lines'] if line['kind'] == 'row' for cell in line['cells']))

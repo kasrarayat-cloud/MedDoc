@@ -277,6 +277,8 @@ RELEASE_3_DIAGNOSIS = ['line', 'letter', 'code', 'title', 'status', 'status_labe
                        'quotes', 'reference', 'decision', 'allowed_actions']
 RELEASE_45_BLOCK = ('page_check',)  # release 4.5 (the page warnings): added to the document's own block
 RELEASE_45_LINE = ('page_note',)  # release 4.5: added to every code and diagnosis row, the document's and each round's
+# the anesthesia build's S6: added to every code row, the document's and each round's (record_bundle.ANESTHESIA_LINE_KEYS)
+ANESTHESIA_LINE = ('anesthesia', 'second_check_anesthesia', 'base_units')
 
 
 def release_3_files(enc, membership, now) -> list:
@@ -302,7 +304,7 @@ def release_3_files(enc, membership, now) -> list:
     for holder in [record['document'], *record['rounds']]:
         for kind in rows:
             for row in holder[kind]:
-                for key in RELEASE_45_LINE:
+                for key in RELEASE_45_LINE + (ANESTHESIA_LINE if kind == 'codes' else ()):
                     del row[key]
                 rows[kind].append(list(row))
     shapes = (list(record), list(record['document']), RELEASE_3_ROUND if round_ is None else list(round_),

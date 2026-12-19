@@ -65,6 +65,12 @@ them; an uncited line's note whatever the check, the lead's D988). They cost no 
 page-warnings refutation, D976): the cap sets them aside with the rest (_without_line, LATER_BLOCK_KEYS and
 LATER_LINE_KEYS), so a document release 4.4 served at the cap is served at it still, its uncited lines' notes
 included.
+
+The anesthesia build's S6 (the plan's section 7): every code row - the document's and each round's - carries the page's
+three new keys (studio.customer.code_json: the line's anesthesia details, the second check's where they differ, CMS's
+base units of its code), null for every line of every other round, and the practice export's manifest lists them with
+each code; codes.csv keeps release 2's columns. They cost no document its bundle either: the cap sets them aside with
+the rest (ANESTHESIA_LINE_KEYS).
 """
 from __future__ import annotations
 
@@ -260,6 +266,8 @@ RELEASE_4_ROUND_KEYS = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: rel
 LATER_DOCUMENT_KEYS = ('date_read',)  # the bulk upload (the lead's D630): a key the document block took after release 3
 LATER_BLOCK_KEYS = ('page_check',)  # release 4.5: a key the document's own block (record.document.document) took
 LATER_LINE_KEYS = ('page_note',)  # release 4.5: a key every code and diagnosis row took, the document's and each round's
+# the anesthesia build's S6: the keys every code row took (customer.code_json), the document's and each round's
+ANESTHESIA_LINE_KEYS = (customer.fable_result.ANESTHESIA_BLOCK, 'second_check_anesthesia', 'base_units')
 
 
 def _rows_without(rows, keys):
@@ -276,8 +284,8 @@ def _without_line(files, record) -> list:
     round block (RELEASE_4_ROUND_KEYS: CONTRACT J7 adds them to the app's payload, which record.json's document is;
     lane SV's refutation round 1, SV-r1-0-0), the bulk upload's in the document block (LATER_DOCUMENT_KEYS) and release
     4.5's page_check in the document's own block and page_note on every code and diagnosis row, the document's and
-    each round's (LATER_BLOCK_KEYS, LATER_LINE_KEYS: the page-warnings refutation, D976); every other file the very same
-    bytes."""
+    each round's (LATER_BLOCK_KEYS, LATER_LINE_KEYS: the page-warnings refutation, D976), and the anesthesia build's on
+    every code row (ANESTHESIA_LINE_KEYS); every other file the very same bytes."""
     document = {key: value for key, value in record['document'].items() if key not in LATER_DOCUMENT_KEYS}
     if isinstance(document.get('round'), dict):
         document = {**document, 'round': {key: value for key, value in document['round'].items()
@@ -285,9 +293,10 @@ def _without_line(files, record) -> list:
     if isinstance(document.get('document'), dict):
         document = {**document, 'document': {key: value for key, value in document['document'].items()
                                              if key not in LATER_BLOCK_KEYS}}
-    document = {key: (_rows_without(value, LATER_LINE_KEYS) if key in ('codes', 'diagnoses') else value)
+    later = LATER_LINE_KEYS + ANESTHESIA_LINE_KEYS
+    document = {key: (_rows_without(value, later) if key in ('codes', 'diagnoses') else value)
                 for key, value in document.items()}
-    rounds = [{key: (_rows_without(value, LATER_LINE_KEYS) if key in ('codes', 'diagnoses') else value)
+    rounds = [{key: (_rows_without(value, later) if key in ('codes', 'diagnoses') else value)
                for key, value in item.items()} if isinstance(item, dict) else item
               for item in record.get('rounds') or ()]
     plain = _json_bytes({key: (document if key == 'document' else rounds if key == 'rounds' else value)
@@ -492,7 +501,9 @@ def _export_into(workspace, root: Path, now) -> dict:
                               'decided_by': (row['decision'] or {}).get('by'),
                               'decided_at': (row['decision'] or {}).get('at'), 'diagnoses': row['diagnoses'],
                               'second_check_diagnoses': row['second_check_diagnoses'],
-                              'fact': (row['reference'] or {}).get('text')})
+                              'fact': (row['reference'] or {}).get('text'),
+                              # the anesthesia build's S6: the manifest's too; codes.csv keeps release 2's columns
+                              **{key: row[key] for key in ANESTHESIA_LINE_KEYS}})
             for row in round_['decisions']:
                 decisions.append({'document': str(encounter.pk), 'round': round_['number'], **row})
             for row in round_['answers']:
