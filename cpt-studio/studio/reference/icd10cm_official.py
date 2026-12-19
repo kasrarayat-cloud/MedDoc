@@ -19,6 +19,22 @@ lookup is deferred from release 4.1 (the lead's D592, D-R41-6 as amended), after
 calling present entries absent - each inside a block headed as CMS's own words (RET-1 to RET-6, RET-8, RET-11). A
 returning lookup must pass that refutation's cases as tests (the build record lists them).
 
+(c) THE INDEX RETURNS, read from the code (D1113's finding, D1118's design, its slices 1 and 2): after every diagnosis's
+    Tabular part, the same diagnoses' Index parts - for each, the Alphabetic Index lines that name its code, or, where
+    none does, the nearest code above it in the Tabular List (studio.reference.icd10cm_index.lines_for: M17.11's part is
+    the lines naming M17.1), each with its main term and every level down to it, its sibling subterms and every subterm
+    below it, its cross-references in CMS's words with what each was resolved to when the Index was compiled. The reader
+    still names no entry: the lines are found from the code the list holds, so nothing the reader wrote chooses them
+    (RET-6, ID-1), and the compiled Index resolves every cross-reference once, by its rules, to one target or to none
+    (RET-1 to RET-5: tests/test_icd10cm_index.py). The archive's four Index files are compiled once a process with its
+    Tabular List, and the compiled tree is given only when its sha256 is icd10cm_index.COMPILED's pin for the archive;
+    an archive without them, or one whose compiled tree is not its pin, gives the Tabular notes alone, under the heading
+    that says so. A line's part longer than INDEX_LINE_CHARS is given without its siblings (a line says so), and when it
+    is longer than that too, not at all (a line says so); a diagnosis's Index part holds at most INDEX_LINES lines and
+    INDEX_PART_CHARS characters (a line names how many more are not given); nothing is ever cut. A round keeps whether its
+    block was given the Index and from which compiled tree (studio.jobs, DX_OFFICIAL's 'index'), so every pass rebuilds
+    the request first built.
+
 Nothing the first coder wrote enters the block but a code the release's list holds, shown as the lists' facts show a
 written code (studio.reference.icd10cm._shown: escaped, at most its WRITTEN_SHOWN characters); a diagnosis whose code
 the list does not hold is left out, and the list's facts, before the block, say what the list says of it (the
@@ -56,6 +72,7 @@ from typing import Optional
 
 from django.conf import settings
 
+from studio.reference import icd10cm_index
 from studio.reference.icd10cm import _shown
 
 log = logging.getLogger(__name__)
@@ -76,7 +93,7 @@ TABLES = {
                'sha256': '37baa476323714be16f95c9b2c96812bf6f3623d9f15188866e584dc529b0298', 'year': '2027',
                'url': 'https://www.cms.gov/files/zip/2027-code-tables-tabular-index.zip'},
 }
-MEMBER = 'Table and Index/icd10cm_tabular_{year}.xml'  # the Tabular List: the one member read (the Index deferred, D592)
+MEMBER = 'Table and Index/icd10cm_tabular_{year}.xml'  # the Tabular List (the Index's four files: icd10cm_index.MEMBER)
 NOTE_KINDS = (('includes', 'Includes'), ('inclusionTerm', 'Inclusion terms'), ('excludes1', 'Excludes1'),
               ('excludes2', 'Excludes2'), ('codeFirst', 'Code first'), ('useAdditionalCode', 'Use additional code'),
               ('codeAlso', 'Code also'), ('notes', 'Note'), ('sevenChrNote', 'Seventh character'))
@@ -97,8 +114,37 @@ TOO_LONG = ('{line} {code}: the Tabular List on its code is longer than this blo
             'given.')
 GIVEN_ABOVE = '{name}: as given above'
 OVER_BOUND = '{lines}: the Tabular List on its code not given - the block has reached its bound of {bound} characters.'
-LABELS = (HEADING, HEADING_NOTES, GUIDELINES_LINE, NOTES_HEAD, NOTES_NONE, TOO_LONG, GIVEN_ABOVE, OVER_BOUND)
+# (c) the Index's parts (D1118): the heading that says they follow, and each diagnosis's part's lines
+HEADING_INDEX = ("Official ICD-10-CM text for the date of service {day} (CMS's own words; the release in force, "
+                 "{release}): the Official Guidelines' sections below, then, for each of the first coder's diagnoses "
+                 "whose code this release's list holds, the Tabular List's instructional notes on its code under its "
+                 "line, or a line saying they are not given; then, for each of them, the Alphabetic Index lines that "
+                 "name its code - or, where none does, the nearest code above it in the Tabular List - each with its "
+                 "main term and every level down to it, its sibling subterms and every subterm below it (the line "
+                 "itself marked *), cross-references in the Index's words with what each names in brackets, or a line "
+                 "saying they are not given - reference, not advice.")
+INDEX_HEAD = '{line} {code}, the Alphabetic Index lines that name {named}:'
+# what INDEX_HEAD says its lines name (icd10cm_index.lines_for's how): the code itself, the codes below it (a category
+# or subcategory no line names), or the nearest code above it
+INDEX_NAMED = {'code': '{named}', 'below': 'the codes below it ({named}), as no line names it',
+               'above': '{named}, the nearest code above it that a line of the Index names'}
+INDEX_BELOW_NAMED = 12  # the codes below it INDEX_HEAD names at most (the rest counted)
+INDEX_NONE = ('{line} {code}: no line of the Alphabetic Index names its code, a code below it or a code above it in the '
+              'Tabular List.')
+INDEX_NO_SIBLINGS = '  (its sibling subterms are not given: with them this line is longer than this block gives)'
+INDEX_LINE_TOO_LONG = ('{where}: with every subterm below it, this line is longer than this block gives ({chars} '
+                       'characters) and is not given.')
+INDEX_MORE = ('{count} more of its Alphabetic Index lines are not given: this block gives at most {lines} lines and '
+              '{chars} characters a diagnosis.')
+INDEX_OVER_BOUND = ('{lines}: the Alphabetic Index on its code not given - the block has reached its bound of {bound} '
+                    'characters.')
+LABELS = (HEADING, HEADING_NOTES, GUIDELINES_LINE, NOTES_HEAD, NOTES_NONE, TOO_LONG, GIVEN_ABOVE, OVER_BOUND,
+          HEADING_INDEX, INDEX_HEAD, *INDEX_NAMED.values(), INDEX_NONE, INDEX_NO_SIBLINGS, INDEX_LINE_TOO_LONG,
+          INDEX_MORE, INDEX_OVER_BOUND)
 MAX_BLOCK_CHARS = 100000  # the whole block's bound, the line naming the diagnoses it leaves out included
+INDEX_LINE_CHARS = 6000  # one Index line's part, its siblings and every subterm below it included
+INDEX_LINES = 8  # the Index lines a diagnosis's part gives at most
+INDEX_PART_CHARS = 16000  # a diagnosis's Index part, its head and its lines
 
 
 def fiscal_year(version: str) -> Optional[str]:
@@ -232,13 +278,41 @@ def _read(version: str, pinned: dict, path: Path, state) -> Optional[dict]:
         return None
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = set(archive.namelist())
             members = {'tabular': archive.read(MEMBER.format(year=pinned['year']))}
+            for book, _letter, _name in icd10cm_index.BOOKS:
+                member = icd10cm_index.MEMBER.format(kind=book, year=pinned['year'])
+                if member in names:
+                    members[book] = archive.read(member)
         del data
-        return {**parse_tables(members), 'sha256': pinned['sha256']}
+        found = {**parse_tables(members), 'sha256': pinned['sha256']}
     except (KeyError, zipfile.BadZipFile, ET.ParseError) as exc:  # the pinned bytes themselves: the same every read
         log.warning('the ICD-10-CM Table-and-Index archive of %s could not be parsed (%s)', version, type(exc).__name__)
         _MISSED[version] = state
         return None
+    found['index'] = compiled_index(members, found['chains'], pinned['sha256'], version)
+    return found
+
+
+def compiled_index(members: dict, chains: dict, sha256: str, version: str = ''):
+    """The archive's compiled Index (icd10cm_index.compile_members, against its Tabular List's ``chains``), or None - an
+    archive without the Index's four files, one whose files do not parse, or one whose compiled tree is not the pin
+    icd10cm_index.COMPILED holds for the archive's ``sha256`` (each logged): the Tabular notes are given either way."""
+    if any(book not in members for book, _letter, _name in icd10cm_index.BOOKS):
+        log.info('the ICD-10-CM Table-and-Index archive of %s holds no Alphabetic Index: its Tabular List alone is read',
+                 version)
+        return None
+    try:
+        compiled = icd10cm_index.compile_members(members, chains)
+    except (ET.ParseError, ValueError, KeyError, IndexError) as exc:
+        log.warning('the ICD-10-CM Alphabetic Index of %s could not be compiled (%s): not given', version,
+                    type(exc).__name__)
+        return None
+    if compiled.sha256 != icd10cm_index.COMPILED.get(sha256):
+        log.warning('the ICD-10-CM Alphabetic Index of %s compiled to %s, not its pin: not given', version,
+                    compiled.sha256[:12])
+        return None
+    return compiled
 
 
 def _forget() -> None:
@@ -283,19 +357,24 @@ def checker_block(rows: list, version: str, day, found: Optional[dict] = None) -
     code as the first coder wrote it, the code's dotted reading)] of the diagnoses whose code the release's list holds
     (studio.jobs._official_rows); each code is written as icd10cm._shown writes it, and the Tabular List read by its
     dotted reading. With no ``found`` or no row, the guidelines alone under HEADING; else HEADING_NOTES, which says the
-    notes follow. A part longer than MAX_PART_CHARS is replaced by TOO_LONG; parts past the block's bound are left out,
-    one OVER_BOUND line naming their lines, and the bound holds with that line. '' when the release has no guidelines
-    file."""
+    notes follow - or, when ``found`` holds the compiled Index ('index': icd10cm_index.Compiled), HEADING_INDEX, which
+    says the Index's parts follow the notes, and after every Tabular part each row's Index part (index_part). A part
+    longer than MAX_PART_CHARS is replaced by TOO_LONG; parts past the block's bound are left out, one OVER_BOUND line
+    naming their lines (and one INDEX_OVER_BOUND line for the Index's), and the bound holds with those lines. '' when the
+    release has no guidelines file."""
     fy = fiscal_year(version)
     book = guidelines(fy) if fy else None
     if book is None:
         return ''
     values = {'day': day.isoformat() if day else 'not given', 'release': version}
     sections = [GUIDELINES_LINE.format(fy=fy, id=section['id'], text=section['text']) for section in book['sections']]
-    lines = [HEADING_NOTES.format(**values)] + sections
-    # room kept for the line that names every row left out, so the block never passes its bound with it (RET-9)
-    reserve = len('\n' + OVER_BOUND.format(lines=', '.join(line for line, _, _ in rows), bound=MAX_BLOCK_CHARS))
-    if found is None or not rows or len('\n'.join(lines)) + reserve > MAX_BLOCK_CHARS:
+    index = found.get('index') if found is not None else None
+    lines = [(HEADING_INDEX if index is not None else HEADING_NOTES).format(**values)] + sections
+    # room kept for the lines that name every row left out, so the block never passes its bound with them (RET-9)
+    named = ', '.join(line for line, _, _ in rows)
+    reserve = len('\n' + OVER_BOUND.format(lines=named, bound=MAX_BLOCK_CHARS))
+    reserve_index = len('\n' + INDEX_OVER_BOUND.format(lines=named, bound=MAX_BLOCK_CHARS)) if index is not None else 0
+    if found is None or not rows or len('\n'.join(lines)) + reserve + reserve_index > MAX_BLOCK_CHARS:
         return '\n'.join([HEADING.format(**values)] + sections)
     given, left_out = set(), []
     for line, code, dotted in rows:
@@ -309,11 +388,58 @@ def checker_block(rows: list, version: str, day, found: Optional[dict] = None) -
             chars = len('\n'.join(part))
             if chars > MAX_PART_CHARS:
                 part, kept = [TOO_LONG.format(line=line, code=shown, chars=chars)], given
-        if len('\n'.join(lines + part)) + reserve > MAX_BLOCK_CHARS:
+        if len('\n'.join(lines + part)) + reserve + reserve_index > MAX_BLOCK_CHARS:
             left_out.append(line)
             continue
         lines += part
         given = kept
     if left_out:
         lines.append(OVER_BOUND.format(lines=', '.join(left_out), bound=MAX_BLOCK_CHARS))
+    if index is not None:  # (c): every diagnosis's Index part after every Tabular part
+        left_out = []
+        for line, code, dotted in rows:
+            part = index_part(found, index, line, _shown(code), dotted)
+            if len('\n'.join(lines + part)) + reserve_index > MAX_BLOCK_CHARS:
+                left_out.append(line)
+                continue
+            lines += part
+        if left_out:
+            lines.append(INDEX_OVER_BOUND.format(lines=', '.join(left_out), bound=MAX_BLOCK_CHARS))
     return '\n'.join(lines)
+
+
+def index_part(found: dict, index, line: str, shown: str, dotted: str) -> list:
+    """One diagnosis's Index part (c): INDEX_HEAD - naming the codes its lines name (icd10cm_index.lines_for: the code,
+    the codes below it, or the nearest code above it; INDEX_NAMED) -, then each line's neighbourhood
+    (icd10cm_index.neighbourhood) in the Index's order: whole when it is no longer than INDEX_LINE_CHARS, else without
+    its siblings (INDEX_NO_SIBLINGS after its first line), else INDEX_LINE_TOO_LONG alone; at most INDEX_LINES lines and
+    INDEX_PART_CHARS characters, the lines past them counted in INDEX_MORE; INDEX_NONE when no line names the code, a
+    code below it or a code above it. ``shown`` is the code as icd10cm._shown writes it; nothing else of the first
+    coder's is read."""
+    how, names, hits = icd10cm_index.lines_for(index, found['chains'], dotted)
+    if not hits:
+        return [INDEX_NONE.format(line=line, code=shown)]
+    listed = ', '.join(names[:INDEX_BELOW_NAMED]) + (f' and {len(names) - INDEX_BELOW_NAMED} more'
+                                                     if len(names) > INDEX_BELOW_NAMED else '')
+    part = [INDEX_HEAD.format(line=line, code=shown, named=INDEX_NAMED[how].format(named=listed))]
+    room = INDEX_PART_CHARS - len('\n' + INDEX_MORE.format(count=len(hits), lines=INDEX_LINES, chars=INDEX_PART_CHARS))
+    given = more = 0
+    for line_id, column in hits:
+        if given == INDEX_LINES:
+            more += 1
+            continue
+        rows = icd10cm_index.neighbourhood(index, line_id, column)
+        if len('\n'.join(rows)) > INDEX_LINE_CHARS:
+            bare = icd10cm_index.neighbourhood(index, line_id, column, siblings=False)
+            rows = bare[:1] + [INDEX_NO_SIBLINGS] + bare[1:]
+            if len('\n'.join(rows)) > INDEX_LINE_CHARS:
+                rows = [INDEX_LINE_TOO_LONG.format(where=icd10cm_index.where(index, line_id, column),
+                                                   chars=len('\n'.join(bare)))]
+        if len('\n'.join(part + rows)) > room:
+            more += 1
+            continue
+        part += rows
+        given += 1
+    if more:
+        part.append(INDEX_MORE.format(count=more, lines=INDEX_LINES, chars=INDEX_PART_CHARS))
+    return part
