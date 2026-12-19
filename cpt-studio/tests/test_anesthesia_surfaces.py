@@ -278,6 +278,13 @@ class BaseUnitsReaderTests(BaseUnitsMixin, TestCase):
         medicare = self.round_of()
         with self.assertNumQueries(0):
             self.assertEqual(base_units.for_round(medicare, date(2026, 10, 5), []), {})
+        # a context that keeps CMS's file for a claim that is not Medicare's (written by any other means: studio.jobs
+        # never keeps it so) shows nothing all the same - a Medicare value is never shown beside another payer's claim
+        crafted = self.round_of()
+        crafted.context = {**crafted.context, 'insurance': 'commercial'}
+        self.assertIsNotNone(base_units.kept_source(crafted.context))
+        with self.assertNumQueries(0):
+            self.assertEqual(base_units.for_round(crafted, date(2026, 10, 5), [TIME]), {})
 
     def test_a_source_not_installed_as_kept_or_not_covering_the_date_and_a_row_of_another_shape_show_nothing(self):
         round_ = self.round_of()
