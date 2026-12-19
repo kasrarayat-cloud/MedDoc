@@ -1,9 +1,9 @@
 """Release 3 (FEATURES-SPEC R3-1; D-F-8, D-F-55; D-X-45, D-X-92): its four settings, and the scope of its two features.
 
-studio.features.for_workspace: for each of the five specialties with the switches off, on and mixed; the scope's own
+studio.features.for_workspace: for each of the six specialties with the switches off, on and mixed; the scope's own
 list deciding (any specialty listed, never gastroenterology by name), as whole slugs (never a part, a prefix or a suffix
 of one, nor one in another case); the scope ('all',) - what release 3 installs (the owner's D459, the lead's D-X-92) -
-giving the switches' values in every workspace that has a category, the five specialties, the test package's own
+giving the switches' values in every workspace that has a category, the six specialties, the test package's own
 category and one added later, whose slug no list holds, with no statement; a workspace with no category, outside either
 scope; the test package's own category, which is outside every scope of slugs; the category's slug and nothing else
 read (the workspace's name, its closed and synthetic marks and the category's name change nothing); no statement of its
@@ -67,9 +67,10 @@ RELEASE_3_VARIABLES = (*FEATURE_VARIABLES, 'CPT_STUDIO_ANSWER_EFFORT')
 READERS_ALLOWED = {'cptstudio/settings.py', 'studio/features.py'}
 # Folders under studio/ and cptstudio/ that are not the tree's own source
 NOT_SOURCE = {'__pycache__'}
-# the owner's D558 (2026-12-03) added the last two, provisioned as the others (provision.SPECIALTIES)
+# the owner's D558 (2026-12-03) added the fourth and fifth and his D1120 (2026-12-18) the sixth, provisioned as the
+# others (provision.SPECIALTIES)
 SPECIALTIES = ('gastroenterology', 'neurosurgery', 'orthopedic-surgery', 'vascular-surgery-vein',
-               'bariatrics-weight-loss')
+               'bariatrics-weight-loss', 'ophthalmology-eyes')
 OFF = ('off', 'off')
 
 
@@ -174,7 +175,7 @@ class ForWorkspaceTests(TestCase):
         self.assertEqual(settings.FEATURE_SPECIALTIES, ('gastroenterology',))
         self.assertEqual(self.in_force(), {'gastroenterology': ('on', 'show'), 'neurosurgery': OFF,
                                            'orthopedic-surgery': OFF, 'vascular-surgery-vein': OFF,
-                                           'bariatrics-weight-loss': OFF})
+                                           'bariatrics-weight-loss': OFF, 'ophthalmology-eyes': OFF})
 
     def test_each_pair_of_values_is_given_in_the_scope_as_set_and_off_outside_it(self):
         for icd10 in ('off', 'on', 'checker'):
@@ -183,13 +184,14 @@ class ForWorkspaceTests(TestCase):
                         override_settings(ICD10=icd10, AUTO_ANSWER=auto_answer):
                     self.assertEqual(self.in_force(), {'gastroenterology': (icd10, auto_answer), 'neurosurgery': OFF,
                                                        'orthopedic-surgery': OFF, 'vascular-surgery-vein': OFF,
-                                                       'bariatrics-weight-loss': OFF})
+                                                       'bariatrics-weight-loss': OFF, 'ophthalmology-eyes': OFF})
 
     def test_the_scope_is_the_list_and_never_gastroenterology_by_name(self):
         on = ('checker', 'auto')
         for listed in (('orthopedic-surgery',), ('neurosurgery',), ('gastroenterology', 'neurosurgery'),
                        ('neurosurgery', 'orthopedic-surgery'), ('vascular-surgery-vein',), ('bariatrics-weight-loss',),
-                       ('orthopedic-surgery', 'bariatrics-weight-loss'), SPECIALTIES):
+                       ('orthopedic-surgery', 'bariatrics-weight-loss'), ('ophthalmology-eyes',),
+                       ('ophthalmology-eyes', 'gastroenterology'), SPECIALTIES):
             with self.subTest(listed=listed), \
                     override_settings(ICD10=on[0], AUTO_ANSWER=on[1], FEATURE_SPECIALTIES=listed):
                 self.assertEqual(self.in_force(), {slug: on if slug in listed else OFF for slug in SPECIALTIES})
@@ -198,7 +200,7 @@ class ForWorkspaceTests(TestCase):
     def test_the_scope_is_whole_slugs_never_a_part_or_a_prefix_of_one(self):
         # the scope is a list of slugs, never text (studio/features.py; refutation round 1 of release 3,
         # F-r1-config-1): a category whose slug is a part of a listed one, starts with one or ends with one (round 2,
-        # F-r2-repairs-1), or differs from one in case only, is outside it - the five specialties' slugs neither
+        # F-r2-repairs-1), or differs from one in case only, is outside it - the six specialties' slugs neither
         # contain, start nor end with one another, and are all lower case, so the tests above cannot tell
         for slug in ('surgery', 'gastro', 'gastroenterology-peds', 'orthopedic-surgery-hand',
                      'pediatric-gastroenterology', 'spine-orthopedic-surgery', 'Gastroenterology'):
@@ -210,7 +212,7 @@ class ForWorkspaceTests(TestCase):
         # and the listed slugs themselves are inside it (the positive control on the same override)
         self.assertEqual(self.in_force(), {'gastroenterology': ('on', 'show'), 'neurosurgery': OFF,
                                            'orthopedic-surgery': ('on', 'show'), 'vascular-surgery-vein': OFF,
-                                           'bariatrics-weight-loss': OFF})
+                                           'bariatrics-weight-loss': OFF, 'ophthalmology-eyes': OFF})
 
     @override_settings(ICD10='on', AUTO_ANSWER='auto')
     def test_a_workspace_with_no_category_has_neither(self):
@@ -221,7 +223,7 @@ class ForWorkspaceTests(TestCase):
 
     def test_the_scope_all_is_every_category_present_and_future(self):
         # the owner's D459, the lead's D-X-92: ('all',) - what release 3 installs - gives the switches' values, as
-        # set, in every workspace that has a category: the five specialties, the test package's own category and a
+        # set, in every workspace that has a category: the six specialties, the test package's own category and a
         # category added later, whose slug no list holds (SPECIALTY_SLUGS, provision.SPECIALTIES); 'off' and 'off'
         # still to a workspace with no category, with no statement
         added = models.Category.objects.create(slug='cardiology', name='Synthetic cardiology',
@@ -342,7 +344,7 @@ class ForWorkspaceTests(TestCase):
                         features.for_workspace(workspace)
 
     def test_every_scope_the_settings_give_is_answered(self):
-        # the refusal's other side: each scope cptstudio/settings.py can give - one or more of the five specialties,
+        # the refusal's other side: each scope cptstudio/settings.py can give - one or more of the six specialties,
         # each once, in any order - is answered, never refused (a refusal here FAILS, it is not an error), and the
         # switches' values come through in it as set
         for size in range(1, len(SPECIALTIES) + 1):
@@ -477,6 +479,7 @@ class SettingsTests(SimpleTestCase):
                        ('orthopedic-surgery', 'neurosurgery', 'gastroenterology'), ('vascular-surgery-vein',),
                        ('bariatrics-weight-loss',),
                        ('bariatrics-weight-loss', 'vascular-surgery-vein', 'gastroenterology'),
+                       ('ophthalmology-eyes',), ('ophthalmology-eyes', 'bariatrics-weight-loss', 'gastroenterology'),
                        SPECIALTIES):
             with self.subTest(listed=listed):
                 read = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=','.join(listed)).FEATURE_SPECIALTIES
@@ -491,7 +494,8 @@ class SettingsTests(SimpleTestCase):
                       'gastroenterology, neurosurgery', ' gastroenterology', 'gastroenterology ',
                       'gastroenterology;neurosurgery', 'gastroenterology neurosurgery', 'orthopedic_surgery',
                       'gastroenterology,cardiology', 'vascular-surgery', 'vascular_surgery_vein', 'bariatrics',
-                      'Bariatrics (weight loss)', 'vascular-surgery-vein,vascular-surgery-vein'):
+                      'Bariatrics (weight loss)', 'vascular-surgery-vein,vascular-surgery-vein', 'ophthalmology',
+                      'eyes', 'ophthalmology_eyes', 'Ophthalmology (eyes)', 'ophthalmology-eyes,ophthalmology-eyes'):
             with self.subTest(refused=value):
                 with self.assertRaisesRegex(RuntimeError, 'CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of'):
                     fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=value)

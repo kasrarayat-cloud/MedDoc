@@ -1,0 +1,24 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Procedure note - selective laser trabeculoplasty
+
+Patient: Ottoline Brannigan-Sato (fictional)
+Synthetic record: SYN-EY-0012
+Date of procedure: 2026-11-19
+Place of service: Office
+Insurance: Medicare
+Physician: Dr. Helena Vasquez-Moreau, MD, Glaucoma (fictional)
+
+Indication
+Primary open-angle glaucoma of both eyes, moderate stage in each eye. The pressure in the treated eye is above target on two drops (24 mmHg today, target 17 mmHg); the fellow eye is at target (16 mmHg). Laser to the treated eye was decided at her visit on 2026-11-05.
+
+Procedure
+Consent signed. Apraclonidine 1% in the treated eye 15 minutes before, then topical proparacaine and a gonioscopy laser lens. Selective laser trabeculoplasty over 360 degrees: 100 spots, not overlapping, at 0.8 to 1.0 mJ, with fine bubbles at about half of the spots. Apraclonidine again afterward.
+
+Pressure in the treated eye one hour later: 21 mmHg. Complications: none.
+
+Plan
+Prednisolone acetate four times a day for four days in the treated eye; continue her glaucoma drops in both eyes; pressure check in six weeks.
+
+Electronically signed: Dr. Helena Vasquez-Moreau, MD (fictional), 2026-11-19 15:45

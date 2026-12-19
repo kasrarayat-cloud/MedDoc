@@ -1,6 +1,6 @@
 {
   "schema": "cpt-studio-verification-manifest@1",
-  "purpose": "Fresh synthetic US gastroenterology, neurosurgery, orthopedic surgery, vascular surgery (vein) and bariatrics (weight loss) documents for verifying the deployed CPT Studio flow: exact evidence, clarification, review decisions, reload persistence and the downloaded reports. The neurosurgery (ns-) and orthopedic surgery (or-) documents cover one subcategory each (owner direction 2026-11-22, D390); the vascular surgery (vein) (vn-) and bariatrics (weight loss) (ba-) documents cover one subject family each, and each variant the direction names (owner direction 2026-12-03, D558), with the author's expected ICD-10-CM codes beside the CPT and HCPCS ones (author_expected_icd10, never adjudicated).",
+  "purpose": "Fresh synthetic US gastroenterology, neurosurgery, orthopedic surgery, vascular surgery (vein), bariatrics (weight loss) and ophthalmology (eyes) documents for verifying the deployed CPT Studio flow: exact evidence, clarification, review decisions, reload persistence and the downloaded reports. The neurosurgery (ns-) and orthopedic surgery (or-) documents cover one subcategory each (owner direction 2026-11-22, D390); the vascular surgery (vein) (vn-) and bariatrics (weight loss) (ba-) documents cover one subject family each, and each variant the direction names (owner direction 2026-12-03, D558), and the ophthalmology (eyes) (ey-) documents the same way (owner direction 2026-12-18, D1120), with the author's expected ICD-10-CM codes beside the CPT and HCPCS ones (author_expected_icd10, never adjudicated).",
   "synthetic_only": true,
   "banner": "SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE",
   "author_expectations": "author_expected_cpt is the document author's expectation, written while authoring these documents. It is NOT independent adjudication, it is never asserted by the verifiers, and it must not be used as accuracy evidence. Accuracy needs independently adjudicated cases withheld from development (ARCHITECTURE.md section 9).",
@@ -5796,6 +5796,1539 @@
             "reason": "No complication of the operation is stated; the narrowing is suspected only."
           }
         ]
+      }
+    },
+    {
+      "id": "ey-01",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Eye examination, new patient",
+      "title": "Comprehensive dilated eye examination of a new patient with type 2 diabetes; no diabetic retinopathy",
+      "kind": "realistic",
+      "source": "documents/ey-01-new-patient-diabetic-eye-examination.txt",
+      "source_sha256": "c6f15df30863613816f0c27ccae116e41dbe1425e0c8829bc806b6113e8a89ff",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-01-new-patient-diabetic-eye-examination.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92004",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "A new patient's comprehensive eye examination: history, general medical observation, the external and dilated fundus examination, confrontation fields and motility, and a plan (a yearly examination and a letter to her internist)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "99204 or another office visit code",
+            "reason": "The visit is documented as an eye examination; the eye examination codes and the office visit codes are two ways to report one visit, never both."
+          },
+          {
+            "what": "92002",
+            "reason": "The examination was comprehensive, with dilation, and started a plan."
+          },
+          {
+            "what": "92015",
+            "reason": "No refraction was performed."
+          },
+          {
+            "what": "92250, 92134 or 92228",
+            "reason": "No photographs or scans were taken."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E11.9",
+            "basis": "Type 2 diabetes with no complication found: no diabetic retinopathy in either eye."
+          },
+          {
+            "code": "Z79.84",
+            "basis": "Long-term use of an oral diabetes medicine (metformin); no insulin."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "E11.3- (diabetes with retinopathy)",
+            "reason": "No retinopathy was found in either eye."
+          },
+          {
+            "what": "Z01.00 or Z01.01",
+            "reason": "An examination for a known condition, diabetes, not a routine eye examination."
+          },
+          {
+            "what": "Z79.4",
+            "reason": "No insulin."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-02",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Eye visit, established patient",
+      "title": "Office visit of an established patient whose dry eye disease of both eyes is worse; a prescription medicine started",
+      "kind": "short",
+      "source": "documents/ey-02-established-visit-dry-eye-disease-worse.txt",
+      "source_sha256": "2195e872636b1e6e43fd3452251f6b172867c1442d8463b8663a7ac827354adf",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-02-established-visit-dry-eye-disease-worse.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "99214",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "An established patient's office visit with moderate medical decision making: one chronic illness that is worse (new corneal staining despite treatment) and prescription drug management (cyclosporine started)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "99213",
+            "reason": "The medical decision making is moderate: a chronic illness that is worse, with prescription drug management."
+          },
+          {
+            "what": "92012 or 92014",
+            "reason": "The eye examination codes are another way to report a visit, never with an office visit code; this note is written to its medical decision making."
+          },
+          {
+            "what": "68761",
+            "reason": "No punctal plug was placed."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H04.123",
+            "basis": "Dry eye syndrome of both eyes."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H16.22- (keratoconjunctivitis sicca)",
+            "reason": "The note names dry eye disease; the corneal staining is how it shows."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-03",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Optical coherence tomography",
+      "title": "Optical coherence tomography of the macula of both eyes, with interpretation, for intermediate dry age-related macular degeneration",
+      "kind": "short",
+      "source": "documents/ey-03-oct-macula-both-eyes-dry-amd-monitoring.txt",
+      "source_sha256": "710b155f3e7c96c1420d36abac66359e590c1d6c188bf191e0441a7739c37cbb",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-03-oct-macula-both-eyes-dry-amd-monitoring.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92134",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Imaging of the retina by optical coherence tomography with the physician's interpretation and report; one unit covers one or both eyes."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "92133",
+            "reason": "The optic nerve was not scanned (and the two scans are not reported together)."
+          },
+          {
+            "what": "92137",
+            "reason": "No angiography by optical coherence tomography."
+          },
+          {
+            "what": "Modifier 50, RT or LT",
+            "reason": "One unit covers both eyes."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "The report alone; no examination is documented."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H35.3132",
+            "basis": "Nonexudative (dry) age-related macular degeneration of both eyes, intermediate stage."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H35.32- (wet macular degeneration)",
+            "reason": "No sign of conversion to the wet form."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-04",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Visual field examination",
+      "title": "Threshold visual fields of both eyes, with interpretation, for a low-risk open-angle glaucoma suspect",
+      "kind": "short",
+      "source": "documents/ey-04-visual-field-both-eyes-glaucoma-suspect.txt",
+      "source_sha256": "306bde7c5ee210940fd930680cbb53262921bcdf921084d172976941282e2361",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-04-visual-field-both-eyes-glaucoma-suspect.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92083",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Extended visual field examination: automated threshold perimetry of the central 24 degrees of each eye, with interpretation and report; one unit for both eyes."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "92082 or 92081",
+            "reason": "A threshold test of the central field is the extended examination."
+          },
+          {
+            "what": "Modifier 50, RT or LT",
+            "reason": "One unit covers both eyes."
+          },
+          {
+            "what": "92133",
+            "reason": "No scan of the optic nerve was taken."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H40.013",
+            "basis": "Open-angle glaucoma suspect with borderline findings, low risk, both eyes, as stated."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H40.11- (primary open-angle glaucoma)",
+            "reason": "Glaucoma is not diagnosed: the fields are full and the patient is followed as a suspect."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-05",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Fundus photography",
+      "title": "Color fundus photographs of the right eye, with interpretation, documenting a choroidal nevus",
+      "kind": "short",
+      "source": "documents/ey-05-fundus-photographs-choroidal-nevus-right-eye.txt",
+      "source_sha256": "5efbaea0a12943dc1432c84b7d1c85d0ebe769af1d067b441b1db483ffab1a62",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-05-fundus-photographs-choroidal-nevus-right-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92250",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Fundus photography with interpretation and report, to document the choroidal lesion; one unit covers one or both eyes."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "Modifier 50",
+            "reason": "One eye was photographed, and one unit covers one or both eyes."
+          },
+          {
+            "what": "92134",
+            "reason": "No optical coherence tomography."
+          },
+          {
+            "what": "76512",
+            "reason": "No ultrasound."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "D31.31",
+            "basis": "A choroidal nevus of the right eye: a benign neoplasm of the right choroid."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "C69.3- (malignant neoplasm of the choroid)",
+            "reason": "Low-risk features; no malignancy is diagnosed."
+          },
+          {
+            "what": "D49.81 (neoplasm of unspecified behavior)",
+            "reason": "The behavior is stated: a benign nevus."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-06",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Angiography",
+      "title": "Fluorescein angiography of both eyes, with interpretation, confirming wet macular degeneration of the left eye",
+      "kind": "realistic",
+      "source": "documents/ey-06-fluorescein-angiography-new-distortion-left-eye.txt",
+      "source_sha256": "50931d3934d151d0a45521184747f36c1d136efb46e47f61e03a53267d8ca22a",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-06-fluorescein-angiography-new-distortion-left-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92235",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Fluorescein angiography with its imaging, interpretation and report; one unit for both eyes."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "92242 or 92240",
+            "reason": "No indocyanine green angiography."
+          },
+          {
+            "what": "92134",
+            "reason": "The optical coherence tomography was done at the visit on 2026-11-09, not today."
+          },
+          {
+            "what": "A code for the dye or its injection",
+            "reason": "Part of the test."
+          },
+          {
+            "what": "67028",
+            "reason": "No injection today; the first is booked for 2026-11-13."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "The report alone; no examination is documented today."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H35.3221",
+            "basis": "Exudative (wet) age-related macular degeneration of the left eye with active choroidal neovascularization."
+          },
+          {
+            "code": "H35.3112",
+            "basis": "Nonexudative (dry) age-related macular degeneration of the right eye, intermediate stage: each eye is coded for its own type and stage."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H35.3132 (dry, both eyes)",
+            "reason": "The left eye is now the wet form."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-07",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Biometry",
+      "title": "Optical biometry of both eyes with the lens power calculation for the right eye, before cataract surgery",
+      "kind": "short",
+      "source": "documents/ey-07-optical-biometry-before-right-cataract-surgery.txt",
+      "source_sha256": "1979606d301917e2512beb88ade2b41b53f4f8654943f760805b20a43b784643",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-07-optical-biometry-before-right-cataract-surgery.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. Payer-dependent: contractors differ on whether this line carries the side; the left eye's own calculation, when it is made, is its professional component alone.",
+        "codes": [
+          {
+            "code": "92136",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Optical biometry with the lens power calculation: both eyes measured at one sitting, and the interpretation and lens calculation made for the right eye, the eye to have surgery."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "A second unit or a second line for the left eye",
+            "reason": "The measurement of both eyes is one technical part, and only the right eye's lens was calculated today."
+          },
+          {
+            "what": "76519",
+            "reason": "The biometry was optical, not by ultrasound."
+          },
+          {
+            "what": "Modifier 50",
+            "reason": "The measurement is not reported once for each eye."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H25.13",
+            "basis": "Age-related nuclear cataract of both eyes: the condition is in both eyes and the right is to be treated first, so the bilateral code is used (ICD-10-CM laterality guideline)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H25.11 (right eye only)",
+            "reason": "Both eyes have the cataract."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-08",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Cataract surgery",
+      "title": "Phacoemulsification of a right nuclear cataract with a lens implant in the bag; ambulatory surgery center; no complex devices",
+      "kind": "realistic",
+      "source": "documents/ey-08-cataract-surgery-right-eye-lens-implant.txt",
+      "source_sha256": "1f50ceb7cb9e0bc15b0a0ee906a9a82f21059fbdc59c5658bcf3d7fabd2cb7ad",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-08-cataract-surgery-right-eye-lens-implant.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "66984",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Cataract removal by phacoemulsification with a posterior chamber lens implanted at the same sitting, right eye; no device or technique of complex surgery was needed (no iris hooks, ring or capsular tension ring). Ninety-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "66982",
+            "reason": "No device or technique of complex cataract surgery was used."
+          },
+          {
+            "what": "66991 or 66989",
+            "reason": "No drainage device was placed."
+          },
+          {
+            "what": "92136",
+            "reason": "The lens calculation was made before the day of surgery."
+          },
+          {
+            "what": "Codes for the intracameral drugs",
+            "reason": "Supplied by the surgery center."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Surgery was decided before the day of surgery."
+          },
+          {
+            "what": "Anesthesia codes",
+            "reason": "Monitored anesthesia care was given by the anesthesia team, not the surgeon."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H25.13",
+            "basis": "Age-related nuclear cataract of both eyes, the right operated first: the bilateral code until the second eye is treated (ICD-10-CM laterality guideline)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H25.11 (right eye only)",
+            "reason": "The left eye still has the cataract."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-09",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Intravitreal injection",
+      "title": "Intravitreal injection of faricimab 6 mg into the right eye for wet macular degeneration; a single-dose vial with nothing discarded",
+      "kind": "short",
+      "source": "documents/ey-09-intravitreal-faricimab-injection-right-eye.txt",
+      "source_sha256": "8d3c29b399328f752066d29583cbea02df092f9a7e163c6d5c8270574e8afd1b",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-09-intravitreal-faricimab-injection-right-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "67028",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Injection of a drug into the vitreous of the right eye; the procedure only, as the drug is reported on its own line."
+          },
+          {
+            "code": "J2777",
+            "units": 60,
+            "modifier_considerations": [
+              "JZ"
+            ],
+            "basis": "Faricimab, reported in 0.1 mg units: 6 mg is 60 units. JZ: from a single-dose vial with none of the labeled amount discarded."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "J2777 with 6 units",
+            "reason": "The drug code counts 0.1 mg units: 6 mg is 60 units."
+          },
+          {
+            "what": "JW",
+            "reason": "None of the labeled amount was discarded."
+          },
+          {
+            "what": "92134",
+            "reason": "No optical coherence tomography today."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "The series was decided at the visit on 2026-10-19; nothing beyond the injection's own checks was examined."
+          },
+          {
+            "what": "LT or modifier 50 on the injection",
+            "reason": "Only the right eye was injected."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H35.3211",
+            "basis": "Exudative (wet) age-related macular degeneration of the right eye with active choroidal neovascularization."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "A code for the left eye",
+            "reason": "The left eye has no macular degeneration."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-10",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Retinal laser",
+      "title": "Panretinal laser photocoagulation of the left eye for proliferative diabetic retinopathy, first session",
+      "kind": "short",
+      "source": "documents/ey-10-panretinal-photocoagulation-left-eye.txt",
+      "source_sha256": "b9c67cae573c2119ba784731829b89663309be6b44ffd6e212a5668ded986bb6",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-10-panretinal-photocoagulation-left-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "67228",
+            "units": 1,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Laser treatment of extensive retinopathy (panretinal photocoagulation for proliferative diabetic retinopathy), left eye. Ten-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "67210",
+            "reason": "No focal laser for macular edema."
+          },
+          {
+            "what": "67229",
+            "reason": "Not a preterm infant's retinopathy."
+          },
+          {
+            "what": "92134",
+            "reason": "No scan today."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "The laser was decided on 2026-11-03."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "E11.3592",
+            "basis": "Type 2 diabetes with proliferative diabetic retinopathy without macular edema, left eye."
+          },
+          {
+            "code": "E11.3291",
+            "basis": "Type 2 diabetes with mild nonproliferative diabetic retinopathy without macular edema, right eye: each eye is coded for its own stage."
+          },
+          {
+            "code": "Z79.4",
+            "basis": "Long-term use of insulin."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "E11.3593 or E11.3293 (both eyes)",
+            "reason": "The two eyes are at different stages."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-11",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Vitrectomy and retinal detachment repair",
+      "title": "Pars plana vitrectomy with repair of a macula-off rhegmatogenous retinal detachment of the right eye, endolaser and gas",
+      "kind": "realistic",
+      "source": "documents/ey-11-vitrectomy-retinal-detachment-repair-right-eye.txt",
+      "source_sha256": "a2794803da9da1ee17003d4eb623e065e3b6976a9c0b892395eca0f02b138e44",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-11-vitrectomy-retinal-detachment-repair-right-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "67108",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Repair of a retinal detachment with vitrectomy, right eye; draining the fluid, the endolaser and the gas are part of it. Ninety-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "67113",
+            "reason": "Not a complex detachment: no proliferative vitreoretinopathy, traction or membrane peeling."
+          },
+          {
+            "what": "67036, 67039 or 67040",
+            "reason": "The vitrectomy is part of the repair."
+          },
+          {
+            "what": "67107",
+            "reason": "Not repaired by a scleral buckle without vitrectomy."
+          },
+          {
+            "what": "67145 or 67228",
+            "reason": "The laser around the break is part of the repair."
+          },
+          {
+            "what": "67500",
+            "reason": "The retrobulbar block given by the surgeon is part of the surgery."
+          },
+          {
+            "what": "Codes for the subconjunctival drugs",
+            "reason": "Supplied by the surgery center."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H33.011",
+            "basis": "Retinal detachment with a single break (one horseshoe tear), right eye."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-12",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Glaucoma laser",
+      "title": "Selective laser trabeculoplasty of one eye for primary open-angle glaucoma of both eyes; the note never states which eye was treated",
+      "kind": "short",
+      "source": "documents/ey-12-selective-laser-trabeculoplasty.txt",
+      "source_sha256": "6f80f2986763e9776726083f7eb02f9a6615cd384fd4f027fa9b0b78268acd89",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-12-selective-laser-trabeculoplasty.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence. Deliberate gap: the treated eye is never named, so the side must be asked.",
+        "codes": [
+          {
+            "code": "65855",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Laser trabeculoplasty of one eye (360 degrees). It takes RT or LT, but the note calls it only \"the treated eye\" and never names the side; the side must come from the office's answer, never from a guess. Ten-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "RT or LT assigned without asking",
+            "reason": "No side appears anywhere in the note: it says only \"the treated eye\" and \"the fellow eye\"."
+          },
+          {
+            "what": "65855 with modifier 50",
+            "reason": "One eye was treated."
+          },
+          {
+            "what": "66761",
+            "reason": "No laser iridotomy."
+          },
+          {
+            "what": "92020",
+            "reason": "The gonioscopy lens is part of the laser."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Decided at the visit on 2026-11-05."
+          }
+        ],
+        "expected_questions": [
+          "Which eye was treated? The note refers only to \"the treated eye\" and \"the fellow eye\" and never names the side."
+        ]
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. Deliberate gap: the treated eye is never named; the diagnosis covers both eyes.",
+        "codes": [
+          {
+            "code": "H40.1132",
+            "basis": "Primary open-angle glaucoma of both eyes, moderate stage in each eye; the diagnosis's side is known even though the treated eye is not."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-13",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Glaucoma surgery",
+      "title": "Trabeculectomy with mitomycin C of the left eye for severe primary open-angle glaucoma; no earlier surgery",
+      "kind": "realistic",
+      "source": "documents/ey-13-trabeculectomy-with-mitomycin-left-eye.txt",
+      "source_sha256": "d97679fb28f8daf3f9984790021ef03e9ac6c25b7a6f63fdfcb6a074698570cc",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-13-trabeculectomy-with-mitomycin-left-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "66170",
+            "units": 1,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Trabeculectomy (a guarded drainage opening through the sclera) of the left eye, an eye with no earlier surgery or injury; the mitomycin, the iridectomy and the block by the surgeon are part of it. Ninety-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "66172",
+            "reason": "The left eye has had no earlier surgery or injury."
+          },
+          {
+            "what": "66180 or 66183",
+            "reason": "No drainage tube or device was placed."
+          },
+          {
+            "what": "66500 or 66505",
+            "reason": "The peripheral iridectomy is part of the trabeculectomy."
+          },
+          {
+            "what": "J7315 or another code for the mitomycin",
+            "reason": "Supplied by the hospital."
+          },
+          {
+            "what": "67500",
+            "reason": "The sub-Tenon block by the surgeon is part of the surgery."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H40.1123",
+            "basis": "Primary open-angle glaucoma of the left eye, severe stage."
+          },
+          {
+            "code": "H40.1111",
+            "basis": "Primary open-angle glaucoma of the right eye, mild stage: each eye is coded for its own stage."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H40.113- (both eyes at one stage)",
+            "reason": "The two eyes are at different stages."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-14",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Glaucoma stents",
+      "title": "Cataract surgery of the right eye with two trabecular micro-bypass stents through the same incision, for cataract and mild glaucoma",
+      "kind": "realistic",
+      "source": "documents/ey-14-cataract-surgery-with-trabecular-stents-right-eye.txt",
+      "source_sha256": "8d6e1c5506d06d8bad4299fb82e5b13af11e7a1df693a9967bdd3c478a23ba10",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-14-cataract-surgery-with-trabecular-stents-right-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "66991",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Cataract removal with a lens implant and, at the same sitting, drainage devices placed inside the eye through the same incision (no reservoir outside the eye), right eye; one unit however many stents. Ninety-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "66984 with a separate code for the stents",
+            "reason": "Cataract surgery with a drainage device placed inside the eye is one code."
+          },
+          {
+            "what": "66989",
+            "reason": "No device or technique of complex cataract surgery was used."
+          },
+          {
+            "what": "0671T",
+            "reason": "That code is for a drainage device placed without cataract surgery."
+          },
+          {
+            "what": "66991 with 2 units",
+            "reason": "One unit covers one or more devices."
+          },
+          {
+            "what": "92020",
+            "reason": "The gonioscopy lens used to place the stents is part of the surgery."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H25.13",
+            "basis": "Age-related nuclear cataract of both eyes, the right treated first (ICD-10-CM laterality guideline)."
+          },
+          {
+            "code": "H40.1131",
+            "basis": "Primary open-angle glaucoma of both eyes, mild stage."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-15",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Cornea",
+      "title": "Descemet membrane endothelial keratoplasty of the right eye for Fuchs dystrophy; graft prepared by the eye bank",
+      "kind": "realistic",
+      "source": "documents/ey-15-endothelial-keratoplasty-right-eye.txt",
+      "source_sha256": "f1db61e321f2e289195665091f752666bb6bd5eadf9bd11e98e35a8a527fe726",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-15-endothelial-keratoplasty-right-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "65756",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Endothelial corneal transplant of the right eye; the peripheral iridotomy, the gas and the retrobulbar block by the surgeon are part of it. Ninety-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "65757",
+            "reason": "The graft was prepared by the eye bank, not by the surgeon."
+          },
+          {
+            "what": "V2785",
+            "reason": "The donor tissue is reported by the surgery center."
+          },
+          {
+            "what": "65750 or 65755",
+            "reason": "Not a full-thickness transplant."
+          },
+          {
+            "what": "66625 or 66761",
+            "reason": "The peripheral iridotomy is part of the transplant."
+          },
+          {
+            "what": "67500",
+            "reason": "The retrobulbar block by the surgeon is part of the surgery."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H18.513",
+            "basis": "Endothelial corneal dystrophy (Fuchs) of both eyes, the right treated first."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-16",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Eyelid surgery",
+      "title": "Excision of a single chalazion of the left lower eyelid in the office",
+      "kind": "short",
+      "source": "documents/ey-16-chalazion-excision-left-lower-eyelid.txt",
+      "source_sha256": "60d7e1e7dd19a315bf728c29fb5371e45ea2c4b406c0a18799d90c8f6ed98b82",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-16-chalazion-excision-left-lower-eyelid.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "67800",
+            "units": 1,
+            "modifier_considerations": [
+              "E2"
+            ],
+            "basis": "Excision of one chalazion. E2 names the left lower eyelid. Ten-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "67801 or 67805",
+            "reason": "One chalazion was excised."
+          },
+          {
+            "what": "67808",
+            "reason": "Local anesthesia in the office."
+          },
+          {
+            "what": "67840",
+            "reason": "A chalazion, not another eyelid lesion."
+          },
+          {
+            "what": "LT",
+            "reason": "The eyelid modifier names the lid and its side."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "The excision was planned on 2026-11-12."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H00.15",
+            "basis": "Chalazion of the left lower eyelid."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-17",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Orbit surgery",
+      "title": "Open repair of a left orbital floor blowout fracture through a transconjunctival incision, with a porous polyethylene implant",
+      "kind": "realistic",
+      "source": "documents/ey-17-orbital-floor-fracture-repair-left-orbit.txt",
+      "source_sha256": "43e1268f1481c43956e60a9673285efc9f0f0aada3a6512738a8804690d186a8",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-17-orbital-floor-fracture-repair-left-orbit.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "21390",
+            "units": 1,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Open repair of an orbital floor blowout fracture through an approach around the orbit, with an implant, left side. Ninety-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "21385, 21386, 21387 or 21395",
+            "reason": "Another approach, no implant, or a bone graft: none of these here."
+          },
+          {
+            "what": "67400 or another orbitotomy code",
+            "reason": "The approach is part of the fracture repair."
+          },
+          {
+            "what": "An evaluation and management visit",
+            "reason": "Surgery was decided on 2026-11-24."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. External cause codes (how and where the injury happened) are optional for this claim unless a payer or state asks for them; not expected.",
+        "codes": [
+          {
+            "code": "S02.32XA",
+            "basis": "Fracture of the left orbital floor, initial encounter for a closed fracture (the surgery is active treatment)."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H53.2 (double vision)",
+            "reason": "An effect of the fracture, which is coded."
+          },
+          {
+            "what": "S02.31XA",
+            "reason": "The left orbit, not the right."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-18",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Tear-duct surgery",
+      "title": "External dacryocystorhinostomy with silicone tubes for an acquired obstruction of the left nasolacrimal duct",
+      "kind": "realistic",
+      "source": "documents/ey-18-external-dacryocystorhinostomy-left-side.txt",
+      "source_sha256": "236c1cbaaef7e30b37da745eb8bb6e5c6c1eb7a1e8664e3e511a22a59e083648",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-18-external-dacryocystorhinostomy-left-side.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "68720",
+            "units": 1,
+            "modifier_considerations": [
+              "LT"
+            ],
+            "basis": "Dacryocystorhinostomy (an opening from the tear sac into the nose), left; the silicone tubes are part of it. Ninety-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "68815 or 68816",
+            "reason": "The tubes placed during the dacryocystorhinostomy are part of it."
+          },
+          {
+            "what": "31239",
+            "reason": "Done through the skin, not endoscopically through the nose."
+          },
+          {
+            "what": "68840",
+            "reason": "No separate probing of the canaliculi."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H04.552",
+            "basis": "Acquired stenosis (obstruction) of the left nasolacrimal duct."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "H04.3- or H04.4- (dacryocystitis)",
+            "reason": "No infection: clear mucus, no redness or swelling."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-19",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Strabismus surgery",
+      "title": "Recession of the right medial rectus on an adjustable suture and resection of the right lateral rectus, with the adjustment the same day",
+      "kind": "realistic",
+      "source": "documents/ey-19-strabismus-surgery-right-eye-adjustable-suture.txt",
+      "source_sha256": "d78e7a24e549bf5f3dcee5bd3bdca5171cc1273dbd4cd36dfeef0216641aa00c",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-19-strabismus-surgery-right-eye-adjustable-suture.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "67312",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Strabismus surgery on two horizontal muscles of one eye (the right medial rectus recessed and the right lateral rectus resected). Ninety-day global period."
+          },
+          {
+            "code": "67335",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Add-on for an adjustable suture placed during strabismus surgery, the same-day adjustment included."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "67311 on two lines",
+            "reason": "Two horizontal muscles of one eye are one code."
+          },
+          {
+            "what": "67331 or 67332",
+            "reason": "No earlier eye surgery or injury, and no scarring of the muscles."
+          },
+          {
+            "what": "A second 67335 for the adjustment",
+            "reason": "The adjustment is part of the add-on."
+          },
+          {
+            "what": "92060",
+            "reason": "No separate measurement session is documented."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H50.011",
+            "basis": "Monocular esotropia of the right eye (the left eye always fixes)."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-20",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Pediatric eye care",
+      "title": "Follow-up of a 5-year-old with refractive amblyopia of the right eye, glasses and patching; an intermediate eye examination",
+      "kind": "short",
+      "source": "documents/ey-20-amblyopia-follow-up-child-glasses-and-patching.txt",
+      "source_sha256": "eb6253ae025a82bdce8baf151794305f57261f27d513bb3a1e38df05af38736d",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-20-amblyopia-follow-up-child-glasses-and-patching.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92012",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "An established patient's intermediate eye examination: history, acuity, cover testing and stereopsis, the external and slit lamp examination, and a continued treatment plan."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "92060",
+            "reason": "No deviation to measure: cover testing found none."
+          },
+          {
+            "what": "92015",
+            "reason": "No refraction today; it is planned for the next visit."
+          },
+          {
+            "what": "92014",
+            "reason": "Not a comprehensive examination: no dilated fundus examination today."
+          },
+          {
+            "what": "99213",
+            "reason": "The visit is documented as an eye examination."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. The refractive error behind it (anisometropia; hyperopia of the right eye) may be added; the author expects the amblyopia alone.",
+        "codes": [
+          {
+            "code": "H53.021",
+            "basis": "Refractive amblyopia of the right eye, from anisometropia."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-21",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Refraction",
+      "title": "Comprehensive eye examination of an established patient with refraction for new glasses; a commercial plan that covers refraction",
+      "kind": "short",
+      "source": "documents/ey-21-eye-examination-with-refraction-new-glasses.txt",
+      "source_sha256": "48cd1cf73d8aa3ea258909517f4cf9ac3b219b00bd5439e91feec4d8221af0ee",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-21-eye-examination-with-refraction-new-glasses.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92014",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "An established patient's comprehensive eye examination, dilated, with a plan."
+          },
+          {
+            "code": "92015",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Determination of the refractive state (manifest refraction), on its own line. Its practitioner MUE of 0 is Medicare's exclusion of refraction; this patient's commercial plan covers it, as the note says."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "99213 or 99214",
+            "reason": "The visit is documented as an eye examination."
+          },
+          {
+            "what": "92004",
+            "reason": "An established patient."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H52.13",
+            "basis": "Myopia of both eyes."
+          },
+          {
+            "code": "H52.223",
+            "basis": "Regular astigmatism of both eyes."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "Z01.00 or Z01.01",
+            "reason": "A visit for a complaint (blurred distance vision), not a routine examination."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ey-22",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Contact lenses",
+      "title": "Soft contact lens fitting of both eyes for myopia, self-pay",
+      "kind": "short",
+      "source": "documents/ey-22-soft-contact-lens-fitting-both-eyes.txt",
+      "source_sha256": "b81843a7a5acd5668de3115b2b3acae71c8fe36529b9ac49c5703d128f6b8e51",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-22-soft-contact-lens-fitting-both-eyes.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "92310",
+            "units": 1,
+            "modifier_considerations": [],
+            "basis": "Contact lens fitting with the prescription of the lenses and supervision of adaptation, corneal (soft) lenses, both eyes: one unit. Self-pay; its Medicare MUE of 0 is Medicare's non-coverage of the service."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "92015",
+            "reason": "The over-refraction is part of the fitting."
+          },
+          {
+            "what": "92012 or 92014",
+            "reason": "The eye examination was on 2026-11-24."
+          },
+          {
+            "what": "V2520 or another lens supply code",
+            "reason": "Trial lenses only; the lenses are ordered later."
+          },
+          {
+            "what": "92071",
+            "reason": "Not a lens for treating an eye disease."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "H52.13",
+            "basis": "Myopia of both eyes."
+          }
+        ],
+        "not_expected": []
+      }
+    },
+    {
+      "id": "ey-23",
+      "specialty": "Ophthalmology (eyes)",
+      "subcategory": "Eye trauma",
+      "title": "Removal of a metallic corneal foreign body and its rust ring from the right eye at the slit lamp",
+      "kind": "short",
+      "source": "documents/ey-23-corneal-foreign-body-removal-right-eye.txt",
+      "source_sha256": "42cdf0d0885083add05bacd44dcf606650ee51fabcb1594544b0916f879d9af8",
+      "provenance": "Written from scratch for the owner direction of 2026-12-18 (DECISIONS D1120) by the building helper (session a46db068): no real patient, person or copied text. Codes checked against the CMS files the platform pins (the RVU26D physician fee schedule file - status and global period - and the 2026-Q4 practitioner MUE table) and diagnoses against the FY2027 ICD-10-CM order file; not yet checked by an independent reviewer.",
+      "delivery": {
+        "format": "txt",
+        "file": "ey-23-corneal-foreign-body-removal-right-eye.txt"
+      },
+      "upload": {
+        "service_date": null
+      },
+      "author_expected_cpt": {
+        "adjudicated": false,
+        "note": "Document author's expectation only; not adjudication and not accuracy evidence.",
+        "codes": [
+          {
+            "code": "65222",
+            "units": 1,
+            "modifier_considerations": [
+              "RT"
+            ],
+            "basis": "Removal of a foreign body from the cornea with the slit lamp, right eye; removing the rust ring is part of it. Zero-day global period."
+          }
+        ],
+        "not_expected": [
+          {
+            "what": "65220",
+            "reason": "The slit lamp was used."
+          },
+          {
+            "what": "65235 or 65265",
+            "reason": "The foreign body was in the cornea, not inside the eye."
+          },
+          {
+            "what": "An evaluation and management visit with modifier 25",
+            "reason": "The examination that found the foreign body and decided its removal is part of this minor procedure; nothing separate is documented."
+          },
+          {
+            "what": "92071",
+            "reason": "No bandage contact lens."
+          }
+        ],
+        "expected_questions": []
+      },
+      "author_expected_icd10": {
+        "adjudicated": false,
+        "note": "Document author's expected ICD-10-CM codes for the date of service (FY2027 release), first-listed first; not adjudication and not accuracy evidence. External cause codes (the activity, the place, the work) are optional unless a payer or state asks for them; not expected.",
+        "codes": [
+          {
+            "code": "T15.01XA",
+            "basis": "Foreign body in the cornea of the right eye, initial encounter."
+          }
+        ],
+        "not_expected": []
       }
     }
   ],

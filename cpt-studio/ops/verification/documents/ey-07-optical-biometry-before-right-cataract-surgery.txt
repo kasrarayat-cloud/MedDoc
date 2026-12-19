@@ -1,0 +1,26 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Biometry and lens power calculation
+
+Patient: Gideon Ferreira-Holt (fictional)
+Synthetic record: SYN-EY-0007
+Date of service: 2026-11-12
+Place of service: Office
+Insurance: Medicare
+Interpreted by: Dr. Miriam Okafor-Lindqvist, MD, Ophthalmology (fictional)
+Indication: age-related nuclear cataract of both eyes, worse in the right eye; surgery on the right eye is booked for 2026-12-02. The left eye will have its own lens calculation before its own surgery.
+
+Measurement
+Optical biometry of both eyes by partial coherence interferometry, taken by the technician.
+Right eye: axial length 23.62 mm; keratometry 43.25 and 44.00 D, steep axis 92 degrees; anterior chamber depth 3.11 mm; lens thickness 4.62 mm; white-to-white 11.8 mm; good signal.
+Left eye: axial length 23.58 mm; keratometry 43.50 and 44.00 D, steep axis 88 degrees; anterior chamber depth 3.15 mm.
+The two eyes agree with each other and with the keratometry of 2026-10-28.
+
+Lens power calculation
+Right eye only: a one-piece acrylic lens for the capsular bag, aiming for plano: +21.5 D, predicted result -0.12 D; two formulas agree within 0.25 D.
+
+Interpretation
+Reliable measurements of both eyes; the lens power for the right eye chosen as above and reviewed with the patient.
+
+Electronically signed: Dr. Miriam Okafor-Lindqvist, MD (fictional), 2026-11-12 09:40

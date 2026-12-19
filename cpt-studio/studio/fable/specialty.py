@@ -8,7 +8,7 @@ it records is the work of one of the practice's specialties.
 - Each request is the coder's own shape (studio.fable.client.build_request, unchanged: claude-fable-5-2, max_tokens,
   the server-side fallbacks) over the coder's own document block, retitled 'Document' (variant): the file name never
   reaches a read. The effort is the caller's (studio.specialty passes settings.SPECIALTY_CHECK_EFFORT). The
-  instructions hold server data only: the practice's specialties, the five specialties CPT Studio codes with the work
+  instructions hold server data only: the practice's specialties, the six specialties CPT Studio codes with the work
   each covers (SUBJECTS, descriptions for Fable - nothing here matches them against a document, D568), and for the
   referee the two verdicts.
 - The guards on an answer (read_answer) are mechanical: the final answer is one fenced JSON object with exactly the keys
@@ -57,8 +57,9 @@ AGREED, BY_REFEREE, NO_ONE = 'agreed', 'referee', 'none'
 NO_ANSWER = 'no_answer'
 
 # The specialties CPT Studio codes, in their fixed order, each with its name (provision.SPECIALTIES' names, held equal
-# by tests/test_specialty_requests.py) and the work it covers, word for word as the specification gives them. They are
-# descriptions for Fable: no code matches them against a document (D568).
+# by tests/test_specialty_requests.py) and the work it covers, word for word as the specification gives them - and the
+# sixth, Ophthalmology (eyes), the work the owner's D1120 names (the lead's ruling, (b)), written as the others are.
+# They are descriptions for Fable: no code matches them against a document (D568).
 SUBJECTS = {
     'gastroenterology': (
         'Gastroenterology',
@@ -81,6 +82,13 @@ SUBJECTS = {
         'obesity and weight loss: medical weight management and its medicines, nutrition and behavior counseling, '
         'endoscopic sleeve and intragastric balloon, sleeve gastrectomy, gastric bypass, duodenal switch, revisions, and '
         'follow-up after weight-loss surgery'),
+    'ophthalmology-eyes': (
+        'Ophthalmology (eyes)',
+        'the eyes, eyelids, tear ducts and orbits: eye examinations and visits, eye diagnostic tests (optical '
+        'coherence tomography, visual fields, fundus photography, angiography, biometry), cataract surgery, retina '
+        'care (intravitreal injections, lasers, vitrectomy and retinal detachment repair), glaucoma (lasers, '
+        'surgery and stents), cornea, eyelid, orbit and tear-duct surgery, strabismus, pediatric eye care, '
+        'refraction and contact lenses, and eye trauma'),
 }
 
 _RULES = ("Decide only from the care the document itself records: the visit, examination, procedure, study or treatment "
@@ -202,7 +210,7 @@ def variant(document, *, citations: bool):
 
 
 def _lists(practice) -> str:
-    """The two lists every instruction starts with: the practice's specialties, then CPT Studio's five with the work
+    """The two lists every instruction starts with: the practice's specialties, then CPT Studio's six with the work
     each covers, and the overlap paragraph."""
     own = '\n'.join(f'- {name} (id: {slug})' for slug, name in practice)
     every = '\n'.join(f'- {name} (id: {slug}): {subjects}' for slug, (name, subjects) in SUBJECTS.items())

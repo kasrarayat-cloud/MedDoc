@@ -1,0 +1,26 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Same-day visit - foreign body in the eye
+
+Patient: Rufus Abernethy-Sandoval (fictional)
+Synthetic record: SYN-EY-0023
+Date of service: 2026-12-09
+Place of service: Office
+Insurance: commercial
+Clinician: Dr. Miriam Okafor-Lindqvist, MD, Ophthalmology (fictional)
+
+History
+38-year-old machinist. While grinding steel this morning without safety glasses, something flew into his right eye; scratchy pain and tearing since.
+
+Examination
+Visual acuity: right 20/25, left 20/20.
+Right eye: a metallic foreign body embedded in the cornea at 8 o'clock, 3 mm from the center, with a rust ring; anterior chamber quiet; no other foreign body under the everted lids; fluorescein shows no leak. Left eye normal.
+
+Procedure
+After topical proparacaine, at the slit lamp, the foreign body was lifted out of the right cornea with a 25-gauge needle and the rust ring was removed with a battery-powered burr. A small epithelial defect of 1.5 mm remains.
+
+Plan
+Moxifloxacin drops four times a day in the right eye for five days; safety glasses at work; recheck in two days.
+
+Electronically signed: Dr. Miriam Okafor-Lindqvist, MD (fictional), 2026-12-09 10:45

@@ -1,0 +1,35 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Office visit, established patient
+
+Patient: Desmond Kowalczyk-Reyes (fictional)
+Synthetic record: SYN-EY-0002
+Date of service: 2026-11-05
+Place of service: Office
+Insurance: Medicare
+Clinician: Dr. Miriam Okafor-Lindqvist, MD, Ophthalmology (fictional)
+
+Chief complaint: burning, gritty eyes, worse for two months.
+
+History
+67-year-old man followed here for dry eye disease of both eyes, last seen 2026-05-12. He uses preservative-free artificial tears four to six times a day. Since September his eyes burn by midday and his vision blurs when he reads. No discharge, no pain on eye movement, no new medicines.
+
+Examination
+Visual acuity with glasses: right 20/25, left 20/25.
+Lid margins normal in both eyes.
+Tear break-up time: 4 seconds right, 3 seconds left.
+Cornea: inferior punctate staining with fluorescein in both eyes, new since May; no ulcer.
+Conjunctiva: mild lissamine green staining nasally in both eyes. Anterior chambers quiet.
+
+Assessment
+Dry eye disease of both eyes, worse despite artificial tears, with new corneal staining.
+
+Plan
+1. Start cyclosporine 0.05% eye drops, one drop in each eye twice a day; benefits, side effects and the weeks it takes to work reviewed; prescription sent.
+2. Continue artificial tears.
+3. Return in eight weeks.
+
+Medical decision making: one chronic illness that is worse; prescription drug management.
+
+Electronically signed: Dr. Miriam Okafor-Lindqvist, MD (fictional), 2026-11-05 15:10

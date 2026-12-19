@@ -124,12 +124,14 @@ class ManifestTests(unittest.TestCase):
 class SpecialtyDocumentTests(unittest.TestCase):
     """Owner direction 2026-11-22 (D390): one synthetic document per subcategory of Neurosurgery (16) and Orthopedic
     Surgery (14), beside the ten GI documents; subcategories are this coverage, not rules or a choice a member makes.
-    Owner direction 2026-12-03 (D558): Vascular surgery (vein) (13) and Bariatrics (weight loss) (12) the same way."""
+    Owner direction 2026-12-03 (D558): Vascular surgery (vein) (13) and Bariatrics (weight loss) (12) the same way;
+    owner direction 2026-12-18 (D1120): Ophthalmology (eyes) (23)."""
 
     def test_each_specialty_covers_each_of_its_subcategories_once(self):
         for prefix, specialty, count in (('ns-', 'Neurosurgery', 16), ('or-', 'Orthopedic Surgery', 14),
                                          ('vn-', 'Vascular surgery (vein)', 13),
-                                         ('ba-', 'Bariatrics (weight loss)', 12)):
+                                         ('ba-', 'Bariatrics (weight loss)', 12),
+                                         ('ey-', 'Ophthalmology (eyes)', 23)):
             with self.subTest(specialty=specialty):
                 docs = [doc for doc in MANIFEST['documents'] if doc['id'].startswith(prefix)]
                 self.assertEqual([doc['id'] for doc in docs], [f'{prefix}{n:02d}' for n in range(1, count + 1)])
@@ -141,7 +143,7 @@ class SpecialtyDocumentTests(unittest.TestCase):
 
     def test_specialty_documents_carry_author_codes_never_adjudicated(self):
         for doc in MANIFEST['documents']:
-            if doc['id'].startswith(('ns-', 'or-', 'vn-', 'ba-')):
+            if doc['id'].startswith(('ns-', 'or-', 'vn-', 'ba-', 'ey-')):
                 with self.subTest(doc=doc['id']):
                     expected = doc['author_expected_cpt']
                     self.assertIs(expected['adjudicated'], False)
@@ -228,6 +230,96 @@ class VeinAndBariatricsDocumentTests(unittest.TestCase):
             with self.subTest(sentence=sentence):
                 self.assertIsNone(re.search(r'\d+\s*cm', sentence))
         self.assertIn('biliopancreatic limb of 50 cm', bypass)
+
+    def test_no_document_carries_a_word_the_customer_surfaces_refuse(self):
+        # the walk scans what a member is shown (ops/verification/customer-denylist.json); a document's own words can
+        # reach a page or a report as a quote, so these documents use none of the hard patterns
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        hard = [item for item in denylist['patterns'] if item['severity'] == 'hard']
+        for prefix in self.SUBJECTS:
+            for doc in self.docs(prefix):
+                text = source_text(doc)
+                for item in hard:
+                    with self.subTest(doc=doc['id'], pattern=item['id']):
+                        flags = 0 if item.get('case_sensitive') else re.IGNORECASE
+                        self.assertIsNone(re.search(item['source'], text, flags))
+
+
+class OphthalmologyDocumentTests(unittest.TestCase):
+    """Owner direction 2026-12-18 (D1120): Ophthalmology (eyes), "everything related to eyes" - one synthetic document per
+    subject family the lead's list names, and per variant it names (an examination and a visit; the five diagnostic
+    tests; injections, lasers and vitrectomy with detachment repair; glaucoma lasers, surgery and stents; eyelid, orbit
+    and tear-duct surgery; refraction and contact lenses) - each written from scratch, with the author's expected codes
+    and diagnoses, never adjudicated."""
+
+    SUBJECTS = {
+        'ey-': ['Eye examination, new patient', 'Eye visit, established patient', 'Optical coherence tomography',
+                'Visual field examination', 'Fundus photography', 'Angiography', 'Biometry', 'Cataract surgery',
+                'Intravitreal injection', 'Retinal laser', 'Vitrectomy and retinal detachment repair', 'Glaucoma laser',
+                'Glaucoma surgery', 'Glaucoma stents', 'Cornea', 'Eyelid surgery', 'Orbit surgery', 'Tear-duct surgery',
+                'Strabismus surgery', 'Pediatric eye care', 'Refraction', 'Contact lenses', 'Eye trauma'],
+    }
+    ICD10CM = re.compile(r'^[A-TV-Z][0-9][0-9AB](?:\.[0-9A-TV-Z]{1,4})?$')
+    HCPCS = re.compile(r'^(?:[0-9]{4}[0-9FTU]|[A-Z][0-9]{4})$')
+
+    def docs(self, prefix):
+        found = [doc for doc in MANIFEST['documents'] if doc['id'].startswith(prefix)]
+        self.assertEqual(len(found), len(self.SUBJECTS[prefix]))  # never a test of no documents
+        return found
+
+    def test_each_subject_family_and_variant_has_its_document(self):
+        for prefix, subjects in self.SUBJECTS.items():
+            with self.subTest(prefix=prefix):
+                self.assertEqual([doc['subcategory'] for doc in self.docs(prefix)], subjects)
+                self.assertEqual({doc['specialty'] for doc in self.docs(prefix)}, {'Ophthalmology (eyes)'})
+
+    def test_each_document_is_a_text_upload_written_for_d1120_whose_date_is_the_documents_own(self):
+        for prefix in self.SUBJECTS:
+            for doc in self.docs(prefix):
+                with self.subTest(doc=doc['id']):
+                    self.assertEqual(doc['delivery'], {'format': 'txt', 'file': Path(doc['source']).name})
+                    self.assertEqual(doc['upload'], {'service_date': None})
+                    self.assertIn('D1120', doc['provenance'])
+                    self.assertIn(doc['kind'], {'short', 'realistic'})
+                    self.assertTrue(doc['source'].startswith(f'documents/{doc["id"]}-'))
+
+    def test_each_document_carries_author_codes_and_diagnoses_of_their_shapes_never_adjudicated(self):
+        for prefix in self.SUBJECTS:
+            for doc in self.docs(prefix):
+                with self.subTest(doc=doc['id']):
+                    for key in ('author_expected_cpt', 'author_expected_icd10'):
+                        expected = doc[key]
+                        self.assertIs(expected['adjudicated'], False)
+                        self.assertTrue(expected['note'])
+                        self.assertTrue(expected['codes'])
+                        for item in expected['codes']:
+                            self.assertTrue(item['basis'])
+                    for item in doc['author_expected_cpt']['codes']:
+                        self.assertRegex(item['code'], self.HCPCS)
+                        self.assertIsInstance(item['units'], int)
+                        self.assertGreaterEqual(item['units'], 1)
+                    for item in doc['author_expected_icd10']['codes']:
+                        self.assertRegex(item['code'], self.ICD10CM)
+                    self.assertIsInstance(doc['author_expected_cpt']['expected_questions'], list)
+
+    def test_a_short_and_a_realistic_document_and_one_deliberate_gap(self):
+        for prefix in self.SUBJECTS:
+            with self.subTest(prefix=prefix):
+                docs = self.docs(prefix)
+                self.assertTrue({'short', 'realistic'} <= {doc['kind'] for doc in docs})
+                gaps = [doc['id'] for doc in docs if doc['author_expected_cpt']['expected_questions']]
+                self.assertEqual(gaps, ['ey-12'])
+
+    def test_the_deliberate_gap_is_a_gap_in_the_text_and_its_file_name_does_not_give_it_away(self):
+        # ey-12 never names the treated eye - only "the treated eye" and "the fellow eye"; its file name names no side
+        # either (D575's F2-3, recorded LOW for D558's two gap documents' names)
+        twelve = source_text(DOCS['ey-12'])
+        self.assertIsNone(re.search(r'\b(?:right|left|OD|OS|OU|RE|LE)\b', twelve, re.IGNORECASE))
+        self.assertIn('the treated eye', twelve)
+        self.assertIn('the fellow eye', twelve)
+        self.assertIsNone(re.search(r'right|left|side|not-stated', DOCS['ey-12']['source'].split('/', 1)[1]))
+        self.assertEqual([item['modifier_considerations'] for item in DOCS['ey-12']['author_expected_cpt']['codes']],
+                         [[]])
 
     def test_no_document_carries_a_word_the_customer_surfaces_refuse(self):
         # the walk scans what a member is shown (ops/verification/customer-denylist.json); a document's own words can

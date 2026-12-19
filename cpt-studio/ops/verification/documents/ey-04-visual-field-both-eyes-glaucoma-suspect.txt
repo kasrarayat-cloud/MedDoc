@@ -1,0 +1,24 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Visual field report
+
+Patient: Marcus Oyelaran-Fitch (fictional)
+Synthetic record: SYN-EY-0004
+Date of service: 2026-11-09
+Place of service: Office
+Insurance: Medicare
+Interpreted by: Dr. Helena Vasquez-Moreau, MD, Glaucoma (fictional)
+Indication: open-angle glaucoma suspect of both eyes, low risk (cup-to-disc ratio 0.6 in each eye, pressures of 19 and 20 mmHg, open angles on gonioscopy); yearly visual field.
+
+Test
+Automated static threshold perimetry of the central 24 degrees, standard strategy, each eye, with near correction; run by the technician.
+
+Results
+Right eye: fixation losses 1 of 14, false positives 2 percent, false negatives 3 percent; reliable. Mean deviation -0.8 dB; pattern standard deviation 1.6 dB; glaucoma hemifield test within normal limits; no repeatable defect.
+Left eye: fixation losses 0 of 13, false positives 1 percent, false negatives 4 percent; reliable. Mean deviation -1.1 dB; pattern standard deviation 1.7 dB; glaucoma hemifield test within normal limits; no repeatable defect.
+
+Interpretation
+Full visual fields in both eyes, unchanged from 2025-11-10. No field loss to support a diagnosis of glaucoma; follow as a low-risk suspect.
+
+Electronically signed: Dr. Helena Vasquez-Moreau, MD (fictional), 2026-11-09 14:20
