@@ -1572,8 +1572,10 @@ function joinWords(items) {
 }
 
 // The note the viewer must show for one quote chosen in a drawn PDF, from the walk's own result, character for character
-// (ROUND3's notes: the marked sentences unchanged, N1 and N2 when nothing is found).
-function pdfQuoteNote(result) {
+// (ROUND3's notes: the marked sentences unchanged, N1 and N2 when nothing is found) - and, release 4.6 (R46-6,
+// settlement 1.l), why a page has no text, from the document's own page check (`check`: document.page_check, as
+// pageCheckOf gives it), read as the page reads it: a page a drawn_text warning names, or a picture warning, else none.
+function pdfQuoteNote(result, check) {
   const { page, status, scope, count, pages, pageCount, empty } = result;
   const named = list => (list.length === 1 ? `page ${list[0]}` : `pages ${joinWords(list.map(String))}`);
   if (status === 'marked') {
@@ -1587,11 +1589,21 @@ function pdfQuoteNote(result) {
   if (status === 'missing_page') return `This passage names page ${page}, but the document has ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}. Nothing is marked.`;
   if (status === 'empty') return 'This passage has no words to mark.';
   if (page) {
-    return empty ? `Page ${page} has no text the viewer can search (it may be a scanned image), so nothing is marked. Page ${page} is shown.`
-      : `The exact words were not found in the searchable text of page ${page}, so nothing is marked. Page ${page} is shown.`;
+    if (!empty) return `These exact words are not in the searchable words of page ${page}, so nothing is marked. Page ${page} is shown.`;
+    const warnings = Array.isArray(check?.warnings) ? check.warnings : [];
+    const on = kind => warnings.some(item => item && typeof item === 'object' && item.kind === kind && Array.isArray(item.pages) && item.pages.includes(page));
+    const why = on('drawn_text') ? "'s words are an image that cannot" : on('picture') ? ' is a scan or photo of a page that cannot' : ' has no words that can';
+    return `Page ${page}${why} be searched, so nothing is marked. Page ${page} is shown.`;
   }
-  return empty ? 'This document has no text the viewer can search (it may be a scanned image), so nothing is marked.'
-    : 'The exact words were not found in the searchable text of this document, so nothing is marked.';
+  return empty ? 'This document has no words that can be searched, so nothing is marked.'
+    : 'These exact words are not in the searchable words of this document, so nothing is marked.';
+}
+
+// Release 4.6 (settlement 1.l): the document's page check a chosen quote's note is read against - the encounter's own
+// (document.page_check, which the viewer reads), or null for none.
+function pageCheckOf(enc) {
+  const check = enc?.document?.page_check;
+  return check && typeof check === 'object' ? check : null;
 }
 
 // --- the walk's own reading of a PDF (B2) ---------------------------------------------------------------------------
@@ -2026,7 +2038,7 @@ function judgeQuote(quote, reading) {
   if (Number(reading.count || 0) !== result.count) problem(`the viewer counts ${Number(reading.count || 0)}, the walk's own search ${result.count}`);
   const claimed = (Array.isArray(reading.pages) ? reading.pages : []).join(' ');
   if (claimed !== result.pages.join(' ')) problem(`the viewer names page(s) [${claimed}], the walk's own search [${result.pages.join(' ')}]`);
-  if (note !== pdfQuoteNote(result)) problem('the note does not say what was done, as written');
+  if (note !== pdfQuoteNote(result, reading.pageCheck)) problem('the note does not say what was done, as written');
   // alignment (B4): every marked span lies where its item is drawn
   for (const [number, marks] of shown.spans) {
     const aligned = alignmentCheck(models.get(number), pagesRead.get(number), pageInfo.get(number), marks);
@@ -2641,6 +2653,7 @@ async function redrawChecks(page, chosen) {
     const reading = await page.evaluate(readViewer);
     if (reading) {
       reading.document = doc;
+      reading.pageCheck = last.reading.pageCheck;
       await readPdfPages(page, last.quote, reading);
     }
     steps.push({ step, quote: last.quote, key: last.key, page: target, redrawn, reading });
@@ -2677,6 +2690,7 @@ async function chooseQuotes(page, enc, options = {}) {
       reading = await page.evaluate(readViewer);
       if (!doc) doc = await documentReading(page, enc, options.bytes || null);
       reading.document = doc;
+      reading.pageCheck = pageCheckOf(enc);
       await readPdfPages(page, quote, reading);
     } else if (reading && reading.mode === 'frame') {
       const after = await frameState(page);
@@ -6012,7 +6026,7 @@ module.exports = {
   servedQuotes, foldMarked, FALLBACK_WHY, FRAME_REASONS, PDF_LIBRARY, OVERPRINT_HEIGHT_SHARE, OVERPRINT_REACH_MIN,
   OVERPRINT_REACH_SHARE, SEAM_HEIGHT_SHARE, SEAM_ALONG_SHARE, SEAM_ACROSS_SHARE, NUMBER_SEPARATORS, ALIGN_ALONG, ALIGN_ACROSS,
   SEEN_BLOCK, SEEN_PAPER_MAX, SEEN_INK_SHARE, SEEN_INK_BLOCKS, INK_RULE, INK_SHARE_MIN, CANVAS_OPAQUE_MIN, CANVAS_MARK_CONTENT_MIN,
-  FULL_READ_PAGES, cutCharacters, overprintCopies, continues, pageModel, foldQuote, searchPages, ownSearch, pdfQuoteNote,
+  FULL_READ_PAGES, cutCharacters, overprintCopies, continues, pageModel, foldQuote, searchPages, ownSearch, pdfQuoteNote, pageCheckOf,
   readDocument, documentModels, layerCheck, viewerMarks, viewportTransform, spanPlacement, placedRight, alignmentCheck,
   canvasProblem, seenMeasures, seenProblem, requiredPages, findPassagesText, textNote, judgeQuote, quoteMarkChecks,
   readViewer, readPdfPage, canvasBlocks, seenGeometry, scrollViewerTo, fetchView, pageScale, readTextFrame, decodePng,

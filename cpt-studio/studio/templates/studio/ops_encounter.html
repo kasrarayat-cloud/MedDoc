@@ -46,7 +46,7 @@
       {% if source %}<tr><th>Download</th><td>
         {% if word %}
           {% if converted %}<a href="/ops/encounters/{{ encounter.pk }}/original">The converted PDF the coding review read</a><br>{% endif %}
-          <a href="/ops/encounters/{{ encounter.pk }}/original?format=original">The original Word file</a> <span class="muted">It can contain links and embedded content: open it with care.</span>
+          <a href="/ops/encounters/{{ encounter.pk }}/original?format=original">{% if word_name == 'Word file' %}The original Word file{% else %}The original {{ word_name }}{% endif %}</a> <span class="muted">It can contain links and embedded content: open it with care.</span>
         {% else %}
           <a href="/ops/encounters/{{ encounter.pk }}/original">The original</a>
         {% endif %}

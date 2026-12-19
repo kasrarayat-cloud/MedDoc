@@ -184,8 +184,8 @@ class ContractTests(ApiCase):
             'converted': False, 'view_conversion': None,
             # release 4.5: the page check the coding stage made of the round's PDF - these test bytes open in no reader
             'page_check': {'state': 'not_checked', 'pages': None, 'warnings': [],
-                           'text': 'The pages could not be checked for pictures or hidden text (the file could not be '
-                                   'read). Compare the quotes with the document before approving.'}})
+                           'text': 'CPT Studio could not look at these pages for scans or hidden text (the file could '
+                                   'not be read). Compare the quotes with the document before approving.'}})
         self.assertEqual(payload['context'], {'service_date': '2026-11-02', 'insurance': 'medicare'})
         self.assertEqual([item['text'] for item in payload['activity']],
                          [f'Uploaded by {self.reviewer.label()}.', 'Coding review 1 finished with 2 questions.'])

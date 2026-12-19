@@ -659,7 +659,19 @@ RELEASE_3_BLOBS = {
     'studio/fable/result.py': '48d05bc1e85e2eec06c43c0c5f14d47cf073638d',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
-    'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
+    # (release 4.6, R46-7, 2026-12-18: a token count the API refused keeps what it answered - its status, error type
+    # and stable code - in LiveCoder.refused_count, count_control is one free count of a fixed request with no
+    # document, and hold_reason reads the documented spend cap's code; count_input_tokens still never raises and
+    # gives None, so no request's bytes move, the wire stays a count then a send, and no pin moves; it was 6fdc4640)
+    # (and the same day: the spend cap's code is read on the coder's own sends alone - status_outcome's spend_cap,
+    # which LiveCoder.send passes - so Dictation's note writer, sharing status_outcome, keeps release 4.5's reading;
+    # no request's bytes move; it was 41db0222)
+    # (release 4.6's repair round 1, 2026-12-18, the clinical lens's R46-LENS-4 and R46-LENS-5, 1c3637cd: every
+    # spend-limit code the pinned SDK documents is a quota hold at the status it is documented with
+    # (SPEND_LIMIT_CODES), and a refused token count's 429 with no error type and no such code is no evidence of the
+    # account (count_hold_reason), so its round stays busy - a send keeps hold_reason's reading; no request's bytes
+    # move and no pin moves; the row moved in repair round 2 (R46C-SIS-1, D1099); it was 3bb69a82)
+    'studio/fable/client.py': 'd65cc79ce9e5519637d01be7a3aa742717e62a5f',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
@@ -1657,10 +1669,10 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
         super().tearDownClass()
 
     def test_the_out_of_scope_workspaces_are_sent_release_1_s_requests(self):
-        # F1 (D-F-55): both features on, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) -
-        # release 1's requests, byte for byte
+        # F1 (D-F-55): both features on, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) and
+        # an eye practice (D1120) - release 1's requests, byte for byte
         with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
-            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES):
                 ws = f.workspace(f'Out of scope: {slug}', slug=slug)
                 user = f.member(ws)
                 for case in CASES:
@@ -2211,10 +2223,10 @@ class TheDocumentSearchIsPinnedTests(TestCase):
         return tuple(sent)
 
     def test_a_practice_outside_the_features_scope_is_never_searched(self):
-        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) -
-        # release 1's requests, no search
+        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) and
+        # an eye practice (D1120) - release 1's requests, no search
         with override_settings(ICD10='off', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
-            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES):
                 ws = f.workspace(f'Out of scope: {slug}', slug=slug)
                 user = f.member(ws)
                 for case in CASES:

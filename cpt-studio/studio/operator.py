@@ -82,6 +82,7 @@ UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
 RUN_LABELS = {**jobs.PURPOSE_LABELS, bulk.DATE_READER: 'Date of service read (the text)',
               bulk.DATE_VIEWER: 'Date of service read (the pages as printed)',
               bulk.DATE_REFEREE: 'Date of service referee', **fable_specialty.RUN_LABELS,
+              jobs.COUNT_REFUSED: 'Token count refused',  # release 4.6 (R46-7): the run a held count leaves
               **fable_quotecheck.RUN_LABELS}
 DONE = {'reconciled': 'The reconciliation was recorded.', 'retried': 'A new coding round was queued.',
         'released': 'The standing holds were released.'}
@@ -511,8 +512,13 @@ def no_round_label(encounter) -> str:
 
 
 def holds_view():
-    # release 3 (D-X-68): each hold's run is named by its purpose's label (RUN_LABELS; ops_index.html)
-    return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose)}
+    # release 3 (D-X-68): each hold's run is named by its purpose's label (RUN_LABELS; ops_index.html). Release 4.6
+    # (R46-7): a hold a refused token count set shows the operator's words of the control count's refusal - a request
+    # with no document in it, so the account's answer and never the document's; the API's words of a request that
+    # carried the document are content (release 1, C2: run_view), so a count held on its own status shows none
+    return [{'hold': hold, 'run': hold.run, 'purpose_label': RUN_LABELS.get(hold.run.purpose, hold.run.purpose),
+             'words': hold.run.error if hold.run.purpose == jobs.COUNT_REFUSED and isinstance(hold.run.scope, dict)
+             and hold.run.scope.get('control') else ''}
             for hold in jobs.standing_holds().select_related('run')]
 
 
@@ -542,7 +548,9 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
     actions = {}
     for decision in decisions:
         actions[decision.action] = actions.get(decision.action, 0) + 1
-    word = source is not None and source.media_type == customer.DOCX
+    # a word-processing upload downloads as the PDF the coding review read, and by name as itself (customer, C6): a Word
+    # file, and from release 4.6 an old Word, RTF or OpenDocument file, each named for what it is
+    word = source is not None and source.media_type in customer.WORD_TYPES
     # release 4 (lane OP; the console design's document total): what the document's current version has spent against
     # the per-document ceiling, by studio.spend's reading (revision_spend), one statement
     total = document_total(revision_spend({encounter.current_revision_id}).get(encounter.current_revision_id))
@@ -579,7 +587,8 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
             'open_until_at': datetime.fromtimestamp(open_until, tz=dt_timezone.utc) if content else None,
             'reference_chars': REFERENCE_CHARS, 'grant_minutes': settings.CONTENT_GRANT_SECONDS // 60,
             # release 1, C6: a Word document's download is its converted PDF; the Word file is asked for by name
-            'word': word, 'converted': word and customer.converted_view(encounter) is not None, **extra}
+            'word': word, 'converted': word and customer.converted_view(encounter) is not None,
+            'word_name': WORD_NAMES.get(source.media_type, 'Word file') if word else '', **extra}
 
 
 def _note(request, limit=MAX_NOTE_CHARS) -> str:
@@ -616,6 +625,9 @@ REFERENCE_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._:/#-]*')
 REFERENCE_RULE = (f'Give the ticket or request number this opening answers (at most {REFERENCE_CHARS} letters, digits, '
                   'spaces and . _ : / # -, with at least one digit) - never patient details.')
 OPEN_FIRST = 'Open the content first, with a reason.'
+# release 4.6 (R46-F): what the encounter page calls a word-processing original it offers by name (a Word file - .docx or
+# .doc - when it is none of these)
+WORD_NAMES = {'application/rtf': 'RTF file', 'application/vnd.oasis.opendocument.text': 'OpenDocument file'}
 NOTE_UNSTORABLE = 'The note contains a NUL character or an invalid Unicode code point.'
 TEXT_PLAIN = 'text/plain; charset=utf-8'
 DONE['opened'] = 'The content of this document is open in this session.'

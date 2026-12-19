@@ -1,0 +1,26 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harborview Eye Associates (fictional practice)
+Operative note - endothelial corneal transplant, right eye
+
+Patient: Augustina Pellegrini-Rhodes (fictional)
+Synthetic record: SYN-EY-0015
+Date of surgery: 2026-11-25
+Place of service: Ambulatory surgery center
+Insurance: Medicare
+Surgeon: Dr. Priya Raghunathan-Cole, MD, Cornea (fictional)
+Anesthesia: retrobulbar block given by the surgeon; monitored anesthesia care by the anesthesia team.
+
+Preoperative diagnosis: Fuchs endothelial corneal dystrophy of both eyes, worse in the right eye, with corneal swelling and blurred vision in the morning (right best corrected 20/70; central corneal thickness 668 microns). 58-year-old; the lens of each eye is clear.
+Postoperative diagnosis: same.
+Procedure: Descemet membrane endothelial keratoplasty, right eye.
+Donor tissue: an endothelial graft prepared, stained and loaded by the eye bank; no preparation of the tissue by the surgeon.
+
+Description
+The time-out confirmed the right eye and the donor tissue. Retrobulbar block with 4 mL of lidocaine 2%. Prepped and draped. A peripheral iridotomy was made inferiorly with the vitrector. Descemet membrane was scored and stripped over the central 8.0 mm under air. The graft was injected through a 2.8 mm temporal incision and unfolded with gentle taps on the cornea, its orientation confirmed by the eye bank's mark. Air was injected beneath the graft, and the chamber was then filled with 20% sulfur hexafluoride; after 10 minutes some gas was let out to leave an 80% fill. The incisions were closed with 10-0 nylon.
+
+Complications: none. Estimated blood loss: none.
+
+Plan: lie face up for most of the next 48 hours; prednisolone acetate and moxifloxacin in the right eye; visits on day 1 and at one week.
+
+Electronically signed: Dr. Priya Raghunathan-Cole, MD (fictional), 2026-11-25 12:50

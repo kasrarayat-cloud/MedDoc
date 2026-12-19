@@ -1,0 +1,23 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Cedar Ridge Retina Center (fictional practice)
+Procedure note - panretinal laser photocoagulation, left eye
+
+Patient: Winston Abernathy-Kaur (fictional)
+Synthetic record: SYN-EY-0010
+Date of procedure: 2026-11-17
+Place of service: Office
+Insurance: Medicare
+Physician: Dr. Tobias Renwick-Achebe, MD, Retina (fictional)
+
+Indication
+Type 2 diabetes treated with insulin. Left eye: proliferative diabetic retinopathy with new vessels on the disc and elsewhere, and no macular edema on optical coherence tomography of 2026-11-03. Right eye: mild nonproliferative diabetic retinopathy without macular edema, observed. Laser for the left eye was decided on 2026-11-03.
+
+Procedure
+Topical anesthesia and a wide-field contact lens. Argon green laser: 1250 spots of 400 microns on the retina, 0.1 second each, power titrated to a gray-white burn, one burn-width apart, in the mid-peripheral and peripheral retina of the left eye outside the arcades, sparing the macula and the disc. First session.
+
+Complications: none; he tolerated it well.
+
+Plan: second session in two weeks; review in six weeks for regression of the new vessels.
+
+Electronically signed: Dr. Tobias Renwick-Achebe, MD (fictional), 2026-11-17 11:50

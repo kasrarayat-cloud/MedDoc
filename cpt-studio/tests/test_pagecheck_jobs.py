@@ -117,21 +117,72 @@ class WhereItRunsTests(PageCheckCase):
                 self.assertEqual((round_.state, round_.page_facts), (Round.DONE, None))
 
     def test_the_time_budget_still_covers_a_round(self):
-        # the rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse - and,
-        # release 4.7 with its switch on, the quote check's one send, whose purpose is in no jobs.PURPOSES, named by
-        # hand (without it the sum would read 6,985 s and pass for the wrong reason); with the switch off a round makes
-        # the seven, under the threshold the switch off keeps (the refutation's R47-ID-4)
+        """The rule (as tests/test_answer_step.py holds it), now with the page check's longest wait and parse - a wait
+        that grows with the documents coded at once (release 4.6's repair round 2, R46C-3): at the settings default of
+        4 and at the installer's 8 (ops/install.py INSTALLED_FIGURES). The sum counts the document's conversion as
+        docx_package.CONVERT_SECONDS (70 s, a conversion's own bound), not the worker's wait for the converter's queue
+        (document.converter_wait_seconds(): 300 s at 4, 580 s at 8 - with it the sums are 7,215 s and 7,695 s, past
+        CODE_STALE_SECONDS): a known limit (the re-attack's R46D-MEM-1, the lead's D1104) with no practical effect -
+        mark_stale never sweeps a job one of the worker's own threads runs, and its startup sweep settles every other
+        running one. Release 4.7, with its switch on: the quote check's one send too, whose purpose is in no
+        jobs.PURPOSES, named by hand (without it the sum would read the seven and pass for the wrong reason) - 7,945 s
+        at 4 and 8,145 s at 8, under the threshold the switch on gives; with the switch off a round makes the seven,
+        under the threshold the switch off keeps (the refutation's R47-ID-4)."""
         from studio.fable import quotecheck as fable_quotecheck
 
         seven = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
-        for switch, sends, budget in (('off', seven, 6985), ('on', seven + len(fable_quotecheck.PURPOSES), 7945)):
-            with self.subTest(quote_check=switch), override_settings(QUOTE_CHECK=switch):
-                worst = (sends * fable_client.MAX_TOKENS / 100 + docx_package.CONVERT_SECONDS + pagecheck.WAIT_SECONDS
-                         + pagecheck.SECONDS)
-                self.assertEqual(worst, budget)
-                self.assertLessEqual(worst, jobs.stale_threshold(jobs.CODE))
-        self.assertLessEqual(6985, jobs.CODE_STALE_SECONDS)
-        self.assertLessEqual(7945, jobs.CODE_STALE_SECONDS_QUOTE_CHECK)
+        for switch, sends, totals in (('off', seven, ((4, 6985), (8, 7185))),
+                                      ('on', seven + len(fable_quotecheck.PURPOSES), ((4, 7945), (8, 8145)))):
+            for figure, total in totals:
+                with self.subTest(quote_check=switch, figure=figure), override_settings(
+                        QUOTE_CHECK=switch, CONCURRENT_DOCUMENTS=figure):
+                    worst = (sends * fable_client.MAX_TOKENS / 100 + docx_package.CONVERT_SECONDS
+                             + pagecheck.turn_wait_seconds() + pagecheck.SECONDS)
+                    self.assertEqual(worst, total)
+                    self.assertLessEqual(worst, jobs.stale_threshold(jobs.CODE))
+        self.assertLessEqual(7185, jobs.CODE_STALE_SECONDS)
+        self.assertLessEqual(8145, jobs.CODE_STALE_SECONDS_QUOTE_CHECK)
+
+    def test_the_budget_counts_a_conversions_own_bound_not_the_converter_queues_wait(self):
+        """The known limit the time budget's words state (the re-attack's R46D-MEM-1, the lead's D1104): with the
+        worker's wait for the converter's queue in place of CONVERT_SECONDS the sums pass CODE_STALE_SECONDS - 7,215 s
+        at 4, 7,695 s at 8 - and jobs.py's comment and the budget test's docstring both say the sum counts
+        CONVERT_SECONDS, not that wait, and why it has no practical effect."""
+        sends = len(fable_specialty.PURPOSES) + len(jobs.PURPOSES)
+        for figure, total in ((4, 7215), (8, 7695)):
+            with self.subTest(figure=figure), override_settings(CONCURRENT_DOCUMENTS=figure):
+                waited = (sends * fable_client.MAX_TOKENS / 100 + fable_document.converter_wait_seconds()
+                          + pagecheck.turn_wait_seconds() + pagecheck.SECONDS)
+                self.assertEqual(waited, total)
+                self.assertGreater(waited, jobs.CODE_STALE_SECONDS)
+        # release 4.7 (the merge of release 4.6): with the quote check's switch on the same limit stands - 8,175 s at 4,
+        # under CODE_STALE_SECONDS_QUOTE_CHECK, and 8,655 s at 8, past it - and jobs.py's comment says so
+        from studio.fable import quotecheck as fable_quotecheck
+
+        for figure, total in ((4, 8175), (8, 8655)):
+            with self.subTest(quote_check='on', figure=figure), override_settings(QUOTE_CHECK='on',
+                                                                                  CONCURRENT_DOCUMENTS=figure):
+                waited = ((sends + len(fable_quotecheck.PURPOSES)) * fable_client.MAX_TOKENS / 100
+                          + fable_document.converter_wait_seconds() + pagecheck.turn_wait_seconds() + pagecheck.SECONDS)
+                self.assertEqual(waited, total)
+                self.assertEqual(waited > jobs.stale_threshold(jobs.CODE), figure == 8)
+        lines = Path(jobs.__file__).read_text(encoding='utf-8').splitlines()
+        at = next(index for index, line in enumerate(lines) if line.startswith('CODE_STALE_SECONDS = '))
+        top = at
+        while lines[top - 1].startswith('#'):  # the comment just above it
+            top -= 1
+        comment = ' '.join(' '.join(line.lstrip('#') for line in lines[top:at]).split())
+        docstring = ' '.join(WhereItRunsTests.test_the_time_budget_still_covers_a_round.__doc__.split())
+        for name, said in (('jobs.py', comment), ('the budget test', docstring)):
+            for phrase in ('CONVERT_SECONDS (70 s, a conversion\'s own bound), not the worker\'s wait for the '
+                           'converter\'s queue', '300 s at 4, 580 s at 8', '7,215 s and 7,695 s', 'R46D-MEM-1',
+                           'D1104', 'mark_stale never sweeps a job one of',
+                           'startup sweep settles every other running'):
+                with self.subTest(text=name, phrase=phrase):
+                    self.assertIn(phrase, said)
+        for phrase in ('8,175 s and 8,655 s', 'past CODE_STALE_SECONDS_QUOTE_CHECK', "release 4.6's known limit"):
+            with self.subTest(text='jobs.py, the switch on', phrase=phrase):
+                self.assertIn(phrase, comment)
 
 
 class ReuseTests(PageCheckCase):

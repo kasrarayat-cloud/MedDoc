@@ -263,8 +263,8 @@ class ReportTests(TestCase):
         text = flat(pdf)
         self.assertIn('Page 2 · second reading of the page image: on the page', text)
         self.assertIn('Page 3 · second reading of the page image: not on the page', text)
-        self.assertNotIn('Page 2 · not checked', text)  # the reading takes the page's short words' place
-        self.assertIn('Page 4 · not checked: picture of a page', text)  # a line with no reading: release 4.6's
+        self.assertNotIn('Page 2 · not matched', text)  # the reading takes the page's short words' place
+        self.assertIn('Page 4 · not matched: scan or photo of a page', text)  # a line with no reading: release 4.6's
         notes = snap['release_3']['pages']['notes']
         self.assertEqual(notes['L1']['reads'], ['as_written', 'not_on_page'])
         self.assertIsNone(notes['L2']['reads'])

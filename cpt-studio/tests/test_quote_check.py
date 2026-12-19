@@ -22,6 +22,7 @@ from django.utils import timezone
 from studio import customer, decisions, jobs, models, pagecheck, quotecheck, state
 from studio.fable import DECLINED, FAILED, TOO_LONG, UNAVAILABLE
 from studio.fable import client as fable_client
+from studio.fable import conversion
 from studio.fable import quotecheck as fq
 from tests.support import coding as f
 from tests.support import pdf_corpus as corpus
@@ -419,6 +420,55 @@ class ReuseTests(QuoteCheckCase):
             self.assertEqual(fake.roles().count('quote_check'), sends)
             self.assertEqual(self.rows(round_)['L1'][quotecheck.KEY]['quotes'], ['as_written'])
         self.assertEqual(len(self.check_runs()), 2)
+
+
+@ON
+@override_settings(CONVERTER_SOCKET='', CONVERTER_REQUIRED=False)
+class PictureUploadTests(QuoteCheckCase):
+    """The merge of release 4.6 into release 4.7: release 4.6's common upload formats (R46-F) make a photo or scan into
+    PDF pages before it is coded, and its page check reads every converted kind (jobs.PAGE_CHECKED_KINDS) - so a page
+    made of a photo is a picture page (NO_TEXT_KINDS), an uncited line quoting it is in the quote check (the one
+    predicate, pagecheck.reads_again), and the check reads the very PDF the coder read, made of the photo, with
+    citations off. A later round reads the stored PDF back (jobs._stored_conversion), never a new conversion, so the
+    same quotes on the same pages make the same request and reuse the kept reading: nothing is sent again."""
+
+    def test_a_photos_page_is_read_again_from_the_pdf_made_of_it_and_a_later_round_reuses_the_reading(self):
+        photo = corpus.png(1275, 1650)
+        self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare', title='Synthetic')
+        self.rev = f.upload(self.enc, self.user, data=photo, filename='synthetic-note.png', media_type='image/png')
+        lines = [line('45385', 'ready', quote(Q1, 1))]
+        fake = self.fake(lines, check=f.quote_check_answering('not_on_page'))
+        first = self.code(fake)
+        self.assertEqual((first.state, fake.roles()), (Round.DONE, ['reader', 'checker', 'quote_check']))
+        self.assertIn('picture', {item['kind'] for item in first.page_facts['warnings']})
+        coder_block = fake.calls[0][1].stored['messages'][0]['content'][0]
+        check_block = fake.calls[-1][1].stored['messages'][0]['content'][0]
+        # one PDF, made of the photo: the coder's block with its citations, the check's titled 'Document' without
+        for block in (coder_block, check_block):
+            self.assertEqual(block['source']['data']['$original_sha256'], first.view_pdf_sha256)
+            self.assertEqual(block['source']['data']['$converted_from']['media_type'], 'image/png')
+        self.assertEqual(coder_block['citations'], {'enabled': True})
+        self.assertNotIn('citations', check_block)
+        self.assertEqual(check_block['title'], 'Document')
+        row = self.rows(first)['L1']
+        self.assertEqual((row['status'], row[quotecheck.KEY]),
+                         ('needs_review', {'v': 1, 'quotes': ['not_on_page'], 'why': '', 'held': True}))
+        note = customer.page_note(row, customer.citation_index(first), first.page_facts)
+        self.assertEqual((note['kinds'], note['pages'], note['reads']), (['picture'], [1], ['not_on_page']))
+        self.assertTrue(note['text'].startswith('A second reading of the page image did not find the quote for this '
+                                                'code on page 1.'), note['text'])
+        # a later round: the stored PDF read back, no conversion - the same request, the kept reading, nothing sent
+        Round.objects.filter(encounter=self.enc).update(state=Round.FAILED, failure_kind=FAILED)
+        again_fake = self.fake(lines)  # no quote_check answer: a send of the check would fail this fake
+        with mock.patch.object(fable_client, 'coder', return_value=again_fake):
+            jobs.retry(self.enc, self.user)
+        with mock.patch.object(conversion, 'convert_in_child', side_effect=AssertionError('converted again')):
+            again = self.code(again_fake, start=False)
+        self.assertNotEqual(again.pk, first.pk)
+        self.assertEqual((again.state, again_fake.roles(), again.view_pdf_sha256),
+                         (Round.DONE, ['reader', 'checker'], first.view_pdf_sha256))
+        self.assertEqual(self.rows(again)['L1'][quotecheck.KEY], row[quotecheck.KEY])
+        self.assertEqual(len(self.check_runs()), 1)
 
 
 class DiagnosisTests(SimpleTestCase):

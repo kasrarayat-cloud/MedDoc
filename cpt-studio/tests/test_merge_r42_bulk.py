@@ -125,12 +125,14 @@ class StoppedBatchFileTests(r.CustomerCase, TestCase):
 
 class RunLabelsTests(SimpleTestCase):
     def test_one_map_names_the_coders_the_date_reads_and_the_specialty_checks_runs(self):
+        # release 4.6 (R46-7): and the run a token count the account refused leaves (the standing hold's run)
         # release 4.7 (R47-5): and the quote check's one
         self.assertEqual(operator.RUN_LABELS, {**jobs.PURPOSE_LABELS,
                                                dates.DATE_READER: 'Date of service read (the text)',
                                                dates.DATE_VIEWER: 'Date of service read (the pages as printed)',
                                                dates.DATE_REFEREE: 'Date of service referee',
                                                **fable_specialty.RUN_LABELS,
+                                               jobs.COUNT_REFUSED: 'Token count refused',
                                                'quote_check': 'Quote check (page images)'})
         tree = ast.parse((ROOT / 'studio' / 'operator.py').read_text(encoding='utf-8'))
         defined = [node for node in tree.body if isinstance(node, ast.Assign)

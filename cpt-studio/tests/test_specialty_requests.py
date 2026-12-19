@@ -4,7 +4,7 @@ max_tokens, the server-side fallbacks, the effort) over the coder's own document
 instructions and request identities are pinned (measured twice at build); nothing but server data reaches an
 instruction (no file name, practice name, member, date of service or insurance); the order in which a practice's
 specialties were added never moves an identity; the referee is told the two reads' verdict words, specialty names and
-page numbers only - never a word of the document, a quote or a reasoning. CPT Studio's five specialties are the
+page numbers only - never a word of the document, a quote or a reasoning. CPT Studio's six specialties are the
 platform's own; the module is Django-free, loads the SDK inside request() only, and carries no pattern; its blob is
 pinned in this file's own one-row table (never RELEASE_3_BLOBS, which accuracy-41 rewrites). Synthetic data only; no
 real AI call: every answer is the shared fake coder's."""
@@ -34,9 +34,12 @@ TEXT_FILE = 'SYNTHETIC CLINIC NOTE\nReason: heartburn for six months.\nPlan: upp
 PASTE = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFindings: none.\n'
 # the module's git blob, pinned here alone (the specification 8.3); it moves only in the commit that changes the module
 # (REPAIR-1 moved it with V-2's repair: the quote's floor, its fold of typographic marks and its whole-word match;
-# REPAIR-2 with L1's shown_quote and L2's word of care)
-BLOBS = {'studio/fable/specialty.py': '34df9ac4b64f711ff0f9841aa30d4eb9e6884b11'}
-# sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one
+# REPAIR-2 with L1's shown_quote and L2's word of care; D1120 with the sixth specialty, Ophthalmology (eyes))
+BLOBS = {'studio/fable/specialty.py': 'df919816176ecb6cdf650e97fb02cff50ca9b5e4'}
+# sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one.
+# D1120 moved the four instruction pins and every identity below, and nothing else: every instruction lists CPT
+# Studio's specialties, and that list gained one line, the sixth's (Ophthalmology (eyes), after Bariatrics (weight
+# loss)) - with that line taken out, each value is the one pinned before, byte for byte (measured at build)
 TEXT_PINS = {
     'SYSTEM_TEXT':
         '7a842366b9ee84fdd0b9cfa088d42ac061f63a0a1c2479d328fb9a876698f7da',
@@ -45,41 +48,41 @@ TEXT_PINS = {
     'SYSTEM_REFEREE':
         'ebdb7cadc97458774ab3181c6bb1cdc41d6f32a93c926191eef149bbdc9b0801',
     ('instruction', 'gi', 'cite'):
-        '6606ea59bda4e80a9c1fb6c3a01092e1b19f55cac207503a39a2b122eb3f3658',
+        'e8c01f0ebd737e35155f076265c2014356baef272247001b25cf040400e0f0d4',
     ('instruction', 'gi', 'plain'):
-        '4b9a0cb5cfa6cc2b8c99fd6d6d83c53921fd3fe0d1f86447646b2d0c56c671f8',
+        '6aa7a84445d860ecec0561cfa31949c9ef62b5230a78b6e6d23cb10ac34710c1',
     ('instruction', 'vein+bariatrics', 'cite'):
-        '5ca0f84520def8c24325535154ae91c7de96e6c04bd07d11d215be1b67e8c75b',
+        '1c73a054a5ea6f78cee2e7aa6171271b4b18f75aa1270d4deeb40f94e0fe7c0f',
     ('instruction', 'vein+bariatrics', 'plain'):
-        'cbad18d80683d165ccd52ac7558062872b8c10ab681c3e774c989deccb4ecf7d',
+        '2d84d280633c5ba1b48b658256db8bbba2e427e5d13bcdabca4b27c117055dc1',
 }
 # each request's identity (its sha256) over a text file, a paste and PDF_BYTES, for a GI practice and a vein and
 # bariatrics one, read A and read B: twelve values, measured twice at build
 IDENTITY_PINS = {
     ('text file', 'gi', fs.TEXT):
-        '1e13bdcde8e9183dcb31bc39466a9029029b7acd6d053ad241fb149c6086acb5',
+        '212578a42bb5df1e15b2d16afb85451d759aae5227a44c735f5baf49a9520d43',
     ('text file', 'gi', fs.PAGES):
-        '5513f1a0c6a1382ed9c0722a57f15df2f8bdead5bd9f523545e8e62a52d5a604',
+        '6a535624ec1aaad9a33f23de1d2840de95ecedcfe2c6d1f2a08b0562decfbba6',
     ('paste', 'gi', fs.TEXT):
-        '34bdcb5c2d91c9630c74fc9de650160e8068063f061a69feee1964cd3ea4d143',
+        '0ba1062e40da357a07bcae2026f4ca67104caf7b4d14547fdf0d23e8c4378b4d',
     ('paste', 'gi', fs.PAGES):
-        'f9c2386c589e8c4b95b8cb0773addacf97f49a086a0e279b7a8f6e01bd017681',
+        '841113832043295eb9020f1dc080ce05b96e20f9a07b864ecaf4c982dd620885',
     ('pdf', 'gi', fs.TEXT):
-        '5f557d179c576ea81e582a0871977485a0a6fcfa664fe3d019dca22a05fac039',
+        '742114e0146ae0cfbbdafd6e3743bcc72dd140874473d672b200aeef1a4a861f',
     ('pdf', 'gi', fs.PAGES):
-        '996c977f5e01f1b9e5024e2a93bac7d1d0faf90287c4a84acf8019d8f3472bd4',
+        '9eb8f59a3423ebaa57d2e40b566ca47150f27338465309a99120806c48a84984',
     ('text file', 'vein+bariatrics', fs.TEXT):
-        '4e21c8cb96a88427c113305566e6580656ab58353bb10d57ff392d8f195d2b7a',
+        '962fe6ef097dac54eaea12d4fd3b1db839c1ff711a5bbde96d1b026312fae119',
     ('text file', 'vein+bariatrics', fs.PAGES):
-        '6a40de170f29fec3c746c8ae1783e2db26fa52d83a66d946be70ddaad3d08af1',
+        '2eebcf1ac4b8f578e525882770215f713e1e2c2d66c1be6c78df74766198060a',
     ('paste', 'vein+bariatrics', fs.TEXT):
-        '92672024fd10fdfecef40b8230cf5f7d5e3e0038612bb587ea93fc990460bd2a',
+        'd5060f3e87f182541e07fd20d221b61997ba354ecb6df44d9031b492cc6f7bdd',
     ('paste', 'vein+bariatrics', fs.PAGES):
-        '017ed74a94a5aea84a295e3e2e90fc05c443f608981d594eb99a2817d0f9576e',
+        '9328f33eb35a00ee368a26948b5c8ec7ade9da042283442dd4944b55da4d8b26',
     ('pdf', 'vein+bariatrics', fs.TEXT):
-        '18c7c2aaf98849b77b199169a4cb4c040ee26046cefa71a1bd948af04351dce7',
+        'ab19deec155e729e23781ce279a8febcb9588ecfb2bcc4bf127af1dfad6e185e',
     ('pdf', 'vein+bariatrics', fs.PAGES):
-        '82f7ea0ca980153f5d73dab46d23b434908f9ede0e80d04b1e45dc0be7e6e893',
+        'c7ede37628449a870b3822c95df833319b1d683db55317b10cb3ac3f9c38a771',
 }
 PRACTICES = {'gi': GI_PRACTICE, 'vein+bariatrics': VEIN_BARIATRICS}
 
@@ -258,7 +261,7 @@ class PlatformTests(SimpleTestCase):
         self.assertEqual(set(fs.SUBJECTS), set(provision.SPECIALTIES))
         self.assertEqual({slug: name for slug, (name, _subjects) in fs.SUBJECTS.items()},
                          {slug: name for slug, (name, _profiles) in provision.SPECIALTIES.items()})
-        self.assertEqual(list(fs.SUBJECTS), [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS])
+        self.assertEqual(list(fs.SUBJECTS), [f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES])
         self.assertEqual(specialty.MODES, settings.SPECIALTY_CHECK_MODES)
         self.assertEqual(settings.SPECIALTY_CHECK, 'off')  # the default: every request of release 4 as it was
         width = models.ProviderRun._meta.get_field('purpose').max_length
@@ -305,3 +308,64 @@ class PlatformTests(SimpleTestCase):
                                 capture_output=True, check=True).stdout.decode()
         found = {line.split('\t', 1)[1].removeprefix('cpt-studio/'): line.split()[2] for line in listed.splitlines()}
         self.assertEqual(found, BLOBS)
+
+
+# sha256 of the five subject texts as they were before D1120 added the sixth (measured on b4d36f2c8): adding a specialty
+# changes no other specialty's words
+FIVE_SUBJECTS = {
+    'gastroenterology': '4df3395ad3f7593f5df5957640212671201a79fcc233c2c961a7bc8994651ba2',
+    'neurosurgery': 'd674581389f3b23a86453a47f944fd9b34758597f7e5b7d7a30b5555f1e13a15',
+    'orthopedic-surgery': '9dd41addb372b1963c25c3af23f5da907a5e46941774c5b9c4bc88171d4d62f2',
+    'vascular-surgery-vein': 'ca57fac0825dc755594b685cee1da47bcb2ff45e0cfd4894c373c781e6c05db2',
+    'bariatrics-weight-loss': 'd20600fc6557e75b850e24bbe531aba93e52fd1757371a59ff06b011b8546da1',
+}
+
+
+class OphthalmologyInTheCheckTests(SimpleTestCase):
+    """The owner's D1120: Ophthalmology (eyes) is the sixth of CPT Studio's specialties the check's requests list, with
+    the work it covers as the lead's ruling (b) names it - so an eye practice is asked about its own specialty, and an
+    eye document read by another practice can be named for what it is - by the same three reads, with no rule of its
+    own (D568). Server data only; synthetic text only."""
+
+    # the work the ruling's (b) and the lead's D1120 name, each in the subject text as written there
+    FAMILIES = ('eye examinations and visits', 'eye diagnostic tests', 'optical coherence tomography', 'visual fields',
+                'fundus photography', 'angiography', 'biometry', 'cataract surgery', 'retina care',
+                'intravitreal injections', 'lasers', 'vitrectomy and retinal detachment repair',
+                'glaucoma (lasers, surgery and stents)', 'cornea, eyelid, orbit and tear-duct surgery', 'strabismus',
+                'pediatric eye care', 'refraction and contact lenses', 'eye trauma')
+
+    def test_the_sixth_subject_names_every_family_and_the_other_five_are_as_they_were(self):
+        name, subjects = fs.SUBJECTS[f.EYES]
+        self.assertEqual(name, 'Ophthalmology (eyes)')
+        for family in self.FAMILIES:
+            with self.subTest(family=family):
+                self.assertIn(family, subjects)
+        self.assertEqual({slug: sha(text) for slug, (_name, text) in fs.SUBJECTS.items() if slug != f.EYES},
+                         FIVE_SUBJECTS)
+
+    def test_an_eye_practice_is_asked_about_its_own_specialty_among_the_six(self):
+        practice = [(f.EYES, 'Ophthalmology (eyes)')]
+        for cite in (True, False):
+            with self.subTest(cite=cite):
+                text = fs.instruction(practice, cite=cite)
+                self.assertIn("The practice's specialties:\n- Ophthalmology (eyes) (id: ophthalmology-eyes)\n\n", text)
+                listed = text.split('The specialties CPT Studio codes, each with the work it covers:\n', 1)[1]
+                lines = listed.split('\n\n', 1)[0].split('\n')
+                self.assertEqual([line.split(' (id: ', 1)[1].split('): ', 1)[0] for line in lines], list(fs.SUBJECTS))
+                self.assertEqual(lines[-1], f'- Ophthalmology (eyes) (id: {f.EYES}): {fs.SUBJECTS[f.EYES][1]}')
+
+    def test_a_read_naming_ophthalmology_as_the_other_specialty_is_usable_and_named(self):
+        words = 'phacoemulsification of the right lens with a posterior chamber lens implant'
+        text = f'SYNTHETIC OPERATIVE NOTE\nProcedure: {words}.\n'
+        made = fable_document._text_document('paste', fable_document.PASTE_TITLE, text, sha(text))
+        document = fs.variant(made, citations=True)
+        message = f.specialty_message('other', other=f.EYES, quote=words, cite=words, text=text)
+        read = fs.read_answer(message, purpose=fs.TEXT, practice_slugs=[f.GI], document=document)
+        self.assertEqual((read.verdict, read.other_slug, read.why, read.quote_ok), (fs.OTHER, f.EYES, '', True))
+        # an eye practice's own read of it is "ours"
+        ours = fs.read_answer(f.specialty_message('ours', practice=f.EYES), purpose=fs.PAGES, practice_slugs=[f.EYES],
+                              document=fs.variant(made, citations=False))
+        self.assertEqual((ours.verdict, ours.practice_slug, ours.why), (fs.OURS, f.EYES, ''))
+        # the referee is told the name, from server data
+        told = fs.referee_instruction(GI_PRACTICE, read, fs.Read(verdict=fs.OURS, practice_slug=f.GI))
+        self.assertIn('- Reading 1, from the document\'s text: "other", naming Ophthalmology (eyes).', told)

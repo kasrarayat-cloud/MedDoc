@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -329,6 +330,19 @@ class SocketTests(SimpleTestCase):
         self.assertEqual((converter_server.SOCKET_PATH, converter_server.SOCKET_MODE, converter_server.SOCKET_GROUP,
                           converter_server.BACKLOG), ('/run/cpt-convert/convert.sock', 0o660, 10150, 8))
         self.assertEqual(converter_server.ConverterServer.request_queue_size, 8)
+
+    def test_the_connections_and_the_backlog_hold_the_installers_documents_at_once_and_say_so(self):
+        # the re-attack's note (D1099): MAX_CONNECTIONS' comment said "the worker sends 4" - stale once the installer
+        # codes 8 documents at once (R46-C, D1086). It names the figure now, and both limits hold the installer's: a
+        # connection for each document and a ping, and every document but the one converting waiting its turn
+        source = Path(converter_server.__file__).read_text(encoding='utf-8')
+        self.assertNotIn('sends 4', source)
+        self.assertIn('CPT_STUDIO_CONCURRENT_DOCUMENTS - 8 in the installer', source)
+        installer = (Path(settings.BASE_DIR) / 'ops' / 'install.py').read_text(encoding='utf-8')
+        installed = int(re.search(r"INSTALLED_FIGURES = \{'CONCURRENT_DOCUMENTS': '([0-9]+)'\}", installer).group(1))
+        self.assertEqual(installed, 8)  # the control: the figure the installer writes, read from it
+        self.assertGreaterEqual(converter_server.MAX_CONNECTIONS, installed + 1)
+        self.assertGreaterEqual(converter_server.BACKLOG, installed - 1)
 
 
 class CommandTests(SimpleTestCase):

@@ -93,7 +93,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
 | 7 | `passages` | — | each committed `studio/reference/data/` file imported (`PassageSource`, `ReferencePassage`); idempotent |
 | 8 | `license-note` | — | CPT Studio's own licence note on each imported reference source (`ReferenceSource.license_note`): exactly the old text replaced by the corrected one, nothing else; idempotent |
-| 9 | `provision` | `--owner-username <name> --by <person>` (optional `--specialty`, `--agent-username`, display names, `--reset-passwords`) | a specialty's workspace (Gastroenterology unless `--specialty` names neurosurgery, orthopedic-surgery, vascular-surgery-vein or bariatrics-weight-loss), its owner (who chooses a new password at the first sign-in) and - only when `--agent-username` names one - a review agent; credentials files |
+| 9 | `provision` | `--owner-username <name> --by <person>` (optional `--specialty`, `--agent-username`, display names, `--reset-passwords`) | a specialty's workspace (Gastroenterology unless `--specialty` names neurosurgery, orthopedic-surgery, vascular-surgery-vein, bariatrics-weight-loss or ophthalmology-eyes), its owner (who chooses a new password at the first sign-in) and - only when `--agent-username` names one - a review agent; credentials files |
 | 9a | `operators` | optional `--reset-passwords`; `--by <person> --review-by <YYYY-MM-DD>` when it grants; `--regrant <name>` for a revoked account the declaration approves (`Approved: --regrant <name>`) | the human platform-operator account (no membership, an unusable password), its grant, and a setup code kept root-only |
 | 10 | `http-vhost` | — | `quillmd-cpt` (HTTP stage) + symlink; nginx reload (a fresh host; refused while `quillmd-cpt` claims admin's :443) |
 | 11 | `cert` | — | lineage `cpt-studio` for both hosts (on a fresh host after `http-vhost`, or on a served site) |
@@ -372,13 +372,14 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   files are neither required nor mounted. The new web and worker are both given
   `CPT_STUDIO_CODING_MODE` (the mode given), `CPT_STUDIO_CODING_EFFORT` (`high`,
   the effort release 2 runs: R2-33, set under the owner's permission D433 after
-  the paid test D434; release 1 ran `max`) and the two owner figures
-  `CPT_STUDIO_DOCUMENT_CEILING_USD`
-  and `CPT_STUDIO_CONCURRENT_DOCUMENTS` at the defaults the revision's
-  `cptstudio/settings.py` gives them (read without running it; each must be
-  given exactly once, as one `_env('<name>', '<value>')` call, and be valid - a
-  non-negative amount of US dollars, a whole number of documents of at least 1 -
-  or nothing is started); every one-shot is given them too. They replace the
+  the paid test D434; release 1 ran `max`) and the two owner figures:
+  `CPT_STUDIO_DOCUMENT_CEILING_USD` at the default the revision's
+  `cptstudio/settings.py` gives it, and `CPT_STUDIO_CONCURRENT_DOCUMENTS` as 8,
+  the installer's own figure since release 4.6 (R46-C), where that file's
+  default stays 4 (each default is read without running the file; each must
+  be given exactly once, as one `_env('<name>', '<value>')` call, and be valid
+  - a non-negative amount of US dollars, a whole number of documents of at
+  least 1 - or nothing is started); every one-shot is given them too. They replace the
   question stage's `CPT_STUDIO_QUESTION_*` figures, which no container is given
   now. Corti (`CPT_STUDIO_PROVIDER_MODE`), the participants and the interpreter
   are named disabled. Live, both are given
@@ -779,13 +780,15 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   password is set or any file staged, so an operator's password never reaches a
   credentials file.
   `--specialty neurosurgery` or `--specialty orthopedic-surgery` (owner direction
-  2026-11-22, D390), `--specialty vascular-surgery-vein` (Vascular surgery (vein))
-  or `--specialty bariatrics-weight-loss` (Bariatrics (weight loss); owner
-  direction 2026-12-03, D558) provisions that specialty's own workspace (named after it
+  2026-11-22, D390), `--specialty vascular-surgery-vein` (Vascular surgery (vein)),
+  `--specialty bariatrics-weight-loss` (Bariatrics (weight loss); owner
+  direction 2026-12-03, D558) or `--specialty ophthalmology-eyes` (Ophthalmology
+  (eyes); owner direction 2026-12-18, D1120) provisions that specialty's own workspace (named after it
   unless `--workspace-name` says otherwise), with a review agent when
   `--agent-username` names one (earlier installs named them `review-agent-neuro`
   and `review-agent-ortho`; D558's are `review-agent-vein` and
-  `review-agent-bariatrics`, beside `owner-vein` and `owner-bariatrics`), and its own pair of files, `/etc/cpt-studio/initial-credentials-<specialty>.json`
+  `review-agent-bariatrics`, beside `owner-vein` and `owner-bariatrics`; D1120's is
+  `review-agent-eyes`, beside `owner-eyes`), and its own pair of files, `/etc/cpt-studio/initial-credentials-<specialty>.json`
   and `~/.cpt-studio/agent-credentials-<specialty>.json`; Gastroenterology keeps
   `initial-credentials.json` and `agent-credentials.json`, so provisioning one
   specialty never touches another's. One login serves one workspace until a
@@ -1254,7 +1257,7 @@ the worker starts with one.
 | `ICD10` | `CPT_STUDIO_ICD10` | `checker` (release 3.2, D-R32-7; release 3 installed `on`) | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
 | `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
-| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein` and `bariatrics-weight-loss`, comma-separated with no spaces, each once |
+| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein`, `bariatrics-weight-loss` and `ophthalmology-eyes`, comma-separated with no spaces, each once |
 | `CMS_FACTS` | `CPT_STUDIO_CMS_FACTS` | `checker` (release 4.1, D-R41-5; releases 3.2 to 4 named no value, so settings.py's `off`) | `off`; `checker` (in a round coded with ICD-10 on, the checker is also told CMS's facts for the codes and modifiers the first coder wrote: **Release 4.1's reference facts**, below) |
 | `SPECIALTY_CHECK` (D572) | `CPT_STUDIO_SPECIALTY_CHECK` | `on` | `off` (nothing sent; every request as before); `record` (the specialty check runs and is recorded, and never stops a document - the fallback if the paid check shows too many false stops); `on` (a document that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) |
 | `QUOTE_CHECK` (release 4.7, R47-7) | `CPT_STUDIO_QUOTE_CHECK` | `on` | `off` (nothing sent; every request and every round's rows as before); `on` (one Fable second reading, per coding round, of the quotes that come from pages with no text layer - a picture of a page or drawn text: `studio/quotecheck.py` - and a ready line whose quotes were not every one read on its page waits for a person; nothing else changes) |
@@ -1424,8 +1427,8 @@ before it started nothing and records none).
 **Every category, and a narrower scope.** Release 3 installs the scope `all`
 (D-X-92): neurosurgery and orthopedic surgery have ICD-10 from the install, as
 gastroenterology does, and so does a category added later, with no change of
-the scope; vascular surgery (vein) and bariatrics (weight loss) (D558) have it
-from their provisioning, as the others do. No category has the answer step: release 3 installs `AUTO_ANSWER`
+the scope; vascular surgery (vein) and bariatrics (weight loss) (D558) and
+ophthalmology (eyes) (D1120) have it from their provisioning, as the others do. No category has the answer step: release 3 installs `AUTO_ANSWER`
 `off` (D-X-140 (3)), so it starts in none of them until a reviewed change turns
 it on (**By setting**, above), and then in every category the scope holds.
 Accuracy is measured on gastroenterology's documents; the
@@ -1660,6 +1663,25 @@ hold an Excel export, and accepts each such failure only when its reason reads
 `1 difference(s)` and names that one difference: a second difference in the
 same check, a failure on a document not listed, or any other failed check is a
 finding.
+
+**The new upload formats after a switch-back to release 4.5** (release 4.6,
+R46-F; the re-attacks' R46C-SIS-2, R46C-SIS-3, R46D-SIS-1 and R46D-SIS-2, kept
+as known limits by the lead's D1099 and D1104). A document uploaded in one of
+release 4.6's new formats - an old Word (`.doc`), RTF or OpenDocument text
+(`.odt`) file, or a photo or scan - keeps its original after a switch-back to
+release 4.5: stored under a bare name 4.5 reads (R46-SEC-1), it is read,
+verified, exported and disposed of as any upload is. But 4.5 shows no in-page
+view of its converted PDF, leaves that PDF out of the record bundle and the
+practice export, and offers a `.doc`, `.rtf` or `.odt` original as a plain
+download without 4.6's warning - 4.5 guards only a Word `.docx`. Nor can 4.5
+code such a document again (R46D-SIS-1): answering its questions, Retry or
+Resume fails the round with 4.5's own words, "This kind of document cannot be
+coded." - 4.5 never coded these formats; coding them is 4.6's. And 4.5's
+operator console serves such an original as `encounter-<reference>.bin`, under
+its own media type (R46D-SIS-2): 4.5 names only the formats it took. Nothing
+that worked before is lost (4.5 never took these formats), and the
+alternative, 4.5 refusing these files, would block their disposal
+(R46-SEC-1's HIGH).
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
 [--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
@@ -1936,7 +1958,25 @@ send sets an `InterpreterHold` (the build specification, 3.3), released on this
 revision's operator console. The earlier revision's interpreter reads the same
 table: a hold this revision set also pauses its readings, which is right - it
 names the same Anthropic account - and it is released there with `manage
-interpreter_hold`.
+interpreter_hold`. Release 4.6 (R46-7): a token count the account refuses
+sets a hold too, on positive evidence only: its status and type, as a
+send's; a spend-limit code the pinned SDK documents
+(`enforced_spend_limit_reached` or `contract_spend_limit_reached` on a 429,
+`linked_organization_spend_limit_reached` on a 402), whose hold's reason is
+`quota`; or a 400 `invalid_request_error` that a free count of a request
+with no document in it shares, whose hold's reason is `account` (often no
+credit left). A 429 with no error type (a page that is not the API's error,
+such as an edge's rate limit) is no such evidence: its round fails busy. The
+hold names a run of the purpose `count_refused` (never sent, costing
+nothing; the receipts list it among the runs by purpose and state). While
+any hold stands, every console page says coding is paused, and Dictation's
+note sends are paused too: its note writer obeys these holds (DS-D-11).
+After the account is put right, the operator releases them on the console's
+first page with a note (`POST /ops/holds/release`) before anything is sent
+again, which resumes coding and Dictation's note sends alike - unless
+Dictation holds its own (`dictation/models.py`, released with `manage
+dictation_hold --release`) - and members press Retry: their answers are
+kept. Dictation's own token count sets no hold here (not in this release).
 
 ### Which image runs each in-image script
 
@@ -2328,7 +2368,8 @@ recomputes every state.
   remove the container (`docker rm`).
 - Rotating the two passwords: `--phase provision --owner-username … --reset-passwords`,
   with `--specialty neurosurgery`, `--specialty orthopedic-surgery`, `--specialty
-  vascular-surgery-vein` or `--specialty bariatrics-weight-loss` (and that
+  vascular-surgery-vein`, `--specialty bariatrics-weight-loss` or `--specialty
+  ophthalmology-eyes` (and that
   specialty's owner and agent) for those workspaces, and `--workspace-name` for
   any workspace, Gastroenterology's included, that was given its own name. The installer keeps one
   workspace per specialty, its pair of files naming it; a second workspace of a
@@ -2654,7 +2695,8 @@ pinned size is read - one this user cannot read is skipped, and named if a pin i
 no file holds refuses the phase and nothing is copied. The worker reads a release's archive
 once a process, only the release in force on a round's date, its Tabular List alone: about a second and some 100 MB
 above the worker's own, measured on the FY2026-April archive with the worker's imports (one read 213 MB at its peak,
-all three releases held 288 MB, of the worker's 1,536 MB); threads that reach it together wait for that one read
+all three releases held 288 MB, of the worker's 1,536 MB then - 2,560 MB since release 4.6, D1097); threads that
+reach it together wait for that one read
 (INST-4). It holds the archive to its sha256 again; with no archive installed, or one not the pinned file, the checker
 is given the guidelines alone, under a heading that names them alone (INST-2), and an archive placed later - this
 phase rerun under a running worker - is read on the next round, never "not installed" for the life of the process
@@ -3086,9 +3128,23 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   number of documents the one worker codes at once (its threads, each holding
   one provider slot). The installer writes, into every web, worker and one-shot
   container of the app image it starts (never the converter or the database),
-  the defaults the revision's `cptstudio/settings.py` gives them (the
-  specification's: 25 US dollars and 4), so a figure moves by a change of that
-  file in a release; it writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
+  the ceiling the revision's `cptstudio/settings.py` gives (the
+  specification's 25 US dollars), so it moves by a change of that file in a
+  release, and `CPT_STUDIO_CONCURRENT_DOCUMENTS` as 8, its own figure
+  (`INSTALLED_FIGURES`; release 4.6, the lead's D1086), where that file's
+  default stays 4, what a worker no installer started reads. It is 8 because a
+  paid response's own rate-limit headers gave the funded organization 500,000
+  input and 100,000 output tokens a minute, and 8 sends at once, at about 6,000
+  output tokens a minute each, use under half of either - and a ramp-limit
+  refusal (a 429 `rate_limit_error` whose code is `ramp_limit_exceeded`, which a
+  sudden burst from a quiet organization can meet) still fails its round busy
+  for a human retry, never sent again automatically. The worker's container
+  has 2,560 MiB of memory, without swap, for them (`WORKER_LIMITS`; the lead's
+  D1097), where 1,536 MiB was sized for 4: 8 documents of 23 MiB - the
+  largest PDF a round sends - were measured at +751 MiB at their peak in the
+  worker's process, a process peak of 1,036 MiB, before the ICD-10 tables, the
+  page check's child and Dictation's threads; the converter's and the web's
+  limits are unchanged. The installer writes `CPT_STUDIO_CODING_EFFORT` as `high` (R2-33;
   release 1 wrote `max`), into a switch-back's earlier pair too. The question
   stage's figures (`CPT_STUDIO_QUESTION_*`) are no longer written: an earlier
   revision's pair that a `switch-back` starts reads its own defaults for them,

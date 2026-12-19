@@ -19,6 +19,14 @@ bytes, then a body of the header's ``size`` bytes.
   A file only release 2 refuses, release 1's converter converts as release 1 does, so this worker would code it: the
   install plan keeps that pair apart (the converter switches before release 2's worker starts, and stays on a
   switch-back).
+- Release 4.6 (R46-F), additive: a conversion request may name its file's "format" - one of
+  studio.fable.formats.FORMATS: an old Word, RTF or OpenDocument text file, or a photo or scan - which is converted by
+  studio.fable.conversion.convert_in_child, under the same limits and in the same order as a Word file; a request that
+  names none is a Word package, as every earlier worker sends it, so release 4.5's worker meets this converter across
+  the switch and a switch-back alike. A format the converter does not take is refused. A refused picture's answer names
+  its reason (studio.fable.pictures.REFUSALS) with no counts, and this worker believes it in that one form, for a
+  picture it asked for; release 4.5's converter, which knows no format, refuses such a file as a Word package it cannot
+  open, so a picture never reaches a coder through it.
 - Every connection is taken at once and read in a thread of its own (at most MAX_CONNECTIONS at a time; one more is
   closed unread), so a ping is answered at once, even while a conversion runs. Conversions run one at a time, in the
   order they came, in a thread of their own; up to BACKLOG wait their turn, and one more is answered busy at once. A
@@ -53,7 +61,7 @@ import time
 import zipfile
 
 from . import bounded
-from .fable import docx_package
+from .fable import conversion, docx_package, formats, pictures
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +69,10 @@ SOCKET_PATH = '/run/cpt-convert/convert.sock'
 SOCKET_MODE = 0o660
 SOCKET_GROUP = 10150  # the worker's group, which the converter's own user shares (A7)
 BACKLOG = 8  # conversions that may wait their turn while one runs (and the listen backlog, which the server empties)
-MAX_CONNECTIONS = 16  # connections read at once, each in a thread of its own (the worker sends 4; a ping takes ms)
+# connections read at once, each in a thread of its own: the worker sends one for each document it codes at once
+# (CPT_STUDIO_CONCURRENT_DOCUMENTS - 8 in the installer, release 4.6's R46-C; settings.py's default 4) and a ping
+# takes ms
+MAX_CONNECTIONS = 16
 MAX_REQUEST_BYTES = 15 * 1024 * 1024  # settings.MAX_UPLOAD_BYTES (a test holds them equal): nothing larger is uploaded
 MAX_HEADER_BYTES = 4096
 MAX_COUNT = docx_package.MAX_REFUSAL_COUNT  # the largest count of a refused file's content the worker believes (R2-31)
@@ -162,19 +173,28 @@ def _send(sock, data, deadline):
 
 
 def _error(kind, code='', counts=None) -> dict:
-    """An error answer; a refusal for what E2 would leave out of the PDF also names its code and counts (R2-31)."""
+    """An error answer; a refusal for what E2 would leave out of the PDF also names its code and counts (R2-31), and a
+    refused picture its reason alone (release 4.6: studio.fable.pictures.REFUSALS, no counts)."""
     answer = {'status': ERROR, 'kind': kind, 'size': 0}
     if code:
-        answer.update(reason=code, counts=dict(counts or {}))
+        answer['reason'] = code
+        if counts:
+            answer['counts'] = dict(counts)
     return answer
 
 
-def _refusal(answer) -> tuple:
+def _refusal(answer, fmt=None) -> tuple:
     """(code, counts) of a refused answer that names them in exactly the form a release-2 converter writes - a code of
     docx_package.REFUSAL_CODES, consistent with counts that hold exactly docx_package.LOST_KINDS, each an int (not a
     bool) of 0 to MAX_COUNT, not all 0 (INSERTED_DOCUMENT exactly when an inserted document or a field is counted) -
-    else ('', {}): an older converter gives none, and nothing else is believed."""
+    else ('', {}): an older converter gives none, and nothing else is believed. Release 4.6: for a picture asked for
+    (``fmt`` one of formats.PICTURE_FORMATS), a reason of studio.fable.pictures.REFUSALS with no counts, as (reason,
+    {}); a Word package's code is never read from a picture's answer, nor a picture's from any other."""
     code, counts = answer.get('reason'), answer.get('counts')
+    if fmt in formats.PICTURE_FORMATS:
+        return (code, {}) if code in pictures.REFUSALS and 'counts' not in answer else ('', {})
+    if fmt is not None:
+        return '', {}
     if code not in docx_package.REFUSAL_CODES or type(counts) is not dict \
             or set(counts) != set(docx_package.LOST_KINDS):
         return '', {}
@@ -188,11 +208,16 @@ def _refusal(answer) -> tuple:
 
 # --- the worker's side ------------------------------------------------------------------------------------------------
 
-def request(path, data: bytes, *, connect_seconds=CONNECT_SECONDS, total_seconds) -> bytes:
-    """The PDF the converter on the socket ``path`` makes of ``data`` (a Word file): ``connect_seconds`` to connect and
-    ``total_seconds`` in all. ConverterBusy or ConverterFailed (each with a detail in fixed words) otherwise."""
+def request(path, data: bytes, *, connect_seconds=CONNECT_SECONDS, total_seconds, fmt=None) -> bytes:
+    """The PDF the converter on the socket ``path`` makes of ``data`` (a Word file; release 4.6: a file of ``fmt``, one
+    of formats.FORMATS, which the request names - a Word package's request names none, as before): ``connect_seconds``
+    to connect and ``total_seconds`` in all. ConverterBusy or ConverterFailed (each with a detail in fixed words)
+    otherwise."""
     if len(data) > MAX_REQUEST_BYTES:
         raise ConverterFailed('the Word file is larger than the converter takes')
+    header = {'op': CONVERT, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    if fmt is not None:
+        header['format'] = fmt
     deadline = time.monotonic() + total_seconds
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
@@ -202,8 +227,7 @@ def request(path, data: bytes, *, connect_seconds=CONNECT_SECONDS, total_seconds
         except OSError as exc:
             raise ConverterBusy(f'the converter could not be reached ({type(exc).__name__})') from None
         try:
-            _send(sock, _frame({'op': CONVERT, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}, data),
-                  deadline)
+            _send(sock, _frame(header, data), deadline)
             answer = _read_header(sock, deadline)
             status = answer.get('status')
             if status == OK:
@@ -219,7 +243,8 @@ def request(path, data: bytes, *, connect_seconds=CONNECT_SECONDS, total_seconds
             if kind == BUSY:
                 raise ConverterBusy('the converter was busy')
             if kind == REFUSED:
-                raise ConverterFailed('the converter refused the Word package', *_refusal(answer))
+                raise ConverterFailed('the converter refused the Word package' if fmt is None
+                                      else f'the converter refused the {fmt} file', *_refusal(answer, fmt))
             if kind == FAILED:
                 raise ConverterFailed('the conversion failed in the converter')
             raise ConverterFailed('the converter answered in a form it does not use')
@@ -271,16 +296,19 @@ class ConverterServer(socketserver.UnixStreamServer):
     reading each one's Word bytes at its turn (the converter holds no queued upload, as the listen backlog held none).
     A request whose client has left by its turn is closed unconverted, and a conversion is stopped when its client
     leaves. ``runner``: the
-    function the bounded child runs on the safe package (default LibreOffice's; tests give a stand-in); ``group``: the
-    socket's group, or None to keep it as made. Setting ``draining`` stops it: the conversion running finishes, the ones
-    waiting and any new one are answered busy, and the loop returns once nothing is left."""
+    function the bounded child runs on the safe package (default LibreOffice's; tests give a stand-in);
+    ``office_runner``: the one it runs on an old Word, RTF or OpenDocument file (release 4.6:
+    conversion.convert_in_child's ``runner``, default LibreOffice's); ``group``: the socket's group, or None to keep it
+    as made. Setting ``draining`` stops it: the conversion running finishes, the ones waiting and any new one are
+    answered busy, and the loop returns once nothing is left."""
     request_queue_size = BACKLOG
 
-    def __init__(self, path, *, runner=None, group=None, idle_seconds=IDLE_SECONDS):
+    def __init__(self, path, *, runner=None, office_runner=None, group=None, idle_seconds=IDLE_SECONDS):
         self.path, self.runner, self.draining, self.timeout = path, runner, False, idle_seconds
+        self.office_runner = office_runner
         self._idle, self._inode = False, None
         self._turn = threading.Condition()  # guards the line, the counts and _stopping
-        self._line = collections.deque()  # (connection, size, sha256) of the conversions waiting their turn
+        self._line = collections.deque()  # (connection, size, sha256, format) of the conversions waiting their turn
         self._readers, self._converting, self._stopping = 0, False, False
         _clear_stale_socket(path)
         umask = os.umask(0o117)  # the socket is made 0660, never wider, even for an instant
@@ -381,10 +409,14 @@ class ConverterServer(socketserver.UnixStreamServer):
         if op == PING:
             self._answer(sock, {'status': OK, 'size': 0})
             return False
-        size, digest = header.get('size'), header.get('sha256')
+        size, digest, fmt = header.get('size'), header.get('sha256'), header.get('format')
         if op != CONVERT or type(size) is not int or not 0 < size <= MAX_REQUEST_BYTES \
                 or not isinstance(digest, str) or not _SHA256.match(digest):
             log.warning('converter: refused a request it does not take (its operation, size or digest)')
+            self._answer(sock, _error(REFUSED))
+            return False
+        if 'format' in header and fmt not in formats.FORMATS:  # release 4.6: none named is a Word package
+            log.warning('converter: refused a request it does not take (its format)')
             self._answer(sock, _error(REFUSED))
             return False
         with self._turn:  # the Word bytes stay with the client until its turn: the line holds no upload here
@@ -393,7 +425,7 @@ class ConverterServer(socketserver.UnixStreamServer):
             elif len(self._line) >= BACKLOG:
                 why = f'{BACKLOG} conversions wait their turn already'
             else:
-                self._line.append((sock, size, digest))
+                self._line.append((sock, size, digest, fmt))
                 self._turn.notify_all()
                 return True
         log.info('converter: busy (%s)', why)
@@ -408,10 +440,10 @@ class ConverterServer(socketserver.UnixStreamServer):
                     self._turn.wait()
                 if not self._line:
                     return
-                sock, size, digest = self._line.popleft()
+                sock, size, digest, fmt = self._line.popleft()
                 self._converting = True
             try:
-                self._convert_turn(sock, size, digest)
+                self._convert_turn(sock, size, digest, fmt)
             except Exception as exc:  # noqa: BLE001 - one failed conversion never stops the service
                 log.error('converter: a conversion failed unexpectedly (%s)', type(exc).__name__)
             finally:
@@ -420,10 +452,11 @@ class ConverterServer(socketserver.UnixStreamServer):
                     self._converting = False
                     self._turn.notify_all()
 
-    def _convert_turn(self, sock, size, digest):
+    def _convert_turn(self, sock, size, digest, fmt=None):
         """One request's turn: busy while stopping; nothing for a client that has left; else its Word bytes (by
         REQUEST_SECONDS), its conversion - stopped if the client leaves meanwhile - and its answer (by
-        ANSWER_SECONDS)."""
+        ANSWER_SECONDS). Release 4.6: a file of a named ``fmt`` is converted by conversion.convert_in_child, under the
+        same limits, and answered alike."""
         if self.draining:
             log.info('converter: busy (stopping)')
             self._answer(sock, _error(BUSY))
@@ -442,8 +475,12 @@ class ConverterServer(socketserver.UnixStreamServer):
             return
         started = time.monotonic()
         try:
-            pdf = docx_package.convert_in_child(data, runner=self.runner, seconds=docx_package.CONVERT_SECONDS,
-                                                watch=sock)
+            if fmt is None:
+                pdf = docx_package.convert_in_child(data, runner=self.runner, seconds=docx_package.CONVERT_SECONDS,
+                                                    watch=sock)
+            else:
+                pdf = conversion.convert_in_child(data, fmt, runner=self.office_runner,
+                                                  seconds=docx_package.CONVERT_SECONDS, watch=sock)
         except docx_package.ConversionAbandoned:
             log.info('converter: a conversion was stopped after %.1f s: its client left', time.monotonic() - started)
             return

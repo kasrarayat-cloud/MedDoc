@@ -33,9 +33,29 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from .fable import formats
+
+# Release 4.6 (R46-F): beside a PDF, a Word file (.docx) and a text file, the common formats studio.fable.formats
+# names - an old Word (.doc), RTF or OpenDocument text (.odt) file, and photos and scans (.jpg/.jpeg, .png, .heic/.heif,
+# .tif/.tiff, .webp) - each made into a PDF before it is coded (studio.fable.document), its original stored as uploaded
 ALLOWED_SUFFIXES = {'.pdf': 'application/pdf',
                     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    '.txt': 'text/plain'}
+                    '.txt': 'text/plain',
+                    **{suffix: media_type for suffix, (_format, media_type) in formats.SUFFIXES.items()}}
+# What each media type is read as (release 4.6): the word-processing files, which download as the PDF the coding review
+# read and only by name as themselves (studio.customer: they can hold links and embedded content), and the pictures;
+# both are made into a PDF the round keeps as its view (CONVERTED_TYPES)
+WORD_TYPES = (ALLOWED_SUFFIXES['.docx'],) + formats.OFFICE_TYPES
+PICTURE_TYPES = formats.PICTURE_TYPES
+CONVERTED_TYPES = WORD_TYPES + PICTURE_TYPES
+UPLOAD_TEXT = ('Upload a PDF, Word (DOCX or DOC), RTF, ODT or TXT file, or a photo or scan (JPG, PNG, HEIC, TIFF or '
+               'WebP).')
+# The suffixes a stored name carries: release 4.5's own (its ALLOWED_SUFFIXES), so every name this release stores is one
+# release 4.5's STORAGE_NAME_RE takes - after a switch-back its every reader, a disposal's own_file and the weekly check
+# read, and destroy, each file this release stored (the security lens's R46-SEC-1). An original of any other accepted
+# format is stored under the bare name, with no suffix: what a stored file is comes from its row (SourceFile.media_type
+# and original_name, a converted view's from its round), never from its stored name, which nothing reads for that.
+STORED_SUFFIXES = ('.pdf', '.docx', '.txt')
 READ_CHUNK = 1024 * 1024
 
 
@@ -53,17 +73,25 @@ def _root() -> Path:
     return root
 
 
-def media_type_for(filename: str, head: bytes) -> str:
-    """Accept only PDF, DOCX and TXT, by extension AND content signature."""
+def media_type_for(filename: str, data: bytes) -> str:
+    """Accept only the formats ALLOWED_SUFFIXES names, by extension AND content signature: a PDF, DOCX or TXT by its
+    first 8 bytes, exactly as before release 4.6; every other format by its own bytes (release 4.6, R46-F:
+    studio.fable.formats.agrees - a magic number, and for .doc and .odt a structure at a fixed place). A file whose
+    bytes and suffix disagree is refused with a plain sentence, never guessed from either."""
     suffix = Path(filename or '').suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
-        raise ValidationError('Upload a PDF, DOCX or TXT file.')
+        raise ValidationError(UPLOAD_TEXT)
+    head = data[:8]
     if suffix == '.pdf' and not head.startswith(b'%PDF-'):
         raise ValidationError('The file is named .pdf but is not a PDF document.')
     if suffix == '.docx' and not head.startswith(b'PK\x03\x04'):
         raise ValidationError('The file is named .docx but is not a Word (DOCX) document.')
     if suffix == '.txt' and b'\x00' in head:
         raise ValidationError('The file is named .txt but contains binary data.')
+    if suffix in formats.SUFFIXES:
+        fmt = formats.SUFFIXES[suffix][0]
+        if not formats.agrees(fmt, data):
+            raise ValidationError(f'The file is named {suffix} but is not {formats.NOUNS[fmt]}.')
     return ALLOWED_SUFFIXES[suffix]
 
 
@@ -74,12 +102,14 @@ def _read_back(path: Path) -> bytes:
 
 def store_original(workspace_id, data: bytes, filename: str):
     """Write ``data`` once; return (storage_name, sha256, size). A write or a read-back check that fails removes the
-    file it wrote before raising (D3), so a failed store leaves nothing behind."""
+    file it wrote before raising (D3), so a failed store leaves nothing behind. The name carries ``filename``'s suffix
+    only when it is one of STORED_SUFFIXES (release 4.6: any other is stored under the bare name - R46-SEC-1)."""
     if len(data) == 0:
         raise ValidationError('The file is empty.')
     if len(data) > settings.MAX_UPLOAD_BYTES:
         raise ValidationError(f'The file is larger than {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.')
     suffix = Path(filename or '').suffix.lower()
+    suffix = suffix if suffix in STORED_SUFFIXES else ''
     digest = hashlib.sha256(data).hexdigest()
     folder = _root() / str(workspace_id)
     folder.mkdir(mode=0o700, exist_ok=True)
@@ -106,10 +136,11 @@ def store_original(workspace_id, data: bytes, filename: str):
 
 
 # The exact shape of a name store_original writes: '<the practice's id>/<48 lowercase hex characters><suffix>', the
-# suffix one of ALLOWED_SUFFIXES (intake checks an upload's; a converted PDF's is '.pdf') or none. So one separator, and
-# no '.', '..' or empty segment, no backslash and no capital letter.
+# suffix one of STORED_SUFFIXES (intake checks an upload's; a converted PDF's is '.pdf') or none - release 4.5's
+# pattern, character for character (release 4.6, R46-SEC-1: tests/test_r46_formats.py holds them equal). So one
+# separator, and no '.', '..' or empty segment, no backslash and no capital letter.
 STORAGE_NAME_RE = re.compile(r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/([0-9a-f]{48}(?:'
-                             + '|'.join(re.escape(suffix) for suffix in sorted(ALLOWED_SUFFIXES)) + r')?)')
+                             + '|'.join(re.escape(suffix) for suffix in sorted(STORED_SUFFIXES)) + r')?)')
 
 
 def _named(storage_name):

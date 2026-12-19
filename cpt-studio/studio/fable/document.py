@@ -16,9 +16,19 @@
   a round that would read a conversion an earlier round stored first runs the same check on the stored original
   (needs_fresh_conversion, studio.jobs: R2-28 step 7, C8).
 - TXT (UTF-8; a leading byte-order mark is dropped) and pasted text: a text document block with citations.
+- Release 4.6 (R46-F): every other format an upload may be - an old Word (.doc), RTF or OpenDocument text (.odt)
+  file, or a photo or scan (JPEG, PNG, HEIC/HEIF, TIFF, WebP): studio.fable.formats - is made into a PDF exactly where
+  and as a Word file is, by convert_upload: the converter service on settings.CONVERTER_SOCKET (the request names the
+  file's format), BUSY with no socket while settings.CONVERTER_REQUIRED, else in-process in a bounded child (tests and
+  local runs) - studio.fable.conversion.convert_in_child: LibreOffice for the three text formats,
+  studio.fable.pictures for the pictures. The PDF is sent as above, with the file's own kind (KINDS: 'doc', 'rtf',
+  'odt', or 'image' for every picture), which names its sentences; a refused picture is told why
+  (PICTURE_REFUSED_TEXT), any other failed conversion CONVERT with its kind's sentence (CONVERT_TEXTS). The original
+  stays stored as uploaded: only the PDF is the round's view (studio.jobs._keep_view).
 
 The stored form of the block (``stored_block``, what ProviderRun.request_body keeps) replaces the base64 data with
-{"$original_sha256", "$original_bytes"} of the bytes it carried; a converted Word file also names its source file.
+{"$original_sha256", "$original_bytes"} of the bytes it carried; a converted Word file also names its source file, and
+so does every other converted file (release 4.6), by its own media type.
 
 The Word package's names (safe_package, soffice_convert, their limits and helpers) live in studio.fable.docx_package and
 are re-exported here, so callers and tests keep theirs.
@@ -26,6 +36,7 @@ are re-exported here, so callers and tests keep theirs.
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import unicodedata
 from dataclasses import dataclass
@@ -34,7 +45,7 @@ from django.conf import settings
 
 from .. import converter_server
 from ..storage import ALLOWED_SUFFIXES, OriginalCorrupted, read_original
-from . import BUSY, CONVERT, DOCUMENT, STORAGE, docx_package
+from . import BUSY, CONVERT, DOCUMENT, STORAGE, conversion, docx_package, formats, pictures
 from .docx_package import (  # noqa: F401 - re-exported (E3): callers and tests keep these names
     CONTENT_TYPES_NS, CONTENT_TYPES_PART, CONVERT_MEMORY_BYTES, CONVERT_SECONDS, MAX_PACKAGE_BYTES, MAX_PACKAGE_PARTS,
     MAX_PART_BYTES, MAX_PDF_BYTES, OFFICE_DOCUMENT_TYPES, OPENDOCUMENT_PARTS, PACKAGE_SECONDS, PROFILE_SETTINGS,
@@ -43,6 +54,13 @@ from .docx_package import (  # noqa: F401 - re-exported (E3): callers and tests 
     _source_folder, _xml, safe_package, soffice_convert)
 
 PDF, DOCX, TEXT = ALLOWED_SUFFIXES['.pdf'], ALLOWED_SUFFIXES['.docx'], ALLOWED_SUFFIXES['.txt']
+# Release 4.6 (R46-F): every accepted media type's kind - the Document's, which names its sentences: an old Word, RTF
+# or OpenDocument text file by its format, and every photo or scan 'image'
+KINDS = {PDF: 'pdf', DOCX: 'docx', TEXT: 'txt',
+         **{media_type: 'image' if fmt in formats.PICTURE_FORMATS else fmt
+            for media_type, fmt in formats.MEDIA_TYPES.items()}}
+OTHER_CONVERTED_TYPES = tuple(formats.MEDIA_TYPES)  # converted by convert_upload (a Word package by convert_docx)
+CONVERTED_KINDS = ('docx', 'doc', 'rtf', 'odt', 'image')  # sent as the PDF made of the upload: the round's own view
 PASTE_TITLE = 'Pasted text'
 # E3: the worker's side of the converter service. It allows CONVERTER_CONNECT_SECONDS to connect and, in all,
 # converter_wait_seconds(): CONVERT_SECONDS for each of the worker's CONCURRENT_DOCUMENTS threads - the service converts
@@ -59,6 +77,22 @@ REFUSED_PACKAGE_TEXT = {
     docx_package.INSERTED_OBJECT: ('This Word file has an embedded object that cannot be shown here. Open it in Word, '
                                    'save it as a PDF and upload the PDF.'),
 }
+# Release 4.6 (R46-F): a conversion of a kind that fails (CONVERT), worded for what was uploaded; a refused picture is
+# told why (PICTURE_REFUSED_TEXT, by studio.fable.pictures' reason), its ceilings named from their own figures
+CONVERT_TEXTS = {'docx': CONVERT_TEXT, 'doc': CONVERT_TEXT, 'rtf': 'The RTF file could not be opened.',
+                 'odt': 'The OpenDocument file could not be opened.',
+                 'image': 'The photo or scan could not be opened. Save it as a JPEG or a PDF and upload it again.'}
+PICTURE_REFUSED_TEXT = {
+    pictures.TOO_MANY_PIXELS: (f'This photo or scan is too large to read (over {pictures.MAX_PIXELS // 1_000_000} '
+                               'million pixels a page). Save it at a smaller size and upload it again.'),
+    pictures.TOO_MANY_PAGES: (f'This scan has more than {pictures.MAX_PAGES} pages. Split it into smaller files and '
+                              'upload each one.'),
+    pictures.TOO_LARGE: 'This scan is too large to read in one piece. Split it into smaller files and upload each one.',
+    pictures.UNREADABLE: CONVERT_TEXTS['image'],
+    # release 4.6 (R46-LENS-2): a panorama - more than pictures.MAX_RATIO times wider than tall - is no page to read
+    pictures.TOO_WIDE: ('This photo or scan is too wide to read as a page. Upload it as a PDF, or as photos of one '
+                        'page each.'),
+}
 BUSY_TEXT = 'The coding service is busy. Try again in a few minutes.'  # studio.jobs.FAILURE_TEXT[BUSY], word for word
 STORAGE_TEXT = 'The stored document could not be read back unchanged.'
 EMPTY_TEXT = 'The document is empty.'
@@ -68,7 +102,12 @@ UNSUPPORTED_TEXT = 'This kind of document cannot be coded.'
 REFUSED_TEXT = {'pdf': 'This PDF could not be read. It may be password-protected or damaged.',
                 'docx': 'The Word file could not be read.',
                 'txt': 'The text file could not be read.',
-                'paste': 'The pasted text could not be read.'}
+                'paste': 'The pasted text could not be read.',
+                # release 4.6 (R46-F): the PDF made of the upload, refused by the API or too large to send
+                'doc': 'The Word file could not be read.',
+                'rtf': 'The RTF file could not be read.',
+                'odt': 'The OpenDocument file could not be read.',
+                'image': 'The photo or scan could not be read.'}
 
 
 class DocumentError(Exception):
@@ -91,7 +130,7 @@ class DocumentError(Exception):
 
 @dataclass(frozen=True)
 class Document:
-    kind: str  # pdf | docx | txt | paste
+    kind: str  # pdf | docx | txt | paste, and from release 4.6 doc | rtf | odt | image (KINDS)
     title: str
     data: bytes  # the bytes the block carries: the PDF, or the text as UTF-8
     block: dict  # the content block as sent
@@ -105,8 +144,9 @@ class Document:
 
 
 def prepare(revision, *, converter=None, reader=read_original) -> Document:
-    """The Document of ``revision`` (an upload or a paste), or DocumentError. ``converter``: DOCX bytes -> PDF bytes
-    (default convert_docx); ``reader``: the stored original's bytes, sha256-checked (storage.read_original)."""
+    """The Document of ``revision`` (an upload or a paste), or DocumentError. ``converter``: a converted kind's bytes ->
+    PDF bytes (default convert_docx for a Word package, convert_upload for every other converted kind - release 4.6);
+    ``reader``: the stored original's bytes, sha256-checked (storage.read_original)."""
     from ..models import SourceRevision
 
     if revision.kind == SourceRevision.PASTE:
@@ -132,6 +172,17 @@ def prepare(revision, *, converter=None, reader=read_original) -> Document:
         if not isinstance(pdf, bytes) or not pdf.startswith(b'%PDF-'):
             raise DocumentError(CONVERT, CONVERT_TEXT, 'the conversion produced no PDF')
         return _pdf_document('docx', title, pdf, source.sha256, converted_from=data)
+    if source.media_type in OTHER_CONVERTED_TYPES:  # release 4.6 (R46-F): made into a PDF as a Word file is
+        kind = KINDS[source.media_type]
+        try:
+            pdf = (converter or functools.partial(convert_upload, media_type=source.media_type))(data)
+        except DocumentError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a converter's failure is a failed conversion, never a crash
+            raise DocumentError(CONVERT, CONVERT_TEXTS[kind], type(exc).__name__) from None
+        if not isinstance(pdf, bytes) or not pdf.startswith(b'%PDF-'):
+            raise DocumentError(CONVERT, CONVERT_TEXTS[kind], 'the conversion produced no PDF')
+        return _pdf_document(kind, title, pdf, source.sha256, converted_from=data, source_type=source.media_type)
     if source.media_type == TEXT:
         raw = data[3:] if data.startswith(b'\xef\xbb\xbf') else data
         try:
@@ -148,7 +199,7 @@ def canonical_text(text: str) -> str:
     return unicodedata.normalize('NFC', text)
 
 
-def _pdf_document(kind, title, pdf, source_sha256, converted_from=None) -> Document:
+def _pdf_document(kind, title, pdf, source_sha256, converted_from=None, source_type=DOCX) -> Document:
     if len(pdf) > MAX_PDF_BYTES:
         raise DocumentError(DOCUMENT, REFUSED_TEXT[kind], f'the PDF is {len(pdf):,} bytes')
     digest = hashlib.sha256(pdf).hexdigest()
@@ -156,7 +207,7 @@ def _pdf_document(kind, title, pdf, source_sha256, converted_from=None) -> Docum
              'source': {'type': 'base64', 'media_type': PDF, 'data': base64.standard_b64encode(pdf).decode('ascii')}}
     pointer = {'$original_sha256': digest, '$original_bytes': len(pdf)}
     if converted_from is not None:
-        pointer['$converted_from'] = {'media_type': DOCX, 'sha256': source_sha256, 'bytes': len(converted_from)}
+        pointer['$converted_from'] = {'media_type': source_type, 'sha256': source_sha256, 'bytes': len(converted_from)}
     stored = {**block, 'source': {**block['source'], 'data': pointer}}
     return Document(kind=kind, title=title, data=pdf, block=block, stored_block=stored, sha256=digest,
                     source_sha256=source_sha256)
@@ -194,6 +245,47 @@ def convert_docx(data: bytes, *, runner=None, seconds=CONVERT_SECONDS, memory_by
         raise _refused(exc, f'the Word package was refused: {exc}') from None
     except docx_package.ConversionFailed as exc:
         raise DocumentError(CONVERT, CONVERT_TEXT, str(exc)) from None
+
+
+def convert_upload(data: bytes, media_type: str, *, runner=None, seconds=CONVERT_SECONDS,
+                   memory_bytes=CONVERT_MEMORY_BYTES) -> bytes:
+    """Release 4.6 (R46-F): ``data`` - a file of ``media_type``, one of OTHER_CONVERTED_TYPES: an old Word, RTF or
+    OpenDocument text file, or a photo or scan - as PDF bytes, made exactly where a Word file is (convert_docx): with
+    settings.CONVERTER_SOCKET by the converter service, the request naming the file's format; with none,
+    settings.CONVERTER_REQUIRED makes it BUSY, and otherwise it is made here, in a bounded child, by the same code the
+    service runs (studio.fable.conversion.convert_in_child; ``runner``, ``seconds`` and ``memory_bytes`` as there).
+    DocumentError BUSY when it cannot be made now (a member may retry); CONVERT when the file is refused or no PDF came
+    of it - a refused picture with its reason's sentence (PICTURE_REFUSED_TEXT), anything else with its kind's
+    (CONVERT_TEXTS)."""
+    fmt, kind = formats.MEDIA_TYPES[media_type], KINDS[media_type]
+    path = settings.CONVERTER_SOCKET
+    if path:
+        try:
+            return converter_server.request(path, data, connect_seconds=CONVERTER_CONNECT_SECONDS,
+                                            total_seconds=converter_wait_seconds(), fmt=fmt)
+        except converter_server.ConverterBusy as exc:
+            raise DocumentError(BUSY, BUSY_TEXT, str(exc)) from None
+        except converter_server.ConverterFailed as exc:
+            raise _refused_upload(kind, exc.code, str(exc)) from None
+    if settings.CONVERTER_REQUIRED:
+        raise DocumentError(BUSY, BUSY_TEXT, 'a converter is required and no converter socket is set')
+    try:
+        return conversion.convert_in_child(data, fmt, runner=runner, seconds=seconds, memory_bytes=memory_bytes)
+    except conversion.ConversionBusy as exc:
+        raise DocumentError(BUSY, BUSY_TEXT, str(exc)) from None
+    except conversion.ConversionRefused as exc:
+        raise _refused_upload(kind, exc.code, f'the file was refused: {exc}') from None
+    except conversion.ConversionFailed as exc:
+        raise DocumentError(CONVERT, CONVERT_TEXTS[kind], str(exc)) from None
+
+
+def _refused_upload(kind, code, detail) -> DocumentError:
+    """CONVERT for a refused file of ``kind`` (convert_upload): a picture refused for a reason of
+    studio.fable.pictures.REFUSALS with that reason's sentence, and the reason in the detail (fixed words, for the
+    operator); anything else with its kind's sentence."""
+    if kind == 'image' and code in PICTURE_REFUSED_TEXT:
+        return DocumentError(CONVERT, PICTURE_REFUSED_TEXT[code], f'{detail} ({code})')
+    return DocumentError(CONVERT, CONVERT_TEXTS[kind], detail)
 
 
 def needs_fresh_conversion(data: bytes):

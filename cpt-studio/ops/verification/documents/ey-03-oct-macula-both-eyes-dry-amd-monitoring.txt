@@ -1,0 +1,26 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Cedar Ridge Retina Center (fictional practice)
+Optical coherence tomography report - macula, both eyes
+
+Patient: Eleanor Vasquez-Hollis (fictional)
+Synthetic record: SYN-EY-0003
+Date of service: 2026-11-06
+Place of service: Office
+Insurance: Medicare
+Ordered and interpreted by: Dr. Tobias Renwick-Achebe, MD, Retina (fictional)
+Indication: intermediate dry age-related macular degeneration of both eyes; six-month scan to look for conversion to the wet form.
+
+Technique
+Spectral-domain optical coherence tomography of the macula of each eye, a volume scan and a raster through the fovea, taken by the technician; good signal in both eyes.
+
+Findings
+Right eye: several large drusen beneath the fovea and the nasal macula; no intraretinal or subretinal fluid; no pigment epithelial detachment; outer retinal layers intact; central subfield thickness 268 microns (271 on 2026-05-07).
+Left eye: medium and large drusen in the central macula; a small area of pigment change temporal to the fovea; no fluid; no sign of choroidal neovascularization; central subfield thickness 275 microns (274 on 2026-05-07).
+
+Interpretation
+Intermediate dry age-related macular degeneration of both eyes, stable since 2026-05-07, with no sign of conversion to the wet form in either eye.
+
+Recommendation: continue the home Amsler grid and the eye vitamin formula; repeat the scan in six months, sooner for new distortion.
+
+Electronically signed: Dr. Tobias Renwick-Achebe, MD (fictional), 2026-11-06 16:40
