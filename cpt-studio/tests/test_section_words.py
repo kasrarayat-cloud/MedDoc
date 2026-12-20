@@ -44,7 +44,17 @@ TheReaderIsUnchangedTests passes there, as it must (the reader is the same). Eac
 its own (the sentence out of either text, a word left out or one the reader does not take, the scope, the letter case,
 the leads or the longer-word clause out, the sentence in release 2's text or after the JSON's instruction, the list
 written as literals, its words in another module, another word of a text moved, an example added, the reader loosened),
-each restored sha256-equal. Synthetic text only; nothing reaches the network."""
+each restored sha256-equal. Synthetic text only; nothing reaches the network.
+
+The merge of main's release 4.7 into the anesthesia build (2026-12-20; the lead's D1180, on D1153's CLIN-2): an
+anesthesia practice's round is sent the anesthesia texts (ruling R1), which are built on the DX texts and keep their
+own principle (A8's, the rulings' Clarifications 4 to 7) - so they leave this sentence out, deliberately
+(prompts._GENERAL_SECTION_WORDS, the sentence itself, kept to take it out of each). TheRoundsAreToldItTests holds an
+anesthesia practice's rounds to those texts, its own principle once in each and this sentence in neither;
+TheTextsTests names the anesthesia build's own constants that speak of a section marker's word
+(ANESTHESIA_HOLDING), none holding this sentence, and its fifth repair's words (prompts._SECTION_LEADS_NAMED) as the
+one other literal holding "a longer word that begins with one of them" - so a copy of this sentence anywhere still
+fails here. Nothing else here moved: every DX text, release 2's, the reader and the constants are release 4.7's."""
 import ast
 import hashlib
 import inspect
@@ -70,6 +80,15 @@ DX_TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
 CHECKER_SYSTEM_SHA256 = 'cdad57a0e6b460ae30fb83a83da8fc87ddd994a135ceb0ec0f62e23a5349185a'  # release 2's, as sent
 # the instruction that follows the sentence in both DX texts: the final JSON's
 THEN_THE_JSON = ' Then end your reply with the final result as one JSON object in a ```json fenced block.'
+# the merge of main's release 4.7 into the anesthesia build (the lead's D1180): the anesthesia build's texts and the
+# pieces they are built from (studio/fable/prompts.py's anesthesia section), each naming the section markers' words in
+# its own principle - A8's, the rulings' Clarifications 4 to 7 - and none holding this sentence
+ANESTHESIA_HOLDING = ('CHECKER_SYSTEM_ANES', 'READER_SYSTEM_ANES', '_A8', '_A8_CHECKS', '_A8_CHECKS_SENT', '_A8_CHECKS_WORDS',
+                      '_A8_CHECKS_WORDS_ANALYSIS', '_A8_CHECKS_WORDS_LED', '_A8_CHECKS_WORDS_LONGER',
+                      '_A8_CHECKS_WORDS_PRINCIPLE', '_A8_SENT', '_A8_WORDS', '_A8_WORDS_ANALYSIS', '_A8_WORDS_LED',
+                      '_A8_WORDS_LONGER', '_A8_WORDS_PRINCIPLE', '_SECTION_LEADS_NAMED', '_SECTION_PRINCIPLE',
+                      '_SECTION_PRINCIPLE_ANALYSIS', '_SECTION_PRINCIPLE_LONGER', '_SECTION_WORD', '_SECTION_WORDS_LED',
+                      '_SECTION_WORDS_NAMED')
 # the kept sightings (synthetic probe documents): eyes pair E1's e1 checker (D1129) and anesthesia pair A's c1t answered
 # round's checker (D1060) - each a line the reader takes for a marker that is no marker - and each rewritten to obey
 SIGHTINGS = {
@@ -268,7 +287,14 @@ class TheTextsTests(SimpleTestCase):
                  if isinstance(value, str) and not name.startswith('__')}
         holding = sorted(name for name, value in texts.items()
                          if "section marker's word" in value or 'a longer word that begins with one of them' in value)
-        self.assertEqual(holding, ['CHECKER_SYSTEM_DX', 'READER_SYSTEM_DX', '_MARKER_WORDS_SENTENCE'])
+        # the merge with the anesthesia build (the lead's D1180): its own holders besides, named, none holding this
+        # sentence - and _GENERAL_SECTION_WORDS, the sentence itself, which the anesthesia texts are built without
+        self.assertEqual(holding, sorted(['CHECKER_SYSTEM_DX', 'READER_SYSTEM_DX', '_MARKER_WORDS_SENTENCE',
+                                          '_GENERAL_SECTION_WORDS', *ANESTHESIA_HOLDING]))
+        self.assertEqual(prompts._GENERAL_SECTION_WORDS, f' {prompts._MARKER_WORDS_SENTENCE}')
+        for name in ANESTHESIA_HOLDING:
+            with self.subTest(name=name):
+                self.assertNotIn(prompts._MARKER_WORDS_SENTENCE, texts[name])
         self.assertIn('READER_SYSTEM', texts)  # control: the reading reads release 2's texts and the others
         self.assertIn('FINDER_SYSTEM', texts)
         self.assertIn('SYSTEM_TEXT', texts)
@@ -289,7 +315,13 @@ class TheTextsTests(SimpleTestCase):
                 found += [(str(path.relative_to(root)), needle) for needle in needles if needle in text]
         self.assertGreater(read, 50)
         self.assertEqual(sorted({where for where, _ in found}), ['studio/fable/prompts.py'])
-        self.assertEqual(code_literals_holding('a longer word that begins with one of them'), 1)  # the constant's alone
+        # the constant's, and - since the merge with the anesthesia build (the lead's D1180) - the anesthesia texts'
+        # fifth repair's own words (prompts._SECTION_LEADS_NAMED), never a copy of this sentence
+        self.assertEqual(code_literals_holding('a longer word that begins with one of them'), 2)
+        anesthesia_s = 'a longer word that begins with one of them and is followed by a line label'
+        self.assertEqual(code_literals_holding(anesthesia_s), 1)
+        self.assertIn(anesthesia_s, prompts._SECTION_LEADS_NAMED)
+        self.assertNotIn(anesthesia_s, prompts._MARKER_WORDS_SENTENCE)
 
 
 class TheRoundsAreToldItTests(dxjob.DiagnosisJobCase):
@@ -314,6 +346,15 @@ class TheRoundsAreToldItTests(dxjob.DiagnosisJobCase):
                     self.assertEqual(round_.context['icd10'], mode)
                     (reader_role, reader_system, _), (checker_role, checker_system, _) = self.texts(fake)
                     self.assertEqual((reader_role, checker_role), ('reader', 'checker'))
+                    if slug == f.ANESTHESIA:
+                        # ruling R1, and the merge of main's release 4.7 into the anesthesia build (the lead's D1180):
+                        # the anesthesia texts, their own principle once in each and this sentence in neither
+                        self.assertEqual((reader_system, checker_system),
+                                         (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES))
+                        for system in (reader_system, checker_system):
+                            self.assertEqual(system.count(prompts._MARKER_WORDS_SENTENCE), 0)
+                            self.assertEqual(system.count(prompts._SECTION_PRINCIPLE_ANALYSIS), 1)
+                        continue
                     self.assertEqual((reader_system, checker_system),
                                      (prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX))
                     self.assertEqual(reader_system.count(prompts._MARKER_WORDS_SENTENCE), 1)

@@ -379,8 +379,11 @@ SHAPE = {'kind': 'time | no_time | qualifying | separate',
 UNCHANGED = {
     'READER_SYSTEM': '0ad356332c71c5dfabe3f0abe66cf852e258c2a3fa3c52e858aa43748e6a90d2',
     'CHECKER_SYSTEM': 'cdad57a0e6b460ae30fb83a83da8fc87ddd994a135ceb0ec0f62e23a5349185a',
-    'READER_SYSTEM_DX': '24468e84c6940b75f47f425b50b5a1eeef44daec8340e30aa4fa4e410cd7be5a',
-    'CHECKER_SYSTEM_DX': '835cc714d9a98cf76bf24048f59effbe5d7e477e88ef213aae2f337f6e417fd1',
+    # the DX texts as main 09dee0ef ships them (release 4.7's section-word sentence in each, the lead's D1129 and
+    # D1153), since the merge of main into the anesthesia build (the lead's D1180): they were 24468e84 and 835cc714,
+    # main 2a9ff087's; the anesthesia build changes neither
+    'READER_SYSTEM_DX': '4ff84f7176758a59e61d949d6a69c2cbf117e101000d9a134a7a02ffd625eb5e',
+    'CHECKER_SYSTEM_DX': 'b4ca806ea95dc30b85bf95ed09d30ac3aeefadc97735576e895875444985ca89',
     '_ASK': '4fb37189e48c29056b8dd679853f6ded5b471fb3e901b640e28b6649e1afbac8',
     '_CLAIM': '75f724ee45485bf27c524397c3a4eb0ec785f6dff55b9a0d3c5dc86e4e699b9e',
     '_OFFICE': '7806a166e4ebf15cbf921880172fb3a85a69266e3075afb3597626ec7b8869c2',
@@ -436,8 +439,15 @@ def shape_line(key: str) -> str:
     return f'"{key}": {json.dumps(SHAPE)}'
 
 
+# The merge of main's release 4.7 into the anesthesia build (the lead's D1180, on D1153's CLIN-2): each DX text carries
+# release 4.7's section-word sentence, and each anesthesia text is built without it - its own principle (A8's) kept,
+# the rule never said twice - so each rebuild takes it out first, as prompts.py does (_GENERAL_SECTION_WORDS)
+GENERAL_SECTION_WORDS = (f' {prompts._MARKER_WORDS_SENTENCE}', '')
+
+
 def reader_rebuilt() -> str:
     return rebuilt(prompts.READER_SYSTEM_DX, [
+        GENERAL_SECTION_WORDS,
         (DOCUMENT_SENTENCE, A1_SENT),
         (prompts._ASK, ask_anes(A5_READER_NAMED)),
         (prompts._CLAIM, A7),
@@ -456,6 +466,7 @@ def reader_rebuilt() -> str:
 
 def checker_rebuilt() -> str:
     return rebuilt(prompts.CHECKER_SYSTEM_DX, [
+        GENERAL_SECTION_WORDS,
         (prompts._ASK, ask_anes(A5_NAMED)),
         (prompts._CLAIM, A7),
         (f'\n\n{prompts._INTERPRETATION}\n\n',
@@ -569,6 +580,35 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
             at = parts.index(paragraph)
             self.assertTrue(parts[at - 1].endswith('\n}'))  # right after the JSON shape
             self.assertTrue(parts[at + 1].startswith(after))
+
+
+class GeneralSectionWordsLeftOutTests(SimpleTestCase):
+    """The merge of main's release 4.7 into the anesthesia build (the lead's D1180, on D1153's CLIN-2): both DX texts
+    carry release 4.7's section-word sentence once, and the anesthesia texts - built on them - leave it out by one
+    checked replacement each, applied first: built afresh without that replacement, each would carry it once, beside
+    its own principle."""
+
+    def test_the_dx_texts_carry_it_and_the_anesthesia_texts_leave_it_out(self):
+        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            with self.subTest(name=name):
+                self.assertEqual(getattr(prompts, name).count(prompts._MARKER_WORDS_SENTENCE), 1)
+        for name in ('READER_SYSTEM_ANES', 'CHECKER_SYSTEM_ANES'):
+            with self.subTest(name=name):
+                self.assertNotIn(prompts._MARKER_WORDS_SENTENCE, getattr(prompts, name))
+                self.assertEqual(getattr(prompts, name).count(prompts._SECTION_PRINCIPLE_ANALYSIS), 1)
+        self.assertEqual(prompts._GENERAL_SECTION_WORDS, f' {prompts._MARKER_WORDS_SENTENCE}')
+
+    def test_without_the_one_replacement_each_anesthesia_text_would_carry_it(self):
+        source = SOURCE.read_text(encoding='utf-8')
+        swap = "    (_GENERAL_SECTION_WORDS, ''),\n"
+        self.assertEqual(source.count(swap), 2)  # one in each text's list, first
+        without = built_from(source.replace(swap, ''))
+        for name in ('READER_SYSTEM_ANES', 'CHECKER_SYSTEM_ANES'):
+            with self.subTest(name=name):
+                carried = getattr(without, name)
+                self.assertEqual(carried.count(without._MARKER_WORDS_SENTENCE), 1)
+                self.assertEqual(carried.count(without._SECTION_PRINCIPLE_ANALYSIS), 1)
+                self.assertEqual(carried.replace(f' {without._MARKER_WORDS_SENTENCE}', '', 1), getattr(prompts, name))
 
 
 class UnchangedTests(SimpleTestCase):
