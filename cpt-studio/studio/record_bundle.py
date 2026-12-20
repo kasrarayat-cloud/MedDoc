@@ -373,6 +373,19 @@ def _csv(rows, fields) -> bytes:
     return text.getvalue().encode('utf-8')
 
 
+def _shown_usage(value):
+    """A provider's usage block (JSON) as a customer reads it (the model-words item; the owner's rule of 2026-12-19: no
+    customer learns which AI vendor or model CPT Studio uses): every string in it through customer.shown(), its keys and
+    its numbers as recorded. The audit rows keep it as received, for the operators."""
+    if isinstance(value, str):
+        return customer.shown(value)
+    if isinstance(value, dict):
+        return {key: _shown_usage(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_shown_usage(item) for item in value]
+    return value
+
+
 def _audit_trail(workspace) -> list:
     """The practice's audit trail as the app names people: a member of the practice by their label, anyone else (a
     platform operator) as CPT Studio (customer.OPERATOR), as the document's activity does. Release 4: an operator's
@@ -391,6 +404,10 @@ def _audit_trail(workspace) -> list:
         if row.event == 'decision.recorded' and isinstance(data.get('code'), str):
             # the model-words item: a decision's code as the page and the activity name it (customer.shown_code)
             data = {**data, 'code': customer.shown_code(data['code'])}
+        if isinstance(data.get('usage'), (dict, list)):
+            # the model-words item: a send's usage block is the provider's own words, and names the model that served a
+            # fallback message ({'type': 'fallback_message', 'model': ...}) - read through the filter (_shown_usage)
+            data = {**data, 'usage': _shown_usage(data['usage'])}
         if row.event.startswith('billing.') and 'requested_by' in data:
             hidden = ('requested_by', 'reason') if row.event == 'billing.credit_limit_changed' else ('requested_by',)
             data, by = {key: value for key, value in data.items() if key not in hidden}, customer.OPERATOR

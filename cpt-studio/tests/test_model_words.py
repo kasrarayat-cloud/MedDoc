@@ -12,7 +12,11 @@ below was served as written at 5d36d717 (release 4.7's head), and each test fail
   not an ICD-10-CM code shape."), a decision on its line (the API's answer, the activity, record.json's decisions,
   decisions.csv, audit.csv);
 - D1154's bulk item: the date card's quotes, a read's own words (read A's matched to the PDF's text with case folded,
-  B's and the referee's possibly placed by the page they name alone - never VERIFIED in the owner's sense).
+  B's and the referee's possibly placed by the page they name alone - never VERIFIED in the owner's sense);
+- the practice export's audit trail: a send's usage block, the provider's own words, which names the model that served a
+  fallback message ({'type': 'fallback_message', 'model': ...});
+- Dictation: what the writer says a fact's answer lacks (its `missing`), shown in the review's facts and on its flag,
+  never printed in the note - while the doctor's own dictated words, and the note he signs, are never filtered.
 
 A real CPT, HCPCS or ICD-10-CM code, and a real modifier, holds no name and is never changed. A page names a line by
 the code it shows, so a decision posted with a filtered code is recorded on its line under the stored code (studio.api
@@ -31,8 +35,9 @@ from pathlib import Path
 
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from studio import bulk, customer, decisions, models, record_bundle
+from studio import audit, bulk, customer, decisions, models, record_bundle
 from studio.reference import icd10cm
+from tests import dictation_note_support as ns
 from tests.support import rounds as r
 
 Round, Encounter, Decision = models.CodingRound, models.Encounter, models.CodeDecision
@@ -366,3 +371,68 @@ class RealCodeTests(SimpleTestCase):
             self.assertTrue(read.startswith(customer.MODIFIER_GAP), repr(item))
             if item.strip():
                 self.assertEqual(customer._modifiers(['59', item]), ['59', read[len(customer.MODIFIER_GAP):]])
+
+
+# --- the practice export's audit trail: a send's usage block, the provider's own words -----------------------------------
+
+@override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))
+class AuditTrailUsageTests(ModelWordsCase):
+    # a usage block as the API answers a message a fallback served (tests/test_coding_job.py's shape)
+    USED = {'input_tokens': 10, 'output_tokens': 9, 'service_tier': 'standard',
+            'iterations': [{'type': 'message', 'input_tokens': 5, 'output_tokens': 0},
+                           {'type': 'fallback_message', 'model': 'claude-opus-4-8', 'input_tokens': 5,
+                            'output_tokens': 9}]}
+
+    def test_the_practice_export_reads_a_sends_usage_through_the_filter_and_the_row_keeps_it(self):
+        enc = self.written()
+        audit.record(self.ws, 'provider.finished', encounter=enc, run=str(uuid.uuid4()), state='succeeded',
+                     http_status=200, usage=self.USED, latency_ms=12.5, purpose='reader', fallback=True)
+        files = self.export()
+        shown = {**self.USED, 'iterations': [self.USED['iterations'][0],
+                                             {**self.USED['iterations'][1], 'model': 'The system'}]}
+        trail = [json.loads(row['data']) for row in csv.DictReader(io.StringIO(files['audit.csv']))
+                 if row['event'] == 'provider.finished']
+        self.assertEqual([item['usage'] for item in trail], [shown])  # every count and key as recorded
+        self.assertEqual([item['data']['usage'] for item in json.loads(files['manifest.json'])['audit_trail']
+                          if item['event'] == 'provider.finished'], [shown])
+        for name, text in files.items():
+            with self.subTest(file=name):
+                self.assertEqual(leaks(text), [])
+        # the stored row keeps the usage as received, for the operators
+        self.assertEqual(models.AuditEvent.objects.get(event='provider.finished').data['usage'], self.USED)
+
+
+# --- Dictation: what the writer says a fact's answer lacks -----------------------------------------------------------------
+
+class DictationMissingTests(SimpleTestCase):
+    DICTATED = ('Screening ordered by Dr. Claude Martin.', 'A polyp in the sigmoid.')
+
+    def review(self, missing):
+        """A colonoscopy note whose finding's action the writer judged partly dictated, saying what it lacks."""
+        raw = ns.answer({'indication': [[ns.sentence(ns.src('S1', self.DICTATED[0]))]],
+                         'findings': [[ns.sentence(ns.src('S2', self.DICTATED[1]))]]},
+                        facts=[ns.fact('lesion_action', 'partly', item=1, missing=missing)])
+        return ns.Session(raw, list(self.DICTATED), template=ns.COLONOSCOPY).evaluation().review()
+
+    def lacks(self, review) -> tuple:
+        """(the facts list's `missing` of the finding's action, the details of its flags)."""
+        (fact,) = [item for item in review['facts'] if item['fact'] == 'lesion_action']
+        flags = [item['detail'] for item in review['items'] if item['kind'] == 'flag' and item['label'] in (
+            fact['question'], fact['label'])]
+        return fact['missing'], flags
+
+    def test_what_the_writer_says_a_fact_lacks_passes_the_filter_on_the_list_and_on_its_flag(self):
+        review = self.review('per Claude 3 Opus, the tool used')
+        missing, flags = self.lacks(review)
+        self.assertEqual(missing, 'per the system, the tool used')
+        self.assertEqual(len(flags), 1)
+        self.assertTrue(flags[0].endswith(' - per the system, the tool used'), flags[0])
+        self.assertNotIn('Opus', json.dumps(review))
+        # the doctor's own dictated words are his, never filtered: the review's transcript shows them as dictated
+        self.assertEqual(' '.join(word['text'] for word in review['transcript'][0]['words']), self.DICTATED[0])
+
+    def test_words_holding_no_name_are_shown_as_the_writer_wrote_them(self):
+        plain = 'the tool used, and whether the polyp was retrieved (cortical? affable?)'
+        missing, flags = self.lacks(self.review(plain))
+        self.assertEqual(missing, plain)
+        self.assertTrue(flags[0].endswith(' - ' + plain), flags[0])

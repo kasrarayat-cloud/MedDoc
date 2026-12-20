@@ -1083,6 +1083,22 @@ def misfit(template_fit, template_id) -> bool:
     return bool(better_template(template_fit, template_id)) or not template_fit['fits']
 
 
+# --- the writer's own words, as the doctor reads them -----------------------------------------------------------------
+
+def missing_shown(slot) -> str:
+    """What the writer says a fact's one answer lacks (its `missing`) as the review shows it - the facts list and the
+    flag's detail - or '' for a slot with no one answer. The model-words item (the owner's rule of 2026-12-19, the
+    lead's D1148 and D1160 point 4: no customer learns which AI vendor or model CPT Studio uses): the writer's own
+    sentence, never the doctor's words and never printed in his note, so it passes the one filter of what a model writes
+    (studio.customer.shown), which replaces a vendor or model name with "the system" and changes nothing else. Read at
+    its use, as studio.bulk reads it: studio.customer loads the app's models, and this module stays pure."""
+    if len(slot['answers']) != 1:
+        return ''
+    from studio.customer import shown  # noqa: PLC0415 - at its use (above)
+
+    return shown(slot['answers'][0]['missing'])
+
+
 # --- the template and the transcript ----------------------------------------------------------------------------------
 
 def _fact_answers(value):
@@ -3578,7 +3594,7 @@ class Evaluation:
                           # FID2R-3 of round 2: a finding's fact names its finding ("Findings, item 2"), as its flag does
                           'where': self._where(slot['fact']['section'], slot['item'], numbering) if slot['item'] else '',
                           'state': slot['state'], 'reason': slot['reason'], 'words': words,
-                          'missing': slot['answers'][0]['missing'] if len(slot['answers']) == 1 else '',
+                          'missing': missing_shown(slot),  # the model-words item: the writer's words, filtered
                           # FID-2 (the review repair; SPEC 3.6: facts judged dictated are listed with their words,
                           # so a wrong one can be seen): a judged fact offers the question's own answers too, and
                           # the doctor's answer is the one printed
@@ -4142,7 +4158,7 @@ class Evaluation:
             if kind == 'flag':
                 slot = slots[(opened['fact'], opened['item'])]
                 fact = slot['fact']
-                missing = slot['answers'][0]['missing'] if len(slot['answers']) == 1 else ''
+                missing = missing_shown(slot)  # the model-words item: the writer's words, filtered
                 where = self._where(fact['section'], opened['item'], numbering) if opened['item'] else ''
                 shown['label'] = fact['ask'] or fact['label']
                 said = FLAG_REASONS.get(opened['reason'], '')
