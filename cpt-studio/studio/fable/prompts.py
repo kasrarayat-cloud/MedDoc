@@ -168,6 +168,23 @@ List's notes on each listed code the release's list holds (studio.reference.icd1
 _with_official); the texts are unchanged for it. The reader's "index_entry" - the Alphabetic Index entry a diagnosis
 was coded from, for an Index lookup - was asked for and taken out again: the lookup is deferred from release 4.1 (the
 lead's D592, after the mandatory refutation), so READER_SYSTEM_DX's JSON is the classes' text again.
+
+The section-word sentence (2026-12-19; the lead's D1129, after the anesthesia texts' D1060): the shared section
+reader (studio.fable.result, D-X-83 - fail-closed, and unchanged) reads a line of an answer that begins with a
+section marker's word, in any letter case and after any mark, as marker-like, and one that is no marker of the
+answer's own sends every diagnosis of the round to a person (SECTIONS_UNREAD): eyes pair E1's checker wrote
+"- **Diagnosis:** D1 is the reason for the surgery ...", as anesthesia pair A's had written "- **Line role and
+form:** ...". Neither DX text named those words. Both now say, in one sentence right after the one that forbids a
+heading inside a section (_MARKER_WORDS_SENTENCE), that before the final JSON no line, bullet, label or heading
+begins with a section marker's word - the seven, read from the marker constants in the order the texts introduce
+them, the constants result._SECTION_WORDS is built from -, with a longer word that begins with one of them, or with
+"Diagnosis" (the reader's DX written out: result._SECTION_LIKE's last branch), in any letter case, even after a
+dash, a number, a list letter, a bullet, emphasis or any other mark, unless the line is that marker itself.
+"Before the final JSON" keeps the JSON's own keys ("missed_codes", "diagnoses", "diagnosis_reviews" and the like)
+out of its reach (the anesthesia texts' D1096). Release 2's texts hold none of it (D-X-41: a round coded with ICD-10
+off is never read by the fail-closed reader). The reader is as strict as it was, so a line the sentence does not
+forbid that the reader still takes for a marker keeps failing closed - a person reviews that round's diagnoses.
+tests/test_section_words.py holds the named words to the reader's own.
 """
 from __future__ import annotations
 
@@ -232,6 +249,22 @@ _LINK = ("Where a guideline requires a documented link, code the link only when 
 # one (it shared that paragraph with D-R41-2's sentence until D604 reverted it).
 _INTERPRETATION = ("Bill a radiological supervision and interpretation apart from the procedure only when the document "
                    "states what the images showed.")
+
+# The section-word sentence (2026-12-19; the lead's D1129 after D1060; the module docstring): one sentence in both
+# DX texts, right after the one that forbids a heading inside a section, and in neither of release 2's (D-X-41). It
+# names the words the shared section reader (studio.fable.result, D-X-83, fail-closed and unchanged) takes for a
+# section marker's at the start of a line: the seven marker words, read from the marker constants above (the
+# constants result._SECTION_WORDS is built from) in the order the texts introduce them, and "Diagnosis", the
+# reader's DX written out (result._SECTION_LIKE's last branch) - tests/test_section_words.py proves it names exactly
+# the reader's words. "Before the final JSON": the JSON's own keys ("missed_codes", "diagnoses" ...) are outside
+# its reach (the anesthesia texts' D1096). It asks nothing and names no code.
+_MARKER_WORDS = (READER_MARK, DX_MARK, CHECKER_MARK, MISSED_MARK, DX_REVIEW_MARK, DX_MISSED_MARK, END_MARK)
+_MARKER_DIAGNOSIS = 'Diagnosis'
+_MARKER_WORDS_SENTENCE = ("Before the final JSON, no line, bullet, label or heading may begin with a section "
+                          "marker's word - " + ', '.join(_MARKER_WORDS[:-1]) + f' or {_MARKER_WORDS[-1]} -, with a '
+                          f'longer word that begins with one of them, or with "{_MARKER_DIAGNOSIS}", in any letter '
+                          'case, even after a dash, a number, a list letter, a bullet, emphasis or any other mark, '
+                          'unless the line is that marker itself.')
 
 READER_SYSTEM = """You are an experienced certified medical coder (CPC/CCS) working for a physician practice. You code one clinical document at a time for professional (physician) billing in the United States, using CPT codes with HCPCS Level II and CPT modifiers, CPT guidelines, NCCI policy and CMS rules current as of 2026.
 
@@ -324,7 +357,7 @@ Also code the diagnoses for this encounter in ICD-10-CM, following the ICD-10-CM
 
 """ + _OFFICE + """
 
-Write your analysis first, citing the document for every fact you rely on. Write one section per code you list, in the order of your final JSON list, each starting with a line that holds exactly `LINE L<n> <code>`: L1 for the first code of the list, L2 for the second, and so on. Then write one section per diagnosis you list, in the order of your "diagnoses" list, each starting with a line that holds exactly `DX D<n> <code>`: D1 for the first diagnosis, D2 for the second, and so on. Cite the document for each fact in a section. End your last section with a line that holds exactly `END`. Write anything that is not about one listed code or diagnosis, such as an overview or documentation problems, before the first section or after that END line, and write no heading inside a section. Then end your reply with the final result as one JSON object in a ```json fenced block. Inside the JSON, copy quotes as plain text and do not use citations. Use this shape:
+Write your analysis first, citing the document for every fact you rely on. Write one section per code you list, in the order of your final JSON list, each starting with a line that holds exactly `LINE L<n> <code>`: L1 for the first code of the list, L2 for the second, and so on. Then write one section per diagnosis you list, in the order of your "diagnoses" list, each starting with a line that holds exactly `DX D<n> <code>`: D1 for the first diagnosis, D2 for the second, and so on. Cite the document for each fact in a section. End your last section with a line that holds exactly `END`. Write anything that is not about one listed code or diagnosis, such as an overview or documentation problems, before the first section or after that END line, and write no heading inside a section. """ + _MARKER_WORDS_SENTENCE + """ Then end your reply with the final result as one JSON object in a ```json fenced block. Inside the JSON, copy quotes as plain text and do not use citations. Use this shape:
 
 {
   "document_kind": "short description, for example 'EGD and colonoscopy procedure report'",
@@ -372,7 +405,7 @@ Also check the first coder's diagnoses against the document and the ICD-10-CM Of
 
 """ + _OFFICE + """
 
-Write your analysis first, citing the document for every fact you rely on. Write one section per review, each starting with a line that holds exactly `REVIEW L<n> <code>` with the line and the code as the first coder listed them, and one section per missed code, each starting with a line that holds exactly `MISSED M<k> <code>`: M1 for the first code of your missed_codes list, M2 for the second, and so on. Then write one section per diagnosis review, each starting with a line that holds exactly `DXREVIEW D<n> <code>` with the line and the code as the first coder listed them, and one section per missed diagnosis, each starting with a line that holds exactly `DXMISSED E<k> <code>`: E1 for the first diagnosis of your missed_diagnoses list, E2 for the second, and so on. Cite the document for each fact in a section. End your last section with a line that holds exactly `END`. Write anything that is not about one line before the first section or after that END line, and write no heading inside a section. Then end your reply with the final result as one JSON object in a ```json fenced block. Inside the JSON, copy quotes as plain text and do not use citations. Use this shape:
+Write your analysis first, citing the document for every fact you rely on. Write one section per review, each starting with a line that holds exactly `REVIEW L<n> <code>` with the line and the code as the first coder listed them, and one section per missed code, each starting with a line that holds exactly `MISSED M<k> <code>`: M1 for the first code of your missed_codes list, M2 for the second, and so on. Then write one section per diagnosis review, each starting with a line that holds exactly `DXREVIEW D<n> <code>` with the line and the code as the first coder listed them, and one section per missed diagnosis, each starting with a line that holds exactly `DXMISSED E<k> <code>`: E1 for the first diagnosis of your missed_diagnoses list, E2 for the second, and so on. Cite the document for each fact in a section. End your last section with a line that holds exactly `END`. Write anything that is not about one line before the first section or after that END line, and write no heading inside a section. """ + _MARKER_WORDS_SENTENCE + """ Then end your reply with the final result as one JSON object in a ```json fenced block. Inside the JSON, copy quotes as plain text and do not use citations. Use this shape:
 
 {
   "reviews": [

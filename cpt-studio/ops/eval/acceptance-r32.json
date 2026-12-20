@@ -25,7 +25,7 @@
       "coding_reader": {
         "system_sha256": [
           "0ad356332c71c5dfabe3f0abe66cf852e258c2a3fa3c52e858aa43748e6a90d2",
-          "24468e84c6940b75f47f425b50b5a1eeef44daec8340e30aa4fa4e410cd7be5a"
+          "4ff84f7176758a59e61d949d6a69c2cbf117e101000d9a134a7a02ffd625eb5e"
         ],
         "params": {
           "model": "claude-fable-5-2",
@@ -42,7 +42,7 @@
       "coding_checker": {
         "system_sha256": [
           "cdad57a0e6b460ae30fb83a83da8fc87ddd994a135ceb0ec0f62e23a5349185a",
-          "835cc714d9a98cf76bf24048f59effbe5d7e477e88ef213aae2f337f6e417fd1"
+          "b4ca806ea95dc30b85bf95ed09d30ac3aeefadc97735576e895875444985ca89"
         ],
         "params": {
           "model": "claude-fable-5-2",

@@ -609,6 +609,30 @@ release3_pins=(
   tests.test_r41_accuracy.GeneralRuleTests.test_a_round_coded_with_icd10_off_is_sent_release_2_s_texts_with_none_of_them
   tests.test_r41_accuracy.RevertedShapesTests.test_the_shapes_for_the_paid_probe_are_sent_neither_sentence_and_kept_as_replayed
   tests.test_r41_accuracy.NoCodeReadsThemTests.test_no_module_but_prompts_names_the_constants_or_holds_their_words
+  # the section-word sentence (2026-12-19; the lead's D1129, after the anesthesia texts' D1060): both DX texts name the
+  # words the shared section reader takes for a section marker's - exactly the reader's own, read from result.py -
+  # and forbid them at the start of any line before the final JSON, one sentence from one constant, right after the
+  # heading rule, in neither of release 2's texts; each DX text release 4.1's byte for byte with exactly that sentence;
+  # every category's round coded with ICD-10 on or checker sent it, a round with ICD-10 off release 2's texts; the
+  # reader unchanged (the kept sightings still fail closed, their obeying rewrites read exactly)
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_release_4_1_s_texts_are_the_rebuild_without_the_section_word_sentence
+  tests.test_r3_dx_prompts.GrowthBoundTests.test_the_section_word_sentence_grows_each_dx_text_by_its_pinned_bound_alone
+  tests.test_section_words.TheWordsAreTheReadersTests.test_the_sentence_names_exactly_the_reader_s_words_each_once
+  tests.test_section_words.TheWordsAreTheReadersTests.test_the_words_are_the_marker_constants_in_the_order_the_texts_introduce_them_and_diagnosis_last
+  tests.test_section_words.TheWordsAreTheReadersTests.test_the_list_is_read_from_the_constants_and_written_nowhere_else
+  tests.test_section_words.TheWordsAreTheReadersTests.test_each_named_word_leading_a_line_is_one_the_reader_takes_for_a_marker_and_an_ordinary_word_is_not
+  tests.test_section_words.TheWordsAreTheReadersTests.test_each_kept_sighting_is_a_line_the_sentence_forbids_and_its_rewrite_one_it_does_not
+  tests.test_section_words.TheWordsAreTheReadersTests.test_a_longer_word_that_begins_with_a_marker_word_is_named_and_the_reader_takes_it_with_a_label
+  tests.test_section_words.TheSentenceTests.test_the_constants_are_the_decided_words
+  tests.test_section_words.TheSentenceTests.test_its_parts
+  tests.test_section_words.TheSentenceTests.test_it_names_no_code_holds_no_digit_gives_no_example_and_asks_nothing
+  tests.test_section_words.TheTextsTests.test_both_dx_texts_hold_it_once_from_its_constant_after_the_heading_rule_before_the_json
+  tests.test_section_words.TheTextsTests.test_each_dx_text_is_release_4_1_s_with_exactly_the_sentence
+  tests.test_section_words.TheTextsTests.test_release_2_s_texts_the_answer_step_s_and_the_specialty_check_s_hold_none_of_it
+  tests.test_section_words.TheTextsTests.test_no_module_but_prompts_holds_its_words_or_names_its_constants
+  tests.test_section_words.TheRoundsAreToldItTests.test_a_round_coded_with_icd10_on_or_checker_in_every_category_sends_both_reads_the_sentence
+  tests.test_section_words.TheRoundsAreToldItTests.test_a_round_coded_with_icd10_off_or_out_of_the_scope_is_sent_release_2_s_texts_without_it
+  tests.test_section_words.TheReaderIsUnchangedTests.test_each_sighting_leaves_the_round_unread_and_the_obeying_line_reads_exactly
   # release 4.1, the ICD-10 follow-up (the lead's D569, on the owner's D568: code only retrieves official data), as
   # D-R41-6 stands after the lead's D592 and REPAIR-1: with ICD10 checker the second check is given the Official
   # Guidelines' sections and the Tabular List's notes on every code the first coder proposed that the release's list

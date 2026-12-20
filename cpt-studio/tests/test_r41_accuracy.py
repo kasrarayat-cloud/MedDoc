@@ -33,7 +33,11 @@ release 2's texts.
 
 Failing first: on 7fa60f273 (the third repair's head) every test of RevertedSentencesTests and RevertedShapesTests,
 and each replay's absence check, fails - its texts carry both sentences. Synthetic data only; nothing reaches the
-network."""
+network.
+
+The section-word sentence (2026-12-19; the lead's D1129) joined both DX texts after release 4.1: this module's claims
+about what release 4.1 changed are held on release 4.1's own texts (release_41: the 4.1 rebuild, by its sha256 - main
+2a9ff087's), and the sentence's own rules are tests/test_section_words.py's."""
 import hashlib
 import re
 from pathlib import Path
@@ -46,10 +50,11 @@ from studio.fable import prompts
 from tests import test_r3_dx_job as dxjob
 from tests.support import coding as f
 from tests.support import rounds as r
-from tests.test_r3_dx_prompts import (CHECKER_INSERTED, CHECKER_REPLACED, CHECKER_SYSTEM_DX_R32_SHA256, CLAIM,
-                                      INTERPRETATION, LINES_R41, READER_INSERTED, READER_REPLACED,
-                                      READER_SYSTEM_DX_R32_SHA256, READER_SYSTEM_SHA256, STATUS_ONCE, codes_or_digits,
-                                      literals_holding, names_in, rebuilt, sentences)
+from tests.test_r3_dx_prompts import (CHECKER_INSERTED, CHECKER_INSERTED_R41, CHECKER_REPLACED,
+                                      CHECKER_SYSTEM_DX_R32_SHA256, CHECKER_SYSTEM_DX_R41_SHA256, CLAIM, INTERPRETATION,
+                                      LINES_R41, READER_INSERTED, READER_INSERTED_R41, READER_REPLACED,
+                                      READER_SYSTEM_DX_R32_SHA256, READER_SYSTEM_DX_R41_SHA256, READER_SYSTEM_SHA256,
+                                      STATUS_ONCE, codes_or_digits, literals_holding, names_in, rebuilt, sentences)
 
 # the settings the live site runs since release 3.2's install (ops/install.py: ICD10 'checker', AUTO_ANSWER 'off',
 # FEATURE_SPECIALTIES ('all',)); CMS_FACTS as release 4 installs it, off (its switch-on changes no text)
@@ -103,6 +108,21 @@ def release_32(name):
     return rebuilt(*parts, AssertionError)
 
 
+def release_41(name):
+    """Release 4.1's DX text ``name`` - main 2a9ff087's, what the live revisions since release 4.1's install send -
+    rebuilt from release 2's with release 4.1's parts (tests/test_r3_dx_prompts.py) and checked by its sha256. Today's
+    texts are it with the section-word sentence (2026-12-19, tests/test_section_words.py), so this module's claims
+    about what release 4.1 changed are held on release 4.1's own texts."""
+    parts, sha256 = {'READER_SYSTEM_DX': ((prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED_R41),
+                                          READER_SYSTEM_DX_R41_SHA256),
+                     'CHECKER_SYSTEM_DX': ((prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED_R41),
+                                           CHECKER_SYSTEM_DX_R41_SHA256)}[name]
+    text = rebuilt(*parts, AssertionError)
+    if hashlib.sha256(text.encode('utf-8')).hexdigest() != sha256:
+        raise AssertionError(f'the 4.1 rebuild of {name} is not release 4.1\'s text')
+    return text
+
+
 class RevertedSentencesTests(SimpleTestCase):
     """The lead's D604 (D601's fallback): D-R41-1 and D-R41-2 out of release 4.1 - each DX text is main's, byte for
     byte, with exactly D-R41-3's paragraph."""
@@ -118,10 +138,12 @@ class RevertedSentencesTests(SimpleTestCase):
                 self.assertEqual(literals_holding(words), 0)
 
     def test_each_dx_text_is_main_s_byte_for_byte_with_exactly_the_interpretation_paragraph(self):
+        # (the section-word sentence, 2026-12-19: held on release 4.1's texts - the 4.1 rebuild, by its sha256 - moved on
+        # purpose from today's texts, which carry that sentence too: tests/test_section_words.py)
         for name, sha256 in (('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256),
                              ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256)):
             main = release_32(name)
-            text = getattr(prompts, name)
+            text = release_41(name)
             with self.subTest(name=name):
                 self.assertEqual(hashlib.sha256(main.encode('utf-8')).hexdigest(), sha256)  # main 3d74dea8's text
                 self.assertEqual(main.count(f'\n\n{CLAIM}\n\n'), 1)
@@ -215,11 +237,13 @@ class OnlyRelease41SentencesTests(SimpleTestCase):
     code once." is back, the site and bilateral sentences out)."""
 
     def test_each_text_gains_release_4_1_s_sentences_and_loses_only_what_they_replace(self):
+        # (the section-word sentence, 2026-12-19: release 4.1's texts are the 4.1 rebuild, by its sha256 - moved on
+        # purpose from today's texts, which gain that sentence too: tests/test_section_words.py)
         for name, sha256, gained, lost in (
                 ('READER_SYSTEM_DX', READER_SYSTEM_DX_R32_SHA256, [INTERPRETATION], []),
                 ('CHECKER_SYSTEM_DX', CHECKER_SYSTEM_DX_R32_SHA256, [INTERPRETATION], [])):
             text_32 = release_32(name)
-            old, new = sentences(text_32), sentences(getattr(prompts, name))
+            old, new = sentences(text_32), sentences(release_41(name))
             with self.subTest(name=name):
                 self.assertEqual(hashlib.sha256(text_32.encode('utf-8')).hexdigest(), sha256)
                 self.assertEqual([part for part in new if part not in old], gained)
