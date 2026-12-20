@@ -29,7 +29,12 @@ The repair after the item's one refutation (the lead's D1171), each test failing
   model's or vendor's id (record_bundle.VENDOR_ID_KEYS: every transcription's speech model id, and the old pipeline's
   participant names) - the stored rows keep them for the operators;
 - L3: Dictation's cards that never print show the words a source whose labels fail QUOTED through the filter - his own
-  dictated words, and a sentence's card, whose Keep prints the writer's text (N1), as written.
+  dictated words, and the writer's text a sentence's Keep prints (N1), as written.
+
+The repair after the repair's own refutation (the lead's D1212), each test failing at 45f7723a:
+
+- LEAK-1: a sentence's card names the words its source QUOTED through the filter too - they are not the writer's text
+  its Keep prints (sentence.writer_text, the card's detail: N1), which stays as written.
 
 (The page's K2 by status is app.test.cjs's.) The speech engine is the in-process fake; nothing is sent."""
 import ast
@@ -615,8 +620,9 @@ class DictationReadingsTests(SimpleTestCase):
     the dictated words its labels point at, and the words it QUOTED, the writer's claim no check verified. On the cards
     that never print - a fact's flag, a set-aside entry's card, the words a correction kept instead (an entry's
     kept_readings, an aside card's detail) - those quoted words pass the one filter (customer.shown), as the fact's
-    'missing' does (P7). His dictated words, a same-words quote (his own words), a sentence's card - whose Keep prints
-    the writer's text, so it shows what would print (N1) - and the note itself are never filtered."""
+    'missing' does (P7); and on a sentence's card too (the lead's D1212, LEAK-1), whose Keep prints the writer's TEXT,
+    another field than the words its source quoted. His dictated words, a same-words quote (his own words), the text a
+    sentence's Keep prints - which its card's detail shows (N1) - and the note itself are never filtered."""
     maxDiff = None
     # a dictation in which the doctor names a person a vendor's name would match: his words, shown as he said them
     TEXTS = r16.GROUPED[:4] + ('Referred by Dr. Claude Martin.',) + r16.GROUPED[4:]
@@ -676,16 +682,47 @@ class DictationReadingsTests(SimpleTestCase):
             self.assertEqual([name for name in ('Gemini', 'Claude', 'Opus') if name in json.dumps(
                 evaluation.review())], [])
 
-    def test_a_sentence_card_whose_keep_prints_the_writers_text_shows_it_as_written(self):
-        """N1 stands: on a sentence's card the doctor may keep the writer's text as his own, which then prints in the
-        note he signs - so the card shows exactly those words, never a filtered form of them."""
+    def test_a_sentence_cards_detail_shows_what_its_keep_prints_and_its_label_the_quoted_words_filtered(self):
+        """N1 stands for what prints: on a sentence's card the doctor may keep the writer's text as his own, which then
+        prints in the note he signs - so the card's detail ("The writer wrote: ...") shows exactly that text, as
+        written. The label names the words its source QUOTED, another field, which nothing he answers prints (the lead's
+        D1212, LEAK-1): through the filter. Here the cell's text is its source's words (r16.cell writes it so), so the
+        detail and his Keep show the name the label does not."""
         g = r16.GROUPED
         rows = [r16.junction(g, [r16.cell('reflux', r16.src(g, 'S4', '.5 seconds,'))]),
                 r16.proximal(g, [r16.cell('reflux', r16.src(g, 'S4', '5 seconds.', words='per Claude 3 Opus'))])]
         made = r16.draft('model words sentence', g, r16.answer(g, rows))
         written = made.evaluate()
         (item,) = [item for item in written.review()['items'] if item['kind'] == 'not_found']
-        self.assertEqual(item['label'], r16.card(r16.ROW2, r16.both('5 seconds.', 'per Claude 3 Opus')))
+        self.assertEqual(item['label'], r16.card(r16.ROW2, r16.both('5 seconds.', 'per the system')))
+        self.assertEqual(item['detail'], f'{r16.ROW2} - The writer wrote: per Claude 3 Opus')
         self.assertIn(r16.KEEP_OWN, [choice['label'] for choice in item['choices']])
         kept = made.evaluate(made.press([], {'op': 'keep_own', 'sentence': item['sentence']}, written))
-        self.assertIn('per Claude 3 Opus', kept.text, 'what the card shows is what his Keep prints')
+        self.assertIn('Reflux: per Claude 3 Opus', kept.text, 'what the detail shows is what his Keep prints')
+
+    def test_a_sentence_cards_quoted_words_pass_the_filter_when_its_text_is_other_words(self):
+        """The lead's D1212, LEAK-1: Keep prints the cell's TEXT (sentence.writer_text), never the words its source
+        quoted - here other words - so a name in those words reaches no surface: the label shows them through the
+        filter (both readings; labels pointing at no word of his dictation), the detail and his Keep the text, and his
+        own words a name would match, which its labels point at, as he said them."""
+        t = self.TEXTS  # S5: 'Referred by Dr. Claude Martin.' - his words
+        cases = ((r16.src(t, 'S4', '5 seconds.', words='5 seconds per Claude Sonnet 4.5'),
+                  r16.both('5 seconds.', '5 seconds per the system'), 'Sonnet'),
+                 (r16.src(t, 'S4', '5 seconds.', tags=['qq7'], words='Gemini 2.5 heard 5 seconds'),
+                  r16.no_labels('The system heard 5 seconds'), 'Gemini'),
+                 (r16.src(t, 'S5', 'Dr. Claude Martin.', words='5 seconds per Gemini 2.5'),
+                  r16.both('Dr. Claude Martin.', '5 seconds per the system'), 'Gemini'))
+        for source, reading, name in cases:
+            with self.subTest(words=source['words']):
+                cell = {'column': 'reflux', 'text': '5 seconds', 'sources': [source]}  # its text: other words
+                rows = [r16.junction(t, [r16.cell('reflux', r16.src(t, 'S4', '.5 seconds,'))]), r16.proximal(t, [cell])]
+                made = r16.draft('model words sentence text', t, r16.answer(t, rows))
+                written = made.evaluate()
+                self.assertTrue(written.readable, written.reason)
+                (item,) = [item for item in written.review()['items'] if item['kind'] == 'not_found']
+                self.assertEqual(item['label'], r16.card(r16.ROW2, reading))
+                self.assertEqual(item['detail'], f'{r16.ROW2} - The writer wrote: 5 seconds')
+                self.assertNotIn(name, json.dumps(written.review()))
+                kept = made.evaluate(made.press([], {'op': 'keep_own', 'sentence': item['sentence']}, written))
+                self.assertIn('Reflux: 5 seconds', kept.text)
+                self.assertNotIn(name, kept.text)

@@ -1101,12 +1101,14 @@ def missing_shown(slot) -> str:
 
 def quoted_shown(words) -> str:
     """The words a source of a labelled answer QUOTED when its labels fail (_readings' 'both' and 'no_labels'), as a
-    card that never prints shows them - a fact's flag, a set-aside entry's card, the words a correction kept instead.
-    The model-words repair (the lead's D1171 L3, the owner's rule D1148): those words are the writer's claim of his
-    dictation, which no check verified, and nothing he answers on such a card prints them, so they pass the one filter
-    of what a model writes (studio.customer.shown), as missing_shown's do. The dictated words its labels point at, the
-    quoted words of a 'same_' kind (his own words, loose_surface), a sentence's card - whose Keep prints the writer's
-    text (N1) - and the note he signs are never filtered. Read at its use, as missing_shown reads it."""
+    card shows them - a fact's flag, a set-aside entry's card, the words a correction kept instead, and a sentence's or
+    a cell's card (SENTENCE_MARKS['labels']). The model-words repair (the lead's D1171 L3, the owner's rule D1148):
+    those words are the writer's claim of his dictation, which no check verified, and nothing he answers on any card
+    prints them, so they pass the one filter of what a model writes (studio.customer.shown), as missing_shown's do. A
+    sentence's Keep prints the writer's TEXT (sentence.writer_text), never these words (the lead's D1212, LEAK-1).
+    Never filtered: his own words - the dictated words its labels point at, the quoted words of a 'same_' kind
+    (loose_surface) - and what prints: the writer's text, which a sentence's card shows as its detail ("The writer
+    wrote: ...") and its Keep prints (N1), and the note he signs. Read at its use, as missing_shown reads it."""
     from studio.customer import shown  # noqa: PLC0415 - at its use (missing_shown)
 
     return shown(words)
@@ -2046,7 +2048,8 @@ class Evaluation:
         """Lane B's B6o (the lead's D906 (2), the owner's Fable answer D905): each of ``sources`` - a labelled answer's,
         whose tags are not valid - in plain words, its two readings (LABEL_READINGS): the dictated words its labels point
         at, the words it quoted, joined by '; '. Words only - no label, no position. ``filtered`` (the model-words
-        repair, D1171 L3): on a card that never prints, the words it quoted that are not his (quoted_shown)."""
+        repair, D1171 L3; every caller since its refutation's LEAK-1, D1212): the words it quoted that are not his,
+        which nothing he answers on a card prints (quoted_shown)."""
         labels = self._label_table()
         out = []
         for source in sources:
@@ -4209,14 +4212,16 @@ class Evaluation:
                     # lane B's B6o (the lead's D906 (2)): both readings of each source printing nothing, and what the cell
                     # or sentence prints meanwhile - dictated words passed as values, never as format. Lane B's B6p (the
                     # lead's D912 P2 (i), R17-WORDS-2): read from what it prints NOW - its own other sources' words, and
-                    # the words he put back himself (`kept`), said as his, with what an answer here does to them
+                    # the words he put back himself (`kept`), said as his, with what an answer here does to them. The
+                    # model-words repair's refutation (the lead's D1212, LEAK-1): the words a source QUOTED pass the
+                    # filter here too - his Keep prints the writer's text (the detail below, N1), never them
                     sentence = found[2]
                     yours = sentence.positions & sentence.kept
                     tail = ('labels_rest' if sentence.positions - sentence.kept else 'labels') + ('_yours' if yours else '')
                     shown['label'] = SENTENCE_MARKS[tail].format(
                         place=place or self._where(found[0].section, found[0].id, numbering),
                         readings=self._readings([raw for raw, run in zip(sentence.raw_sources, sentence.sources)
-                                                 if run is None]), yours=self.words_of(yours))
+                                                 if run is None], filtered=True), yours=self.words_of(yours))
                 else:
                     shown['label'] = SENTENCE_MARKS[pinned].format(
                         place=place or self._where(found[0].section, found[0].id, numbering)) if pinned \
