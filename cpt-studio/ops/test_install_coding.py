@@ -415,6 +415,7 @@ class ImageCheckTests(unittest.TestCase):
 SLOWEST_TOKENS_PER_SECOND = 100  # the slowest stream rate measured: studio.jobs' own reckoning of its stale threshold
 CODER_SENDS, ANSWER_SENDS = 2, 2  # the reader's and the checker's; the document search's finder and its checker
 SPECIALTY_SENDS = 3  # D572: the specialty check's two reads and its referee, before the coder's first send
+QUOTE_CHECK_SENDS = 1  # release 4.7 (R47-1): the quote check's one send, after the coder's two
 
 
 def module_int(path, name):
@@ -471,11 +472,38 @@ class StopBoundTests(unittest.TestCase):
 
     def test_the_stale_sweep_never_takes_a_stage_a_parked_worker_could_still_be_finishing(self):
         stale = module_int(APP_ROOT / 'studio' / 'jobs.py', 'CODE_STALE_SECONDS')
-        self.assertGreaterEqual(stale, install.STOP_SECONDS['worker'])
+        checked = module_int(APP_ROOT / 'studio' / 'jobs.py', 'CODE_STALE_SECONDS_QUOTE_CHECK')
+        for threshold in (stale, checked):
+            self.assertGreaterEqual(threshold, install.STOP_SECONDS['worker'])
         # D572 (N2): and it covers a round's seven sends - the check's three, the coder's two, the answer step's two
         send = module_int(APP_ROOT / 'studio' / 'fable' / 'client.py', 'MAX_TOKENS') / SLOWEST_TOKENS_PER_SECOND
         convert = module_int(APP_ROOT / 'studio' / 'fable' / 'docx_package.py', 'CONVERT_SECONDS')
         self.assertLessEqual((SPECIALTY_SENDS + CODER_SENDS + ANSWER_SENDS) * send + convert, stale)
+        # release 4.7 (R47-1; the refutation's R47-ID-4): with QUOTE_CHECK on - the installer writes it on - the quote
+        # check's one more, eight, fit the threshold the switch on gives (studio.jobs.stale_threshold; with it off the
+        # threshold is CODE_STALE_SECONDS: tests/test_answer_step.py holds which each switch gives)
+        self.assertEqual(install.QUOTE_CHECK, 'on')
+        self.assertLessEqual((SPECIALTY_SENDS + CODER_SENDS + ANSWER_SENDS + QUOTE_CHECK_SENDS) * send + convert,
+                             checked)
+        # the control: the eighth send does not fit the threshold the switch off keeps
+        self.assertGreater((SPECIALTY_SENDS + CODER_SENDS + ANSWER_SENDS + QUOTE_CHECK_SENDS) * send + convert, stale)
+
+    def test_the_quote_check_reads_the_stopping_flag_before_its_send(self):
+        # release 4.7 (R47-1; D-X-57): the bounds above hold only while the quote check reads the worker's flag before
+        # its one send - read here from the source with ast (nothing imported): in the function that calls
+        # jobs._send, a jobs.worker_stopping() call comes first, and a parked worker never starts the check
+        tree = ast.parse((APP_ROOT / 'studio' / 'quotecheck.py').read_text(encoding='utf-8'))
+
+        def calls(function, name):
+            return sorted(node.lineno for node in ast.walk(function) if isinstance(node, ast.Call)
+                          and isinstance(node.func, ast.Attribute) and node.func.attr == name
+                          and isinstance(node.func.value, ast.Name) and node.func.value.id == 'jobs')
+
+        senders = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and calls(node, '_send')]
+        self.assertEqual([node.name for node in senders], ['_reading'])
+        sends, stops = calls(senders[0], '_send'), calls(senders[0], 'worker_stopping')
+        self.assertEqual(len(sends), 1)
+        self.assertTrue(stops and min(stops) < sends[0], (stops, sends))
 
     def test_the_specialty_gate_reads_the_stopping_flag_before_each_send_and_before_the_coder(self):
         # D572 (F1): the rule above holds only while the gate reads the worker's flag; read here from the source with

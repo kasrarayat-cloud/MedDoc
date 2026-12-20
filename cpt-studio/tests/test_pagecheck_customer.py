@@ -49,10 +49,11 @@ def evidence(*pages_):
 
 def uncited(noun='code'):
     """The per-line rule's note on an uncited line, alone (the lead's D988): no kind, no page - what is known, and the
-    document whatever pages its quotes name (the lead's D995)."""
+    document whatever pages its quotes name (the lead's D995). Release 4.7: every note carries reads, null where no
+    second reading of the page images covers the line."""
     return {'kinds': [], 'pages': [],
             'text': f'The quotes for this {noun} were not matched to the file word for word. Compare them with the '
-                    'document before approving.'}
+                    'document before approving.', 'reads': None}
 
 
 def cite(line, page_=1):
@@ -177,7 +178,8 @@ class LineNoteTests(PageCheckApiCase):
         self.assertEqual(notes['L1'], {'kinds': ['picture'], 'pages': [2],
                                        'text': 'The quotes for this code come from page 2, a scan or photo of a '
                                                'page, and were not matched to the file word for word. Compare '
-                                               'them with the page before approving.'})
+                                               'them with the page before approving.',
+                                       'reads': None})
         self.assertEqual(notes['L2'], uncited())  # a typed page: the per-line rule's note alone (D988)
         self.assertEqual(notes['L3'], uncited())  # a picture page and a typed one: likewise - the document (D995)
         for line in ('L4', 'L5'):
@@ -188,7 +190,7 @@ class LineNoteTests(PageCheckApiCase):
         self.assertEqual(notes['L8'], {'kinds': ['hidden_text'], 'pages': [3],
                                        'text': 'The quotes for this code were matched to hidden text on page 3, not '
                                                'to what the page shows. Compare them with the page before '
-                                               'approving.'})
+                                               'approving.', 'reads': None})
         self.assertIsNone(notes['L9'])
         self.assertIsNone(notes['L10'])
 

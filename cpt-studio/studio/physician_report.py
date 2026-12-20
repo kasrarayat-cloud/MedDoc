@@ -15,6 +15,11 @@ field the record does not hold prints as not recorded or not given, never a gues
 line's citations are the document's own words (pages where the document has pages); a line without citations falls back
 to the coding review's own quotation, and the PDF says so. Text the coding review wrote has been through customer.shown
 already (the snapshot's), so no vendor or model name reaches the PDF; no provider, run, usage or log field is read here.
+Release 4.7 (the owner's rule of 2026-12-19): a quotation of the coding review's own that is the document's text,
+verbatim (customer.verbatim: word for word inside a passage the API cited, on its page), is the document's words too,
+printed as the page shows it - as stored, never through said() - and labelled as every quotation of its line is. Which
+quotations those are is the page's own decision, made once (customer.quote_verbatim, carried by the snapshot), never
+made again here (release 4.7's repair, R47DQ-CLIN-3).
 Timestamps are UTC, in the page's convention ("21 Nov 2026, 14:02 UTC").
 
 Making a report reads saved rows only; it writes nothing (exports.create stores the result as an ExportArtifact and
@@ -129,7 +134,10 @@ def said(text):
     between a name and its version or family is a gap there, so the run is replaced whole), then cleaned of what is
     never printed (pdf.clean_text: controls become spaces, invisible format characters go) and through customer.shown()
     again, so an invisible character inside a vendor or model name cannot carry it past the name filter and be joined
-    up again by the printing."""
+    up again by the printing. Since release 4.7's repair (DQLE-2) customer.shown() reads a name past every character
+    the printing deletes, so the second pass finds nothing the first did not, and the PDF prints what the page shows.
+    Never applied to the document's own words: a citation, or a quotation of the coding review's own that is the
+    document's text verbatim (_evidence; the owner's rule of 2026-12-19)."""
     if not isinstance(text, str):
         return text
     return customer.shown(pdf.clean_text(customer.shown(text)))
@@ -212,14 +220,26 @@ def _row_state(item) -> str:
     return 'Not supported'
 
 
-def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, words=None) -> tuple:
+def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, words=None, *, written) -> tuple:
     """A line's quotations as printed, each with its locator. Release 4.5: a quote the line's page note covers
     (``note``: the line's, as the page shows it; ``pages``: how many pages the file has) carries short words after its
     locator - its OWN page's (``words``: the snapshot's, pagecheck.quote_words; refutation D976), never the line's
     first kind for every quote, and never "checked" for an uncited line (pagecheck.quote_short) - and never in the
-    row's details or its evidence reference, which the Excel file's check compares."""
+    row's details or its evidence reference, which the Excel file's check compares. Release 4.7 (R47-6): a quote the
+    quote check read again carries its second reading's words in their place (pagecheck.read_short: the note's 'reads',
+    by the quote's index - the note and item['quotes'] are customer._quoted's, in the same order) - "second reading of
+    the page image: ...", never a match with the file. R47B-CLIN-1 (the lead's D1095): never after a quote the name
+    filter rewrote as it is printed (said's second pass: a name an invisible character split, joined up by the
+    printing) - those printed words were never read; the page's own first pass is customer._quoted's. The owner's
+    rule of 2026-12-19: a quote of an uncited line that is the document's own text, verbatim, is printed as a citation
+    is - as stored, cleaned only by the printing, never through said() - so it is never rewritten and keeps its
+    reading; its locator is its line's, REVIEW_QUOTE included. Release 4.7's repair (R47DQ-CLIN-3, the lead's D1154):
+    which quotes those are is the page's decision, made once for each quote it shows (``written``: the line's
+    customer.quote_verbatim, carried by the snapshot - its release_3 'verbatim', a diagnosis's own 'verbatim' - in
+    item['quotes']'s order) and never made again here, so the page, the API, record.json and the PDF print one form
+    of each quote."""
     out = []
-    for quote in item['quotes']:
+    for position, (quote, as_written) in enumerate(zip(item['quotes'], written, strict=True)):
         page = quote.get('page')
         if page:
             locator = f'Page {page}'
@@ -227,11 +247,16 @@ def _evidence(item, verified: bool, text_source: bool, note=None, pages=None, wo
             locator = TEXT_LOCATOR if text_source else NO_PAGE
         if not verified:
             locator = f'{REVIEW_QUOTE} · {locator}'
-        short = pagecheck.quote_short(note, words, page, pages)
+        # a citation is the document's own words, printed as cleaned, and so is a quotation of the coding review's own
+        # the page shows as stored (the document's text verbatim); any other is the coding review's, through said()
+        documents = verified or as_written
+        printed = quote['text'] if documents else said(quote['text'])
+        renamed = not documents and printed != pdf.clean_text(quote['text'])  # R47B-CLIN-1: no reading beside it
+        short = (None if renamed else pagecheck.read_short(note, position)) or pagecheck.quote_short(note, words, page,
+                                                                                                    pages)
         if short:
             locator = f'{locator} · {short}'
-        # a citation is the document's own words, printed as cleaned; the fallback quotation is the coding review's
-        out.append(pdf.EvidenceItem(quote=quote['text'] if verified else said(quote['text']), locator=locator))
+        out.append(pdf.EvidenceItem(quote=printed, locator=locator))
     return tuple(out)
 
 
@@ -275,10 +300,12 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     worded = (checked.get('words') or {}) if checked else {}  # each noted quote's short words, from its own page
     total = checked.get('pages') if checked else None
     rows = []
-    for position, item in enumerate(items, start=1):
+    # release 4.7's repair (R47DQ-CLIN-3): each code line's decision for each of its quotes, the page's
+    # (exports.release_3_snapshot's 'verbatim', one per item, in their order)
+    for position, (item, written) in enumerate(zip(items, r3['verbatim'], strict=True), start=1):
         decision = item['decided']
         evidence = _evidence(item, customer.cited(item, index), text_source, noted.get(item['line']), total,
-                             worded.get(item['line']))
+                             worded.get(item['line']), written=written)
         if kind == APPROVED:
             details = [when(decision.created_at), f'Line {item["line"]} · {_modifier_words(item["modifiers"])}']
             if decision.reviewer_kind == models.User.AGENT:
@@ -507,7 +534,7 @@ def _diagnosis_row(item, kind, position, index, text_source, note=None, pages=No
     if decision is not None and decision.action == models.CodeDecision.APPROVE \
             and decision.reviewer_kind == models.User.AGENT:
         details.append(AGENT_LINE)
-    evidence = _evidence(item, customer.cited(item, index), text_source, note, pages, words)
+    evidence = _evidence(item, customer.cited(item, index), text_source, note, pages, words, written=item['verbatim'])
     return pdf.CodeRow(code=head, caption=DX_CAPTION, label=label, details=tuple(d for d in details if d),
                        units=None, status=status, evidence_ref=f'Evidence {position:02d}' if evidence else 'No excerpt',
                        evidence=evidence, note=_note(item, kind), units_shown=False, compact_code=True)

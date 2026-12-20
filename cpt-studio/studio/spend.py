@@ -25,14 +25,15 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import dates, jobs, models
+from .fable import quotecheck as fable_quotecheck
 from .fable import specialty as fable_specialty
 
 Run = models.ProviderRun
 # The runs the Spending page and every figure here read, the average document cost among them: the coder's sends
 # (jobs.PURPOSES); the bulk upload's three reads of a document's date of service (dates.PURPOSES: studio.bulk sends
-# them through the same provider path); and, from D572, the specialty check's reads - CPT Studio's AI cost, never the
-# practice's, though they count against no coding ceiling
-SPENDING_PURPOSES = jobs.PURPOSES + dates.PURPOSES + fable_specialty.PURPOSES
+# them through the same provider path); from D572, the specialty check's reads; and from release 4.7 (R47-5), the quote
+# check's one send - CPT Studio's AI cost, never the practice's, though the last two count against no coding ceiling
+SPENDING_PURPOSES = jobs.PURPOSES + dates.PURPOSES + fable_specialty.PURPOSES + fable_quotecheck.PURPOSES
 SETTLED = (Run.SUCCEEDED, Run.FAILED)
 MILLIONTH = Decimal('0.000001')
 

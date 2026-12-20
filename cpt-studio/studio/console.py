@@ -129,7 +129,9 @@ KINDS = {
                                   'provider.count_failed', 'provider.reconciled',
                                   # D572: the specialty check and the practice's choices after a stop
                                   'specialty.checked', 'specialty.code_it', 'specialty.not_coded',
-                                  'specialty.template')),
+                                  'specialty.template',
+                                  # release 4.7 (R47-5): the quote check's step event
+                                  'quotes.checked')),
     'decisions': ('Approvals and rejections', ('decision.recorded',)),
     'answers': ('Answers', ('answers.recorded',)),
     'downloads': ('Reports made', ('export.created',)),
@@ -186,6 +188,8 @@ EVENT_LABELS = {
     'specialty.code_it': 'Coded after a specialty stop',
     'specialty.not_coded': 'Not coded after a specialty stop',
     'specialty.template': 'Specialty from the dictation template',
+    # release 4.7 (R47-5, R47-6): the quote check - a second reading of the page images, never a match with the file
+    'quotes.checked': 'Quotes read again from the page images',
     'operator.signin_cleared': 'Sign-in delay cleared',
     # release 1: the practice's own acts (C4) and a report asked for again (C5)
     'member.access_off': 'Access turned off by an owner',

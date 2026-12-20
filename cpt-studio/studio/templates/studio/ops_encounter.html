@@ -142,6 +142,43 @@
 </section>
 {% endif %}
 
+{# release 4.7 (R47-5): the quote check's runs - each round's reading is on its round's card - which count on the Spending page and against no coding limit; an unknown one is reconciled here #}
+{% if quote_check_runs %}
+<section class="card" aria-labelledby="quote-check-title">
+  <h2 id="quote-check-title">Quote check runs</h2>
+  <div class="grid-2">
+  {% for view in quote_check_runs %}
+  <div class="card run">
+    <strong>{{ view.role }}</strong> · <span class="mono">{{ view.run.pk }}</span> · {{ view.run.state }}{% if view.run.sent %} · sent{% endif %}{% if view.run.http_status %} · HTTP {{ view.run.http_status }}{% endif %}{% if view.fallback %} · <span class="flag warn">served by a fallback</span>{% endif %}
+    <div class="scroll"><table class="kv">
+      <tbody>
+        <tr><th>Model requested / returned</th><td class="mono">{{ view.run.requested_model }} / {{ view.run.returned_model|default:"-" }}</td></tr>
+        <tr><th>Tokens</th><td class="mono">input {{ view.tokens.input_tokens|default:"-" }} · output {{ view.tokens.output_tokens|default:"-" }}</td></tr>
+        <tr><th>Cost (USD, estimated)</th><td class="mono">{% if view.reserved_only %}nothing sent yet{% elif view.cost is not None %}{{ view.cost }}{% else %}not known yet{% endif %} · worst case reserved {{ view.worst_usd|default:"-" }}</td></tr>
+        <tr><th>Stop reason / failure</th><td class="mono">{{ view.stop_reason|default:"-" }} / {{ view.failure_kind|default:"-" }}{% if view.error_type %} ({{ view.error_type }}){% endif %}</td></tr>
+        <tr><th>Request sha256</th><td class="mono">{{ view.run.request_sha256 }}</td></tr>
+        <tr><th>Started / finished</th><td>{{ view.run.started_at|date:"Y-m-d H:i:s"|default:"-" }} / {{ view.run.finished_at|date:"Y-m-d H:i:s"|default:"-" }}</td></tr>
+        {% if content and view.error %}<tr><th>Error</th><td>{{ view.error }}</td></tr>{% endif %}
+        {% if view.run.reconciled_at %}<tr><th>Reconciled</th><td>{{ view.run.reconciled_at|date:"Y-m-d H:i:s" }} by {{ view.run.reconciled_by.label }}: {{ view.run.reconciliation_note }}</td></tr>{% endif %}
+      </tbody>
+    </table></div>
+    {% if view.can_reconcile %}
+    <form class="inline" method="post" action="/ops/encounters/{{ encounter.pk }}/reconcile">{% csrf_token %}
+      <input type="hidden" name="run" value="{{ view.run.pk }}">
+      <label>Reconciliation note <textarea name="note" required minlength="{{ note_chars }}" maxlength="2000" placeholder="What the vendor's records show for this request (at least {{ note_chars }} characters)."></textarea></label>
+      <button type="submit">Record the reconciliation</button>
+    </form>
+    {% endif %}
+    {% if content %}
+    {% if view.answer %}<details><summary>The {{ view.role }}'s whole answer</summary><pre>{{ view.answer }}</pre></details>{% endif %}
+    <details><summary>The request as stored</summary><pre>{{ view.request }}</pre></details>
+    {% endif %}
+  </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 {% if date_runs %}
 <section class="card" aria-labelledby="date-read-title">
 <h2 id="date-read-title">Date of service read (bulk upload)</h2>
@@ -191,6 +228,7 @@
     <tr><th>Revision</th><td class="mono">{{ item.round.revision_id }}</td></tr>
     {% if item.round.view_pdf_sha256 %}<tr><th>Converted PDF read</th><td class="mono">sha256 {{ item.round.view_pdf_sha256 }}</td></tr>{% endif %}
     <tr><th>Page check</th><td>{% if item.page_check %}<span class="flag{% if item.page_check.state != 'checked' %} warn{% endif %}">{{ item.page_check.state }}</span>{% if item.page_check.pages is not None %} · {{ item.page_check.pages }} page{{ item.page_check.pages|pluralize }}{% endif %}{% for kind, pages in item.page_check.warnings %} · {{ kind }}{% if pages %} p. {{ pages }}{% endif %}{% empty %} · no warning{% endfor %}{% if item.page_check.text %}<br>{{ item.page_check.text }}{% endif %}<br><span class="mono">{{ item.page_check.version }} · sha256 {{ item.page_check.pdf_sha256|default:"-" }}</span>{% else %}none (a paste, a text file, or a round not checked: not yet at its check, or coded before release 4.5){% endif %}</td></tr>
+    <tr><th>Quote check</th><td>{% if item.quote_check %}{{ item.quote_check.lines }} line{{ item.quote_check.lines|pluralize }} read again from the page images · {% for answer, count in item.quote_check.counts %}{{ answer }} {{ count }}{% if not forloop.last %} · {% endif %}{% endfor %} (quotes) · {{ item.quote_check.held }} line{{ item.quote_check.held|pluralize }} held{% if item.quote_check.why %} · not read: {{ item.quote_check.why }}{% endif %}{% if content %}{% for reading in item.quote_check.readings %}<br><span class="mono">{{ reading.line }}</span> {{ reading.status }}{% if reading.held %} (held){% endif %} · {{ reading.answers|join:", "|default:"no quote" }}{% if reading.why %} · not read: {{ reading.why }}{% endif %}{% endfor %}{% endif %}{% else %}none (no line of this round was read again from the page images){% endif %}</td></tr>
   </tbody>
 </table></div>
 {% if content and item.answers %}

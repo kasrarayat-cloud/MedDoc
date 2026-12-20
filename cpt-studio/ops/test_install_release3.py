@@ -61,11 +61,13 @@ DECLARED = {'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'all',
             # release 4.1 (D-R41-5): the CMS reference facts on, the fifth key (ops/test_install_cms_facts.py)
             'CPT_STUDIO_CMS_FACTS': 'checker',
-            'CPT_STUDIO_SPECIALTY_CHECK': 'on'}
+            'CPT_STUDIO_SPECIALTY_CHECK': 'on',
+            # release 4.7 (R47-7): and the quote check, on, the seventh
+            'CPT_STUDIO_QUOTE_CHECK': 'on'}
 # The names cptstudio/settings.py reads them by (its _env('<name>', default) calls)
 SETTING_NAMES = {'icd10': 'ICD10', 'auto_answer': 'AUTO_ANSWER', 'answer_effort': 'ANSWER_EFFORT',
                  'feature_specialties': 'FEATURE_SPECIALTIES', 'cms_facts': 'CMS_FACTS',
-                 'specialty_check': 'SPECIALTY_CHECK'}
+                 'specialty_check': 'SPECIALTY_CHECK', 'quote_check': 'QUOTE_CHECK'}
 
 
 def setUpModule():
@@ -122,6 +124,11 @@ class DeclaredValuesTests(unittest.TestCase):
         self.assertEqual(install.SPECIALTY_CHECK, 'on')
         self.assertEqual(settings_literal('SPECIALTY_CHECK_MODES'), ('off', 'record', 'on'))
         self.assertNotIn('CPT_STUDIO_SPECIALTY_CHECK_EFFORT', install.FEATURE_SETTINGS_ENV.values())
+        # release 4.7 (R47-7): the quote check on at the install, its settings' default staying off (D-X-41); its
+        # effort is the coder's, given no value of its own
+        self.assertEqual(install.QUOTE_CHECK, 'on')
+        self.assertEqual(settings_literal('QUOTE_CHECK_MODES'), ('off', 'on'))
+        self.assertNotIn('CPT_STUDIO_QUOTE_CHECK_EFFORT', install.FEATURE_SETTINGS_ENV.values())
 
     def test_the_one_mapping_runtime_env_writes_and_the_receipt_records(self):
         self.assertEqual(install.feature_settings_env(), DECLARED)
@@ -317,14 +324,14 @@ class AppReceiptTests(TemporaryDirectoryTest):
         # app phase; that app's receipt names the new values, as its containers are given them
         changed = {'ICD10': 'on', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',  # each off its declared value
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'CMS_FACTS': 'off',
-                   'SPECIALTY_CHECK': 'record'}
+                   'SPECIALTY_CHECK': 'record', 'QUOTE_CHECK': 'off'}
         with mock.patch.multiple(install, **changed):
             details = self.app(AppWorld(self.tmp), app_args(self.tmp))
             given = self.given()
         self.assertEqual(details.get('features'), {
             'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_CMS_FACTS': 'off',
-            'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
+            'CPT_STUDIO_SPECIALTY_CHECK': 'record', 'CPT_STUDIO_QUOTE_CHECK': 'off'})
         self.assertEqual(details.get('features'), given)
 
 
@@ -464,7 +471,7 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
         # does not undo the setting - and its receipt names them, as its containers are given them
         changed = {'ICD10': 'on', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',  # each off its declared value
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'CMS_FACTS': 'off',
-                   'SPECIALTY_CHECK': 'record'}
+                   'SPECIALTY_CHECK': 'record', 'QUOTE_CHECK': 'off'}
         world = self.world()
         with mock.patch.multiple(install, **changed):
             details, error = self.switch_back(world)
@@ -472,7 +479,7 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
         self.assertEqual((details or {}).get('features'), {
             'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_CMS_FACTS': 'off',
-            'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
+            'CPT_STUDIO_SPECIALTY_CHECK': 'record', 'CPT_STUDIO_QUOTE_CHECK': 'off'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))
 
@@ -551,7 +558,7 @@ class SwitchFailureReceiptTests(TemporaryDirectoryTest):
         # switch, failed at S4 (the old pair serves again), names them as the incoming web and the new worker got them
         changed = {'ICD10': 'on', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',  # each off its declared value
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery'), 'CMS_FACTS': 'off',
-                   'SPECIALTY_CHECK': 'record'}
+                   'SPECIALTY_CHECK': 'record', 'QUOTE_CHECK': 'off'}
         world = self.fail_at(bluegreen.BlueGreenWorld(self.tmp), 'S4')
         with mock.patch.multiple(install, **changed):
             details = self.failure(world).details or {}
@@ -559,7 +566,7 @@ class SwitchFailureReceiptTests(TemporaryDirectoryTest):
         self.assertEqual(details.get('features'), {
             'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery', 'CPT_STUDIO_CMS_FACTS': 'off',
-            'CPT_STUDIO_SPECIALTY_CHECK': 'record'})
+            'CPT_STUDIO_SPECIALTY_CHECK': 'record', 'CPT_STUDIO_QUOTE_CHECK': 'off'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))
 

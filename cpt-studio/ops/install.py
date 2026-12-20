@@ -251,13 +251,15 @@ NOTE_MODES = ('disabled', 'live')  # --note-mode: never replay on an install
 # Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
 # container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT - and, from
 # D572, the specialty check's switch (SPECIALTY_CHECK), a sixth written the same way (release 4.1's CMS_FACTS the
-# fifth).
+# fifth), and from release 4.7 the quote check's (QUOTE_CHECK), the seventh.
 FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
                         'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
                         'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES',
                         # release 4.1 (D-R41-5): the CMS reference facts' switch, the fifth (CMS_FACTS, below)
                         'cms_facts': 'CPT_STUDIO_CMS_FACTS',
-                        'specialty_check': 'CPT_STUDIO_SPECIALTY_CHECK'}
+                        'specialty_check': 'CPT_STUDIO_SPECIALTY_CHECK',
+                        # release 4.7 (R47-7): the quote check's switch, the seventh (QUOTE_CHECK, below)
+                        'quote_check': 'CPT_STUDIO_QUOTE_CHECK'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -314,6 +316,14 @@ CMS_FACTS = 'checker'
 # change of this constant and an app phase. Its effort is the coder's (settings.SPECIALTY_CHECK_EFFORT, given no value
 # here). An earlier release's settings read named keys only, so a switch-back's pair ignores it.
 SPECIALTY_CHECK = 'on'
+# Release 4.7 (R47-7; the owner's D1071): the quote check - one Fable second reading, per coding round, of the quotes
+# that come from pages with no text layer (studio.quotecheck) - given as FEATURE_SETTINGS_ENV names it to every container
+# the six above are given and recorded among an app receipt's 'features'. 'on': a ready line whose quotes were not every
+# one read on its page waits for a person; nothing else changes. cptstudio/settings.py's default stays 'off' whatever
+# this says (D-X-41); 'off' turns it off again, by a reviewed change of this constant and an app phase. Its effort is
+# the coder's (settings.QUOTE_CHECK_EFFORT, given no value here). An earlier release's settings read named keys only,
+# so a switch-back's pair ignores it.
+QUOTE_CHECK = 'on'
 # Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
 # 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
 # record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
@@ -3580,19 +3590,21 @@ def billing_settings_env(mode=None, price=None) -> dict[str, str]:
 
 
 def feature_settings_env() -> dict[str, str]:
-    """{'CPT_STUDIO_<name>': value} of the six feature settings - release 3's four, release 4.1's CMS_FACTS and D572's
-    SPECIALTY_CHECK (FEATURES-SPEC R3-1, D-R41-5, D572; FEATURE_SETTINGS_ENV names them):
+    """{'CPT_STUDIO_<name>': value} of the seven feature settings - release 3's four, release 4.1's CMS_FACTS, D572's
+    SPECIALTY_CHECK and release 4.7's QUOTE_CHECK (FEATURES-SPEC R3-1, D-R41-5, D572, R47-7; FEATURE_SETTINGS_ENV names
+    them):
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
     its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
     (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
     constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it - ('all',) as 'all',
     never spelled out as today's slugs, so a category added later is inside the scope too (D-X-92). D572: and the
-    specialty check's switch, SPECIALTY_CHECK, as the constant holds it."""
+    specialty check's switch, SPECIALTY_CHECK, as the constant holds it; release 4.7: the quote check's, QUOTE_CHECK."""
     return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
             FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
             FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES),
             FEATURE_SETTINGS_ENV['cms_facts']: CMS_FACTS,  # release 4.1 (D-R41-5): the fifth
-            FEATURE_SETTINGS_ENV['specialty_check']: SPECIALTY_CHECK}
+            FEATURE_SETTINGS_ENV['specialty_check']: SPECIALTY_CHECK,
+            FEATURE_SETTINGS_ENV['quote_check']: QUOTE_CHECK}  # release 4.7 (R47-7): the seventh
 
 
 def dictation_settings_env() -> dict[str, str]:
@@ -3614,7 +3626,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), the six feature settings
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), the seven feature settings
     (FEATURE_SETTINGS_ENV names them; FEATURE_SPECIALTIES comma-separated) and the two owner
     figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
     (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env:
@@ -3642,7 +3654,8 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
-    values.update(feature_settings_env())  # the six feature settings, wherever the effort is (R3-1, D-R41-5, D572)
+    values.update(feature_settings_env())  # the seven feature settings, wherever the effort is (R3-1, D-R41-5, D572,
+    # R47-7)
     values.update(dictation_settings_env())  # Dictation Studio's three, given wherever the effort is (DS-4)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
@@ -6987,7 +7000,7 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the six settings this switch starts
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the seven settings this switch starts
     # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
     # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
     # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
@@ -8652,7 +8665,7 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the six settings the new pair was started with, by environment name,
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the seven settings the new pair was started with, by environment name,
     # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
     # coder's mode and effort; the post-check reads the same six names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
@@ -9014,7 +9027,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
-    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the six settings this switch-back
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the seven settings this switch-back
     # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none
@@ -9467,7 +9480,8 @@ def phase_cms_facts(ctx) -> dict:
 
 # Release 4.1 (the lead's D569, on the owner's D568): CMS's ICD-10-CM Table-and-Index archive of each release the
 # icd10cm phase installs - the Tabular List, the Alphabetic Index, the External Cause Index and the Neoplasm Table, as
-# XML; studio.reference.icd10cm_official reads its Tabular List alone, the Index lookup deferred (the lead's D592) -
+# XML; studio.reference.icd10cm_official reads its Tabular List and - since release 4.7 (the ICD-10-CM Index, D1118's
+# slices 1 and 2) - compiles its four Index files for the checker, the reader-named lookup still deferred (D592) -
 # (its TABLES: the same pins, held equal by
 # ops/test_install_icd10cm_tables.py) for the official text a round coded with ICD10=checker gives its checker. Each URL
 # is the file's own link on CMS's release pages; the hashes are of the copies on this host

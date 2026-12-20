@@ -13,7 +13,11 @@ these files and adds to them only after lane C has merged, naming each addition 
 D572 (the specialty check; additions only): the check's three system texts route to three roles of their own
 (studio.fable.specialty's SYSTEM_TEXT, SYSTEM_PAGES and SYSTEM_REFEREE: specialty_text, specialty_pages and
 specialty_ref), read from that module only while it exists, as lane A's are; FakeCoder takes an answer for each; and
-specialty_message builds a read's answer - its reasoning, the cited words, and the fenced JSON."""
+specialty_message builds a read's answer - its reasoning, the cited words, and the fenced JSON.
+
+Release 4.7 (the quote check; additions only): its one system text routes to a role of its own (studio.fable.quotecheck's
+SYSTEM: quote_check), read from that module only while it exists, as the others are; FakeCoder takes an answer for it;
+and quote_check_message builds a reading's answer - a sentence per quotation, and the fenced JSON."""
 from __future__ import annotations
 
 import itertools
@@ -220,6 +224,7 @@ ROLES = (READER_ROLE, CHECKER_ROLE, FINDER_ROLE, ANSWER_CHECKER_ROLE)
 # D572: the specialty check's three reads, each its run's purpose (studio.fable.specialty.PURPOSES)
 SPECIALTY_TEXT_ROLE, SPECIALTY_PAGES_ROLE, SPECIALTY_REF_ROLE = 'specialty_text', 'specialty_pages', 'specialty_ref'
 SPECIALTY_ROLES = (SPECIALTY_TEXT_ROLE, SPECIALTY_PAGES_ROLE, SPECIALTY_REF_ROLE)
+QUOTE_CHECK_ROLE = 'quote_check'  # release 4.7: the quote check's one send, its run's purpose (studio.fable.quotecheck)
 
 
 class UnknownSystem(BaseException):
@@ -255,12 +260,26 @@ def _specialty_systems() -> dict:
             specialty.SYSTEM_REFEREE: SPECIALTY_REF_ROLE}
 
 
+def _quote_check_systems() -> dict:
+    """{system text: role} of the quote check's one send (release 4.7: studio.fable.quotecheck's SYSTEM), read from that
+    module when it exists; {} before it does. Only the module's own absence is tolerated: an error inside it, or a
+    missing name, raises."""
+    try:
+        from studio.fable import quotecheck
+    except ModuleNotFoundError as exc:
+        if exc.name != 'studio.fable.quotecheck':
+            raise
+        return {}
+    return {quotecheck.SYSTEM: QUOTE_CHECK_ROLE}
+
+
 def systems() -> dict:
     """{system text: role} of every send of the coding path (D-X-55): release 2's two, release 3's two ICD-10 texts,
-    lane A's two once its module exists, and the specialty check's three (D572) once its module exists."""
+    lane A's two once its module exists, the specialty check's three (D572) once its module exists, and the quote
+    check's one (release 4.7) once its module exists."""
     return {prompts.READER_SYSTEM: READER_ROLE, prompts.READER_SYSTEM_DX: READER_ROLE,
             prompts.CHECKER_SYSTEM: CHECKER_ROLE, prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, **_answer_systems(),
-            **_specialty_systems()}
+            **_specialty_systems(), **_quote_check_systems()}
 
 
 def role_of(system) -> str:
@@ -280,10 +299,11 @@ class FakeCoder:
     mode, endpoint = 'test', fable_client.ENDPOINT
 
     def __init__(self, reader=None, checker=None, counted=COUNTED, *, answer_finder=None, answer_checker=None,
-                 specialty_text=None, specialty_pages=None, specialty_ref=None):
+                 specialty_text=None, specialty_pages=None, specialty_ref=None, quote_check=None):
         self.answers = {READER_ROLE: reader, CHECKER_ROLE: checker, FINDER_ROLE: answer_finder,
                         ANSWER_CHECKER_ROLE: answer_checker, SPECIALTY_TEXT_ROLE: specialty_text,
-                        SPECIALTY_PAGES_ROLE: specialty_pages, SPECIALTY_REF_ROLE: specialty_ref}
+                        SPECIALTY_PAGES_ROLE: specialty_pages, SPECIALTY_REF_ROLE: specialty_ref,
+                        QUOTE_CHECK_ROLE: quote_check}
         self.calls, self.counted, self.counts = [], counted, []
 
     def count_input_tokens(self, request):
@@ -343,3 +363,32 @@ def specialty_message(verdict, *, practice=None, other=None, quote=None, page=No
                                                                page=page, sure=sure)
     blocks.append(text_block(fenced(final) + after))
     return message(blocks, used=used, stop=stop)
+
+
+# --- release 4.7: the quote check's answers ------------------------------------------------------------------------------
+
+def quote_check_result(answers):
+    """A reading's final JSON: ``answers`` {id: answer word} in their order (a list of objects is used as written)."""
+    items = answers if isinstance(answers, list) else [{'id': ident, 'answer': word} for ident, word in answers.items()]
+    return {'quotations': items}
+
+
+def quote_check_message(answers, *, reasoning='I looked at each page.', result=None, after='', used=None,
+                        stop='end_turn'):
+    """A reading's answer: a sentence per quotation, then the fenced JSON (``result`` in place of quote_check_result's
+    when given) and ``after`` (nothing by default)."""
+    words = '\n'.join(f'{ident}: the page shows it.' for ident in (answers if isinstance(answers, dict) else {}))
+    final = result if result is not None else quote_check_result(answers)
+    return message([text_block(f'{reasoning}\n{words}\n'), text_block(fenced(final) + after)], used=used, stop=stop)
+
+
+def quote_check_answering(word='as_written', by_quote=None):
+    """A FakeCoder answer for the quote check that reads the request it is sent and answers every quotation it asks
+    about with ``word`` - or, for a quotation whose words are a key of ``by_quote``, that key's word."""
+    by_quote = by_quote or {}
+
+    def answer(request):
+        text = request.stored['messages'][0]['content'][1]['text']
+        listed = json.loads(text[text.index('['):text.index('\n\nRead ')])
+        return succeeded(quote_check_message({item['id']: by_quote.get(item['quotation'], word) for item in listed}))
+    return answer

@@ -53,12 +53,16 @@ HEADER = 'X-CPT-Studio-Client'
 # lands second keeps its own build, and the installed one is the build before it. So a page of release 4.3 left open
 # across this release's install is told to reload - its Dictation page never signs an Auto pick it draws without
 # its type - and after a switch-back a page of this release meets release 4.3's 409 and reloads into its page.
-# customer-2026-12-16 (release 4.5's page warnings, the owner's D956 row 2 and D967; studio/pagecheck.py): the build
+# The build of 2026-12-16 (release 4.5's page warnings, the owner's D956 row 2 and D967; studio/pagecheck.py): the build
 # that draws the document's "Pages to check" panel, each line's page note and the review dialog's (document.page_check,
-# page_note), so a page of release 4.4 (the build of 2026-12-09, the installed one) left open across this install is
-# told to reload and never approves a code without being shown that its quotes come from a picture of a page; after a
-# switch-back a page of this release meets release 4.4's 409 and reloads into release 4.4's page.
-VERSION = 'customer-2026-12-16'
+# page_note), so a page of release 4.4 (the build of 2026-12-09) left open across that install was told to reload and
+# never approved a code without being shown that its quotes come from a picture of a page.
+# customer-2026-12-18 (release 4.7's quote check, the owner's D1071; studio/quotecheck.py): the build that reads each
+# quote's second reading of the page image (page_note.reads) and draws it beside the quote, in the viewer and in the
+# Quoted passages panel, so a page of release 4.5 (the build of 2026-12-16, the installed one) left open across this
+# install is told to reload and never approves a line without being shown what that reading found; after a switch-back
+# a page of this release meets the earlier release's 409 and reloads into its page.
+VERSION = 'customer-2026-12-18'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 
