@@ -31,9 +31,12 @@ and the answer step's and the specialty check's texts are their own.
 - TheRoundsAreToldItTests: through the shipped job path, a round coded with ICD-10 on or checker in every category
   (provision.SPECIALTIES read at run time, and the synthetic category) sends both reads the DX texts holding it; a round
   coded with ICD-10 off, or out of the features' scope, release 2's texts without it.
-- TheReaderIsUnchangedTests: the two kept sightings still leave a round's diagnosis sections unread - the reader is
-  pinned as it was; the text is what changes - and each, rewritten to obey the sentence, reads exactly (that each
-  sighting is a line the sentence forbids, and its rewrite one it does not, is TheWordsAreTheReadersTests').
+- TheReaderIsUnchangedTests: the two kept sightings still leave a round's diagnosis sections unread - the reader
+  still fails closed on them; the text is what changes - and each, rewritten to obey the sentence, reads exactly
+  (that each sighting is a line the sentence forbids, and its rewrite one it does not, is
+  TheWordsAreTheReadersTests'). It holds the reader on those two lines only: a reader loosened elsewhere (the
+  longer-word branch of result._SECTION_LIKE, for one) passes it, and is caught by TheWordsAreTheReadersTests
+  and by result.py's blob pin (tests/test_request_identity.py).
 
 Failing first: on main 2a9ff087's prompts.py (these tests in place) 15 of these 16 tests fail - the constant and the
 sentence are absent -, as do tests/test_r3_dx_prompts.py's five that hold today's texts to the sentence;
@@ -331,8 +334,11 @@ class TheRoundsAreToldItTests(dxjob.DiagnosisJobCase):
 
 
 class TheReaderIsUnchangedTests(SimpleTestCase):
-    """The reader stays as strict as it is (D-X-83, by decision): the kept sightings still fail closed; the sentence is
-    what keeps a read from writing them."""
+    """The kept sightings still fail closed, and each, rewritten to obey the sentence, reads exactly: the reader is
+    kept as strict as it is (D-X-83, by decision), and the sentence is what keeps a read from writing them. This
+    holds the reader on the two sightings only - a reader loosened elsewhere (the longer-word branch of
+    result._SECTION_LIKE, for one) passes here, and is caught by TheWordsAreTheReadersTests and by result.py's
+    blob pin (tests/test_request_identity.py)."""
 
     @staticmethod
     def checker_with(line):
