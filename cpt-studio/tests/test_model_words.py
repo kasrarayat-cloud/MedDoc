@@ -479,6 +479,7 @@ WRITTEN = {
     'update.retry': {'stage': 'astra', 'run': RUN},
 }
 IDS = ('scribe_v2_medical', 'corti', 'fable', 'astra')
+ID_KEYS = ('engine', 'provider', 'located_by', 'stage')  # the keys holding them, read from the writers
 
 
 def model_named(node) -> bool:
@@ -564,8 +565,6 @@ class AuditTrailVendorIdTests(TestCase):
 
     def test_every_key_cpt_studio_wrote_an_id_in_is_left_out_by_key_and_nothing_else(self):
         workspace = ds.practice()
-        self.assertEqual(record_bundle.VENDOR_ID_KEYS, {event: tuple(key for key in data if key in (
-            'engine', 'provider', 'located_by', 'stage')) for event, data in WRITTEN.items()})
         for event, data in WRITTEN.items():
             audit.record(workspace, event, **data)
             audit.record(workspace, event, run=RUN)  # a row of it without the key: as written
@@ -577,7 +576,7 @@ class AuditTrailVendorIdTests(TestCase):
         files = self.export(workspace)
         for event, data in WRITTEN.items():
             with self.subTest(event=event):
-                shown = {key: value for key, value in data.items() if key not in record_bundle.VENDOR_ID_KEYS[event]}
+                shown = {key: value for key, value in data.items() if key not in ID_KEYS}
                 self.assertEqual(self.trail(files, event), ([shown, {'run': RUN}], [shown, {'run': RUN}]))
                 stored = list(models.AuditEvent.objects.filter(workspace=workspace, event=event).order_by(
                     'created_at', 'pk').values_list('data', flat=True))
@@ -588,6 +587,8 @@ class AuditTrailVendorIdTests(TestCase):
         for name, text in files.items():
             with self.subTest(file=name):
                 self.assertEqual([word for word in IDS if word in text], [])
+        self.assertEqual(record_bundle.VENDOR_ID_KEYS, {event: tuple(key for key in data if key in ID_KEYS)
+                                                        for event, data in WRITTEN.items()})
 
     def test_no_writer_of_the_trail_gives_a_model_a_key_the_export_keeps(self):
         """Read from the code, so a writer added later is held to it: every keyword an audit writer gives a value
