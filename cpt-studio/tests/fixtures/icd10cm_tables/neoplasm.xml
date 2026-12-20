@@ -1,0 +1,3071 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ICD10CM.index>
+  <version>2026</version>
+  <indexHeading>
+    <head col="1">Neoplasm</head>
+    <head col="2">Malignant Primary</head>
+    <head col="3">Malignant Secondary</head>
+    <head col="4">Ca in situ</head>
+    <head col="5">Benign</head>
+    <head col="6">Uncertain Behavior</head>
+    <head col="7">Unspecified Behavior</head>
+  </indexHeading>
+  <letter>
+    <title>N</title>
+    <mainTerm>
+      <title>Neoplasm, neoplastic</title>
+      <cell col="2">C80.1</cell>
+      <cell col="3">C79.9</cell>
+      <cell col="4">D09.9</cell>
+      <cell col="5">D36.9</cell>
+      <cell col="6">D48.9</cell>
+      <cell col="7">D49.9</cell>
+      <term level="1">
+        <title>brain NEC</title>
+        <cell col="2">C71.9</cell>
+        <cell col="3">C79.31</cell>
+        <cell col="4">-</cell>
+        <cell col="5">D33.2</cell>
+        <cell col="6">D43.2</cell>
+        <cell col="7">D49.6</cell>
+        <term level="2">
+          <title>basal ganglia</title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>cerebellopontine angle</title>
+          <cell col="2">C71.6</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>cerebellum NOS</title>
+          <cell col="2">C71.6</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>cerebrum</title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>choroid plexus</title>
+          <cell col="2">C71.7</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>corpus callosum</title>
+          <cell col="2">C71.8</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.2</cell>
+          <cell col="6">D43.2</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>corpus striatum</title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>cortex<nemod>(cerebral)</nemod></title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>frontal lobe</title>
+          <cell col="2">C71.1</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>globus pallidus</title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>hippocampus</title>
+          <cell col="2">C71.2</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>hypothalamus</title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>internal capsule</title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>medulla oblongata</title>
+          <cell col="2">C71.7</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>meninges</title>
+          <cell col="2">C70.0</cell>
+          <cell col="3">C79.32</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D32.0</cell>
+          <cell col="6">D42.0</cell>
+          <cell col="7">D49.7</cell>
+        </term>
+        <term level="2">
+          <title>midbrain</title>
+          <cell col="2">C71.7</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>occipital lobe</title>
+          <cell col="2">C71.4</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>overlapping lesion</title>
+          <cell col="2">C71.8</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+        </term>
+        <term level="2">
+          <title>parietal lobe</title>
+          <cell col="2">C71.3</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>peduncle</title>
+          <cell col="2">C71.7</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>pons</title>
+          <cell col="2">C71.7</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>stem</title>
+          <cell col="2">C71.7</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.1</cell>
+          <cell col="6">D43.1</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>tapetum</title>
+          <cell col="2">C71.8</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.2</cell>
+          <cell col="6">D43.2</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>temporal lobe</title>
+          <cell col="2">C71.2</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>thalamus</title>
+          <cell col="2">C71.0</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>uncus</title>
+          <cell col="2">C71.2</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+        </term>
+        <term level="2">
+          <title>ventricle<nemod>(floor)</nemod></title>
+          <cell col="2">C71.5</cell>
+          <cell col="3">C79.31</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D33.0</cell>
+          <cell col="6">D43.0</cell>
+          <cell col="7">D49.6</cell>
+          <term level="3">
+            <title>fourth</title>
+            <cell col="2">C71.7</cell>
+            <cell col="3">C79.31</cell>
+            <cell col="4">-</cell>
+            <cell col="5">D33.1</cell>
+            <cell col="6">D43.1</cell>
+            <cell col="7">D49.6</cell>
+          </term>
+        </term>
+      </term>
+      <term level="1">
+        <title>colon</title>
+        <seeAlso>Neoplasm, intestine, large</seeAlso>
+        <cell col="2">C18.9</cell>
+        <cell col="3">C78.5</cell>
+        <cell col="4">-</cell>
+        <cell col="5">-</cell>
+        <cell col="6">-</cell>
+        <cell col="7">-</cell>
+        <term level="2">
+          <title>with rectum</title>
+          <cell col="2">C19</cell>
+          <cell col="3">C78.5</cell>
+          <cell col="4">D01.1</cell>
+          <cell col="5">D12.7</cell>
+          <cell col="6">D37.5</cell>
+          <cell col="7">D49.0</cell>
+        </term>
+      </term>
+      <term level="1">
+        <title>connective tissue NEC</title>
+        <cell col="2">C49.9</cell>
+        <cell col="3">C79.89</cell>
+        <cell col="4">-</cell>
+        <cell col="5">D21.9</cell>
+        <cell col="6">D48.1-</cell>
+        <cell col="7">D49.2</cell>
+        <term level="2">
+          <title>Note: For neoplasms of connective tissue<nemod>(blood vessel, bursa, fascia, ligament, muscle, peripheral nerves, sympathetic and parasympathetic nerves and ganglia, synovia, tendon, etc.) or of morphological types that indicate connective tissue, code according to the list under "Neoplasm, connective tissue". For sites that do not appear in this list, code to neoplasm of that site; e.g., fibrosarcoma, pancreas (C25.9)</nemod></title>
+        </term>
+        <term level="2">
+          <title>Note: Morphological types that indicate connective tissue appear in their proper place in the alphabetic index with the instruction "see Neoplasm, connective tissue ...."</title>
+        </term>
+        <term level="2">
+          <title>abdomen</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>abdominal wall</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>ankle</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>antecubital fossa or space</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>arm</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>auricle<nemod>(ear)</nemod></title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>axilla</title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>back</title>
+          <cell col="2">C49.6</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.6</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>breast</title>
+          <see>Neoplasm, breast</see>
+        </term>
+        <term level="2">
+          <title>buttock</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>calf</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>cervical region</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>cheek</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>chest<nemod>(wall)</nemod></title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>chin</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>diaphragm</title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>ear<nemod>(external)</nemod></title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>elbow</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>extrarectal</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>extremity</title>
+          <cell col="2">C49.9</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.9</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>lower</title>
+            <cell col="2">C49.2-</cell>
+            <cell col="3">C79.89</cell>
+            <cell col="4">-</cell>
+            <cell col="5">D21.2-</cell>
+            <cell col="6">D48.1-</cell>
+            <cell col="7">D49.2</cell>
+          </term>
+          <term level="3">
+            <title>upper</title>
+            <cell col="2">C49.1-</cell>
+            <cell col="3">C79.89</cell>
+            <cell col="4">-</cell>
+            <cell col="5">D21.1-</cell>
+            <cell col="6">D48.1-</cell>
+            <cell col="7">D49.2</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>eyelid</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>face</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>finger</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>flank</title>
+          <cell col="2">C49.6</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.6</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>foot</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>forearm</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>forehead</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>gastric</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>gastrointestinal</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>gluteal region</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>great vessels NEC</title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>groin</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>hand</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>head</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>heel</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>hip</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>hypochondrium</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>iliopsoas muscle</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>infraclavicular region</title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>inguinal<nemod>(canal) (region)</nemod></title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>intestinal</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>intrathoracic</title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>ischiorectal fossa</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>jaw</title>
+          <cell col="2">C03.9</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">D00.03</cell>
+          <cell col="5">D10.39</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.0</cell>
+        </term>
+        <term level="2">
+          <title>knee</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>leg</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>limb NEC</title>
+          <cell col="2">C49.9</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.9</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>lower</title>
+            <cell col="2">C49.2-</cell>
+            <cell col="3">C79.89</cell>
+            <cell col="4">-</cell>
+            <cell col="5">D21.2-</cell>
+            <cell col="6">D48.1-</cell>
+            <cell col="7">D49.2</cell>
+          </term>
+          <term level="3">
+            <title>upper</title>
+            <cell col="2">C49.1-</cell>
+            <cell col="3">C79.89</cell>
+            <cell col="4">-</cell>
+            <cell col="5">D21.1-</cell>
+            <cell col="6">D48.1-</cell>
+            <cell col="7">D49.2</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>nates</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>neck</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>orbit</title>
+          <cell col="2">C69.6-</cell>
+          <cell col="3">C79.49</cell>
+          <cell col="4">D09.2-</cell>
+          <cell col="5">D31.6-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.89</cell>
+        </term>
+        <term level="2">
+          <title>overlapping lesion</title>
+          <cell col="2">C49.8</cell>
+          <cell col="3">-</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+        </term>
+        <term level="2">
+          <title>pararectal</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>para-urethral</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>paravaginal</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>pelvis<nemod>(floor)</nemod></title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>pelvo-abdominal</title>
+          <cell col="2">C49.8</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.6</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>perineum</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>perirectal<nemod>(tissue)</nemod></title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>periurethral<nemod>(tissue)</nemod></title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>popliteal fossa or space</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>presacral</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>psoas muscle</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>pterygoid fossa</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>rectovaginal septum or wall</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>rectovesical</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>retroperitoneum</title>
+          <cell col="2">C48.0</cell>
+          <cell col="3">C78.6</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D20.0</cell>
+          <cell col="6">D48.3</cell>
+          <cell col="7">D49.0</cell>
+        </term>
+        <term level="2">
+          <title>sacrococcygeal region</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>scalp</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>scapular region</title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>shoulder</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>skin<nemod>(dermis)</nemod> NEC</title>
+          <seeAlso>Neoplasm, skin, by site</seeAlso>
+          <cell col="2">C44.90</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.9</cell>
+          <cell col="5">D23.9</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>stomach</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>submental</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>supraclavicular region</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>temple</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>temporal region</title>
+          <cell col="2">C49.0</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.0</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>thigh</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>thoracic<nemod>(duct) (wall)</nemod></title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>thorax</title>
+          <cell col="2">C49.3</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.3</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>thumb</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>toe</title>
+          <cell col="2">C49.2-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.2-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>trunk</title>
+          <cell col="2">C49.6</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.6</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>umbilicus</title>
+          <cell col="2">C49.4</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.4</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>vesicorectal</title>
+          <cell col="2">C49.5</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.5</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>wrist</title>
+          <cell col="2">C49.1-</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D21.1-</cell>
+          <cell col="6">D48.1-</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+      </term>
+      <term level="1">
+        <title>intestine, intestinal</title>
+        <cell col="2">C26.0</cell>
+        <cell col="3">C78.80</cell>
+        <cell col="4">D01.40</cell>
+        <cell col="5">D13.99</cell>
+        <cell col="6">D37.8</cell>
+        <cell col="7">D49.0</cell>
+        <term level="2">
+          <title>large</title>
+          <cell col="2">C18.9</cell>
+          <cell col="3">C78.5</cell>
+          <cell col="4">D01.0</cell>
+          <cell col="5">D12.6</cell>
+          <cell col="6">D37.4</cell>
+          <cell col="7">D49.0</cell>
+          <term level="3">
+            <title>appendix</title>
+            <cell col="2">C18.1</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.1</cell>
+            <cell col="6">D37.3</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>caput coli</title>
+            <cell col="2">C18.0</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.0</cell>
+            <cell col="6">D37.4</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>cecum</title>
+            <cell col="2">C18.0</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.0</cell>
+            <cell col="6">D37.4</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>colon</title>
+            <cell col="2">C18.9</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.6</cell>
+            <cell col="6">D37.4</cell>
+            <cell col="7">D49.0</cell>
+            <term level="4">
+              <title>and rectum</title>
+              <cell col="2">C19</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.1</cell>
+              <cell col="5">D12.7</cell>
+              <cell col="6">D37.5</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>ascending</title>
+              <cell col="2">C18.2</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.2</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>caput</title>
+              <cell col="2">C18.0</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.0</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>descending</title>
+              <cell col="2">C18.6</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.4</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>distal</title>
+              <cell col="2">C18.6</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.4</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>left</title>
+              <cell col="2">C18.6</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.4</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>overlapping lesion</title>
+              <cell col="2">C18.8</cell>
+              <cell col="3">-</cell>
+              <cell col="4">-</cell>
+              <cell col="5">-</cell>
+              <cell col="6">-</cell>
+              <cell col="7">-</cell>
+            </term>
+            <term level="4">
+              <title>pelvic</title>
+              <cell col="2">C18.7</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.5</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>right</title>
+              <cell col="2">C18.2</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.2</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>sigmoid<nemod>(flexure)</nemod></title>
+              <cell col="2">C18.7</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.5</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+            <term level="4">
+              <title>transverse</title>
+              <cell col="2">C18.4</cell>
+              <cell col="3">C78.5</cell>
+              <cell col="4">D01.0</cell>
+              <cell col="5">D12.3</cell>
+              <cell col="6">D37.4</cell>
+              <cell col="7">D49.0</cell>
+            </term>
+          </term>
+          <term level="3">
+            <title>hepatic flexure</title>
+            <cell col="2">C18.3</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.3</cell>
+            <cell col="6">D37.4</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>ileocecum, ileocecal<nemod>(coil) (valve)</nemod></title>
+            <cell col="2">C18.0</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.0</cell>
+            <cell col="6">D37.4</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>overlapping lesion</title>
+            <cell col="2">C18.8</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>sigmoid flexure<nemod>(lower) (upper)</nemod></title>
+            <cell col="2">C18.7</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.5</cell>
+            <cell col="6">D37.4</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>splenic flexure</title>
+            <cell col="2">C18.5</cell>
+            <cell col="3">C78.5</cell>
+            <cell col="4">D01.0</cell>
+            <cell col="5">D12.3</cell>
+            <cell col="6">D37.4</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>small</title>
+          <cell col="2">C17.9</cell>
+          <cell col="3">C78.4</cell>
+          <cell col="4">D01.40</cell>
+          <cell col="5">D13.30</cell>
+          <cell col="6">D37.2</cell>
+          <cell col="7">D49.0</cell>
+          <term level="3">
+            <title>duodenum</title>
+            <cell col="2">C17.0</cell>
+            <cell col="3">C78.4</cell>
+            <cell col="4">D01.49</cell>
+            <cell col="5">D13.2</cell>
+            <cell col="6">D37.2</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>ileum</title>
+            <cell col="2">C17.2</cell>
+            <cell col="3">C78.4</cell>
+            <cell col="4">D01.49</cell>
+            <cell col="5">D13.39</cell>
+            <cell col="6">D37.2</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>jejunum</title>
+            <cell col="2">C17.1</cell>
+            <cell col="3">C78.4</cell>
+            <cell col="4">D01.49</cell>
+            <cell col="5">D13.39</cell>
+            <cell col="6">D37.2</cell>
+            <cell col="7">D49.0</cell>
+          </term>
+          <term level="3">
+            <title>overlapping lesion</title>
+            <cell col="2">C17.8</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>tract NEC</title>
+          <cell col="2">C26.0</cell>
+          <cell col="3">C78.89</cell>
+          <cell col="4">D01.40</cell>
+          <cell col="5">D13.99</cell>
+          <cell col="6">D37.8</cell>
+          <cell col="7">D49.0</cell>
+        </term>
+      </term>
+      <term level="1">
+        <title>meninges</title>
+        <cell col="2">C70.9</cell>
+        <cell col="3">C79.49</cell>
+        <cell col="4">-</cell>
+        <cell col="5">D32.9</cell>
+        <cell col="6">D42.9</cell>
+        <cell col="7">D49.7</cell>
+        <term level="2">
+          <title>brain</title>
+          <cell col="2">C70.0</cell>
+          <cell col="3">C79.32</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D32.0</cell>
+          <cell col="6">D42.0</cell>
+          <cell col="7">D49.7</cell>
+        </term>
+        <term level="2">
+          <title>cerebral</title>
+          <cell col="2">C70.0</cell>
+          <cell col="3">C79.32</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D32.0</cell>
+          <cell col="6">D42.0</cell>
+          <cell col="7">D49.7</cell>
+        </term>
+        <term level="2">
+          <title>cranial</title>
+          <cell col="2">C70.0</cell>
+          <cell col="3">C79.32</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D32.0</cell>
+          <cell col="6">D42.0</cell>
+          <cell col="7">D49.7</cell>
+        </term>
+        <term level="2">
+          <title>intracranial</title>
+          <cell col="2">C70.0</cell>
+          <cell col="3">C79.32</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D32.0</cell>
+          <cell col="6">D42.0</cell>
+          <cell col="7">D49.7</cell>
+        </term>
+        <term level="2">
+          <title>spinal<nemod>(cord)</nemod></title>
+          <cell col="2">C70.1</cell>
+          <cell col="3">C79.49</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D32.1</cell>
+          <cell col="6">D42.1</cell>
+          <cell col="7">D49.7</cell>
+        </term>
+      </term>
+      <term level="1">
+        <title>rectum<nemod>(ampulla)</nemod></title>
+        <cell col="2">C20</cell>
+        <cell col="3">C78.5</cell>
+        <cell col="4">D01.2</cell>
+        <cell col="5">D12.8</cell>
+        <cell col="6">D37.5</cell>
+        <cell col="7">D49.0</cell>
+        <term level="2">
+          <title>and colon</title>
+          <cell col="2">C19</cell>
+          <cell col="3">C78.5</cell>
+          <cell col="4">D01.1</cell>
+          <cell col="5">D12.7</cell>
+          <cell col="6">D37.5</cell>
+          <cell col="7">D49.0</cell>
+        </term>
+        <term level="2">
+          <title>overlapping lesion with anus or rectosigmoid junction</title>
+          <cell col="2">C21.8</cell>
+          <cell col="3">-</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+        </term>
+      </term>
+      <term level="1">
+        <title>sigmoid flexure<nemod>(lower) (upper)</nemod></title>
+        <cell col="2">C18.7</cell>
+        <cell col="3">C78.5</cell>
+        <cell col="4">D01.0</cell>
+        <cell col="5">D12.5</cell>
+        <cell col="6">D37.4</cell>
+        <cell col="7">D49.0</cell>
+      </term>
+      <term level="1">
+        <title>sinus<nemod>(accessory)</nemod></title>
+        <cell col="2">C31.9</cell>
+        <cell col="3">C78.39</cell>
+        <cell col="4">D02.3</cell>
+        <cell col="5">D14.0</cell>
+        <cell col="6">D38.5</cell>
+        <cell col="7">D49.1</cell>
+        <term level="2">
+          <title>bone<nemod>(any)</nemod></title>
+          <cell col="2">C41.0</cell>
+          <cell col="3">C79.51</cell>
+          <cell col="4">-</cell>
+          <cell col="5">D16.4-</cell>
+          <cell col="6">D48.0</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>ethmoidal</title>
+          <cell col="2">C31.1</cell>
+          <cell col="3">C78.39</cell>
+          <cell col="4">D02.3</cell>
+          <cell col="5">D14.0</cell>
+          <cell col="6">D38.5</cell>
+          <cell col="7">D49.1</cell>
+        </term>
+        <term level="2">
+          <title>frontal</title>
+          <cell col="2">C31.2</cell>
+          <cell col="3">C78.39</cell>
+          <cell col="4">D02.3</cell>
+          <cell col="5">D14.0</cell>
+          <cell col="6">D38.5</cell>
+          <cell col="7">D49.1</cell>
+        </term>
+        <term level="2">
+          <title>maxillary</title>
+          <cell col="2">C31.0</cell>
+          <cell col="3">C78.39</cell>
+          <cell col="4">D02.3</cell>
+          <cell col="5">D14.0</cell>
+          <cell col="6">D38.5</cell>
+          <cell col="7">D49.1</cell>
+        </term>
+        <term level="2">
+          <title>nasal, paranasal NEC</title>
+          <cell col="2">C31.9</cell>
+          <cell col="3">C78.39</cell>
+          <cell col="4">D02.3</cell>
+          <cell col="5">D14.0</cell>
+          <cell col="6">D38.5</cell>
+          <cell col="7">D49.1</cell>
+        </term>
+        <term level="2">
+          <title>overlapping lesion</title>
+          <cell col="2">C31.8</cell>
+          <cell col="3">-</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+        </term>
+        <term level="2">
+          <title>pyriform</title>
+          <cell col="2">C12</cell>
+          <cell col="3">C79.89</cell>
+          <cell col="4">D00.08</cell>
+          <cell col="5">D10.7</cell>
+          <cell col="6">D37.05</cell>
+          <cell col="7">D49.0</cell>
+        </term>
+        <term level="2">
+          <title>sphenoid</title>
+          <cell col="2">C31.3</cell>
+          <cell col="3">C78.39</cell>
+          <cell col="4">D02.3</cell>
+          <cell col="5">D14.0</cell>
+          <cell col="6">D38.5</cell>
+          <cell col="7">D49.1</cell>
+        </term>
+      </term>
+      <term level="1">
+        <title>skin NOS</title>
+        <cell col="2">C44.90</cell>
+        <cell col="3">C79.2</cell>
+        <cell col="4">D04.9</cell>
+        <cell col="5">D23.9</cell>
+        <cell col="6">D48.5</cell>
+        <cell col="7">D49.2</cell>
+        <term level="2">
+          <title>abdominal wall</title>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.519</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.599</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.529</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>ala nasi</title>
+          <seeAlso>Neoplasm, nose, skin</seeAlso>
+          <cell col="2">C44.301</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>ankle</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>antecubital space</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>anus</title>
+          <cell col="2">C44.500</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.510</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.590</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.520</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>arm</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>auditory canal<nemod>(external)</nemod></title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>auricle<nemod>(ear)</nemod></title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>auricular canal<nemod>(external)</nemod></title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>axilla, axillary fold</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>back</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>basal cell carcinoma</title>
+          <cell col="2">C44.91</cell>
+        </term>
+        <term level="2">
+          <title>breast</title>
+          <cell col="2">C44.501</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.511</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.591</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.521</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>brow</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>buttock</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>calf</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>canthus<nemod>(eye) (inner) (outer)</nemod></title>
+          <cell col="2">C44.10-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.1-</cell>
+          <cell col="5">D23.1-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.11-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>sebaceous cell</title>
+            <cell col="2">C44.13-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.19-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.12-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>cervical region</title>
+          <seeAlso>Neoplasm, skin, neck</seeAlso>
+          <cell col="2">C44.40</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.4</cell>
+          <cell col="5">D23.4</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>cheek<nemod>(external)</nemod></title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>chest<nemod>(wall)</nemod></title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>chin</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>clavicular area</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>clitoris</title>
+          <cell col="2">C51.2</cell>
+          <cell col="3">C79.82</cell>
+          <cell col="4">D07.1</cell>
+          <cell col="5">D28.0</cell>
+          <cell col="6">D39.8</cell>
+          <cell col="7">D49.59</cell>
+        </term>
+        <term level="2">
+          <title>columnella</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>concha</title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>ear<nemod>(external)</nemod></title>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.21-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.29-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.22-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>elbow</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>eyebrow</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>eyelid</title>
+          <cell col="2">C44.10-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.1-</cell>
+          <cell col="5">D23.1-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.11-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>sebaceous cell</title>
+            <cell col="2">C44.13-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.19-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.12-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>face NOS</title>
+          <cell col="2">C44.300</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.30</cell>
+          <cell col="5">D23.30</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.310</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.390</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.320</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>female genital organs<nemod>(external)</nemod></title>
+          <cell col="2">C51.9</cell>
+          <cell col="3">C79.82</cell>
+          <cell col="4">D07.1</cell>
+          <cell col="5">D28.0</cell>
+          <cell col="6">D39.8</cell>
+          <cell col="7">D49.59</cell>
+          <term level="3">
+            <title>clitoris</title>
+            <cell col="2">C51.2</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.1</cell>
+            <cell col="5">D28.0</cell>
+            <cell col="6">D39.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+          <term level="3">
+            <title>labium NEC</title>
+            <cell col="2">C51.9</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.1</cell>
+            <cell col="5">D28.0</cell>
+            <cell col="6">D39.8</cell>
+            <cell col="7">D49.59</cell>
+            <term level="4">
+              <title>majus</title>
+              <cell col="2">C51.0</cell>
+              <cell col="3">C79.82</cell>
+              <cell col="4">D07.1</cell>
+              <cell col="5">D28.0</cell>
+              <cell col="6">D39.8</cell>
+              <cell col="7">D49.59</cell>
+            </term>
+            <term level="4">
+              <title>minus</title>
+              <cell col="2">C51.1</cell>
+              <cell col="3">C79.82</cell>
+              <cell col="4">D07.1</cell>
+              <cell col="5">D28.0</cell>
+              <cell col="6">D39.8</cell>
+              <cell col="7">D49.59</cell>
+            </term>
+          </term>
+          <term level="3">
+            <title>pudendum</title>
+            <cell col="2">C51.9</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.1</cell>
+            <cell col="5">D28.0</cell>
+            <cell col="6">D39.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+          <term level="3">
+            <title>vulva</title>
+            <cell col="2">C51.9</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.1</cell>
+            <cell col="5">D28.0</cell>
+            <cell col="6">D39.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>finger</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>flank</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>foot</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>forearm</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>forehead</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>glabella</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>gluteal region</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>groin</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>hand</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>head NEC</title>
+          <seeAlso>Neoplasm, skin, scalp</seeAlso>
+          <cell col="2">C44.40</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.4</cell>
+          <cell col="5">D23.4</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>heel</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>helix</title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>hip</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>infraclavicular region</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>inguinal region</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>jaw</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>Kaposi's sarcoma</title>
+          <see>Kaposi's, sarcoma, skin</see>
+        </term>
+        <term level="2">
+          <title>knee</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>labia</title>
+          <term level="3">
+            <title>majora</title>
+            <cell col="2">C51.0</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.1</cell>
+            <cell col="5">D28.0</cell>
+            <cell col="6">D39.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+          <term level="3">
+            <title>minora</title>
+            <cell col="2">C51.1</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.1</cell>
+            <cell col="5">D28.0</cell>
+            <cell col="6">D39.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>leg</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>lid<nemod>(lower) (upper)</nemod></title>
+          <cell col="2">C44.10-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.1-</cell>
+          <cell col="5">D23.1-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.11-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>sebaceous cell</title>
+            <cell col="2">C44.13-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.19-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.12-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>limb NEC</title>
+          <cell col="2">C44.90</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.9</cell>
+          <cell col="5">D23.9</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.91</cell>
+          </term>
+          <term level="3">
+            <title>lower</title>
+            <cell col="2">C44.70-</cell>
+            <cell col="3">C79.2</cell>
+            <cell col="4">D04.7-</cell>
+            <cell col="5">D23.7-</cell>
+            <cell col="6">D48.5</cell>
+            <cell col="7">D49.2</cell>
+            <term level="4">
+              <title>basal cell carcinoma</title>
+              <cell col="2">C44.71-</cell>
+              <cell col="3">-</cell>
+              <cell col="4">-</cell>
+              <cell col="5">-</cell>
+              <cell col="6">-</cell>
+              <cell col="7">-</cell>
+            </term>
+            <term level="4">
+              <title>specified type NEC</title>
+              <cell col="2">C44.79-</cell>
+              <cell col="3">-</cell>
+              <cell col="4">-</cell>
+              <cell col="5">-</cell>
+              <cell col="6">-</cell>
+              <cell col="7">-</cell>
+            </term>
+            <term level="4">
+              <title>squamous cell carcinoma</title>
+              <cell col="2">C44.72-</cell>
+              <cell col="3">-</cell>
+              <cell col="4">-</cell>
+              <cell col="5">-</cell>
+              <cell col="6">-</cell>
+              <cell col="7">-</cell>
+            </term>
+          </term>
+          <term level="3">
+            <title>upper</title>
+            <cell col="2">C44.60-</cell>
+            <cell col="3">C79.2</cell>
+            <cell col="4">D04.6-</cell>
+            <cell col="5">D23.6-</cell>
+            <cell col="6">D48.5</cell>
+            <cell col="7">D49.2</cell>
+            <term level="4">
+              <title>basal cell carcinoma</title>
+              <cell col="2">C44.61-</cell>
+              <cell col="3">-</cell>
+              <cell col="4">-</cell>
+              <cell col="5">-</cell>
+              <cell col="6">-</cell>
+              <cell col="7">-</cell>
+            </term>
+            <term level="4">
+              <title>specified type NEC</title>
+              <cell col="2">C44.69-</cell>
+              <cell col="3">-</cell>
+              <cell col="4">-</cell>
+              <cell col="5">-</cell>
+              <cell col="6">-</cell>
+              <cell col="7">-</cell>
+            </term>
+            <term level="4">
+              <title>squamous cell carcinoma</title>
+              <cell col="2">C44.62-</cell>
+              <cell col="3">-</cell>
+              <cell col="4">-</cell>
+              <cell col="5">-</cell>
+              <cell col="6">-</cell>
+              <cell col="7">-</cell>
+            </term>
+          </term>
+        </term>
+        <term level="2">
+          <title>lip<nemod>(lower) (upper)</nemod></title>
+          <cell col="2">C44.00</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.0</cell>
+          <cell col="5">D23.0</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.01</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.09</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.02</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>male genital organs</title>
+          <cell col="2">C63.9</cell>
+          <cell col="3">C79.82</cell>
+          <cell col="4">D07.60</cell>
+          <cell col="5">D29.9</cell>
+          <cell col="6">D40.8</cell>
+          <cell col="7">D49.59</cell>
+          <term level="3">
+            <title>penis</title>
+            <cell col="2">C60.9</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.4</cell>
+            <cell col="5">D29.0</cell>
+            <cell col="6">D40.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+          <term level="3">
+            <title>prepuce</title>
+            <cell col="2">C60.0</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.4</cell>
+            <cell col="5">D29.0</cell>
+            <cell col="6">D40.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+          <term level="3">
+            <title>scrotum</title>
+            <cell col="2">C63.2</cell>
+            <cell col="3">C79.82</cell>
+            <cell col="4">D07.61</cell>
+            <cell col="5">D29.4</cell>
+            <cell col="6">D40.8</cell>
+            <cell col="7">D49.59</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>mastectomy site<nemod>(skin)</nemod></title>
+          <seeAlso>Neoplasm, skin, breast</seeAlso>
+          <cell col="2">C44.501</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+          <term level="3">
+            <title>specified as breast tissue</title>
+            <cell col="2">C50.8-</cell>
+            <cell col="3">C79.81</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>meatus, acoustic<nemod>(external)</nemod></title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>melanotic</title>
+          <see>Melanoma</see>
+        </term>
+        <term level="2">
+          <title>Merkel cell</title>
+          <see>Carcinoma, Merkel cell</see>
+        </term>
+        <term level="2">
+          <title>nates</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>neck</title>
+          <cell col="2">C44.40</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.4</cell>
+          <cell col="5">D23.4</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.41</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.49</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.42</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>nevus</title>
+          <see>Nevus, skin</see>
+        </term>
+        <term level="2">
+          <title>nose<nemod>(external)</nemod></title>
+          <seeAlso>Neoplasm, nose, skin</seeAlso>
+          <cell col="2">C44.301</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>overlapping lesion</title>
+          <cell col="2">C44.80</cell>
+          <cell col="3">-</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.81</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.89</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.82</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>palm</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>palpebra</title>
+          <cell col="2">C44.10-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.1-</cell>
+          <cell col="5">D23.1-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.11-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>sebaceous cell</title>
+            <cell col="2">C44.13-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.19-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.12-</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>penis NEC</title>
+          <cell col="2">C60.9</cell>
+          <cell col="3">C79.82</cell>
+          <cell col="4">D07.4</cell>
+          <cell col="5">D29.0</cell>
+          <cell col="6">D40.8</cell>
+          <cell col="7">D49.59</cell>
+        </term>
+        <term level="2">
+          <title>perianal</title>
+          <seeAlso>Neoplasm, skin, anus</seeAlso>
+          <cell col="2">C44.500</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>perineum</title>
+          <seeAlso>Neoplasm, skin, anus</seeAlso>
+          <cell col="2">C44.500</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>pinna</title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>plantar</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>popliteal fossa or space</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>prepuce</title>
+          <cell col="2">C60.0</cell>
+          <cell col="3">C79.82</cell>
+          <cell col="4">D07.4</cell>
+          <cell col="5">D29.0</cell>
+          <cell col="6">D40.8</cell>
+          <cell col="7">D49.59</cell>
+        </term>
+        <term level="2">
+          <title>pubes</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>sacrococcygeal region</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>scalp</title>
+          <cell col="2">C44.40</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.4</cell>
+          <cell col="5">D23.4</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.41</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.49</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.42</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>scapular region</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>scrotum</title>
+          <cell col="2">C63.2</cell>
+          <cell col="3">C79.82</cell>
+          <cell col="4">D07.61</cell>
+          <cell col="5">D29.4</cell>
+          <cell col="6">D40.8</cell>
+          <cell col="7">D49.59</cell>
+        </term>
+        <term level="2">
+          <title>shoulder</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>sole<nemod>(foot)</nemod></title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>specified sites NEC</title>
+          <cell col="2">C44.80</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.8</cell>
+          <cell col="5">D23.9</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.81</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.89</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.82</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>specified type NEC</title>
+          <cell col="2">C44.99</cell>
+          <cell col="3">-</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+        </term>
+        <term level="2">
+          <title>squamous cell carcinoma</title>
+          <cell col="2">C44.92</cell>
+          <cell col="3">-</cell>
+          <cell col="4">-</cell>
+          <cell col="5">-</cell>
+          <cell col="6">-</cell>
+          <cell col="7">-</cell>
+        </term>
+        <term level="2">
+          <title>submammary fold</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>supraclavicular region</title>
+          <seeAlso>Neoplasm, skin, neck</seeAlso>
+          <cell col="2">C44.40</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.4</cell>
+          <cell col="5">D23.4</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>temple</title>
+          <seeAlso>Neoplasm, skin, face</seeAlso>
+          <cell col="2">C44.309</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.39</cell>
+          <cell col="5">D23.39</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>thigh</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>thoracic wall</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>thumb</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>toe</title>
+          <seeAlso>Neoplasm, skin, limb, lower</seeAlso>
+          <cell col="2">C44.70-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.7-</cell>
+          <cell col="5">D23.7-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>tragus</title>
+          <seeAlso>Neoplasm, skin, ear</seeAlso>
+          <cell col="2">C44.20-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.2-</cell>
+          <cell col="5">D23.2-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>trunk</title>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+          <term level="3">
+            <title>basal cell carcinoma</title>
+            <cell col="2">C44.519</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>specified type NEC</title>
+            <cell col="2">C44.599</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+          <term level="3">
+            <title>squamous cell carcinoma</title>
+            <cell col="2">C44.529</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>umbilicus</title>
+          <seeAlso>Neoplasm, skin, trunk</seeAlso>
+          <cell col="2">C44.509</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.5</cell>
+          <cell col="5">D23.5</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+        <term level="2">
+          <title>vulva</title>
+          <cell col="2">C51.9</cell>
+          <cell col="3">C79.82</cell>
+          <cell col="4">D07.1</cell>
+          <cell col="5">D28.0</cell>
+          <cell col="6">D39.8</cell>
+          <cell col="7">D49.59</cell>
+          <term level="3">
+            <title>overlapping lesion</title>
+            <cell col="2">C51.8</cell>
+            <cell col="3">-</cell>
+            <cell col="4">-</cell>
+            <cell col="5">-</cell>
+            <cell col="6">-</cell>
+            <cell col="7">-</cell>
+          </term>
+        </term>
+        <term level="2">
+          <title>wrist</title>
+          <seeAlso>Neoplasm, skin, limb, upper</seeAlso>
+          <cell col="2">C44.60-</cell>
+          <cell col="3">C79.2</cell>
+          <cell col="4">D04.6-</cell>
+          <cell col="5">D23.6-</cell>
+          <cell col="6">D48.5</cell>
+          <cell col="7">D49.2</cell>
+        </term>
+      </term>
+      </mainTerm>
+  </letter>
+</ICD10CM.index>

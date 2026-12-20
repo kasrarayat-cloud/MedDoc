@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ICD10CM.index>
+  <version>2026</version>
+  <indexHeading>
+    <head col="1">Substance</head>
+    <head col="2">Poisoning Accidental (unintentional)</head>
+    <head col="3">Poisoning Intentional self-harm</head>
+    <head col="4">Poisoning Assault</head>
+    <head col="5">Poisoning Undetermined</head>
+    <head col="6">Adverse effect</head>
+    <head col="7">Underdosing</head>
+  </indexHeading>
+  <letter>
+    <title>A</title>
+    <mainTerm>
+      <title>Acetaminophen</title>
+      <cell col="2">T39.1X1</cell>
+      <cell col="3">T39.1X2</cell>
+      <cell col="4">T39.1X3</cell>
+      <cell col="5">T39.1X4</cell>
+      <cell col="6">T39.1X5</cell>
+      <cell col="7">T39.1X6</cell>
+    </mainTerm>
+    <mainTerm>
+      <title>Adrenaline</title>
+      <cell col="2">T44.5X1</cell>
+      <cell col="3">T44.5X2</cell>
+      <cell col="4">T44.5X3</cell>
+      <cell col="5">T44.5X4</cell>
+      <cell col="6">T44.5X5</cell>
+      <cell col="7">T44.5X6</cell>
+    </mainTerm>
+    </letter>
+  <letter>
+    <title>E</title>
+    <mainTerm>
+      <title>Epinephrine</title>
+      <cell col="2">T44.5X1</cell>
+      <cell col="3">T44.5X2</cell>
+      <cell col="4">T44.5X3</cell>
+      <cell col="5">T44.5X4</cell>
+      <cell col="6">T44.5X5</cell>
+      <cell col="7">T44.5X6</cell>
+    </mainTerm>
+    </letter>
+  <letter>
+    <title>P</title>
+    <mainTerm>
+      <title>Paracetamol</title>
+      <cell col="2">T39.1X1</cell>
+      <cell col="3">T39.1X2</cell>
+      <cell col="4">T39.1X3</cell>
+      <cell col="5">T39.1X4</cell>
+      <cell col="6">T39.1X5</cell>
+      <cell col="7">T39.1X6</cell>
+    </mainTerm>
+    </letter>
+  </ICD10CM.index>

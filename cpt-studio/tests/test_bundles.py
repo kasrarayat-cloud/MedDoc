@@ -442,9 +442,9 @@ class BundleCapLineTests(BundleCase, TestCase):
                     'diagnosis': pagecheck.NOTE_UNCITED.format(noun='diagnosis', page='page')}
         for holder in (record['document'], record['rounds'][-1]):
             self.assertEqual([row['page_note'] for row in holder['codes']],
-                             [{'kinds': [], 'pages': [], 'text': per_line['code']}])
+                             [{'kinds': [], 'pages': [], 'text': per_line['code'], 'reads': None}])
             self.assertEqual([row['page_note'] for row in holder['diagnoses']],
-                             [{'kinds': [], 'pages': [], 'text': per_line['diagnosis']}])
+                             [{'kinds': [], 'pages': [], 'text': per_line['diagnosis'], 'reads': None}])
         old = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
         served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old))
         self.assertEqual(json.loads(unzip(served)['record.json'])['document']['codes'][0]['page_note']['text'],

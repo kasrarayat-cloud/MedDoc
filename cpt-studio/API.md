@@ -684,6 +684,41 @@ every key as before:
   it as "The coding review's quotation, not checked against the document", so it is listed earlier and made again on
   its next request, once (the clinical lens's R46-LENS-7: below); one whose every quote was cited is not.
 
+Release 4.7 (the owner's D1071; the quote check, `studio/quotecheck.py`). The page facts and warnings above stay computed
+by code, never by a model; what is added is a separate, named result - a second reading of the page image, by Fable,
+never called a match with the file. A code or diagnosis line a person can decide now (ready or needs_review) whose
+quotes come only from pages with no text layer - uncited, the page check ran, every quote names a page of the file and
+every such page is a picture or drawn text (`pagecheck.reads_again`, the one rule the coding stage and every surface
+read) - is read again once per coding round, its quotes and their pages sent with the whole document and citations
+off (nothing else: no code, line, status, reason, practice, member, date or insurance):
+- `page_note` adds `reads` on every note that is not null: null, or - for a line that reading covered - one word per
+  quote of `quotes`, in their order: `as_written` or `other_words` (both read on the page), `not_on_page`, `unreadable`,
+  or `not_read` (no reading was made of it). The note's `text` then says what it found: every quote on its page
+  ("Checked by a second reading of the page image: the quotes for this code are on pages 1–3, one of them in other
+  words. This is a reading of the image, not a match to the file."), a quote that was not ("A second reading of the
+  page image did not find the quote for this code on page 2."; "could not read"; "could not be made"; for several,
+  "confirmed 1 of the 3 quotes for this code; the words beside each quote say which"), or no reading made ("CPT Studio
+  could not make its second reading of the page image this time, so the quotes for this code are not checked."), then
+  "This code waits for your review: compare the quotes with pages 1–3 before approving." where the reading held the
+  line, else "Compare the quotes with ... before approving.";
+- a ready line whose quotes were not every one read on its page - a reading refused, failed, unknown or not made
+  included - is shown `needs_review` (held toward a person; nothing else of it changes: code, units, modifiers, quotes,
+  reason); the page prints each quote's reading after it ("Second reading of the page image: on the page"), the
+  viewer under its note, and the PDF report after the quote's locator ("second reading of the page image: not on the
+  page") - so a report made before a reading, or with another, is made again;
+- with the switch off (`QUOTE_CHECK`, the settings' default), and for every line the reading did not cover, `reads` is
+  null and the note is the one above.
+- a line one of whose quotes the vendor-name filter rewrote (a word it takes for a vendor's or a model's name is
+  shown as "the system") shows no reading either - `reads` null and the note above, whatever the reading found, its
+  status as stored - for the reading read the stored words, never the shown ones; nor does the PDF report print a
+  reading's words after a quote the filter rewrote as it is printed (the lead's D1095, R47B-CLIN-1). Since release
+  4.7's repair (DQLE-2, the lead's D1154) the filter reads a name as a reader sees it - a name a zero-width or other
+  invisible character splits is shown "the system" in the API too, as the PDF report always printed it, and its line
+  shows no reading. Since the owner's rule of 2026-12-19 a quote that is the document's own text, verbatim - word
+  for word inside a passage the API cited from the document in the same round, on its page - is never rewritten: the
+  page, the API, record.json and the PDF report show it as stored, so its line keeps its reading (ARCHITECTURE.md
+  5.10). `quotes` keeps its shape: `{text, page}`.
+
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
 date of service started the round - an answers round, not the automatic one, coded with ICD-10 on, whose

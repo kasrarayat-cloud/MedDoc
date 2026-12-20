@@ -313,8 +313,9 @@ class SignInTests(Base):
 
     def test_every_request_names_the_fable_coding_builds_customer_page(self):
         # the client contract of Dictation's release of table sections and Auto mode merged with release 4.3
-        # (the build of 2026-12-09, the lead's D795, since release 4.5's page warnings the build of 2026-12-16, and since the
-        # anesthesia build's surfaces customer-2026-12-19; before
+        # (the build of 2026-12-09, the lead's D795, since release 4.5's page warnings the build of 2026-12-16, since
+        # release 4.7's quote check the build of 2026-12-18, and since the anesthesia build's surfaces
+        # customer-2026-12-19, kept over release 4.7's by the merge of main into the anesthesia build; before
         # it release 4.3's, the bulk upload with its Bring it back, the
         # build of 2026-12-10, the lead's D820; before it the bulk upload merged with release 4.2, the build of
         # 2026-12-04, REFUTE-9's R9S-2; before it the release after release 4, the Excel download's build of 2026-12-03,

@@ -106,6 +106,11 @@ install is that note, on the page and in the API: its cited lines' page_note sta
 PDF report - the stored one and one made now alike - prints nothing of either, so none is made again for them. (Release
 4.6 rewords REVIEW_QUOTE itself, so a stored PDF with an uncited quote is made again once for those words - the
 report's state marks them apart, studio.customer.quote_mark - never for a note: R46-LENS-7.)
+
+Release 4.7 (the owner's D1071; R47-3, R47-6): "never by a model" stays true of everything above - the facts, the kinds,
+the warnings. The quote check (studio.quotecheck) is a separate, named result: a second reading of the page image, by
+Fable, of the quotes of a line reads_again names, kept in the line's stored row and never in page_facts. Its words are
+built here too (READ_WORDS and the notes below reads_again), and none calls it a match with the file.
 """
 from __future__ import annotations
 
@@ -747,6 +752,115 @@ def report_mark(stored, lines=None) -> Optional[str]:
     canonical = json.dumps({'check': check, 'lines': lines or {}}, sort_keys=True, ensure_ascii=False,
                            separators=(',', ':'))
     return 'pages-' + hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:32]
+
+
+
+# --- release 4.7: the lines read again from the page images (the owner's D1071; R47-3) ---------------------------------
+
+def reads_again(stored, quotes, cited: bool) -> bool:
+    """Release 4.7 (R47-3): whether a line's quotes are read again from the page images (studio.quotecheck) - the one
+    predicate the quote check's step (studio.quotecheck.in_check) and every surface (studio.customer.page_note) read.
+    ``stored``: the round's page_facts; ``quotes``: the line's quotes as the page shows them (studio.customer.quotes);
+    ``cited``: whether they are the API's citations (studio.customer.cited). True when the line is uncited, the page check
+    ran, it has a quote, every quote names a page of the file and every such page is a picture (sure or maybe) or drawn
+    text (NO_TEXT_KINDS: a page with no machine-readable text) - line_note's NOTE_UNCHECKED branch with every page in
+    NO_TEXT_KINDS. Never a hidden-text or fill-in-box page alone, which has text; nor an unread, unflagged or typed one;
+    nor a line one of whose quotes names no page of the file (NOTE_POSSIBLE's)."""
+    if cited or not isinstance(quotes, (list, tuple)) or not quotes:
+        return False
+    found = readable(stored)
+    if found is None or not found['ok']:
+        return False
+    numbers = [item.get('page') if isinstance(item, dict) else None for item in quotes]
+    if not all(_page_number(n) is not None and n <= found['pages'] for n in numbers):
+        return False
+    return all(n in found['page'] and bool(set(found['page'][n]['kinds']) & set(NO_TEXT_KINDS)) for n in numbers)
+
+# --- release 4.7: the second reading of the page image (the owner's D1071; R47-3, R47-6) -------------------------------
+# A line whose quotes come from pages with no machine-readable text only (reads_again) is read again, by Fable, from
+# the page images (studio.quotecheck, studio.fable.quotecheck), and its reading is kept in the line's stored row
+# (page_reading). These sentences say what that reading found and nothing more: "a second reading of the page image"
+# names it, it is never called a match with the file (R46-6 holds: "matched to the file" is said only of what the API
+# cited, or could not cite), and "not on the page" is said only of it, never of the file - nothing here searches the
+# file for a quote. Its notes are the page's and the API's (page_note, with each quote's reading in 'reads'); the PDF
+# report prints each quote's reading after its locator (READ_SHORT and READ_WORDS: studio.physician_report), and the
+# report's mark carries them (studio.customer.page_lines), so a report made before a reading, or with another, is made
+# again. The page's copy (READ_PREFIX and READ_WORDS in static/studio/app.js) is pinned to this one
+# (tests/test_quote_check_surfaces.py), as CODED_BEFORE is.
+READ_PREFIX = 'Second reading of the page image: '  # the page's and the viewer's, before a quote's words
+READ_SHORT = 'second reading of the page image: '  # the PDF report's, after a quote's locator
+READ_WORDS = {'as_written': 'on the page', 'other_words': 'on the page in other words',
+              'not_on_page': 'not on the page', 'unreadable': 'unreadable here', 'not_read': 'not made'}
+READ_ON = ('Checked by a second reading of the page image: the quote for this {noun} is on {pages}{reworded}. This is '
+           'a reading of the image, not a match to the file.',
+           'Checked by a second reading of the page image: the quotes for this {noun} are on {pages}{reworded}. This '
+           'is a reading of the image, not a match to the file.')
+READ_REWORDED = (', in other words', ', one of them in other words', ', {n} of them in other words')
+READ_ONE = {'not_on_page': 'A second reading of the page image did not find the quote for this {noun} on {page}.',
+            'unreadable': 'A second reading of the page image could not read the quote for this {noun} on {page}.',
+            'not_read': 'A second reading of the page image could not be made for the quote for this {noun}.'}
+READ_SOME = ('A second reading of the page image confirmed {k} of the {n} quotes for this {noun}; the words beside each '
+             'quote say which.')
+READ_NONE = ('CPT Studio could not make its second reading of the page image this time, so the quote for this {noun} '
+             'is not checked.',
+             'CPT Studio could not make its second reading of the page image this time, so the quotes for this {noun} '
+             'are not checked.')
+READ_HELD = ' This {noun} waits for your review: compare {what} with {pages} before approving.'
+READ_COMPARE = ' Compare {what} with {pages} before approving.'
+READ_ON_PAGE = ('as_written', 'other_words')  # studio.fable.quotecheck.ON_THE_PAGE: "in other words" counts as on it
+
+
+def note(stored, quotes, cited: bool, noun: str = 'code', reads=None, why: str = '', held: bool = False):
+    """A line's note as every surface shows it (studio.customer.page_note): line_note's - release 4.5's, unchanged - with
+    'reads': None; or, for a line with a reading (``reads``: one answer word per shown quote, studio.customer.quote_reads)
+    whose quotes reads_again reads again, the second reading's note (reading_note) with 'reads'. None for a line with no
+    note. ``why``: why the reading was not made ('' when it was); ``held``: whether the reading moved the line to
+    needs_review."""
+    if reads is not None and reads_again(stored, quotes, cited) and len(reads) == len(quotes):
+        return reading_note(stored, quotes, noun, reads, why=why, held=held)
+    found = line_note(stored, quotes, cited, noun)
+    return None if found is None else {**found, 'reads': None}
+
+
+def reading_note(stored, quotes, noun: str, reads, *, why: str = '', held: bool = False) -> dict:
+    """The second reading's note on a line reads_again reads again: {kinds: the pages' NO_TEXT_KINDS, pages: the quotes'
+    pages, text, reads: one answer word per quote}. Every quote on its page: READ_ON (and how many in other words); not
+    every one: READ_ONE for a line of one quote, READ_SOME for several; no reading made (``why``): READ_NONE - then,
+    when the reading held the line, READ_HELD, else READ_COMPARE."""
+    noun = noun if noun in NOUNS else NOUNS[0]
+    found = readable(stored)
+    numbers = [item['page'] for item in quotes]
+    pages = sorted(set(numbers))
+    kinds = [kind for kind in NO_TEXT_KINDS if any(kind in found['page'][n]['kinds'] for n in pages)]
+    shown = [word if word in READ_WORDS else 'not_read' for word in reads]
+    many = len(shown) > 1
+    named = _pages_named(_runs(pages), len(pages) > 1, capital=False)
+    if why:
+        text = READ_NONE[many].format(noun=noun)
+        what = 'them' if many else 'it'
+    elif all(word in READ_ON_PAGE for word in shown):
+        other = shown.count('other_words')
+        reworded = '' if not other else (READ_REWORDED[0] if not many else READ_REWORDED[1] if other == 1
+                                         else READ_REWORDED[2].format(n=other))
+        return {'kinds': kinds, 'pages': pages, 'reads': shown,
+                'text': READ_ON[many].format(noun=noun, pages=named, reworded=reworded)}
+    elif not many:
+        text = READ_ONE[shown[0]].format(noun=noun, page=named)
+        what = 'the quote'
+    else:
+        text = READ_SOME.format(k=sum(1 for word in shown if word in READ_ON_PAGE), n=len(shown), noun=noun)
+        what = 'the quotes'
+    text += (READ_HELD if held else READ_COMPARE).format(noun=noun, what=what, pages=named)
+    return {'kinds': kinds, 'pages': pages, 'reads': shown, 'text': text}
+
+
+def read_short(note_, position: int) -> Optional[str]:
+    """The words a report appends to the locator of the quote at ``position`` of a line with ``note_`` (note's): its
+    second reading's (READ_SHORT and READ_WORDS) when the note carries one for it, else None."""
+    reads = note_.get('reads') if isinstance(note_, dict) else None
+    if not isinstance(reads, list) or not 0 <= position < len(reads) or reads[position] not in READ_WORDS:
+        return None
+    return READ_SHORT + READ_WORDS[reads[position]]
 
 
 # --- the words' parts ------------------------------------------------------------------------------------------------

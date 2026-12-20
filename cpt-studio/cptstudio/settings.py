@@ -397,6 +397,19 @@ if SPECIALTY_CHECK not in SPECIALTY_CHECK_MODES:
 SPECIALTY_CHECK_EFFORT = _env('SPECIALTY_CHECK_EFFORT', CODING_EFFORT)
 if SPECIALTY_CHECK_EFFORT not in CODING_EFFORTS:
     raise RuntimeError('CPT_STUDIO_SPECIALTY_CHECK_EFFORT must be low, medium, high, xhigh or max.')
+# Release 4.7 (the owner's D1071; R47-7): the quote check's switch - 'off' (the default: nothing is sent and every
+# request and done write is as before, so every pin holds on every head, D-X-41) or 'on' (one Fable second reading, per
+# coding round, of the quotes that come from pages with no text layer: studio.quotecheck) - read by studio.quotecheck.mode
+# alone; the installer writes 'on' (ops/install.py QUOTE_CHECK, a reviewed constant). QUOTE_CHECK_EFFORT: its send's
+# output_config.effort, any of CODING_EFFORTS - the coder's own (CODING_EFFORT) when not given; the installer gives it
+# no value. A value outside its set is refused here, at import.
+QUOTE_CHECK_MODES = ('off', 'on')
+QUOTE_CHECK = _env('QUOTE_CHECK', 'off')
+if QUOTE_CHECK not in QUOTE_CHECK_MODES:
+    raise RuntimeError('CPT_STUDIO_QUOTE_CHECK must be off or on.')
+QUOTE_CHECK_EFFORT = _env('QUOTE_CHECK_EFFORT', CODING_EFFORT)
+if QUOTE_CHECK_EFFORT not in CODING_EFFORTS:
+    raise RuntimeError('CPT_STUDIO_QUOTE_CHECK_EFFORT must be low, medium, high, xhigh or max.')
 # The owner's two figures (class d), one default each here, which the installer gives every container: the most one
 # document's revision may cost - every coding run already on it, priced from its usage (a run whose cost is not known
 # counts at its reserved worst case), plus the next send's worst case (jobs.spent_usd, fable.pricing.worst_case_usd) -

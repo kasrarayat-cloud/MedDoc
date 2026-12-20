@@ -881,7 +881,8 @@ test('a Word document is viewed as the PDF the coding review read, with the note
   assert.equal(app.CONVERTED_NOTE, 'Shown as the PDF the coding review read (converted from the Word file).');
   const panel = dom(app.viewerPanel(doc)).one('section.viewer-panel');
   const children = panel.children.filter(child => typeof child !== 'string').map(child => child.attr('class') || child.attr('id'));
-  assert.deepEqual(children, ['viewer-toolbar', 'viewer-frame pdf-viewer', 'viewer-mark', 'viewer-note', 'viewer-bottom'],
+  // release 4.7: the chosen quote's second reading of the page image, on its own line after the mark's note
+  assert.deepEqual(children, ['viewer-toolbar', 'viewer-frame pdf-viewer', 'viewer-mark', 'viewer-read', 'viewer-note', 'viewer-bottom'],
     'the notes sit under the viewer: what a chosen quote marked, then that the PDF is a converted one');
   assert.equal(panel.one('div#documentViewer').attr('data-view-url'), doc.document.view_url);
   assert.equal(panel.all('iframe').length, 0);

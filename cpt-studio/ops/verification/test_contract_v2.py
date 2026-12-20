@@ -235,13 +235,33 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(sc.shape_problems({**check, 'state': 'unknown'}, {'ref': 'page_check'}))
         self.assertTrue(sc.shape_problems({**check, 'warnings': [{'kind': 'blurry', 'pages': [1], 'text': 'x'}]},
                                           {'ref': 'page_check'}))
-        note = {'kinds': ['picture'], 'pages': [2], 'text': 'The quotes for this code come from page 2.'}
+        # release 4.7: every note that is not null carries reads (null, or one word per quote)
+        note = {'kinds': ['picture'], 'pages': [2], 'text': 'The quotes for this code come from page 2.', 'reads': None}
         self.assertEqual(sc.shape_problems(note, {'ref': 'page_note'}), [])
         self.assertTrue(sc.shape_problems({**note, 'kinds': ['sideways']}, {'ref': 'page_note'}))
         self.assertTrue(sc.shape_problems({**note, 'page': 2}, {'ref': 'page_note'}))
         denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
         self.assertFalse({'page_check', 'page_note', 'warnings', 'kinds', 'pages'} & set(denylist['forbidden_keys']))
         self.assertIn('document.page_check', CONTRACT['about'])
+
+    def test_release_four_seven_adds_each_quotes_second_reading_to_the_page_note(self):
+        # release 4.7 (the quote check): page_note.reads - null, or one of five words per quote, on every note that is
+        # not null; a name the denylist does not forbid
+        types = CONTRACT['types']
+        self.assertEqual(types['page_note']['keys']['reads'],
+                         {'items': {'enum': ['as_written', 'other_words', 'not_on_page', 'unreadable', 'not_read']},
+                          'nullable': True})
+        self.assertEqual(sorted(types['page_note']['keys']), ['kinds', 'pages', 'reads', 'text'])
+        note = {'kinds': ['drawn_text'], 'pages': [1, 2], 'text': 'Checked by a second reading of the page image.',
+                'reads': ['as_written', 'not_read']}
+        self.assertEqual(sc.shape_problems(note, {'ref': 'page_note'}), [])
+        self.assertEqual(sc.shape_problems({**note, 'reads': None}, {'ref': 'page_note'}), [])
+        self.assertTrue(sc.shape_problems({**note, 'reads': ['found']}, {'ref': 'page_note'}))
+        missing = {key: value for key, value in note.items() if key != 'reads'}
+        self.assertTrue(sc.shape_problems(missing, {'ref': 'page_note'}))
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        self.assertNotIn('reads', denylist['forbidden_keys'])
+        self.assertIn('page_note adds reads', CONTRACT['about'])
 
     def test_a_vendor_or_a_machinery_key_in_a_customer_payload_is_a_hit(self):
         # the denylist reads every key and every value of what the contract serves

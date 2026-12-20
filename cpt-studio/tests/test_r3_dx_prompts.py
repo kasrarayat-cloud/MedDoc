@@ -99,6 +99,13 @@
   are held on that rebuild, release 4.1's growth has a bound of its own over release 3.2's, and the claim paragraph is
   followed by release 4.1's. The sentence's own rules, the reverted ones' absence, and the rounds that send them, are
   tests/test_r41_accuracy.py's.
+- The section-word sentence (2026-12-19; the lead's D1129, after the anesthesia texts' D1060): one sentence of
+  prompts.py (_MARKER_WORDS_SENTENCE) right after the sentence that forbids a heading inside a section, in both DX texts
+  and in neither of release 2's (D-X-41) - so the whole-text rebuilds of today's texts take release 4.1's parts and one
+  more replacement each (READER_REPLACED_SW, CHECKER_REPLACED_SW), release 4.1's lists rebuild release 4.1's texts by
+  their sha256, release 4.1's growth bound is held on that rebuild, and the sentence's growth has a bound of its own
+  over release 4.1's (GROWTH_BOUND_SW). Its own rules - the reader's words named exactly, its place, the rounds that
+  send it - are tests/test_section_words.py's.
 Synthetic text only; nothing reaches the network."""
 import ast
 import collections
@@ -642,6 +649,29 @@ GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8476, 1325, 1390), 'CHECKER_SYSTEM_DX
 # characters and +19 words over release 3.2's, INTERPRETATION's paragraph alone, so the relative bound goes back on
 # purpose to a fifteenth)
 GROWTH_BOUND_R41 = {'READER_SYSTEM_DX': (8476, 8607, 1390, 1409), 'CHECKER_SYSTEM_DX': (10059, 10190, 1654, 1673)}
+# The section-word sentence (2026-12-19; the lead's D1129 after D1060; tests/test_section_words.py holds its own rules):
+# one sentence of prompts.py (_MARKER_WORDS_SENTENCE), character for character, right after the sentence that forbids
+# a heading inside a section in both DX texts - the reader's as release 3 rewrote it, the checker's as release 2 wrote
+# it - and in neither of release 2's texts (D-X-41). Today's texts are release 4.1's (the lists above) with exactly that
+# sentence: READER_REPLACED_SW and CHECKER_REPLACED_SW, release 3.2's replacements and one more each, the sentence it
+# follows kept; release 4.1's lists rebuild release 4.1's texts by their sha256 (main 2a9ff087's, what live sends since
+# release 4.1's install)
+SECTION_WORDS = ("Before the final JSON, no line, bullet, label or heading may begin with a section marker's word - "
+                 'LINE, DX, REVIEW, MISSED, DXREVIEW, DXMISSED or END -, with a longer word that begins with one of '
+                 'them, or with "Diagnosis", in any letter case, even after a dash, a number, a list letter, a bullet, '
+                 'emphasis or any other mark, unless the line is that marker itself.')
+READER_NO_HEADING = ('Write anything that is not about one listed code or diagnosis, such as an overview or documentation '
+                     'problems, before the first section or after that END line, and write no heading inside a section.')
+CHECKER_NO_HEADING = ('Write anything that is not about one line before the first section or after that END line, and '
+                      'write no heading inside a section.')
+READER_REPLACED_SW = READER_REPLACED + [(READER_NO_HEADING, f'{READER_NO_HEADING} {SECTION_WORDS}')]
+CHECKER_REPLACED_SW = CHECKER_REPLACED + [(CHECKER_NO_HEADING, f'{CHECKER_NO_HEADING} {SECTION_WORDS}')]
+READER_SYSTEM_DX_R41_SHA256 = '24468e84c6940b75f47f425b50b5a1eeef44daec8340e30aa4fa4e410cd7be5a'
+CHECKER_SYSTEM_DX_R41_SHA256 = '835cc714d9a98cf76bf24048f59effbe5d7e477e88ef213aae2f337f6e417fd1'
+# the sentence's growth over release 4.1's texts (D497: the instructions' length held near today's), as measured on its
+# branch: (release 4.1's characters, the bound; release 4.1's words, the bound), each bound the measured length - each
+# text +364 characters and +67 words, the sentence and the space before it
+GROWTH_BOUND_SW = {'READER_SYSTEM_DX': (8607, 8971, 1409, 1476), 'CHECKER_SYSTEM_DX': (10190, 10554, 1673, 1740)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -757,14 +787,31 @@ class DiagnosisTextsAreReleaseTwosRebuiltTests(SimpleTestCase):
 
     # release 4.1 (D-R41-1 to D-R41-3): today's texts are release 3.2's parts with release 4.1's (moved on purpose from
     # release 3.2's lists, which now rebuild release 3.2's texts: test_release_3_2_s_texts_are_the_rebuild_without_release_4_1_s_parts)
+    # (the section-word sentence, 2026-12-19: and with one more replacement each, READER_REPLACED_SW and
+    # CHECKER_REPLACED_SW - moved on purpose from release 4.1's lists, which now rebuild release 4.1's texts:
+    # test_release_4_1_s_texts_are_the_rebuild_without_the_section_word_sentence)
     def test_the_readers_text_is_release_2_s_with_exactly_its_icd10_parts(self):
         # (the lead's D604: release 3.2's replacements again - the reader's "List each code once." release 3.2's)
-        self.assertEqual(rebuilt(prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED_R41, self.fail),
+        self.assertEqual(rebuilt(prompts.READER_SYSTEM, READER_REPLACED_SW, READER_INSERTED_R41, self.fail),
                          prompts.READER_SYSTEM_DX)
 
     def test_the_checkers_text_is_release_2_s_with_exactly_its_icd10_parts(self):
-        self.assertEqual(rebuilt(prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED_R41, self.fail),
+        self.assertEqual(rebuilt(prompts.CHECKER_SYSTEM, CHECKER_REPLACED_SW, CHECKER_INSERTED_R41, self.fail),
                          prompts.CHECKER_SYSTEM_DX)
+
+    def test_release_4_1_s_texts_are_the_rebuild_without_the_section_word_sentence(self):
+        # the section-word sentence (2026-12-19): the 4.1 rebuild gives release 4.1's DX texts exactly (their sha256,
+        # main 2a9ff087's - what live sends since release 4.1's install), so every character the sentence does not
+        # name is release 4.1's - and today's texts are not release 4.1's
+        for name, base, replaced, inserted, sha256 in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED_R41,
+                 READER_SYSTEM_DX_R41_SHA256),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED_R41,
+                 CHECKER_SYSTEM_DX_R41_SHA256)):
+            with self.subTest(name=name):
+                text = rebuilt(base, replaced, inserted, self.fail)
+                self.assertEqual(hashlib.sha256(text.encode('utf-8')).hexdigest(), sha256)
+                self.assertNotEqual(getattr(prompts, name), text)
 
     def test_release_3_2_s_texts_are_the_rebuild_without_release_4_1_s_parts(self):
         # release 4.1: the 3.2 rebuild gives release 3.2's DX texts exactly (their sha256, as the live revisions since
@@ -1787,19 +1834,43 @@ class GrowthBoundTests(SimpleTestCase):
         # release 4.1 (D497 again): over release 3.2's texts - the 3.2 rebuild, checked by its sha256 - each DX text grows
         # by at most its measured bound, under a fifteenth in characters (a tenth from SITES's narrowing, an eighth from
         # BILATERAL's pairing, D597, until the lead's D604 reverted both)
-        for name, base, replaced, inserted, sha256 in (
+        # (the section-word sentence, 2026-12-19: held on release 4.1's texts - the 4.1 rebuild, by its sha256 - moved
+        # on purpose from today's texts, which the sentence lengthens:
+        # test_the_section_word_sentence_grows_each_dx_text_by_its_pinned_bound_alone)
+        for name, base, replaced, inserted, sha256, inserted_41, sha256_41 in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED,
-                 READER_SYSTEM_DX_R32_SHA256),
+                 READER_SYSTEM_DX_R32_SHA256, READER_INSERTED_R41, READER_SYSTEM_DX_R41_SHA256),
                 ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED,
-                 CHECKER_SYSTEM_DX_R32_SHA256)):
+                 CHECKER_SYSTEM_DX_R32_SHA256, CHECKER_INSERTED_R41, CHECKER_SYSTEM_DX_R41_SHA256)):
             release_32 = rebuilt(base, replaced, inserted, self.fail)
             chars, char_bound, words, word_bound = GROWTH_BOUND_R41[name]
-            text = getattr(prompts, name)
+            text = rebuilt(base, replaced, inserted_41, self.fail)
             with self.subTest(name=name):
                 self.assertEqual(hashlib.sha256(release_32.encode('utf-8')).hexdigest(), sha256)
+                self.assertEqual(hashlib.sha256(text.encode('utf-8')).hexdigest(), sha256_41)
                 self.assertEqual((len(release_32), len(release_32.split())), (chars, words))
                 self.assertLessEqual(len(text), char_bound)
                 self.assertLessEqual(len(text.split()), word_bound)
+
+    def test_the_section_word_sentence_grows_each_dx_text_by_its_pinned_bound_alone(self):
+        # the section-word sentence (2026-12-19; D497 again): over release 4.1's texts - the 4.1 rebuild, checked by its
+        # sha256 - each DX text grows by at most its measured bound, the sentence and its space alone, under a
+        # twentieth in characters
+        for name, base, replaced, inserted, sha256 in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED_R41,
+                 READER_SYSTEM_DX_R41_SHA256),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED_R41,
+                 CHECKER_SYSTEM_DX_R41_SHA256)):
+            release_41 = rebuilt(base, replaced, inserted, self.fail)
+            chars, char_bound, words, word_bound = GROWTH_BOUND_SW[name]
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256(release_41.encode('utf-8')).hexdigest(), sha256)
+                self.assertEqual((len(release_41), len(release_41.split())), (chars, words))
+                self.assertLessEqual(len(text), char_bound)
+                self.assertLessEqual(len(text.split()), word_bound)
+                self.assertEqual(len(text) - chars, len(SECTION_WORDS) + 1)
+                self.assertLess(len(text) - chars, chars // 20)
                 self.assertLess(len(text) - chars, chars // 15)
 
 
