@@ -264,10 +264,10 @@ class SurfaceTests(SurfaceCase):
 
 class PrintedReadingTests(TestCase):
     def test_an_invisible_character_inside_a_verbatim_name_is_printed_as_the_document_has_it_with_its_reading(self):
-        # the said() second-pass case: an invisible character splits the name, so the page shows the stored characters
-        # (shown() reads no name in them) and the printing deletes it (pdf.clean_text). A quote that is the document's
-        # own text is printed as a citation is - as cleaned, never through said() - with its reading; one that is not
-        # is rewritten by said()'s second pass, with no reading beside it (R47B-CLIN-1), as before
+        # the said() second-pass case: an invisible character splits the name, which shown() reads as it is drawn
+        # since release 4.7's repair (DQLE-2), and the printing deletes it (pdf.clean_text). A quote that is the
+        # document's own text is shown as stored and printed as a citation is - as cleaned, never through said() - with
+        # its reading; one that is not is rewritten on the page and in print, with no reading beside it (R47B-CLIN-1)
         split = f'Dr. Cl{ZWSP}aude Martin saw the patient.'
         rows = [row('45385', 'ready', [(split, 2)], read('as_written'), line='L1'),
                 row('45380', 'ready', [('Made-up words.', 3)], read('as_written'), line='L2')]
@@ -286,13 +286,18 @@ class PrintedReadingTests(TestCase):
         self.assertIn('Page 3 · second reading of the page image: on the page', text)
 
     def test_said_never_reads_a_verbatim_quote_and_reads_every_other_one(self):
-        verbatim = {'text': 'GEMINI trial follow-up.', 'page': 2}
-        item = {'quotes': [verbatim, {'text': 'Reviewed by Claude.', 'page': 2}], 'line': 'L1'}
+        # the quotes as a line's own snapshot carries them, with the page's decision for each (customer.quote_verbatim:
+        # release 4.7's repair, R47DQ-CLIN-3) - the PDF prints by it and never decides again
+        made = row('45385', 'ready', [('GEMINI trial follow-up.', 2), ('Reviewed by Claude.', 2)], line='L1')
         index = customer.citations_index(cited())
-        with mock.patch.object(physician_report, 'said', wraps=physician_report.said) as said:
-            printed = physician_report._evidence(item, False, False, index=index)
+        item = {'quotes': customer.quotes(made, index), 'line': 'L1'}
+        written = customer.quote_verbatim(made, index)
+        self.assertEqual(written, [True, False])
+        with mock.patch.object(physician_report, 'said', wraps=physician_report.said) as said, \
+                mock.patch.object(customer, 'verbatim', side_effect=AssertionError('the PDF decided again')):
+            printed = physician_report._evidence(item, False, False, written=written)
         self.assertEqual([entry.quote for entry in printed], ['GEMINI trial follow-up.', 'Reviewed by the system.'])
-        self.assertEqual([call.args[0] for call in said.call_args_list], ['Reviewed by Claude.'])
+        self.assertEqual([call.args[0] for call in said.call_args_list], ['Reviewed by the system.'])
         self.assertTrue(all(entry.locator.startswith(physician_report.REVIEW_QUOTE) for entry in printed))  # labels kept
 
 

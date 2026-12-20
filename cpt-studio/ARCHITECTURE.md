@@ -626,7 +626,9 @@ name the filter has already read - and the report's review scope says so; right-
 order, also said there. Every field the coding review wrote (reasons, second checks, questions, notes, its own
 quotations, modifiers) passes `customer.shown`, the filter every customer surface uses - but one of its quotations that
 is the document's own text, verbatim (`customer.verbatim`, section 5.10), which is printed as a citation is: as stored,
-cleaned only by the printing, never through `said`. A model family's name (Opus,
+cleaned only by the printing, never through `said`. Since release 4.7's repair (DQLE-2, the lead's D1154) the filter
+itself reads a name past every character the printing deletes (section 5.10), so `said`'s second pass finds nothing
+the page did not, and the PDF prints what the page shows of every text the coding review wrote. A model family's name (Opus,
 Sonnet, Haiku) is replaced only where it continues a vendor's name ("Claude 3 Opus"); alone it is an ordinary or a
 clinical word (the OPUS trial, a MED-EL SONNET 2 processor).
 
@@ -642,7 +644,10 @@ doctor named Claude) - since the owner's rule of 2026-12-19 only where the quota
 (section 5.10) - and numbers of one or two digits right after it, joined by dots, dashes or underscores, are read as
 its version ("Dr. Claude 2 polyps" reads "Dr. The system polyps", as on main; so does a small range after "organ of
 Corti"); a longer number is left (a CPT code, a date). A model family split by an invisible character after its vendor
-name, in any field (a modifier too), prints after "the system" (refutation rounds 4 and 5). The scanner
+name, in any field (a modifier too), printed after "the system" (refutation rounds 4 and 5) until release 4.7's repair
+(DQLE-2, the lead's D1154), which reads a name as a reader sees it on every surface and replaces the family with its
+vendor's name; a dated model id split by an invisible character beside the dash before its family still keeps its
+date after "the system" ("the system-20241022"), as before the repair - never a name. The scanner
 reads the latest round's quotations as the document's words, so an earlier round's PDF quoting a passage the latest
 round no longer cites fails the scan (a false failure, for a person to read), and a token the layout cuts mid-word is
 read as two. A value too tall for one row (dozens of long modifiers, twenty reviewers with long names) flows as
@@ -752,7 +757,16 @@ Text the coding review wrote (reasons, questions, notes, and the evidence quotes
 cited nothing for) is escaped and shown as written; a server-side filter (`customer.shown`) replaces vendor and model
 names - the shared denylist's name rules, `ops/verification/customer-denylist.json` - with "the system" and changes
 nothing else. Codes, modifiers, statuses and the document's own cited passages are never touched. A platform
-operator's act reads as "CPT Studio" in the customer's activity.
+operator's act reads as "CPT Studio" in the customer's activity. Release 4.7's repair (DQLE-2, the lead's D1154): a text
+holding a character a reader sees as nothing (`customer.invisible`: the invisible characters `GAP` lists - the
+default-ignorable code points, the interlinear annotation marks, the object replacement character and the control
+characters a browser draws as nothing, all but the tab, the line feed, the form feed and the carriage return -, every
+other format character, and the default-ignorable code points Unicode has not assigned, U+2065, U+FFF0-U+FFF8 and the
+free ones among U+E0000-U+E0FFF) is read for names twice, as written and as a reader sees it, so a name such a
+character splits ("Cla", a zero-width space, "ude") is replaced on the page, in the API and in record.json, as the
+PDF's printing always replaced it; white space, a dash or the blank Braille cell is a gap a reader sees, never read
+past. A name the text as written already held is replaced exactly as before, and a text with no such character is
+read as before, byte for byte.
 
 The document's own words (release 4.7; the owner's rule of 2026-12-19, "ok i jsut dont want customer or ppl knmwo
 whatagent we are use", the lead's D1148): the filter is for what CPT Studio and the coding review write, never for the
@@ -762,7 +776,8 @@ reads it. Verified means a line's citations (the passages the API located in the
 writes - shown exactly since release 1), or one of the coding review's own quotes that lies inside a passage the API
 cited from the document in the same round (`customer.verbatim`): character for character - case, white space and
 invisible characters included -, as whole words (its first or last letter, digit or combining mark never runs on into
-the passage's, read past invisible format characters), on its own page (a text document's passages have none). Any
+the passage's, read past every character a reader sees as nothing - `customer.invisible`, since release 4.7's repair of
+DQLE-1: "Astra", U+2065 and "Zeneca" is one word), on its own page (a text document's passages have none). Any
 other quote - reworded, re-spaced, a piece of a word, of another page, or written from nothing ("Reviewed by Claude")
 - passes the filter as before, and so does every reason, question, note, label, error and other text a model or CPT
 Studio writes. A quote verbatim is words the customer's own document holds, so it names nothing the document does not.
@@ -771,8 +786,13 @@ match with the file), nor the page check's facts, which hold no word - so a quot
 nothing of (a scan, drawn text) stays filtered, and a line holding such a rewritten quote keeps no reading
 (R47B-CLIN-1). The line's citation status, its notes and its PDF label are unchanged ("Quoted by the coding review, not
 matched to the file word for word" stays on every quote of an uncited line). A PDF stored before the rule that printed
-such a quote through the filter is made again once (`customer.quote_mark`'s `VERBATIM_MARK`). Display only: the quote
-check chooses its lines by their quotes' pages, and every request is built from the stored quotes.
+such a quote through the filter is made again once (`customer.quote_mark`'s `VERBATIM_MARK`) - since release 4.7's
+repair (R47DQ-CLIN-1) only for a quote the filter would change, the only one whose printed words differ, so a PDF of a
+round whose verbatim quotes the filter leaves as they are ("the cortical margin") stays current. Which quotes are shown
+as stored is decided once, by the page (`customer.quote_verbatim`, in the loop that shows them), and carried by the
+export's snapshot to the PDF, which prints each quote by that decision and never makes it again (R47DQ-CLIN-3): one form
+of each quote on the page, in the API, in record.json and in the PDF. Display only: the quote check chooses its lines
+by their quotes' pages, and every request is built from the stored quotes.
 
 Release 3.1 (R4-7): the AMA's line - "CPT® is a registered trademark of the American Medical Association. ..." - is one
 constant, `studio/ama.py` `AMA_LINE`, printed by every surface that shows CPT® codes and copied by none: the customer
