@@ -1,13 +1,15 @@
 'use strict';
-// The lead's D1152 (on the anesthesia build's S6): the page a live category's round is drawn on is main 2a9ff087's.
+// The lead's D1152 (on the anesthesia build's S6): the page a live category's round is drawn on is main 09dee0ef's.
 // Every customer fixture (tests/fixtures/customer: documents of rounds that are no anesthesia round, each code row's
 // three anesthesia keys null, as this branch's server serves them) is drawn twice and the markup compared byte for byte:
-// by main 2a9ff087's app.js - vendored in tests/fixtures/main-2a9ff087, checked against its git blob before it is loaded
-// (tests/support/main_2a9ff087.py's pattern) - given main's payload, the fixture without the three keys, which main's
+// by main 09dee0ef's app.js - vendored in tests/fixtures/main-09dee0ef, checked against its git blob before it is loaded
+// (tests/support/main_09dee0ef.py's pattern) - given main's payload, the fixture without the three keys, which main's
 // server never served; and by this branch's app.js given the fixture as served. Compared: the whole review page, each
 // code row and each line's detail as the review dialog states it. The controls: main's page is main's code (its blob,
 // and no anesthesia drawing in it), and a code row carrying an anesthesia round's details is drawn otherwise by this
 // branch's page, so no comparison here is vacuous. tests/test_live_category_parity.py runs this file in the Django suite.
+// Re-aimed by the merge of main's release 4.7 into the anesthesia build (the lead's D1180): main 09dee0ef's page
+// (release 4.7's: the viewer's second-reading line, each quote's reading), where it was main 2a9ff087's.
 // Run: node --test tests/frontend/main_parity.test.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,8 +23,8 @@ const preview = require('../../ops/dev_preview_server.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures', 'customer');
-const MAIN_APP = path.join(ROOT, 'tests', 'fixtures', 'main-2a9ff087', 'app.js.txt');
-const MAIN_BLOB = '9bc9d88ac9fabd48c41d04b88b3c851f3ddbf8ac'; // main 2a9ff087's cpt-studio/studio/static/studio/app.js
+const MAIN_APP = path.join(ROOT, 'tests', 'fixtures', 'main-09dee0ef', 'app.js.txt');
+const MAIN_BLOB = 'c617e40657f65a2af8e41978d60072ad1e856b4b'; // main 09dee0ef's cpt-studio/studio/static/studio/app.js
 const KEYS = ['anesthesia', 'second_check_anesthesia', 'base_units'];
 const ENCOUNTERS = fs.readdirSync(FIXTURES).filter(name => /^encounter-.+\.json$/.test(name)).sort();
 const fixture = name => preview.withContractKeys(name, JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8')));
@@ -32,13 +34,13 @@ function blobId(data) {
   return crypto.createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${data.length}\0`), data])).digest('hex');
 }
 
-// main 2a9ff087's page, loaded as node loads a CommonJS file (its own module object; this process's globals)
+// main 09dee0ef's page, loaded as node loads a CommonJS file (its own module object; this process's globals)
 function loadMain() {
   const data = fs.readFileSync(MAIN_APP);
-  assert.equal(blobId(data), MAIN_BLOB, "tests/fixtures/main-2a9ff087/app.js.txt is not main 2a9ff087's blob");
+  assert.equal(blobId(data), MAIN_BLOB, "tests/fixtures/main-09dee0ef/app.js.txt is not main 09dee0ef's blob");
   const holder = { exports: {} };
   const run = vm.compileFunction(data.toString('utf8'), ['exports', 'require', 'module', '__filename', '__dirname'],
-    { filename: 'main-2a9ff087 studio/static/studio/app.js' });
+    { filename: 'main-09dee0ef studio/static/studio/app.js' });
   run(holder.exports, require, holder, MAIN_APP, path.dirname(MAIN_APP));
   return holder.exports;
 }
@@ -67,7 +69,7 @@ function drawn(page, doc) {
   return page.reviewView(doc, ui(doc));
 }
 
-test("main 2a9ff087's page is its own code: its blob, loaded apart from this branch's, with no anesthesia drawing", () => {
+test("main 09dee0ef's page is its own code: its blob, loaded apart from this branch's, with no anesthesia drawing", () => {
   assert.equal(blobId(fs.readFileSync(MAIN_APP)), MAIN_BLOB);
   assert.notEqual(main, app);
   assert.notEqual(main.state, app.state);
@@ -77,7 +79,7 @@ test("main 2a9ff087's page is its own code: its blob, loaded apart from this bra
   assert.ok(ENCOUNTERS.length >= 10, ENCOUNTERS.join());
 });
 
-test("every customer fixture's review page is main 2a9ff087's, byte for byte (D1152)", () => {
+test("every customer fixture's review page is main 09dee0ef's, byte for byte (D1152)", () => {
   let rows = 0;
   for (const name of ENCOUNTERS) {
     const doc = fixture(name);
@@ -88,7 +90,7 @@ test("every customer fixture's review page is main 2a9ff087's, byte for byte (D1
   assert.ok(rows >= 10, `only ${rows} code rows drawn`);
 });
 
-test("every code row and every line's review-dialog detail is main 2a9ff087's, byte for byte (D1152)", () => {
+test("every code row and every line's review-dialog detail is main 09dee0ef's, byte for byte (D1152)", () => {
   for (const name of ENCOUNTERS) {
     const doc = fixture(name);
     const theirs = mainPayload(doc, name);

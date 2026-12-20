@@ -1,4 +1,4 @@
-"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-16): every payload the customer page reads,
+"""The customer contract (BUILD-SPEC 6; client contract customer-2026-12-18): every payload the customer page reads,
 built from stored rows on each request.
 
 - session_json: GET /api/session.
@@ -38,7 +38,10 @@ line of a diagnosis pointer that names no diagnosis - passes through
 shown(), which replaces vendor and model names (the shared denylist's name rules, ops/verification/customer-denylist.json;
 a test pins them) with "the system" and changes nothing else. Codes, modifiers, statuses and the passages the API cited
 from the document are never touched (a modifier is part of the code line Fable returned; a blank modifier item carries
-nothing and is never shown).
+nothing and is never shown). Release 4.7 (the owner's rule of 2026-12-19: no customer may learn which AI vendor or model
+CPT Studio uses): an evidence quote that is the document's own text, verbatim - word for word inside a passage the API
+cited from the document in that round, on its page (verbatim) - is the document's words too, and is shown as stored on
+every surface; every other quote, and everything else the coding review or CPT Studio writes, passes shown() as before.
 No payload carries a provider, model, usage, cost, hash, run or request id, and a platform operator's act reads as CPT
 Studio's: the activity names members of the workspace only.
 
@@ -60,11 +63,13 @@ it (date_correction, derived from the rounds' own contexts: started_by_date_corr
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import importlib
 import importlib.util
 import json
 import re
+import unicodedata
 import uuid
 from datetime import date as dt_date, timezone as dt_timezone
 from types import SimpleNamespace
@@ -81,6 +86,7 @@ from django.utils.crypto import salted_hmac
 
 from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state
 from .fable import CONVERT, DOCUMENT
+from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 from .storage import ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, read_own_original
 
@@ -185,24 +191,80 @@ _NAME_RUN = re.compile(rf'(?<![a-z0-9])(?:{_ANTHROPIC_PART}|{_OTHER_PART})(?:{GA
                        rf'(?![a-z0-9])', re.ASCII | re.IGNORECASE)
 # a capitalized name joined to a word by its case alone ("GeminiTimeout", "readingGemini"), as written
 _JOINED = re.compile(rf'(?:{JOINED_NAMES})(?=[A-Z])|(?<=[a-z])(?:{JOINED_NAMES})', re.ASCII)
+_NAME_PATTERNS = (_CLAUDE_ID_FAMILY, _MODEL_ID, _NAME_RUN, _JOINED)  # shown()'s, in its order
 _SENTENCE_START = re.compile(r'(?:^|[.!?]\s+|\n\s*)$')
 _ARTICLE = re.compile(r'(?:^|\s)the\s+$', re.IGNORECASE)
+# What a reader sees as nothing (release 4.7's repair, the lead's D1154: DQLE-2 and DQLE-1): the invisible characters GAP
+# lists - Unicode's default-ignorable code points (the soft hyphen, the combining grapheme joiner, zero-width spaces and
+# joiners, direction marks, embeddings and isolates, the invisible operators, the fillers, the variation selectors, the
+# tags), the interlinear annotation marks and the object replacement character (drawn as nothing by the report's fonts:
+# physician_pdf.clean_text deletes them), and the control characters a browser draws as nothing (every one but the tab,
+# the line feed, the form feed and the carriage return, the white space of a page; the PDF prints them as spaces) -, the
+# default-ignorable code points Unicode has not assigned (U+2065, U+FFF0-U+FFF8, the free ones among U+E0000-U+E0FFF: a
+# renderer draws them as nothing), and every other format character (Unicode's Cf, read from unicodedata: invisible).
+# Never white space, a dash or the blank Braille cell, which a reader sees as a gap (GAP lists them too).
+_INVISIBLE = re.compile(r'[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f'
+                        r'\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffc'
+                        r'\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]')
 
 
-def _the_system(match) -> str:
-    before = match.string[:match.start()]
+def invisible(ch: str) -> bool:
+    """Whether a reader sees ``ch``, one character, as nothing (_INVISIBLE): shown() reads a name past it, and
+    verbatim() a word."""
+    return bool(_INVISIBLE.match(ch)) or unicodedata.category(ch) == 'Cf'
+
+
+def _system_after(before: str) -> str:
+    """The words that replace a name after ``before``: "system" after "the", "The system" where a sentence starts."""
     if _ARTICLE.search(before):
         return 'system'
     return 'The system' if _SENTENCE_START.search(before) else 'the system'
 
 
+def _the_system(match) -> str:
+    return _system_after(match.string[:match.start()])
+
+
+def _replace(pattern, text: str) -> str:
+    """``pattern.sub(_the_system, text)`` with ``text`` read twice: as written, and as a reader sees it - every invisible
+    character left out (invisible) - so a name an invisible character splits ("Cla", a zero-width space, "ude") is found
+    as it is drawn. Every stretch of the text lying wholly within names found either way (one found as written and one
+    found as seen that overlap make one stretch) is replaced once, with the invisible characters inside it; every other
+    character is kept. Its words are the ones a name found as written there was always given (what is written before it),
+    and for a stretch starting where only a reader sees a name, the ones what a reader sees before it calls for."""
+    kept = [at for at, ch in enumerate(text) if not invisible(ch)]
+    if len(kept) == len(text):
+        return pattern.sub(_the_system, text)
+    seen = ''.join(text[at] for at in kept)
+    found = [(match.start(), match.end(), True) for match in pattern.finditer(text)]
+    found += [(kept[match.start()], kept[match.end() - 1] + 1, False) for match in pattern.finditer(seen)]
+    stretches: list = []
+    for start, end, as_written in sorted(found, key=lambda item: (item[0], not item[2])):
+        if stretches and start < stretches[-1][1]:
+            stretches[-1][1] = max(stretches[-1][1], end)
+        else:
+            stretches.append([start, end, as_written])
+    out, last = [], 0
+    for start, end, as_written in stretches:
+        before = text[:start] if as_written else seen[:bisect.bisect_left(kept, start)]
+        out += [text[last:start], _system_after(before)]
+        last = end
+    out.append(text[last:])
+    return ''.join(out)
+
+
 def shown(text):
     """``text`` (written by the coding review) as a customer reads it: every vendor or model name replaced by "the
-    system", nothing else changed. Anything that is not a string is returned as it is."""
+    system", nothing else changed. Anything that is not a string is returned as it is. Release 4.7's repair (DQLE-2, the
+    lead's D1154): a text holding an invisible character is read for names both as written and as a reader sees it
+    (_replace), so a name an invisible character splits is replaced on every surface - the page, the API, record.json -
+    as the PDF's printing, which deletes such characters, always replaced it (physician_report.said); a text with none
+    is read as before, byte for byte."""
     if not isinstance(text, str) or not text:
         return text
-    for pattern in (_CLAUDE_ID_FAMILY, _MODEL_ID, _NAME_RUN, _JOINED):
-        text = pattern.sub(_the_system, text)
+    hidden = _INVISIBLE.search(text) is not None or (not text.isascii() and any(invisible(ch) for ch in text))
+    for pattern in _NAME_PATTERNS:
+        text = _replace(pattern, text) if hidden else pattern.sub(_the_system, text)
     return text
 
 
@@ -1127,8 +1189,14 @@ def retry_now(encounter, round_, running: bool, withdrawn: bool) -> bool:
 
 def citation_index(round_) -> dict:
     """{line: [(text, page)]} of the round's citations, each line's reader citations then its checker's."""
+    return citations_index(round_.citations)
+
+
+def citations_index(citations) -> dict:
+    """citation_index's reading of a round's ``citations`` as stored - or, release 4.7, as the coding stage is about
+    to store them (studio.quotecheck reads its lines' quotes before the done write, by this one rule)."""
     index: dict = {}
-    citations = round_.citations if isinstance(round_.citations, dict) else {}
+    citations = citations if isinstance(citations, dict) else {}
     for key, items in citations.items():
         if not isinstance(key, str) or not isinstance(items, list):
             continue
@@ -1150,38 +1218,179 @@ def cited(row, index) -> bool:
     return isinstance(line, str) and bool(index.get(line))
 
 
+# --- the document's own words (release 4.7; the owner's rule of 2026-12-19) --------------------------------------------
+# The vendor-name filter (shown) keeps the AI vendors' and models' names out of what CPT Studio and its coding review
+# write; it is not for the document's own words. A line's citations are those words as the API located them in the file
+# (fable.result.citations: the cited_text it returned, which no model writes), and have always been shown exactly. A
+# line with none shows the coding review's own quotes - a model's words - through the filter, unless one is VERBATIM:
+# character for character, as whole words, inside a passage the API cited from the same document in the same round, on
+# its page (verbatim). Such a quote is words the customer's own document holds, so showing it as stored names nothing the
+# document does not; every other quote - reworded, re-spaced, re-cased, a piece of a word, on another page, or written
+# from nothing ("Reviewed by Claude" with no passage holding it) - is filtered as before. The second reading of a page
+# image (studio.quotecheck: a model's reading, never a match with the file) verifies nothing here, and nor do the page
+# check's facts (studio.pagecheck), which hold no word: a quote from a page the API could cite nothing of stays filtered.
+
+
+def _seen(text: str, at: int, step: int) -> str:
+    """The character a reader sees at ``at`` in ``text``, or beyond it going ``step`` (-1 back, 1 on): the first one
+    that is not drawn as nothing - read past every character shown() reads a name past (invisible: the default-ignorable
+    code points, assigned or not, every format character, the interlinear annotation marks, the object replacement
+    character and the control characters a browser draws as nothing; release 4.7's repair of DQLE-1, the lead's D1154);
+    '' past either end. A control character between two words in a passage therefore joins them for the whole-word test
+    (the safe side: a quote ending there stays filtered)."""
+    while 0 <= at < len(text):
+        if not invisible(text[at]):
+            return text[at]
+        at += step
+    return ''
+
+
+def _in_a_word(ch: str) -> bool:
+    """Whether ``ch`` is part of a word: a letter, a digit or a combining mark (which belongs to the letter before it)."""
+    return bool(ch) and (ch.isalnum() or unicodedata.category(ch).startswith('M'))
+
+
+def verbatim(text, page, index) -> bool:
+    """Whether ``text`` - one of the coding review's own quotes, naming ``page`` - is the document's own text: it lies,
+    character for character and as whole words, inside a passage the API cited from the document in the same round
+    (``index``: citation_index's - every key, a line's, the second check's and _document's) whose page is the quote's
+    own (a passage with no page - a text document's - on any page). Nothing is folded: case, white space and invisible
+    characters must all be the passage's. A quote whose first or last letter, digit or combining mark runs on into one
+    of the passage's - read past every character drawn as nothing (_seen) - is a piece of a word, never the document's
+    text ("Claude" in "Claudette"; "Astra" before an invisible joiner, or an unassigned default-ignorable code point
+    such as U+2065, and "Zeneca"). Read from the round's stored citations alone: no statement, no file."""
+    if not isinstance(text, str) or not text.strip() or not isinstance(index, dict):
+        return False
+    first, last, wanted = _seen(text, 0, 1), _seen(text, len(text) - 1, -1), _page(page)
+    for passages in index.values():
+        for passage, cited_page in passages:
+            if _page(cited_page) is not None and _page(cited_page) != wanted:
+                continue
+            start = passage.find(text)
+            while start >= 0:
+                end = start + len(text)
+                if not (_in_a_word(first) and _in_a_word(_seen(passage, start - 1, -1))) and not (
+                        _in_a_word(last) and _in_a_word(_seen(passage, end, 1))):
+                    return True
+                start = passage.find(text, start + 1)
+    return False
+
+
+VERBATIM_MARK = 'verbatim@1'  # quote_mark's part for a round whose PDF prints a verbatim quote as stored (the rule above)
+
+
+def _shown_quote(text: str, page, index) -> tuple:
+    """(words, as_written) - one of the coding review's own quotes as every surface shows it (the owner's rule of
+    2026-12-19), and the one decision every surface reads (release 4.7's repair of R47DQ-CLIN-3, the lead's D1154): as
+    stored, as_written True, when the filter would change it and it is verbatim - the document's own words -, else
+    through shown(), as before, as_written False. The page, the API and record.json show the words (_quoted); the PDF
+    prints them by the same decision (quote_verbatim, carried by studio.exports' snapshot), never deciding again."""
+    filtered = shown(text)
+    if filtered != text and verbatim(text, page, index):
+        return text, True
+    return filtered, False
+
+
 def quotes(row, index) -> list:
     """A line's quotes: its citations (the document's own words, verified by the API, shown exactly), or only when it
-    has none (cited), the evidence quotes its JSON gave (written by the coding review, so shown through shown()); each
-    passage once."""
-    found = index[row['line']] if cited(row, index) else [
-        (shown(item.get('quote')), item.get('page')) for item in row.get('evidence') or ()
-        if isinstance(item, dict) and isinstance(item.get('quote'), str) and item['quote'].strip()]
-    out, seen = [], set()
-    for text, page in found:
+    has none (cited), the evidence quotes its JSON gave (written by the coding review, so shown through shown() - but
+    one that is the document's own text, verbatim, as stored: _shown_quote); each passage once. Release 4.7: built with
+    quote_reads in one loop (_quoted), so the two cannot drift."""
+    return _quoted(row, index)[0]
+
+
+def quote_verbatim(row, index) -> list:
+    """Release 4.7's repair (R47DQ-CLIN-3, the lead's D1154): for each of the line's quotes as quotes() shows them, in
+    the same order, whether it is shown as stored because it is the document's own text, verbatim, where the filter
+    would have changed it (_shown_quote's decision; False for a citation and for every quote shown through shown()).
+    Built in quotes()'s own loop (_quoted), so the PDF prints each quote by the decision the page made for it: as stored
+    when True, through physician_report.said when False."""
+    return _quoted(row, index)[2]
+
+
+def quote_reads(row, index) -> Optional[list]:
+    """Release 4.7 (R47-3, R47-6): what the quote check's second reading of the page images found for each of the
+    line's quotes as quotes() shows them - one answer word per shown quote, in the same order: the worst among the
+    evidence quotes merged into it (studio.fable.quotecheck.worst: not_on_page, unreadable, not_read, other_words,
+    as_written) - or None for a line the check never read (no page_reading) and for a cited line. A stored reading whose
+    length is not its evidence's, or that was not made (its why), reads not_read for every quote, never on the page.
+    None too for a line one of whose quotes shown() rewrote (R47B-CLIN-1, the lead's D1095): the words shown are not
+    the words the reading read, so no surface presents them as read on the page (_quoted). A verbatim quote, shown as
+    stored (the owner's rule of 2026-12-19), is the words the reading read, so it keeps its reading."""
+    return _quoted(row, index)[1]
+
+
+def _reading_answers(row) -> Optional[dict]:
+    """{evidence position: answer word} of the line's stored reading (studio.quotecheck's page_reading), or None for a
+    line with none. Every position not_read when the record does not match the evidence or the reading was not made."""
+    reading = row.get(KEY_READING) if isinstance(row, dict) else None
+    if not isinstance(reading, dict):
+        return None
+    evidence = row.get('evidence') if isinstance(row.get('evidence'), list) else []
+    answers = reading.get('quotes')
+    whole = isinstance(answers, list) and len(answers) == len(evidence) and reading.get('why') == ''
+    return {position: answers[position] if whole and answers[position] in fable_quotecheck.READINGS
+            else fable_quotecheck.NOT_READ for position in range(len(evidence))}
+
+
+def _quoted(row, index) -> tuple:
+    """(quotes(), quote_reads(), quote_verbatim()) of one line, in one loop: each shown quote once, beside it the worst
+    answer of the evidence quotes merged into it (none for a cited line or a line with no reading) and whether it is
+    shown as stored by the owner's rule (the decision of the first quote merged into it, whose words are the ones shown).
+    R47B-CLIN-1 (the lead's D1095): no answers either for a line one of whose quotes the vendor-name filter (shown)
+    rewrote - "organ of Corti" is shown "organ of the system" - for the reading read the stored words, never the shown
+    ones: such a line's quotes carry no reading and its note is the one a line with no reading has
+    (studio.pagecheck.note), so no rewritten words are ever presented as read on the page. The owner's rule of
+    2026-12-19: a quote that is the document's own text, verbatim, is shown as stored (_shown_quote) - so it is never
+    rewritten, and a line whose every rewritten quote is verbatim keeps its reading; a quote still rewritten still takes
+    the line's reading away."""
+    is_cited = cited(row, index)
+    answers = None if is_cited else _reading_answers(row)
+    found = [(text, page, None, False) for text, page in index[row['line']]] if is_cited else []
+    for position, item in enumerate(() if is_cited else row.get('evidence') or ()):
+        if isinstance(item, dict) and isinstance(item.get('quote'), str) and item['quote'].strip():
+            text, as_written = _shown_quote(item['quote'], item.get('page'), index)
+            found.append((text, item.get('page'), position, as_written))
+    if answers is not None and any(text != row['evidence'][position]['quote'] for text, _page, position, _w in found):
+        answers = None  # R47B-CLIN-1: a quote shown() rewrote - the line shows no reading
+    out, reads, written, seen = [], [], [], {}
+    for text, page, position, as_written in found:
         key = (' '.join(text.split()), _page(page))
+        answer = answers.get(position, fable_quotecheck.NOT_READ) if answers is not None else None
         if key not in seen:
-            seen.add(key)
+            seen[key] = len(out)
             out.append({'text': text, 'page': _page(page)})
-    return out
+            reads.append(answer)
+            written.append(as_written)
+        elif answers is not None:
+            reads[seen[key]] = fable_quotecheck.worst(reads[seen[key]], answer)
+    return out, (reads if answers is not None else None), written
 
 
 # Release 4.5 (the lead's D988): a row builder's page_facts when its caller gives none - release 2's exports module's
 # rows (exports.snapshot), which show no note: every page_note None. page_facts None is another thing: the round has
 # no page check (a paste, a text file, a round release 4.4 coded), and its uncited lines are noted all the same.
 UNASKED = object()
+KEY_READING = 'page_reading'  # release 4.7: a stored row's reading by the quote check (studio.quotecheck.KEY)
 
 
-def page_note(row, index, page_facts, noun: str = 'code', shown_quotes=None) -> Optional[dict]:
+def page_note(row, index, page_facts, noun: str = 'code', shown_quotes=None, shown_reads=UNASKED) -> Optional[dict]:
     """Release 4.5: a code's or diagnosis's note on its quotes (studio.pagecheck.line_note over its quotes as the page
     shows them and whether they are citations), or None. ``page_facts``: the round's page check - None when it has
     none (a paste, a text file, a round coded by release 4.4), whose uncited lines are noted all the same: the lead's
     D988, a line whose quotes include none the API located (cited) is noted whatever the check - or UNASKED (a caller
-    that shows no note): None. ``shown_quotes``: quotes(row, index), when the caller has them."""
+    that shows no note): None. ``shown_quotes`` and ``shown_reads``: quotes(row, index) and quote_reads(row, index),
+    when the caller has them (_quoted). Release 4.7 (R47-3, R47-6): studio.pagecheck.note - line_note's note with
+    'reads': None, or, for a line the quote check read whose quotes reads_again reads again (the one predicate the
+    check's step read), the second reading's note with each quote's answer in 'reads'."""
     if page_facts is UNASKED:
         return None
-    found = quotes(row, index) if shown_quotes is None else shown_quotes
-    return pagecheck.line_note(page_facts, found, cited(row, index), noun)
+    if shown_quotes is None or shown_reads is UNASKED:
+        shown_quotes, shown_reads, _written = _quoted(row, index)
+    reading = row.get(KEY_READING) if isinstance(row.get(KEY_READING), dict) else {}
+    why = reading.get('why') if isinstance(reading.get('why'), str) else 'unread'
+    return pagecheck.note(page_facts, shown_quotes, cited(row, index), noun, shown_reads, why=why,
+                          held=reading.get('held') is True)
 
 
 def decision_json(decision) -> Optional[dict]:
@@ -1245,14 +1454,14 @@ def code_json(row, index, decision, can_review: bool, *, user=None, round_=None,
     line's ``page_note`` (page_note: null when it is not given, UNASKED - release 2's exports module calls this without
     it, and the reports read the notes of coded_round's rows)."""
     status = row.get('status')
-    shown_quotes = quotes(row, index)
+    shown_quotes, shown_reads, _written = _quoted(row, index)
     return {'line': row.get('line'), 'code': row.get('code'),
             'units': row.get('units') if type(row.get('units')) is int and row['units'] >= 0 else None,
             'modifiers': _modifiers(row.get('modifiers')),
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
             'reason': _shown_or(row.get('reason'), ''), 'second_check': check_json(row),
             'question': _shown_question(row.get('question')), 'quotes': shown_quotes,
-            'page_note': page_note(row, index, page_facts, 'code', shown_quotes),
+            'page_note': page_note(row, index, page_facts, 'code', shown_quotes, shown_reads),
             'decision': decision_json(decision),
             'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
                                                          withdrawn=withdrawn)}
@@ -1782,6 +1991,8 @@ def page_lines(round_, page_facts) -> dict:
                 ordered = sorted(words.items(), key=lambda item: (item[0] is not None, item[0] or 0))
                 out[row['line']] = {'possible': pagecheck.possible(note),
                                     'words': [[page, short] for page, short in ordered]}
+                if note.get('reads') is not None:  # release 4.7: each quote's second reading, which the PDF prints
+                    out[row['line']]['reads'] = list(note['reads'])
     return out
 
 
@@ -1806,14 +2017,23 @@ def quote_mark(round_) -> Optional[str]:
     printed them in earlier words and records no mark - or with words a later release rewrites is made again on its
     next request. It reads every line of the round, so an approved report printing only cited lines of a round with an
     uncited one is marked too, and made again once when those words change - the safe side. The round's own loaded
-    columns: no statement."""
+    columns: no statement. Release 4.7 (the owner's rule of 2026-12-19): VERBATIM_MARK follows those words when one of
+    those quotes is shown as stored by that rule (quote_verbatim: verbatim - the document's own words - where shown()
+    would change it), the only quote whose printed words differ from those a PDF stored before the rule printed, through
+    the filter - so such a PDF is made again once on its next request. Release 4.7's repair (R47DQ-CLIN-1, the lead's
+    D1154): never for a verbatim quote the filter leaves as it is, whose PDF printed the same words before ("cortical",
+    "fabled"): every other round's mark is as before, byte for byte."""
     if round_ is None:
         return None
     index = citation_index(round_)
-    if not any(quotes(row, index) and not cited(row, index) for row in [*line_rows(round_), *diagnosis_rows(round_)]):
+    uncited = [_quoted(row, index) for row in [*line_rows(round_), *diagnosis_rows(round_)] if not cited(row, index)]
+    if not any(found for found, _reads, _written in uncited):
         return None
     from . import physician_report  # here, not at the top: studio.physician_report reads this module
-    words = json.dumps(list(physician_report.quote_words()), ensure_ascii=False, separators=(',', ':'))
+    printed = list(physician_report.quote_words())
+    if any(True in written for _found, _reads, written in uncited):
+        printed.append(VERBATIM_MARK)
+    words = json.dumps(printed, ensure_ascii=False, separators=(',', ':'))
     return 'quotes-' + hashlib.sha256(words.encode('utf-8')).hexdigest()[:32]
 
 
@@ -2012,12 +2232,12 @@ def diagnosis_json(row, index, decision, can_review: bool, letter, reference, ti
     status = row.get('status')
     reason = ' '.join(part for part in (_shown_or(fable_result.reason_shown_first(row), ''),
                                         _shown_or(row.get('reason'), '')) if part)
-    shown_quotes = quotes(row, index)
+    shown_quotes, shown_reads, _written = _quoted(row, index)
     return {'line': row['line'], 'letter': letter, 'code': row['code'], 'title': title,
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
             'reason': reason, 'second_check': check_json(_reached_row(row, reach)),
             'question': _shown_question(row.get('question')), 'quotes': shown_quotes, 'reference': reference,
-            'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes),
+            'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes, shown_reads),
             'decision': decision_json(decision),
             'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
                                                          withdrawn=withdrawn)}

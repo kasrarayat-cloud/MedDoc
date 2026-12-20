@@ -2,8 +2,8 @@
 check's, CMS's base units, CPT Studio's reason first on a code row (S2's R3-CLIN-5), the reports' @5 and the Excel file's
 columns O to R - are an anesthesia round's alone. For a round of any of the six live categories (gastroenterology,
 neurosurgery, orthopedic-surgery, vascular-surgery-vein, bariatrics-weight-loss, ophthalmology-eyes) every customer
-surface is main 2a9ff087's for the same round. Each is rendered here twice - by main 2a9ff087's own modules
-(tests/support/main_2a9ff087.py: vendored, each pinned by its git blob id) and by this branch's - and compared:
+surface is main 09dee0ef's for the same round. Each is rendered here twice - by main 09dee0ef's own modules
+(tests/support/main_09dee0ef.py: vendored, each pinned by its git blob id) and by this branch's - and compared:
 - the draft and the approved PDF (their format labels included), the approved report's Excel file, record.json, the
   document's bundle (its zip, built in memory) and the practice export (every file of it): byte for byte;
 - the API's payload of the document (customer.encounter_json, which GET /api/encounters/<id> serves as JsonResponse) and
@@ -12,7 +12,7 @@ surface is main 2a9ff087's for the same round. Each is rendered here twice - by 
   code allows: the customer contract's closed world lists every key on every code row
   (ops/verification/customer-contract.json), and tests/test_anesthesia_surfaces.py, unchanged, holds the three null on a
   GI round's rows;
-- the page: tests/frontend/main_parity.test.cjs draws every customer fixture with main 2a9ff087's app.js and this
+- the page: tests/frontend/main_parity.test.cjs draws every customer fixture with main 09dee0ef's app.js and this
   branch's and compares the markup byte for byte.
 
 The rounds, in a practice of each live category: a DX round as combine stores one (release 3: its diagnoses, pointers,
@@ -31,9 +31,15 @@ defines absent from it); and an anesthesia round - marked as studio.jobs marks o
 from main's on every surface the comparison reads.
 
 S8's repair (the lead's D1176 (3), the rulings' Clarification 11), L3-A1: a report's state marks an anesthesia round's
-PDF content, so a PDF main's own exports.create made of an anesthesia round - release 4.6's web after a switch-back - is
+PDF content, so a PDF main's own exports.create made of an anesthesia round - release 4.7's web after a switch-back - is
 made again here, never answered as current; every other round's state carries no mark, and main's PDF of a live
 category's round is answered again as main answers it (AnesthesiaReportStateTests).
+
+Re-aimed by the merge of main's release 4.7 into the anesthesia build (the lead's D1180): the oracle is main 09dee0ef's
+code (release 4.7 - its code rows' page_note carries 'reads', its review page a second-reading line), where it was main
+2a9ff087's (release 4.6 with eyes); so a live category's round is held to main's surfaces as main now is, and a PDF
+main's own exports.create makes of an anesthesia round is release 4.7's - the release a switch-back from the anesthesia
+build returns to.
 
 Synthetic data only; nothing is sent.
 """
@@ -58,7 +64,7 @@ from studio import customer, exports, jobs, models, physician_report, physician_
 from studio.fable import prompts
 from studio.fable import result
 from tests.support import coding as f
-from tests.support import main_2a9ff087 as main
+from tests.support import main_09dee0ef as main
 from tests.support import rounds as r
 
 NOW = datetime(2026, 12, 20, 9, 30, tzinfo=dt_timezone.utc)
@@ -141,7 +147,7 @@ def same(test, ours: bytes, theirs: bytes, what: str):
     if ours == theirs:
         return
     at = next((n for n, (a, b) in enumerate(zip(ours, theirs)) if a != b), min(len(ours), len(theirs)))
-    test.fail(f"{what} is not main 2a9ff087's: {len(ours)} bytes against {len(theirs)}, first difference at byte {at}: "
+    test.fail(f"{what} is not main 09dee0ef's: {len(ours)} bytes against {len(theirs)}, first difference at byte {at}: "
               f'{ours[max(0, at - 60):at + 60]!r} against {theirs[max(0, at - 60):at + 60]!r}')
 
 
@@ -232,9 +238,9 @@ class LiveCategoryCase(TestCase):
 
 
 class OracleTests(LiveCategoryCase):
-    """The oracle is main 2a9ff087's own code, so a comparison with it is never a comparison with this branch."""
+    """The oracle is main 09dee0ef's own code, so a comparison with it is never a comparison with this branch."""
 
-    def test_the_oracle_is_main_2a9ff087s_own_files_and_code(self):
+    def test_the_oracle_is_main_09dee0efs_own_files_and_code(self):
         for name, blob in main.BLOBS.items():
             with self.subTest(name=name):
                 self.assertEqual(main.git_blob_id((main.FIXTURES / f'{name}.txt').read_bytes()), blob)
@@ -256,11 +262,11 @@ class OracleTests(LiveCategoryCase):
         self.assertIs(loaded['physician_report'].customer, loaded['customer'])
         self.assertIs(loaded['physician_xlsx'].physician_report, loaded['physician_report'])
         self.assertIs(loaded['record_bundle'].customer, loaded['customer'])
-        self.assertEqual(loaded['customer'].code_json.__code__.co_filename, 'main-2a9ff087 studio/customer.py')
+        self.assertEqual(loaded['customer'].code_json.__code__.co_filename, 'main-09dee0ef studio/customer.py')
 
 
 class LiveCategoryParityTests(LiveCategoryCase):
-    """Every live category's round, on every customer surface, is main 2a9ff087's (module docstring)."""
+    """Every live category's round, on every customer surface, is main 09dee0ef's (module docstring)."""
 
     def assert_main(self, enc, round_, membership, user, what):
         mine, main_ = surfaces(ours(), enc, round_, membership, user), surfaces(theirs(), enc, round_, membership, user)
@@ -393,7 +399,7 @@ class AnesthesiaRoundControlTests(LiveCategoryCase):
 
 class ExcelWorldsTests(LiveCategoryCase):
     """The approved Excel file's gate holds each writer's closed world (physician_xlsx.problems, the lead's D1152):
-    main 2a9ff087's A to N for every report but an anesthesia round's, A to R for that one - the round's own writer when
+    main 09dee0ef's A to N for every report but an anesthesia round's, A to R for that one - the round's own writer when
     the caller names it (exports.render_xlsx), else the world the file's used range names - and nothing of the other."""
 
     def files(self):
@@ -473,7 +479,7 @@ class PageParityTests(SimpleTestCase):
     (tests/test_frontend.py BrowserLogicTests) - every test it declares passed, none skipped or todo, the two
     comparisons among them by name."""
 
-    def test_every_fixture_is_drawn_as_main_2a9ff087_draws_it(self):
+    def test_every_fixture_is_drawn_as_main_09dee0ef_draws_it(self):
         node = shutil.which('node')
         if node is None:
             self.skipTest('node is not installed; the page parity test needs it')
@@ -488,8 +494,8 @@ class PageParityTests(SimpleTestCase):
         self.assertGreaterEqual(declared, 4)
         self.assertEqual((total('fail')[-1:], total('skipped')[-1:], total('todo')[-1:]), ([0], [0], [0]))
         self.assertEqual(total('pass')[-1:], [declared])
-        for name in ("every customer fixture's review page is main 2a9ff087's, byte for byte \\(D1152\\)",
-                     "every code row and every line's review-dialog detail is main 2a9ff087's, byte for byte "
+        for name in ("every customer fixture's review page is main 09dee0ef's, byte for byte \\(D1152\\)",
+                     "every code row and every line's review-dialog detail is main 09dee0ef's, byte for byte "
                      "\\(D1152\\)"):
             self.assertRegex(done.stdout, rf'(?m)^ok \d+ - {name}$')
 
@@ -497,15 +503,15 @@ class PageParityTests(SimpleTestCase):
 class AnesthesiaReportStateTests(LiveCategoryCase):
     """S8's repair, L3-A1 (the lead's D1176 (3); the rulings' Clarification 11): a report's state marks an anesthesia
     round's PDF content (customer.report_state's 'anesthesia': this release's anesthesia format, export@5), as releases
-    4.5, 4.6 and 4.7 each marked theirs - so after a switch-back and a return a PDF release 4.6 made of an anesthesia
+    4.5, 4.6 and 4.7 each marked theirs - so after a switch-back and a return a PDF release 4.7 made of an anesthesia
     round (export@4: no minutes, no anesthesia details, no CPT Studio reasons) is made again here, never answered as the
     current report, while this release's own copy is answered again while it is current. The refutation's probe
-    (build/s8/act/test_zz_lens_an8_probe.py.txt, LensReportReuseProbe) kept as a regression test: release 4.6's web is
-    main 2a9ff087's own exports.create (tests/support/main_2a9ff087.py). Every other round's state is main's - no
+    (build/s8/act/test_zz_lens_an8_probe.py.txt, LensReportReuseProbe) kept as a regression test: release 4.7's web is
+    main 09dee0ef's own exports.create (tests/support/main_09dee0ef.py). Every other round's state is main's - no
     mark -, so a live category's PDF main made is answered again here as main answers it; and an Excel file carries
     no mark (its writer decides it, D-X-29)."""
 
-    def test_l3_a1_a_pdf_release_4_6_made_of_an_anesthesia_round_is_made_again_here(self):
+    def test_l3_a1_a_pdf_release_4_7_made_of_an_anesthesia_round_is_made_again_here(self):
         ws = f.workspace('Synthetic anesthesia group', slug=f.ANESTHESIA)
         owner = f.member(ws, role=models.Membership.OWNER)
         membership = models.Membership.objects.get(user=owner, workspace=ws)
@@ -514,7 +520,7 @@ class AnesthesiaReportStateTests(LiveCategoryCase):
         for kind in (APPROVED, DRAFT):
             with self.subTest(kind=kind):
                 theirs = main.module('exports').create(enc, owner, kind, 'pdf', round_number=round_.number)
-                self.assertNotIn('Anesthesia: ', pdf_text(bytes(theirs.content)))  # release 4.6's: none of it
+                self.assertNotIn('Anesthesia: ', pdf_text(bytes(theirs.content)))  # release 4.7's: none of it
                 ours = exports.create(enc, owner, kind, exports.PDF, round_number=round_.number)
                 self.assertNotEqual(ours.pk, theirs.pk)
                 self.assertFalse(ours.reused)

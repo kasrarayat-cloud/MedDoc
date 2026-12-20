@@ -144,16 +144,19 @@ def _ts(value) -> str:
 
 def snapshot(encounter, round_, current, kind, user, now) -> dict:
     """Everything an export of ``round_`` shows, read from its stored rows (each line with its own decision). Release 2's
-    keys are read exactly as release 2 reads them; 'release_3' holds what release 3 adds (release_3_snapshot)."""
+    keys are read exactly as release 2 reads them; 'release_3' holds what release 3 adds (release_3_snapshot) - since
+    release 4.7's repair (R47DQ-CLIN-3, the lead's D1154) its 'verbatim' too: each line's decision for each quote it
+    shows (customer.quote_verbatim), made once, in the loop that reads the line, and printed by, never made again."""
     index = customer.citation_index(round_)
     approved = set(customer.approved_lines(round_, current))
-    items = []
+    items, written = [], []
     for row in customer.line_rows(round_):
         if kind == APPROVED and row['line'] not in approved:
             continue
         decision = current.get(row['line'])
         shown = customer.code_json(row, index, decision, can_review=False)
         items.append({**shown, 'decided': decision})
+        written.append(customer.quote_verbatim(row, index))
     context = round_.context if isinstance(round_.context, dict) else {}
     service_date = context.get('service_date')
     return {'kind': kind, 'title': encounter.title, 'round': round_.number,
@@ -163,7 +166,7 @@ def snapshot(encounter, round_, current, kind, user, now) -> dict:
             'generated_at': _ts(now), 'generated_by': user.label(), 'items': items,
             'questions': [item['text'] for item in customer.questions_json(round_)] if kind == DRAFT else [],
             'notes': customer.notes_json(round_) if kind == DRAFT else [],
-            'release_3': release_3_snapshot(encounter, round_, current, kind, items)}
+            'release_3': release_3_snapshot(encounter, round_, current, kind, items, written)}
 
 
 # --- release 3 (R3-17): what a report adds ---------------------------------------------------------------------------------
@@ -172,13 +175,19 @@ DIAGNOSIS_APPROVED = models.CodeDecision.APPROVE
 CORRECTED_EVENT = 'encounter.service_date_corrected'
 
 
-def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
+def release_3_snapshot(encounter, round_, current, kind, items, written) -> dict:
     """What a report of ``round_`` adds in release 3 (module docstring), from stored rows only:
 
         diagnoses   the page's diagnoses (customer.coded_round: letter, code, title, status, reason, second check,
                     question, quotes, the official-list note as the page computes it), each with its release in force,
                     its current decision ('decided') and whether a decision can hold it ('decidable'); the approved
-                    report keeps the approved ones only, lettered A.. among themselves in the coding review's order
+                    report keeps the approved ones only, lettered A.. among themselves in the coding review's order.
+                    Release 4.7's repair (R47DQ-CLIN-3): each with its 'verbatim' too, as 'verbatim' below
+        verbatim    release 4.7's repair (R47DQ-CLIN-3, the lead's D1154): ``written`` - for each of ``items``, the
+                    snapshot's code lines, in their order, customer.quote_verbatim of its stored row: for each quote the
+                    line shows, whether the page shows it as stored because it is the document's own text, verbatim.
+                    The PDF prints every quote by this decision, the page's own, and never makes it again (release 2's
+                    items keep release 2's keys, so it is carried here)
         lines       {line: {pointers, second, fact, chosen}} of each listed code line: its pointers and the second
                     check's where they differ, each {line, code, letter, approved} - approved false, in the approved
                     report, for a pointer to a diagnosis not approved, which prints "not approved"; code null for a
@@ -210,8 +219,18 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
     the corrected date's who and when are its audit row's actor and time."""
     view = customer.coded_round(round_, current, False, savepoint=True,
                                 page_facts=getattr(round_, 'page_facts', None))  # release 4.5: each line's note
+    # release 4.7's repair (R47DQ-CLIN-3): each diagnosis's 'verbatim', as the code lines' (``written``) - of the stored
+    # row coded_round showed it from (one diagnosis per stored row, in their order: read so, and refused otherwise, so no
+    # quote is ever printed by another quote's decision)
+    if len(written) != len(items):
+        raise ValueError("the code lines' decisions are not one per code line")
+    index = customer.citation_index(round_)
+    shown_from = list(zip(view.diagnoses, customer.diagnosis_rows(round_) if view.diagnoses else [], strict=True))
+    if any(item['line'] != row['line'] for item, row in shown_from):
+        raise ValueError('the diagnoses shown are not the stored rows, in their order')
     diagnoses = [{**item, 'release': view.releases.get(item['line']), 'decided': current.get(item['line']),
-                  'decidable': bool(decisions.decidable_code(item))} for item in view.diagnoses]
+                  'decidable': bool(decisions.decidable_code(item)), 'verbatim': customer.quote_verbatim(row, index)}
+                 for item, row in shown_from]
     approved = [item['line'] for item in diagnoses if item['decidable'] and item['status'] in decisions.DECIDABLE
                 and item['decided'] is not None and item['decided'].action == DIAGNOSIS_APPROVED]
     approved_set, approved_letters = set(approved), dict(zip(approved, customer.DIAGNOSIS_LETTERS))
@@ -262,7 +281,7 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         # the document; its state says which way, so the step's switch makes it again (D-X-84)
         offers = customer.answer_step(encounter.workspace)
     return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
-            'shown': shown, 'offers': offers, 'pages': customer.page_report(round_, view)}
+            'shown': shown, 'offers': offers, 'pages': customer.page_report(round_, view), 'verbatim': list(written)}
 
 
 def _offered_now(row, round_, found) -> bool:

@@ -1,5 +1,5 @@
 'use strict';
-// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-16: the build
+// CPT Studio customer page, drawn from the customer encounter contract (client contract customer-2026-12-18: the build
 // specification, sections 6 and 7, with the fix passes' line identity). Every code row is named by its line ("L1".."Ln",
 // "M1".."Mk"), never by its code alone: one code may stand on two lines. The review dialog, the reason it shows, the
 // buttons and every decision use the row's line and the number of the coding review the page shows; an Undo names the
@@ -29,7 +29,7 @@ const VIEW_URL = new RegExp(`^/api/encounters/${UUID_PART}/original\\?(?:[\\w.-]
 // The page tells the server which build of this page is asking. A server that no longer serves this build refuses the
 // call with a conflict status and {"error_code": "client_outdated"}, and the page asks the member to reload.
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-16';
+const CLIENT_VERSION = 'customer-2026-12-18';
 const OUTDATED_TEXT = 'CPT Studio was updated — reload the page to continue.';
 // What the page says when the server refuses a decision with a conflict status (the coding review the page shows, or a
 // line of it, is no longer the latest): nothing was recorded, and the page has read the document again.
@@ -1170,7 +1170,16 @@ function quotePage(quote) {
 }
 
 function quotesOf(code) {
-  return objects(code?.quotes).filter(quote => text(quote.text)).map(quote => ({ text: text(quote.text), page: quotePage(quote) }));
+  const reads = list(record(code?.page_note).reads);
+  return list(code?.quotes).map((quote, index) => [quote, reads[index]]).filter(([quote]) => objects([quote]).length && text(quote.text))
+    .map(([quote, read]) => ({ text: text(quote.text), page: quotePage(quote), ...(readWords(read) ? { read } : {}) }));
+}
+
+// Release 4.7: a quote's second reading of the page image (page_note.reads), in pagecheck.py's words (a pinned copy).
+const READ_PREFIX = 'Second reading of the page image: ';
+const READ_WORDS = { as_written: 'on the page', other_words: 'on the page in other words', not_on_page: 'not on the page', unreadable: 'unreadable here', not_read: 'not made' };
+function readWords(read) {
+  return typeof read === 'string' && Object.hasOwn(READ_WORDS, read) ? `${READ_PREFIX}${READ_WORDS[read]}` : '';
 }
 
 // One quoted passage of one row: the row's line (its place, for a row without one) and the passage's place in it.
@@ -1633,7 +1642,7 @@ function viewerPanel(doc) {
   } else if (kind === 'text') {
     frame = `<iframe id="documentViewer" class="viewer-frame" src="${escapeHtml(view)}" data-view-url="${escapeHtml(view)}" title="${label}" referrerpolicy="same-origin"></iframe>`;
   }
-  const marked = kind === 'none' ? '' : '<p class="viewer-mark" id="viewerMark" role="status" aria-live="polite"></p>';
+  const marked = kind === 'none' ? '' : '<p class="viewer-mark" id="viewerMark" role="status" aria-live="polite"></p><p class="viewer-read" id="viewerRead" hidden></p>';
   const page = kind === 'pdf' ? '<span class="viewer-page" id="viewerPage"></span>' : '';
   const zoom = kind === 'pdf' ? '<span class="viewer-zoom" id="viewerZoom" role="group" aria-label="Zoom" hidden>'
     + '<button type="button" class="zoom-button" data-zoom="out" aria-label="Zoom out" title="Zoom out">−</button>'
@@ -1647,7 +1656,8 @@ function viewerPanel(doc) {
 }
 
 function quoteBody(quote) {
-  return `<q class="quote-text">${escapeHtml(quote.text)}</q><span class="quote-page">${quote.page ? escapeHtml(`Page ${quote.page}`) : ''}</span>`;
+  const read = readWords(quote.read);
+  return `<q class="quote-text">${escapeHtml(quote.text)}</q><span class="quote-page">${quote.page ? escapeHtml(`Page ${quote.page}`) : ''}</span>${read ? `<span class="quote-read">${escapeHtml(read)}</span>` : ''}`;
 }
 
 function quotesLead(doc) {
@@ -3229,6 +3239,7 @@ function showQuote(key) {
   if (!found) return undefined;
   state.selectedQuote = key;
   markSelectedQuote();
+  setReadNote(found.quote);
   const element = $('#documentViewer');
   if (!element) return undefined;
   const kind = viewerKind(state.doc?.document);
@@ -3257,6 +3268,15 @@ function clearViewerMark() {
     paintFrame(frame);
   }
   setMarkNote('');
+  setReadNote(null);
+}
+
+// Release 4.7: the chosen quote's second reading, on its own line under the viewer's note.
+function setReadNote(quote) {
+  const note = $('#viewerRead'), read = readWords(quote?.read);
+  if (!note) return;
+  note.textContent = read ? `${read}.` : '';
+  note.hidden = !read;
 }
 
 function setMarkNote(message, missing = false) {
@@ -6041,6 +6061,8 @@ if (typeof module === 'object' && module.exports) {
     REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
     // D572
     progressButtons, specialtyNotice, CODE_IT, NOT_CODED_ASK,
+    // release 4.7
+    readWords, setReadNote, READ_PREFIX, READ_WORDS,
   };
 }
 if (typeof document !== 'undefined') boot();
