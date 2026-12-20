@@ -672,7 +672,10 @@ off (nothing else: no code, line, status, reason, practice, member, date or insu
   shown as "the system") shows no reading either - `reads` null and the note above, whatever the reading found, its
   status as stored - for the reading read the stored words, never the shown ones; nor does the PDF report print a
   reading's words after a quote the filter rewrote as it is printed (the lead's D1095, R47B-CLIN-1). The filter
-  itself is unchanged.
+  itself is unchanged. Since the owner's rule of 2026-12-19 a quote that is the document's own text, verbatim - word
+  for word inside a passage the API cited from the document in the same round, on its page - is never rewritten: the
+  page, the API, record.json and the PDF report show it as stored, so its line keeps its reading (ARCHITECTURE.md
+  5.10). `quotes` keeps its shape: `{text, page}`.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the

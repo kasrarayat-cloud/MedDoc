@@ -476,7 +476,9 @@ the PDF report (whose mark carries them); the console's round card shows its cou
 line's reading, and its runs are listed with their reconcile. Switched off (the settings' default) it sends nothing and
 every request and done write is as before. A line one of whose quotes the vendor-name filter (`customer.shown`)
 rewrote shows no reading on any surface, and the PDF report prints none after a quote the filter rewrote as it is
-printed (`physician_report.said`): the words shown are not the words read (the lead's D1095, R47B-CLIN-1).
+printed (`physician_report.said`): the words shown are not the words read (the lead's D1095, R47B-CLIN-1). Since the
+owner's rule of 2026-12-19 (section 5.10) a quote that is the document's own text, verbatim, is never rewritten, so it
+keeps its reading; a line with a quote still rewritten shows none, as before.
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line
@@ -622,7 +624,9 @@ before the display filter reads the text, so the filter reads what the reader se
 prints as U+FFFD - never as a look-alike or a compatibility form, which could change a number in a quotation or spell a
 name the filter has already read - and the report's review scope says so; right-to-left text is printed in its stored
 order, also said there. Every field the coding review wrote (reasons, second checks, questions, notes, its own
-quotations, modifiers) passes `customer.shown`, the filter every customer surface uses. A model family's name (Opus,
+quotations, modifiers) passes `customer.shown`, the filter every customer surface uses - but one of its quotations that
+is the document's own text, verbatim (`customer.verbatim`, section 5.10), which is printed as a citation is: as stored,
+cleaned only by the printing, never through `said`. A model family's name (Opus,
 Sonnet, Haiku) is replaced only where it continues a vendor's name ("Claude 3 Opus"); alone it is an ordinary or a
 clinical word (the OPUS trial, a MED-EL SONNET 2 processor).
 
@@ -634,7 +638,8 @@ parentheses or split by an invisible character after its vendor name, other mode
 company's product ("ChatGPT", "GPT4o"), and machinery words (a token count, a request id), which the customer scanner
 flags except inside a line's own quotation (the page serves it as a quote, and the scanner reads every quote as the
 document's words). A word the filter cannot tell from a vendor's name is replaced as on the page (the organ of Corti, a
-doctor named Claude), and numbers of one or two digits right after it, joined by dots, dashes or underscores, are read as
+doctor named Claude) - since the owner's rule of 2026-12-19 only where the quotation is not the document's text verbatim
+(section 5.10) - and numbers of one or two digits right after it, joined by dots, dashes or underscores, are read as
 its version ("Dr. Claude 2 polyps" reads "Dr. The system polyps", as on main; so does a small range after "organ of
 Corti"); a longer number is left (a CPT code, a date). A model family split by an invisible character after its vendor
 name, in any field (a modifier too), prints after "the system" (refutation rounds 4 and 5). The scanner
@@ -748,6 +753,26 @@ cited nothing for) is escaped and shown as written; a server-side filter (`custo
 names - the shared denylist's name rules, `ops/verification/customer-denylist.json` - with "the system" and changes
 nothing else. Codes, modifiers, statuses and the document's own cited passages are never touched. A platform
 operator's act reads as "CPT Studio" in the customer's activity.
+
+The document's own words (release 4.7; the owner's rule of 2026-12-19, "ok i jsut dont want customer or ppl knmwo
+whatagent we are use", the lead's D1148): the filter is for what CPT Studio and the coding review write, never for the
+document, so a quote CPT Studio has verified to be the document's own text, verbatim, is shown as stored on every
+surface - the page and the API, record.json, and the physician PDF, whose second pass (`physician_report.said`) never
+reads it. Verified means a line's citations (the passages the API located in the file, its `cited_text`, which no model
+writes - shown exactly since release 1), or one of the coding review's own quotes that lies inside a passage the API
+cited from the document in the same round (`customer.verbatim`): character for character - case, white space and
+invisible characters included -, as whole words (its first or last letter, digit or combining mark never runs on into
+the passage's, read past invisible format characters), on its own page (a text document's passages have none). Any
+other quote - reworded, re-spaced, a piece of a word, of another page, or written from nothing ("Reviewed by Claude")
+- passes the filter as before, and so does every reason, question, note, label, error and other text a model or CPT
+Studio writes. A quote verbatim is words the customer's own document holds, so it names nothing the document does not.
+Nothing else verifies a quote: not the second reading of a page image (`studio.quotecheck`, a model's reading, never a
+match with the file), nor the page check's facts, which hold no word - so a quote from a page the API could cite
+nothing of (a scan, drawn text) stays filtered, and a line holding such a rewritten quote keeps no reading
+(R47B-CLIN-1). The line's citation status, its notes and its PDF label are unchanged ("Quoted by the coding review, not
+matched to the file word for word" stays on every quote of an uncited line). A PDF stored before the rule that printed
+such a quote through the filter is made again once (`customer.quote_mark`'s `VERBATIM_MARK`). Display only: the quote
+check chooses its lines by their quotes' pages, and every request is built from the stored quotes.
 
 Release 3.1 (R4-7): the AMA's line - "CPT® is a registered trademark of the American Medical Association. ..." - is one
 constant, `studio/ama.py` `AMA_LINE`, printed by every surface that shows CPT® codes and copied by none: the customer
