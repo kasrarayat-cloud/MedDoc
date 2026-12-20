@@ -270,6 +270,51 @@ class ContractTests(unittest.TestCase):
         self.assertIn('model_id', found)
         self.assertEqual(sc.scan_json({'codes': [{'reason': 'Biopsies were taken (page 1).'}]}, ctx), [])
 
+    def test_the_model_words_repair_makes_decidable_a_diagnosiss_one_optional_key(self):
+        # the lead's D1212 (b): served on a diagnosis whose code the vendor-name filter rewrote, and on no other - so a
+        # key the node names beside its keys ("optional"), never among them, held to its node when present; read the
+        # same by both readers (ops/test_walk_contract.py) and by tests/frontend/app.test.cjs's
+        types = CONTRACT['types']
+        self.assertEqual(types['diagnosis']['optional'], {'decidable': 'boolean'})
+        self.assertNotIn('decidable', types['diagnosis']['keys'])
+
+        def optional(node):
+            if isinstance(node, dict):
+                if 'optional' in node:
+                    yield node['optional']
+                for value in node.values():
+                    yield from optional(value)
+            elif isinstance(node, list):
+                for value in node:
+                    yield from optional(value)
+        self.assertEqual(list(optional({key: value for key, value in CONTRACT.items() if key != 'about'})),
+                         [{'decidable': 'boolean'}])
+        item = {'line': 'D1', 'letter': 'A', 'code': 'The system', 'title': None, 'status': 'ready',
+                'status_label': 'Ready for approval', 'reason': 'Stated.',
+                'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None, 'quotes': [],
+                'reference': {'state': 'not_a_shape', 'text': 'Written as the system: not an ICD-10-CM code shape.',
+                              'checked_on_read': False},
+                'decision': None, 'allowed_actions': ['approve', 'reject'], 'page_note': None}
+        for decidable in ((), (('decidable', True),), (('decidable', False),)):
+            self.assertEqual(sc.shape_problems({**item, **dict(decidable)}, {'ref': 'diagnosis'}), [], decidable)
+        self.assertEqual(sc.shape_problems({**item, 'decidable': 'yes'}, {'ref': 'diagnosis'}),
+                         ['$.decidable: string where the contract has boolean'])
+        self.assertEqual(sc.shape_problems({**item, 'decidable': None}, {'ref': 'diagnosis'}),
+                         ['$.decidable: null where the contract has boolean'])
+        self.assertEqual(sc.shape_problems({**item, 'stored_code': 'x'}, {'ref': 'diagnosis'}),
+                         ['$.stored_code: not in the customer contract'])
+        code = {'line': 'L1', 'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
+                'status_label': 'Ready for approval', 'reason': '', 'second_check': {'agrees': True, 'reason': None},
+                'question': None, 'quotes': [], 'decision': None, 'allowed_actions': [], 'diagnoses': [],
+                'second_check_diagnoses': None, 'reference': None, 'page_note': None}
+        self.assertEqual(sc.shape_problems(code, {'ref': 'code'}), [])
+        self.assertEqual(sc.shape_problems({**code, 'decidable': True}, {'ref': 'code'}),
+                         ['$.decidable: not in the customer contract'])
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        self.assertNotIn('decidable', denylist['forbidden_keys'])
+        self.assertIn('a diagnosis whose code the vendor-name filter rewrote', CONTRACT['about'])
+        self.assertIn('"optional"', CONTRACT['about'])
+
 
 if __name__ == '__main__':
     unittest.main()

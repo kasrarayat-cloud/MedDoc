@@ -34,9 +34,13 @@ The repair after the item's one refutation (the lead's D1171), each test failing
 The repair after the repair's own refutation (the lead's D1212), each test failing at 45f7723a:
 
 - LEAK-1: a sentence's card names the words its source QUOTED through the filter too - they are not the writer's text
-  its Keep prints (sentence.writer_text, the card's detail: N1), which stays as written.
+  its Keep prints (sentence.writer_text, the card's detail: N1), which stays as written;
+- LOSS-1 and HOLD-4: a diagnosis is held by its STORED row's decidability - customer.diagnosis_json serves 'decidable'
+  only where the vendor-name filter rewrote its code - so every other diagnosis is served as before (its control, a
+  round with no vendor name, holds at 45f7723a too).
 
-(The page's K2 by status is app.test.cjs's.) The speech engine is the in-process fake; nothing is sent."""
+(The page's rule - K2 by status, and since D1212 by the stored code - is app.test.cjs's.) The speech engine is the
+in-process fake; nothing is sent."""
 import ast
 import csv
 import io
@@ -316,6 +320,64 @@ class DecisionTests(ModelWordsCase):
             sheets = ' '.join(book.read(name).decode('utf-8') for name in book.namelist() if name.endswith('.xml'))
         self.assertIn('The system', sheets)
         self.assertEqual(leaks(sheets), [])
+
+
+# --- the repair after the repair's refutation (the lead's D1212 (b)): a diagnosis held by its STORED code -------------
+
+@override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))
+class StoredCodeDecidableTests(ModelWordsCase):
+    """MW-R-LOSS-1 and MW-R-HOLD-4 (the lead's D1212 (b)): the page holds a diagnosis - "This code cannot be approved
+    here." - only where no decision can hold its STORED code (decisions.decidable_code, the fact the reports print by:
+    studio.exports' 'decidable'). A code the vendor-name filter rewrote is not the code stored, so such a diagnosis
+    carries 'decidable'; every other diagnosis is served exactly as before - the contract's listed keys alone - so a
+    round with no vendor name is unchanged, and the page measures its code as release 3 drew it (app.test.cjs)."""
+
+    def answer(self, enc, user):
+        response = self.client_for(user).get(f'/api/encounters/{enc.pk}')
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def test_decidable_is_served_where_the_filter_rewrote_the_code_and_nowhere_else(self):
+        enc = self.written(questions=[], diagnoses=[
+            r.diagnosis_row('D1', 'Claude', 'ready', reference=not_a_shape('Claude')),  # HOLD-4: 6 characters stored
+            r.diagnosis_row('D2', 'Claude Opus 4.5', 'needs_review', reference=not_a_shape('Claude Opus 4.5')),  # 15
+            r.diagnosis_row('D3', 'Gemini', 'needs_answer', question='Which site?', reference=not_a_shape('Gemini')),
+            r.diagnosis_row('D4', 'M54.50 or M54.59', 'needs_answer', question='Which low back pain code applies?',
+                            reference=not_a_shape('M54.50 or M54.59')),  # LOSS-1's: no name, served as stored
+            r.diagnosis_row('D5', 'R10.9 / R19.7', 'not_supported', reference=not_a_shape('R10.9 / R19.7')),
+            r.diagnosis_row('D6', 'K63.5', 'ready')])
+        listed = set(self.sc.CONTRACT['types']['diagnosis']['keys'])
+        for role, user, offered in (('reviewer', self.reviewer, ['approve', 'reject']), ('viewer', self.viewer, [])):
+            with self.subTest(role=role):
+                payload = self.answer(enc, user).json()
+                self.assertEqual(self.sc.shape_problems(payload, self.sc.CONTRACT['encounter']), [])
+                dx = {item['line']: item for item in payload['diagnoses']}
+                self.assertEqual([dx[line]['code'] for line in sorted(dx)],
+                                 ['The system'] * 3 + ['M54.50 or M54.59', 'R10.9 / R19.7', 'K63.5'])
+                self.assertEqual({line: item['decidable'] for line, item in dx.items() if 'decidable' in item},
+                                 {'D1': True, 'D2': False, 'D3': True})
+                self.assertEqual({line: sorted(set(item) - listed) for line, item in dx.items()},
+                                 {'D1': ['decidable'], 'D2': ['decidable'], 'D3': ['decidable'], 'D4': [], 'D5': [],
+                                  'D6': []})
+                # each decided on its stored code (HOLD-4's D1: offered to a reviewer, as before the filter)
+                self.assertEqual({line: item['allowed_actions'] for line, item in dx.items()},
+                                 {'D1': offered, 'D2': [], 'D3': [], 'D4': [], 'D5': [], 'D6': offered})
+
+    def test_a_round_with_no_vendor_name_carries_no_new_key_on_any_surface(self):
+        enc = self.written(questions=[], codes=[r.row('45385', 'ready', line='L1')], diagnoses=[
+            r.diagnosis_row('D1', 'K63.5', 'ready'),
+            r.diagnosis_row('D2', 'M54.50 or M54.59', 'needs_answer', question='Which low back pain code applies?',
+                            reference=not_a_shape('M54.50 or M54.59')),
+            r.diagnosis_row('D3', 'R10.9 / R19.7', 'not_supported', reference=not_a_shape('R10.9 / R19.7'))])
+        listed = sorted(self.sc.CONTRACT['types']['diagnosis']['keys'])
+        response = self.answer(enc, self.reviewer)
+        self.assertNotIn(b'decidable', response.content)
+        record = record_bundle.record_json(enc, self.membership)
+        self.assertNotIn('decidable', json.dumps(record))
+        for name, items in (('the API', response.json()['diagnoses']), ('record.json', record['document']['diagnoses']),
+                            ("record.json's round", record['rounds'][0]['diagnoses'])):
+            with self.subTest(surface=name):
+                self.assertEqual([sorted(item) for item in items], [listed] * 3)
 
 
 # --- D1154: the bulk upload's date card -----------------------------------------------------------------------------------

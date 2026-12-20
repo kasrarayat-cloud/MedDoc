@@ -2273,19 +2273,28 @@ def diagnosis_json(row, index, decision, can_review: bool, letter, reference, ti
     Release 3.2 (D-R32-5): its reason opens with CPT Studio's own (fable.result.reason_shown_first: the official list's
     sentence on a line the list held, or the sentence naming the code the coding review listed on a line that took the
     second check's code), then the coding review's reason as written - so the page, the reports and the exports, which
-    read this, show both. ``page_facts`` (release 4.5): the round's page check, for its ``page_note`` (code_json's)."""
+    read this, show both. ``page_facts`` (release 4.5): the round's page check, for its ``page_note`` (code_json's).
+    The model-words repair after its own refutation (the lead's D1212 (b): MW-R-LOSS-1, MW-R-HOLD-4): a diagnosis whose
+    code the vendor-name filter rewrote (shown_code: not the code stored, so its length no longer says whether a
+    decision holds it) also carries 'decidable' - whether a decision can hold its STORED code (decisions.decidable_code,
+    the fact the reports print by: studio.exports' 'decidable') - which the page holds it by; every other diagnosis is
+    served without it, as before, so a round with no vendor name is served byte for byte as it was."""
     status = row.get('status')
     reason = ' '.join(part for part in (_shown_or(fable_result.reason_shown_first(row), ''),
                                         _shown_or(row.get('reason'), '')) if part)
     shown_quotes, shown_reads, _written = _quoted(row, index)
-    return {'line': row['line'], 'letter': letter, 'code': shown_code(row['code']), 'title': title,
-            'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
-            'reason': reason, 'second_check': check_json(_reached_row(row, reach)),
-            'question': _shown_question(row.get('question')), 'quotes': shown_quotes, 'reference': reference,
-            'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes, shown_reads),
-            'decision': decision_json(decision),
-            'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
-                                                         withdrawn=withdrawn)}
+    code = shown_code(row['code'])
+    served = {'line': row['line'], 'letter': letter, 'code': code, 'title': title,
+              'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
+              'reason': reason, 'second_check': check_json(_reached_row(row, reach)),
+              'question': _shown_question(row.get('question')), 'quotes': shown_quotes, 'reference': reference,
+              'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes, shown_reads),
+              'decision': decision_json(decision),
+              'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
+                                                           withdrawn=withdrawn)}
+    if code != row['code']:  # the filter rewrote it (D1212 (b)): what a decision holds is read from the stored row
+        served['decidable'] = bool(decisions.decidable_code(row))
+    return served
 
 
 class CodedRound(NamedTuple):

@@ -300,7 +300,8 @@ const CONTRACT_DATE = new RegExp(CONTRACT.date_pattern);
 
 // Every place `value` departs from one node of ops/verification/customer-contract.json (its "about" says how a node
 // reads): a type name with an optional '?', {ref}, {enum}, {items}, {map} or {keys} - exactly these keys, at every
-// level - each nullable where it says so.
+// level, and any its "optional" names (the model-words repair, the lead's D1212 (b): a diagnosis's decidable), each of
+// its node - each nullable where it says so.
 function contractProblems(value, node, where) {
   if (typeof node === 'string') {
     const nullable = node.endsWith('?');
@@ -321,10 +322,13 @@ function contractProblems(value, node, where) {
   if (node.map) return isObject ? Object.entries(value).flatMap(([key, item]) => contractProblems(item, node.map, `${where}.${key}`)) : [`${where}: not an object`];
   if (!node.keys) return [`${where}: the contract node is not understood`];
   if (!isObject) return [`${where}: not an object`];
+  const optional = node.optional || {};
   const want = Object.keys(node.keys).sort();
-  const have = Object.keys(value).sort();
+  const have = Object.keys(value).filter(key => Object.hasOwn(node.keys, key) || !Object.hasOwn(optional, key)).sort();
   const keys = JSON.stringify(have) === JSON.stringify(want) ? [] : [`${where}: keys ${have.join(',')} are not ${want.join(',')}`];
-  return [...keys, ...want.filter(key => Object.hasOwn(value, key)).flatMap(key => contractProblems(value[key], node.keys[key], `${where}.${key}`))];
+  return [...keys, ...want.filter(key => Object.hasOwn(value, key)).flatMap(key => contractProblems(value[key], node.keys[key], `${where}.${key}`)),
+    ...Object.keys(optional).filter(key => Object.hasOwn(value, key) && !Object.hasOwn(node.keys, key))
+      .flatMap(key => contractProblems(value[key], optional[key], `${where}.${key}`))];
 }
 
 test('every customer fixture matches ops/verification/customer-contract.json exactly: its keys at every level and their types', () => {
@@ -10101,42 +10105,74 @@ test('R3: the diagnoses after the codes and never inside their list; each decide
 });
 
 // The model-words item (the owner's rule of 2026-12-19; the lead's D1160 point 4): a diagnosis's code of no ICD-10-CM
-// shape is shown through the vendor-name filter ("The system", longer than any code a decision holds), so the page's
-// mirror of what a decision holds no longer says it is held while the server offers to decide it
-test('The model-words item: a diagnosis the server offers to decide is never held, whatever the length of the code it shows', () => {
+// shape is shown through the vendor-name filter ("The system", not the code stored). The repair after the repair's own
+// refutation (the lead's D1212 (b), MW-R-HOLD-4): such a diagnosis carries the server's decidable - whether a decision
+// holds its STORED code - and the page holds it by that, never by the length of the code it shows
+test('The model-words item: a diagnosis whose stored code a decision holds is never held, whatever the length of the code it shows', () => {
   const offered = r3Doc();
-  offered.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status: 'needs_review', status_label: 'Needs your review' });
+  offered.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status: 'needs_review', status_label: 'Needs your review', decidable: true });
+  assert.deepEqual(contractProblems(offered, CONTRACT.encounter, 'offered'), [], "decidable: a diagnosis's optional key");
   const section = dom(render(offered)).one('#diagnosesSection');
   assert.ok(!section.all('.code-hint').some(line => line.text === 'This code cannot be approved here.'), 'held beside the buttons that decide it');
   assert.deepEqual(section.all('[data-decision]').filter(button => button.attr('data-line') === 'D1').map(button => button.attr('data-decision')), ['approve', 'reject']);
-  // offered nothing (a viewer, or a code no decision holds), a code longer than a decision holds is held, as before
-  const shown = r3Doc();
-  shown.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status: 'needs_review', status_label: 'Needs your review', allowed_actions: [] });
-  assert.ok(dom(render(shown)).one('#diagnosesSection').all('.code-hint').some(line => line.text === 'This code cannot be approved here.'));
+  // a stored code no decision holds is held, as is a code served as stored that is longer than a decision holds
+  for (const extra of [{ decidable: false }, {}]) {
+    const held = r3Doc();
+    held.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status: 'needs_review', status_label: 'Needs your review', allowed_actions: [], ...extra });
+    assert.ok(dom(render(held)).one('#diagnosesSection').all('.code-hint').some(line => line.text === 'This code cannot be approved here.'), JSON.stringify(extra));
+  }
 });
 
-// The model-words repair (the lead's D1171; the refutation's F-OVF-1 and decide-F1): K2 by status. A diagnosis awaiting
-// an answer, or not supported, says its status's own words (codeHint) whatever the length of the code it shows - a code
-// the name filter rewrote reads longer than any a decision holds - for a reviewer and a viewer alike; held stays only
-// where the line could otherwise be decided, and never beside the buttons that decide it (F-OVF-2's correction)
-test('The model-words repair: a diagnosis awaiting an answer or not supported says its own words, never "cannot be approved"', () => {
-  const hints = (status, label, extra = {}, reviewer = true) => {
+// The repair after the repair's own refutation (the lead's D1212 (b): MW-R-LOSS-1, MW-R-HOLD-4; D1171's F-OVF-1 kept): a
+// diagnosis is held - "This code cannot be approved here." - only where no decision holds its STORED code: on a row whose
+// code the vendor-name filter rewrote the server's decidable says so; every other row is served as before, without it,
+// its code shown the code stored, measured as release 3 drew it. Not held, it says its status's own words (codeHint). So
+// a round with no vendor name draws as release 4.7 drew it, the PDF agreeing (a diagnosis no decision holds prints the
+// same sentence), and a row the filter rewrote draws as release 4.7 drew it from its stored code.
+test("The model-words repair: a diagnosis is held by its stored code - the server's decidable where the filter rewrote it, else the code shown", () => {
+  const draw = (served, reviewer) => {
     const doc = r3Doc();
     doc.permissions.can_review = reviewer;
-    doc.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status, status_label: label, allowed_actions: [], ...extra });
+    doc.diagnoses[0] = r3Diagnosis('D1', 'A', served.code, { ...served, allowed_actions: reviewer ? served.allowed_actions : [] });
+    assert.deepEqual(contractProblems(doc, CONTRACT.encounter, served.code), []);
     const row = dom(render(doc)).one('#diagnosesSection').all('li.code-row').find(item => item.attr('data-line') === 'D1');
-    return row.all('.code-hint').map(line => line.text);
+    return { hints: row.all('.code-hint').map(line => line.text), buttons: row.all('[data-decision]').map(button => button.attr('data-decision')),
+      questions: row.all('.code-question').length };
   };
-  for (const reviewer of [true, false]) {
-    assert.deepEqual(hints('needs_answer', 'Needs your answer', {}, reviewer), ['Answer the question above to finish this code.'], `reviewer ${reviewer}`);
-    assert.deepEqual(hints('not_supported', 'Not supported', {}, reviewer), ['The document does not support this code, so it cannot be approved.'], `reviewer ${reviewer}`);
-    // where the line could otherwise be decided and nothing decides it, held, as before
-    assert.deepEqual(hints('needs_review', 'Needs your review', {}, reviewer), ['This code cannot be approved here.'], `reviewer ${reviewer}`);
-    assert.deepEqual(hints('ready', 'Ready for approval', {}, reviewer), ['This code cannot be approved here.'], `reviewer ${reviewer}`);
+  const HELD = ['This code cannot be approved here.'];
+  const ANSWER = ['Answer the question above to finish this code.'];
+  const UNSUPPORTED = ['The document does not support this code, so it cannot be approved.'];
+  const OFFERED = ['approve', 'reject'];
+  const ready = { status: 'ready', status_label: 'Ready for approval', allowed_actions: OFFERED };
+  const review = { status: 'needs_review', status_label: 'Needs your review', allowed_actions: OFFERED };
+  const asking = { status: 'needs_answer', status_label: 'Needs your answer', allowed_actions: [] };
+  const unsupported = { status: 'not_supported', status_label: 'Not supported', allowed_actions: [] };
+  // [what, the row as the server serves it to a reviewer (a viewer is offered no action), the reviewer's hints and
+  // buttons, the viewer's hints]
+  const rows = [
+    // LOSS-1: no name, so served as stored, without decidable - as release 4.7 drew them, the PDF agreeing
+    ['LOSS-1: a long code awaiting an answer', { code: 'M54.50 or M54.59', ...asking, question: 'Which low back pain code applies?' }, HELD, [], HELD],
+    ['LOSS-1: a long code not supported', { code: 'R10.9 / R19.7', ...unsupported }, HELD, [], HELD],
+    ['LOSS-1: a long code awaiting an answer, with no question', { code: 'M54.50 or M54.59', ...asking }, HELD, [], HELD],
+    // HOLD-4: stored 'Claude', shown 'The system' - a decision holds the stored code: offered to a reviewer, and no
+    // hint for a viewer, as release 4.7 drew it from 'Claude'
+    ['HOLD-4: a short stored code the filter rewrote, ready', { code: 'The system', ...ready, decidable: true }, [], OFFERED, []],
+    ['HOLD-4: needs review', { code: 'The system', ...review, decidable: true }, [], OFFERED, []],
+    // F-OVF-1 kept: its status's own words, for a reviewer and a viewer alike
+    ['F-OVF-1: awaiting an answer', { code: 'The system', ...asking, question: 'Which site?', decidable: true }, ANSWER, [], ANSWER],
+    ['F-OVF-1: not supported', { code: 'The system', ...unsupported, decidable: true }, UNSUPPORTED, [], UNSUPPORTED],
+    // a stored code no decision holds ('Claude Opus 4.5'), rewritten: held whatever its status, as the PDF prints it
+    ['a long stored code the filter rewrote, needs review', { code: 'The system', ...review, allowed_actions: [], decidable: false }, HELD, [], HELD],
+    ['a long stored code the filter rewrote, awaiting an answer', { code: 'The system', ...asking, decidable: false }, HELD, [], HELD],
+    // the controls: a real code awaiting an answer; a long code, ready
+    ['control: K63.5 awaiting an answer', { code: 'K63.5', ...asking, question: 'Q?' }, ANSWER, [], ANSWER],
+    ['control: a long code, ready', { code: 'M54.50 or M54.59', ...ready, allowed_actions: [] }, HELD, [], HELD],
+  ];
+  for (const [what, served, hints, buttons, viewer] of rows) {
+    const questions = served.question ? 1 : 0;
+    assert.deepEqual(draw(served, true), { hints, buttons, questions }, `${what}: a reviewer`);
+    assert.deepEqual(draw(served, false), { hints: viewer, buttons: [], questions }, `${what}: a viewer`);
   }
-  assert.deepEqual(hints('needs_review', 'Needs your review', { allowed_actions: ['approve', 'reject'] }), [], 'offered: no hint');
-  // a code a decision holds keeps its status's words too, as release 3 drew them
-  assert.deepEqual(hints('needs_answer', 'Needs your answer', { code: 'K63.5' }), ['Answer the question above to finish this code.']);
 });
 
 test('R3: a found passage, a conflict\'s option and an earlier answer\'s passage are found and shown as a code\'s are', () => {

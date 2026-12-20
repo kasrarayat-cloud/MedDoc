@@ -81,6 +81,28 @@ def practice_answer_keys(ident):
     return {'kind': 'practice', 'id': ident, 'quotes': [], 'reading': None, 'withdrawn': None, 'can_change': False}
 
 
+def diagnosis(line, letter, code, **extra):
+    """A diagnosis as studio.customer.diagnosis_json serves it (R3-15; release 4.5's page_note): the contract's keys,
+    and - where ``extra`` names it - the model-words repair's decidable (the lead's D1212 (b)), a diagnosis's one
+    optional key: served where the vendor-name filter rewrote its code, and on no other diagnosis."""
+    return {'line': line, 'letter': letter, 'code': code, 'title': None, 'status': 'needs_review',
+            'status_label': 'Needs your review', 'reason': 'Stated.',
+            'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None,
+            'quotes': [{'text': 'A synthetic quoted passage.', 'page': 1}],
+            'reference': {'state': 'not_a_shape', 'text': 'Written as the system: not an ICD-10-CM code shape.',
+                          'checked_on_read': False},
+            'decision': None, 'allowed_actions': ['approve', 'reject'], 'page_note': None, **extra}
+
+
+def encounter_with_diagnoses():
+    """encounter() with three diagnoses: two whose code the filter rewrote (decidable true; false, offering nothing)
+    and one served as stored, without the key."""
+    return mutated(encounter, lambda e: e.update(diagnoses=[
+        diagnosis('D1', 'A', 'The system', decidable=True),
+        diagnosis('D2', 'B', 'The system', decidable=False, allowed_actions=[]),
+        diagnosis('D3', 'C', 'K63.5')]))
+
+
 def code_row(code, status, line, **extra):
     row = {'code': code, 'units': 1, 'modifiers': [], 'status': status, 'status_label': 'Ready for approval',
            'reason': f'{code} is documented.', 'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None,
@@ -184,6 +206,8 @@ def conforming():
     """[schema, value] pairs: each kind as served, and what the contract allows to be null, null."""
     return [['encounter', encounter()], ['session', session()], ['list', listing()],
             ['encounter', mutated(encounter, lambda e: e.update(round=None, codes=[], reports=[]))],
+            # the model-words repair (the lead's D1212 (b)): diagnoses with the one optional key, and one without it
+            ['encounter', encounter_with_diagnoses()],
             # release 4: the session with billing on, and each billing answer
             ['session', mutated(session, lambda s: s.update(billing=billing_session()))],
             ['session', mutated(session, lambda s: s.update(billing={
@@ -267,6 +291,12 @@ def cases():
             ['billing_method', {'billing': None, 'message': 'x'}],
             ['billing_refused', {'error': 'x', 'details': {'billing': 'paused'}}],
             ['billing_refused', {'error': 'x', 'details': {}}]]
+    # the model-words repair (the lead's D1212 (b)): the optional key of another type, null where none is allowed, on a
+    # node that names no optional key (a code row), and a key the diagnosis names nowhere beside it
+    out += [['encounter', mutated(encounter_with_diagnoses, lambda e: e['diagnoses'][0].update(decidable='yes'))],
+            ['encounter', mutated(encounter_with_diagnoses, lambda e: e['diagnoses'][1].update(decidable=None))],
+            ['encounter', mutated(encounter_with_diagnoses, lambda e: e['codes'][0].update(decidable=True))],
+            ['encounter', mutated(encounter_with_diagnoses, lambda e: e['diagnoses'][2].update(stored_code='x'))]]
     return out
 
 
