@@ -150,7 +150,8 @@ def _decisions(round_) -> list:
     customer.decision_json (id, action, who, when, note)."""
     rows = Decision.objects.filter(encounter_id=round_.encounter_id, round_id=round_.pk).select_related(
         'reviewer').order_by('sequence')
-    return [{'line': row.line, 'code': row.code, **customer.decision_json(row)} for row in rows]
+    # the model-words item: a decision's code is its line's, shown as the page shows that line's (customer.shown_code)
+    return [{'line': row.line, 'code': customer.shown_code(row.code), **customer.decision_json(row)} for row in rows]
 
 
 def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=frozenset(), user=None,
@@ -387,6 +388,9 @@ def _audit_trail(workspace) -> list:
     for row in rows:
         data = row.data if isinstance(row.data, dict) else {}
         by = row.actor.label() if row.actor_id in members else customer.OPERATOR
+        if row.event == 'decision.recorded' and isinstance(data.get('code'), str):
+            # the model-words item: a decision's code as the page and the activity name it (customer.shown_code)
+            data = {**data, 'code': customer.shown_code(data['code'])}
         if row.event.startswith('billing.') and 'requested_by' in data:
             hidden = ('requested_by', 'reason') if row.event == 'billing.credit_limit_changed' else ('requested_by',)
             data, by = {key: value for key, value in data.items() if key not in hidden}, customer.OPERATOR

@@ -2001,9 +2001,15 @@ def date_read_json(encounter, waiting=None, closed=None) -> dict:
              if isinstance(item, dict) and isinstance(item.get('date'), str) and isinstance(item.get('quote'), str)]
     for item in found:  # what a read wrote of the date's event: through the customer's display filter
         item['event'] = shown(item['event'])
+        # the model-words item (the lead's D1154 and D1160 point 4): the words a read quotes are its own - read A's
+        # matched to the PDF's text with case and compatibility forms folded, B's and the referee's possibly placed by
+        # the page they name alone, so never VERIFIED in the owner's sense (the document's text, verbatim) - likewise
+        item['quote'] = shown(item['quote'])
     suggested = read.get('suggested') if isinstance(read.get('suggested'), dict) else None
     if suggested is not None and isinstance(suggested.get('why'), str):  # the referee's own sentence, likewise
         suggested = {**suggested, 'why': shown(suggested['why'])}
+    if suggested is not None and isinstance(suggested.get('quote'), str):  # and the words it offers the date from
+        suggested = {**suggested, 'quote': shown(suggested['quote'])}
     reads = [name for name in read.get('reads') or [] if name in READS] if source in (AGREED, REFEREE) else []
     reason = read.get('reason') if isinstance(read.get('reason'), str) and source is None else None
     # a closed practice's waiting file waits for 'closed', whatever else stopped its date: nothing is read again or
@@ -2026,7 +2032,8 @@ def date_read_json(encounter, waiting=None, closed=None) -> dict:
             # more (drawn_from; the lead's D820 (3))
             'turns': turns(values),
             'copy': copy,
-            'quote': read.get('quote') if isinstance(read.get('quote'), str) and source != PERSON else None,
+            # the words a settled date was read from: a read's own (the model-words item), through the filter too
+            'quote': shown(read.get('quote')) if isinstance(read.get('quote'), str) and source != PERSON else None,
             'page': read.get('page') if type(read.get('page')) is int and 0 < read['page'] <= MAX_PAGE and source != PERSON else None,
             'reads': reads,
             'reason': reason,

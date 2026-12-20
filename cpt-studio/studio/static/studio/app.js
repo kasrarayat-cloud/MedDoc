@@ -1994,7 +1994,8 @@ function diagnosisRow(item, doc, position) {
   const question = text(item.question);
   const actions = allowedActions(item, doc);
   const note = text(record(item.reference).text);
-  const held = !decision && !(typeof item.line === 'string' && LINE.test(item.line) && String(item.code).length <= CODE_CHARS);
+  // never held while it may be decided (a code the name filter rewrote reads longer)
+  const held = !decision && !actions.length && !(typeof item.line === 'string' && LINE.test(item.line) && String(item.code).length <= CODE_CHARS);
   return `<li class="code-row" id="code-${rowKey(rowRef(item, position, doc))}" tabindex="-1" data-code="${escapeHtml(item.code)}" data-line="${escapeHtml(lineOf(item, doc))}" data-status="${escapeHtml(codeStatus(item).key)}"${decision ? ` data-decision="${escapeHtml(decision.action)}"` : ''}>`
     + `<div class="code-head"><span class="code-number">${escapeHtml(`${text(item.letter) ? `${item.letter} ` : ''}${item.code}`)}</span><span class="code-units">${escapeHtml(text(item.title))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
     + (note ? `<p class="code-check dx-note">${icon('info')}<span>${escapeHtml(note)}</span></p>` : '')

@@ -10100,6 +10100,21 @@ test('R3: the diagnoses after the codes and never inside their list; each decide
   assert.ok(dom(render(held)).one('#diagnosesSection').all('.code-hint').some(line => line.text === 'This code cannot be approved here.'));
 });
 
+// The model-words item (the owner's rule of 2026-12-19; the lead's D1160 point 4): a diagnosis's code of no ICD-10-CM
+// shape is shown through the vendor-name filter ("The system", longer than any code a decision holds), so the page's
+// mirror of what a decision holds no longer says it is held while the server offers to decide it
+test('The model-words item: a diagnosis the server offers to decide is never held, whatever the length of the code it shows', () => {
+  const offered = r3Doc();
+  offered.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status: 'needs_review', status_label: 'Needs your review' });
+  const section = dom(render(offered)).one('#diagnosesSection');
+  assert.ok(!section.all('.code-hint').some(line => line.text === 'This code cannot be approved here.'), 'held beside the buttons that decide it');
+  assert.deepEqual(section.all('[data-decision]').filter(button => button.attr('data-line') === 'D1').map(button => button.attr('data-decision')), ['approve', 'reject']);
+  // offered nothing (a viewer, or a code no decision holds), a code longer than a decision holds is held, as before
+  const shown = r3Doc();
+  shown.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status: 'needs_review', status_label: 'Needs your review', allowed_actions: [] });
+  assert.ok(dom(render(shown)).one('#diagnosesSection').all('.code-hint').some(line => line.text === 'This code cannot be approved here.'));
+});
+
 test('R3: a found passage, a conflict\'s option and an earlier answer\'s passage are found and shown as a code\'s are', () => {
   const saved = app.state.doc;
   try {
