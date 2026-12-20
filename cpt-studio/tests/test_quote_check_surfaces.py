@@ -312,14 +312,16 @@ class ReportTests(TestCase):
 
     def test_no_reading_follows_a_quote_the_name_filter_rewrote_in_print(self):
         # R47B-CLIN-1 (the lead's D1095): L1's quote is rewritten by the page's own filter (customer._quoted: no
-        # reading on the line); L2's only as the PDF prints it - an invisible character splits the name, so the page
-        # shows the stored words and their reading, and the printing joins the name up and rewrites it (said's second
-        # pass): neither printed quote is followed by a reading's words, each by its page's short words instead; L3's is
+        # reading on the line); so is L2's, whose name an invisible character splits - since release 4.7's repair
+        # (DQLE-2, the lead's D1154) the page reads the name as it is drawn, as the PDF's printing always did (said's
+        # second pass), where it showed the stored words and their reading before: neither quote is followed by a
+        # reading's words, on the page or in print, each by its page's short words instead; L3's is
         rows = [row('45385', 'ready', [('The organ of Corti was examined.', 2)], read('as_written'), line='L1'),
                 row('45380', 'ready', [('Dr. Cl\u200baude Martin saw the patient.', 4)], read('as_written'), line='L2'),
                 row('45378', 'ready', [('Made-up c.', 3)], read('as_written'), line='L3')]
         index = customer.citations_index({})
-        self.assertEqual(customer.quote_reads(rows[1], index), ['as_written'])  # the page shows the stored words
+        self.assertEqual(customer.quotes(rows[1], index), [{'text': 'Dr. The system Martin saw the patient.', 'page': 4}])
+        self.assertIsNone(customer.quote_reads(rows[1], index))  # the page rewrites it too now: no reading
         snap, pdf = doubled(FACTS, rows=rows, citations={})
         text = flat(pdf)
         self.assertIn('The organ of the system was examined.', text)  # the filter, as before
