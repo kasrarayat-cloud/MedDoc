@@ -2675,9 +2675,15 @@ ICD-10-CM text the owner's D568 asks for - retrieved, never ruled (`studio.refer
 Guidelines' sections D569 names, word for word from CMS's PDF of the release's fiscal year (committed under
 `studio/reference/guidelines/`, each file naming its source by url and sha256); and, for every diagnosis the first coder
 proposed whose code the release's list holds, the Tabular List's notes on its code's chain. The Alphabetic Index entry a
-diagnosis was coded from is not given - its lookup is deferred from release 4.1 (the lead's D592, D-R41-6 as amended),
-and the reader names none. The Tabular notes come from CMS's Table-and-Index archive of the release in force (its
-Tabular List alone is read), which the `icd10cm-tables` phase places in the files volume as `reference/<sha256>.zip`,
+diagnosis was coded from is not asked for - that lookup is deferred from release 4.1 (the lead's D592, D-R41-6 as
+amended), and the reader names none. Since release 4.7 (the ICD-10-CM Index, the lead's D1118 slices 1 and 2, D1149)
+the checker is given, after each diagnosis's Tabular part, the Alphabetic Index lines that name its code - or the codes
+below it, or the nearest code above it - found from the code the list holds, never from the reader's words: the
+archive's four Index files compiled with no model (`studio.reference.icd10cm_index`) and given only when the compiled
+tree's sha256 is its pin (`icd10cm_index.COMPILED`); an archive without them, or one whose compiled tree is not its pin,
+gives the Tabular notes alone. Both come from CMS's Table-and-Index archive of the release in force (its Tabular List
+and its four Index files are read), which the `icd10cm-tables` phase places in the files volume as
+`reference/<sha256>.zip`,
 **before `app`**, and after `db`, whose files volume it copies into (it refuses, copying nothing, until that volume is
 there as CPT Studio's: a copy made first would have docker create an unlabelled volume of that name, which `db` then
 refuses):
@@ -2693,11 +2699,16 @@ inside it, whatever its file name - this host keeps them as `cms-historical-2026
 command above finds all three as they are (the refutation's INST-1); a link is not followed, and only a file of a
 pinned size is read - one this user cannot read is skipped, and named if a pin is then held by no readable file. A pin
 no file holds refuses the phase and nothing is copied. The worker reads a release's archive
-once a process, only the release in force on a round's date, its Tabular List alone: about a second and some 100 MB
+once a process, only the release in force on a round's date. Its Tabular List alone took about a second and some 100 MB
 above the worker's own, measured on the FY2026-April archive with the worker's imports (one read 213 MB at its peak,
-all three releases held 288 MB, of the worker's 1,536 MB then - 2,560 MB since release 4.6, D1097); threads that
-reach it together wait for that one read
-(INST-4). It holds the archive to its sha256 again; with no archive installed, or one not the pinned file, the checker
+all three releases held 288 MB, of the worker's 1,536 MB then - 2,560 MB since release 4.6, D1097); with its Index
+compiled too (release 4.7) a read takes about 8 s and some 190 MB above the worker's own - measured 2026-12-20 with
+the release's code on the three pinned archives: 7.6 to 8.4 s, +186 MiB held and +204 MiB at its peak for one release,
+all three held +410 MiB, where the same probe gave the Tabular List alone 1.2 to 1.4 s, +100 MiB and +186 MiB.
+Threads that reach it together wait for that one read
+(INST-4), and a thread whose round needs another release waits for each read in front of it under the same lock:
+about 25 s behind all three, once a process. It holds the archive to its sha256 again; with no archive installed, or
+one not the pinned file, the checker
 is given the guidelines alone, under a heading that names them alone (INST-2), and an archive placed later - this
 phase rerun under a running worker - is read on the next round, never "not installed" for the life of the process
 (INST-3). A release added later needs its archive pinned here and in the module's `TABLES`, and its fiscal

@@ -170,9 +170,11 @@ DX_LISTS_INSTALLED = 'installed'
 DX_LISTED_STATES = ('valid', 'header')
 # Release 4.1 (D-R41-6 as amended (d); the refutation's ID-2 and INST-3): the key of diagnosis_reference under which a
 # round coded with ICD10=checker keeps, while it is coded, what its official ICD-10-CM block was first built with -
-# {'tables': the Table-and-Index archive's sha256 when the block was given its Tabular notes, else None} - written on
+# {'tables': the Table-and-Index archive's sha256 when the block was given its Tabular notes, else None; 'index' (the
+# ICD-10-CM Index, D1118): the compiled Index's sha256 when the block was given its Index parts, else None} - written on
 # the pass that first builds it, so every later pass that can send its checker (a Resume, a requeue: each comes before
-# the round's final record) rebuilds the request first built whatever was installed since (R3-6). The final record
+# the round's final record) rebuilds the request first built whatever was installed since (R3-6): a kept entry with no
+# 'index' (a round first built before the Index was given) is rebuilt without it. The final record
 # (_diagnosis_fields) keeps D-X-81's shape, as pinned; what the checker was sent stays in its own stored request.
 DX_OFFICIAL = 'official'
 
@@ -211,6 +213,14 @@ STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead t
 # threshold there). With the converter's queue wait in place of CONVERT_SECONDS those sums are 8,175 s and
 # 8,655 s, the second past CODE_STALE_SECONDS_QUOTE_CHECK: release 4.6's known limit above, with the same reason it
 # has no practical effect.
+# Release 4.7's assembly (the ICD-10-CM Index, D1118's slices 1 and 2; D1149): the Index adds no send and no purpose,
+# so every sum above is a round's sends as it was; what it adds is the checker's archive read, its Index compiled with
+# its Tabular List (studio.reference.icd10cm_official.tables: once a process and release, under one lock), measured
+# 2026-12-20 at 7.6 to 8.4 s a release on the three pinned archives (the Tabular List alone 1.2 to 1.4 s), so a thread
+# queued behind all three reads waits about 25 s, once in a worker's life - counted in no sum here, as the Tabular
+# read's second never was. Added to them: 8,170 s at 8 with the switch on, under CODE_STALE_SECONDS_QUOTE_CHECK (the
+# installer writes it on); 7,210 s at 8 with it off, 10 s past CODE_STALE_SECONDS - a known limit with release 4.6's
+# reason above, and no practical effect; and the stop timeout's coder stage, 2 x 960 + 70 + 25 s, inside STOP_SECONDS.
 # A date job's own threshold (settings.STALE_RUNNING_SECONDS) is unchanged: its PDF read may now wait one page check's
 # child (at most 45 s) for the turn, and a job a thread of this process runs is never swept anyway (_live). Never below
 # the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py
@@ -1712,8 +1722,10 @@ def _with_official(facts: str, round_, reader, icd10, lookup: dict) -> str:
         found = _kept_tables(kept, release) if rows else None
     else:
         found = _icd10_tables(release) if rows else None
+        index = found.get('index') if found is not None else None
         _update_round(round_, diagnosis_reference={
-            **stored, DX_OFFICIAL: {'tables': found['sha256'] if found is not None else None}})
+            **stored, DX_OFFICIAL: {'tables': found['sha256'] if found is not None else None,
+                                    'index': index.sha256 if index is not None else None}})
     block = _icd10_official(rows, release, date.fromisoformat(day), found)
     return '\n\n'.join(part for part in (facts, block) if part)
 
@@ -1722,7 +1734,9 @@ def _kept_tables(kept: dict, release: str):
     """The archive a round's official block was first built with (``kept``, its DX_OFFICIAL entry): None when it was
     built without one, whatever is installed now; else the archive of ``release`` - the release the round's kept first
     lookup found in force, the same on every pass - as read now, which must be that one: KeptTablesChanged when it is
-    not installed as kept (fail closed)."""
+    not installed as kept (fail closed). Its compiled Index (the ICD-10-CM Index, D1118) as kept too: left out when the
+    block was first built without it (its 'index' None, or no 'index' - a round first built before the Index was given),
+    else the one compiled now, which must be that one (KeptTablesChanged when it is not)."""
     sha256 = kept.get('tables')
     if sha256 is None:
         return None
@@ -1730,6 +1744,12 @@ def _kept_tables(kept: dict, release: str):
     if found is None or found.get('sha256') != sha256:
         raise KeptTablesChanged(f'the Table-and-Index archive of {release} this round was first built with is not '
                                 'installed as it was')
+    index = kept.get('index')
+    if index is None:
+        return {**found, 'index': None}
+    if found.get('index') is None or found['index'].sha256 != index:
+        raise KeptTablesChanged(f'the ICD-10-CM Index of {release} this round was first built with is not compiled as '
+                                'it was')
     return found
 
 

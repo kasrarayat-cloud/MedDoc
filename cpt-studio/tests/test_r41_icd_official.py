@@ -38,9 +38,14 @@ The refutation's repair (REPAIR-1), each test failing first on 73ede8cab:
   block, so it never fails on an archive it would not send - gone, or unreadable once (the CMS facts' kept sources
   likewise: tests/test_cms_facts.py).
 
-The Table-and-Index archive is a subset of CMS's FY2026-April one - its Tabular List alone (tests/fixtures/icd10cm_tables,
-whole elements, MANIFEST.json naming the source's sha256) -, zipped here under the official member name and pinned for
-the test as icd10cm_official.TABLES pins the real ones. Synthetic answers; nothing reaches the network."""
+The Table-and-Index archive is a subset of CMS's FY2026-April one (tests/fixtures/icd10cm_tables, whole elements,
+MANIFEST.json naming the source's sha256), zipped here under the official member names and pinned for the test as
+icd10cm_official.TABLES pins the real ones - its compiled Index too, as icd10cm_index.COMPILED pins the real ones
+(FIXTURE_COMPILED). The ICD-10-CM Index build (D1113, D1118's slices 1 and 2) returns the Index to the checker, read from
+each listed code, never from the reader's words: the fixture holds the Index's four files again, every case's block is
+headed as giving the Index's parts after the Tabular notes (INDEX_HEADING), and the deferral's tests now hold that the
+reader still names no entry and that one it writes anyway changes nothing the checker is given
+(tests/test_icd10cm_index.py holds the Index itself). Synthetic answers; nothing reaches the network."""
 import errno
 import hashlib
 import importlib
@@ -61,6 +66,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from studio import jobs, models
 from studio.fable import client as fable_client
 from studio.fable import prompts
+from studio.reference import icd10cm_index
 from tests import test_r3_dx_job as dxjob
 from tests.support import coding as f
 from tests.support import rounds as r
@@ -82,7 +88,19 @@ NOTES_HEADING = ("Official ICD-10-CM text for the date of service {day} (CMS's o
                  "{release}): the Official Guidelines' sections below, then, for each of the first coder's diagnoses "
                  "whose code this release's list holds, the Tabular List's instructional notes on its code under its "
                  "line, or a line saying they are not given - reference, not advice.")
+INDEX_HEADING = ("Official ICD-10-CM text for the date of service {day} (CMS's own words; the release in force, "
+                 "{release}): the Official Guidelines' sections below, then, for each of the first coder's diagnoses "
+                 "whose code this release's list holds, the Tabular List's instructional notes on its code under its "
+                 "line, or a line saying they are not given; then, for each of them, the Alphabetic Index lines that "
+                 "name its code - or, where none does, the nearest code above it in the Tabular List - each with its "
+                 "main term and every level down to it, its sibling subterms and every subterm below it (the line "
+                 "itself marked *), cross-references in the Index's words with what each names in brackets, or a line "
+                 "saying they are not given - reference, not advice.")
 QUESTIONS_START = "The first coder's questions (JSON):"
+# the fixture's compiled Index (studio.reference.icd10cm_index.compile_members over its four Index files and its
+# Tabular List), pinned for the fixture archive as icd10cm_index.COMPILED pins the real archives' (D1118, slice 1)
+FIXTURE_COMPILED = 'e926de985a674772c1528900afb0ee31351b7db64a31f5bd76cfc74702d65d82'
+INDEX_KINDS = ('tabular', 'index', 'eindex', 'neoplasm', 'drug')
 # what the deferred Index lookup wrote (73ede8cab's INDEX_HEAD, INDEX_NONE, SEVERAL and its cross-reference lines)
 INDEX_WORDS = ('entry the first coder named', 'the first coder named no Index entry', 'seeAlso:', 'see: ',
                'Several main terms begin', 'Neoplasm Table')
@@ -96,12 +114,12 @@ def official():
         return None
 
 
-def fixture_zip() -> bytes:
+def fixture_zip(kinds=INDEX_KINDS) -> bytes:
     """The fixture's members under CMS's own names, zipped with a fixed time (the same bytes every run): its Tabular List
-    - and, on a tree whose fixture still holds the Index's parts (73ede8cab's, for the failing-first runs), those too."""
+    and the Index's four files (``kinds``: the Tabular List alone for an archive that holds no Index)."""
     out = io.BytesIO()
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
-        for kind in [kind for kind in ('tabular', 'index', 'eindex', 'neoplasm') if (FIXTURE / f'{kind}.xml').exists()]:
+        for kind in [kind for kind in kinds if (FIXTURE / f'{kind}.xml').exists()]:
             info = zipfile.ZipInfo(f'Table and Index/icd10cm_{kind}_2026.xml', date_time=(2026, 1, 1, 0, 0, 0))
             archive.writestr(info, (FIXTURE / f'{kind}.xml').read_bytes())
     return out.getvalue()
@@ -184,7 +202,8 @@ BEYOND = {
                                                        'section I.C.20: 20. Chapter 20']),
 }
 # the Index entries 73ede8cab's reader named for the eleven cases (its CASES), and the decisive Index text the deferred
-# lookup gave: a reader that still writes one gives the checker none of it
+# lookup gave (kept as the record of it; the Index's lines now reach the checker read from the code, D1118, so a reader
+# that still writes an entry changes nothing the checker is given: IndexLookupDeferredTests)
 NAMED = {'M47.12': 'Spondylosis, with, myelopathy', 'M48.02': 'Stenosis, spinal, cervical region', 'L84': 'Corn',
          'K64.4': 'Tag, hemorrhoidal', 'Z12.11': 'Screening, neoplasm, colon', 'R97.8': 'Elevated, elevation, tumor marker',
          'Z98.62': 'Status, angioplasty, peripheral', 'W19.XXXA': 'Fall, falling', 'Z51.0': 'Encounter, radiation therapy',
@@ -211,10 +230,20 @@ class OfficialRoundCase(dxjob.DiagnosisJobCase):
         self.enterContext(override_settings(STATE_DIR=Path(state.name)))
         if self.module is not None:
             self.enterContext(mock.patch.dict(self.module.TABLES, {'FY2026-April': self.pin}, clear=True))
+            self.enterContext(mock.patch.dict(icd10cm_index.COMPILED, {self.pin['sha256']: FIXTURE_COMPILED}))
             self.module.tables.cache_clear()
             self.addCleanup(self.module.tables.cache_clear)
         models.DiagnosisRelease.objects.create(**RELEASE)
         self.check = self.patch('_icd10_check', listed_in('FY2026-April'))
+
+    def install(self, data: bytes) -> None:
+        """``data`` installed and pinned as the release's archive in place of the fixture's (its compiled Index, when it
+        holds one, pinned as FIXTURE_COMPILED), the cache forgotten."""
+        self.pin = {**self.pin, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+        (Path(settings.STATE_DIR) / 'reference' / f"{self.pin['sha256']}.zip").write_bytes(data)
+        self.module.TABLES['FY2026-April'] = self.pin
+        icd10cm_index.COMPILED[self.pin['sha256']] = FIXTURE_COMPILED
+        self.module.tables.cache_clear()
 
     def run_case(self, slug, diagnoses, mode='checker', day=DAY, *, named=False, reader=None):
         """A round of a new document in a new practice of category ``slug``: the reader lists ``diagnoses`` (codes;
@@ -242,7 +271,7 @@ class OfficialRoundCase(dxjob.DiagnosisJobCase):
         text = self.checker_text(fake)
         block = block_of(text)
         self.assertIsNotNone(block)
-        self.assertEqual(block[0], NOTES_HEADING.format(day=DAY, release='FY2026-April'))
+        self.assertEqual(block[0], INDEX_HEADING.format(day=DAY, release='FY2026-April'))
         for section in SECTIONS:
             self.assertIn(f'ICD-10-CM Official Guidelines for Coding and Reporting FY2026, section {section}: ', text)
         for number, code in enumerate(diagnoses, start=1):
@@ -275,7 +304,9 @@ class BeyondTheElevenTests(OfficialRoundCase):
 
 
 class IndexLookupDeferredTests(OfficialRoundCase):
-    """The lead's D592: the Alphabetic Index lookup and the reader's index_entry are deferred from release 4.1."""
+    """The lead's D592 deferred the Alphabetic Index lookup and the reader's index_entry from release 4.1. The ICD-10-CM
+    Index build (D1118, slices 1 and 2) returns the Index to the checker read from each listed code; the reader still
+    names no entry, and one it writes anyway changes nothing the checker is given."""
 
     def test_the_reader_is_asked_for_no_index_entry_and_the_checker_s_texts_are_unchanged(self):
         for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX', 'READER_SYSTEM', 'CHECKER_SYSTEM'):
@@ -284,27 +315,36 @@ class IndexLookupDeferredTests(OfficialRoundCase):
                 self.assertNotIn('Alphabetic Index entry you coded it from', getattr(prompts, name))
 
     def test_no_index_text_reaches_the_checker_whatever_index_entry_the_reader_writes(self):
-        # the eleven cases, the reader naming the Index entries 73ede8cab's reader was asked for (NAMED)
+        # the eleven cases, the reader naming the Index entries 73ede8cab's reader was asked for (NAMED) and not: the
+        # official block the same either way - the Index's lines are read from the code, never from the entry
         for case, (slug, diagnoses, musts) in CASES.items():
             with self.subTest(case=case):
                 round_, fake = self.run_case(slug, diagnoses, named=True)
                 self.assert_given(round_, fake, diagnoses, musts)
                 text = self.checker_text(fake)
-                for words in DECISIVE_INDEX:
-                    self.assertNotIn(words, text)
+                _, plain = self.run_case(slug, diagnoses)
+                self.assertEqual(block_of(text), block_of(self.checker_text(plain)))
                 for code in diagnoses:
                     if code in NAMED:
                         self.assertNotIn(f'("{NAMED[code]}")', text)
 
     def test_the_archive_is_read_for_its_tabular_list_alone(self):
+        # the deferred lookup's own names stay gone; the archive's Tabular List is read by MEMBER, the Index's four
+        # files by icd10cm_index.MEMBER - and an archive holding the Tabular List alone gives the Tabular parts alone
         self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
-        for name in ('index_entry', '_main_and_path', 'INDEX_HEAD', 'INDEX_NONE', 'SEVERAL', 'MAX_SUBTERMS'):
+        for name in ('index_entry', '_main_and_path', 'SEVERAL', 'MAX_SUBTERMS'):
             with self.subTest(gone=name):
                 self.assertFalse(hasattr(self.module, name), name)
         self.assertEqual(self.module.MEMBER.format(year='2026'), 'Table and Index/icd10cm_tabular_2026.xml')
-        # an archive holding the Tabular List alone (this module's fixture) is read: the cases' Tabular parts are given
+        self.assertEqual([icd10cm_index.MEMBER.format(kind=book, year='2026') for book, _, _ in icd10cm_index.BOOKS],
+                         [f'Table and Index/icd10cm_{kind}_2026.xml' for kind in ('index', 'eindex', 'neoplasm', 'drug')])
+        self.install(fixture_zip(kinds=('tabular',)))
         round_, fake = self.run_case(f.GI, ['K64.1', 'K64.4'])
-        self.assertIn('D2 K64.4, the Tabular List on its code:', self.checker_text(fake))
+        block = block_of(self.checker_text(fake))
+        self.assertIn('D2 K64.4, the Tabular List on its code:', block)
+        self.assertEqual(block[0], NOTES_HEADING.format(day=DAY, release='FY2026-April'))
+        self.assertFalse([line for line in block if re.match(r'D[0-9]+ \S+(, the Alphabetic Index lines|: no line of '
+                                                             r'the Alphabetic Index)', line)])
 
 
 class HeadingTests(OfficialRoundCase):
@@ -325,6 +365,16 @@ class HeadingTests(OfficialRoundCase):
                                                     'section ') for line in block[1:]))
 
     def test_with_notes_following_the_heading_says_so_and_names_no_index(self):
+        # the archive with the Index: the heading says its parts follow the notes, and they do
+        _, fake = self.run_case(f.NEUROSURGERY, ['M47.22', 'M54.12'])
+        block = block_of(self.checker_text(fake))
+        self.assertEqual(block[0], INDEX_HEADING.format(day=DAY, release='FY2026-April'))
+        for line, code in (('D1', 'M47.22'), ('D2', 'M54.12')):
+            self.assertEqual(len([text for text in block if text.startswith((f'{line} {code}, the Alphabetic Index',
+                                                                             f'{line} {code}: no line of the Alphabetic '
+                                                                             'Index'))]), 1, code)
+        # an archive holding no Index: the notes' heading, naming no Index
+        self.install(fixture_zip(kinds=('tabular',)))
         _, fake = self.run_case(f.NEUROSURGERY, ['M47.22', 'M54.12'])
         block = block_of(self.checker_text(fake))
         self.assertEqual(block[0], NOTES_HEADING.format(day=DAY, release='FY2026-April'))
@@ -521,6 +571,7 @@ class OfficialBlockHoldsNoReaderTextTests(TestCase):
             (Path(state.name) / 'reference').mkdir()
             (Path(state.name) / 'reference' / f"{pin['sha256']}.zip").write_bytes(data)
             self.enterContext(mock.patch.dict(self.module.TABLES, {'FY2026-April': pin}, clear=True))
+            self.enterContext(mock.patch.dict(icd10cm_index.COMPILED, {pin['sha256']: FIXTURE_COMPILED}))
             self.module.tables.cache_clear()
             self.addCleanup(self.module.tables.cache_clear)
 
@@ -549,7 +600,9 @@ class OfficialBlockHoldsNoReaderTextTests(TestCase):
         block = block_of(text)
         self.assertIsNotNone(block)
         self.assertEqual([line for line in block if SENTENCE in line], [])
-        self.assertEqual([line for line in block if re.match(r'D[0-9]', line)], ['D2 K64.1, the Tabular List on its code:'])
+        self.assertEqual([line for line in block if re.match(r'D[0-9]', line)],
+                         ['D2 K64.1, the Tabular List on its code:', 'D2 K64.1, the Alphabetic Index lines that name '
+                          'K64.1:'])
         # nowhere in the checker's text is the sentence a line of its own: the lists' facts show the code escaped
         self.assertEqual([line for line in text.split('\n') if line.startswith(SENTENCE)], [])
         self.assertEqual(round_.state, models.CodingRound.DONE)
@@ -561,7 +614,8 @@ class OfficialBlockHoldsNoReaderTextTests(TestCase):
                                           f.diagnosis('K64.1', 'ready')])
                 block = block_of(text)
                 self.assertEqual([line for line in block if re.match(r'D[0-9]', line)],
-                                 ['D2 K64.1, the Tabular List on its code:'])
+                                 ['D2 K64.1, the Tabular List on its code:',
+                                  'D2 K64.1, the Alphabetic Index lines that name K64.1:'])
                 self.assertFalse([line for line in block if 'x' * 100 in line or 'forged' in line])
 
     def test_an_index_entry_the_reader_writes_anyway_never_reaches_the_checker(self):
@@ -573,7 +627,9 @@ class OfficialBlockHoldsNoReaderTextTests(TestCase):
         self.assertNotIn('section I.C.2.r', text)
         self.assertNotIn('Meningioma', text)
         self.assertEqual([line for line in block_of(text) if re.match(r'D[0-9]', line)],
-                         ['D1 K64.4, the Tabular List on its code:', 'D2 K64.1, the Tabular List on its code:'])
+                         ['D1 K64.4, the Tabular List on its code:', 'D2 K64.1, the Tabular List on its code:',
+                          'D1 K64.4, the Alphabetic Index lines that name K64.4:',
+                          'D2 K64.1, the Alphabetic Index lines that name K64.1:'])
 
 
 class ArchiveReadOnceTests(OfficialRoundCase):
@@ -657,11 +713,9 @@ class _Dies(BaseException):
     """The worker process dies here: nothing in studio catches a BaseException that is not an Exception."""
 
 
-class ResumeKeepsTheBlockTests(OfficialRoundCase):
-    """ID-2 and INST-3 (R3-6): whether a round's official block was given the Tabular notes, and from which archive, is
-    kept on the round (diagnosis_reference's DX_OFFICIAL), so a later pass - a Resume after the worker died - rebuilds
-    the request first built whatever was installed or removed between them; an archive the round kept that is no longer
-    installed as kept fails the round before its checker is sent (fail closed)."""
+class ResumeRound:
+    """A round interrupted at its checker's send and resumed (ResumeKeepsTheBlockTests; tests/test_icd10cm_index.py's
+    ResumeKeepsTheIndexTests): its archive, the interrupted pass, the resumed pass, its kept DX_OFFICIAL entry."""
 
     DIAGNOSES = ['K64.1', 'K64.4']
 
@@ -711,10 +765,18 @@ class ResumeKeepsTheBlockTests(OfficialRoundCase):
         round_.refresh_from_db()
         return (round_.diagnosis_reference or {}).get('official')
 
+
+class ResumeKeepsTheBlockTests(ResumeRound, OfficialRoundCase):
+    """ID-2 and INST-3 (R3-6): whether a round's official block was given the Tabular notes, and from which archive, is
+    kept on the round (diagnosis_reference's DX_OFFICIAL), so a later pass - a Resume after the worker died - rebuilds
+    the request first built whatever was installed or removed between them; an archive the round kept that is no longer
+    installed as kept fails the round before its checker is sent (fail closed). (Its compiled Index is kept the same
+    way: tests/test_icd10cm_index.py's ResumeKeepsTheIndexTests.)"""
+
     def test_the_archive_present_on_both_passes_gives_the_request_first_built(self):
         self.assertIsNotNone(self.module, 'the tree has no studio.reference.icd10cm_official')
         round_, first = self.interrupted()
-        self.assertEqual(self.kept(round_), {'tables': self.pin['sha256']})  # kept while the round is coded
+        self.assertEqual(self.kept(round_), {'tables': self.pin['sha256'], 'index': FIXTURE_COMPILED})  # while coded
         fake, round_ = self.second_pass(round_)
         self.assertEqual(round_.state, models.CodingRound.DONE)
         self.assertEqual([role for role, _ in fake.calls], ['checker'])
@@ -730,7 +792,7 @@ class ResumeKeepsTheBlockTests(OfficialRoundCase):
         self.module.tables.cache_clear()
         round_, first = self.interrupted()
         self.assertNotIn('the Tabular List on its code', first.params['messages'][0]['content'][1]['text'])
-        self.assertEqual(self.kept(round_), {'tables': None})
+        self.assertEqual(self.kept(round_), {'tables': None, 'index': None})
         hidden.rename(self.archive())  # installed between the passes
         fake, round_ = self.second_pass(round_)
         self.assertEqual(round_.state, models.CodingRound.DONE)
@@ -783,7 +845,8 @@ class ReusedCheckerSendsNothingTests(OfficialRoundCase):
                     jobs.run_job(jobs.claim_next())
             self.assertEqual([role for role, _ in coder.calls], ['reader', 'checker'])
             round_.refresh_from_db()
-            self.assertEqual(round_.diagnosis_reference.get('official'), {'tables': self.pin['sha256']})
+            self.assertEqual(round_.diagnosis_reference.get('official'),
+                             {'tables': self.pin['sha256'], 'index': FIXTURE_COMPILED})
             jobs.mark_stale(startup=True)
             round_.refresh_from_db()
             self.assertEqual(round_.state, models.CodingRound.CANCELLED)
