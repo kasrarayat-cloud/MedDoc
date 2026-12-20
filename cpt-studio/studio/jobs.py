@@ -1173,10 +1173,14 @@ def _code(job, round_):
     answered = bool((context if isinstance(context, dict) else {}).get('answers'))
     # the anesthesia build's S5, item 1 (the plan's section 6): an anesthesia round's blocks are checked against the
     # round's own date of service - the date a member corrected, else the one typed at upload (_lists_date, as its
-    # page reads it) -, read by combine only with ``anesthesia``, so every other round is combined as before
+    # page reads it) -, read by combine only with ``anesthesia``, so every other round is combined as before. S8's
+    # repair (L1-CLIN-1, L4-2; the lead's D1176, the rulings' Clarification 11): an answered anesthesia round is given
+    # its previous round as read from the database (_prior_round), so its floor releases only what the office's answers
+    # answer; every other round reads nothing more, and is combined as before
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read,
                                     reader_read=reader_read, anesthesia=bool(anesthesia), answered=answered,
-                                    service_date=_lists_date(round_))
+                                    service_date=_lists_date(round_),
+                                    prior=_prior_round(round_) if anesthesia and answered else None)
     # release 3 (R3-8): the second lookup; release 3.2 (D-R32-5): the official list read on the D lines
     found = _diagnosis_fields(round_, first, combined, checker, sections_read,
                               fable_result.asked_about(reader, checker)) if icd10 else {}
@@ -1725,6 +1729,23 @@ def _told_release(run, context) -> str:
     if len(lines) < 2 or heading.fullmatch(lines[0]) is None:
         raise ValueError("the paid reader of this round was told a block that is not the release in force's")
     return block
+
+
+def _prior_round(round_) -> fable_result.PriorRound:
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11), read only for an answered
+    anesthesia round: its previous round as fable_result.prior_round reads it - the last round of its encounter coded
+    before it (the DONE round of the highest lower number: past a round that failed or was stopped between them, the
+    round whose questions the office last answered), that round's stored questions and code rows, and for each answer
+    recorded on it (CodingAnswer.round) the question it was given for, as recorded (CodingAnswer.question). With no such
+    round, a round that cannot be read, so every line the floor holds waits (fail closed). Read when the round is coded,
+    every time it is (a Resume reads the same rows: an answer is recorded only on the latest done round, and a round of
+    a later number exists once it is). Two statements."""
+    previous = (Round.objects.filter(encounter_id=round_.encounter_id, number__lt=round_.number, state=Round.DONE)
+                .order_by('-number').only('pk', 'questions', 'codes').first())
+    if previous is None:
+        return fable_result.prior_round(None, None, ())
+    answers = models.CodingAnswer.objects.filter(round_id=previous.pk).values_list('question', flat=True)
+    return fable_result.prior_round(previous.questions, previous.codes, list(answers))
 
 
 def _lists_date(round_) -> Optional[date]:

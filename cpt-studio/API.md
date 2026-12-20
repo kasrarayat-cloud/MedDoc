@@ -580,10 +580,13 @@ by its own mark, the `anesthesia@1` mode its context keeps, never by anything it
   national base unit); a Medicare fact, never a line's units.
 In an anesthesia round alone (D1152), a code row's `reason` opens with CPT Studio's own where it gave one - why the line
 went to a person or waits (its anesthesia details missing or not adding up, the second check stating other details, the
-direction facts never asked, part of a reply's final answer missing) - then the coding review's (S2's R3-CLIN-5), as a
+direction facts never asked, a question of the last review about it or the direction facts left unanswered, part of a
+reply's final answer missing) - then the coding review's (S2's R3-CLIN-5), as a
 diagnosis's does; a line held while every review agreed keeps that sentence in its `second_check`, as before. An
 anesthesia round's reports print the same: the PDF a line's details, CMS's base units and the second check's details
-under it, and says `cpt-studio-customer-export@5` when it prints any of them or a CPT Studio reason on a code line; its
+under it, and says `cpt-studio-customer-export@5` when it prints any of them or a CPT Studio reason on a code line (its
+state marks that content, so a PDF release 4.6 or 4.7 made of an anesthesia round after a switch-back is made again on
+its next request, never answered as current); its
 approved Excel file (`xlsx-writer@3`) holds them in columns O to R (the details, the minutes, the base units, the second
 check's details), each rebuilt from its cells and compared with the PDF's line, or the file is refused. The record
 bundle and the practice export carry the three keys on an anesthesia round's code rows (codes.csv keeps release 2's

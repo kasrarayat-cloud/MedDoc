@@ -237,6 +237,16 @@ covered the final JSON's own keys - "missed_codes", "missed_diagnoses", the diag
 renaming a key to obey it would silently drop what that key carries (the eighth re-attack). It now says "no
 analysis line begins"; nothing else in the sentence or in either text moves, and the JSON's form is unchanged.
 They stay 'anesthesia@1' until the first install.
+S8's repair (the lead's D1176 (6), the rulings' Clarification 11) states neuraxial labor analgesia's time, once
+in each text, by one checked replacement of the eighth repair's words in each: S7's paid pair G failed on a labor
+epidural whose coder summed the anesthesiologist's four face-to-face visits where the record documents the labor
+analgesia care from its start to its end - A3's rule for every other anesthetic read on a labor record. After A3's
+rule in the reader, and after the time check's in the checker - one constant both read -, each text now says that
+for neuraxial labor analgesia the anesthesia time is the continuous labor analgesia care the record documents, from
+its start to its end, never only the face-to-face visits within it, whose minutes the line's reason gives too, and
+that no payer's cap is applied to it: payer time methods and caps are payer rules, for later (R3 (b), (f)). A3's
+rule for every other anesthetic - the sum of the continuous segments, a gap not counted - is unchanged. It names no
+payer, cap, number, modifier, code or example. They stay 'anesthesia@1' until the first install (Clarification 4).
 """
 from __future__ import annotations
 
@@ -935,12 +945,30 @@ _SECTION_PRINCIPLE_ANALYSIS = anchored(_SECTION_PRINCIPLE_LONGER, [(_NO_LINE_BEG
 _A8_WORDS_ANALYSIS = anchored(_A8_WORDS_LONGER, [(_SECTION_PRINCIPLE_LONGER, _SECTION_PRINCIPLE_ANALYSIS)])
 _A8_CHECKS_WORDS_ANALYSIS = anchored(_A8_CHECKS_WORDS_LONGER,
                                      [(_SECTION_PRINCIPLE_LONGER, _SECTION_PRINCIPLE_ANALYSIS)])
+# S8's repair (the lead's D1176 (6), the rulings' Clarification 11; S7's paid pair G, c13h - for a labor epidural the
+# coder summed the anesthesiologist's four face-to-face visits, 70 minutes, where the record documents labor analgesia
+# care from 03:10 to 10:55, 465 minutes, as the dossier's case 13 key and the blind coder give it): neuraxial labor
+# analgesia's time, one rule said once in each text - after A3's rule in the reader, after the time check's in the
+# checker, one constant both read -: the continuous labor analgesia care the record documents, from its start to its
+# end, never only the face-to-face visits within it, whose minutes the line's reason gives too (the block's form has no
+# field for them, and a block holding any other key does not read), and no payer's cap applied to it (payer time
+# methods and caps are payer rules, for later: R3 (b), (f)). A3's rule for every other anesthetic - the sum of the
+# continuous segments, a gap not counted - stands. Each an (anchor, replacement) applied by anchored() to the words the
+# eighth repair left, its anchor found exactly once at import; no payer, cap, number, modifier, code or example named.
+# The texts stay 'anesthesia@1' until the first install (Clarification 4)
+_LABOR_TIME = ("for neuraxial labor analgesia, the anesthesia time is the continuous labor analgesia care the record "
+               "documents, from its start to its end, never only the face-to-face visits within it - the line's reason "
+               "gives their minutes too - and no payer's cap is applied to it")
+_A3_GAP = 'each with its own start and stop; a gap is not counted.'
+_CHECK_GAP = 'each with its own start and stop, a gap not counted;'
+_ANESTHESIA_READER_LABOR = anchored(_ANESTHESIA_READER_TIMES, [(_A3_GAP, f'{_A3_GAP[:-1]} - but {_LABOR_TIME}.')])
+_ANESTHESIA_CHECKS_LABOR = anchored(_ANESTHESIA_CHECKS_NAMED, [(_CHECK_GAP, f'{_CHECK_GAP[:-1]} - but {_LABOR_TIME};')])
 
 READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
     (_DOCUMENT_SENTENCE, _A1_SENT),
     (_ASK, _ASK_ANES_READER),
     (_CLAIM, _CLAIM_ANES),
-    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_READER_TIMES}\n\n'),
+    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_READER_LABOR}\n\n'),
     (_DOCUMENT_KIND, _DOCUMENT_KIND_ANES),
     ('      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
@@ -953,7 +981,7 @@ READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
 CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
     (_ASK, _ASK_ANES),
     (_CLAIM, _CLAIM_ANES),
-    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_CHECKS_NAMED}\n\n'),
+    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_CHECKS_LABOR}\n\n'),
     ('      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
      '      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
      f'      "{CORRECT_ANESTHESIA}": {_ANESTHESIA_SHAPE}\n    }}'),

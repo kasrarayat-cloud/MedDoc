@@ -1535,6 +1535,13 @@ def report_state(encounter_id, round_=None, fmt=None) -> dict:
                 the API cited none of (quote_mark): a mark of the words it prints of such quotes (REVIEW_QUOTE on
                 each one's locator, the review-scope rows: physician_report.quote_words), so a PDF an earlier release
                 stored - which carries none - or one printed with other words is made again on its next request
+        anesthesia_content  S8's repair of the anesthesia build (L3-A1; the lead's D1176, the rulings' Clarification
+                11) - only for a PDF, and only for an anesthesia round (anesthesia_mark): the anesthesia content this
+                release prints of it (export@5), so a PDF release 4.6 or 4.7 stored of that round after a
+                switch-back - export@4, without its minutes, its anesthesia details and CPT Studio's reasons,
+                carrying no mark - is made again on its next request, as releases 4.5, 4.6 and 4.7 each marked their
+                own; every other report's state is as before, byte for byte (the key is no bare slug: R1's source
+                test, tests/test_features.py)
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
@@ -1550,6 +1557,9 @@ def report_state(encounter_id, round_=None, fmt=None) -> dict:
     quoted = quote_mark(round_) if fmt in PAGE_MARKED_FORMATS else None
     if quoted is not None:
         made['quotes'] = quoted
+    anesthesia = anesthesia_mark(round_) if fmt in PAGE_MARKED_FORMATS else None
+    if anesthesia is not None:  # S8's repair (L3-A1): an anesthesia round's PDF content
+        made['anesthesia_content'] = anesthesia
     return made
 
 
@@ -1588,8 +1598,11 @@ def changed_since(export, step=None) -> bool:
     not what a report prints now (report_state's 'pages' against with_changed_after's pages_now: both absent, None,
     for a round whose check a report prints nothing of - so no report of such a round goes stale, with an uncited line
     or without: the per-line rule's note is never printed, the lead's D991) - for a PDF alone (PAGE_MARKED_FORMATS: an
-    Excel file prints nothing of the check, so it is never judged by it). False for an export read without the marks:
-    judged as before."""
+    Excel file prints nothing of the check, so it is never judged by it). S8's repair of the anesthesia build (L3-A1;
+    the lead's D1176): a PDF of an anesthesia round whose state names no anesthesia content, or other content, than a
+    PDF prints now (report_state's 'anesthesia_content' against with_changed_after's anesthesia_now; both absent,
+    None, for every other round) - one release 4.6 or 4.7 made after a switch-back. False for an export read without
+    the marks: judged as before."""
     if not hasattr(export, 'made_from'):
         return False
     made = export.made_from
@@ -1602,6 +1615,9 @@ def changed_since(export, step=None) -> bool:
         return True
     if (getattr(export, 'fmt', None) in PAGE_MARKED_FORMATS and hasattr(export, 'quotes_now')
             and made.get('quotes') != export.quotes_now):  # release 4.6 (R46-LENS-7): the words of its uncited quotes
+        return True
+    if (getattr(export, 'fmt', None) in PAGE_MARKED_FORMATS and hasattr(export, 'anesthesia_now')
+            and made.get('anesthesia_content') != export.anesthesia_now):  # S8's repair (L3-A1): its anesthesia content
         return True
     if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
         return True
@@ -1944,6 +1960,22 @@ def quote_mark(round_) -> Optional[str]:
     return 'quotes-' + hashlib.sha256(words.encode('utf-8')).hexdigest()[:32]
 
 
+def anesthesia_mark(round_) -> Optional[str]:
+    """S8's repair of the anesthesia build (L3-A1; the lead's D1176, the rulings' Clarification 11): what a report's
+    state records of an anesthesia round's PDF content (report_state's 'anesthesia_content', with_changed_after's
+    anesthesia_now) - the anesthesia format this release prints, physician_report.FORMAT_VERSION_ANESTHESIA (export@5),
+    for every PDF of a round anesthesia_round reads as one (its own mark), whether or not a given report prints anything
+    of it, the safe side, as quote_mark's -; None for every other round, so every other report's state is as before,
+    byte for byte. Releases 4.6 and 4.7 record no such mark, so a PDF either of them stored of an anesthesia round
+    after a switch-back - export@4, without its minutes, its anesthesia details and CPT Studio's reasons - is made
+    again on its next request here, as releases 4.5, 4.6 and 4.7 each marked their own content. The round's own loaded
+    context: no statement."""
+    if not anesthesia_round(round_):
+        return None
+    from . import physician_report  # here, not at the top: studio.physician_report reads this module
+    return physician_report.FORMAT_VERSION_ANESTHESIA
+
+
 def with_changed_after(exports_, round_):
     """``exports_`` - a query of the document's exports - with what changed_since compares for a report of ``round_``,
     the latest round, read in the same statement as the exports, so no statement is added (D-F-23): ``made_from``, the
@@ -1966,7 +1998,10 @@ def with_changed_after(exports_, round_):
              'pages_now': Value(page_mark(round_), output_field=CharField()),
              # release 4.6 (R46-LENS-7): what it prints of its uncited quotes now - a constant of the round's own loaded
              # columns (report_state's 'quotes'; None when it prints none)
-             'quotes_now': Value(quote_mark(round_), output_field=CharField())}
+             'quotes_now': Value(quote_mark(round_), output_field=CharField()),
+             # S8's repair of the anesthesia build (L3-A1): an anesthesia round's PDF content now - a constant of the
+             # round's own loaded context (report_state's 'anesthesia_content'; None for every other round)
+             'anesthesia_now': Value(anesthesia_mark(round_), output_field=CharField())}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
         acts = action_model.objects.filter(found_answer__round__encounter_id=round_.encounter_id)

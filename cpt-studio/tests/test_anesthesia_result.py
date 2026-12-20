@@ -180,6 +180,16 @@
   that is no object, or a field in a value its reading cannot read, can only hold; left out, null or blank - or null
   where the form gives no null - it states nothing, and null minutes or add_on_to state no minutes or no primary; the
   other four fields are not read; every other status and round, and a line whose own block does not read, as before.
+- S8's repair (the lead's D1176, the rulings' Clarification 11; the refutation's probes kept as regression tests, run as
+  studio.jobs reads a round). DirectionPricedLineFloorTests (L4-1): the floor holds every line whose own modifiers carry
+  a pricing modifier resting on the direction facts - a no_time line, a supervision line, an add-on - whatever its
+  block; the tests whose lines carry one on a block that does not read, or in a round a gap holds, are amended on
+  purpose (round 1 holds them waiting), each keeping what it tested for a line carrying none.
+  AnswersReleaseOnlyWhatTheyAnswerTests (L1-CLIN-1, L4-2): in an answered round such a line, or a time line, is
+  released only when every question of the previous round that concerns it has an answer (prior_round), else it waits
+  with DIRECTION_UNANSWERED. InformationalModifiersInAnyOrderTests (L4-4): the first and the last modifier in place,
+  those between in any order. NoPrimaryFromACandidateBothReadsLeaveTests (L4-5): a candidate both reads leave not
+  supported counts as no primary.
 
 Synthetic answers only: the codes, times and roles are test values for the shape, never coding advice.
 """
@@ -504,9 +514,11 @@ class CombineTests(SimpleTestCase):
                                                                                   f'written: {written}'] + shape)
                     # round 1: a ready line whose block, as written, declares a time line waits for the office as one
                     # that reads does - here, the round asking nothing, a person decides it, with DIRECTION_UNASKED -;
-                    # every other line, and every block that declares no time line, is read as above
+                    # every other line, and every block that declares no time line, is read as above. S8's repair,
+                    # L4-1 (the lead's D1176 (2); amended on purpose): the line's own QZ rests on the direction facts,
+                    # so round 1's floor holds every ready one whatever its block
                     first = combine(reader, checker, diagnoses=True, anesthesia=True)
-                    timed = status == 'ready' and isinstance(block, dict) and block.get('kind') == 'time'
+                    timed = status == 'ready'
                     self.assertEqual((first['codes'][0]['status'], first['codes'][0]['studio_reason']),
                                      ('needs_review', result.DIRECTION_UNASKED) if timed
                                      else (shown, result.ANESTHESIA_UNREAD))
@@ -1601,21 +1613,25 @@ class TheTimeLineFloorTests(SimpleTestCase):
                   ('a kind in capitals', f.anesthesia(kind='TIME')), ('a kind with a space', f.anesthesia(kind=' time')),
                   ('another kind', f.anesthesia(kind='block')))
 
-    def asking_about_the_diagnosis(self, block):
-        """(reader, checker): one ready time line carrying ``block`` (as UNREAD_BLOCKS names it), agreed to, the round
-        asking the office about the diagnosis only (a question naming the line would hold it for its own reason)."""
+    def asking_about_the_diagnosis(self, block, modifiers=('QK', 'P2')):
+        """(reader, checker): one ready time line carrying ``block`` (as UNREAD_BLOCKS names it) and ``modifiers``,
+        agreed to, the round asking the office about the diagnosis only (a question naming the line would hold it for
+        its own reason)."""
         diagnosis = f.diagnosis('K63.5', 'needs_answer', question_ids=['Q2'])
-        ready = self.line('ready', block=block)
+        ready = self.line('ready', block=block, modifiers=modifiers)
         return self.round_of([ready], [self.review('L1', ready, 'agree')], diagnosis=diagnosis,
                              questions=[{'id': 'Q2', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}])
 
     def test_a_line_whose_block_declares_no_time_line_as_written_keeps_the_unread_block_s_rule(self):
         # S2's fifth repair, R5-CLIN-1 (amended on purpose: S2's fourth repair held every block that does not read to
         # the unread block's rule): a ready line whose block cannot be read at all goes to a person with the unread
-        # block's reason, its line otherwise as it was, and no question is asked about it
+        # block's reason, its line otherwise as it was, and no question is asked about it. S8's repair, L4-1 (the
+        # lead's D1176 (2); amended on purpose): so it does when its modifiers carry no pricing modifier resting on the
+        # direction facts; carrying one (QK), it waits whatever its block - the floor reads its own modifiers - on CPT
+        # Studio's own question, the unread block's reason on it
         for name, block in self.UNDECLARED:
             with self.subTest(block=name):
-                reader, checker = self.asking_about_the_diagnosis(block)
+                reader, checker = self.asking_about_the_diagnosis(block, modifiers=('P2',))
                 combined = combine(reader, checker, diagnoses=True, anesthesia=True)
                 (row,) = combined['codes']
                 self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
@@ -1623,6 +1639,15 @@ class TheTimeLineFloorTests(SimpleTestCase):
                 self.assertEqual([(q['text'], q['lines']) for q in combined['questions']],
                                  [('Was the lesion confirmed?', ['D1'])])
                 self.assertEqual(decisions.allowed_actions(row, None, True), ['approve', 'reject'])
+                reader, checker = self.asking_about_the_diagnosis(block)
+                combined = combine(reader, checker, diagnoses=True, anesthesia=True)
+                (row,) = combined['codes']
+                self.assertEqual((row['status'], row['studio_reason'], row['anesthesia']),
+                                 ('needs_answer', result.ANESTHESIA_UNREAD, None))
+                self.assertEqual([(q['text'], q['lines']) for q in combined['questions']],
+                                 [('Was the lesion confirmed?', ['D1']), (result.UNASKED_QUESTION.format(code=TIME),
+                                                                          ['L1'])])
+                self.assertEqual(decisions.allowed_actions(row, None, True), [])
 
     def test_r5_clin_1_a_near_miss_that_declares_a_time_line_waits_as_a_block_that_reads(self):
         # S2's fifth repair, R5-CLIN-1 (the lead's D1072, Clarification 4): the kind is read as the block is written, so
@@ -1744,19 +1769,22 @@ class NearMissTimeBlockTests(SimpleTestCase):
                 'correct_units': item['units'], 'correct_modifiers': list(item['modifiers']),
                 'correct_diagnosis_pointers': ['D1'], 'question_ids': []}
 
-    def shape(self, name, block):
-        """(reader, checker, the label of the line carrying ``block``) of the lens's shape ``name``."""
+    def shape(self, name, block, modifiers=('QX', 'P2')):
+        """(reader, checker, the label of the line carrying ``block``) of the lens's shape ``name``, that line carrying
+        ``modifiers``."""
         waiting = self.line('needs_answer', f.anesthesia(provider='anesthesiologist'), modifiers=('QK', 'P2'),
                             question_ids=['Q1'])
         if name == 'c':  # the round asks nothing
-            items, questions = [self.line('ready', block)], []
+            items, questions = [self.line('ready', block, modifiers=modifiers)], []
             reviews = [self.review('L1', items[0], 'agree')]
         elif name == 'a':  # P2: the review of L2, stating needs_answer, placed on no line
-            items, questions = [waiting, self.line('ready', block)], [{**self.DIRECTED, 'affects': ['L1']}]
+            items, questions = ([waiting, self.line('ready', block, modifiers=modifiers)],
+                                [{**self.DIRECTED, 'affects': ['L1']}])
             reviews = [self.review('L1', waiting, 'agree'),
                        without(self.review('L2', items[1], 'disagree', status='needs_answer'), 'line')]
         else:  # (b): the direction question names both lines
-            items, questions = [waiting, self.line('ready', block, question_ids=['Q1'])], [self.DIRECTED]
+            items = [waiting, self.line('ready', block, modifiers=modifiers, question_ids=['Q1'])]
+            questions = [self.DIRECTED]
             reviews = [self.review('L1', waiting, 'agree'), self.review('L2', items[1], 'agree')]
         reader = f.reader_result(items, diagnoses=[f.diagnosis('Z12.11', 'ready')], questions=questions)
         checker = f.checker_result(reviews, diagnosis_reviews=[f.dx_review('D1', 'Z12.11')])
@@ -1813,11 +1841,14 @@ class NearMissTimeBlockTests(SimpleTestCase):
 
     def test_a_block_that_cannot_be_read_at_all_keeps_the_unread_block_s_rule_in_each_shape(self):
         # no kind is read from it, so its line is the unread block's: a ready line goes to a person - in (a) and (b)
-        # as the DX reading holds it, in (c) with the unread block's reason - as before this repair
+        # as the DX reading holds it, in (c) with the unread block's reason - as before this repair. S8's repair, L4-1
+        # (the lead's D1176 (2); amended on purpose): so for a line whose modifiers carry no pricing modifier resting on
+        # the direction facts; one carrying one (the shapes' QX) waits as its control does, by its own modifiers
+        # (test_s8_l4_1_a_block_read_at_all_waits_by_the_line_s_own_pricing_modifier)
         for shape in ('a', 'b', 'c'):
             for name, block in TheTimeLineFloorTests.UNDECLARED:
                 with self.subTest(shape=shape, block=name):
-                    reader, checker, label = self.shape(shape, None if block == 'null' else block)
+                    reader, checker, label = self.shape(shape, None if block == 'null' else block, modifiers=('P2',))
                     if block is None:  # none written at all
                         reader = {**reader, 'codes': [without(item, 'anesthesia') if number == int(label[1:]) else item
                                                       for number, item in enumerate(reader['codes'], start=1)]}
@@ -1828,6 +1859,34 @@ class NearMissTimeBlockTests(SimpleTestCase):
                     if shape == 'c':
                         self.assertEqual(row['studio_reason'], result.ANESTHESIA_UNREAD)
                         self.assertEqual(combined['questions'], [])
+
+    def test_s8_l4_1_a_block_read_at_all_waits_by_the_line_s_own_pricing_modifier(self):
+        # S8's repair, L4-1 (the lead's D1176 (2)): the shapes' line carries QX, a pricing modifier resting on the
+        # direction facts, so whatever its block - one that cannot be read at all included - it waits exactly as its
+        # control does, the unread block's rule adding only its reason (DIRECTION_UNASKED's in (c), which it carries
+        # first), no block on the row and what was written in the problems
+        expected = {'a': ([('L1', 'needs_answer'), ('L2', 'needs_answer')],
+                          [('Who directed the anesthesia?', ['L1'], 'reader'),
+                           (result.UNASKED_QUESTION.format(code=TIME), ['L2'], 'studio')], state.AWAITING_ANSWER,
+                          [[], []]),
+                    'b': ([('L1', 'needs_answer'), ('L2', 'needs_answer')],
+                          [('Who directed the anesthesia?', ['L1', 'L2'], 'reader')], state.AWAITING_ANSWER, [[], []]),
+                    'c': ([('L1', 'needs_review')], [], state.NEEDS_REVIEW, [['approve', 'reject']])}
+        for shape, want in expected.items():
+            reader, checker, label = self.shape(shape, f.anesthesia())
+            self.assertEqual(self.outcome(combine(reader, checker, diagnoses=True, anesthesia=True)), want)
+            for name, block in TheTimeLineFloorTests.UNDECLARED:
+                with self.subTest(shape=shape, block=name):
+                    reader, checker, label = self.shape(shape, None if block == 'null' else block)
+                    if block is None:  # none written at all
+                        reader = {**reader, 'codes': [without(item, 'anesthesia') if number == int(label[1:]) else item
+                                                      for number, item in enumerate(reader['codes'], start=1)]}
+                    combined = combine(reader, checker, diagnoses=True, anesthesia=True)
+                    self.assertEqual(self.outcome(combined), want)
+                    row = next(row for row in combined['codes'] if row['line'] == label)
+                    self.assertEqual((row['modifiers'], row['anesthesia'], row['studio_reason']),
+                                     (['QX', 'P2'], None, result.DIRECTION_UNASKED if shape == 'c'
+                                      else result.ANESTHESIA_UNREAD))
 
 
 class ListingTests(SimpleTestCase):
@@ -2959,8 +3018,12 @@ class BlockKeyTests(SimpleTestCase):
                     rows = self.rows(combined)
                     # what was read: the gap named, no 'as written: null' line for a line that wrote nothing
                     self.assertEqual(combined['problems'], ['The record is not signed.', gap])
+                    # S8's repair, L4-1 (the lead's D1176 (2); amended on purpose): in round 1 L1's own QK rests on
+                    # the direction facts, so the floor holds it waiting whatever its block key - R9-2's known limit
+                    # (its waiting resting on the key left out) closed for a line carrying a pricing modifier
                     self.assertEqual((rows['L1']['status'], rows['L1']['studio_reason'], rows['L1']['anesthesia']),
-                                     ('needs_review', result.HELD_WHILE_AGREEING, None))
+                                     ('needs_review', result.HELD_WHILE_AGREEING, None) if answered
+                                     else ('needs_answer', result.ANESTHESIA_UNREAD, None))
                     # the round held: no line ready, the ready one with CPT Studio's reason for the gap
                     self.assertNotIn('ready', [row['status'] for row in rows.values()])
                     self.assertEqual((rows['L2']['status'], rows['L2']['studio_reason']),
@@ -3011,7 +3074,10 @@ class BlockKeyTests(SimpleTestCase):
                     self.assertEqual(combined['problems'], [
                         'The record is not signed.',
                         f'L1 {TIME} anesthesia details as written: {json.dumps(value, ensure_ascii=False)}'] + gaps)
-                    self.assertEqual((rows['L1']['status'], rows['L1']['anesthesia']), ('needs_review', None))
+                    # S8's repair, L4-1 (the lead's D1176 (2); amended on purpose): in round 1 L1's own QK rests on
+                    # the direction facts, so the floor holds it waiting whatever its block
+                    self.assertEqual((rows['L1']['status'], rows['L1']['anesthesia']),
+                                     ('needs_review' if answered else 'needs_answer', None))
                     self.assertEqual((rows['L2']['status'], rows['L2'].get('studio_reason')),
                                      ('needs_review', result.ANSWER_PART_UNREAD) if gaps else ('ready', None))
 
@@ -3359,11 +3425,13 @@ class ShapeGapTests(SimpleTestCase):
         return result.combine(reader, checker, diagnoses=True, anesthesia=True, answered=answered,
                               sections_read=reads[0], reader_read=reads[1])
 
-    def assert_held(self, combined, gaps):
-        """No line a member could approve as it stands, each code line with a reason, the gaps named last."""
+    def assert_held(self, combined, gaps, l2='needs_review'):
+        """No line a member could approve as it stands, each code line with a reason, the gaps named last; L2 ``l2``
+        (S8's repair, L4-1; amended on purpose: carrying QK, round 1's floor holds it waiting, and a gap moves no
+        waiting line)."""
         rows = MissingKeyTests.statuses(combined)
         self.assertNotIn('ready', rows.values())
-        self.assertEqual((rows['L2'], rows['D1']), ('needs_review', 'needs_review'))  # the two ready lines, held
+        self.assertEqual((rows['L2'], rows['D1']), (l2, 'needs_review'))  # the two ready lines, held
         self.assertTrue(all(row.get('studio_reason') for row in combined['codes']))
         self.assertEqual(combined['problems'][-len(gaps):], [gap.text for gap in gaps])
 
@@ -3433,7 +3501,8 @@ class ShapeGapTests(SimpleTestCase):
                                  where=self.place(path)))])
             for answered in (False, True):
                 with self.subTest(path=(role, *path), answered=answered):
-                    self.assert_held(self.read(*pair, answered=answered), gaps)
+                    self.assert_held(self.read(*pair, answered=answered), gaps,
+                                     l2='needs_review' if answered else 'needs_answer')  # S8's repair, L4-1
             dx = result.combine(*pair, diagnoses=True, sections_read=True, reader_read=True)
             self.assertFalse([text for text in dx['problems'] if 'final answer as written' in text])
 
@@ -4575,3 +4644,414 @@ class StatedReviewTests(SimpleTestCase):
         self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in rows],
                          [('L1', 'ready', None),
                           ('L2', 'needs_review', result.STATED_ANESTHESIA.format(fields='its minutes'))])
+
+
+# --- S8's repair (the lead's D1176; the rulings' Clarification 11) ----------------------------------------------------
+# The refutation's probes (build/s8/passes/test_lens_l4_probe.py.kept: A1, A2, A3, A4, C, E and E2) kept as
+# regression tests, each run as studio.jobs._code runs a round: the fake coder's two messages read (read_reader,
+# read_checker), the sections read (round_reads with ``anesthesia``) and the two combined (combine with
+# ``anesthesia``). Synthetic values in the code shape, never coding advice.
+END_TIME = 'The record gives no anesthesia end time: at what time did anesthesia care end?'
+
+
+def s8_line(code, status, block, *, units=None, modifiers=(), question_ids=()):
+    """A reader line carrying ``block``, its pointer D1 and the question ids it names."""
+    return {**f.anesthetized(f.code(code, status, units=units, modifiers=modifiers), block),
+            'question_ids': list(question_ids), 'diagnosis_pointers': ['D1']}
+
+
+def s8_agreeing(label, item):
+    """A review placed on ``label`` stating exactly the line's own code, units, modifiers, status and block."""
+    return {**r.review(label, item['code'], 'agree', status=item['status']), 'correct_units': item['units'],
+            'correct_modifiers': list(item['modifiers']), 'correct_diagnosis_pointers': ['D1'],
+            'question_ids': list(item.get('question_ids') or ()), 'correct_anesthesia': item['anesthesia']}
+
+
+def s8_answers(items, *, questions=(), reviews=None, diagnosis=None):
+    """(reader, checker) as the anesthesia form gives them: ``items`` the reader's lines asking ``questions``, each
+    agreed to exactly unless ``reviews`` is given; D1 Z12.11 (or ``diagnosis``) agreed to."""
+    diagnosis = diagnosis or f.diagnosis('Z12.11', 'ready', reason='The visit is a screening colonoscopy.')
+    reader = f.reader_result(items, questions=list(questions), diagnoses=[diagnosis])
+    checker = f.checker_result(reviews if reviews is not None else
+                               [s8_agreeing(f'L{number}', item) for number, item in enumerate(items, start=1)],
+                               diagnosis_reviews=[f.dx_review('D1', diagnosis['code'], status=diagnosis['status'],
+                                                              question_ids=diagnosis['question_ids'])],
+                               missed_diagnoses=[])
+    return f.formed(reader, 'reader'), f.formed(checker, 'checker')
+
+
+def s8_round(reader, checker, *, answered, prior=None, anesthesia=True, service_date=None):
+    """studio.jobs._code's reading of one round, from the fake coder's two messages on; ``prior`` given to combine only
+    when it is given (studio.jobs gives it to every answered anesthesia round)."""
+    reader_message, checker_message = r.dx_reader_message(reader), r.dx_checker_message(checker)
+    parsed_reader, parsed_checker = result.read_reader(reader_message), result.read_checker(checker_message)
+    sections_read, reader_read = result.round_reads(reader_message, checker_message, parsed_reader, parsed_checker,
+                                                    anesthesia=anesthesia)
+    return result.combine(parsed_reader, parsed_checker, diagnoses=True, sections_read=sections_read,
+                          reader_read=reader_read, anesthesia=anesthesia, answered=answered, service_date=service_date,
+                          **({} if prior is None else {'prior': prior}))
+
+
+def s8_rows(combined):
+    return [(row['line'], row['status'], row.get('studio_reason')) for row in combined['codes']]
+
+
+class DirectionPricedLineFloorTests(SimpleTestCase):
+    """S8's repair, L4-1 (the lead's D1176 (2); the rulings' Clarification 11): the floor holds, besides a line whose
+    block declares the kind time, every anesthesia line whose own modifiers carry a pricing modifier that depends on the
+    direction facts - AA, AD, QK, QX, QY or QZ - whatever kind its block declares, read from the line's own modifiers
+    (letter case, white space and the marks between two modifiers written as one text aside), never its code. Before
+    the office answers, such a line waits - on a question that names it, else on CPT Studio's own - and in a round that
+    asked the office nothing it goes to a person with DIRECTION_UNASKED, exactly as a time line does. The lens's probes
+    A1 (01996 with AA), A2 (an AD supervision line) and A4 (the 01953 add-on) kept as regression tests."""
+
+    NO_TIME = f.anesthesia('no_time', provider='anesthesiologist', segments=(), minutes=None, mode='epidural')
+
+    def test_l4_1_a_no_time_line_whose_modifiers_rest_on_the_direction_facts_never_decides_before_the_office(self):
+        item = s8_line('01996', 'ready', self.NO_TIME, units=1, modifiers=['AA'])
+        reader, checker = s8_answers([item])
+        got = s8_round(reader, checker, answered=False)
+        self.assertEqual(s8_rows(got), [('L1', 'needs_review', result.DIRECTION_UNASKED)])
+        self.assertEqual((got['questions'], derived(got)), ([], state.NEEDS_REVIEW))
+        # the direction question asked about it: it waits on that question
+        item = s8_line('01996', 'ready', self.NO_TIME, units=1, modifiers=['AA'], question_ids=['Q1'])
+        reader, checker = s8_answers([item], questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}])
+        got = s8_round(reader, checker, answered=False)
+        self.assertEqual(s8_rows(got), [('L1', 'needs_answer', None)])
+        self.assertEqual([(q['text'], q['lines']) for q in got['questions']], [(DIRECTION, ['L1'])])
+        self.assertEqual((derived(got), decisions.allowed_actions(got['codes'][0], None, True)),
+                         (state.AWAITING_ANSWER, []))
+        self.assertEqual((got['codes'][0]['modifiers'], got['codes'][0]['units']), (['AA'], 1))  # never changed
+
+    def test_l4_1_a_supervision_line_waits_with_its_nurse_anesthetist_s_line(self):
+        supervision = f.anesthesia('no_time', provider='anesthesiologist', segments=(), minutes=None, mode='general',
+                                   physical_status='P3')
+        crna = f.anesthesia('time', provider='crna', segments=(('13:10', '15:40'),), minutes=150, mode='general',
+                            physical_status='P3')
+        for affects in (['L2'], ['L1', 'L2']):
+            with self.subTest(affects=affects):
+                items = [s8_line('00537', 'ready', supervision, units=1, modifiers=['AD', 'P3']),
+                         s8_line('00537', 'needs_answer', crna, modifiers=['QX', 'P3'], question_ids=['Q1'])]
+                reader, checker = s8_answers(items, questions=[{'id': 'Q1', 'question': DIRECTION,
+                                                                'affects': affects}])
+                got = s8_round(reader, checker, answered=False)
+                self.assertEqual(s8_rows(got), [('L1', 'needs_answer', None), ('L2', 'needs_answer', None)])
+                self.assertEqual(derived(got), state.AWAITING_ANSWER)
+                expected = [(DIRECTION, affects)] if affects == ['L1', 'L2'] else [
+                    (DIRECTION, ['L2']), (result.UNASKED_QUESTION.format(code='00537'), ['L1'])]
+                self.assertEqual([(q['text'], q['lines']) for q in got['questions']], expected)
+
+    def test_l4_1_an_add_on_of_no_time_waits_as_its_time_primary_does(self):
+        primary = f.anesthesia('time', provider='anesthesiologist', segments=(('10:00', '11:30'),), minutes=90,
+                               mode='general', physical_status='P3')
+        add_on = f.anesthesia('no_time', provider='anesthesiologist', add_on_to='L1', segments=(), minutes=None,
+                              mode='general', physical_status='P3')
+        for asked in (True, False):
+            with self.subTest(asked=asked):
+                items = [s8_line('01952', 'needs_answer' if asked else 'ready', primary, modifiers=['AA', 'P3'],
+                                 question_ids=['Q1'] if asked else ()),
+                         s8_line('01953', 'ready', add_on, units=2, modifiers=['AA', 'P3'])]
+                questions = [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}] if asked else []
+                reader, checker = s8_answers(items, questions=questions)
+                got = s8_round(reader, checker, answered=False)
+                self.assertEqual(s8_rows(got), [('L1', 'needs_answer', None), ('L2', 'needs_answer', None)] if asked
+                                 else [('L1', 'needs_review', result.DIRECTION_UNASKED),
+                                       ('L2', 'needs_review', result.DIRECTION_UNASKED)])
+
+    def test_the_line_s_own_modifiers_alone_decide_it_and_every_other_line_is_read_as_before(self):
+        diagnosis = f.diagnosis('K63.5', 'needs_answer', question_ids=['Q2'])
+        asked = [{'id': 'Q2', 'question': 'Was the lesion confirmed?', 'affects': ['D1']}]
+        for name, modifiers, waits in (('AA', ['AA'], True), ('aa, spaced', [' aa '], True),
+                                       ('one text holding two', ['QZ-P2'], True), ('a list of QK', ['QK', 'P2'], True),
+                                       ('QY', ['QY'], True), ('QX', ['QX'], True), ('AD', ['AD'], True),
+                                       ('QZ', ['QZ'], True), ('physical status alone', ['P2'], False),
+                                       ('informational alone', ['QS', 'G8'], False), ('none', [], False),
+                                       ('a separate line\'s', ['59', 'RT'], False)):
+            with self.subTest(modifiers=name):
+                block = f.anesthesia('separate', segments=(), minutes=None, provider='anesthesiologist')
+                item = s8_line(BLOCK, 'ready', block, units=1, modifiers=modifiers)
+                reader, checker = s8_answers([item], questions=asked, diagnosis=diagnosis)
+                got = s8_round(reader, checker, answered=False)
+                self.assertEqual(s8_rows(got)[0][1], 'needs_answer' if waits else 'ready')
+                # the same answers' DX round reads no block and no modifier for it
+                dx = s8_round(reader, checker, answered=False, anesthesia=False)
+                self.assertEqual(dx['codes'][0]['status'], 'ready')
+        # a line ruled not_supported is never moved by the floor
+        item = s8_line(CANDIDATE, 'not_supported', self.NO_TIME, units=1, modifiers=['AA'])
+        reader, checker = s8_answers([item], questions=asked, diagnosis=diagnosis)
+        self.assertEqual(s8_rows(s8_round(reader, checker, answered=False)), [('L1', 'not_supported', None)])
+
+
+def s8_previous(items, *, questions=(), answers=(), diagnosis=None):
+    """The previous round as studio.jobs reads it: round 1 of ``items`` asking ``questions`` combined as stored - its
+    questions and code rows -, the office having answered the questions whose texts ``answers`` gives:
+    result.prior_round of them. (prior, round 1's combination)."""
+    reader, checker = s8_answers(items, questions=questions, diagnosis=diagnosis)
+    first = s8_round(reader, checker, answered=False)
+    return result.prior_round(first['questions'], first['codes'], list(answers)), first
+
+
+class AnswersReleaseOnlyWhatTheyAnswerTests(SimpleTestCase):
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1); the rulings' Clarification 11): in an answered round a
+    line the floor holds is released only when every question of the previous round that named it - its label or its
+    code there -, or that may have asked the direction facts its pricing modifier depends on - one naming no line, or a
+    code line there whose own fields rest on them (a time or no_time block, a block that did not read, a pricing
+    modifier) -, has an answer; else it waits, needs_answer, with CPT Studio's reason (DIRECTION_UNANSWERED) and a
+    question naming it. Matched by the questions' ids and lines, never by their words: an answer is the answer to the
+    question of its round it was given for (its round and the question as asked), and two questions of one round that
+    cannot be told apart are answered only when both are. The lens's case A (the end time answered, the direction facts
+    not) and case B (a diagnosis answered, the line held on CPT Studio's own question) kept as regression tests at the
+    combination; tests/test_anesthesia_mode.py runs them through the job."""
+
+    def time_line(self, status, *, modifiers=('QZ', 'P2'), question_ids=(), code=TIME):
+        return s8_line(code, status, f.anesthesia(), modifiers=modifiers, question_ids=question_ids)
+
+    def round_two(self, prior, *, items=None, questions=()):
+        """Round 2's reads: the guessed pricing modifier listed ready, nothing asked, the checker agreeing."""
+        reader, checker = s8_answers(items or [self.time_line('ready')], questions=questions)
+        return s8_round(reader, checker, answered=True, prior=prior)
+
+    def case_a(self, answers):
+        return s8_previous([self.time_line('needs_answer', question_ids=['Q1', 'Q2'])],
+                           questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']},
+                                      {'id': 'Q2', 'question': END_TIME, 'affects': ['L1']}], answers=answers)
+
+    def test_l1_clin_1_case_a_the_end_time_answered_and_the_direction_facts_not_keeps_the_line_waiting(self):
+        prior, first = self.case_a([END_TIME])
+        self.assertEqual([(q['id'], q['text']) for q in first['questions']], [('q1', DIRECTION), ('q2', END_TIME)])
+        got = self.round_two(prior)
+        self.assertEqual(s8_rows(got), [('L1', 'needs_answer', result.DIRECTION_UNANSWERED)])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in got['questions']],
+                         [(result.UNASKED_QUESTION.format(code=TIME), ['L1'], 'studio')])
+        self.assertEqual((derived(got), decisions.allowed_actions(got['codes'][0], None, True)),
+                         (state.AWAITING_ANSWER, []))
+        self.assertEqual(got['codes'][0]['modifiers'], ['QZ', 'P2'])  # never changed
+        # every question answered: released, as the answered round read it before
+        prior, _first = self.case_a([DIRECTION, END_TIME])
+        self.assertEqual(s8_rows(self.round_two(prior)), [('L1', 'ready', None)])
+
+    def test_l1_clin_1_case_b_a_diagnosis_answered_keeps_the_line_held_on_cpt_studio_s_own_question_waiting(self):
+        diagnosis = f.diagnosis('K63.5', 'needs_answer', question_ids=['Q1'])
+        dx_question = 'What was the reason for the procedure?'
+        previous = dict(items=[self.time_line('ready')], diagnosis=diagnosis,
+                        questions=[{'id': 'Q1', 'question': dx_question, 'affects': ['D1']}])
+        prior, first = s8_previous(**previous, answers=[dx_question])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in first['questions']],
+                         [(dx_question, ['D1'], 'reader'),
+                          (result.UNASKED_QUESTION.format(code=TIME), ['L1'], 'studio')])
+        self.assertEqual(s8_rows(self.round_two(prior)), [('L1', 'needs_answer', result.DIRECTION_UNANSWERED)])
+        # CPT Studio's own question answered too: released; a diagnosis question alone never keeps it
+        prior, _first = s8_previous(**previous, answers=[dx_question, result.UNASKED_QUESTION.format(code=TIME)])
+        self.assertEqual(s8_rows(self.round_two(prior)), [('L1', 'ready', None)])
+        prior, _first = s8_previous(**previous, answers=[result.UNASKED_QUESTION.format(code=TIME)])
+        self.assertEqual(s8_rows(self.round_two(prior)), [('L1', 'ready', None)])
+
+    def test_a_question_that_may_have_asked_the_direction_facts_keeps_every_line_resting_on_them(self):
+        supervision = f.anesthesia('no_time', provider='anesthesiologist', segments=(), minutes=None, mode='general')
+        crna = f.anesthesia(segments=(('13:10', '15:40'),), minutes=150, mode='general')
+        items = [s8_line('00537', 'ready', supervision, units=1, modifiers=['AD', 'P3']),
+                 s8_line('00537', 'needs_answer', crna, modifiers=['QX', 'P3'], question_ids=['Q1'])]
+        questions = [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L2']}]
+        own = result.UNASKED_QUESTION.format(code='00537')
+        # the office answered CPT Studio's own question about L1, never the direction question about L2
+        prior, first = s8_previous(items, questions=questions, answers=[own])
+        self.assertEqual([(q['text'], q['lines']) for q in first['questions']], [(DIRECTION, ['L2']), (own, ['L1'])])
+        got = self.round_two(prior, items=[s8_line('00537', 'ready', supervision, units=1, modifiers=['AD', 'P3']),
+                                           s8_line('00537', 'ready', crna, modifiers=['QX', 'P3'])])
+        self.assertEqual(s8_rows(got), [('L1', 'needs_answer', result.DIRECTION_UNANSWERED),
+                                        ('L2', 'needs_answer', result.DIRECTION_UNANSWERED)])
+        prior, _first = s8_previous(items, questions=questions, answers=[own, DIRECTION])
+        self.assertEqual([row[1] for row in s8_rows(self.round_two(prior, items=[
+            s8_line('00537', 'ready', supervision, units=1, modifiers=['AD', 'P3']),
+            s8_line('00537', 'ready', crna, modifiers=['QX', 'P3'])]))], ['ready', 'ready'])
+
+    def test_a_question_about_another_line_the_direction_facts_rest_on_keeps_a_line_of_another_code(self):
+        # the direction question names the primary alone (01952, a time line on AA); the add-on of no time (01953, its
+        # own AA) is named by CPT Studio's own question only, which the office answered: the direction question, about
+        # a line the direction facts rest on there, may have asked them for the add-on too - its code is another, so
+        # only that reading keeps it (the surviving mutant M1c of S8's proof: the supervision case's lines share a code)
+        primary = f.anesthesia(provider='anesthesiologist', segments=(('10:00', '11:30'),), minutes=90, mode='general')
+        add_on = f.anesthesia('no_time', provider='anesthesiologist', add_on_to='L1', segments=(), minutes=None,
+                              mode='general')
+        items = [s8_line('01952', 'needs_answer', primary, modifiers=['AA', 'P3'], question_ids=['Q1']),
+                 s8_line('01953', 'ready', add_on, units=2, modifiers=['AA', 'P3'])]
+        own = result.UNASKED_QUESTION.format(code='01953')
+        prior, first = s8_previous(items, questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}],
+                                   answers=[own])
+        self.assertEqual([(q['text'], q['lines'], q['codes']) for q in first['questions']],
+                         [(DIRECTION, ['L1'], ['01952']), (own, ['L2'], ['01953'])])
+        self.assertEqual(prior.direction_lines, frozenset({'L1', 'L2'}))
+        later = [s8_line('01952', 'needs_answer', primary, modifiers=['AA', 'P3'], question_ids=['Q1']),
+                 s8_line('01953', 'ready', add_on, units=2, modifiers=['AA', 'P3'])]
+        questions = [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}]
+        self.assertEqual(s8_rows(self.round_two(prior, items=later, questions=questions)),
+                         [('L1', 'needs_answer', None), ('L2', 'needs_answer', result.DIRECTION_UNANSWERED)])
+        prior, _first = s8_previous(items, questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}],
+                                    answers=[own, DIRECTION])
+        self.assertEqual(s8_rows(self.round_two(prior, items=later, questions=questions)),
+                         [('L1', 'needs_answer', None), ('L2', 'ready', None)])
+
+    def test_a_question_naming_no_line_keeps_it_and_one_about_a_line_of_no_direction_fact_does_not(self):
+        block = f.anesthesia('separate', segments=(), minutes=None, provider='anesthesiologist', mode='general')
+        items = [self.time_line('needs_answer', question_ids=['Q1']), s8_line(BLOCK, 'needs_answer', block, units=1)]
+        payer = 'Which payer is this claim for?'
+        purpose = 'Did the surgeon ask for the block for pain after surgery?'
+        questions = [{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']},
+                     {'id': 'Q2', 'question': payer, 'affects': []},
+                     {'id': 'Q3', 'question': purpose, 'affects': ['L2']}]
+        later = [self.time_line('ready'), s8_line(BLOCK, 'ready', block, units=1)]
+        prior, first = s8_previous(items, questions=questions, answers=[DIRECTION, purpose])
+        self.assertEqual([(q['text'], q['lines']) for q in first['questions']],
+                         [(DIRECTION, ['L1']), (payer, []), (purpose, ['L2'])])
+        self.assertEqual(s8_rows(self.round_two(prior, items=later)),
+                         [('L1', 'needs_answer', result.DIRECTION_UNANSWERED), ('L2', 'ready', None)])
+        prior, _first = s8_previous(items, questions=questions, answers=[DIRECTION, payer])
+        self.assertEqual(s8_rows(self.round_two(prior, items=later)), [('L1', 'ready', None), ('L2', 'ready', None)])
+
+    def test_a_line_is_matched_by_its_code_as_well_as_its_label_and_an_unreadable_previous_round_keeps_it(self):
+        block = f.anesthesia('separate', segments=(), minutes=None, provider='anesthesiologist', mode='general')
+        # round 1 listed the time code second, as a line of no direction fact (no time, no pricing modifier); round 2
+        # lists it first: the question about it named L2 there, and only its code ties it to round 2's L1
+        items = [s8_line(BLOCK, 'ready', block, units=1),
+                 s8_line(TIME, 'needs_answer', block, units=1, question_ids=['Q1'])]
+        prior, first = s8_previous(items, questions=[{'id': 'Q1', 'question': END_TIME, 'affects': ['L2']}])
+        self.assertEqual([(q['text'], q['lines'], q['codes']) for q in first['questions']],
+                         [(END_TIME, ['L2'], [TIME])])
+        self.assertEqual(prior.direction_lines, frozenset())
+        self.assertEqual(s8_rows(self.round_two(prior)), [('L1', 'needs_answer', result.DIRECTION_UNANSWERED)])
+        prior, _first = s8_previous(items, questions=[{'id': 'Q1', 'question': END_TIME, 'affects': ['L2']}],
+                                    answers=[END_TIME])
+        self.assertEqual(s8_rows(self.round_two(prior)), [('L1', 'ready', None)])
+        for questions, codes in ((None, None), ('not a list', []), (None, [])):
+            with self.subTest(questions=questions):
+                unknown = result.prior_round(questions, codes, [])
+                self.assertEqual(s8_rows(self.round_two(unknown)),
+                                 [('L1', 'needs_answer', result.DIRECTION_UNANSWERED)])
+
+    def test_two_questions_that_cannot_be_told_apart_count_as_answered_only_when_both_are(self):
+        same = 'What does the coding review need to know?'
+        questions = [{'id': 'q1', 'text': same, 'lines': ['L1'], 'codes': [TIME], 'source': 'reader'},
+                     {'id': 'q2', 'text': same, 'lines': ['D1'], 'codes': ['Z12.11'], 'source': 'studio'}]
+        codes = [{'line': 'L1', 'code': TIME, 'modifiers': ['QZ', 'P2'], 'status': 'needs_answer',
+                  'anesthesia': f.anesthesia()}]
+        self.assertEqual([q.answered for q in result.prior_round(questions, codes, [same]).questions], [False, False])
+        self.assertEqual(s8_rows(self.round_two(result.prior_round(questions, codes, [same]))),
+                         [('L1', 'needs_answer', result.DIRECTION_UNANSWERED)])
+        both = result.prior_round(questions, codes, [same, same])
+        self.assertEqual([(q.id, q.answered) for q in both.questions], [('q1', True), ('q2', True)])
+        self.assertEqual(s8_rows(self.round_two(both)), [('L1', 'ready', None)])
+        # a question with a blank text was never shown, so never answerable: it keeps nothing
+        blank = [{**questions[0], 'text': ' \ufeff '}]
+        self.assertEqual(result.prior_round(blank, codes, []).questions, ())
+        self.assertEqual(s8_rows(self.round_two(result.prior_round(blank, codes, []))), [('L1', 'ready', None)])
+
+    def test_round_one_and_every_other_round_are_read_as_before(self):
+        prior, _first = self.case_a([END_TIME])
+        reader, checker = s8_answers([self.time_line('ready')])
+        # round 1: the floor, as S2 built it - the prior is never read before the office answers
+        self.assertEqual(s8_rows(s8_round(reader, checker, answered=False, prior=prior)),
+                         [('L1', 'needs_review', result.DIRECTION_UNASKED)])
+        # the same answers' DX round reads none of it
+        dx = s8_round(reader, checker, answered=True, prior=prior, anesthesia=False)
+        self.assertEqual(dx, s8_round(reader, checker, answered=True, anesthesia=False))
+        self.assertEqual(s8_rows(dx), [('L1', 'ready', None)])
+        # a line waiting by its own reads waits on its own question as before, and a not_supported line is never moved
+        later = [self.time_line('needs_answer', question_ids=['Q1']),
+                 self.time_line('not_supported', code=CANDIDATE, modifiers=())]
+        got = self.round_two(prior, items=later, questions=[{'id': 'Q1', 'question': DIRECTION, 'affects': ['L1']}])
+        self.assertEqual(s8_rows(got), [('L1', 'needs_answer', None), ('L2', 'not_supported', None)])
+
+
+class InformationalModifiersInAnyOrderTests(SimpleTestCase):
+    """S8's repair, L4-4 (the lead's D1176 (4); the rulings' Clarification 11): the texts order the pricing modifier
+    first and the physical status last, and nothing between them, so in an anesthesia round two reads that give the same
+    first and the same last modifier and the same modifiers between them in any order agree; another first or last
+    modifier, or other modifiers between, still differ. The lens's probe C (dossier case 19's key, pair E) kept as a
+    regression test."""
+
+    LINE = {'code': '00811', 'units': None, 'modifiers': ['QZ', 'QS', 'PT', 'P2'], 'listed_status': 'ready'}
+
+    def test_l4_4_said_reads_the_first_and_the_last_in_place_and_those_between_in_any_order(self):
+        for written, agrees in ((['QZ', 'PT', 'QS', 'P2'], True), (['qz', ' PT', 'QS ', 'P2'], True),
+                                (['QZ', 'QS', 'PT', 'P2'], True), (['QS', 'QZ', 'PT', 'P2'], False),
+                                (['QZ', 'QS', 'P2', 'PT'], False), (['QZ', 'QS', 'QS', 'P2'], False),
+                                (['QZ', 'QS', 'PT', 'PT', 'P2'], False), (['QZ', 'QS', 'P2'], False),
+                                (['P2', 'QS', 'PT', 'QZ'], False)):
+            with self.subTest(written=written):
+                said = result._said({'correct_modifiers': written}, self.LINE, ('correct_modifiers',), ordered=True)
+                self.assertIs(said['correct_modifiers'], agrees)
+
+    def test_l4_4_case_19_s_key_both_orders_of_its_informational_modifiers_are_ready(self):
+        for text in (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES):
+            self.assertIn('the pricing modifier first, then informational ones, physical status last', text)
+        block = f.anesthesia(segments=(('09:00', '09:31'),), minutes=31)
+        item = s8_line('00811', 'ready', block, modifiers=['QZ', 'QS', 'PT', 'P2'])
+        reader, checker = s8_answers([item])
+        checker['reviews'][0]['correct_modifiers'] = ['QZ', 'PT', 'QS', 'P2']
+        got = s8_round(reader, checker, answered=True)
+        self.assertEqual(s8_rows(got), [('L1', 'ready', None)])
+        self.assertEqual(got['codes'][0]['modifiers'], ['QZ', 'QS', 'PT', 'P2'])  # as the reader wrote them
+        # the pricing modifier or the physical status in another place still holds it, as S5 built it
+        for other in (['QS', 'QZ', 'PT', 'P2'], ['QZ', 'QS', 'P2', 'PT']):
+            with self.subTest(review=other):
+                checker['reviews'][0]['correct_modifiers'] = other
+                self.assertEqual(s8_rows(s8_round(reader, checker, answered=True)),
+                                 [('L1', 'needs_review', result.HELD_WHILE_AGREEING)])
+
+
+class NoPrimaryFromACandidateBothReadsLeaveTests(SimpleTestCase):
+    """S8's repair, L4-5 (the lead's D1176 (5); the rulings' Clarification 11): the one-primary-time-line check never
+    counts a line the reader ruled not_supported that the second check also rules not_supported - an agreement stating
+    no other status, or a review stating correct_status not_supported whatever its verdict - or leaves unreviewed (no
+    review placed on it and none reaching it by its code). The candidate itself is read as before (a person decides an
+    unreviewed or disputed one). A candidate the check says is supported, or disputes without a status, still counts.
+    The lens's probes E and E2 (case 8's shape) kept as regression tests."""
+
+    CHOSEN = f.anesthesia(provider='anesthesiologist', segments=(('12:00', '14:06'),), minutes=126, mode='general')
+
+    def answers(self, edit=None):
+        items = [s8_line('00790', 'ready', self.CHOSEN, modifiers=['AA', 'P2']),
+                 s8_line('00731', 'not_supported', self.CHOSEN, modifiers=['AA', 'P2'])]
+        reader, checker = s8_answers(items)
+        if edit is not None:
+            edit(checker['reviews'])
+        return reader, checker
+
+    def test_l4_5_an_unreviewed_candidate_or_one_whose_reason_alone_is_disputed_holds_no_primary(self):
+        def unreviewed(reviews):
+            del reviews[1]
+
+        def reason_disputed(reviews):
+            reviews[1].update(verdict='disagree', correct_status='not_supported',
+                              reason='Not supported, but the comparison is by base units, not by time.')
+        for name, edit in (('unreviewed', unreviewed), ('its reason alone disputed', reason_disputed)):
+            with self.subTest(candidate=name):
+                got = s8_round(*self.answers(edit), answered=True)
+                self.assertEqual(s8_rows(got), [('L1', 'ready', None), ('L2', 'needs_review', None)])
+                dx = s8_round(*self.answers(edit), answered=True, anesthesia=False)
+                self.assertEqual([row['status'] for row in dx['codes']], ['ready', 'needs_review'])
+        # the agreeing review keeps it not_supported, as before
+        self.assertEqual(s8_rows(s8_round(*self.answers(), answered=True)),
+                         [('L1', 'ready', None), ('L2', 'not_supported', None)])
+
+    def test_a_candidate_the_check_supports_or_disputes_without_a_status_still_counts(self):
+        def supported(reviews):
+            reviews[1]['correct_status'] = 'ready'
+
+        def disputed(reviews):
+            reviews[1].update(verdict='disagree', correct_status=None)
+
+        def reached(reviews):  # its review placed on no line, naming its code
+            reviews[1]['line'] = None
+        for name, edit in (('supported', supported), ('disputed with no status', disputed),
+                           ('reached by its code', reached)):
+            with self.subTest(candidate=name):
+                (first, second) = s8_round(*self.answers(edit), answered=True)['codes']
+                self.assertEqual((first['status'], second['status']), ('needs_review', 'needs_review'))
+                self.assertIn(result.TWO_PRIMARIES.format(others='L2', provider='anesthesiologist'),
+                              first['studio_reason'])
+        # two lines both reads list ready are each held, as S5 built it
+        items = [s8_line('00790', 'ready', self.CHOSEN, modifiers=['AA', 'P2']),
+                 s8_line('00731', 'ready', self.CHOSEN, modifiers=['AA', 'P2'])]
+        got = s8_round(*s8_answers(items), answered=True)
+        self.assertEqual([row['status'] for row in got['codes']], ['needs_review', 'needs_review'])

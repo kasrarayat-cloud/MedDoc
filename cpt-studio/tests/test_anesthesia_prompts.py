@@ -80,6 +80,15 @@ anesthesia texts, READER_SYSTEM_ANES and CHECKER_SYSTEM_ANES (studio/fable/promp
   which a model renaming a key to obey it would silently drop. Nothing else in the sentence or in either text moves,
   and the JSON's form is unchanged. Still 'anesthesia@1' until the first install; re-pinned on purpose, and the tests
   that pinned the seventh repair's sentence in the texts amended on purpose.
+- S8's repair (the lead's D1176 (6), the rulings' Clarification 11; LaborTimeTests): S7's paid pair G summed a labor
+  epidural's face-to-face visits where the record documents the labor analgesia care from its start to its end. Each
+  text now says once - the reader after A3's rule, the checker after its time check's, one constant both read - that
+  for neuraxial labor analgesia the anesthesia time is the continuous labor analgesia care the record documents, from
+  its start to its end, never only the face-to-face visits within it, whose minutes the line's reason gives too, and
+  that no payer's cap is applied to it; A3's rule for every other anesthetic stands. The eighth repair's words with
+  exactly one checked replacement in each text, its anchor asserted once at import. Still 'anesthesia@1' until the
+  first install; re-pinned on purpose, and the tests that pinned A3 and the checks as the texts sent them amended on
+  purpose (the earlier repairs' whole-text checks take S8's clause out first: before_labor).
 
 Synthetic: nothing is sent. The texts are read as the coder is sent them.
 """
@@ -333,6 +342,23 @@ A3_EXAMPLE = ' such as the end of surgery or arrival in recovery.'
 A3_SENT = ('Read each anesthesia time exactly as written; never construct or round one, or take it from another event. '
            'Anesthesia time is the sum of the continuous segments the record documents, each with its own start and '
            'stop; a gap is not counted. A missing, unclear or inconsistent time, or an unexplained gap, is a question.')
+# S8's repair (the lead's D1176 (6), the rulings' Clarification 11; S7's paid pair G, c13h): neuraxial labor
+# analgesia's time, one rule said once in each text - after A3's rule in the reader, after the time check's in the
+# checker -, the words as the texts now send them written out here (LaborTimeTests checks each change is that one)
+LABOR_TIME = ("for neuraxial labor analgesia, the anesthesia time is the continuous labor analgesia care the record "
+              "documents, from its start to its end, never only the face-to-face visits within it - the line's reason "
+              "gives their minutes too - and no payer's cap is applied to it")
+A3_GAP = 'each with its own start and stop; a gap is not counted.'
+A3_GAP_LABOR = f'each with its own start and stop; a gap is not counted - but {LABOR_TIME}.'
+A3_LABOR = A3_SENT.replace(A3_GAP, A3_GAP_LABOR)
+CHECK_GAP = 'each with its own start and stop, a gap not counted;'
+CHECK_GAP_LABOR = f'each with its own start and stop, a gap not counted - but {LABOR_TIME};'
+CHECKS_LABOR = CHECKS_NAMED.replace(CHECK_GAP, CHECK_GAP_LABOR)
+
+
+def before_labor(text: str) -> str:
+    """An anesthesia text as S2's eighth repair sent it: S8's labor rule taken out of A3 and of the time check."""
+    return text.replace(A3_GAP_LABOR, A3_GAP).replace(CHECK_GAP_LABOR, CHECK_GAP)
 # the block's provider: the role of the clinician the line is for, as the record names them (S2-CLIN-3, D1055) - no
 # trainee's among its values (R2-CLIN-3, the lead's Clarification 2: no line is ever for a trainee)
 PROVIDER_ROLE = 'the role of the clinician this line is for, as the record names them'
@@ -377,10 +403,12 @@ UNCHANGED = {
 # seventh repair (R7-CLIN-1, the lead's D1093 - the rulings' Clarification 6: the principle gains back the fifth
 # repair's longer-word clause), still anesthesia@1 until the first install (they were cfbcdf97 and f49da223); and again
 # by S2's eighth repair (the lead's D1096 - the rulings' Clarification 7: the principle speaks of analysis lines only),
-# still anesthesia@1 until the first install (they were 925549be and 056b5c76)
+# still anesthesia@1 until the first install (they were 925549be and 056b5c76); and again by S8's repair (the lead's
+# D1176 (6) - the rulings' Clarification 11: neuraxial labor analgesia's time, said once in each text), still
+# anesthesia@1 until the first install (they were c8734f23 and 976d42c7)
 ANESTHESIA_TEXTS = {
-    'READER_SYSTEM_ANES': 'c8734f23c478fdc0c495afaee4862f7df140f681d2c42a7ff0b7c29bdde47933',
-    'CHECKER_SYSTEM_ANES': '976d42c71bdf5965ba0af05a4bc27b10e9cb2460440c1591a3dda252ec21c0c0',
+    'READER_SYSTEM_ANES': 'a9ed31a6439e04b9dacd1fd5fd13771ddb258fda248f0b0f78aee08b1c8fbf88',
+    'CHECKER_SYSTEM_ANES': '2c4c70d30395517be176321e35f665e9aec4fb8d994b4f6fff0bb988c9d4d17c',
 }
 # a modifier as a claim writes it (two capitals or a capital and a digit), a CPT code's shape, and an example's words
 MODIFIER_WORD = re.compile(r'(?<![A-Za-z0-9])(?:[A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])(?![A-Za-z0-9])')
@@ -413,7 +441,8 @@ def reader_rebuilt() -> str:
         (DOCUMENT_SENTENCE, A1_SENT),
         (prompts._ASK, ask_anes(A5_READER_NAMED)),
         (prompts._CLAIM, A7),
-        (f'\n\n{prompts._INTERPRETATION}\n\n', f'\n\n{prompts._INTERPRETATION}\n\n{A2} {A3_SENT} {A4} {A6}\n\n'),
+        (f'\n\n{prompts._INTERPRETATION}\n\n',
+         f'\n\n{prompts._INTERPRETATION}\n\n{A2} {A3_LABOR} {A4} {A6}\n\n'),  # S8's labor rule (amended on purpose)
         (f'"document_kind": "{DOCUMENT_KIND_DX}"', f'"document_kind": "{DOCUMENT_KIND_ANES}"'),
         ('"diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
          '"diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
@@ -429,7 +458,8 @@ def checker_rebuilt() -> str:
     return rebuilt(prompts.CHECKER_SYSTEM_DX, [
         (prompts._ASK, ask_anes(A5_NAMED)),
         (prompts._CLAIM, A7),
-        (f'\n\n{prompts._INTERPRETATION}\n\n', f'\n\n{prompts._INTERPRETATION}\n\n{CHECKS_NAMED}\n\n'),
+        (f'\n\n{prompts._INTERPRETATION}\n\n',
+         f'\n\n{prompts._INTERPRETATION}\n\n{CHECKS_LABOR}\n\n'),  # S8's labor rule (amended on purpose)
         ('"correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
          '"correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
          f'      {shape_line("correct_anesthesia")}\n    }}'),
@@ -467,8 +497,9 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
         # amended on purpose), its sixth repair did (SixthRepairTests; amended on purpose), its seventh repair did
         # (SeventhRepairTests; amended on purpose) and its eighth repair now does (EighthRepairTests; amended on
         # purpose)
-        for name, text in (('A1', A1_SENT), ('A2', A2), ('A3', A3_SENT), ('A4', A4), ('A5', A5_READER_NAMED),
-                           ('A6', A6), ('A7', A7), ('A8', A8_WORDS_ANALYSIS)):
+        for name, text in (('A1', A1_SENT), ('A2', A2), ('A3', A3_LABOR), ('A4', A4), ('A5', A5_READER_NAMED),
+                           ('A6', A6), ('A7', A7), ('A8', A8_WORDS_ANALYSIS)):  # A3 as S8's repair sends it (amended on
+                           # purpose: LaborTimeTests)
             with self.subTest(part=name):
                 self.assertEqual(prompts.READER_SYSTEM_ANES.count(text), 1)
         for name, text in (('A1', A1), ('A2', A2), ('A3', A3), ('A4', A4), ('A5', A5), ('A6', A6), ('A7', A7),
@@ -491,8 +522,9 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
                      A8_WORDS_LED, A8_CHECKS_WORDS_LED, SECTION_WORDS_LED,  # and the sixth's (amended on purpose)
                      A8_WORDS_PRINCIPLE, A8_CHECKS_WORDS_PRINCIPLE, SECTION_PRINCIPLE,  # and the seventh's (amended
                      # on purpose)
-                     A8_WORDS_LONGER, A8_CHECKS_WORDS_LONGER, SECTION_PRINCIPLE_LONGER):  # and the eighth's (amended on
-                     # purpose)
+                     A8_WORDS_LONGER, A8_CHECKS_WORDS_LONGER, SECTION_PRINCIPLE_LONGER,  # and the eighth's (amended
+                     # on purpose)
+                     A3_SENT, CHECKS_NAMED):  # and S8's (amended on purpose: LaborTimeTests)
             with self.subTest(replaced=text[:40]):
                 self.assertNotIn(text, prompts.READER_SYSTEM_ANES)
                 self.assertNotIn(text, prompts.CHECKER_SYSTEM_ANES)
@@ -522,7 +554,8 @@ class TheTextsAreTheDxTextsRebuiltTests(SimpleTestCase):
 
     def test_the_new_paragraphs_stand_in_their_places(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
-        for text, paragraph in ((reader, f'{A2} {A3_SENT} {A4} {A6}'), (checker, CHECKS_NAMED)):
+        for text, paragraph in ((reader, f'{A2} {A3_LABOR} {A4} {A6}'), (checker, CHECKS_LABOR)):  # S8's labor rule
+            # (amended on purpose)
             parts = text.split('\n\n')
             at = parts.index(paragraph)
             self.assertEqual(parts[at - 1], prompts._INTERPRETATION)
@@ -654,14 +687,15 @@ class HouseStyleTests(SimpleTestCase):
         """What this step wrote in its own words: the checker's checks (but the plan's base-units sentence), its A8,
         and the shape's values; the sentences S2's clinical refutation wrote in the reader; those its second wrote in
         both texts; and those its third clinical re-attack wrote (R3-CLIN-1), each as the texts send it."""
-        return {'checks': CHECKS_NAMED.replace(BASE_UNITS, ''), 'A8 checks': A8_CHECKS_SENT, 'shape': json.dumps(SHAPE),
+        return {'checks': CHECKS_LABOR.replace(BASE_UNITS, ''), 'A8 checks': A8_CHECKS_SENT, 'shape': json.dumps(SHAPE),
                 'needs_answer': NEEDS_ANSWER_NAMED, 'once': ONCE_ANES, 'document_kind': DOCUMENT_KIND_ANES,
                 'A1 source': A1_SOURCE_SENT, 'agree': AGREE_SENT, 'A5 trainee': A5_SENT, 'A8 minutes': A8_SENT,
                 'A5 named': A5_NAMED, 'pricing named': PRICING_NAMED, 'section words': SECTION_WORDS_NAMED,
                 'section words led': SECTION_WORDS_LED,  # S2's fifth repair, R5-CLIN-2
                 'section principle': SECTION_PRINCIPLE,  # S2's sixth repair, R6-CLIN-1 and R6-CLIN-2
                 'section principle longer': SECTION_PRINCIPLE_LONGER,  # S2's seventh repair, R7-CLIN-1
-                'section principle analysis': SECTION_PRINCIPLE_ANALYSIS}  # S2's eighth repair (D1096)
+                'section principle analysis': SECTION_PRINCIPLE_ANALYSIS,  # S2's eighth repair (D1096)
+                'labor time': LABOR_TIME}  # S8's repair (D1176 (6))
 
     def test_no_sentence_this_step_wrote_names_a_modifier_a_code_or_an_example(self):
         for name, text in self.new_words().items():
@@ -1069,7 +1103,7 @@ class FourthRepairTests(SimpleTestCase):
 
     def test_r4_clin_4_a3_gives_no_example_and_no_sentence_the_texts_add_gives_one(self):
         reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
-        self.assertEqual(reader.count(A3_SENT), 1)
+        self.assertEqual(reader.count(A3_LABOR), 1)  # A3 as S8's repair sends it (amended on purpose)
         for text in (reader, checker):
             with self.subTest(text=text[:40]):
                 self.assertNotIn('end of surgery', text)
@@ -1302,7 +1336,8 @@ class SixthRepairTests(SimpleTestCase):
                  'CHECKER_SYSTEM_ANES': 'f7e2318a2a604f218e10398ada7ba042f690304d1efbd25f753b173df7465c54'}
         for name, digest in fifth.items():
             with self.subTest(name=name):
-                text = getattr(prompts, name).replace(SECTION_PRINCIPLE_ANALYSIS, SECTION_PRINCIPLE_LONGER)
+                text = before_labor(getattr(prompts, name))  # S8's clause out first (amended on purpose)
+                text = text.replace(SECTION_PRINCIPLE_ANALYSIS, SECTION_PRINCIPLE_LONGER)
                 text = text.replace(SECTION_PRINCIPLE_LONGER, SECTION_PRINCIPLE)
                 self.assertEqual(text.count(SECTION_PRINCIPLE), 1)
                 self.assertEqual(sha256(text.replace(SECTION_PRINCIPLE, SECTION_WORDS_LED)), digest)
@@ -1483,7 +1518,8 @@ class SeventhRepairTests(SimpleTestCase):
                  'CHECKER_SYSTEM_ANES': 'f49da22389f03add76ffc4e0a5c6e3980582b4adb7e17b36f5aa6f4a8209e214'}
         for name, digest in sixth.items():
             with self.subTest(name=name):
-                text = getattr(prompts, name).replace(SECTION_PRINCIPLE_ANALYSIS, SECTION_PRINCIPLE_LONGER)
+                text = before_labor(getattr(prompts, name))  # S8's clause out first (amended on purpose)
+                text = text.replace(SECTION_PRINCIPLE_ANALYSIS, SECTION_PRINCIPLE_LONGER)
                 self.assertEqual(text.count(SECTION_PRINCIPLE_LONGER), 1)
                 self.assertEqual(sha256(text.replace(SECTION_PRINCIPLE_LONGER, SECTION_PRINCIPLE)), digest)
 
@@ -1628,7 +1664,7 @@ class EighthRepairTests(SimpleTestCase):
                    'CHECKER_SYSTEM_ANES': '056b5c763f13c6034a5c458365a6a17bee234a8f16c078b2fa9c290288cfc64f'}
         for name, digest in seventh.items():
             with self.subTest(name=name):
-                text = getattr(prompts, name)
+                text = before_labor(getattr(prompts, name))  # S8's clause out first (amended on purpose)
                 self.assertEqual(text.count(SECTION_PRINCIPLE_ANALYSIS), 1)
                 back = text.replace(SECTION_PRINCIPLE_ANALYSIS, SECTION_PRINCIPLE_LONGER)
                 self.assertEqual(sha256(back), digest)
@@ -1659,6 +1695,97 @@ class EighthRepairTests(SimpleTestCase):
             "the checker's anchor lost": ('_A8_CHECKS_WORDS_ANALYSIS',
                                           '[(_SECTION_PRINCIPLE_LONGER, _SECTION_PRINCIPLE_ANALYSIS)]',
                                           '[(_SECTION_PRINCIPLE_LONGER + " ", _SECTION_PRINCIPLE_ANALYSIS)]'),
+        }
+        for case, (name, old, new) in cases.items():
+            with self.subTest(case=case):
+                changed = edited(name, old, new)
+                self.assertNotEqual(changed, source)
+                with self.assertRaises(AssertionError) as caught:
+                    built_from(changed)
+                self.assertIn('the anesthesia texts are built on', str(caught.exception))
+
+
+class LaborTimeTests(SimpleTestCase):
+    """S8's repair (the lead's D1176 (6); the rulings' Clarification 11). S7's paid pair G failed on c13h: for a labor
+    epidural the coder summed the anesthesiologist's four face-to-face visits (70 minutes) where the record documents
+    labor analgesia care from 03:10 to 10:55 (465 minutes), A3's rule for every other anesthetic - the sum of the
+    continuous segments, a gap not counted - read on a labor record; the dossier's case 13 key and the blind coder both
+    give 465. Both texts now say once that for neuraxial labor analgesia the anesthesia time is the continuous labor
+    analgesia care the record documents, from its start to its end, never only the face-to-face visits within it, whose
+    minutes the line's reason gives too, and that no payer's cap is applied - in the reader after A3's rule, which
+    stands, and in the checker after its time check's, the same words, one constant both texts read. It names no
+    payer, cap, number, modifier, code or example. Each change is the eighth repair's words with exactly one checked
+    replacement, its anchor asserted once at import. Still anesthesia@1 until the first install (Clarification 4);
+    re-pinned on purpose."""
+
+    def test_the_rule_is_said_once_in_each_text_and_a3_s_rule_for_every_other_anesthetic_stands(self):
+        reader, checker = prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES
+        for name, text in (('reader', reader), ('checker', checker)):
+            with self.subTest(text=name):
+                self.assertEqual(text.count(LABOR_TIME), 1)
+                self.assertEqual(len(re.findall(r'\blabor\b', text)), 2)  # the rule's own two, and nowhere else
+                self.assertEqual((text.count('face-to-face'), text.count("payer's cap")), (1, 1))
+        self.assertEqual(reader.count(A3_LABOR), 1)
+        self.assertIn('Anesthesia time is the sum of the continuous segments the record documents, each with its own '
+                      'start and stop; a gap is not counted - but for neuraxial labor analgesia, ', reader)
+        self.assertEqual(checker.count(CHECKS_LABOR), 1)
+        self.assertIn('and with minutes that are not the sum of the continuous segments the record documents, each '
+                      'with its own start and stop, a gap not counted - but for neuraxial labor analgesia, ', checker)
+        self.assertEqual(prompts._LABOR_TIME, LABOR_TIME)  # one constant both texts read
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM', 'READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            with self.subTest(unchanged=name):
+                self.assertNotIn('labor', getattr(prompts, name).casefold())
+
+    def test_it_names_no_payer_cap_number_modifier_code_or_example(self):
+        self.assertEqual(re.findall('[0-9]', LABOR_TIME), [])
+        self.assertEqual(MODIFIER_WORD.findall(LABOR_TIME), [])
+        self.assertEqual(CODE_WORD.findall(LABOR_TIME), [])
+        self.assertEqual([words for words in EXAMPLE_WORDS if words in LABOR_TIME], [])
+
+    def test_each_change_is_the_eighth_repair_s_words_with_exactly_one_checked_replacement(self):
+        for name, before, anchor, replacement, after in (
+                ('_ANESTHESIA_READER_LABOR', f'{A2} {A3_SENT} {A4} {A6}', A3_GAP, A3_GAP_LABOR,
+                 f'{A2} {A3_LABOR} {A4} {A6}'),
+                ('_ANESTHESIA_CHECKS_LABOR', CHECKS_NAMED, CHECK_GAP, CHECK_GAP_LABOR, CHECKS_LABOR)):
+            with self.subTest(part=name):
+                self.assertEqual(before.count(anchor), 1)
+                self.assertEqual(before.replace(anchor, replacement), after)
+                self.assertEqual(getattr(prompts, name), after)
+        # the eighth repair's words stay as they were, the module's constants unchanged
+        self.assertEqual((prompts._ANESTHESIA_READER_TIMES, prompts._ANESTHESIA_CHECKS_NAMED),
+                         (f'{A2} {A3_SENT} {A4} {A6}', CHECKS_NAMED))
+        # each text is the eighth repair's with that one clause put in, and nothing else: taken out, it is the text the
+        # eighth repair sent, by the sha256 it pinned (ANESTHESIA_TEXTS before this repair), and the one difference is
+        # the clause, once
+        eighth = {'READER_SYSTEM_ANES': 'c8734f23c478fdc0c495afaee4862f7df140f681d2c42a7ff0b7c29bdde47933',
+                  'CHECKER_SYSTEM_ANES': '976d42c71bdf5965ba0af05a4bc27b10e9cb2460440c1591a3dda252ec21c0c0'}
+        for name, digest in eighth.items():
+            with self.subTest(name=name):
+                text = getattr(prompts, name)
+                back = before_labor(text)
+                self.assertEqual(sha256(back), digest)
+                changes = [(op, back[i1:i2], text[j1:j2]) for op, i1, i2, j1, j2
+                           in difflib.SequenceMatcher(None, back, text, autojunk=False).get_opcodes() if op != 'equal']
+                self.assertEqual(len(changes), 1)
+                self.assertIn(LABOR_TIME, changes[0][2])
+
+    def test_an_anchor_the_labor_rule_rests_on_that_is_lost_or_repeated_fails_the_import(self):
+        source = SOURCE.read_text(encoding='utf-8')
+
+        def edited(name, old, new):  # ``old`` replaced once inside the assignment of ``name``, which runs to the next
+            # line that starts at the margin
+            start = source.index(f'\n{name} = ')
+            end = re.compile(r'^\S', re.M).search(source, start + 2).start()
+            at = source.index(old, start)
+            self.assertLess(at, end)
+            return source[:at] + new + source[at + len(old):]
+        cases = {
+            # A3's gap sentence rewritten: the reader's anchor lost
+            "A3's anchor lost": ('_A3', 'a gap is not counted.', 'no gap is counted.'),
+            # the time check's gap clause written twice: the checker's anchor found twice
+            "the time check's anchor doubled": (
+                '_ANESTHESIA_CHECKS', 'start and stop, a gap not counted; a missing',
+                'start and stop, a gap not counted; each with its own start and stop, a gap not counted; a missing'),
         }
         for case, (name, old, new) in cases.items():
             with self.subTest(case=case):

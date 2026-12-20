@@ -68,6 +68,12 @@ The anesthesia build's S5, item 1 (the plan's section 6): studio.jobs gives comb
 the date a member corrected, else the one typed at upload - so a ready line whose block gives another date is held,
 CPT Studio's sentence naming both, and a gastroenterology practice's round of the same answers reads no block
 (BlockDateThroughTheJobTests).
+S8's repair (the lead's D1176 (1), the rulings' Clarification 11), L1-CLIN-1 and L4-2: through the shipped job path,
+a partial answer - the end time answered and the direction facts not, or a diagnosis answered and CPT Studio's own
+question about the line not - keeps the line waiting in the next round, CPT Studio's reason saying why, the encounter
+awaiting the office and its approval refused; every question answered releases it; and past a failed round between them
+(Retry) the previous round is the one the office answered (PartialAnswerThroughTheJobTests: the refutation's job-path
+probe kept as a regression test).
 Synthetic data only; nothing is sent."""
 import json
 import tempfile
@@ -1470,3 +1476,137 @@ class BlockDateThroughTheJobTests(ModeCase):
         row, round_ = self.line('2026-10-04', ws=f.workspace('Synthetic digestive care', slug=f.GI))
         self.assertIsNone(jobs.round_anesthesia(round_))
         self.assertEqual((row['status'], row.get('studio_reason'), 'anesthesia' in row), ('ready', None, False))
+
+
+class PartialAnswerThroughTheJobTests(ModeCase):
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1); the rulings' Clarification 11): the refutation's job-path
+    probe (build/s8/clinical/test_zz_lens_an_clin_probe.py.txt, PartialAnswerReleasesTheFloorProbe) kept as a
+    regression test, through the shipped job path, as installed (ICD-10 checker) and with ICD-10 on. Round 1 holds a
+    nurse anesthetist's time line waiting; the office answers one question of it (decisions.record_answers takes any
+    subset of a round's questions, as the page sends it), and the next round's reads list the line ready on its guessed
+    pricing modifier, asking nothing, the checker agreeing. Case A (pair B's c15h shape): round 1 asks the direction
+    facts and the missing end time, and the office answers the end time alone. Case B: round 1 asks a diagnosis question
+    alone, the floor holding the line on CPT Studio's own question, and the office answers the diagnosis. In both the
+    line waits - needs_answer, CPT Studio's reason saying why, CPT Studio's own question naming it -, the encounter
+    awaits the office and decisions.record refuses its approval; the office answering every question releases it,
+    as before. The previous round is the last one coded: past a failed round between them (Retry), the round the
+    office answered. Synthetic values in the code shape, never coding advice."""
+
+    CODE = '00840'
+    DIRECTION = ("Who personally performed, directed or supervised the anesthesia, the most cases directed at once "
+                 "across all patients and payers, whether every condition of medical direction was met, and any "
+                 "trainee's part?")
+    DIRECTION_A = 'The nurse anesthetist alone, with no anesthesiologist directing; no trainee.'
+    END_Q = ('The anesthesia end box on the record is blank. At what exact time did anesthesia care end, from the '
+             "anesthesia provider's own documentation?")
+    END_A = "15:38, from the nurse anesthetist's signed addendum."
+    DX_Q = 'The record states no diagnosis for this case: what was the reason for the procedure?'
+    DX_A = 'Acute appendicitis.'
+
+    @classmethod
+    def coder(cls, status, *, questions=(), qids=(), dx_status='ready', dx_qids=(), segments=(('14:05', '15:38'),),
+              minutes=93):
+        """The reader lists L1 (the nurse anesthetist's time line, QZ P2) with ``status``, asking ``questions``; the
+        checker agrees with it exactly and with D1."""
+        block = f.anesthesia('time', provider='crna', segments=segments, minutes=minutes, mode='general',
+                             physical_status='ASA 2')
+        item = {'code': cls.CODE, 'units': None, 'modifiers': ['QZ', 'P2'], 'status': status, 'reason': 'Synthetic.',
+                'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question_ids': list(qids),
+                'diagnosis_pointers': ['D1'], 'anesthesia': block}
+        reader = f.reader_result([item], questions=list(questions), diagnoses=[
+            f.diagnosis('Z12.11', dx_status, reason='Synthetic.', question_ids=dx_qids)])
+        review = {**r.review('L1', cls.CODE, 'agree', status=status), 'correct_units': None,
+                  'correct_modifiers': ['QZ', 'P2'], 'correct_diagnosis_pointers': ['D1'], 'question_ids': list(qids)}
+        checker = f.checker_result([review], diagnosis_reviews=[
+            f.dx_review('D1', 'Z12.11', status=dx_status, question_ids=dx_qids)])
+        return f.FakeCoder(reader=f.succeeded(r.dx_reader_message(f.formed(reader, 'reader'))),
+                           checker=f.succeeded(r.dx_checker_message(f.formed(checker, 'checker'))))
+
+    def case_a_round_one(self):
+        return self.coder('needs_answer', qids=('Q1', 'Q2'), segments=(), minutes=None,
+                          questions=[{'id': 'Q1', 'question': self.DIRECTION, 'affects': ['L1']},
+                                     {'id': 'Q2', 'question': self.END_Q, 'affects': ['L1']}])
+
+    def case_b_round_one(self):
+        return self.coder('ready', questions=[{'id': 'Q1', 'question': self.DX_Q, 'affects': ['D1']}],
+                          dx_status='needs_answer', dx_qids=('Q1',))
+
+    def answered_otherwise(self, round_one, answers):
+        """Round 1 coded by ``round_one``; the office answers the questions ``answers`` gives ({text: answer}) and no
+        other; the next round coded with the line ready, nothing asked: (the encounter read again, that round, its
+        member, the texts it was sent)."""
+        enc, rev, user = self.document()
+        first, _fake = self.code_job(self.made(enc, rev, user), round_one)
+        enc = models.Encounter.objects.get(pk=enc.pk)
+        self.assertEqual([(row['line'], row['status']) for row in first.codes], [('L1', 'needs_answer')])
+        self.assertEqual(enc.state, state.AWAITING_ANSWER)
+        asked = {question['text']: ident for ident, question in decisions.round_questions(first)}
+        second = decisions.record_answers(enc, user, [(asked[text], answer) for text, answer in answers.items()])
+        self.assertEqual((second.number, second.trigger), (2, Round.ANSWERS))
+        second, fake = self.code_job(second, self.coder('ready'))
+        return models.Encounter.objects.get(pk=enc.pk), second, user, systems(fake)
+
+    def assert_waits(self, enc, round_, user):
+        """L1 needs the office's answer - its guessed pricing modifier never decidable -, CPT Studio's reason saying
+        why and its own question naming it; the encounter awaits the office and no approval is recorded."""
+        self.assertEqual([(row['line'], row['modifiers'], row['status']) for row in round_.codes],
+                         [('L1', ['QZ', 'P2'], 'needs_answer')])
+        self.assertEqual([row.get('studio_reason') for row in round_.codes], [result.DIRECTION_UNANSWERED])
+        self.assertEqual([(q['text'], q['lines'], q['source']) for q in round_.questions],
+                         [(result.UNASKED_QUESTION.format(code=self.CODE), ['L1'], 'studio')])
+        self.assertEqual(enc.state, state.AWAITING_ANSWER)
+        self.assertEqual(WaitingStaysWaitingThroughTheJobTests.approving(enc, user, round_, 'L1', self.CODE),
+                         (409, decisions.NOT_DECIDABLE['needs_answer']))
+        self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+
+    def assert_released(self, enc, round_, user):
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in round_.codes],
+                         [('L1', 'ready', None)])
+        self.assertIsNone(WaitingStaysWaitingThroughTheJobTests.approving(enc, user, round_, 'L1', self.CODE))
+
+    def case_a(self):
+        enc, second, user, sent = self.answered_otherwise(self.case_a_round_one(), {self.END_Q: self.END_A})
+        self.assertEqual((jobs.round_anesthesia(second), sent), (MODE, ANES))
+        self.assertEqual([item['question'] for item in second.context['answers']], [self.END_Q])
+        self.assert_waits(enc, second, user)
+        # the control: the office answers both questions, and the same reads release the line, as before
+        enc, second, user, _sent = self.answered_otherwise(self.case_a_round_one(), {self.DIRECTION: self.DIRECTION_A,
+                                                                                     self.END_Q: self.END_A})
+        self.assert_released(enc, second, user)
+
+    def case_b(self):
+        own = result.UNASKED_QUESTION.format(code=self.CODE)
+        enc, second, user, _sent = self.answered_otherwise(self.case_b_round_one(), {self.DX_Q: self.DX_A})
+        self.assert_waits(enc, second, user)
+        enc, second, user, _sent = self.answered_otherwise(self.case_b_round_one(), {self.DX_Q: self.DX_A,
+                                                                                     own: self.DIRECTION_A})
+        self.assert_released(enc, second, user)
+
+    @ALL_CHECKER
+    def test_l1_clin_1_case_a_as_installed(self):
+        self.case_a()
+
+    @ALL_ON
+    def test_l1_clin_1_case_a_with_icd10_on(self):
+        self.case_a()
+
+    @ALL_CHECKER
+    def test_l1_clin_1_case_b_as_installed(self):
+        self.case_b()
+
+    @ALL_CHECKER
+    def test_the_previous_round_is_the_last_one_coded_a_failed_round_between_them_read_past(self):
+        enc, rev, user = self.document()
+        first, _fake = self.code_job(self.made(enc, rev, user), self.case_a_round_one())
+        asked = {question['text']: ident for ident, question in decisions.round_questions(first)}
+        second = decisions.record_answers(models.Encounter.objects.get(pk=enc.pk), user,
+                                          [(asked[self.END_Q], self.END_A)])
+        unreadable = f.FakeCoder(reader=f.succeeded(f.message([f.text_block('No final answer was written.')])))
+        with mock.patch.object(fable_client, 'coder', return_value=unreadable):
+            jobs.run_job(jobs.claim_next())
+        second.refresh_from_db()
+        self.assertEqual((second.state, second.failure_kind), (Round.FAILED, 'unreadable'))
+        third = decisions.retry(models.Encounter.objects.get(pk=enc.pk), user)
+        self.assertEqual((third.number, third.trigger), (3, Round.RETRY))
+        third, _fake = self.code_job(third, self.coder('ready'))
+        self.assert_waits(models.Encounter.objects.get(pk=enc.pk), third, user)

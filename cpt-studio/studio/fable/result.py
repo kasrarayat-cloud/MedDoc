@@ -451,6 +451,28 @@ is no object can only hold (STATED_ANESTHESIA_UNREAD). Read leniently: left out,
 it stays out of the form's gap walk (_FORM_UNREAD) - a deviation from Clarification 7's "every key read is required",
 recorded for the lead. The second check's details are read for the hold alone; copying them onto the line's second
 check is the surfaces' step (the plan's section 7), not built here.
+
+S8's repair (the lead's D1176, the rulings' Clarification 11), after the build's one refutation. L4-1: the floor holds,
+besides a time line, every line whose own modifiers carry a pricing modifier that rests on the direction facts - AA,
+AD, QK, QX, QY or QZ, as the rulings name them (_priced: letter case, white space and a mark between two modifiers
+written as one text aside), whatever kind its block declares and whether or not it reads -, never its code: a no_time
+line, a supervision line or an add-on of no time on a guessed pricing modifier was decidable in round 1 until then.
+L1-CLIN-1 and L4-2: the floor stands in an answered round too. A line it holds there is released only when every
+question of the previous round - the last one coded before it, studio.jobs' reading of it (prior_round, PriorRound) -
+that concerns it has an answer: one that named it there (its label, or its code), one that named no line, and one that
+named a code line there whose own fields rest on the direction facts (_direction_line: a block of time or of no time,
+a block that did not read, a pricing modifier) - any of which may have asked them, read by the questions' ids and
+lines, never their words; an answer is the answer to the question of its round it was given for, as recorded with it,
+and two questions of one round that cannot be told apart count as answered only when both are. A line a question that
+concerns it leaves unanswered waits - needs_answer, CPT Studio's reason DIRECTION_UNANSWERED, on a question that names
+it, else on CPT Studio's own (_unanswered) - so a partial answer (the end time alone, a diagnosis alone) never releases
+a pricing modifier the office was asked and did not answer; until then any answer released every line. A line waiting
+by its own reads waits as before. L4-4: ordered modifiers read the first and the last in place and those between as a
+multiset (_said_modifiers) - the texts order the pricing modifier first and the physical status last, and nothing
+between them, so two reads that differ only in the informational modifiers' order agree. L4-5: the one-primary check
+never counts a line both reads leave not supported - the reader's not_supported line that the second check also rules
+not_supported, or leaves unreviewed (_left_not_supported) -, so such a candidate no longer holds the agreed primary
+with a sentence neither read asserts. Every round that is not an anesthesia round is read exactly as before.
 """
 from __future__ import annotations
 
@@ -459,6 +481,7 @@ import json
 import math
 import re
 import unicodedata
+from collections import Counter
 from datetime import date
 from typing import Any, NamedTuple, Optional
 
@@ -629,6 +652,25 @@ _CODERS = ('reader', 'checker')
 _TIME_KIND = 'time'
 if _TIME_KIND not in ANESTHESIA_KINDS:
     raise AssertionError(f'the anesthesia contract gives no kind {_TIME_KIND!r}: the floor would read nothing')
+# S8's repair, L4-1 (the lead's D1176 (2), the rulings' Clarification 11): the pricing modifiers that rest on the
+# direction facts, as the rulings name them - the floor reads a line's own modifiers for one of them (_priced), never
+# its code, and reads no other list of words -, a mark between two modifiers written as one text, and the kinds of a
+# line apart from the anesthetic's time: a qualifying circumstance and a line reported apart, which (their modifiers
+# carrying no pricing modifier) no question about them asks the direction facts for (_direction_line) - checked against
+# the contract at import, so the reading can never key on a kind the texts do not give
+PRICING_MODIFIERS = ('AA', 'AD', 'QK', 'QX', 'QY', 'QZ')
+_MODIFIER_PARTS = re.compile('[^0-9A-Za-z]+')
+_NO_TIME_KIND = 'no_time'
+_APART_KINDS = tuple(kind for kind in ANESTHESIA_KINDS if kind not in (_TIME_KIND, _NO_TIME_KIND))
+if _NO_TIME_KIND not in ANESTHESIA_KINDS or not _APART_KINDS:
+    raise AssertionError('the anesthesia contract gives no kind of no time, or none apart from the anesthetic')
+# S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11): CPT Studio's own reason on a
+# line the floor keeps waiting in an answered round, a question of the previous round that concerns it unanswered
+# (_unanswered) - the office's partial answer, said as what the code knows: not which question, nor its words
+DIRECTION_UNANSWERED = ("This code waits for the office's answer: the office has not answered every question the last "
+                        "coding review asked about it, or that may ask who personally performed, directed or "
+                        "supervised the anesthesia, the most cases directed at once, whether every condition of "
+                        "medical direction was met and any trainee's part.")
 _LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
 _CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
 _ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
@@ -932,7 +974,7 @@ def listing(reader: dict, *, diagnoses: bool = False, anesthesia: bool = False) 
 
 def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_read: bool = True,
             reader_read: bool = False, anesthesia: bool = False, answered: bool = False,
-            service_date: Optional[date] = None) -> dict[str, list]:
+            service_date: Optional[date] = None, prior: Optional[PriorRound] = None) -> dict[str, list]:
     """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
     (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
@@ -1035,9 +1077,18 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     ready line whose block fails a check goes to needs_review with CPT Studio's reason, the check's sentences, and
     nothing else of it changes -, as is a ready line a review placed on it states other minutes, segments, kind,
     provider or add_on_to of (_stated_holds, item 2). ``service_date`` (read only with ``anesthesia``): the round's date
-    of service, a date or None - studio.jobs passes _lists_date's - which a block's date is checked against."""
+    of service, a date or None - studio.jobs passes _lists_date's - which a block's date is checked against.
+
+    S8's repair (the lead's D1176, the rulings' Clarification 11; module docstring), with ``anesthesia`` alone: the
+    floor holds every line whose own modifiers carry a pricing modifier that rests on the direction facts, as a time
+    line (L4-1: _priced); in a round with ``answered``, a line the floor holds waits, with DIRECTION_UNANSWERED, while a
+    question of the previous round that concerns it has no answer (L1-CLIN-1, L4-2: _unanswered) - ``prior``, that
+    round as studio.jobs reads it (prior_round), which it gives every answered anesthesia round; None, as for a caller
+    that read no previous round, releases them as before, and a PriorRound whose questions could not be read holds every
+    one -; ordered modifiers agree on the same first and last modifier and the same ones between in any order (L4-4);
+    and the one-primary check never counts a line both reads leave not supported (L4-5: _left_not_supported)."""
     return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
-                        anesthesia=anesthesia, answered=answered, service_date=service_date)[0]
+                        anesthesia=anesthesia, answered=answered, service_date=service_date, prior=prior)[0]
 
 
 def asked_about(reader: dict, checker: dict) -> list[str]:
@@ -1057,7 +1108,7 @@ def asked_about(reader: dict, checker: dict) -> list[str]:
 
 def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read: bool = True,
                  reader_read: bool = False, anesthesia: bool = False, answered: bool = False,
-                 service_date: Optional[date] = None) -> tuple[dict, list]:
+                 service_date: Optional[date] = None, prior: Optional[PriorRound] = None) -> tuple[dict, list]:
     """(combine's dict, the labels asked_about gives - none without ``diagnoses``): combine's body, so that the lines
     the round asks about are read where the hold reads them."""
     # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): in an anesthesia round the keys its form
@@ -1197,13 +1248,23 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         keyed = [item.get(ANESTHESIA_BLOCK, _UNWRITTEN) is not _UNWRITTEN for item in items]
         blocks = [anesthesia_block(value) for value in written]
     waiting = _waiting(lines, missed, matched) if anesthesia else set()
-    if anesthesia and not answered:
+    kept = set()  # S8's repair (L1-CLIN-1, L4-2): the lines the floor keeps waiting in an answered round
+    if anesthesia:
         # S2's fourth repair, R4-CLIN-3 (the lead's decision; the plan's S5 floor, brought forward): in a round made
         # before any office answer a time line - its block's kind as its own block declares it, never its code - that
         # the DX reading left ready or needs_review waits too, whatever its reviews say and whether or not a review is
         # placed on it (_timed): every rule below treats it as it treats a waiting line. S2's fifth repair, R5-CLIN-1
-        # (Clarification 4): the kind as the block is written, whether or not the rest of it reads
-        waiting |= _timed(codes, written)
+        # (Clarification 4): the kind as the block is written, whether or not the rest of it reads. S8's repair (the
+        # lead's D1176, Clarification 11), L4-1: and every line whose own modifiers carry a pricing modifier that rests
+        # on the direction facts, whatever kind its block declares (_priced); L1-CLIN-1 and L4-2: in an answered round
+        # each such line not waiting by its own reads waits still while a question of the previous round that concerns
+        # it has no answer (_unanswered, ``prior``), and is released otherwise, as before
+        floor = _timed(codes, written) | _priced(codes)
+        if not answered:
+            waiting |= floor
+        else:
+            kept = _unanswered(codes, floor - waiting, prior)
+            waiting |= kept
     # S2's fourth repair, R4-CLIN-1 (the lead's decision): a waiting line is a needs_answer row, so the DX round's
     # fallback applies to it (_questions: the question a review that belongs to a needs_answer row writes on itself is
     # asked about that row when no question names it by its affects or a line's own "question" text) - each such text
@@ -1243,6 +1304,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                 row['status'] = NEEDS_ANSWER
                 if row.get('studio_reason') == HELD_WHILE_AGREEING:
                     del row['studio_reason']
+                if row['line'] in kept:  # S8's repair (L1-CLIN-1, L4-2): the round says why it still waits
+                    row['studio_reason'] = DIRECTION_UNANSWERED
                 for text in own.get(row['line'], ()):
                     questions.add(text, [row['line']], 'checker')
                 if not questions.names(row['line']):
@@ -1266,8 +1329,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # everything of a line but its status and reason, as it was. And item 2 (the plan's section 5): a review placed
         # on a line stating other minutes, segments, kind, provider or add_on_to holds it the same way, its sentence
         # after the block's own (_stated_holds)
-        holds, stated = _block_holds(codes, blocks, service_date), _stated_holds(checker, by_label, lines + missed,
-                                                                                 codes, blocks)
+        holds = _block_holds(codes, blocks, service_date, _left_not_supported(lines, matched, reached))
+        stated = _stated_holds(checker, by_label, lines + missed, codes, blocks)
         for row in codes:
             reasons = holds.get(row['line'], []) + stated.get(row['line'], [])
             if row['status'] == READY and reasons:
@@ -2324,7 +2387,10 @@ def _said_units(value: object) -> Optional[int]:
 def _said_modifiers(value: object, ordered: bool = False) -> Optional[list]:
     """Modifiers as a multiset (a sorted list) - or, ``ordered`` (the anesthesia build's S5, an anesthesia round's), as
     written, in order -, each item with letter case and surrounding white space aside, an integer item as its decimal
-    string, blank items removed; None when ``value`` is no list or holds an item of another shape."""
+    string, blank items removed; None when ``value`` is no list or holds an item of another shape. S8's repair (L4-4,
+    the lead's D1176 (4), the rulings' Clarification 11): ``ordered`` reads the first and the last item in place and
+    those between as a multiset (sorted) - the texts order the pricing modifier first and the physical status last
+    (A8), and nothing between them, so the informational modifiers' order among themselves states nothing."""
     if not isinstance(value, list):
         return None
     out = []
@@ -2335,7 +2401,9 @@ def _said_modifiers(value: object, ordered: bool = False) -> Optional[list]:
             return None
         if item.strip():
             out.append(item.strip().casefold())
-    return out if ordered else sorted(out)
+    if not ordered:
+        return sorted(out)
+    return out if len(out) < 3 else [out[0], *sorted(out[1:-1]), out[-1]]
 
 
 def _contrary(said: Optional[dict]) -> bool:
@@ -2460,7 +2528,134 @@ def _declared_kind(value: object) -> Optional[str]:
     return kind if isinstance(kind, str) else None
 
 
-def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date]) -> dict[str, list[str]]:
+def _priced(codes: list[dict]) -> set:
+    """S8's repair, L4-1 (the lead's D1176 (2), the rulings' Clarification 11), read only in an anesthesia round, beside
+    _timed: the labels of the code lines - the reader's lines and the checker's missed codes, ``codes`` as the DX
+    reading left them - whose own modifiers carry a pricing modifier that rests on the direction facts
+    (_direction_priced) and whose status is ready or needs_review, whatever kind their block declares and whether or
+    not it reads. Each waits for the office's answer as a time line does: a no_time line, a supervision line or an
+    add-on of no time on a guessed pricing modifier was decidable before the office answered until then. Read from the
+    line's own modifiers, as Fable wrote them, never its code (D956, D358, D568). A hold only moves a line toward the
+    office's answer or a person (D390 (c))."""
+    return {row['line'] for row in codes
+            if row['status'] in (READY, NEEDS_REVIEW) and _direction_priced(row.get('modifiers'))}
+
+
+def _direction_priced(modifiers: object) -> bool:
+    """Whether a line's ``modifiers`` as stored (_modifiers: text items as written) carry one of PRICING_MODIFIERS: an
+    item read with its compatibility forms folded (NFKC), letter case and white space aside, and parted at any mark
+    between letters and digits - so one text holding two modifiers ("QZ-P2") is read as both."""
+    if not isinstance(modifiers, list):
+        return False
+    return any(part.upper() in PRICING_MODIFIERS for item in modifiers if isinstance(item, str)
+               for part in _MODIFIER_PARTS.split(unicodedata.normalize('NFKC', item)))
+
+
+class PriorQuestion(NamedTuple):
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11): one question of the
+    previous round the office could answer (prior_round): its id there (q1, q2, ..), the labels of the lines it named
+    there - None when they cannot be read, so it may concern any line - and their codes (as compared, _key), and whether
+    the office answered it."""
+    id: object
+    lines: Optional[tuple]
+    codes: tuple
+    answered: bool
+
+
+class PriorRound(NamedTuple):
+    """The previous round of an answered anesthesia round as combine reads it (``prior``; prior_round): ``questions`` -
+    each of its questions the office could answer (PriorQuestion), in its order, or None when that round or its
+    questions cannot be read, so every line the floor holds waits - and ``direction_lines`` - the labels of its code
+    lines whose own fields rest on the direction facts (_direction_line)."""
+    questions: Optional[tuple]
+    direction_lines: frozenset
+
+
+def prior_round(questions: object, codes: object, answers) -> PriorRound:
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11): the previous round of an
+    answered anesthesia round - the last one coded before it, as studio.jobs reads it - from its stored ``questions``
+    and code rows (``codes``), and ``answers``: for each answer the office gave on that round, the question it was given
+    for, as recorded with it (studio.models.CodingAnswer.question - the question as asked, the round's stored text
+    copied whole by studio.decisions.record_answers and record_changes). The questions the office could answer are those
+    studio.decisions.round_questions offers - an object whose text is not blank (blank_question) -, each with its id and
+    lines: matched by ids and lines, never by reading a question's words. An answer belongs to the question of its round
+    it was given for; two questions of the round that hold the same text cannot be told apart, so they count as answered
+    only when there are as many answers given for that text as questions holding it (fail closed). Questions that are
+    no list, or code rows that are no list, read as a round that cannot be read (questions None)."""
+    if not isinstance(questions, list) or not isinstance(codes, list):
+        return PriorRound(None, frozenset())
+    asked = [item for item in questions
+             if isinstance(item, dict) and isinstance(item.get('text'), str) and not blank_question(item['text'])]
+    given = Counter(text for text in answers or () if isinstance(text, str))
+    holding = Counter(item['text'] for item in asked)
+    out = []
+    for item in asked:
+        lines, written = item.get('lines'), item.get('codes')
+        lines = (tuple(label for label in lines if isinstance(label, str))
+                 if isinstance(lines, list) and all(isinstance(label, str) for label in lines) else None)
+        out.append(PriorQuestion(item.get('id'), lines, tuple(_key(code) for code in written if isinstance(code, str))
+                                 if isinstance(written, list) else (), given[item['text']] >= holding[item['text']]))
+    return PriorRound(tuple(out), frozenset(row['line'] for row in codes if isinstance(row, dict)
+                                            and isinstance(row.get('line'), str) and _direction_line(row)))
+
+
+def _direction_line(row: dict) -> bool:
+    """S8's repair, L1-CLIN-1 and L4-2: whether a code row of the previous round is one the direction facts rest on, by
+    its own fields - its block (as stored, as anesthesia_block read it) declares a time line or one of no time, or did
+    not read (or the round wrote none: fail closed), or its modifiers carry a pricing modifier (_direction_priced). A
+    qualifying circumstance or a line reported apart (_APART_KINDS) carrying none is not, so a question about it alone -
+    a block's purpose, the payer of a qualifying circumstance - never keeps the anesthesia lines waiting."""
+    block = row.get(ANESTHESIA_BLOCK)
+    kind = block.get('kind') if isinstance(block, dict) else None
+    return kind not in _APART_KINDS or _direction_priced(row.get('modifiers'))
+
+
+def _unanswered(codes: list[dict], floor: set, prior: Optional[PriorRound]) -> set:
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11), read only in an answered
+    anesthesia round: the labels of the lines in ``floor`` - the floor's lines not waiting by their own reads - that a
+    question of the previous round (``prior``) concerns and the office left unanswered, each of which waits, with
+    DIRECTION_UNANSWERED. A question concerns a line when it named no line, or that line there (its label, or its code),
+    or a code line there the direction facts rest on (_direction_line): any of those may have asked them, and a
+    question's words are never read. ``prior`` None (a caller that read no previous round): none, as before; a previous
+    round that cannot be read (questions None): every one."""
+    if prior is None:
+        return set()
+    if prior.questions is None:
+        return set(floor)
+    out = set()
+    for row in codes:
+        if row['line'] in floor and any(not question.answered and _concerns(question, row, prior.direction_lines)
+                                        for question in prior.questions):
+            out.add(row['line'])
+    return out
+
+
+def _concerns(question: PriorQuestion, row: dict, direction_lines: frozenset) -> bool:
+    """Whether a question of the previous round concerns a line of this one (_unanswered): it named no line, or lines
+    that cannot be read; it named the line's label or code; or it named a line the direction facts rest on there."""
+    if not question.lines:
+        return True
+    return (row['line'] in question.lines or _key(row['code']) in question.codes
+            or any(label in direction_lines for label in question.lines))
+
+
+def _left_not_supported(lines: list[dict], matched: dict[str, list[dict]], reached: dict[str, int]) -> frozenset:
+    """S8's repair, L4-5 (the lead's D1176 (5), the rulings' Clarification 11), read only in an anesthesia round: the
+    labels of the reader's lines both reads leave not supported, which the one-primary check never counts
+    (_block_holds' ``left``) - a line the reader listed not_supported that no review placed elsewhere reaches (by its
+    label or its code: ``reached``) and whose reviews (``matched``) each rule it not_supported too - stating
+    correct_status not_supported, whatever the verdict, or agreeing and stating no status - or that no review is placed
+    on (left unreviewed). Whatever status the combination gave such a line stands; a line a review says is supported, or
+    disputes stating no status, still counts."""
+    def rules_it_out(review):
+        status = review['correct_status']
+        return status == NOT_SUPPORTED or (review['verdict'] == AGREE and not (status or '').strip())
+    return frozenset(line['line'] for line in lines if line['listed_status'] == NOT_SUPPORTED
+                     and not reached[line['line']] and all(rules_it_out(review) for review in matched[line['line']]))
+
+
+def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date],
+                 left: frozenset = frozenset()) -> dict[str, list[str]]:
     """The anesthesia build's S5, item 1 (the plan's section 6; the rulings' "Holds never change a line"), read only in
     an anesthesia round, last but the gaps (combine with ``anesthesia``): {the label of a code line - a reader's line or
     a missed code, ``codes`` as the round's rules left them, ``blocks`` their blocks as anesthesia_block reads them, in
@@ -2481,7 +2676,9 @@ def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date]) 
     and across the round's lines, among those the round has not ruled not_supported - each a code considered and not
     chosen (A2), never billed - whose blocks read (S5, item 1, the same section's last three):
     - one primary time line per provider: two or more lines paid by anesthesia time that are no add-on (add_on_to null)
-      naming one provider, as the record names them, are each held, naming the others (TWO_PRIMARIES);
+      naming one provider, as the record names them, are each held, naming the others (TWO_PRIMARIES) - S8's repair
+      (L4-5, the lead's D1176 (5)): never counting a line in ``left``, one both reads leave not supported
+      (_left_not_supported), whatever status the combination gave it;
     - an add-on names a listed primary: a line whose add_on_to names no line of the round, a line that is an add-on
       itself (itself among them), a line whose block cannot be read, or a line the round rules not_supported, is held
       (ADD_ON_NO_LINE, ADD_ON_TO_AN_ADD_ON, ADD_ON_TO_UNREAD, ADD_ON_TO_NOT_SUPPORTED);
@@ -2520,7 +2717,7 @@ def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date]) 
     listed = [(row, block) for row, block in zip(codes, blocks) if block is not None and row['status'] != NOT_SUPPORTED]
     primaries = {}
     for row, block in listed:
-        if block['kind'] == _TIME_KIND and block['add_on_to'] is None:
+        if block['kind'] == _TIME_KIND and block['add_on_to'] is None and row['line'] not in left:
             primaries.setdefault(block['provider'], []).append(row['line'])
     for provider, labels in primaries.items():
         for label in labels if len(labels) > 1 else ():

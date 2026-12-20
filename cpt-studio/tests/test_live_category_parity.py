@@ -30,6 +30,11 @@ The controls, so no green here is vacuous: the oracle is main's own code (its bl
 defines absent from it); and an anesthesia round - marked as studio.jobs marks one - keeps S6's surfaces, which differ
 from main's on every surface the comparison reads.
 
+S8's repair (the lead's D1176 (3), the rulings' Clarification 11), L3-A1: a report's state marks an anesthesia round's
+PDF content, so a PDF main's own exports.create made of an anesthesia round - release 4.6's web after a switch-back - is
+made again here, never answered as current; every other round's state carries no mark, and main's PDF of a live
+category's round is answered again as main answers it (AnesthesiaReportStateTests).
+
 Synthetic data only; nothing is sent.
 """
 import copy
@@ -487,3 +492,52 @@ class PageParityTests(SimpleTestCase):
                      "every code row and every line's review-dialog detail is main 2a9ff087's, byte for byte "
                      "\\(D1152\\)"):
             self.assertRegex(done.stdout, rf'(?m)^ok \d+ - {name}$')
+
+
+class AnesthesiaReportStateTests(LiveCategoryCase):
+    """S8's repair, L3-A1 (the lead's D1176 (3); the rulings' Clarification 11): a report's state marks an anesthesia
+    round's PDF content (customer.report_state's 'anesthesia': this release's anesthesia format, export@5), as releases
+    4.5, 4.6 and 4.7 each marked theirs - so after a switch-back and a return a PDF release 4.6 made of an anesthesia
+    round (export@4: no minutes, no anesthesia details, no CPT Studio reasons) is made again here, never answered as the
+    current report, while this release's own copy is answered again while it is current. The refutation's probe
+    (build/s8/act/test_zz_lens_an8_probe.py.txt, LensReportReuseProbe) kept as a regression test: release 4.6's web is
+    main 2a9ff087's own exports.create (tests/support/main_2a9ff087.py). Every other round's state is main's - no
+    mark -, so a live category's PDF main made is answered again here as main answers it; and an Excel file carries
+    no mark (its writer decides it, D-X-29)."""
+
+    def test_l3_a1_a_pdf_release_4_6_made_of_an_anesthesia_round_is_made_again_here(self):
+        ws = f.workspace('Synthetic anesthesia group', slug=f.ANESTHESIA)
+        owner = f.member(ws, role=models.Membership.OWNER)
+        membership = models.Membership.objects.get(user=owner, workspace=ws)
+        enc, round_ = self.document(ws, owner, anesthesia_kind())
+        self.assertTrue(customer.anesthesia_round(round_))
+        for kind in (APPROVED, DRAFT):
+            with self.subTest(kind=kind):
+                theirs = main.module('exports').create(enc, owner, kind, 'pdf', round_number=round_.number)
+                self.assertNotIn('Anesthesia: ', pdf_text(bytes(theirs.content)))  # release 4.6's: none of it
+                ours = exports.create(enc, owner, kind, exports.PDF, round_number=round_.number)
+                self.assertNotEqual(ours.pk, theirs.pk)
+                self.assertFalse(ours.reused)
+                text = pdf_text(bytes(ours.content))
+                self.assertIn('Anesthesia: ', text)
+                self.assertIn('export@5', text)
+                listed = {item['id']: item['current'] for item in
+                          customer.encounter_json(enc, membership, now=NOW, user=owner)['reports']}
+                self.assertEqual((listed[str(theirs.pk)], listed[str(ours.pk)]), (False, True))
+                # this release's own copy is answered again while it is current (release 1, C5)
+                again = exports.create(enc, owner, kind, exports.PDF, round_number=round_.number)
+                self.assertEqual((again.pk, again.reused), (ours.pk, True))
+        made = customer.report_state(enc.pk, round_, 'pdf')
+        self.assertEqual(made['anesthesia_content'], physician_report.FORMAT_VERSION_ANESTHESIA)
+        self.assertNotIn('anesthesia_content', customer.report_state(enc.pk, round_, 'xlsx'))
+
+    def test_every_other_round_s_state_carries_no_mark_and_main_s_pdf_is_answered_again_as_main_answers_it(self):
+        ws, owner, _membership = self.practice(f.GI)
+        for kind in (dx_kind(), plain_kind(), anesthesia_shaped_kind()):
+            with self.subTest(round=kind[0]):
+                enc, round_ = self.document(ws, owner, kind)
+                self.assertFalse(customer.anesthesia_round(round_))
+                self.assertNotIn('anesthesia_content', customer.report_state(enc.pk, round_, 'pdf'))
+                theirs = main.module('exports').create(enc, owner, APPROVED, 'pdf', round_number=round_.number)
+                ours = exports.create(enc, owner, APPROVED, exports.PDF, round_number=round_.number)
+                self.assertEqual((ours.pk, ours.reused), (theirs.pk, True))
