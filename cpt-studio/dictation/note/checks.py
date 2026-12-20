@@ -1099,6 +1099,19 @@ def missing_shown(slot) -> str:
     return shown(slot['answers'][0]['missing'])
 
 
+def quoted_shown(words) -> str:
+    """The words a source of a labelled answer QUOTED when its labels fail (_readings' 'both' and 'no_labels'), as a
+    card that never prints shows them - a fact's flag, a set-aside entry's card, the words a correction kept instead.
+    The model-words repair (the lead's D1171 L3, the owner's rule D1148): those words are the writer's claim of his
+    dictation, which no check verified, and nothing he answers on such a card prints them, so they pass the one filter
+    of what a model writes (studio.customer.shown), as missing_shown's do. The dictated words its labels point at, the
+    quoted words of a 'same_' kind (his own words, loose_surface), a sentence's card - whose Keep prints the writer's
+    text (N1) - and the note he signs are never filtered. Read at its use, as missing_shown reads it."""
+    from studio.customer import shown  # noqa: PLC0415 - at its use (missing_shown)
+
+    return shown(words)
+
+
 # --- the template and the transcript ----------------------------------------------------------------------------------
 
 def _fact_answers(value):
@@ -2029,10 +2042,11 @@ class Evaluation:
             self._labels = {word_label(word.position): word.position for word in self.transcript.words}
         return self._labels
 
-    def _readings(self, sources) -> str:
+    def _readings(self, sources, *, filtered=False) -> str:
         """Lane B's B6o (the lead's D906 (2), the owner's Fable answer D905): each of ``sources`` - a labelled answer's,
         whose tags are not valid - in plain words, its two readings (LABEL_READINGS): the dictated words its labels point
-        at, the words it quoted, joined by '; '. Words only - no label, no position."""
+        at, the words it quoted, joined by '; '. Words only - no label, no position. ``filtered`` (the model-words
+        repair, D1171 L3): on a card that never prints, the words it quoted that are not his (quoted_shown)."""
         labels = self._label_table()
         out = []
         for source in sources:
@@ -2044,6 +2058,8 @@ class Evaluation:
             kind = 'both' if pointed and quoted else 'no_labels' if quoted else 'no_words' if pointed else 'neither'
             if kind == 'both':  # lane B's B6p (the lead's D912 P2 (ii)): the same words - the card says where
                 kind = self._same_kind(source, tags, at, quoted) or kind
+            if filtered and kind in ('both', 'no_labels'):  # the writer's words, never verified as his (D1171 L3)
+                quoted = quoted_shown(quoted)
             out.append(LABEL_READINGS[kind].format(pointed=pointed, quoted=quoted))
         return '; '.join(out)
 
@@ -2089,7 +2105,7 @@ class Evaluation:
         said = []
         for source in writer.get('kept_as') or ():
             run = self._tagged_run(source, labels)
-            said.append(f"'{self.words_of(run)}'" if run is not None else self._readings([source]))
+            said.append(f"'{self.words_of(run)}'" if run is not None else self._readings([source], filtered=True))
         return '; '.join(said)
 
     def _kept_readings(self, entry) -> str:
@@ -4164,7 +4180,8 @@ class Evaluation:
                 said = FLAG_REASONS.get(opened['reason'], '')
                 if opened['reason'] == 'fact_labels' and len(slot['answers']) == 1:  # lane B's B6o (D906 (2))
                     answer = slot['answers'][0]
-                    said += ': ' + self._readings([raw for raw, run in zip(answer['sources'], answer['runs']) if run is None])
+                    said += ': ' + self._readings([raw for raw, run in zip(answer['sources'], answer['runs'])
+                                                   if run is None], filtered=True)  # D1171 L3: never printed
                 shown['detail'] = ' - '.join(part for part in (where, said, missing) if part)
                 # D609: a one-click answer's button is the exact line it adds ("Add: Fusion: not done.")
                 shown['choices'] = [choice(answer, FACT_CHOICE_LABELS[ANSWER_TYPED] if answer == ANSWER_TYPED
@@ -4335,7 +4352,7 @@ class Evaluation:
                 # and its two readings (a correction's words kept instead), its one answer keeping the note as it prints
                 writer = self._writer_entry(opened['entry'])
                 shown['label'] = ASIDE_LABEL.format(reason=REASON_LABELS.get(writer['why'], REASON_LABELS['other']),
-                                                    readings=self._readings([writer]))
+                                                    readings=self._readings([writer], filtered=True))  # D1171 L3
                 kept = self._kept_said(writer)
                 shown['detail'] = ASIDE_DETAIL + (' ' + ASIDE_KEPT.format(kept=kept) if kept else '')
                 shown['choices'] = [choice(KEEP_ASIDE, KEEP_ASIDE_LABEL, {'op': KEEP_ASIDE, 'entry': writer['id']})]

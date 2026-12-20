@@ -10115,6 +10115,30 @@ test('The model-words item: a diagnosis the server offers to decide is never hel
   assert.ok(dom(render(shown)).one('#diagnosesSection').all('.code-hint').some(line => line.text === 'This code cannot be approved here.'));
 });
 
+// The model-words repair (the lead's D1171; the refutation's F-OVF-1 and decide-F1): K2 by status. A diagnosis awaiting
+// an answer, or not supported, says its status's own words (codeHint) whatever the length of the code it shows - a code
+// the name filter rewrote reads longer than any a decision holds - for a reviewer and a viewer alike; held stays only
+// where the line could otherwise be decided, and never beside the buttons that decide it (F-OVF-2's correction)
+test('The model-words repair: a diagnosis awaiting an answer or not supported says its own words, never "cannot be approved"', () => {
+  const hints = (status, label, extra = {}, reviewer = true) => {
+    const doc = r3Doc();
+    doc.permissions.can_review = reviewer;
+    doc.diagnoses[0] = r3Diagnosis('D1', 'A', 'The system', { status, status_label: label, allowed_actions: [], ...extra });
+    const row = dom(render(doc)).one('#diagnosesSection').all('li.code-row').find(item => item.attr('data-line') === 'D1');
+    return row.all('.code-hint').map(line => line.text);
+  };
+  for (const reviewer of [true, false]) {
+    assert.deepEqual(hints('needs_answer', 'Needs your answer', {}, reviewer), ['Answer the question above to finish this code.'], `reviewer ${reviewer}`);
+    assert.deepEqual(hints('not_supported', 'Not supported', {}, reviewer), ['The document does not support this code, so it cannot be approved.'], `reviewer ${reviewer}`);
+    // where the line could otherwise be decided and nothing decides it, held, as before
+    assert.deepEqual(hints('needs_review', 'Needs your review', {}, reviewer), ['This code cannot be approved here.'], `reviewer ${reviewer}`);
+    assert.deepEqual(hints('ready', 'Ready for approval', {}, reviewer), ['This code cannot be approved here.'], `reviewer ${reviewer}`);
+  }
+  assert.deepEqual(hints('needs_review', 'Needs your review', { allowed_actions: ['approve', 'reject'] }), [], 'offered: no hint');
+  // a code a decision holds keeps its status's words too, as release 3 drew them
+  assert.deepEqual(hints('needs_answer', 'Needs your answer', { code: 'K63.5' }), ['Answer the question above to finish this code.']);
+});
+
 test('R3: a found passage, a conflict\'s option and an earlier answer\'s passage are found and shown as a code\'s are', () => {
   const saved = app.state.doc;
   try {

@@ -21,23 +21,44 @@ below was served as written at 5d36d717 (release 4.7's head), and each test fail
 A real CPT, HCPCS or ICD-10-CM code, and a real modifier, holds no name and is never changed. A page names a line by
 the code it shows, so a decision posted with a filtered code is recorded on its line under the stored code (studio.api
 reads it back: customer.stored_code), and an approval of such a line still stands in the approved report. Synthetic
-rounds only, written in the shape studio.jobs stores; nothing reaches the network."""
+rounds only, written in the shape studio.jobs stores; nothing reaches the network.
+
+The repair after the item's one refutation (the lead's D1171), each test failing at 7942f726:
+
+- L1: the practice export's audit trail leaves out, BY KEY, every AuditEvent key in which CPT Studio itself wrote an AI
+  model's or vendor's id (record_bundle.VENDOR_ID_KEYS: every transcription's speech model id, and the old pipeline's
+  participant names) - the stored rows keep them for the operators;
+- L3: Dictation's cards that never print show the words a source whose labels fail QUOTED through the filter - his own
+  dictated words, and a sentence's card, whose Keep prints the writer's text (N1), as written.
+
+(The page's K2 by status is app.test.cjs's.) The speech engine is the in-process fake; nothing is sent."""
+import ast
 import csv
 import io
 import itertools
 import json
 import random
+import re
 import string
 import tempfile
 import uuid
 import zipfile
 from pathlib import Path
+from unittest import mock
 
+from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
+from dictation import worker
+from dictation.speech import client as speech_client
+from dictation.speech import elevenlabs, fake
 from studio import audit, bulk, customer, decisions, models, record_bundle
 from studio.reference import icd10cm
 from tests import dictation_note_support as ns
+from tests import dictation_speech_support as speech
+from tests import dictation_support as ds
+from tests import test_dictation_table_round16 as r16
 from tests.support import rounds as r
 
 Round, Encounter, Decision = models.CodingRound, models.Encounter, models.CodeDecision
@@ -436,3 +457,234 @@ class DictationMissingTests(SimpleTestCase):
         missing, flags = self.lacks(self.review(plain))
         self.assertEqual(missing, plain)
         self.assertTrue(flags[0].endswith(' - ' + plain), flags[0])
+
+
+# --- the repair (the lead's D1171): what CPT Studio itself writes into the trail, Dictation's cards that never print --
+
+RUN, SHA = '6b0c2a52-3b8f-4f0f-9d61-0d6a1c0f6a11', '0' * 64
+# every event a writer of the trail ever gave an AI model's or vendor's id, under the key it gave it (the writers read
+# for the repair, release 1's predecessors' included: their rows stay in the trail), with its other keys as written
+WRITTEN = {
+    'dictation.speech_sending': {'run': RUN, 'dictation': RUN, 'audio_sha256': SHA, 'request_sha256': SHA,
+                                 'duration_ms': 1000, 'engine': 'scribe_v2_medical'},
+    'provider.sending': {'run': RUN, 'provider': 'corti', 'mode': 'live', 'request_sha256': SHA, 'run_identity': RUN},
+    'provider.reused': {'run': RUN, 'reused_from': RUN, 'provider': 'fable', 'purpose': 'second_review'},
+    'provider.finished': {'run': RUN, 'state': 'succeeded', 'http_status': 200, 'usage': {'input_tokens': 3},
+                          'latency_ms': 9, 'purpose': 'independent', 'provider': 'astra'},
+    'provider.reconciled': {'run': RUN, 'provider': 'astra'},
+    'finding.confirmed': {'assessment': RUN, 'clarification': RUN, 'confirmation': RUN, 'candidate': 'c1',
+                          'fact': 'site', 'effect': 'confirmed', 'located_by': ['fable', 'astra'], 'runs': [RUN],
+                          'revision': 1},
+    'pipeline.resumed': {'round': RUN, 'stage': 'fable_peer'},
+    'update.retry': {'stage': 'astra', 'run': RUN},
+}
+IDS = ('scribe_v2_medical', 'corti', 'fable', 'astra')
+
+
+def model_named(node) -> bool:
+    """Whether an expression names a model: an identifier holding 'model' (a vendor's MODEL, a request's model, a
+    requested_model), or the subscript 'model'."""
+    for part in ast.walk(node):
+        name = part.id if isinstance(part, ast.Name) else part.attr if isinstance(part, ast.Attribute) else \
+            part.value if isinstance(part, ast.Constant) and isinstance(part.value, str) else ''
+        if 'model' in name.lower():
+            return True
+    return False
+
+
+def trail_writers():
+    """{(event, key)} of every keyword an audit writer in studio/ and dictation/ gives a value naming a model (
+    model_named): audit.record's, and dictation.jobs.mark_sending's (its event a keyword). Product code only: tests and
+    migrations are not read, nor ever a credential-class file (its name decides, before anything is opened)."""
+    root, found = Path(settings.BASE_DIR), set()
+    for folder in ('studio', 'dictation'):
+        for path in sorted((root / folder).rglob('*.py')):
+            parts = path.relative_to(root).parts
+            if 'tests' in parts or 'migrations' in parts or 'cred' in path.name.lower() or '.env' in path.name:
+                continue
+            for call in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, (ast.Attribute, ast.Name)):
+                    continue
+                name = call.func.attr if isinstance(call.func, ast.Attribute) else call.func.id
+                keywords = {kw.arg: kw.value for kw in call.keywords if kw.arg}
+                if name == 'record' and isinstance(call.func, ast.Attribute) and \
+                        isinstance(call.func.value, ast.Name) and call.func.value.id == 'audit' and len(call.args) > 1:
+                    event = call.args[1]
+                elif name == 'mark_sending' and 'event' in keywords:
+                    event = keywords['event']
+                else:
+                    continue
+                for key, value in keywords.items():
+                    if key not in ('encounter', 'actor', 'event', 'sent') and model_named(value):
+                        found.add((event.value if isinstance(event, ast.Constant) else ast.dump(event), key))
+    return found
+
+
+@override_settings(DICTATION='on')
+class AuditTrailVendorIdTests(TestCase):
+    """L1 (the lead's D1171; the owner's rule D1148): the practice export's audit trail (audit.csv, the manifest's
+    audit_trail) names no AI model or vendor CPT Studio itself wrote into an AuditEvent - every transcription's speech
+    model id among them, written by dictation.worker for every practice that dictates. Left out BY KEY
+    (record_bundle.VENDOR_ID_KEYS), never by the words a value holds; the stored rows keep them for the operators."""
+    maxDiff = None
+
+    def export(self, workspace) -> dict:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name) / 'export'
+        record_bundle.export_practice(workspace, root)
+        return {name: (root / name).read_text(encoding='utf-8') for name in ('audit.csv', 'manifest.json')}
+
+    def trail(self, files, event) -> tuple:
+        """(the data of every audit.csv row of ``event``, of every manifest audit_trail entry of it)."""
+        return ([json.loads(row['data']) for row in csv.DictReader(io.StringIO(files['audit.csv']))
+                 if row['event'] == event],
+                [item['data'] for item in json.loads(files['manifest.json'])['audit_trail'] if item['event'] == event])
+
+    def test_a_transcription_names_no_speech_model_in_the_practice_export_and_its_row_keeps_it(self):
+        workspace = ds.practice()
+        _, membership = ds.reviewer(workspace)
+        with speech.memory_store() as store:
+            speech.recorded(membership, [speech.pcm(16_000)], store=store)
+            transport = fake.FakeTransport()
+            with mock.patch.object(speech_client, 'engine', return_value=transport), \
+                    mock.patch('dictation.sweeps.run', return_value={}):
+                worker.tick(timezone.now(), engine=transport)
+        self.assertEqual(len(transport.sent), 1, 'the in-process fake was sent the recording; nothing left the process')
+        (stored,) = models.AuditEvent.objects.filter(workspace=workspace, event='dictation.speech_sending')
+        self.assertEqual(stored.data['engine'], elevenlabs.MODEL, "the operators' row, as written")
+        files = self.export(workspace)
+        shown = {key: value for key, value in stored.data.items() if key != 'engine'}
+        self.assertEqual(self.trail(files, 'dictation.speech_sending'), ([shown], [shown]))
+        self.assertEqual(list(self.trail(files, 'dictation.speech_sending')[0][0]), list(shown), 'its order kept')
+        for name, text in files.items():
+            with self.subTest(file=name):
+                self.assertNotIn(elevenlabs.MODEL, text)
+                self.assertIsNone(re.search(r'scribe[_-]?v\d', text, re.IGNORECASE))  # ops/scan_dictation's pattern
+
+    def test_every_key_cpt_studio_wrote_an_id_in_is_left_out_by_key_and_nothing_else(self):
+        workspace = ds.practice()
+        self.assertEqual(record_bundle.VENDOR_ID_KEYS, {event: tuple(key for key in data if key in (
+            'engine', 'provider', 'located_by', 'stage')) for event, data in WRITTEN.items()})
+        for event, data in WRITTEN.items():
+            audit.record(workspace, event, **data)
+            audit.record(workspace, event, run=RUN)  # a row of it without the key: as written
+        # the same key under an event that writes no id there, and the practice's own words: kept as written
+        audit.record(workspace, 'specialty.checked', round=RUN, outcome='ours', settled_by='agreed', mode='record',
+                     practice=['gi'], found=[])
+        audit.record(workspace, 'operator.workspace_created', name='Gemini Gastroenterology of Claude County',
+                     category='gi', requested_by='ops')
+        files = self.export(workspace)
+        for event, data in WRITTEN.items():
+            with self.subTest(event=event):
+                shown = {key: value for key, value in data.items() if key not in record_bundle.VENDOR_ID_KEYS[event]}
+                self.assertEqual(self.trail(files, event), ([shown, {'run': RUN}], [shown, {'run': RUN}]))
+                stored = list(models.AuditEvent.objects.filter(workspace=workspace, event=event).order_by(
+                    'created_at', 'pk').values_list('data', flat=True))
+                self.assertEqual(stored, [data, {'run': RUN}], "the operators' rows, as written")
+        self.assertEqual(self.trail(files, 'specialty.checked')[0][0]['mode'], 'record')
+        self.assertEqual(self.trail(files, 'operator.workspace_created')[0][0]['name'],
+                         'Gemini Gastroenterology of Claude County')
+        for name, text in files.items():
+            with self.subTest(file=name):
+                self.assertEqual([word for word in IDS if word in text], [])
+
+    def test_no_writer_of_the_trail_gives_a_model_a_key_the_export_keeps(self):
+        """Read from the code, so a writer added later is held to it: every keyword an audit writer gives a value
+        naming a model is one VENDOR_ID_KEYS leaves out for its event - and the one there is today is found."""
+        found = trail_writers()
+        self.assertIn(('dictation.speech_sending', 'engine'), found, 'the scan reads the writers')
+        self.assertEqual({(event, key) for event, key in found if key not in record_bundle.VENDOR_ID_KEYS.get(
+            event, ())}, set())
+
+
+# --- L3: Dictation's cards that never print ---------------------------------------------------------------------------
+
+def same(quoted, where):
+    """A same-words reading (tests.test_dictation_table_round17's wording): his own words, quoted back."""
+    return f"the writer's labels and its words name the same words, '{quoted}', but {where}"
+
+
+OTHER_LINE = 'its labels point at them in another line of your dictation than the one it names'
+LABELS_DISAGREE = "The writer's labels and its words disagree: "
+
+
+class DictationReadingsTests(SimpleTestCase):
+    """L3 (the lead's D1171): a source of a labelled answer whose labels fail is named on its card by its two readings -
+    the dictated words its labels point at, and the words it QUOTED, the writer's claim no check verified. On the cards
+    that never print - a fact's flag, a set-aside entry's card, the words a correction kept instead (an entry's
+    kept_readings, an aside card's detail) - those quoted words pass the one filter (customer.shown), as the fact's
+    'missing' does (P7). His dictated words, a same-words quote (his own words), a sentence's card - whose Keep prints
+    the writer's text, so it shows what would print (N1) - and the note itself are never filtered."""
+    maxDiff = None
+    # a dictation in which the doctor names a person a vendor's name would match: his words, shown as he said them
+    TEXTS = r16.GROUPED[:4] + ('Referred by Dr. Claude Martin.',) + r16.GROUPED[4:]
+
+    def rows(self, texts):
+        return [r16.junction(texts, [r16.cell('reflux', r16.src(texts, 'S4', '.5 seconds,'))]),
+                r16.proximal(texts, [r16.cell('reflux', r16.src(texts, 'S4', '5 seconds.'))])]
+
+    def test_a_fact_flag_shows_the_quoted_words_through_the_filter_and_his_own_words_as_said(self):
+        t = self.TEXTS
+        raw = r16.answer(t, self.rows(t))
+        quoted = r16.src(t, 'S5', 'Dr. Claude Martin.', words='per Gemini 2.5')  # labels on his words, its own words
+        # the same words, his, its labels in another line than the one it names: a same-words reading
+        his = dict(r16.src(t, 'S5', 'Dr. Claude Martin.'), segment='S4')
+        raw['facts'] = [dict(fact, status='dictated', missing='', sources=[quoted, his])
+                        if fact['fact'] == 'reflux_times' else fact for fact in raw['facts']]
+        written = r16.draft('model words flag', t, raw).evaluate()
+        self.assertTrue(written.readable, written.reason)
+        self.assertEqual(r16.flag(written, 'reflux_times'), ('fact_labels', LABELS_DISAGREE + '; '.join((
+            r16.both('Dr. Claude Martin.', 'per the system'), same('Dr. Claude Martin.', OTHER_LINE)))))
+        review = written.review()
+        self.assertNotIn('Gemini', json.dumps(review))
+        self.assertIn('Referred by Dr. Claude Martin.', ' '.join(
+            ' '.join(word['text'] for word in segment['words']) for segment in review['transcript']))
+
+    def test_a_set_aside_card_shows_the_quoted_words_through_the_filter(self):
+        g = r16.GROUPED
+        entry = dict(r16.src(g, 'S4', '.5 seconds,', words='Claude Opus 4.5 note'), why='repetition', kept_as=[])
+        written = r16.draft('model words aside', g, r16.answer(g, self.rows(g), set_aside=[entry])).evaluate()
+        self.assertTrue(written.readable, written.reason)
+        (card,) = [item for item in written.review()['items'] if item['kind'] == 'aside']
+        self.assertEqual(card['label'], 'Repetition, set aside by the writer: ' + r16.both(
+            '.5 seconds,', 'The system note') + '. Nothing is set aside for it.')
+        self.assertEqual([choice['label'] for choice in card['choices']], ['Keep the note as it prints'])
+        self.assertNotIn('Opus', json.dumps(written.review()))
+        self.assertNotIn('The system note', written.text, 'never printed in the note')
+
+    def test_the_words_a_correction_kept_instead_are_named_through_the_filter(self):
+        t = r16.REPEATED
+        rows = [r16.junction(t, [r16.cell('reflux', r16.src(t, 'S4', '.5 seconds,', nth=2))]),
+                r16.proximal(t, [r16.cell('reflux', r16.src(t, 'S4', '5 seconds.'))])]
+        kept = r16.src(t, 'S4', '.5 seconds,', nth=2, words='Gemini 2.5 kept')
+        # a valid entry whose kept copy's labels fail: its card's kept_readings
+        valid = dict(r16.src(t, 'S4', 'junction .5 seconds,'), why='repetition', kept_as=[kept])
+        written = r16.draft('model words kept', t, r16.answer(t, rows, set_aside=[valid])).evaluate()
+        self.assertTrue(written.readable, written.reason)
+        self.assertEqual([item['kept_readings'] for item in written.review()['open'] if item.get('kept_readings')],
+                         ['The words it kept instead: ' + r16.both('.5 seconds,', 'The system kept') + '.'])
+        # an entry whose own labels fail too: its aside card's detail names the copy the same way
+        failed = dict(r16.src(t, 'S4', 'junction .5 seconds,', words='junction 5 seconds,'), why='repetition',
+                      kept_as=[dict(kept, words='per Claude 3 Opus')])
+        aside = r16.draft('model words aside kept', t, r16.answer(t, rows, set_aside=[failed])).evaluate()
+        (card,) = [item for item in aside.review()['items'] if item['kind'] == 'aside']
+        self.assertTrue(card['detail'].endswith(
+            ' The words it kept instead: ' + r16.both('.5 seconds,', 'per the system') + '.'), card['detail'])
+        for evaluation in (written, aside):
+            self.assertEqual([name for name in ('Gemini', 'Claude', 'Opus') if name in json.dumps(
+                evaluation.review())], [])
+
+    def test_a_sentence_card_whose_keep_prints_the_writers_text_shows_it_as_written(self):
+        """N1 stands: on a sentence's card the doctor may keep the writer's text as his own, which then prints in the
+        note he signs - so the card shows exactly those words, never a filtered form of them."""
+        g = r16.GROUPED
+        rows = [r16.junction(g, [r16.cell('reflux', r16.src(g, 'S4', '.5 seconds,'))]),
+                r16.proximal(g, [r16.cell('reflux', r16.src(g, 'S4', '5 seconds.', words='per Claude 3 Opus'))])]
+        made = r16.draft('model words sentence', g, r16.answer(g, rows))
+        written = made.evaluate()
+        (item,) = [item for item in written.review()['items'] if item['kind'] == 'not_found']
+        self.assertEqual(item['label'], r16.card(r16.ROW2, r16.both('5 seconds.', 'per Claude 3 Opus')))
+        self.assertIn(r16.KEEP_OWN, [choice['label'] for choice in item['choices']])
+        kept = made.evaluate(made.press([], {'op': 'keep_own', 'sentence': item['sentence']}, written))
+        self.assertIn('per Claude 3 Opus', kept.text, 'what the card shows is what his Keep prints')

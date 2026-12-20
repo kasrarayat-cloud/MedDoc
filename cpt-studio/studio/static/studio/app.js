@@ -1994,8 +1994,10 @@ function diagnosisRow(item, doc, position) {
   const question = text(item.question);
   const actions = allowedActions(item, doc);
   const note = text(record(item.reference).text);
-  // never held while it may be decided (a code the name filter rewrote reads longer)
-  const held = !decision && !actions.length && !(typeof item.line === 'string' && LINE.test(item.line) && String(item.code).length <= CODE_CHARS);
+  // its status's own words first (an answer awaited, not supported); held only where the line could otherwise be
+  // decided, never while it may be (a code the name filter rewrote reads longer)
+  const hint = codeHint(item);
+  const held = !decision && !hint && !actions.length && !(typeof item.line === 'string' && LINE.test(item.line) && String(item.code).length <= CODE_CHARS);
   return `<li class="code-row" id="code-${rowKey(rowRef(item, position, doc))}" tabindex="-1" data-code="${escapeHtml(item.code)}" data-line="${escapeHtml(lineOf(item, doc))}" data-status="${escapeHtml(codeStatus(item).key)}"${decision ? ` data-decision="${escapeHtml(decision.action)}"` : ''}>`
     + `<div class="code-head"><span class="code-number">${escapeHtml(`${text(item.letter) ? `${item.letter} ` : ''}${item.code}`)}</span><span class="code-units">${escapeHtml(text(item.title))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
     + (note ? `<p class="code-check dx-note">${icon('info')}<span>${escapeHtml(note)}</span></p>` : '')
@@ -2004,7 +2006,7 @@ function diagnosisRow(item, doc, position) {
     + (question ? `<p class="code-question">${icon('help')}<span>${escapeHtml(question)}</span></p>` : '')
     + codeQuotes(item, doc, position)
     + decisionLine(item)
-    + (held ? `<p class="code-hint">${escapeHtml(CANNOT_APPROVE)}</p>` : codeHint(item))
+    + (held ? `<p class="code-hint">${escapeHtml(CANNOT_APPROVE)}</p>` : hint)
     + (actions.length ? `<div class="code-actions">${actions.map(action => decisionButton(action, item, position, doc)).join('')}</div>` : '')
     + '</li>';
 }

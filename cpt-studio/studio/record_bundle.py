@@ -373,6 +373,28 @@ def _csv(rows, fields) -> bytes:
     return text.getvalue().encode('utf-8')
 
 
+# The model-words repair (the lead's D1171 L1; the owner's rule D1148: no customer learns which AI vendor or model CPT
+# Studio uses): the keys of an AuditEvent's data in which CPT Studio ITSELF writes an AI model's or vendor's id, by
+# event - read from every writer of the trail the code has held (audit.record, dictation.jobs.mark_sending), release
+# 1's predecessors included, whose rows the trail still holds (AuditEvent is append-only). _audit_trail leaves them
+# out of the practice's export; the stored rows keep them for the operators. By key, never by the words a value holds
+# (D568).
+VENDOR_ID_KEYS = {
+    'dictation.speech_sending': ('engine',),  # dictation.worker: the speech model's id (dictation.speech.elevenlabs)
+    # 2026-10-23 to 2026-11-19 (removed by the Fable coding core): the participant or interpreter that read the
+    # document, by its name (corti, fable, astra) - on a send, a reuse, a participant's finished or reconciled run -,
+    # the participants whose quote a confirmed finding was, and the stage a resume or a retry named (a Job kind, and
+    # from 2026-11-02 the participants' stages were named after them)
+    'provider.sending': ('provider',),
+    'provider.reused': ('provider',),
+    'provider.finished': ('provider',),
+    'provider.reconciled': ('provider',),
+    'finding.confirmed': ('located_by',),
+    'pipeline.resumed': ('stage',),
+    'update.retry': ('stage',),
+}
+
+
 def _shown_usage(value):
     """A provider's usage block (JSON) as a customer reads it (the model-words item; the owner's rule of 2026-12-19: no
     customer learns which AI vendor or model CPT Studio uses): every string in it through customer.shown(), its keys and
@@ -393,7 +415,8 @@ def _audit_trail(workspace) -> list:
     does - reads as CPT Studio's, whoever holds a membership, without its Requested by (console only: PLAN R4-15,
     CONTRACT M, R4-19 5 with the owner's D509 10) and, a credit limit's, without its reason, which is written for the
     operator (J2) - round 1 of the integration's refutation, INT-r1-2-0 and INT-r1-5-0. The stored rows keep all of it
-    for the operators (D509 8); release 1's operator.* acts keep theirs (C3; lane BS's NEEDS 22)."""
+    for the operators (D509 8); release 1's operator.* acts keep theirs (C3; lane BS's NEEDS 22). The model-words
+    repair (D1171 L1): without the keys in which CPT Studio wrote an AI model's or vendor's id (VENDOR_ID_KEYS)."""
     members = set(models.Membership.objects.filter(workspace_id=workspace.pk).values_list('user_id', flat=True))
     rows = models.AuditEvent.objects.filter(workspace_id=workspace.pk).select_related('actor').order_by(
         'created_at', 'pk')
@@ -401,6 +424,9 @@ def _audit_trail(workspace) -> list:
     for row in rows:
         data = row.data if isinstance(row.data, dict) else {}
         by = row.actor.label() if row.actor_id in members else customer.OPERATOR
+        named = VENDOR_ID_KEYS.get(row.event, ())
+        if any(key in data for key in named):  # the model-words repair (D1171 L1): never an AI model's or vendor's id
+            data = {key: value for key, value in data.items() if key not in named}
         if row.event == 'decision.recorded' and isinstance(data.get('code'), str):
             # the model-words item: a decision's code as the page and the activity name it (customer.shown_code)
             data = {**data, 'code': customer.shown_code(data['code'])}
