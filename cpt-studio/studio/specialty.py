@@ -432,7 +432,8 @@ def gate(job, round_, document, coder):
     effort = settings.SPECIALTY_CHECK_EFFORT
 
     def read(purpose, **told):
-        made = fable_specialty.request(document, purpose=purpose, practice=asked, effort=effort, **told)
+        made = fable_specialty.request(document, purpose=purpose, practice=asked, effort=effort,
+                                       model=settings.MODEL_SPECIALTY, **told)
         shown = fable_specialty.variant(document, citations=purpose != fable_specialty.PAGES)
         return _read(job, round_, purpose, made, shown, coder, slugs)
     a = read(fable_specialty.TEXT)  # 7. the two reads, one after the other

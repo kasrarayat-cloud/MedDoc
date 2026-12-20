@@ -548,7 +548,11 @@ RELEASE_3_BLOBS = {
     # sw6), equal value for value; the harness at main's texts (sw1) gave main's pins value for value; every
     # answer-step and flags-off request kept; it was f79d59b5)
     'studio/fable/prompts.py': 'c0104075e1b2b59e390156fd8646ff9e61ec806e',
-    'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
+    # (the bench patch, 2026-12-20, the lead's D1194: each model's documented rates - input, the 5-minute and the
+    # 1-hour cache write, a cache read, output - claude-haiku-5-5's two tiers by prompt length, each attempt of a
+    # fallback at its own model's rates, and the worst case's fallback attempt at the most expensive model it may
+    # run on (studio.fable.catalog); no request's bytes move and no pin of this module moves; it was bbb4d81e)
+    'studio/fable/pricing.py': 'fd1c25b9678a2b18cfd981f90f1b3ef73e16e27d',
     # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
     # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
     # request's bytes move, the F2 pins unchanged; it was de78256e742906b7 after refutation round 2's fail-closed
@@ -677,7 +681,18 @@ RELEASE_3_BLOBS = {
     # (SPEND_LIMIT_CODES), and a refused token count's 429 with no error type and no such code is no evidence of the
     # account (count_hold_reason), so its round stays busy - a send keeps hold_reason's reading; no request's bytes
     # move and no pin moves; the row moved in repair round 2 (R46C-SIS-1, D1099); it was 3bb69a82)
-    'studio/fable/client.py': 'd65cc79ce9e5519637d01be7a3aa742717e62a5f',
+    # (the bench patch, 2026-12-20, the lead's D1194: each send's model a setting of its purpose's - CODER_MODEL
+    # by default -, its max_tokens the model's own maximum when lower, no fallbacks on a model with none, the
+    # prompt cache's marker on the system text when PROMPT_CACHE is on, the control count with the refused
+    # request's model, and the worker's start refusing a combination the documentation does not allow; with
+    # every setting at its default each request is release 4.7's, byte for byte - every table of this module
+    # kept, measured twice in two fresh processes on two test databases; it was d65cc79c)
+    'studio/fable/client.py': '7b8ce46515087dc5428506112fb29638b22dc946',
+    # (the bench patch, 2026-12-20: what the documentation says of each model a send may name and of each model
+    # its fallback may run on - the output limit, the efforts, the server-side fallbacks and their targets,
+    # citations, PDFs, the thinking default, the cache minimum - which decide a request's max_tokens and
+    # fallbacks and a send's worst case; new, and pinned from the commit that adds it)
+    'studio/fable/catalog.py': 'bb4e34e87b8dc4409b90eb2634c875a7008604fb',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
@@ -759,7 +774,9 @@ RELEASE_3_BLOBS = {
     # replies are read, never sent, so nothing either request carries moves; it was a8805d05)
     # (lane A, repair round 3, 2026-11-28: the docstring's and a comment's lines wrapped - no code moves; it was
     # 0a4bf65d)
-    'studio/fable/answers.py': '9ee65ce64fa2c1dac9a0b8828d72078b082531f6',
+    # (the bench patch, 2026-12-20: finder_request and checker_request take the caller's model,
+    # settings.MODEL_ANSWER - the coder's by default, so no request's bytes move; it was 9ee65ce6)
+    'studio/fable/answers.py': '5f9208a48fac385432c90a7a15659db855134200',
     # release 3.2 (D503; the owner's D499): the second check's CMS reference facts - what a checker is told of the codes
     # and modifiers its first coder wrote, read from the sources its round keeps (studio.jobs._with_cms_facts) - new,
     # and pinned from the commit that adds it. Only a round coded with ICD-10 on and made with CMS_FACTS 'checker'

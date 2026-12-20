@@ -268,15 +268,15 @@ VIEW_REASONS = ('no_answer', 'no_date', 'not_a_date', 'outside_window', 'no_word
 
 def _request(document, system: str, instruction: str):
     """The request of one read of ``document`` (studio.fable.document.Document): the coder's own request
-    (studio.fable.client.build_request - its model, output limit, fallbacks - at the coder's effort,
-    settings.CODING_EFFORT), with the read's own system and question (D567). Imports the sender's module: a worker's
-    call only."""
+    (studio.fable.client.build_request - its output limit, fallbacks - at the coder's effort, settings.CODING_EFFORT),
+    to the date reads' model (the bench patch: settings.MODEL_DATE, the coder's model when not given), with the read's
+    own system and question (D567). Imports the sender's module: a worker's call only."""
     from django.conf import settings
 
     from .fable import client as fable_client  # here: the web never loads the SDK (R2-4)
 
     return fable_client.build_request(system=system, document=document, instruction=instruction,
-                                      effort=settings.CODING_EFFORT)
+                                      effort=settings.CODING_EFFORT, model=settings.MODEL_DATE)
 
 
 def as_seen(document):

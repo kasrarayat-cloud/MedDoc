@@ -254,10 +254,11 @@ def referee_instruction(practice, a, b) -> str:
                         _ANSWER.format(sure=',\n "sure": true | false')))
 
 
-def request(document, *, purpose: str, practice, effort: str, a=None, b=None):
+def request(document, *, purpose: str, practice, effort: str, a=None, b=None, model=None):
     """The request of read ``purpose`` over the coder's own ``document`` (its variant: titled 'Document', citations on
-    A and C only), through studio.fable.client.build_request unchanged. ``a`` and ``b``: the two reads a referee is
-    told of (their verdicts, names and pages)."""
+    A and C only), through studio.fable.client.build_request unchanged, to ``model`` (the bench patch: the caller's,
+    settings.MODEL_SPECIALTY; the coder's model when None). ``a`` and ``b``: the two reads a referee is told of (their
+    verdicts, names and pages)."""
     from . import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
 
     if purpose not in PURPOSES:
@@ -265,7 +266,7 @@ def request(document, *, purpose: str, practice, effort: str, a=None, b=None):
     text = (referee_instruction(practice, a, b) if purpose == REFEREE
             else instruction(practice, cite=purpose == TEXT))
     return fable_client.build_request(system=SYSTEMS[purpose], document=variant(document, citations=purpose != PAGES),
-                                      instruction=text, effort=effort)
+                                      instruction=text, effort=effort, model=model)
 
 
 @dataclasses.dataclass(frozen=True)

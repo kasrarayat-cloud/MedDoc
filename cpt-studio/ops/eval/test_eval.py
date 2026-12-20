@@ -728,6 +728,18 @@ class CostAndTimeTests(unittest.TestCase):
         self.assertEqual(priced['problems'], [])
         self.assertEqual(priced['tokens'], {'input': 6000, 'output': 30000, 'cache_write': 0, 'cache_read': 0})
 
+    def test_a_run_is_priced_at_its_requested_models_rates(self):
+        # the bench patch: as the console prices it (studio.jobs.run_cost) - 6,000 and 30,000 tokens at $2 and $10
+        item = dict(_export_run('r1'), requested_model='claude-sonnet-5-5', console_cost='0.312')
+        priced = report.price_run(item)
+        self.assertEqual((Decimal(priced['cost_usd']), priced['agree']), (Decimal('0.312'), True))
+        for model in (None, ''):  # an export naming none: claude-fable-5-2's, as before
+            with self.subTest(model=model):
+                self.assertEqual(Decimal(report.price_run(dict(_export_run('r1'), requested_model=model))['cost_usd']),
+                                 Decimal('1.248'))
+        self.assertEqual(report.price_run(dict(_export_run('r1'), requested_model='claude-opus-4-7'))['problems'],
+                         ['unpriceable_usage'])
+
     def test_the_raw_usage_is_read_not_the_stored_field(self):
         item = _export_run('r1')
         item['usage'] = {'input_tokens': 1, 'output_tokens': 1}
@@ -3476,6 +3488,17 @@ class ExportRefusalTests(unittest.TestCase):
         self.assertEqual(parts['document'], {'kind': 'pdf', 'sha256': 'c' * 64, 'converted': False})
         self.assertIsNone(parts['text'])
         self.assertTrue(parts['tools'])
+
+    def test_a_marked_system_text_is_read_as_its_text(self):
+        # the bench patch: with the prompt cache on, a stored request's system text is one text block carrying the
+        # cache's marker; its text is hashed, the marker apart - and anything else of that shape is no text
+        marked = {'system': [{'type': 'text', 'text': 'SYSTEM TEXT', 'cache_control': {'type': 'ephemeral'}}]}
+        self.assertEqual(export_round.request_parts(marked)['system_sha256'],
+                         hashlib.sha256(b'SYSTEM TEXT').hexdigest())
+        for system in ([{'type': 'text', 'text': 'A'}, {'type': 'text', 'text': 'B'}], [{'type': 'image'}], [],
+                       [{'type': 'text', 'text': 7}], None):
+            with self.subTest(system=system):
+                self.assertIsNone(export_round.request_parts({'system': system})['system_sha256'])
 
     def test_a_final_message_is_read_and_anything_else_is_not(self):
         self.assertEqual(export_round.final_message(b'{"type": "message", "id": "m"}')['id'], 'm')

@@ -35,7 +35,9 @@ PASTE = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFinding
 # the module's git blob, pinned here alone (the specification 8.3); it moves only in the commit that changes the module
 # (REPAIR-1 moved it with V-2's repair: the quote's floor, its fold of typographic marks and its whole-word match;
 # REPAIR-2 with L1's shown_quote and L2's word of care; D1120 with the sixth specialty, Ophthalmology (eyes))
-BLOBS = {'studio/fable/specialty.py': 'df919816176ecb6cdf650e97fb02cff50ca9b5e4'}
+# (the bench patch, 2026-12-20: request() takes the caller's model, settings.MODEL_SPECIALTY - the coder's by
+# default, so no request's bytes move; it was df919816)
+BLOBS = {'studio/fable/specialty.py': 'ae981c1eb106123feeda6825f403a8b5f14ace41'}
 # sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one.
 # D1120 moved the four instruction pins and every identity below, and nothing else: every instruction lists CPT
 # Studio's specialties, and that list gained one line, the sixth's (Ophthalmology (eyes), after Bariatrics (weight
