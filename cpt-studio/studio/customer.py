@@ -1236,8 +1236,29 @@ def _modifiers(value) -> Optional[list]:
     return [item for item in value if item.strip()]
 
 
+def anesthesia_round(round_) -> bool:
+    """Whether ``round_`` is an anesthesia round - coded in an anesthesia mode, by its own mark
+    (studio.jobs.round_anesthesia) - the one test of the lead's D1152: the anesthesia build's S6 surfaces (a code row's
+    anesthesia details, the second check's, CMS's base units, CPT Studio's reason first on a code row (R3-CLIN-5), the
+    reports' @5 and the Excel file's columns O to R) are an anesthesia round's alone, and a round of any other category -
+    the six live ones above all - reads on the page, in the API, the reports and the record bundle exactly as main
+    2a9ff087 reads it, whatever its stored rows carry (tests/test_live_category_parity.py)."""
+    return round_ is not None and jobs.round_anesthesia(round_) is not None
+
+
+_NO_BLOCK = object()
+
+
+def anesthesia_row(row) -> bool:
+    """Whether ``row`` is a code row combine stored in an anesthesia round: it writes the block's key on every code row
+    of one (None for a block that did not read) and on no row of any other round. Read only where the round is not
+    given (code_json, code_reason and studio_reason_shown called with a row alone); every caller that has the round
+    asks anesthesia_round."""
+    return isinstance(row, dict) and row.get(fable_result.ANESTHESIA_BLOCK, _NO_BLOCK) is not _NO_BLOCK
+
+
 def code_json(row, index, decision, can_review: bool, *, user=None, round_=None, withdrawn=None,
-              page_facts=UNASKED, base_units=None) -> dict:
+              page_facts=UNASKED, base_units=None, anesthesia=None) -> dict:
     """One code line as the page shows it. ``user``, ``round_`` and ``withdrawn`` (release 3, the lead's decisions-5
     L-12 and decisions-6 U-FIX): who opens the page, the round the line is of and the withdrawn found answers' ids the
     page has already read, passed on to decisions.allowed_actions - which never offers an agent the approval
@@ -1246,11 +1267,16 @@ def code_json(row, index, decision, can_review: bool, *, user=None, round_=None,
     line's ``page_note`` (page_note: null when it is not given, UNASKED - release 2's exports module calls this without
     it, and the reports read the notes of coded_round's rows).
 
-    The anesthesia build's S6 (the plan's section 7; S2's third clinical re-attack, R3-CLIN-5): the reason opens with
-    CPT Studio's own (code_reason) - a code row's as a diagnosis's does -, and three keys are on every row, null where
-    they do not apply: the line's anesthesia details (anesthesia_json, under prompts.ANESTHESIA_BLOCK's name), the
-    second check's where they differ (second_check_anesthesia_json) and CMS's base units of its code
-    (``base_units``: base_units_of's map for the round, {} or None for none)."""
+    The anesthesia build's S6 (the plan's section 7; S2's third clinical re-attack, R3-CLIN-5), in an anesthesia round
+    alone (the lead's D1152; ``anesthesia``: whether the line is of one - anesthesia_round of ``round_``, or, with no
+    round given, anesthesia_row): the reason opens with CPT Studio's own (code_reason) - a code row's as a diagnosis's
+    does -, and three keys carry the line's anesthesia details (anesthesia_json, under prompts.ANESTHESIA_BLOCK's
+    name), the second check's where they differ (second_check_anesthesia_json) and CMS's base units of its code
+    (``base_units``: base_units_of's map for the round, {} or None for none). Every other round's row is main's, key for
+    key and word for word, with the three keys null (the contract lists them on every code row) - nothing of the row is
+    read for them, and its reason is the one the coding review wrote, whatever CPT Studio's reason the row carries."""
+    if anesthesia is None:  # not told: the round's own mark, or - with no round - the row's (anesthesia_row)
+        anesthesia = anesthesia_round(round_) if round_ is not None else anesthesia_row(row)
     status = row.get('status')
     shown_quotes = quotes(row, index)
     code = row.get('code')
@@ -1258,32 +1284,40 @@ def code_json(row, index, decision, can_review: bool, *, user=None, round_=None,
             'units': row.get('units') if type(row.get('units')) is int and row['units'] >= 0 else None,
             'modifiers': _modifiers(row.get('modifiers')),
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
-            'reason': code_reason(row), 'second_check': check_json(row),
+            'reason': code_reason(row, anesthesia), 'second_check': check_json(row),
             'question': _shown_question(row.get('question')), 'quotes': shown_quotes,
             'page_note': page_note(row, index, page_facts, 'code', shown_quotes),
             'decision': decision_json(decision),
             'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
                                                          withdrawn=withdrawn),
-            fable_result.ANESTHESIA_BLOCK: anesthesia_json(row),
-            'second_check_anesthesia': second_check_anesthesia_json(row),
-            'base_units': (base_units.get(code) if isinstance(base_units, dict) and isinstance(code, str)
+            fable_result.ANESTHESIA_BLOCK: anesthesia_json(row) if anesthesia else None,
+            'second_check_anesthesia': second_check_anesthesia_json(row) if anesthesia else None,
+            'base_units': (base_units.get(code) if anesthesia and isinstance(base_units, dict) and isinstance(code, str)
                            else None)}
 
 
-def code_reason(row) -> str:
-    """A code row's reason as the page, the reports and the exports show it (the anesthesia build's S6; S2's third
-    clinical re-attack, R3-CLIN-5: every CPT Studio reason on a code row shown): CPT Studio's own first - the row's
-    'studio_reason' as fable.result.reason_shown_first gives it, never HELD_WHILE_AGREEING, which the line's second
-    check shows (check_json), and never SECTIONS_UNREAD, a diagnosis's alone - then the reason the coding review (or,
-    for a line it added, the second check) wrote, through shown(); '' for neither. A row of a round no anesthesia rule
-    held carries no other reason of CPT Studio's, so it reads as before."""
-    return ' '.join(part for part in (studio_reason_shown(row), _shown_or(row.get('reason'), '')) if part)
+def code_reason(row, anesthesia=None) -> str:
+    """A code row's reason as the page, the reports and the exports show it. In an anesthesia round (``anesthesia``;
+    not given, anesthesia_row) - the anesthesia build's S6, S2's third clinical re-attack, R3-CLIN-5: every CPT Studio
+    reason on a code row shown - CPT Studio's own first - the row's 'studio_reason' as fable.result.reason_shown_first
+    gives it, never HELD_WHILE_AGREEING, which the line's second check shows (check_json), and never SECTIONS_UNREAD, a
+    diagnosis's alone - then the reason the coding review (or, for a line it added, the second check) wrote, through
+    shown(); '' for neither. In every other round (the lead's D1152) the reason the coding review wrote alone, through
+    shown(), as main 2a9ff087 shows it - whatever CPT Studio's reason the row carries."""
+    if anesthesia is None:
+        anesthesia = anesthesia_row(row)
+    if not anesthesia:
+        return _shown_or(row.get('reason'), '')
+    return ' '.join(part for part in (studio_reason_shown(row, True), _shown_or(row.get('reason'), '')) if part)
 
 
-def studio_reason_shown(row) -> str:
-    """CPT Studio's own reason a code row's reason opens with (code_reason), through shown(); '' for none - what the
-    reports read to tell that they print one (studio.exports.release_3_snapshot's 'studio_reasons')."""
-    return _shown_or(fable_result.reason_shown_first(row), '')
+def studio_reason_shown(row, anesthesia=None) -> str:
+    """CPT Studio's own reason a code row's reason opens with (code_reason), through shown(); '' for none, and '' for
+    every row of a round that is no anesthesia round (``anesthesia``; not given, anesthesia_row; the lead's D1152) -
+    what the reports read to tell that they print one (studio.exports.release_3_snapshot's 'studio_reasons')."""
+    if anesthesia is None:
+        anesthesia = anesthesia_row(row)
+    return _shown_or(fable_result.reason_shown_first(row), '') if anesthesia else ''
 
 
 # The anesthesia build's S6: the claim-relevant fields of a line's anesthesia details - every field of the block but
@@ -1355,14 +1389,16 @@ def round_rows(round_, current, can_review: bool, *, user=None, withdrawn=None, 
                savepoint: bool = False) -> list:
     """The code lines of a done round (its stored order), each with its current decision; [] for any other round.
     ``user``, ``withdrawn`` and ``page_facts``: code_json's, for the lines of ``round_``. The anesthesia build's S6: the
-    round's base units read once for its lines (base_units_of; ``savepoint`` its)."""
+    round's base units read once for its lines (base_units_of; ``savepoint`` its), and whether it is an anesthesia round
+    once (anesthesia_round, the lead's D1152)."""
     if round_ is None or round_.state != Round.DONE:
         return []
     index = citation_index(round_)
     rows = line_rows(round_)
     units = base_units_of(round_, [row['code'] for row in rows], savepoint=savepoint)
+    anesthesia = anesthesia_round(round_)
     return [code_json(row, index, current.get(row['line']), can_review, user=user, round_=round_, withdrawn=withdrawn,
-                      page_facts=page_facts, base_units=units)
+                      page_facts=page_facts, base_units=units, anesthesia=anesthesia)
             for row in rows]
 
 

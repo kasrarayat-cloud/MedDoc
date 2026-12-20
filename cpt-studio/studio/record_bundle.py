@@ -5,7 +5,8 @@
                                          their quotes (the citations), questions and notes as the app shows them
                                          (customer.round_rows, questions_json, notes_json), the answers given to it, and
                                          every decision on it with who and when (customer.decision_json). The activity
-                                         is the document's own (in the document block).
+                                         is the document's own (in the document block). A round that is no anesthesia
+                                         round has its code rows without the three anesthesia keys (plain_rows, below).
     bundle(encounter, membership)        one document's zip, built in memory: the original (or the pasted text), the
                                          converted PDF of a Word document, the latest report PDF, record.json and
                                          manifest.json (the sha256 of every file). TooLarge when it would pass
@@ -66,11 +67,14 @@ page-warnings refutation, D976): the cap sets them aside with the rest (_without
 LATER_LINE_KEYS), so a document release 4.4 served at the cap is served at it still, its uncited lines' notes
 included.
 
-The anesthesia build's S6 (the plan's section 7): every code row - the document's and each round's - carries the page's
-three new keys (studio.customer.code_json: the line's anesthesia details, the second check's where they differ, CMS's
-base units of its code), null for every line of every other round, and the practice export's manifest lists them with
-each code; codes.csv keeps release 2's columns. They cost no document its bundle either: the cap sets them aside with
-the rest (ANESTHESIA_LINE_KEYS).
+The anesthesia build's S6 (the plan's section 7), in an anesthesia round alone (the lead's D1152:
+studio.customer.anesthesia_round): its code rows - the document's when it shows one, and each such round's - carry the
+page's three new keys (studio.customer.code_json: the line's anesthesia details, the second check's where they differ,
+CMS's base units of its code), and the practice export's manifest lists them with each of its codes; codes.csv keeps
+release 2's columns. Every other round's rows are main 2a9ff087's - the three keys, which the API serves null on them,
+set aside (plain_rows) - so a document of a live category gives main's record.json and bundle byte for byte
+(tests/test_live_category_parity.py). They cost no document its bundle either: the cap sets them aside with the rest
+(ANESTHESIA_LINE_KEYS).
 """
 from __future__ import annotations
 
@@ -179,7 +183,8 @@ def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=f
                         'service_date_corrected': (customer.context_corrected_date(context)
                                                    if customer.round_icd10_mode(round_) is not None else None)},
             'error': round_.error or None, 'automatic': getattr(round_, 'automatic_from_id', None) is not None,
-            'codes': view.codes, 'diagnoses': view.diagnoses, 'questions': customer.questions_json(round_, named or None),
+            'codes': plain_rows(view.codes, round_), 'diagnoses': view.diagnoses,
+            'questions': customer.questions_json(round_, named or None),
             'notes': customer.notes_json(round_), 'answers': _answers(round_, found), 'decisions': _decisions(round_),
             'found_answers': _found_answers(round_, found, members)}
 
@@ -191,9 +196,14 @@ def record_json(encounter, membership, *, now=None) -> dict:
     found = customer.found_records(encounter)
     members = customer.workspace_members(encounter) if found.rows else frozenset()
     user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
-    rounds = Round.objects.filter(encounter_id=encounter.pk).order_by('number')
+    document = customer.encounter_json(encounter, membership, now=now, user=user)
+    rounds = list(Round.objects.filter(encounter_id=encounter.pk).order_by('number'))
+    # the lead's D1152: the document's code rows are its round's - the one it shows, by its number -, main's unless that
+    # round is an anesthesia round
+    number = (document.get('round') or {}).get('number')
+    shown = next((round_ for round_ in rounds if round_.number == number), None)
     return {'format': FORMAT, 'notice': ama.AMA_LINE, 'generated_at': customer.iso(now),
-            'document': customer.encounter_json(encounter, membership, now=now, user=user),
+            'document': {**document, 'codes': plain_rows(document['codes'], shown)},
             'rounds': [round_record(round_, can_review, found=found, members=members, user=user, withdrawn=withdrawn)
                        for round_ in rounds]}
 
@@ -276,6 +286,13 @@ def _rows_without(rows, keys):
         return rows
     return [{key: value for key, value in row.items() if key not in keys} if isinstance(row, dict) else row
             for row in rows]
+
+
+def plain_rows(codes, round_):
+    """The code rows of ``round_`` (customer.code_json's) as record.json carries them (the lead's D1152): an anesthesia
+    round's as the page's, every other round's main 2a9ff087's - the three anesthesia keys, null on them, set aside
+    (ANESTHESIA_LINE_KEYS), every other key in its order."""
+    return codes if customer.anesthesia_round(round_) else _rows_without(codes, ANESTHESIA_LINE_KEYS)
 
 
 def _without_line(files, record) -> list:
@@ -502,8 +519,9 @@ def _export_into(workspace, root: Path, now) -> dict:
                               'decided_at': (row['decision'] or {}).get('at'), 'diagnoses': row['diagnoses'],
                               'second_check_diagnoses': row['second_check_diagnoses'],
                               'fact': (row['reference'] or {}).get('text'),
-                              # the anesthesia build's S6: the manifest's too; codes.csv keeps release 2's columns
-                              **{key: row[key] for key in ANESTHESIA_LINE_KEYS}})
+                              # the anesthesia build's S6: the manifest's too, an anesthesia round's code rows', which
+                              # alone carry them (plain_rows; the lead's D1152); codes.csv keeps release 2's columns
+                              **{key: row[key] for key in ANESTHESIA_LINE_KEYS if key in row}})
             for row in round_['decisions']:
                 decisions.append({'document': str(encounter.pk), 'round': round_['number'], **row})
             for row in round_['answers']:

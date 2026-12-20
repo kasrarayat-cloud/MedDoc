@@ -45,6 +45,10 @@ the line it is an add-on to and its date), CMS's base units of its code beside a
 check's details where they differ - never a quotation, so the approved report's Excel file can carry every line -; its
 reason opens with CPT Studio's own (studio.customer.code_reason, S2's R3-CLIN-5). A report that prints any of it - or
 a CPT Studio reason on a code line - is cpt-studio-customer-export@5; every other report is @3 or @4 exactly as before.
+All of it is an anesthesia round's alone (the lead's D1152): no line of any other round carries anesthesia details or
+base units (studio.customer.code_json) and none's reason opens with CPT Studio's (its snapshot part has no
+'studio_reasons', exports.release_3_snapshot), so a report of a live category is main 2a9ff087's byte for byte, its
+label included (tests/test_live_category_parity.py).
 """
 from __future__ import annotations
 

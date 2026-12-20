@@ -16,10 +16,10 @@ approved PDF is drawn from, so it carries the same lines and values, and refuses
 export is made only as MADE says (makes); TXT and CSV exports made before 2026-11-21 are records: they stay stored,
 listed and downloadable exactly as made (CONTENT_TYPES still names their types); none is made again. Each export is
 stored once as an immutable ExportArtifact (fmt 'pdf' or 'xlsx') with its sha256 and one export.created audit row - an
-Excel file's names its writer (physician_xlsx.WRITER, D-X-29) - and served as the stored bytes. ExportArtifact.fmt's
-declared choices name only txt and csv; they are not a database constraint, and widening them would be a field
-migration the installer refuses. A file that cannot be made is refused (NotMade) before anything is stored: no empty or
-partial file is ever saved or served.
+Excel file's names its writer (physician_xlsx.writer, D-X-29: the round's own, the lead's D1152) - and served as the
+stored bytes. ExportArtifact.fmt's declared choices name only txt and csv; they are not a database constraint, and
+widening them would be a field migration the installer refuses. A file that cannot be made is refused (NotMade)
+before anything is stored: no empty or partial file is ever saved or served.
 
 Release 1, C5: a request for a report that is still current by the page's own rule (customer.export_current: made from
 the latest round, no decision on that round after it) returns the stored copy instead of rendering another - one
@@ -147,14 +147,16 @@ def snapshot(encounter, round_, current, kind, user, now) -> dict:
     keys are read exactly as release 2 reads them; 'release_3' holds what release 3 adds (release_3_snapshot)."""
     index = customer.citation_index(round_)
     approved = set(customer.approved_lines(round_, current))
-    # the anesthesia build's S6: the round's base units, read once under the export's lock (a savepoint of its own)
+    # the anesthesia build's S6: the round's base units, read once under the export's lock (a savepoint of its own) -
+    # and its lines shown as an anesthesia round's only when it is one (the lead's D1152: customer.anesthesia_round)
     units = customer.base_units_of(round_, savepoint=True)
+    anesthesia = customer.anesthesia_round(round_)
     items = []
     for row in customer.line_rows(round_):
         if kind == APPROVED and row['line'] not in approved:
             continue
         decision = current.get(row['line'])
-        shown = customer.code_json(row, index, decision, can_review=False, base_units=units)
+        shown = customer.code_json(row, index, decision, can_review=False, base_units=units, anesthesia=anesthesia)
         items.append({**shown, 'decided': decision})
     context = round_.context if isinstance(round_.context, dict) else {}
     service_date = context.get('service_date')
@@ -263,13 +265,18 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         # which can be, the practice's typed answers alone. Read as the draft reads it, from the workspace loaded with
         # the document; its state says which way, so the step's switch makes it again (D-X-84)
         offers = customer.answer_step(encounter.workspace)
-    # the anesthesia build's S6: the report's lines whose reason opens with CPT Studio's own (customer.code_reason,
-    # S2's R3-CLIN-5), which the format label reads (physician_report._format_version) - [] for every round no
-    # anesthesia rule held, so every other report's state is as before
-    said = {row['line']: customer.studio_reason_shown(row) for row in customer.line_rows(round_)}
-    return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
-            'shown': shown, 'offers': offers, 'pages': customer.page_report(round_, view),
-            'studio_reasons': [item['line'] for item in items if said.get(item['line'])]}
+    out = {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
+           'shown': shown, 'offers': offers, 'pages': customer.page_report(round_, view)}
+    if customer.anesthesia_round(round_):
+        # the anesthesia build's S6, an anesthesia round's alone (the lead's D1152): 'anesthesia_round', which makes
+        # its approved report's Excel file the anesthesia writer's (physician_xlsx.ANESTHESIA_WRITER, columns O to R),
+        # and the report's lines whose reason opens with CPT Studio's own (customer.code_reason, S2's R3-CLIN-5), which
+        # the format label reads (physician_report._format_version). Every other round's part is main 2a9ff087's, key
+        # for key, so its reports are main's byte for byte
+        said = {row['line']: customer.studio_reason_shown(row, True) for row in customer.line_rows(round_)}
+        out.update({'anesthesia_round': True,
+                    'studio_reasons': [item['line'] for item in items if said.get(item['line'])]})
+    return out
 
 
 def _offered_now(row, round_, found) -> bool:
@@ -448,7 +455,9 @@ def render_xlsx(snap, encounter, round_) -> bytes:
         logger.error('approved Excel file not made for encounter %s round %s: %s', encounter.pk, round_.number,
                      physician_xlsx.logged_name(exc))  # a Refused's fixed problem name; else the error's type
         raise NotMade(XLSX_NOT_MADE) from None
-    found = physician_xlsx.problems(content)
+    # the gate holds the file to the world of the round's own writer (the lead's D1152: an anesthesia round's columns O
+    # to R, every other round's main 2a9ff087's A to N), never to the one the file names
+    found = physician_xlsx.problems(content, writer=physician_xlsx.writer(customer.anesthesia_round(round_)))
     if found:
         logger.error('approved Excel file not made for encounter %s round %s: %s', encounter.pk, round_.number,
                      ', '.join(found))
@@ -480,9 +489,11 @@ def current_export(encounter, round_, kind, fmt):
     stored = list(customer.with_changed_after(
         Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt).defer('content'),
         round_).order_by('-created_at', '-pk'))
-    if fmt == XLSX and stored:  # D-X-29: one statement names the copies the current writer made
+    if fmt == XLSX and stored:  # D-X-29: one statement names the copies the current writer made - the round's own
+        # (the lead's D1152: physician_xlsx.writer, the anesthesia writer for an anesthesia round, main's for any other)
         written = set(models.AuditEvent.objects.filter(
-            encounter_id=encounter.pk, event=customer.EXPORT_MADE, data__writer=physician_xlsx.WRITER,
+            encounter_id=encounter.pk, event=customer.EXPORT_MADE,
+            data__writer=physician_xlsx.writer(customer.anesthesia_round(round_)),
             data__export__in=[str(item.pk) for item in stored]).values_list('data__export', flat=True))
         stored = [item for item in stored if str(item.pk) in written]
     if not stored:
@@ -567,7 +578,8 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
             content=content, sha256=hashlib.sha256(content).hexdigest(), created_by=user)
         audit.record(locked.workspace, customer.EXPORT_MADE, encounter=locked, actor=user, export=str(export.pk),
                      round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt, **{customer.MADE_FROM: made_from},
-                     **({'writer': physician_xlsx.WRITER} if fmt == XLSX else {}))  # D-X-29: the Excel file's writer
+                     # D-X-29: the Excel file's writer - the round's own (the lead's D1152)
+                     **({'writer': physician_xlsx.writer(customer.anesthesia_round(round_))} if fmt == XLSX else {}))
     export.reused = False
     return export
 

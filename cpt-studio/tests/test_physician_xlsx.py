@@ -54,9 +54,7 @@ MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 SYNTHETIC = 'Synthetic data · Not for billing or claims'
 HEADERS = ('No.', 'CPT® code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
-           'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes',
-           # the anesthesia build's S6, the third writer: O to R, appended (amended on purpose)
-           'Anesthesia details', 'Anesthesia minutes', 'CMS base units (Medicare)', "Second check's anesthesia details")
+           'Review type', 'Line', 'Encounter', 'Evidence in the PDF', 'Diagnoses', 'Second check suggests', 'Notes')
 DX_HEADERS = ('No.', 'Letter', 'ICD-10-CM code', 'Official title', 'Line', 'ICD-10-CM release', 'Approved by',
               'Approved at (UTC)', 'Review type', 'Official list note', 'Encounter')
 AMA = ama.AMA_LINE  # release 3.1 (R4-7): the row above every sheet's closing marker
@@ -202,37 +200,16 @@ def pdf_rows(text: str) -> list:
 
 
 POINTERS, SECOND = 'Diagnoses: ', 'Second check suggests: '
-# the anesthesia build's S6: the lines the PDF prints after them, which columns O, Q and R hold
-ANESTHESIA, BASE_UNITS, SECOND_ANESTHESIA = 'Anesthesia: ', 'CMS base units (Medicare): ', "Second check's anesthesia details: "
 
 
 def line_notes(row, agent) -> tuple:
     """(L, M, N) of a code row, read from the lines the PDF prints under it (release 3): the words after 'Diagnoses: '
-    and 'Second check suggests: ', and every other later line joined by a space - but the anesthesia build's (S6:
-    O to R; amended on purpose) - read from the report's own row, never from the writer's split."""
-    later = [line for line in row.details[3 if agent else 2:]
-             if not line.startswith((ANESTHESIA, BASE_UNITS, SECOND_ANESTHESIA))]
+    and 'Second check suggests: ', and every other later line joined by a space - read from the report's own row, never
+    from the writer's split."""
+    later = list(row.details[3 if agent else 2:])
     pointers = next((line[len(POINTERS):] for line in later if line.startswith(POINTERS)), '')
     second = next((line[len(SECOND):] for line in later if line.startswith(SECOND)), '')
     return pointers, second, ' '.join(line for line in later if not line.startswith((POINTERS, SECOND)))
-
-
-def anesthesia_notes(row, item) -> dict:
-    """{column: cell} of O to R of a code row (the anesthesia build's S6), read from the lines the PDF prints under it -
-    the words after each anesthesia line's prefix - and its minutes from the item's own block, a number."""
-    later = list(row.details)
-    out = {}
-    for letter, prefix in (('O', ANESTHESIA), ('R', SECOND_ANESTHESIA)):
-        found = next((line[len(prefix):] for line in later if line.startswith(prefix)), '')
-        if found:
-            out[letter] = ('text', found, 2)
-    base = next((line[len(BASE_UNITS):] for line in later if line.startswith(BASE_UNITS)), '')
-    if base:
-        out['Q'] = ('number', base, 3)
-    block = item.get('anesthesia')
-    if isinstance(block, dict) and type(block.get('minutes')) is int:
-        out['P'] = ('number', str(block['minutes']), 3)
-    return out
 
 
 def diagnosis_values(row) -> dict:
@@ -273,7 +250,7 @@ def expected_cells(report, items) -> dict:
     scope = {label: value for label, value, _ in report.scope}
     text(codes, 'A1', report.footer_note, 1)
     text(codes, 'A2', f'{report.title} · {report.header_suffix} · Prepared {scope["Prepared"]}')
-    for letter, header in zip('ABCDEFGHIJKLMNOPQR', HEADERS):
+    for letter, header in zip('ABCDEFGHIJKLMN', HEADERS):
         text(codes, f'{letter}4', header, 1)
     for number, (row, item) in enumerate(zip(report.rows, items), start=1):
         at = number + 4
@@ -298,11 +275,6 @@ def expected_cells(report, items) -> dict:
         text(codes, f'K{at}', row.evidence_ref)
         for letter, value in zip('LMN', line_notes(row, agent)):
             text(codes, f'{letter}{at}', value)
-        for letter, (kind, value, style) in anesthesia_notes(row, item).items():  # the anesthesia build's S6
-            if kind == 'text':
-                text(codes, f'{letter}{at}', value)
-            else:
-                codes[f'{letter}{at}'] = (kind, value, style)
     text(codes, f'A{len(report.rows) + 6}', AMA)
     text(codes, f'A{len(report.rows) + 7}', report.footer_note, 1)
     text(diagnoses, 'A1', report.footer_note, 1)
@@ -501,7 +473,7 @@ class PartsTests(XlsxCase):
             time.tzset()
         self.assertEqual(again, content)
         self.assertEqual(xlsx.MEDIA_TYPE, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        self.assertEqual(xlsx.WRITER, 'xlsx-writer@3')  # the anesthesia build's S6 (amended on purpose)
+        self.assertEqual(xlsx.WRITER, 'xlsx-writer@2')
         self.assertEqual(xlsx.CELL_LIMIT, 32767)
 
 
@@ -517,14 +489,13 @@ class StructureTests(XlsxCase):
         last, last2 = len(report.rows) + 7, max(rows_of(want_cells['About this file']))
         last3 = max(rows_of(want_cells['Approved diagnoses']))
         cols = ''.join(f'<col min="{n}" max="{n}" width="{width}" customWidth="1"/>'
-                       for n, width in enumerate((6, 11, 16, 18, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60,
-                                                  60, 12, 14, 60), start=1))  # the anesthesia build's S6: O to R
-        sheet1 = (HEAD + f'<worksheet xmlns="{MAIN}" xmlns:r="{RELS}"><dimension ref="A1:R{last}"/>'
+                       for n, width in enumerate((6, 11, 16, 18, 16, 28, 22, 56, 7, 11, 18, 30, 30, 60), start=1))
+        sheet1 = (HEAD + f'<worksheet xmlns="{MAIN}" xmlns:r="{RELS}"><dimension ref="A1:N{last}"/>'
                   '<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="4" topLeftCell="A5" '
                   'activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A5" sqref="A5"/>'
                   f'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>{cols}</cols><sheetData/>'
                   '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
-                  f'<ignoredErrors><ignoredError sqref="A1:R{last}" numberStoredAsText="1"/></ignoredErrors>'
+                  f'<ignoredErrors><ignoredError sqref="A1:N{last}" numberStoredAsText="1"/></ignoredErrors>'
                   '</worksheet>')
         cols3 = ''.join(f'<col min="{n}" max="{n}" width="{width}" customWidth="1"/>'
                         for n, width in enumerate((6, 8, 15, 50, 7, 18, 28, 22, 56, 60, 11), start=1))
@@ -542,8 +513,8 @@ class StructureTests(XlsxCase):
                   '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
                   f'<ignoredErrors><ignoredError sqref="A1:B{last2}" numberStoredAsText="1"/></ignoredErrors>'
                   '</worksheet>')
-        cell = ('(?:<c r="[A-R][0-9]+" s="[12]" t="inlineStr"><is><t xml:space="preserve">[^<]+</t></is></c>'
-                '|<c r="[A-R][0-9]+" s="3"><v>(?:0|[1-9][0-9]{0,14})</v></c>)')
+        cell = ('(?:<c r="[A-N][0-9]+" s="[12]" t="inlineStr"><is><t xml:space="preserve">[^<]+</t></is></c>'
+                '|<c r="[A-N][0-9]+" s="3"><v>(?:0|[1-9][0-9]{0,14})</v></c>)')
         for name, want in zip(SHEET_PARTS, (sheet1, sheet2, sheet3)):
             with self.subTest(part=name):
                 text = parts[name].decode('utf-8')
@@ -780,7 +751,7 @@ class EndsTests(XlsxCase):
         self.assertTrue(codes[2]['A'][1].endswith(f' · Prepared {scope["Prepared"]}'))  # the table says when (C2-2)
         self.assertEqual(codes[2]['A'][1], f'Approved CPT® codes · {report.header_suffix} · Prepared {scope["Prepared"]}')
         self.assertNotIn(3, codes)  # row 3 holds no cell, so Sort and Filter find the table alone (C1-4)
-        self.assertEqual([codes[4][letter][1] for letter in 'ABCDEFGHIJKLMNOPQR'], list(HEADERS))
+        self.assertEqual([codes[4][letter][1] for letter in 'ABCDEFGHIJKLMN'], list(HEADERS))
         self.assertTrue(all(cell[2] == 1 for cell in codes[4].values()))
         self.assertEqual(codes[5]['B'][1], '45385')
         self.assertNotIn(len(report.rows) + 5, codes)  # one empty row before the AMA's line and the closing marker
@@ -981,7 +952,7 @@ class GateTests(XlsxCase):
             (planted(good, sheet2, f'<ignoredErrors><ignoredError sqref="A1:B{max(rows_of(cells_of(good)["About this file"]))}" '
                                    'numberStoredAsText="1"/></ignoredErrors>', ''), 'ignored-errors'),
             (planted(good, sheet1, 'topLeftCell="A5"', 'topLeftCell="A2"'), 'pane'),
-            (planted(good, sheet1, f'<dimension ref="A1:R{last}"/>', '<dimension ref="A1:R3"/>'), 'dimension'),
+            (planted(good, sheet1, f'<dimension ref="A1:N{last}"/>', '<dimension ref="A1:N3"/>'), 'dimension'),
             # release 3.1 (R4-7): the AMA's line, exactly, above each sheet's closing marker
             (planted(good, sheet1, f'>{AMA}<', f'>{AMA.replace("2026", "2025")}<'), 'ama-line'),
             (planted(good, sheet2, f'>{AMA}<', f'>{AMA[:-1]}<'), 'ama-line'),
@@ -2188,7 +2159,7 @@ class Release3ThroughTheApiTests(XlsxCase):
         about = {row['A'][1]: row.get('B') for row in rows_of(cells['About this file']).values()}
         self.assertEqual(about['Report format'], ('text', 'Excel · cpt-studio-customer-export@4', 2))
         event = models.AuditEvent.objects.get(encounter=self.enc, event='export.created')
-        self.assertEqual(event.data['writer'], 'xlsx-writer@3')  # the anesthesia build's S6 (amended on purpose)
+        self.assertEqual(event.data['writer'], 'xlsx-writer@2')
         # the control: the approved PDF of the same saved state prints the pointer and the diagnosis
         pdf_made = post('pdf')
         self.assertEqual(pdf_made.status_code, 201, pdf_made.content)

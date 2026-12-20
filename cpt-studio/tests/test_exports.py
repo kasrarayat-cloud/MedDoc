@@ -545,7 +545,8 @@ class ExcelTests(ExportCase):
         self.approve('45385')
         first = self.export('approved', 'xlsx')
         self.assertEqual(first.status_code, 201)
-        # a later release's writer (the anesthesia build's S6 made this one @3; amended on purpose)
+        # a later release's writer (amended on purpose: @3 names the anesthesia build's S6 writer, an anesthesia
+        # round's alone - this GI round's is @2 still, the lead's D1152)
         with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@4'):
             second = self.export('approved', 'xlsx')
             self.assertEqual(second.status_code, 201)

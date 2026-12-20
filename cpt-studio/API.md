@@ -563,7 +563,8 @@ before anything is read.
 
 The anesthesia build's S6 (ruling R1 on the owner's D960, `docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md`;
 the client build `customer-2026-12-19`). Three keys are on every code row, null where they do not apply - every line of
-a round that is no anesthesia round:
+a round that is no anesthesia round, whatever its stored row carries (the lead's D1152: a round is an anesthesia round
+by its own mark, the `anesthesia@1` mode its context keeps, never by anything its rows hold):
 - `anesthesia`: the line's anesthesia details as the coding review wrote them and CPT Studio read them (a block that did
   not read is null, and the line's reason says so): `kind` (`time` - paid by anesthesia time -, `no_time`, `qualifying`
   or `separate`), `role` (the clinician the line is for, as the record names them: `anesthesiologist`, `crna`,
@@ -577,16 +578,22 @@ a round that is no anesthesia round:
 - `base_units`: CMS's anesthesia base units of the line's code (CMS's file, `2022 BASE UNIT`) - only in an anesthesia
   round of a Medicare claim that kept CMS's file when it was made, and never a 0 (the unlisted code's, which has no
   national base unit); a Medicare fact, never a line's units.
-A code row's `reason` opens with CPT Studio's own where it gave one - why the line went to a person or waits (its
-anesthesia details missing or not adding up, the second check stating other details, the direction facts never asked,
-part of a reply's final answer missing) - then the coding review's (S2's R3-CLIN-5), as a diagnosis's does; a line held
-while every review agreed keeps that sentence in its `second_check`, as before. The reports print the same: the PDF a
-line's details, CMS's base units and the second check's details under it, and says `cpt-studio-customer-export@5` when it
-prints any of them or a CPT Studio reason on a code line (every other report is `@3` or `@4` as before); the approved
-Excel file (`xlsx-writer@3`) holds them in columns O to R (the details, the minutes, the base units, the second check's
-details), each rebuilt from its cells and compared with the PDF's line, or the file is refused. The record bundle and the
-practice export carry the three keys on every code row (codes.csv keeps release 2's columns), and the bundle's size cap
-sets them aside.
+In an anesthesia round alone (D1152), a code row's `reason` opens with CPT Studio's own where it gave one - why the line
+went to a person or waits (its anesthesia details missing or not adding up, the second check stating other details, the
+direction facts never asked, part of a reply's final answer missing) - then the coding review's (S2's R3-CLIN-5), as a
+diagnosis's does; a line held while every review agreed keeps that sentence in its `second_check`, as before. An
+anesthesia round's reports print the same: the PDF a line's details, CMS's base units and the second check's details
+under it, and says `cpt-studio-customer-export@5` when it prints any of them or a CPT Studio reason on a code line; its
+approved Excel file (`xlsx-writer@3`) holds them in columns O to R (the details, the minutes, the base units, the second
+check's details), each rebuilt from its cells and compared with the PDF's line, or the file is refused. The record
+bundle and the practice export carry the three keys on an anesthesia round's code rows (codes.csv keeps release 2's
+columns), and the bundle's size cap sets them aside. Every other round - each of the six categories before anesthesia,
+and a round of an anesthesia practice coded without the mark - is served as release 4.6 (main `2a9ff087`) served it,
+byte for byte (`tests/test_live_category_parity.py`, `tests/frontend/main_parity.test.cjs`): its code rows' `reason` the
+coding review's as written, its page, its reports `@3` or `@4` with no anesthesia line, its Excel file `xlsx-writer@2`'s
+(columns A to N), its record bundle and practice export without the three keys - so record.json's document is the
+app's payload but for the three null keys on its code rows. Only the API's code rows differ from release 4.6's, by those
+three keys, null, which the contract lists on every code row.
 
 Release 4.5 (the page warnings; the owner's D956 row 2 and D967; `studio/pagecheck.py`). A picture-only page reads
 right to the coding service, but a quote from it carries no citation, so nothing on it is matched to the file word for
@@ -988,7 +995,8 @@ the latest round offers of the answers found only with the answer step on for th
   file name, quotation, reason, or answer's question, passage or typed words: its report reference and its lines tie
   it to its PDF (every approved PDF that prints the same reference and names the same lines in the same order numbers
   its evidence as column K does). A report the sheet cannot carry exactly, or a cell over 32,767 characters, is
-  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@2`) beside
+  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@2`; an
+  anesthesia round's file `xlsx-writer@3`, the anesthesia build's S6 and the lead's D1152) beside
   the state it was made from, and a stored Excel file is reused only while that is the current writer and the state
   is the state now, so a writer fix - or the AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
