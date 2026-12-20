@@ -53,3 +53,24 @@ change, both exact - and reported to the owner with measured times. The reasonin
 round is NOT given the first round's notes (D1082).
 
 **R47-9 — no migration; paid evidence early (D971).**
+
+## Correction, 2026-12-20 — R47-8 does not ship in release 4.7 (the lead's D1092; appended at the release merge, D1159's R47ID-3)
+
+R47-8 above stays word for word as it was ruled on 2026-12-18; it is corrected here, never rewritten. Neither of
+its two speed changes ships in release 4.7:
+
+- **(a) the cache marks: NOT shipped, reverted.** A cache mark alone cannot share a prefix within a round: each
+  send type's system text comes before the marked document, so the reader, the checker and the quote check would
+  each write their own cache entry (+25% on that input), and a hit needs the same send type on the same document
+  within five minutes. Sharing one would mean moving the instructions out of the system text - a change in what
+  the model reads, so not free of accuracy risk. Reverted in 4.7's repair round 1 (00af2a1a; the lead's D1095):
+  no CPT Studio request carries a cache mark.
+- **(b) the first reading beside the specialty check: NOT built.** It would create states and refusals that do not
+  exist today (a dead worker with the early read in flight fails the round UNKNOWN instead of a free Resume; a
+  stopped document's unknown early read refuses Code it with RECONCILE_FIRST), and it needs its own thread and
+  connection, for about 20 seconds a document.
+
+What R47-8 says beside them holds in 4.7 as ruled: the reasoning level stays as it is, and the answered round is
+not given the first round's notes (D1082). Neither change would have given the owner speed, so the speed question
+went to him separately (D1092: Anthropic's fast mode - money and a product trade, his decision); release 4.7
+builds nothing for it.
