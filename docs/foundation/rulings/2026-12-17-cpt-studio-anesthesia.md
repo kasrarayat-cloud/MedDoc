@@ -231,3 +231,37 @@ marked.
 - Unchanged: null, an empty list or blank text written as a whole value still means nothing there, so a marker naming
   a line of a list written null or empty cannot be placed, as before; a marker naming no line (L0, D0) leaves the
   sections unread (D-X-134); Clarification 8's third bullet (correct_status, R9-3).
+
+## Clarification 11, 2026-12-20 (the lead's decision D1176, after S8's refutation and S7's paid pairs; recorded by the session building S8's repair, per AGENTS.md, before its code; appended, nothing above changed)
+
+- **A line the floor holds is released only by answers to what concerns it (L1-CLIN-1, L4-2).** Clarification 4's
+  floor stands in an answered round too: a line it holds is released there only when every question of the previous
+  round that named that line, or that asked the direction facts its pricing modifier depends on, has an answer -
+  matched by the questions' ids and the lines they name, never by reading a question's words. A partial answer (the end
+  time alone, a diagnosis alone) keeps such a line waiting (needs_answer), and CPT Studio's own reason on it says why.
+  Read as: an answer belongs to the question of its round it was given for, as recorded with it; a round's question
+  that names no line, or names a line that waited there or whose pricing modifier rested on the direction facts there,
+  may be the one that asked them; two questions of a round that cannot be told apart count as answered only when both
+  were (fail closed).
+- **The floor covers every line whose pricing modifier rests on the direction facts (L4-1).** Besides a line whose
+  block declares the kind `time`, it holds every anesthesia line whose own modifiers carry a pricing modifier that
+  depends on the direction facts - AA, AD, QK, QX, QY or QZ - whatever kind its block declares (a no_time line, a
+  supervision line, an add-on). Read from the line's own fields: no code list, and no other list of words.
+- **An anesthesia round's PDF is marked (L3-A1).** A report's state gains a mark for an anesthesia round's PDF content
+  (export@5), as releases 4.5, 4.6 and 4.7 each added one for theirs, so after a switch-back and a return a PDF that
+  release 4.6 or 4.7 made of an anesthesia round (export@4) is made again, never served as current.
+- **Ordered modifiers agree on what the texts order (L4-4).** The texts order the pricing modifier first and the
+  physical status last, and nothing between them: two reads that give the same first and the same last modifier, and
+  the same modifiers between them in any order, agree.
+- **A candidate both reads leave not supported is no primary (L4-5).** The one-primary-time-line-per-provider check
+  never counts a line the reader ruled not_supported that the second check also rules not_supported, or leaves
+  unreviewed.
+- **Neuraxial labor analgesia's time (S7's pair G, c13h).** Both texts state once that for neuraxial labor analgesia
+  the anesthesia time is the continuous labor analgesia care the record documents, from its start to its end - never
+  only the face-to-face visits within it, whose minutes the line's reason gives too (the block's form has no field for
+  them, and a block holding any other key does not read) - and that no payer's cap is applied: payer time methods and
+  caps are payer rules, for later (R3 (b), (f)). A3's rule for every other anesthetic - the sum of the continuous
+  segments, a gap not counted - is unchanged. Only the anesthesia request pins move; every live category's requests
+  and outputs are unmoved. The texts stay `anesthesia@1` until the first install (Clarification 4).
+- After this repair: a short paid re-test on a new copy (pairs G and E), C-G's frozen keys and documents byte-identical;
+  the full suite once main, with release 4.7, is merged in.
