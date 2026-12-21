@@ -283,9 +283,10 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   shown the model there. On `claude-opus-5-6`: the reader, the checker and the quote check of a document's own round.
   On `claude-fable-5-2`, release 4.8's requests byte for byte: the specialty check, the date reads, the document
   search, every send of an anesthesia round (`CPT_STUDIO_MODEL_ANESTHESIA`) and the reader and the checker of a round
-  made after the practice answered (`CPT_STUDIO_MODEL_ANSWERED`) - read from the round's own context by
-  `jobs.round_model`. A round is finished on the model it began with: a pass that reuses a paid reader sends its checker
-  to that reader's model, whatever an install between the two passes says. `tests/test_coding_models.py` pins it.
+  made after the practice answered a question or corrected the date of service (`CPT_STUDIO_MODEL_ANSWERED`) - read
+  from the round's own context by `jobs.round_model`. A round's reader and checker are one model's: a pass that reuses a
+  paid reader sends its checker to that reader's model, whatever an install between the two passes says. A paid quote
+  check of the same quotes is reused whichever model made it. `tests/test_coding_models.py` pins it.
 - `catalog.py` - what Anthropic's documentation says of each model a send may name and each model its fallback may run
   on: its output limit, efforts, server-side fallbacks and their permitted targets, citations, PDFs, its thinking
   default and its cache minimum, each fact with the page it was read on (2026-12-20).

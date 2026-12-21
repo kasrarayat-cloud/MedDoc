@@ -1463,7 +1463,7 @@ any other model at start, so neither the web nor the worker starts with one.
 | `quote_check` - the quotes on pages with no text | `CPT_STUDIO_MODEL_QUOTE_CHECK` | `claude-opus-5-6` |
 | `specialty_check` | `CPT_STUDIO_MODEL_SPECIALTY` | `claude-fable-5-2`: no document of another specialty was tried |
 | `anesthesia_rounds` - an anesthesia round's reader, checker and quote check | `CPT_STUDIO_MODEL_ANESTHESIA` | `claude-fable-5-2`: not tried |
-| `answered_rounds` - the reader and the checker of a round made after the practice answered | `CPT_STUDIO_MODEL_ANSWERED` | `claude-fable-5-2`: not tried |
+| `answered_rounds` - the reader and the checker of a round made after the practice answered a question or corrected the date of service | `CPT_STUDIO_MODEL_ANSWERED` | `claude-fable-5-2`: not tried |
 | `date_reads` - the bulk upload's | `CPT_STUDIO_MODEL_DATE` | `claude-fable-5-2`: not tried |
 | `document_search` - off (`AUTO_ANSWER`) | `CPT_STUDIO_MODEL_ANSWER` | `claude-fable-5-2` |
 | `coder` - what a send with no line of its own would take | `CPT_STUDIO_CODER_MODEL` | `claude-fable-5-2` |
@@ -1480,15 +1480,31 @@ receipt of a success, in that of a blue/green switch that fails from S1 on, and 
 that of a failure once the new pair runs. The `switch-back` receipt records what it
 gave the earlier pair, from B2 on.
 
-**A round under way when the model changes** finishes on the model it began with: a
-later pass that reuses a paid reader sends its checker to that reader's model. A
-queued round has sent nothing and takes the new model.
+**What the rule does not reach**, each read before the install and accepted (D1260):
+
+- The quote check is a send of its own. A later round's goes where a document's own
+  does: it is told no answer and no date, and it can only hold a ready line for a
+  person, never change a code. A paid reading of the same quotes is reused, whichever
+  model made it.
+- A document a person sends on with **Code it**, after the specialty check stopped it,
+  is coded as the practice's own, so on `claude-opus-5-6`, whatever it holds.
+- A send that stays on `claude-fable-5-2` reserves up to 14% more than release 4.8's
+  did: its one possible second attempt is reserved at the dearest model that may serve
+  it. A document of some 350,000 tokens or more can meet its ceiling in an answered
+  round that release 4.8 would have finished.
+- A stored run that a fallback model served is priced at that model's own rates, where
+  release 4.8 priced it at Fable's. Every other stored run keeps its cost.
+
+**A round under way when the model changes** has its reader and its checker on one
+model: a later pass that reuses a paid reader sends its checker to that reader's model.
+A queued round takes the new models, unless its reader is already paid.
 
 **A `switch-back` to release 4.8** needs no step for this. Release 4.8 reads none of
 the nine, so it codes every round on `claude-fable-5-2`, whatever its receipt says it
 was given. It prices every stored run at that model's rates, so a run Claude Opus 5.6
 made reads there at twice its cost: a document's ceiling is reached sooner, never
-later.
+later. A round stopped between its reader and its checker is finished there with a
+Fable checker beside the Opus reader.
 
 ## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
 

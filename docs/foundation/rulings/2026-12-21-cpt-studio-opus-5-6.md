@@ -1,6 +1,6 @@
 # CPT Studio - the coding step moves to Claude Opus 5.6 where a paid test has shown it - 2026-12-21
 
-Recorded by the receiving session (6407a8c0) per AGENTS.md. The working record is the lead's decision log (D1255-D1259).
+Recorded by the receiving session (6407a8c0) per AGENTS.md. The working record is the lead's decision log (D1255-D1260).
 Every document named here is synthetic.
 
 ## The owner's messages, verbatim (2026-12-21)
@@ -16,17 +16,25 @@ shows it costs less and is as accurate or better. The rule was fixed before the 
 fewer wrong codes than Fable and at least as many right; as good is no more wrong codes and a right count within two;
 more wrong codes, or three or more fewer right, is not good enough and nothing moves.
 
+**The test's result (D1256 to D1260).** On the 25 hard documents both models coded: Opus 5.6 20 right, 4 held for a
+person, 1 wrong code; Fable 5.2 21, 3 and 1. "As good", not better: one run each, so one or two documents are luck. On
+one of them (an incomplete colonoscopy to the splenic flexure, insurance unknown) the two models gave the two codes that
+two published rules give, and three readers who were not told which model wrote which answer called them equal, so both
+count as right. On twelve easier and nine more documents Opus 5.6 was right on all 21. A document costs about $0.43
+against $0.96 and takes about a minute less.
+
 **R49-2 - only what was tested moves.** The reader, the checker and the quote check of a document's own round go to
-Claude Opus 5.6. The specialty check, anesthesia rounds, rounds made after the practice answered a question, the bulk
-upload's date reads and the document search stay on Claude Fable 5.2, their requests byte for byte release 4.8's, each
-until its own paid test. Dictation is not touched.
+Claude Opus 5.6. The specialty check, anesthesia rounds, the reader and the checker of a round made after the practice
+answered a question or corrected the date of service, the bulk upload's date reads and the document search stay on
+Claude Fable 5.2, their requests byte for byte release 4.8's, each until its own paid test. Such a later round's quote
+check is told nothing the practice said, so it goes where the document's own does. Dictation is not touched.
 
 **R49-3 - nothing else changes.** The same instructions, the same effort, the same documents, no cache: each moved
 request is release 4.8's with the model's name alone changed. The paused cost release (its cache, its cheaper specialty
 check, its speed changes) is not part of this.
 
-**R49-4 - a round is finished on the model it began with**, so an install never pairs a reader of one model with a
-checker of another.
+**R49-4 - a round's reader and checker are one model's**: an install between the two never pairs a reader of one model
+with a checker of another. A quote check already paid for is reused whichever model made it.
 
 **R49-5 - each run is priced and recorded as the model it was sent to**, so the Spending pages and a document's ceiling
 read the true cost.

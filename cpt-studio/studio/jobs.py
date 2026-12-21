@@ -495,15 +495,16 @@ def round_anesthesia(round_) -> Optional[str]:
 def round_model(round_, setting: str) -> str:
     """The model one coding send of ``round_`` goes to: settings' ``setting`` (MODEL_READER, MODEL_CHECKER or
     MODEL_QUOTE_CHECK), but in the two kinds of round that name their own (the switch to Claude Opus 5.6, D1259) - an
-    anesthesia round (round_anesthesia), whose every coding send goes to MODEL_ANESTHESIA, and a round that carries the
-    practice's answers, or found ones in force, whose reader and checker go to MODEL_ANSWERED. Read from the round's own
-    context, never the live workspace, so every pass of a round is sent alike under one set of settings. An answered
-    round's quote check keeps MODEL_QUOTE_CHECK: it is told no answer, only quotes and pages, and one asking what an
-    earlier round's asked is that request byte for byte, so its paid reading is reused (studio.quotecheck._kept)."""
+    anesthesia round (round_anesthesia), whose every coding send goes to MODEL_ANESTHESIA, and a round that is told
+    something no document's first round is - the practice's answers, found ones in force, or a date of service it
+    corrected (the three things prompts.practice_context adds; D1260) -, whose reader and checker go to MODEL_ANSWERED.
+    Read from the round's own context, never the live workspace, so every pass of a round is sent alike under one set of
+    settings. Such a round's quote check keeps MODEL_QUOTE_CHECK: it is told none of the three, only quotes and pages,
+    and a paid reading of the same ones is reused whichever model made it (studio.quotecheck._kept)."""
     if round_anesthesia(round_):
         return settings.MODEL_ANESTHESIA
     context = round_.context if isinstance(round_.context, dict) else {}
-    if setting != 'MODEL_QUOTE_CHECK' and (context.get('answers') or context.get(FOUND_KEY)):
+    if setting != 'MODEL_QUOTE_CHECK' and any(context.get(key) for key in ('answers', FOUND_KEY, CORRECTED_DATE_KEY)):
         return settings.MODEL_ANSWERED
     return getattr(settings, setting)
 
@@ -1165,7 +1166,7 @@ def _code(job, round_):
         system=reader_system, document=document,
         instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
         effort=settings.READER_EFFORT, model=round_model(round_, 'MODEL_READER'))
-    # the switch to Claude Opus 5.6 (D1259): a round is finished on the model it began with. A later pass that reuses a
+    # the switch to Claude Opus 5.6 (D1259): a round's reader and checker are one model's. A later pass that reuses a
     # paid reader sent to another model than this pass would send it to - an install between the two passes moved it -
     # sends its checker to that reader's model, so no install pairs a reader of one with a checker of another
     checker_model = round_model(round_, 'MODEL_CHECKER')
@@ -1670,7 +1671,9 @@ def _queue_automatic_round(job, round_, locked):
 def _automatic_over_ceiling(round_) -> bool:
     """Whether the automatic round would pass the document's ceiling (R3-12): what the revision has spent (spent_usd: the
     answer runs included) plus twice the worst case of one send - the reader's, as its run was reserved from its counted
-    input (scope worst_usd) - over ceiling_usd. A worst case that cannot be read counts as over (fail closed)."""
+    input (scope worst_usd) - over ceiling_usd. A worst case that cannot be read counts as over (fail closed).
+    Before AUTO_ANSWER is turned on: the automatic round's two sends go to MODEL_ANSWERED (round_model), so while that
+    is a dearer model than this reader's, its worst case is not this one (the refutation's B-5, D1260)."""
     run = Run.objects.filter(pk=round_.reader_run_id).only('scope').first() if round_.reader_run_id else None
     try:
         worst = Decimal(str((run.scope or {})['worst_usd']))

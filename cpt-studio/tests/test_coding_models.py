@@ -10,10 +10,11 @@ shared fake coders, and compares with the requests tests/test_request_identity.p
    force) and its quote check: the pinned request once the model's name is put back, on the wire the same way, stored
    with the model it names and priced at that model's rates.
 2. Not moved, since no paid test has shown the new model there - an anesthesia round's reader, checker and quote check;
-   the reader and the checker of a round made after the practice answered; the specialty check; the date reads; the
-   document search; Dictation: byte for byte what the defaults send.
-3. An answered round's quote check goes where its first round's did, so one asking the same is not paid for twice.
-4. A round is finished on the model it began with: a later pass that reuses a paid reader never sends its checker to
+   the reader and the checker of a round made after the practice answered or corrected the date of service; the
+   specialty check; the date reads; the document search; Dictation: byte for byte what the defaults send.
+3. A quote check asking what a paid one asked is not paid for twice, nor sent again when that one may have been billed,
+   whichever model it went to and whether or not an install came between.
+4. A round's reader and checker are one model's: a later pass that reuses a paid reader never sends its checker to
    another model because an install came between.
 Synthetic data only; no network, no provider; every answer is a fake coder's."""
 from __future__ import annotations
@@ -128,8 +129,9 @@ class RoundModelTests(SimpleTestCase):
             with self.subTest(context=context):
                 self.assertEqual(self.sends(context), own)
 
-    def test_an_answered_rounds_reader_and_checker_take_the_answered_model(self):
-        for context in ({'answers': [{'question': 'Q', 'answer': 'A'}]}, {'answers': [], jobs.FOUND_KEY: [{'id': 1}]}):
+    def test_a_later_rounds_reader_and_checker_take_the_answered_model(self):
+        for context in ({'answers': [{'question': 'Q', 'answer': 'A'}]}, {'answers': [], jobs.FOUND_KEY: [{'id': 1}]},
+                        {'answers': [], jobs.CORRECTED_DATE_KEY: '2026-11-03'}):
             with self.subTest(context=context):
                 self.assertEqual(self.sends(context), ('MODEL_ANSWERED', 'MODEL_ANSWERED', 'MODEL_QUOTE_CHECK'))
 
@@ -259,6 +261,17 @@ class HeldBackRequestsTests(RequestCase):
         self.assertEqual(identity.r3_identities(installed[1]), identity.r3_identities(today[1]))
 
 
+    def test_a_round_told_a_corrected_date(self):
+        ws = f.workspace('A practice that corrects a date', slug=f.GI)
+        user = f.member(ws)
+        with override_settings(**INSTALLED, **identity.R3_ON):
+            for case in identity.R3_CORRECTED_CASES:
+                with self.subTest(case=case):
+                    calls, final, context = identity.coded_with_corrected_date(ws, user, case)
+                    self.assertEqual((final, context['answers']), (Round.DONE, []))  # the date alone, no answer
+                    self.assertEqual(identity.r3_identities(calls), identity.R3_CORRECTED_DATE_REQUESTS[case])
+
+
 class SpecialtyCheckTests(checked.CheckCase):
     def test_the_specialty_check_stays_and_the_round_it_lets_through_moves(self):
         with override_settings(**INSTALLED):
@@ -295,6 +308,35 @@ class QuoteCheckTests(quoted.QuoteCheckCase):
             self.assertEqual(self.code(fake, Round.ANSWERS).state, Round.DONE)
         self.assertEqual(models_of(fake.calls), [('reader', FABLE), ('checker', FABLE)])
         self.assertEqual([run.requested_model for run in self.check_runs()], [OPUS])
+
+    def test_an_install_between_two_rounds_buys_no_second_one(self):
+        for before, after in (({}, INSTALLED), (INSTALLED, {})):
+            with self.subTest(before=before):
+                self.sent(before)
+                models.CodingAnswer.objects.create(encounter=self.enc, round=jobs.latest_round(self.enc), answer='Yes.',
+                                                   question='Was it a snare?', answered_by=self.user)
+                with override_settings(**after):
+                    round_ = self.code(self.fake(self.LINES), Round.ANSWERS)  # a second send fails the test
+                self.assertEqual((round_.state, self.rows(round_)['L1']['status']), (Round.DONE, 'ready'))
+                self.assertEqual([run.requested_model for run in self.check_runs()],
+                                 [before.get('MODEL_QUOTE_CHECK', FABLE)])
+
+    def test_one_that_may_have_been_billed_is_not_sent_again_on_the_new_model(self):
+        for state in (Run.UNKNOWN, Run.SENDING):
+            with self.subTest(state=state):
+                self.sent({})
+                Run.objects.filter(pk=self.check_runs()[0].pk).update(state=state, reconciled_at=None)
+                with override_settings(**INSTALLED):
+                    round_ = self.code(self.fake(self.LINES), Round.ANSWERS)  # a second send fails the test
+                self.assertHeldUnread(round_, 'unknown')
+                self.assertEqual([run.requested_model for run in self.check_runs()], [FABLE])
+
+    def test_other_quotes_are_a_request_of_their_own(self):
+        self.sent({})
+        with override_settings(**INSTALLED):
+            self.code(self.fake([quoted.line('45385', 'ready', quoted.quote(quoted.Q2, 2))],
+                                check=f.quote_check_answering('as_written')), Round.ANSWERS)
+        self.assertEqual([run.requested_model for run in self.check_runs()], [FABLE, OPUS])
 
     def test_an_anesthesia_rounds_stays(self):
         self.ws = f.workspace('An anesthesia practice', slug=f.ANESTHESIA)

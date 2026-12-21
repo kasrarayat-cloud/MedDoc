@@ -3,8 +3,8 @@ one Fable second reading, per coding round, of the quotes that come from pages w
 page or a page whose words are drawn shapes (studio.pagecheck.NO_TEXT_KINDS), where no quote can carry a citation, so
 nothing matched it to the file (studio.pagecheck's module docstring, D967).
 
-- The request (R47-2): the coder's own shape (studio.fable.client.build_request, unchanged: claude-fable-5-2,
-  max_tokens, the server-side fallbacks; the effort is the caller's, settings.QUOTE_CHECK_EFFORT) over the coder's own
+- The request (R47-2): the coder's own shape (studio.fable.client.build_request, unchanged: max_tokens, the
+  server-side fallbacks; the model and the effort are the caller's, settings.QUOTE_CHECK_EFFORT) over the coder's own
   frozen document block - the whole PDF the coder and the page check read, a Word file's conversion included, its
   pages numbered as the page check and the viewer number them - retitled 'Document' with citations off
   (studio.fable.specialty.variant, used as it is: the file name never reaches a read, and with no citation asked the

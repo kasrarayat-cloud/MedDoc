@@ -31,7 +31,7 @@ MODULE = ROOT / 'studio' / 'fable' / 'quotecheck.py'
 # the module's git blob, pinned here alone; it moves only in the commit that changes the module
 # (the bench patch, 2026-12-20: request() takes the caller's model, settings.MODEL_QUOTE_CHECK - the coder's by
 # default, so no request's bytes move; it was 4bb5582a)
-BLOBS = {'studio/fable/quotecheck.py': '8a5ce0bd164381fc449b10d74fa74839eb20b740'}
+BLOBS = {'studio/fable/quotecheck.py': 'cd78daaa1f5dc5cb4b9d3da1ccd60ab3f2d7e009'}
 # the quotes every pin below is measured over: two on page 2 (one with a line break and a soft hyphen as the coding
 # review wrote it), one on page 3 with typographic marks and an accent, and one repeated with other spacing, sent once
 FIXED = (('Polyp removed by cold\nsnare from the sig-­moid colon.', 2),
