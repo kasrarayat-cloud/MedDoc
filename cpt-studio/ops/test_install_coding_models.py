@@ -15,6 +15,7 @@ installed values send, byte for byte, is tests/test_coding_models.py's.
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_*.py' -v
 """
 import ast
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -29,6 +30,7 @@ import test_install_bluegreen as bluegreen  # noqa: E402  (phase_switch_back and
 import test_install_release3 as release3  # noqa: E402  (its switch and switch-back faults, one per step)
 
 SETTINGS = Path(__file__).resolve().parents[1] / 'cptstudio' / 'settings.py'
+GUIDE = Path(__file__).resolve().parent / 'INSTALL.md'
 REVISION, EARLIER = 'a' * 40, 'b' * 40  # this revision's pair, a switch-back's earlier one
 IMAGE, EARLIER_IMAGE = 'sha256:' + 'c' * 64, 'sha256:' + 'd' * 64
 RULING = 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
@@ -113,6 +115,12 @@ class DeclaredModelsTests(unittest.TestCase):
                   *install.billing_settings_env(None)}
         self.assertFalse(set(DECLARED) & others)
 
+    def test_the_guides_table_says_what_is_installed(self):
+        section = GUIDE.read_text(encoding='utf-8').split('\n## The model of each coding send', 1)[1].split('\n## ', 1)[0]
+        rows = re.findall(r'^\| `(\w+)`[^|]*\| `(CPT_STUDIO_\w+)` \| `([\w-]+)`', section, re.M)
+        self.assertEqual(sorted(rows), sorted((send, install.CODING_MODELS_ENV[send], model)
+                                              for send, model in install.CODING_MODELS.items()))
+
 
 class EveryContainerTests(unittest.TestCase):
     """The nine, at their declared values, in every kind of container the installer starts, each named once."""
@@ -159,6 +167,17 @@ class EveryContainerTests(unittest.TestCase):
                 argv = install.service_args(role, EARLIER_IMAGE, EARLIER, 'disabled', RULING, None, coding='live')
                 self.assertEqual(argv[-2:], [EARLIER_IMAGE, role])
                 self.assert_carries_them(argv)
+
+    def test_no_other_setting_that_shapes_a_request_is_given(self):
+        # with one of these a moved request would no longer be release 4.8's with the model's name alone changed
+        unnamed = {f'CPT_STUDIO_{name}' for name in ('PROMPT_CACHE', 'READER_EFFORT', 'CHECKER_EFFORT',
+                                                     'SPECIALTY_CHECK_EFFORT', 'QUOTE_CHECK_EFFORT')}
+        for name in unnamed:  # each is one the settings read
+            self.assertIn(f"_env('{name.removeprefix('CPT_STUDIO_')}'", SETTINGS.read_text(encoding='utf-8'))
+        for argv in (install.runtime_env('disabled', RULING, coding='live', billing='enforce'),
+                     *(install.service_args(role, IMAGE, REVISION, 'disabled', RULING, coding='live')
+                       for role in ('web', 'worker'))):
+            self.assertFalse(unnamed & {name for name, _ in entries(argv)})
 
     def test_never_the_converter(self):
         names = {name for name, _ in entries(install.converter_args(IMAGE, REVISION))}

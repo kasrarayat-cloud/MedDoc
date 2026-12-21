@@ -266,7 +266,7 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
 ### 5.3 The coding step (`studio/fable/`)
 
 - `client.py` - Anthropic's official SDK (`anthropic==2.11.0`, `max_retries=0`), one streamed send per request:
-  `claude-fable-5-2`, `max_tokens` 96,000, `output_config.effort` from `CPT_STUDIO_CODING_EFFORT` (default `high` since release 2, R2-33; release 1's was `max`), the
+  `claude-fable-5-2` unless the send's setting names another model (below), `max_tokens` 96,000, `output_config.effort` from `CPT_STUDIO_CODING_EFFORT` (default `high` since release 2, R2-33; release 1's was `max`), the
   server-side fallbacks in their default form. Outcomes: a final message is `succeeded`, or `failed` for stop reason
   `refusal` (declined) or `max_tokens` (too long); an HTTP or stream error is `failed` with its status and type; a
   timeout or lost connection after the request started is `unknown`. A message served by a fallback is recorded as such
@@ -488,7 +488,7 @@ once; one whose every quote was cited is not.
 
 Release 4.7's quote check (the owner's D1071; R47-1 to R47-9; `studio/quotecheck.py` and `studio/fable/quotecheck.py`).
 "Computed by code, never by a model" stays true of the page facts and the warnings; the quote check is a separate,
-named result: one Fable second reading, per coding round, of the quotes that come only from pages with no text layer
+named result: one second reading (by the model `CPT_STUDIO_MODEL_QUOTE_CHECK` names), per coding round, of the quotes that come only from pages with no text layer
 (`pagecheck.reads_again`: uncited, the check ran, every quote's page a picture or drawn text - the one predicate the
 step and every surface read). It runs in the code job after the combination and the official list's holds and before
 the answer step's rules and both done writes; it sends one request - the coder's shape over the coder's own document

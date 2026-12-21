@@ -16,6 +16,7 @@ shared fake coders, and compares with the requests tests/test_request_identity.p
    whichever model it went to and whether or not an install came between.
 4. A round's reader and checker are one model's: a later pass that reuses a paid reader never sends its checker to
    another model because an install came between.
+5. A send the API refused with a 400 has its free control count asked of the model it named.
 Synthetic data only; no network, no provider; every answer is a fake coder's."""
 from __future__ import annotations
 
@@ -280,6 +281,34 @@ class SpecialtyCheckTests(checked.CheckCase):
             self.run_next()
         self.assertEqual(models_of(fake.calls), [('specialty_text', FABLE), ('specialty_pages', FABLE),
                                                  ('reader', OPUS), ('checker', OPUS)])
+
+    def test_the_third_read_that_settles_two_unlike_ones_stays_too(self):
+        with override_settings(**INSTALLED):
+            self.document(checked.GI_NOTE)
+            fake = self.answers(checked.ours(), checked.unsure(), checked.ours(sure=True))
+            self.run_next()
+        self.assertEqual(models_of(fake.calls), [('specialty_text', FABLE), ('specialty_pages', FABLE),
+                                                 ('specialty_ref', FABLE), ('reader', OPUS), ('checker', OPUS)])
+
+
+class ControlledCoder(f.FakeCoder):
+    """Records the model its free control count is asked of; the control counts, so it holds nothing."""
+    controls = ()
+
+    def count_control(self, effort, model=client.MODEL):
+        self.controls = (*self.controls, (effort, model))
+
+
+class RefusedSendTests(job_tests.CodingCase):
+    def test_a_refused_sends_control_count_is_asked_of_the_model_it_named(self):
+        # else a refusal of the new model alone (the account's) would read as the document's own fault
+        for named, model in (({}, FABLE), (INSTALLED, OPUS)):
+            with self.subTest(model=model), override_settings(**named):
+                self.fresh_document()
+                fake = self.use(ControlledCoder(reader=checked.failed(jobs.DOCUMENT, 400, client.INVALID_REQUEST_TYPE)))
+                self.start()
+                self.run_next()
+                self.assertEqual((models_of(fake.calls), fake.controls), ([('reader', model)], (('high', model),)))
 
 
 @quoted.ON

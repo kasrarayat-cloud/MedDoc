@@ -1262,7 +1262,7 @@ the worker starts with one.
 | `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein`, `bariatrics-weight-loss`, `ophthalmology-eyes` and `anesthesia`, comma-separated with no spaces, each once (an anesthesia workspace's answer step is off whatever `AUTO_ANSWER` says, R3-CLIN-2) |
 | `CMS_FACTS` | `CPT_STUDIO_CMS_FACTS` | `checker` (release 4.1, D-R41-5; releases 3.2 to 4 named no value, so settings.py's `off`) | `off`; `checker` (in a round coded with ICD-10 on, the checker is also told CMS's facts for the codes and modifiers the first coder wrote: **Release 4.1's reference facts**, below) |
 | `SPECIALTY_CHECK` (D572) | `CPT_STUDIO_SPECIALTY_CHECK` | `on` | `off` (nothing sent; every request as before); `record` (the specialty check runs and is recorded, and never stops a document - the fallback if the paid check shows too many false stops); `on` (a document that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) |
-| `QUOTE_CHECK` (release 4.7, R47-7) | `CPT_STUDIO_QUOTE_CHECK` | `on` | `off` (nothing sent; every request and every round's rows as before); `on` (one Fable second reading, per coding round, of the quotes that come from pages with no text layer - a picture of a page or drawn text: `studio/quotecheck.py` - and a ready line whose quotes were not every one read on its page waits for a person; nothing else changes) |
+| `QUOTE_CHECK` (release 4.7, R47-7) | `CPT_STUDIO_QUOTE_CHECK` | `on` | `off` (nothing sent; every request and every round's rows as before); `on` (one second reading by the model `CPT_STUDIO_MODEL_QUOTE_CHECK` names, per coding round, of the quotes that come from pages with no text layer - a picture of a page or drawn text: `studio/quotecheck.py` - and a ready line whose quotes were not every one read on its page waits for a person; nothing else changes) |
 
 Release 4.7: the quote check's own effort, `CPT_STUDIO_QUOTE_CHECK_EFFORT`, is given
 no value either (the coder's, `high`), and its default in the settings stays `off`.
@@ -1451,8 +1451,10 @@ equal to none of them). `cptstudio/settings.py`'s own default stays
 `CODING_MODELS`, and `runtime_env` writes the nine, as `CODING_MODELS_ENV` names
 them, into every container it gives the coder's effort: the web and the worker of
 an `app` (the incoming web of a blue/green switch included), a `switch-back`'s
-earlier pair, and every one-shot of the app image. `cptstudio/settings.py` refuses
-any other model at start, so neither the web nor the worker starts with one.
+earlier pair, and every one-shot of the app image but the image phase's own checks,
+which run at the settings' defaults. `cptstudio/settings.py` refuses at start a name
+that is not one of the five it accepts (`CODER_MODELS`), so neither the web nor the
+worker starts with one; which of the five each send is given is held by the tests.
 
 **The rule: a send is moved only where a paid test has shown the model there.**
 

@@ -34,7 +34,8 @@ request is release 4.8's with the model's name alone changed. The paused cost re
 check, its speed changes) is not part of this.
 
 **R49-4 - a round's reader and checker are one model's**: an install between the two never pairs a reader of one model
-with a checker of another. A quote check already paid for is reused whichever model made it.
+with a checker of another. (A switch-back to release 4.8 can: that release finishes a round stopped between the two with
+its own Fable checker.) A quote check already paid for is reused whichever model made it.
 
 **R49-5 - each run is priced and recorded as the model it was sent to**, so the Spending pages and a document's ceiling
 read the true cost.

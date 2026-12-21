@@ -679,6 +679,25 @@ release3_pins=(
   # REPAIR-2 (BLK-R2-1 to its class): the CMS facts' kept sources likewise, and still fail closed for a checker sent
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_resume_that_reuses_the_paid_checker_is_never_failed_by_a_kept_source_it_would_not_send
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_kept_source_not_as_kept_still_fails_a_resume_that_sends_its_checker
+  # the switch to Claude Opus 5.6 (D1259, D1260): what the installed models send beside release 4.8's requests
+  tests.test_coding_models.InstalledModelsTests.test_installed_env_is_what_the_installer_writes
+  tests.test_coding_models.RoundModelTests.test_a_documents_own_round_takes_each_sends_own
+  tests.test_coding_models.RoundModelTests.test_a_later_rounds_reader_and_checker_take_the_answered_model
+  tests.test_coding_models.RoundModelTests.test_every_send_of_an_anesthesia_round_takes_the_anesthesia_model_answered_or_not
+  tests.test_coding_models.MovedRequestsTests.test_with_icd10_off
+  tests.test_coding_models.MovedRequestsTests.test_with_icd10_on
+  tests.test_coding_models.MovedRequestsTests.test_with_icd10_checker_as_installed
+  tests.test_coding_models.MovedRequestsTests.test_told_the_release_in_force
+  tests.test_coding_models.MovedRequestsTests.test_they_go_on_the_wire_stored_and_priced_as_the_model_they_name
+  tests.test_coding_models.HeldBackRequestsTests.test_an_anesthesia_round
+  tests.test_coding_models.HeldBackRequestsTests.test_an_answered_round
+  tests.test_coding_models.HeldBackRequestsTests.test_a_round_told_a_corrected_date
+  tests.test_coding_models.SpecialtyCheckTests.test_the_specialty_check_stays_and_the_round_it_lets_through_moves
+  tests.test_coding_models.SpecialtyCheckTests.test_the_third_read_that_settles_two_unlike_ones_stays_too
+  tests.test_coding_models.QuoteCheckTests.test_a_documents_own_is_moved_by_its_models_name_alone
+  tests.test_coding_models.QuoteCheckTests.test_an_install_between_two_rounds_buys_no_second_one
+  tests.test_coding_models.QuoteCheckTests.test_one_that_may_have_been_billed_is_not_sent_again_on_the_new_model
+  tests.test_coding_models.FinishedOnTheModelItBeganWithTests.test_an_install_between_two_passes_moves_neither_way
 )
 require_release3_pins() {  # <log>
   local pinned
