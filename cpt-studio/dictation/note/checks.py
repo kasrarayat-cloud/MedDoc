@@ -1083,6 +1083,37 @@ def misfit(template_fit, template_id) -> bool:
     return bool(better_template(template_fit, template_id)) or not template_fit['fits']
 
 
+# --- the writer's own words, as the doctor reads them -----------------------------------------------------------------
+
+def missing_shown(slot) -> str:
+    """What the writer says a fact's one answer lacks (its `missing`) as the review shows it - the facts list and the
+    flag's detail - or '' for a slot with no one answer. The model-words item (the owner's rule of 2026-12-19, the
+    lead's D1148 and D1160 point 4: no customer learns which AI vendor or model CPT Studio uses): the writer's own
+    sentence, never the doctor's words and never printed in his note, so it passes the one filter of what a model writes
+    (studio.customer.shown), which replaces a vendor or model name with "the system" and changes nothing else. Read at
+    its use, as studio.bulk reads it: studio.customer loads the app's models, and this module stays pure."""
+    if len(slot['answers']) != 1:
+        return ''
+    from studio.customer import shown  # noqa: PLC0415 - at its use (above)
+
+    return shown(slot['answers'][0]['missing'])
+
+
+def quoted_shown(words) -> str:
+    """The words a source of a labelled answer QUOTED when its labels fail (_readings' 'both' and 'no_labels'), as a
+    card shows them - a fact's flag, a set-aside entry's card, the words a correction kept instead, and a sentence's or
+    a cell's card (SENTENCE_MARKS['labels']). The model-words repair (the lead's D1171 L3, the owner's rule D1148):
+    those words are the writer's claim of his dictation, which no check verified, and nothing he answers on any card
+    prints them, so they pass the one filter of what a model writes (studio.customer.shown), as missing_shown's do. A
+    sentence's Keep prints the writer's TEXT (sentence.writer_text), never these words (the lead's D1212, LEAK-1).
+    Never filtered: his own words - the dictated words its labels point at, the quoted words of a 'same_' kind
+    (loose_surface) - and what prints: the writer's text, which a sentence's card shows as its detail ("The writer
+    wrote: ...") and its Keep prints (N1), and the note he signs. Read at its use, as missing_shown reads it."""
+    from studio.customer import shown  # noqa: PLC0415 - at its use (missing_shown)
+
+    return shown(words)
+
+
 # --- the template and the transcript ----------------------------------------------------------------------------------
 
 def _fact_answers(value):
@@ -2013,10 +2044,12 @@ class Evaluation:
             self._labels = {word_label(word.position): word.position for word in self.transcript.words}
         return self._labels
 
-    def _readings(self, sources) -> str:
+    def _readings(self, sources, *, filtered=False) -> str:
         """Lane B's B6o (the lead's D906 (2), the owner's Fable answer D905): each of ``sources`` - a labelled answer's,
         whose tags are not valid - in plain words, its two readings (LABEL_READINGS): the dictated words its labels point
-        at, the words it quoted, joined by '; '. Words only - no label, no position."""
+        at, the words it quoted, joined by '; '. Words only - no label, no position. ``filtered`` (the model-words
+        repair, D1171 L3; every caller since its refutation's LEAK-1, D1212): the words it quoted that are not his,
+        which nothing he answers on a card prints (quoted_shown)."""
         labels = self._label_table()
         out = []
         for source in sources:
@@ -2028,6 +2061,8 @@ class Evaluation:
             kind = 'both' if pointed and quoted else 'no_labels' if quoted else 'no_words' if pointed else 'neither'
             if kind == 'both':  # lane B's B6p (the lead's D912 P2 (ii)): the same words - the card says where
                 kind = self._same_kind(source, tags, at, quoted) or kind
+            if filtered and kind in ('both', 'no_labels'):  # the writer's words, never verified as his (D1171 L3)
+                quoted = quoted_shown(quoted)
             out.append(LABEL_READINGS[kind].format(pointed=pointed, quoted=quoted))
         return '; '.join(out)
 
@@ -2073,7 +2108,7 @@ class Evaluation:
         said = []
         for source in writer.get('kept_as') or ():
             run = self._tagged_run(source, labels)
-            said.append(f"'{self.words_of(run)}'" if run is not None else self._readings([source]))
+            said.append(f"'{self.words_of(run)}'" if run is not None else self._readings([source], filtered=True))
         return '; '.join(said)
 
     def _kept_readings(self, entry) -> str:
@@ -3578,7 +3613,7 @@ class Evaluation:
                           # FID2R-3 of round 2: a finding's fact names its finding ("Findings, item 2"), as its flag does
                           'where': self._where(slot['fact']['section'], slot['item'], numbering) if slot['item'] else '',
                           'state': slot['state'], 'reason': slot['reason'], 'words': words,
-                          'missing': slot['answers'][0]['missing'] if len(slot['answers']) == 1 else '',
+                          'missing': missing_shown(slot),  # the model-words item: the writer's words, filtered
                           # FID-2 (the review repair; SPEC 3.6: facts judged dictated are listed with their words,
                           # so a wrong one can be seen): a judged fact offers the question's own answers too, and
                           # the doctor's answer is the one printed
@@ -4142,13 +4177,14 @@ class Evaluation:
             if kind == 'flag':
                 slot = slots[(opened['fact'], opened['item'])]
                 fact = slot['fact']
-                missing = slot['answers'][0]['missing'] if len(slot['answers']) == 1 else ''
+                missing = missing_shown(slot)  # the model-words item: the writer's words, filtered
                 where = self._where(fact['section'], opened['item'], numbering) if opened['item'] else ''
                 shown['label'] = fact['ask'] or fact['label']
                 said = FLAG_REASONS.get(opened['reason'], '')
                 if opened['reason'] == 'fact_labels' and len(slot['answers']) == 1:  # lane B's B6o (D906 (2))
                     answer = slot['answers'][0]
-                    said += ': ' + self._readings([raw for raw, run in zip(answer['sources'], answer['runs']) if run is None])
+                    said += ': ' + self._readings([raw for raw, run in zip(answer['sources'], answer['runs'])
+                                                   if run is None], filtered=True)  # D1171 L3: never printed
                 shown['detail'] = ' - '.join(part for part in (where, said, missing) if part)
                 # D609: a one-click answer's button is the exact line it adds ("Add: Fusion: not done.")
                 shown['choices'] = [choice(answer, FACT_CHOICE_LABELS[ANSWER_TYPED] if answer == ANSWER_TYPED
@@ -4176,14 +4212,16 @@ class Evaluation:
                     # lane B's B6o (the lead's D906 (2)): both readings of each source printing nothing, and what the cell
                     # or sentence prints meanwhile - dictated words passed as values, never as format. Lane B's B6p (the
                     # lead's D912 P2 (i), R17-WORDS-2): read from what it prints NOW - its own other sources' words, and
-                    # the words he put back himself (`kept`), said as his, with what an answer here does to them
+                    # the words he put back himself (`kept`), said as his, with what an answer here does to them. The
+                    # model-words repair's refutation (the lead's D1212, LEAK-1): the words a source QUOTED pass the
+                    # filter here too - his Keep prints the writer's text (the detail below, N1), never them
                     sentence = found[2]
                     yours = sentence.positions & sentence.kept
                     tail = ('labels_rest' if sentence.positions - sentence.kept else 'labels') + ('_yours' if yours else '')
                     shown['label'] = SENTENCE_MARKS[tail].format(
                         place=place or self._where(found[0].section, found[0].id, numbering),
                         readings=self._readings([raw for raw, run in zip(sentence.raw_sources, sentence.sources)
-                                                 if run is None]), yours=self.words_of(yours))
+                                                 if run is None], filtered=True), yours=self.words_of(yours))
                 else:
                     shown['label'] = SENTENCE_MARKS[pinned].format(
                         place=place or self._where(found[0].section, found[0].id, numbering)) if pinned \
@@ -4319,7 +4357,7 @@ class Evaluation:
                 # and its two readings (a correction's words kept instead), its one answer keeping the note as it prints
                 writer = self._writer_entry(opened['entry'])
                 shown['label'] = ASIDE_LABEL.format(reason=REASON_LABELS.get(writer['why'], REASON_LABELS['other']),
-                                                    readings=self._readings([writer]))
+                                                    readings=self._readings([writer], filtered=True))  # D1171 L3
                 kept = self._kept_said(writer)
                 shown['detail'] = ASIDE_DETAIL + (' ' + ASIDE_KEPT.format(kept=kept) if kept else '')
                 shown['choices'] = [choice(KEEP_ASIDE, KEEP_ASIDE_LABEL, {'op': KEEP_ASIDE, 'entry': writer['id']})]

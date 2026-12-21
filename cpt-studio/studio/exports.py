@@ -229,7 +229,9 @@ def release_3_snapshot(encounter, round_, current, kind, items, written) -> dict
     if any(item['line'] != row['line'] for item, row in shown_from):
         raise ValueError('the diagnoses shown are not the stored rows, in their order')
     diagnoses = [{**item, 'release': view.releases.get(item['line']), 'decided': current.get(item['line']),
-                  'decidable': bool(decisions.decidable_code(item)), 'verbatim': customer.quote_verbatim(row, index)}
+                  # the stored row's code, never the code shown: a code the name filter rewrote (the model-words item,
+                  # customer.shown_code) is longer than any a decision holds, and its approval still stands
+                  'decidable': bool(decisions.decidable_code(row)), 'verbatim': customer.quote_verbatim(row, index)}
                  for item, row in shown_from]
     approved = [item['line'] for item in diagnoses if item['decidable'] and item['status'] in decisions.DECIDABLE
                 and item['decided'] is not None and item['decided'].action == DIAGNOSIS_APPROVED]

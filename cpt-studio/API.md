@@ -703,6 +703,9 @@ round).
   was opened." (the stored row is never rewritten) - and its own decision, recorded as a code line's (POST decisions,
   naming its line, with `diagnosis_acknowledgement`). A diagnosis whose code no decision can hold (more than 8
   characters, or a line of more than 4) has no allowed action: the page says "This code cannot be approved here.".
+  A diagnosis whose code the vendor-name filter rewrote ("the system", no longer the code stored) also carries
+  `decidable`, whether a decision can hold its stored code: its allowed actions and the page's hint follow that code,
+  never the one shown (the model-words repair, the lead's D1212 (b)); every other diagnosis is served without it.
   The order and the pointers are the coding review's suggestion; the biller sets the claim's.
 - `codes[].diagnoses` are a line's pointers in their written order, the primary first (the coding review's for an `L`
   line, the second check's for an `M` line); `second_check_diagnoses` are the second check's for an `L` line where they

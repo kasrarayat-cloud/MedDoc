@@ -664,7 +664,9 @@ function scalarOk(base, value, spec) {
 
 // ops/scan_customer.py shape_problems, read the same way and worded the same (ops/test_walk_contract.py holds the two
 // readers to each other): the differences between a value and a contract node, each '<where>: <what>', at most 60 -
-// a key the node does not list, a key it lists that is missing, a value of another type or outside its words.
+// a key the node does not list, a key it lists that is missing, a value of another type or outside its words. A key
+// the node's "optional" names (the model-words repair, the lead's D1212 (b): a diagnosis's decidable) may be left out,
+// and is held to its node when present.
 function shapeProblems(value, node, where = '$', out = [], spec = contract()) {
   if (out.length >= MAX_SHAPE_PROBLEMS) return out;
   const types = spec.types;
@@ -714,8 +716,11 @@ function shapeProblems(value, node, where = '$', out = [], spec = contract()) {
       if (!Object.prototype.hasOwnProperty.call(value, key)) out.push(`${where}.${key}: missing (the contract lists it)`);
       else shapeProblems(value[key], child, `${where}.${key}`, out, spec);
     }
+    const optional = isObject(node.optional) ? node.optional : {};
     for (const key of Object.keys(value)) {
-      if (!Object.prototype.hasOwnProperty.call(node.keys, key)) out.push(`${where}.${key}: not in the customer contract`);
+      if (Object.prototype.hasOwnProperty.call(node.keys, key)) continue;
+      if (Object.prototype.hasOwnProperty.call(optional, key)) shapeProblems(value[key], optional[key], `${where}.${key}`, out, spec);
+      else out.push(`${where}.${key}: not in the customer contract`);
     }
     return out;
   }
@@ -953,10 +958,12 @@ function choiceOf(quote) {
   return `The document says: «${String(quote?.text ?? '')}»${page}`;
 }
 
-// The actions a diagnosis offers: a code line's, except that a code longer than a decision holds offers none (D-F-51).
+// The actions a diagnosis offers: a code line's, except that a code longer than a decision holds offers none (D-F-51) -
+// its STORED code: the server's decidable where the vendor-name filter rewrote the code shown (the model-words repair,
+// the lead's D1212 (b); D1171's decide-F2, fixed as the walk is touched), else the code shown, the one stored.
 function expectedDiagnosisActions(item) {
   if (isObject(item?.decision)) return ['revoke'];
-  if (String(item?.code ?? '').length > DECIDABLE_CODE_CHARS || !DIAGNOSIS_LINE.test(String(item?.line ?? ''))) return [];
+  if (!(item?.decidable ?? (String(item?.code ?? '').length <= DECIDABLE_CODE_CHARS)) || !DIAGNOSIS_LINE.test(String(item?.line ?? ''))) return [];
   return expectedActions(item);
 }
 
