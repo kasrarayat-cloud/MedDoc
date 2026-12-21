@@ -10,7 +10,8 @@ names the page it was read on (platform.claude.com/docs/en/...).
   claude-opus-4-7, for one, run with no thinking when a request omits it (build-with-claude/thinking-troubleshooting:
   their default is "Off"), and the Mythos models are for verified organizations only. cptstudio/settings.py's
   CODER_MODELS is this tuple as a literal (settings cannot import the app, as SPECIALTY_SLUGS cannot), held equal by
-  tests/test_model_bench.py.
+  tests/test_model_bench.py. claude-opus-5-6 (released 2026-12-21, models/opus-5-6/overview: "Active (latest)") was
+  added that day for the owner's test of it, after the four; claude-opus-5-5 stays, so the runs made on it still price.
 - FACTS[model], for every model a send names and every model a fallback attempt may run on (pricing prices each):
   - max_output: the most output tokens a synchronous request may ask for (models/overview, "Max output": 128K tokens
     for each of the four, and for claude-fable-5-1, claude-opus-5, claude-opus-4-8 and claude-sonnet-5);
@@ -61,7 +62,7 @@ class Facts:
     cache_minimum: Optional[int]
 
 
-CURRENT = ('claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5')
+CURRENT = ('claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6')
 FALLBACK_ONLY = ('claude-fable-5-1', 'claude-opus-5', 'claude-opus-4-8', 'claude-sonnet-5')
 FACTS = {
     'claude-fable-5-2': Facts(max_output=128_000, efforts=EFFORTS, server_fallback=True,
@@ -75,6 +76,11 @@ FACTS = {
                                citations=True, pdf=True, thinks_by_default=True, cache_minimum=512),
     'claude-haiku-5-5': Facts(max_output=128_000, efforts=EFFORTS, server_fallback=False, fallback_targets=(),
                               citations=True, pdf=True, thinks_by_default=True, cache_minimum=512),
+    # read 2026-12-21: models/opus-5-6/overview (128K out, thinking "Adaptive (always on)"), build-with-claude/effort
+    # (all five levels), refusals-and-fallback/reference/fallback-models (its row), prompt-caching (512 tokens)
+    'claude-opus-5-6': Facts(max_output=128_000, efforts=EFFORTS, server_fallback=True,
+                             fallback_targets=('claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8'),
+                             citations=True, pdf=True, thinks_by_default=True, cache_minimum=512),
     # never requested: a fallback attempt's model, for its output limit and its rates (pricing)
     'claude-fable-5-1': Facts(max_output=128_000, efforts=EFFORTS, server_fallback=True,
                               fallback_targets=('claude-opus-5', 'claude-opus-4-8'),

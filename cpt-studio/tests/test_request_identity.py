@@ -624,7 +624,9 @@ RELEASE_3_BLOBS = {
     # 1-hour cache write, a cache read, output - claude-haiku-5-5's two tiers by prompt length, each attempt of a
     # fallback at its own model's rates, and the worst case's fallback attempt at the most expensive model it may
     # run on (studio.fable.catalog); no request's bytes move and no pin of this module moves; it was bbb4d81e)
-    'studio/fable/pricing.py': 'fd1c25b9678a2b18cfd981f90f1b3ef73e16e27d',
+    # (the switch to Claude Opus 5.6, 2026-12-21, the owner's order: that model's documented rates, one row added; every
+    # other rate as it was, no request's bytes move; it was fd1c25b9)
+    'studio/fable/pricing.py': '962972073f9f229a7e15e95b1b91190b252eaa98',
     # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
     # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
     # request's bytes move, the F2 pins unchanged; it was de78256e742906b7 after refutation round 2's fail-closed
@@ -883,7 +885,9 @@ RELEASE_3_BLOBS = {
     # its fallback may run on - the output limit, the efforts, the server-side fallbacks and their targets,
     # citations, PDFs, the thinking default, the cache minimum - which decide a request's max_tokens and
     # fallbacks and a send's worst case; new, and pinned from the commit that adds it)
-    'studio/fable/catalog.py': 'bb4e34e87b8dc4409b90eb2634c875a7008604fb',
+    # (the switch to Claude Opus 5.6, 2026-12-21, the owner's order: that model joins the list a setting may name,
+    # with its documented facts; no default names it and no request's bytes move; it was bb4e34e8)
+    'studio/fable/catalog.py': 'c4837de4f8ef527772a71337658c68e8a779fb0d',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move

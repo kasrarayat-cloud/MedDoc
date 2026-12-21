@@ -55,14 +55,17 @@ from tests.test_fable_client import document as pdf_document
 ROOT = Path(settings.BASE_DIR)
 Run, Round = models.ProviderRun, models.CodingRound
 FABLE, OPUS, SONNET, HAIKU = 'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
+OPUS_5_6 = 'claude-opus-5-6'  # added 2026-12-21, the owner's test of it
 MODEL_SETTINGS = ('CODER_MODEL', 'MODEL_READER', 'MODEL_CHECKER', 'MODEL_SPECIALTY', 'MODEL_QUOTE_CHECK',
                   'MODEL_ANSWER', 'MODEL_DATE')
 PURPOSE_MODELS = MODEL_SETTINGS[1:]
 BENCH_VARIABLES = tuple(f'CPT_STUDIO_{name}' for name in (*MODEL_SETTINGS, 'READER_EFFORT', 'CHECKER_EFFORT',
                                                           'PROMPT_CACHE', 'CODING_EFFORT'))
-REFUSED_MODELS = ('', 'claude-opus-4-8', 'claude-fable-5-1', 'claude-mythos-5-2', 'claude-sonnet-5', 'CLAUDE-FABLE-5-2',
+REFUSED_MODELS = ('', 'claude-opus-5-6 ', 'claude-sonnet-5-6', 'claude-opus-4-8', 'claude-fable-5-1',
+                  'claude-mythos-5-2', 'claude-sonnet-5', 'CLAUDE-FABLE-5-2',
                   ' claude-haiku-5-5', 'claude-sonnet-5-5 ', 'gpt-5', 'claude-fable-5-2,claude-opus-5-5')
-MODEL_MESSAGE = 'must be claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5 or claude-haiku-5-5'
+MODEL_MESSAGE = ('must be claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5 or '
+                 'claude-opus-5-6')
 SYNTHETIC = SimpleNamespace(api_key='synthetic-key-for-the-bench-tests-never-sent', workspace_id='')
 BETA = 'server-side-fallback-2026-07-01'
 INSTRUCTION = 'Code this document.'
@@ -110,8 +113,8 @@ class SettingsTests(SimpleTestCase):
                          ('high', 'high', 'off'))
         self.assertEqual((client.MODEL, pricing.MODEL), (FABLE, FABLE))
 
-    def test_the_models_are_the_documentations_current_four(self):
-        self.assertEqual(catalog.CURRENT, (FABLE, OPUS, SONNET, HAIKU))
+    def test_the_models_are_the_documentations_four_and_opus_5_6(self):
+        self.assertEqual(catalog.CURRENT, (FABLE, OPUS, SONNET, HAIKU, OPUS_5_6))
         self.assertEqual(fresh_settings().CODER_MODELS, catalog.CURRENT)
         self.assertEqual(settings.CODER_MODELS, catalog.CURRENT)
 
@@ -167,6 +170,7 @@ DOCUMENTED = {  # (max output, server-side fallback, permitted fallback targets,
     OPUS: (128_000, True, ('claude-opus-5', 'claude-opus-4-8'), 512),
     SONNET: (128_000, True, ('claude-sonnet-5',), 512),
     HAIKU: (128_000, False, (), 512),
+    OPUS_5_6: (128_000, True, ('claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8'), 512),  # read 2026-12-21
 }
 
 
@@ -183,7 +187,9 @@ class CatalogTests(SimpleTestCase):
 
     def test_every_model_a_send_or_its_fallback_may_run_on_has_facts_and_rates(self):
         targets = {target for model in catalog.CURRENT for target in catalog.FACTS[model].fallback_targets}
-        self.assertEqual(targets, set(catalog.FALLBACK_ONLY))
+        # claude-opus-5-6 may fall back on claude-opus-5-5, which a send may name too
+        self.assertEqual(targets - set(catalog.CURRENT), set(catalog.FALLBACK_ONLY))
+        self.assertEqual(targets & set(catalog.CURRENT), {OPUS})
         self.assertEqual(set(catalog.FACTS), set(catalog.CURRENT) | set(catalog.FALLBACK_ONLY))
         self.assertEqual(set(pricing.MODEL_RATES), set(catalog.FACTS))
         self.assertFalse(catalog.FACTS['claude-opus-4-8'].thinks_by_default)  # its default is "Off"
@@ -228,7 +234,7 @@ class RequestTests(SimpleTestCase):
                 counted = client.count_params(made)
                 self.assertEqual(counted, {key: made.params[key] for key in client.COUNT_KEYS if key in made.params})
                 self.assertEqual(counted['model'], model)
-        self.assertEqual(len({build(model).sha256 for model in catalog.CURRENT}), 4)
+        self.assertEqual(len({build(model).sha256 for model in catalog.CURRENT}), 5)
 
     def test_claude_haiku_5_5_is_sent_no_fallbacks_and_one_attempt(self):
         made = build(HAIKU)
@@ -311,7 +317,7 @@ class CountTests(SimpleTestCase):
                 params = client.control_params('high', model)
                 self.assertEqual(params['model'], model)
                 self.assertEqual('betas' in params, catalog.FACTS[model].server_fallback)
-        self.assertEqual(len({client.control_sha256('high', model) for model in catalog.CURRENT}), 4)
+        self.assertEqual(len({client.control_sha256('high', model) for model in catalog.CURRENT}), 5)
         made = []
         with mock.patch.object(client.fable_credentials, 'load', return_value=SYNTHETIC):
             self.assertIsNone(self.coder(made).count_control('low', SONNET))
@@ -515,6 +521,7 @@ class DateRoutingTests(flow.BulkCase):
 DOCUMENTED_RATES = {  # input, 5-minute write, 1-hour write, cache read, output - US dollars a million tokens
     FABLE: ('8.00', '10.00', '16.00', '0.20', '40.00'),
     OPUS: ('4.00', '5.00', '8.00', '0.20', '20.00'),
+    OPUS_5_6: ('4.00', '5.00', '8.00', '0.20', '20.00'),
     SONNET: ('2.00', '2.50', '4.00', '0.10', '10.00'),
     HAIKU: ('0.10', '0.125', '0.20', '0.01', '0.50'),
     'claude-fable-5-1': ('10.00', '12.50', '20.00', '0.25', '50.00'),
@@ -603,6 +610,7 @@ class PricingTests(SimpleTestCase):
         cases = {  # model: (attempts, the first attempt's input and output rates, the later's)
             FABLE: (2, ('8', '40'), ('10', '50')),  # claude-fable-5-1's: more than claude-fable-5-2's own
             OPUS: (2, ('4', '20'), ('5', '25')),  # claude-opus-5's and claude-opus-4-8's
+            OPUS_5_6: (2, ('4', '20'), ('5', '25')),  # the same two's: claude-opus-5-5's are its own
             SONNET: (2, ('2', '10'), ('2', '10')),  # claude-sonnet-5's
             HAIKU: (1, ('0.10', '0.50'), None),  # no server-side fallback: one attempt
         }
@@ -622,7 +630,7 @@ class PricingTests(SimpleTestCase):
     def test_no_answer_a_send_may_bill_passes_its_worst_case(self):
         # the most each model's two attempts can bill, the fallback on each model it may run on
         counted, top = 20_000, 96_000
-        for model in (FABLE, OPUS, SONNET):
+        for model in (FABLE, OPUS, SONNET, OPUS_5_6):
             worst = pricing.send_worst_case_usd(counted, build(model))
             for target in catalog.FACTS[model].fallback_targets:
                 with self.subTest(model=model, target=target):

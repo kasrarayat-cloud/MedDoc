@@ -329,14 +329,14 @@ CODING_READ_TIMEOUT_SECONDS = int(_read_timeout)
 # no request carries a cache marker) or 'on' (each send's fixed system text carries one: studio.fable.client). A value
 # outside its set is refused here, at import, so neither the web nor the worker starts with it; the worker's start also
 # refuses a combination the documentation says a model does not take (studio.fable.client.check_configuration).
-CODER_MODELS = ('claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5')
+CODER_MODELS = ('claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6')
 
 
 def _coder_model(name, default):
     value = _env(name, default)
     if value not in CODER_MODELS:
-        raise RuntimeError(f'CPT_STUDIO_{name} must be claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5 or '
-                           'claude-haiku-5-5.')
+        raise RuntimeError(f'CPT_STUDIO_{name} must be claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5, '
+                           'claude-haiku-5-5 or claude-opus-5-6.')
     return value
 
 

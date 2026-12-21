@@ -8,6 +8,7 @@ counted in the output):
 - claude-fable-5-2 (models/fable-5-2/overview): $8.00, $10.00, $16.00, $0.20, $40.00 - release 4.7's four rates (the
   claude-api reference, cached 2026-11-03), unchanged, and its 1-hour write;
 - claude-opus-5-5 (models/opus-5-5/overview): $4.00, $5.00, $8.00, $0.20, $20.00;
+- claude-opus-5-6 (models/opus-5-6/overview, read 2026-12-21): $4.00, $5.00, $8.00, $0.20, $20.00;
 - claude-sonnet-5-5 (models/sonnet-5-5/overview): $2.00, $2.50, $4.00, $0.10, $10.00;
 - claude-haiku-5-5 (models/haiku-5-5/overview), priced by prompt length: "for prompts up to 100,000 tokens" $0.10,
   $0.125, $0.20, $0.01, $0.50; "for prompts over 100,000 tokens" $0.50, $0.625, $1.00, $0.05, $2.50 - "A request's
@@ -48,6 +49,7 @@ MODEL_RATES = {
     'claude-opus-5-5': _rates('4.00', '5.00', '8.00', '0.20', '20.00'),
     'claude-sonnet-5-5': _rates('2.00', '2.50', '4.00', '0.10', '10.00'),
     'claude-haiku-5-5': _rates('0.10', '0.125', '0.20', '0.01', '0.50'),  # prompts up to 100,000 tokens
+    'claude-opus-5-6': _rates('4.00', '5.00', '8.00', '0.20', '20.00'),
     'claude-fable-5-1': _rates('10.00', '12.50', '20.00', '0.25', '50.00'),
     'claude-opus-5': _rates('5.00', '6.25', '10.00', '0.50', '25.00'),
     'claude-opus-4-8': _rates('5.00', '6.25', '10.00', '0.50', '25.00'),
