@@ -3090,6 +3090,29 @@ test('release 3 (R3-9; D-X-76): a diagnosis is approved with the diagnosis ackno
   assert.ok(source.includes('return approve(page, ctx, enc, item, DIAGNOSES_SECTION);'));
 });
 
+// The model-words repair after its own refutation (the lead's D1212 (b)): a diagnosis whose code the vendor-name filter
+// rewrote carries decidable, the contract's one optional key - held to its node when served, never required - and its
+// actions follow its STORED code, which that key says (D1171's decide-F2: the walk read the length of the code shown)
+test("the model-words repair (D1212 (b)): decidable is a diagnosis's optional key, and its actions follow the stored code it names", () => {
+  const dx = (code, extra = {}) => ({ line: 'D1', letter: 'A', code, title: null, status: 'ready', status_label: 'Ready for approval',
+    reason: 'Stated.', second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [],
+    reference: { state: 'not_a_shape', text: 'Written as the system: not an ICD-10-CM code shape.', checked_on_read: false },
+    decision: null, allowed_actions: ['approve', 'reject'], page_note: null, ...extra });
+  assert.deepEqual(walk.shapeProblems(dx('K63.5'), { ref: 'diagnosis' }), []);
+  assert.deepEqual(walk.shapeProblems(dx('The system', { decidable: true }), { ref: 'diagnosis' }), []);
+  assert.deepEqual(walk.shapeProblems(dx('The system', { decidable: false, allowed_actions: [] }), { ref: 'diagnosis' }), []);
+  assert.deepEqual(walk.shapeProblems(dx('The system', { decidable: 'yes' }), { ref: 'diagnosis' }), ['$.decidable: string where the contract has boolean']);
+  assert.deepEqual(walk.shapeProblems(dx('The system', { decidable: null }), { ref: 'diagnosis' }), ['$.decidable: null where the contract has boolean']);
+  assert.deepEqual(walk.shapeProblems(dx('The system', { stored_code: 'x' }), { ref: 'diagnosis' }), ['$.stored_code: not in the customer contract']);
+  // decide-F2: a row the filter rewrote is offered what its stored code allows; every other row, what the code shown allows
+  assert.deepEqual(walk.expectedDiagnosisActions(dx('The system', { decidable: true })), ['approve', 'reject']);
+  assert.deepEqual(walk.expectedDiagnosisActions(dx('K63.5', { decidable: false })), []);
+  assert.deepEqual(walk.expectedDiagnosisActions(dx('The system')), []);
+  assert.deepEqual(walk.expectedDiagnosisActions(dx('K63.5')), ['approve', 'reject']);
+  assert.deepEqual(walk.expectedDiagnosisActions(dx('The system', { decidable: true, line: 'L1' })), []);
+  assert.deepEqual(walk.expectedDiagnosisActions(dx('The system', { decidable: true, status: 'needs_answer' })), []);
+});
+
 test('release 3 (D-X-76; decisions-2 Q9): the answers file goes in one send - every found answer used, the file\'s answers typed, the corrected date - and its round lists them', () => {
   const enc = release3Encounter();
   const file = { schema: walk.ANSWERS_SCHEMA, encounter: enc.id, round: 1, use_all_found: true, service_date: '2026-10-13',

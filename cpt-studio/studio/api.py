@@ -600,15 +600,26 @@ def decide(request, encounter_id):
     """{round: the round number the page shows, line: "L2", code: "20610", action: approve|reject|revoke,
     acknowledgement, note, decision: for an undo, the id of the decision it undoes} -> 201 {id, line, code, action, by,
     at, note} (decisions.record: 409 when the round is not the latest done one, the line is not in it with that code, or
-    an undo names a decision that is not the line's current one)."""
+    an undo names a decision that is not the line's current one). The model-words item (the owner's rule of 2026-12-19):
+    the code is named, and answered, as every surface shows it (customer.shown_code) - the line's stored code, read back
+    from the code shown where the name filter rewrote it (customer.stored_code), is the one recorded."""
     data = _payload(request)
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    decision = decisions.record(encounter, request.user, membership, round_number=data.get('round'),
-                                line=data.get('line'), code=data.get('code'), action=data.get('action'),
-                                acknowledgement=data.get('acknowledgement'), note=data.get('note'),
-                                decision=data.get('decision'))
-    return JsonResponse({'line': decision.line, 'code': decision.code, **customer.decision_json(decision)}, status=201)
+    named = {'round_number': data.get('round'), 'line': data.get('line'), 'action': data.get('action'),
+             'acknowledgement': data.get('acknowledgement'), 'note': data.get('note'), 'decision': data.get('decision')}
+    try:
+        decision = decisions.record(encounter, request.user, membership, code=data.get('code'), **named)
+    except decisions.Refused as refused:
+        # the model-words item: a page names a line by the code it shows, so a code the name filter rewrote is read back
+        # as that line's stored code (customer.stored_code) and the decision recorded under it; anything else refused
+        stored = (customer.stored_code(encounter, data.get('round'), data.get('line'), data.get('code'))
+                  if refused.message == decisions.NOT_IN_ROUND else None)
+        if stored is None:
+            raise
+        decision = decisions.record(encounter, request.user, membership, code=stored, **named)
+    return JsonResponse({'line': decision.line, 'code': customer.shown_code(decision.code),
+                         **customer.decision_json(decision)}, status=201)
 
 
 @require_POST

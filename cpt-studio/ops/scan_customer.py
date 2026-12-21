@@ -827,7 +827,9 @@ _MISSING = object()
 
 
 def shape_problems(value, node, where: str = '$', out: list | None = None, types: dict | None = None) -> list:
-    """The differences between a value and a contract node, each '<where>: <what>'; at most 60."""
+    """The differences between a value and a contract node, each '<where>: <what>'; at most 60. A node's "optional"
+    (the model-words repair, the lead's D1212 (b): a diagnosis's decidable) names the keys a value may also carry, each
+    held to its node when present; any other key is not in the contract."""
     out = [] if out is None else out
     types = CONTRACT['types'] if types is None else types
     if len(out) >= 60:
@@ -882,8 +884,13 @@ def shape_problems(value, node, where: str = '$', out: list | None = None, types
                 out.append(f'{where}.{key}: missing (the contract lists it)')
             else:
                 shape_problems(value[key], child, f'{where}.{key}', out, types)
+        optional = node.get('optional') if isinstance(node.get('optional'), dict) else {}
         for key in value:
-            if key not in node['keys']:
+            if key in node['keys']:
+                continue
+            if key in optional:
+                shape_problems(value[key], optional[key], f'{where}.{key}', out, types)
+            else:
                 out.append(f'{where}.{key}: not in the customer contract')
         return out
     out.append(f'{where}: the contract node is not understood')

@@ -36,12 +36,19 @@ Display hygiene (BUILD-SPEC 7.4): the text the coding review wrote - reasons, th
 documentation notes, the reasons of reviews no line could hold, the evidence quotes its JSON gave, and (release 3) the
 line of a diagnosis pointer that names no diagnosis - passes through
 shown(), which replaces vendor and model names (the shared denylist's name rules, ops/verification/customer-denylist.json;
-a test pins them) with "the system" and changes nothing else. Codes, modifiers, statuses and the passages the API cited
-from the document are never touched (a modifier is part of the code line Fable returned; a blank modifier item carries
-nothing and is never shown). Release 4.7 (the owner's rule of 2026-12-19: no customer may learn which AI vendor or model
-CPT Studio uses): an evidence quote that is the document's own text, verbatim - word for word inside a passage the API
-cited from the document in that round, on its page (verbatim) - is the document's words too, and is shown as stored on
-every surface; every other quote, and everything else the coding review or CPT Studio writes, passes shown() as before.
+a test pins them) with "the system" and changes nothing else. Statuses and the passages the API cited from the document
+are never touched (a blank modifier item carries nothing and is never shown). Release 4.7 (the owner's rule of
+2026-12-19: no customer may learn which AI vendor or model CPT Studio uses): an evidence quote that is the document's
+own text, verbatim - word for word inside a passage the API cited from the document in that round, on its page
+(verbatim) - is the document's words too, and is shown as stored on every surface; every other quote, and everything
+else the coding review or CPT Studio writes, passes shown() as before. The model-words item (the same rule; the
+lead's D1160 point 4): EVERY field the coding review writes passes shown() before any surface shows it - a line's
+modifiers too (_modifiers), and a code field (shown_code): a real CPT, HCPCS or ICD-10-CM code holds no name, so shown()
+never changes one, while a diagnosis's "code" of no ICD-10-CM shape - kept as written (fable.result.diagnosis_code) -
+is the coding review's own text, and so is that code wherever it is repeated: the diagnosis's official-list note
+(reference_json), a pointer naming its line (coded_round), a decision on its line (the activity; studio.api's and
+studio.record_bundle's decision rows). A page names a line by the code it shows, which studio.api reads back as the
+line's stored code (stored_code).
 No payload carries a provider, model, usage, cost, hash, run or request id, and a platform operator's act reads as CPT
 Studio's: the activity names members of the workspace only.
 
@@ -1394,6 +1401,22 @@ def page_note(row, index, page_facts, noun: str = 'code', shown_quotes=None, sho
                           held=reading.get('held') is True)
 
 
+def stored_code(encounter, round_number, line, code) -> Optional[str]:
+    """The stored code of ``line`` - one of the code lines or diagnoses of ``encounter``'s latest round, a done round
+    numbered ``round_number`` - when ``code`` is that code as every surface shows it (shown_code) and not as stored: the
+    code a page names its line by when the name filter rewrote it (the model-words item: a decision names the line it
+    was made on by the code shown, studio.api.decide); else None. One statement."""
+    if not isinstance(code, str) or not isinstance(line, str) or type(round_number) is not int:
+        return None
+    round_ = state.latest_round(encounter)
+    if round_ is None or round_.state != Round.DONE or round_.number != round_number:
+        return None
+    rows = [item for item in (*(round_.codes or ()), *(round_.diagnoses if isinstance(round_.diagnoses, list) else ()))
+            if isinstance(item, dict) and item.get('line') == line]
+    stored = rows[0].get('code') if len(rows) == 1 else None
+    return stored if isinstance(stored, str) and stored != code and shown_code(stored) == code else None
+
+
 def decision_json(decision) -> Optional[dict]:
     """A line's current decision as the page shows it; ``id`` is what an undo names (FIX-SPEC-2 section 5)."""
     if decision is None:
@@ -1437,12 +1460,32 @@ def check_json(row) -> dict:
     return {'agrees': agrees, 'reason': ' '.join(word for word in words if word) or None}
 
 
+# What every surface lists a line's modifiers with ("Modifiers: 59, XS" in the reports): the name filter reads each
+# modifier as it reads in that list (_modifiers).
+MODIFIER_GAP = ', '
+
+
 def _modifiers(value) -> Optional[list]:
     """A line's modifiers as stored (a list of strings; a blank item carries nothing and is not shown), or None when
-    they were not given - the page, the JSON and the exports show the same list (FIX-SPEC-2 section 2)."""
+    they were not given - the page, the JSON and the exports show the same list (FIX-SPEC-2 section 2). The model-words
+    item (the owner's rule of 2026-12-19; the lead's D1160 point 4, DQR-2): a modifier is the coding review's own text,
+    so each passes shown() as it reads in the list - after MODIFIER_GAP, all but the first - and a vendor or model name
+    there reads "the system" mid-list on every surface, as the reports' one-list filter has printed it since refutation
+    round 3 (physician_report._modifier_words, R3-1-4). A real modifier ("59", "XS", "LT") holds no name: never changed.
+    No pattern of shown() starts at a comma or a space, and shown() replaces only what its patterns find, so the gap
+    comes back as it went in and is cut off again."""
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         return None
-    return [item for item in value if item.strip()]
+    items = [item for item in value if item.strip()]
+    return [shown(item) if not at else shown(MODIFIER_GAP + item)[len(MODIFIER_GAP):] for at, item in enumerate(items)]
+
+
+def shown_code(code):
+    """A code field as a customer reads it (the model-words item; DQR-3): through shown(), as every text the coding
+    review writes. A real CPT, HCPCS or ICD-10-CM code holds no run of five letters - so no vendor or model name - and
+    is never changed; a code field holding anything else (a diagnosis's "code" of no ICD-10-CM shape, kept as written:
+    fable.result.diagnosis_code) is the coding review's own words, and a name there reads "the system"."""
+    return shown(code)
 
 
 def anesthesia_round(round_) -> bool:
@@ -2263,14 +2306,16 @@ class DiagnosisNote(NamedTuple):
 def reference_json(row, rechecked) -> DiagnosisNote:
     """A diagnosis's note: the stored state and sentence; or, for a stored state checked again on reading
     (RECHECK_STATES) when the check ran, the state found now, its sentence followed by CHECKED_ON_OPEN. The stored row is
-    never rewritten."""
+    never rewritten. The model-words item: the sentence repeats a code that is no ICD-10-CM shape as the coding review
+    wrote it ("Written as ...: not an ICD-10-CM code shape.", studio.reference.icd10cm), so it passes shown() as that
+    code does (shown_code); the official title is CMS's, never filtered."""
     stored = stored_reference(row)
     found = rechecked.get(row['code']) if stored['state'] in RECHECK_STATES and isinstance(rechecked, dict) else None
     if isinstance(found, dict) and found.get('state') in REFERENCE_STATES and isinstance(found.get('text'), str):
-        return DiagnosisNote({'state': found['state'], 'text': f"{found['text']} {CHECKED_ON_OPEN}".strip(),
+        return DiagnosisNote({'state': found['state'], 'text': shown(f"{found['text']} {CHECKED_ON_OPEN}".strip()),
                               'checked_on_read': True},
                              _text_or_none(found.get('title')), _text_or_none(found.get('release')))
-    return DiagnosisNote({'state': stored['state'], 'text': stored['text'], 'checked_on_read': False},
+    return DiagnosisNote({'state': stored['state'], 'text': shown(stored['text']), 'checked_on_read': False},
                          stored['title'], stored['release'])
 
 
@@ -2390,19 +2435,28 @@ def diagnosis_json(row, index, decision, can_review: bool, letter, reference, ti
     Release 3.2 (D-R32-5): its reason opens with CPT Studio's own (fable.result.reason_shown_first: the official list's
     sentence on a line the list held, or the sentence naming the code the coding review listed on a line that took the
     second check's code), then the coding review's reason as written - so the page, the reports and the exports, which
-    read this, show both. ``page_facts`` (release 4.5): the round's page check, for its ``page_note`` (code_json's)."""
+    read this, show both. ``page_facts`` (release 4.5): the round's page check, for its ``page_note`` (code_json's).
+    The model-words repair after its own refutation (the lead's D1212 (b): MW-R-LOSS-1, MW-R-HOLD-4): a diagnosis whose
+    code the vendor-name filter rewrote (shown_code: not the code stored, so its length no longer says whether a
+    decision holds it) also carries 'decidable' - whether a decision can hold its STORED code (decisions.decidable_code,
+    the fact the reports print by: studio.exports' 'decidable') - which the page holds it by; every other diagnosis is
+    served without it, as before, so a round with no vendor name is served byte for byte as it was."""
     status = row.get('status')
     reason = ' '.join(part for part in (_shown_or(fable_result.reason_shown_first(row), ''),
                                         _shown_or(row.get('reason'), '')) if part)
     shown_quotes, shown_reads, _written = _quoted(row, index)
-    return {'line': row['line'], 'letter': letter, 'code': row['code'], 'title': title,
-            'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
-            'reason': reason, 'second_check': check_json(_reached_row(row, reach)),
-            'question': _shown_question(row.get('question')), 'quotes': shown_quotes, 'reference': reference,
-            'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes, shown_reads),
-            'decision': decision_json(decision),
-            'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
-                                                         withdrawn=withdrawn)}
+    code = shown_code(row['code'])
+    served = {'line': row['line'], 'letter': letter, 'code': code, 'title': title,
+              'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
+              'reason': reason, 'second_check': check_json(_reached_row(row, reach)),
+              'question': _shown_question(row.get('question')), 'quotes': shown_quotes, 'reference': reference,
+              'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes, shown_reads),
+              'decision': decision_json(decision),
+              'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
+                                                           withdrawn=withdrawn)}
+    if code != row['code']:  # the filter rewrote it (D1212 (b)): what a decision holds is read from the stored row
+        served['decidable'] = bool(decisions.decidable_code(row))
+    return served
 
 
 class CodedRound(NamedTuple):
@@ -2442,7 +2496,7 @@ def coded_round(round_, current, can_review: bool, *, savepoint: bool = False, u
     letters = diagnosis_letters(stored)
     by_line: dict = {}
     for row in stored:
-        by_line.setdefault(row['line'], row['code'])
+        by_line.setdefault(row['line'], shown_code(row['code']))  # the code a pointer shows: its diagnosis's, as shown
     out = []
     for code, row in zip(codes, rows):
         mine, second = row_pointers(row, letters, by_line, stored)
@@ -2752,7 +2806,8 @@ def _activity_text(event, numbers, members) -> str:
         words = {decisions.APPROVE: 'approved', decisions.REJECT: 'rejected',
                  decisions.REVOKE: 'undid the decision on'}.get(data.get('action'))
         line = data.get('line')  # two lines can hold one code: the line names which (FIX-SPEC-2 section 5)
-        named = f'{line} {data["code"]}' if isinstance(line, str) and line else data['code']
+        code = shown_code(data['code'])  # the model-words item: a diagnosis's code as the page shows it
+        named = f'{line} {code}' if isinstance(line, str) and line else code
         return f'{who} {words} {named}.' if words else ''
     if name == 'export.created':
         if data.get('fmt') == 'xlsx':  # D437: the approved report's Excel file, named apart from its PDF (D-X-18)
