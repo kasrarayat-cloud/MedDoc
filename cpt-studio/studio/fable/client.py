@@ -7,7 +7,8 @@ is anthropic.Timeout (the SDK's transport is httpx2; httpx is never imported).
 
 The model of each send (the bench patch, 2026-12-20; the lead's D1194): settings.CODER_MODEL ('claude-fable-5-2' by
 default), or its purpose's own (settings.MODEL_READER, MODEL_CHECKER, MODEL_SPECIALTY, MODEL_QUOTE_CHECK, MODEL_ANSWER,
-MODEL_DATE), each one of the models the documentation names as current (studio.fable.catalog, which holds what the
+MODEL_DATE) or its round's (MODEL_ANESTHESIA, MODEL_ANSWERED: studio.jobs.round_model), each one of the models the
+documentation names as current (studio.fable.catalog, which holds what the
 documentation says of each). build_request takes the model its caller names (CODER_MODEL when it names none): its
 max_tokens is MAX_TOKENS, or the model's own maximum output when that is lower (none of the four is: 128K each); the
 server-side fallbacks ride only on a model that has them (claude-haiku-5-5 has none: its request carries neither the
@@ -90,7 +91,14 @@ CACHE_MARKER = {'type': 'ephemeral'}  # prompt caching's marker, its five-minute
 PURPOSE_SETTINGS = (('reader', 'MODEL_READER', 'READER_EFFORT'), ('checker', 'MODEL_CHECKER', 'CHECKER_EFFORT'),
                     ('specialty check', 'MODEL_SPECIALTY', 'SPECIALTY_CHECK_EFFORT'),
                     ('quote check', 'MODEL_QUOTE_CHECK', 'QUOTE_CHECK_EFFORT'),
-                    ('document search', 'MODEL_ANSWER', 'ANSWER_EFFORT'), ('date reads', 'MODEL_DATE', 'CODING_EFFORT'))
+                    ('document search', 'MODEL_ANSWER', 'ANSWER_EFFORT'), ('date reads', 'MODEL_DATE', 'CODING_EFFORT'),
+                    # the two kinds of round that name their own model (studio.jobs.round_model): an anesthesia round's
+                    # reader, checker and quote check, and an answered round's reader and checker, each at its effort
+                    ('anesthesia reader', 'MODEL_ANESTHESIA', 'READER_EFFORT'),
+                    ('anesthesia checker', 'MODEL_ANESTHESIA', 'CHECKER_EFFORT'),
+                    ('anesthesia quote check', 'MODEL_ANESTHESIA', 'QUOTE_CHECK_EFFORT'),
+                    ('answered reader', 'MODEL_ANSWERED', 'READER_EFFORT'),
+                    ('answered checker', 'MODEL_ANSWERED', 'CHECKER_EFFORT'))
 SUCCEEDED_STATE, FAILED_STATE, UNKNOWN_STATE, NOT_SENT_STATE = 'succeeded', 'failed', 'unknown', 'not_sent'
 FINISHED_STOPS = ('end_turn', 'stop_sequence')
 TOO_LONG_STOPS = ('max_tokens', 'model_context_window_exceeded')

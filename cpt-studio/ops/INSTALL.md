@@ -1445,6 +1445,51 @@ settings' slugs equal to `provision`'s and to the installer's names, and `all`
 equal to none of them). `cptstudio/settings.py`'s own default stays
 `gastroenterology`, release 2's behaviour (D-X-41).
 
+## The model of each coding send (the switch to Claude Opus 5.6, D1259)
+
+`ops/install.py` holds the model of every coding send in one constant,
+`CODING_MODELS`, and `runtime_env` writes the nine, as `CODING_MODELS_ENV` names
+them, into every container it gives the coder's effort: the web and the worker of
+an `app` (the incoming web of a blue/green switch included), a `switch-back`'s
+earlier pair, and every one-shot of the app image. `cptstudio/settings.py` refuses
+any other model at start, so neither the web nor the worker starts with one.
+
+**The rule: a send is moved only where a paid test has shown the model there.**
+
+| send | environment | installed |
+|---|---|---|
+| `reader` - the first reading of a document's own round | `CPT_STUDIO_MODEL_READER` | `claude-opus-5-6` |
+| `checker` - its independent second reading | `CPT_STUDIO_MODEL_CHECKER` | `claude-opus-5-6` |
+| `quote_check` - the quotes on pages with no text | `CPT_STUDIO_MODEL_QUOTE_CHECK` | `claude-opus-5-6` |
+| `specialty_check` | `CPT_STUDIO_MODEL_SPECIALTY` | `claude-fable-5-2`: no document of another specialty was tried |
+| `anesthesia_rounds` - an anesthesia round's reader, checker and quote check | `CPT_STUDIO_MODEL_ANESTHESIA` | `claude-fable-5-2`: not tried |
+| `answered_rounds` - the reader and the checker of a round made after the practice answered | `CPT_STUDIO_MODEL_ANSWERED` | `claude-fable-5-2`: not tried |
+| `date_reads` - the bulk upload's | `CPT_STUDIO_MODEL_DATE` | `claude-fable-5-2`: not tried |
+| `document_search` - off (`AUTO_ANSWER`) | `CPT_STUDIO_MODEL_ANSWER` | `claude-fable-5-2` |
+| `coder` - what a send with no line of its own would take | `CPT_STUDIO_CODER_MODEL` | `claude-fable-5-2` |
+
+The settings' own defaults stay `claude-fable-5-2` (D-X-41), so a worker no installer
+started sends release 4.8's requests byte for byte. A line moves as a feature does
+(**By setting**, above): its own paid test first, then a reviewed change of the line
+with `ops/test_install_coding_models.py` and `tests/test_coding_models.py`, then
+`app` under its own small declaration. Dictation's note writer names its own model
+and is not among them.
+
+The `app` receipt records the nine as `coding_models`, beside `features`: in the
+receipt of a success, in that of a blue/green switch that fails from S1 on, and in
+that of a failure once the new pair runs. The `switch-back` receipt records what it
+gave the earlier pair, from B2 on.
+
+**A round under way when the model changes** finishes on the model it began with: a
+later pass that reuses a paid reader sends its checker to that reader's model. A
+queued round has sent nothing and takes the new model.
+
+**A `switch-back` to release 4.8** needs no step for this. Release 4.8 reads none of
+the nine, so it codes every round on `claude-fable-5-2`, whatever its receipt says it
+was given. It prices every stored run at that model's rates, so a run Claude Opus 5.6
+made reads there at twice its cost: a document's ceiling is reached sooner, never
+later.
+
 ## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
 
 Release 4 charges a flat price a document - $8.00, once, when the document's

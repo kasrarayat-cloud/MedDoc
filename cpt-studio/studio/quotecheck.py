@@ -141,7 +141,7 @@ def _reading(job, round_, document, coder, sent) -> tuple:
     """({id: answer word}, why) of the one request about ``sent``: a kept run of it reused, a kept run that may have
     been billed never sent again, else - unless the worker is stopping - one send through studio.jobs._send."""
     request = fable_quotecheck.request(document, sent=sent, effort=settings.QUOTE_CHECK_EFFORT,
-                                       model=settings.MODEL_QUOTE_CHECK)
+                                       model=jobs.round_model(round_, 'MODEL_QUOTE_CHECK'))
     kept = _kept(round_, request)
     if kept is not None and kept.state == Run.SUCCEEDED:
         run = kept

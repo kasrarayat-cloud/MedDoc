@@ -880,7 +880,10 @@ RELEASE_3_BLOBS = {
     # request's model, and the worker's start refusing a combination the documentation does not allow; with
     # every setting at its default each request is release 4.7's, byte for byte - every table of this module
     # kept, measured twice in two fresh processes on two test databases; it was d65cc79c)
-    'studio/fable/client.py': '7b8ce46515087dc5428506112fb29638b22dc946',
+    # (the switch to Claude Opus 5.6, 2026-12-21, D1259: the worker's start checks the models of the two kinds of round
+    # that name their own - an anesthesia round's three sends, an answered round's two - beside the others; no request's
+    # bytes move and no table moves; it was 7b8ce465)
+    'studio/fable/client.py': 'f85e45634a4175497443337c512b6438fb1294be',
     # (the bench patch, 2026-12-20: what the documentation says of each model a send may name and of each model
     # its fallback may run on - the output limit, the efforts, the server-side fallbacks and their targets,
     # citations, PDFs, the thinking default, the cache minimum - which decide a request's max_tokens and

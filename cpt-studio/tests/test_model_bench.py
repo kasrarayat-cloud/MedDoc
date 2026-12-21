@@ -57,7 +57,8 @@ Run, Round = models.ProviderRun, models.CodingRound
 FABLE, OPUS, SONNET, HAIKU = 'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'
 OPUS_5_6 = 'claude-opus-5-6'  # added 2026-12-21, the owner's test of it
 MODEL_SETTINGS = ('CODER_MODEL', 'MODEL_READER', 'MODEL_CHECKER', 'MODEL_SPECIALTY', 'MODEL_QUOTE_CHECK',
-                  'MODEL_ANSWER', 'MODEL_DATE')
+                  'MODEL_ANSWER', 'MODEL_DATE',
+                  'MODEL_ANESTHESIA', 'MODEL_ANSWERED')  # two kinds of round's own (D1259; tests/test_coding_models.py)
 PURPOSE_MODELS = MODEL_SETTINGS[1:]
 BENCH_VARIABLES = tuple(f'CPT_STUDIO_{name}' for name in (*MODEL_SETTINGS, 'READER_EFFORT', 'CHECKER_EFFORT',
                                                           'PROMPT_CACHE', 'CODING_EFFORT'))

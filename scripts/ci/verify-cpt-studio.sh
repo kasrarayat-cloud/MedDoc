@@ -740,12 +740,13 @@ require_ran "$log" 'ops unit tests'
 # and that module must show a passing test like the others.
 # Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
 # Release 3.2 (D503): test_install_cms_facts (the CMS files the reference facts read, pinned).
+# The switch to Claude Opus 5.6 (D1259): test_install_coding_models (the model of each coding send in every container).
 # Release 4 (lane RL): test_install_release4 (billing's mode and price in every container, --billing, the receipt,
 # preflight and verify, manage billing-grant, the vhost admitting billing's routes) and test_walk_contract (the
 # two contract readers held to each other, the billing answers among them).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
     test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
-    test_install_cms_facts test_install_icd10cm_tables \
+    test_install_cms_facts test_install_icd10cm_tables test_install_coding_models \
     test_walk_contract; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done

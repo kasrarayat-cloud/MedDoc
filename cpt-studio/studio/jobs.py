@@ -492,6 +492,22 @@ def round_anesthesia(round_) -> Optional[str]:
     return mode
 
 
+def round_model(round_, setting: str) -> str:
+    """The model one coding send of ``round_`` goes to: settings' ``setting`` (MODEL_READER, MODEL_CHECKER or
+    MODEL_QUOTE_CHECK), but in the two kinds of round that name their own (the switch to Claude Opus 5.6, D1259) - an
+    anesthesia round (round_anesthesia), whose every coding send goes to MODEL_ANESTHESIA, and a round that carries the
+    practice's answers, or found ones in force, whose reader and checker go to MODEL_ANSWERED. Read from the round's own
+    context, never the live workspace, so every pass of a round is sent alike under one set of settings. An answered
+    round's quote check keeps MODEL_QUOTE_CHECK: it is told no answer, only quotes and pages, and one asking what an
+    earlier round's asked is that request byte for byte, so its paid reading is reused (studio.quotecheck._kept)."""
+    if round_anesthesia(round_):
+        return settings.MODEL_ANESTHESIA
+    context = round_.context if isinstance(round_.context, dict) else {}
+    if setting != 'MODEL_QUOTE_CHECK' and (context.get('answers') or context.get(FOUND_KEY)):
+        return settings.MODEL_ANSWERED
+    return getattr(settings, setting)
+
+
 def _pair(icd10, anesthesia) -> tuple:
     """(the reader's system text, the checker's) of a round coded with ``icd10`` (round_icd10) and ``anesthesia``
     (round_anesthesia): release 2's pair with no ICD-10 mode, the DX pair with one, and - ruling R1, the anesthesia
@@ -1148,7 +1164,14 @@ def _code(job, round_):
     reader_request = fable_client.build_request(
         system=reader_system, document=document,
         instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
-        effort=settings.READER_EFFORT, model=settings.MODEL_READER)
+        effort=settings.READER_EFFORT, model=round_model(round_, 'MODEL_READER'))
+    # the switch to Claude Opus 5.6 (D1259): a round is finished on the model it began with. A later pass that reuses a
+    # paid reader sent to another model than this pass would send it to - an install between the two passes moved it -
+    # sends its checker to that reader's model, so no install pairs a reader of one with a checker of another
+    checker_model = round_model(round_, 'MODEL_CHECKER')
+    if (kept_reader is not None and kept_reader.requested_model != reader_request.params['model']
+            and kept_reader.requested_model in settings.CODER_MODELS):
+        checker_model = kept_reader.requested_model
     reader_run = kept_reader or _send(job, round_, READER, reader_request, coder)
     _update_round(round_, reader_run=reader_run)
     reader_message = _settled(round_, reader_run, document)
@@ -1174,7 +1197,7 @@ def _code(job, round_):
             checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
         checker_request = fable_client.build_request(system=checker_system, document=document,
                                                      instruction=checker_instruction, effort=settings.CHECKER_EFFORT,
-                                                     model=settings.MODEL_CHECKER)
+                                                     model=checker_model)
         checker_run = _send(job, round_, CHECKER, checker_request, coder)
     _update_round(round_, checker_run=checker_run)
     checker_message = _settled(round_, checker_run, document)

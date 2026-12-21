@@ -347,6 +347,13 @@ MODEL_SPECIALTY = _coder_model('MODEL_SPECIALTY', CODER_MODEL)
 MODEL_QUOTE_CHECK = _coder_model('MODEL_QUOTE_CHECK', CODER_MODEL)
 MODEL_ANSWER = _coder_model('MODEL_ANSWER', CODER_MODEL)
 MODEL_DATE = _coder_model('MODEL_DATE', CODER_MODEL)
+# The switch to Claude Opus 5.6 (the owner's order, 2026-12-21; DECISIONS D1259): two kinds of round name a model of
+# their own, since a model is given a kind of round only once a paid test has shown it there - MODEL_ANESTHESIA, every
+# coding send of an anesthesia round (its reader, its checker, its quote check), and MODEL_ANSWERED, the reader and the
+# checker of a round made after the practice answered a question (studio.jobs.round_model). Each is CODER_MODEL when not
+# given, never the reader's or the checker's: naming those alone moves neither kind of round.
+MODEL_ANESTHESIA = _coder_model('MODEL_ANESTHESIA', CODER_MODEL)
+MODEL_ANSWERED = _coder_model('MODEL_ANSWERED', CODER_MODEL)
 READER_EFFORT = _env('READER_EFFORT', CODING_EFFORT)
 if READER_EFFORT not in CODING_EFFORTS:
     raise RuntimeError('CPT_STUDIO_READER_EFFORT must be low, medium, high, xhigh or max.')
