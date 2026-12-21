@@ -270,7 +270,16 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   `refusal` (declined) or `max_tokens` (too long); an HTTP or stream error is `failed` with its status and type; a
   timeout or lost connection after the request started is `unknown`. A message served by a fallback is recorded as such
   (operators see it). Modes (`CPT_STUDIO_CODING_MODE`): `disabled` (default), `replay` (recorded messages by request
-  sha256), `live`.
+  sha256), `live`. The bench patch (2026-12-20, D1194): each send's model is a setting - `CPT_STUDIO_CODER_MODEL`
+  (`claude-fable-5-2` by default), or its purpose's own (`CPT_STUDIO_MODEL_READER`, `_CHECKER`, `_SPECIALTY`,
+  `_QUOTE_CHECK`, `_ANSWER`, `_DATE`) - one of the models the documentation names as current (`catalog.py`), and the
+  reader's and checker's efforts are `CPT_STUDIO_READER_EFFORT` and `CPT_STUDIO_CHECKER_EFFORT` (each the coder's effort
+  when not given); a model with no server-side fallback (`claude-haiku-5-5`) is sent none; `CPT_STUDIO_PROMPT_CACHE`
+  `on` marks each send's system text for the prompt cache (`off` by default); the worker's start refuses a combination
+  the documentation says a model does not take. Every default sends release 4.7's request, byte for byte.
+- `catalog.py` - what Anthropic's documentation says of each model a send may name and each model its fallback may run
+  on: its output limit, efforts, server-side fallbacks and their permitted targets, citations, PDFs, its thinking
+  default and its cache minimum, each fact with the page it was read on (2026-12-20).
 - `credentials.py` - the credentials file read strictly as data: a regular file, not a symlink, owner-only, at most
   32,000 bytes, `ANTHROPIC_API_KEY` required, `ANTHROPIC_WORKSPACE_ID` optional.
 - `document.py` - the original as the API reads it: a PDF as a base64 document block with citations; a Word file
@@ -365,9 +374,12 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   thematic break, a code fence or a line that only looks like a marker; a cited block whose own text holds a section
   change is filed under `_document`. Without `END`, a plain paragraph after the last section stays in it: a known limit,
   since telling it apart would mean reading its meaning.
-- `pricing.py` - claude-fable-5-2's rates (input $8, cache write $10, cache read $0.20, output $40 per million tokens),
-  a run's cost priced from its usage at read time, and a send's worst case over every attempt it may make (two with the
-  server-side fallbacks, the second also reading the first's partial answer; a fallback model never costs more).
+- `pricing.py` - each model's documented rates (input, the 5-minute and 1-hour cache writes, a cache read, output per
+  million tokens; claude-fable-5-2's $8, $10, $16, $0.20 and $40; claude-haiku-5-5's by prompt length), a run's cost
+  priced from its usage at read time - each attempt at its own model's rates -, and a send's worst case over every
+  attempt it may make (two with the server-side fallbacks, the second also reading the first's partial answer, priced
+  at the most expensive model it may run on: for claude-fable-5-2 that is claude-fable-5-1, which costs more - release
+  4.7 priced it at claude-fable-5-2's rates; a request carrying a cache marker has its input at the cache write rate).
 
 ### 5.3a The specialty check (D572; `studio/specialty.py`, `studio/fable/specialty.py`)
 

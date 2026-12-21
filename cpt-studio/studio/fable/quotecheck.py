@@ -125,15 +125,16 @@ def instruction(sent) -> str:
     return f'{_LISTED}{listed}\n\n{_READ.format(pages=_pages(sent))}\n\n{_FORM}'
 
 
-def request(document, *, sent, effort: str):
+def request(document, *, sent, effort: str, model=None):
     """The check's request over the coder's own ``document`` (its variant: titled 'Document', citations off), through
-    studio.fable.client.build_request unchanged. ``sent``: items' quotations (at least one)."""
+    studio.fable.client.build_request unchanged, to ``model`` (the bench patch: the caller's,
+    settings.MODEL_QUOTE_CHECK; the coder's model when None). ``sent``: items' quotations (at least one)."""
     from . import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
 
     if not sent:
         raise ValueError('a quote check asks about at least one quotation')
     return fable_client.build_request(system=SYSTEM, document=fable_specialty.variant(document, citations=False),
-                                      instruction=instruction(sent), effort=effort)
+                                      instruction=instruction(sent), effort=effort, model=model)
 
 
 def read_reply(message, ids) -> tuple:

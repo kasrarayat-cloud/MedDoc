@@ -159,7 +159,9 @@ def price_run(run: dict, pricing=None) -> dict:
     if state in ('not_sent', 'cancelled') or (state in SETTLED and not sent) or (not sent and not endpoint):
         cost = Decimal(0)
     elif state in SETTLED and usage:
-        cost = pricing.cost_usd(usage)
+        # at the run's requested model's rates, as the console prices it (studio.jobs.run_cost; the bench patch)
+        model = run.get('requested_model')
+        cost = pricing.cost_usd(usage, model if isinstance(model, str) and model else pricing.MODEL)
     elif state == 'failed' and (run.get('http_status') or 0) >= 400 and not _dict(run.get('usage')):
         cost = Decimal(0)  # refused by the API before it answered: nothing billed (studio.spend.run_spend)
     else:

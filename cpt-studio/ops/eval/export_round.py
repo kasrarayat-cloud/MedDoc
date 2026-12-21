@@ -106,6 +106,9 @@ def request_parts(body) -> dict:
     parameters, whether it carries tools, and the document block's kind and sha256 (its text kept apart)."""
     body = body if isinstance(body, dict) else {}
     system = body.get('system')
+    if (isinstance(system, list) and len(system) == 1 and isinstance(system[0], dict)
+            and system[0].get('type') == 'text'):
+        system = system[0].get('text')  # the prompt cache's marked text (the bench patch): its text, its marker apart
     out = {'system_sha256': _sha256_text(system) if isinstance(system, str) else None,
            'params': {name: body.get(name) for name in PARAM_KEYS if name in body},
            'tools': bool(body.get('tools')), 'document': None, 'text': None}

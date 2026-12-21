@@ -727,7 +727,7 @@ class AccountRefusal(NamedTuple):
     control: object
 
 
-def account_refusal(coder, refusal, *, encounter, round_, purpose, effort) -> AccountRefusal:
+def account_refusal(coder, refusal, *, encounter, round_, purpose, effort, model=None) -> AccountRefusal:
     """Whether ``refusal`` - the API's refusal of ``purpose``'s token count or send (a client.CountRefusal) - was the
     ACCOUNT's, from its status, type and stable code alone, never the API's prose: client.count_hold_reason's (401,
     402, 403, 404, the account error types, a 429 whose type is not a rate limit's - never one with no type, an edge's
@@ -738,8 +738,11 @@ def account_refusal(coder, refusal, *, encounter, round_, purpose, effort) -> Ac
     (D4), and nothing is asked when that row cannot be written. A control that counts, cannot tell or is refused for
     the moment (a rate limit, an overload, a server error), and a coder with no control count, decide nothing (''):
     a hold stops every practice until an operator acts, so a document's own 400 must never set one. ``round_`` is None
-    for a read that has no round (the bulk upload's date reads)."""
+    for a read that has no round (the bulk upload's date reads). The bench patch: the control is asked with the refused
+    request's ``model`` (the coder's own, client.MODEL, when None), so a refusal of that model is read as that
+    model's."""
     from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
+    model = model or fable_client.MODEL
     status = getattr(refusal, 'http_status', None)
     error_type = getattr(refusal, 'error_type', '') or ''
     reason = fable_client.count_hold_reason(status, error_type, getattr(refusal, 'error_code', '') or '')
@@ -751,8 +754,9 @@ def account_refusal(coder, refusal, *, encounter, round_, purpose, effort) -> Ac
     try:
         audit.record(encounter.workspace, 'provider.counting', encounter=encounter,
                      **({'round': str(round_.pk)} if round_ is not None else {}), purpose=COUNT_CONTROL,
-                     request_sha256=fable_client.control_sha256(effort))
-        control = control_count(effort)
+                     request_sha256=fable_client.control_sha256(effort, model))
+        # the coder's own model is asked as release 4.6 asked it: a coder of that shape takes the effort alone
+        control = control_count(effort) if model == fable_client.MODEL else control_count(effort, model)
     except Exception as exc:  # noqa: BLE001 - logged by class: nothing asked, or no answer read - it cannot tell
         log.warning('the control count after a refused %s request was not made (%s)', purpose, type(exc).__name__)
         return AccountRefusal('', refusal, None)
@@ -778,7 +782,7 @@ def held_count(coder, request, *, encounter, revision, purpose, round_=None, sco
     if not isinstance(refused, fable_client.CountRefusal):
         return False
     decided = account_refusal(coder, refused, encounter=encounter, round_=round_, purpose=purpose,
-                              effort=request.params['output_config']['effort'])
+                              effort=request.params['output_config']['effort'], model=request.params['model'])
     if not decided.reason:
         return False
     deciding, control = decided.refusal, decided.control
@@ -806,7 +810,7 @@ def held_count(coder, request, *, encounter, revision, purpose, round_=None, sco
     return True
 
 
-def account_outcome(coder, outcome, *, encounter, round_, purpose, effort):
+def account_outcome(coder, outcome, *, encounter, round_, purpose, effort, model=None):
     """``outcome`` as the account check reads it (the plan's section 5.3; MC finding 2). The send path reads a send the
     API refused with 400 invalid_request_error as the document's refusal (DOCUMENT), and the account refuses so too
     (D1062: no credit left): when the coder's free control count is refused as well (account_refusal), the outcome is
@@ -820,7 +824,8 @@ def account_outcome(coder, outcome, *, encounter, round_, purpose, effort):
     try:
         refused = fable_client.CountRefusal(http_status=400, error_type=outcome.error_type, error_code='',
                                             detail=outcome.error)
-        decided = account_refusal(coder, refused, encounter=encounter, round_=round_, purpose=purpose, effort=effort)
+        decided = account_refusal(coder, refused, encounter=encounter, round_=round_, purpose=purpose, effort=effort,
+                                  model=model)
     except Exception as exc:  # noqa: BLE001 - logged by class: the document's refusal stands
         log.warning('the account check of a refused %s send failed (%s)', purpose, type(exc).__name__)
         return outcome
@@ -978,8 +983,9 @@ def ceiling_usd() -> Decimal:
 
 
 def run_cost(run):
-    """The priced cost of a coding run from its stored usage, or None when it cannot be priced (the operator's)."""
-    return pricing.cost_usd(run.usage) if run.usage else None
+    """The priced cost of a coding run from its stored usage, or None when it cannot be priced (the operator's) - at
+    its requested model's rates (the bench patch; release 4.7's runs all name claude-fable-5-2)."""
+    return pricing.cost_usd(run.usage, run.requested_model or pricing.MODEL) if run.usage else None
 
 
 def _held_cost(run) -> Decimal:
@@ -1142,7 +1148,7 @@ def _code(job, round_):
     reader_request = fable_client.build_request(
         system=reader_system, document=document,
         instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
-        effort=settings.CODING_EFFORT)
+        effort=settings.READER_EFFORT, model=settings.MODEL_READER)
     reader_run = kept_reader or _send(job, round_, READER, reader_request, coder)
     _update_round(round_, reader_run=reader_run)
     reader_message = _settled(round_, reader_run, document)
@@ -1167,7 +1173,8 @@ def _code(job, round_):
         else:
             checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
         checker_request = fable_client.build_request(system=checker_system, document=document,
-                                                     instruction=checker_instruction, effort=settings.CODING_EFFORT)
+                                                     instruction=checker_instruction, effort=settings.CHECKER_EFFORT,
+                                                     model=settings.MODEL_CHECKER)
         checker_run = _send(job, round_, CHECKER, checker_request, coder)
     _update_round(round_, checker_run=checker_run)
     checker_message = _settled(round_, checker_run, document)
@@ -1442,7 +1449,7 @@ def _search(job, round_, document, coder, plan, search):
     context = round_.context if isinstance(round_.context, dict) else {}
     effort = settings.ANSWER_EFFORT
     request = fable_answers.finder_request(document=document, questions=plan.questions, rows=plan.rows,
-                                           context=context, effort=effort)
+                                           context=context, effort=effort, model=settings.MODEL_ANSWER)
     run = _answer_run(job, round_, ANSWER_FINDER, request, coder, plan.finder_run)
     message = _answer_message(run, search)
     if message is None:
@@ -1458,7 +1465,8 @@ def _search(job, round_, document, coder, plan, search):
     if not proposed:
         return
     request = fable_answers.checker_request(document=document, proposed=proposed, questions=plan.questions,
-                                            rows=plan.rows, context=context, effort=effort)
+                                            rows=plan.rows, context=context, effort=effort,
+                                            model=settings.MODEL_ANSWER)
     run = _answer_run(job, round_, ANSWER_CHECKER, request, coder, plan.checker_run)
     message = _answer_message(run, search)
     if message is None:
@@ -2297,7 +2305,7 @@ def _send(job, round_, purpose, request, coder, *, refused=None):
             request_sha256=request.sha256, request_body=request.stored, contexts=[], state=Run.RESERVED,
             authorization_ref=settings.AUTHORIZATION_REF, requested_by=job.requested_by,
             service_date=_service_date(round_), purpose=purpose, endpoint=coder.endpoint,
-            requested_model=fable_client.MODEL,
+            requested_model=request.params['model'],
             scope={'round': str(round_.pk), 'mode': coder.mode, 'effort': request.params['output_config']['effort'],
                    'worst_usd': pricing.usd(worst), 'worst_basis': 'count' if counted else 'replay',
                    'input_tokens_counted': counted, 'attempts': request.attempts, 'slot': slot})
@@ -2326,7 +2334,7 @@ def _send(job, round_, purpose, request, coder, *, refused=None):
     _fresh_connection()
     # release 4.6 (R46-7): a 400 the account's control count shares is the account's refusal, held with the run
     outcome = account_outcome(coder, outcome, encounter=encounter, round_=round_, purpose=purpose,
-                              effort=request.params['output_config']['effort'])
+                              effort=request.params['output_config']['effort'], model=request.params['model'])
     try:
         with transaction.atomic():
             _finish_run(run, outcome, slot_held=held)
@@ -2370,7 +2378,7 @@ def _worst_case(round_, purpose, request, coder, *, refused=None):
             audit.record(round_.encounter.workspace, 'provider.count_failed', encounter=round_.encounter,
                          round=str(round_.pk), purpose=purpose)
             refused(round_, BUSY)
-    return counted, pricing.worst_case_usd(counted, request.params['max_tokens'], attempts=request.attempts)
+    return counted, pricing.send_worst_case_usd(counted, request)
 
 
 def _counted_input(coder, request):
