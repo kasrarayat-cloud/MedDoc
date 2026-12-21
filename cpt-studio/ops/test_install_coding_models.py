@@ -82,7 +82,12 @@ class DeclaredModelsTests(unittest.TestCase):
     def test_the_one_mapping_is_the_declared_one(self):
         self.assertEqual(install.coding_models_env(), DECLARED)
         self.assertEqual(set(install.CODING_MODELS), set(install.CODING_MODELS_ENV))
-        self.assertEqual(len(set(install.CODING_MODELS_ENV.values())), 9)
+        self.assertEqual(install.CODING_MODELS_ENV, {  # which send each name moves: two that hold one model today too
+            'coder': 'CPT_STUDIO_CODER_MODEL', 'reader': 'CPT_STUDIO_MODEL_READER',
+            'checker': 'CPT_STUDIO_MODEL_CHECKER', 'quote_check': 'CPT_STUDIO_MODEL_QUOTE_CHECK',
+            'specialty_check': 'CPT_STUDIO_MODEL_SPECIALTY', 'document_search': 'CPT_STUDIO_MODEL_ANSWER',
+            'date_reads': 'CPT_STUDIO_MODEL_DATE', 'anesthesia_rounds': 'CPT_STUDIO_MODEL_ANESTHESIA',
+            'answered_rounds': 'CPT_STUDIO_MODEL_ANSWERED'})
 
     def test_only_a_tested_send_is_off_claude_fable_5_2(self):
         self.assertEqual({name for name, model in install.coding_models_env().items() if model != FABLE}, TESTED)
