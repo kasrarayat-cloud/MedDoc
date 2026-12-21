@@ -46,7 +46,6 @@ from django.core.exceptions import ImproperlyConfigured
 
 from . import audit, customer, jobs, models, pagecheck
 from .fable import BUSY, FAILED, UNAVAILABLE, UNKNOWN, UNREADABLE
-from .fable import client as fable_client
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 
@@ -118,6 +117,7 @@ def _kept(round_, request):
     check's _kept). A Resume, a requeue and a later round asking about the same quotes on the same pages reuse it, and
     an install between the two that moves the check to another model buys no second reading and sends none again that
     may have been billed (the refutation's A3 and B-1, D1260)."""
+    from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
     same = [hashlib.sha256(fable_client.canonical({**request.stored, 'model': model})).hexdigest()
             for model in settings.CODER_MODELS]
     return (Run.objects.filter(revision_id=round_.revision_id, purpose=PURPOSE, request_sha256__in=same)

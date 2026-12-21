@@ -1492,8 +1492,9 @@ gave the earlier pair, from B2 on.
   is coded as the practice's own, so on `claude-opus-5-6`, whatever it holds.
 - A send that stays on `claude-fable-5-2` reserves up to 14% more than release 4.8's
   did: its one possible second attempt is reserved at the dearest model that may serve
-  it. A document of some 350,000 tokens or more can meet its ceiling in an answered
-  round that release 4.8 would have finished.
+  it. A document of some 350,000 tokens or more whose first round Claude Fable 5.2
+  also read (coded before the install, or an anesthesia record) can meet its ceiling
+  in an answered round that release 4.8 would have finished.
 - A stored run that a fallback model served is priced at that model's own rates, where
   release 4.8 priced it at Fable's. Every other stored run keeps its cost.
 
