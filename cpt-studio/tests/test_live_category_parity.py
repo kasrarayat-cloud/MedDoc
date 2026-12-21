@@ -2,8 +2,8 @@
 check's, CMS's base units, CPT Studio's reason first on a code row (S2's R3-CLIN-5), the reports' @5 and the Excel file's
 columns O to R - are an anesthesia round's alone. For a round of any of the six live categories (gastroenterology,
 neurosurgery, orthopedic-surgery, vascular-surgery-vein, bariatrics-weight-loss, ophthalmology-eyes) every customer
-surface is main 09dee0ef's for the same round. Each is rendered here twice - by main 09dee0ef's own modules
-(tests/support/main_09dee0ef.py: vendored, each pinned by its git blob id) and by this branch's - and compared:
+surface is main 78d6f6b0's for the same round. Each is rendered here twice - by main 78d6f6b0's own modules
+(tests/support/main_78d6f6b0.py: vendored, each pinned by its git blob id) and by this branch's - and compared:
 - the draft and the approved PDF (their format labels included), the approved report's Excel file, record.json, the
   document's bundle (its zip, built in memory) and the practice export (every file of it): byte for byte;
 - the API's payload of the document (customer.encounter_json, which GET /api/encounters/<id> serves as JsonResponse) and
@@ -12,7 +12,7 @@ surface is main 09dee0ef's for the same round. Each is rendered here twice - by 
   code allows: the customer contract's closed world lists every key on every code row
   (ops/verification/customer-contract.json), and tests/test_anesthesia_surfaces.py, unchanged, holds the three null on a
   GI round's rows;
-- the page: tests/frontend/main_parity.test.cjs draws every customer fixture with main 09dee0ef's app.js and this
+- the page: tests/frontend/main_parity.test.cjs draws every customer fixture with main 78d6f6b0's app.js and this
   branch's and compares the markup byte for byte.
 
 The rounds, in a practice of each live category: a DX round as combine stores one (release 3: its diagnoses, pointers,
@@ -35,11 +35,21 @@ PDF content, so a PDF main's own exports.create made of an anesthesia round - re
 made again here, never answered as current; every other round's state carries no mark, and main's PDF of a live
 category's round is answered again as main answers it (AnesthesiaReportStateTests).
 
-Re-aimed by the merge of main's release 4.7 into the anesthesia build (the lead's D1180): the oracle is main 09dee0ef's
-code (release 4.7 - its code rows' page_note carries 'reads', its review page a second-reading line), where it was main
-2a9ff087's (release 4.6 with eyes); so a live category's round is held to main's surfaces as main now is, and a PDF
-main's own exports.create makes of an anesthesia round is release 4.7's - the release a switch-back from the anesthesia
-build returns to.
+Re-aimed by the merge of main's release 4.7 into the anesthesia build (the lead's D1180): the oracle became main
+09dee0ef's code (release 4.7 - its code rows' page_note carries 'reads', its review page a second-reading line), where
+it was main 2a9ff087's (release 4.6 with eyes); so a live category's round was held to main's surfaces as main then
+was, and a PDF main's own exports.create makes of an anesthesia round is release 4.7's - the release a switch-back
+from the anesthesia build returns to.
+
+Re-aimed again by main's model words (#1590, main 78d6f6b0; the verifier's F3, the lead's D1222): the oracle is main
+78d6f6b0's code - release 4.7 with every field the coding review writes through the vendor-name filter (a code row's
+modifiers; a diagnosis's code of no ICD-10-CM shape, wherever it is repeated) -, where it was main 09dee0ef's, which
+served those fields as written. An oracle left there held this branch's filtered surfaces to release 4.7's unfiltered
+ones and passed only because no round here named a vendor: the vendor-name round (vendor_kind) names one - L1's
+modifiers '59' and 'per Claude', which main and this branch serve as '59' and 'per the system' - and fails against
+main 09dee0ef's oracle. The model words move nothing a report's state marks (customer.report_state is the same code
+on both) and nothing a round naming no vendor prints, so main's exports.create still makes release 4.7's PDF of an
+anesthesia round (AnesthesiaReportStateTests).
 
 Synthetic data only; nothing is sent.
 """
@@ -64,7 +74,7 @@ from studio import customer, exports, jobs, models, physician_report, physician_
 from studio.fable import prompts
 from studio.fable import result
 from tests.support import coding as f
-from tests.support import main_09dee0ef as main
+from tests.support import main_78d6f6b0 as main
 from tests.support import rounds as r
 
 NOW = datetime(2026, 12, 20, 9, 30, tzinfo=dt_timezone.utc)
@@ -131,6 +141,17 @@ def anesthesia_kind():
     return 'anesthesia round', rows, out, {**DX_CONTEXT, jobs.ANESTHESIA_KEY: jobs.ANESTHESIA_MODE}
 
 
+def vendor_kind():
+    """A round coded with ICD-10 off whose model-written field names a vendor (the verifier's F3, the lead's D1222):
+    L1's modifiers as the coding review wrote them, '59' and 'per Claude', which every surface of main 78d6f6b0 (the
+    model words, #1590: customer._modifiers) shows as '59' and 'per the system'; L2 a line that names none."""
+    rows = [r.row('45385', 'ready', reason='A 6 mm sigmoid polyp was removed by cold snare.',
+                  modifiers=['59', 'per Claude'], line='L1'),
+            r.row('45380', 'needs_review', reason='A biopsy is documented.', line='L2')]
+    extra = {'questions': [], 'problems': [], 'diagnoses': None}
+    return 'vendor-name round', rows, extra, PLAIN_CONTEXT
+
+
 def plain(test, payload):
     """``payload`` (an API payload, or a {'codes': [...]}) with the three keys set aside from each code row, each
     asserted null there first."""
@@ -147,7 +168,7 @@ def same(test, ours: bytes, theirs: bytes, what: str):
     if ours == theirs:
         return
     at = next((n for n, (a, b) in enumerate(zip(ours, theirs)) if a != b), min(len(ours), len(theirs)))
-    test.fail(f"{what} is not main 09dee0ef's: {len(ours)} bytes against {len(theirs)}, first difference at byte {at}: "
+    test.fail(f"{what} is not main 78d6f6b0's: {len(ours)} bytes against {len(theirs)}, first difference at byte {at}: "
               f'{ours[max(0, at - 60):at + 60]!r} against {theirs[max(0, at - 60):at + 60]!r}')
 
 
@@ -238,9 +259,9 @@ class LiveCategoryCase(TestCase):
 
 
 class OracleTests(LiveCategoryCase):
-    """The oracle is main 09dee0ef's own code, so a comparison with it is never a comparison with this branch."""
+    """The oracle is main 78d6f6b0's own code, so a comparison with it is never a comparison with this branch."""
 
-    def test_the_oracle_is_main_09dee0efs_own_files_and_code(self):
+    def test_the_oracle_is_main_78d6f6b0s_own_files_and_code(self):
         for name, blob in main.BLOBS.items():
             with self.subTest(name=name):
                 self.assertEqual(main.git_blob_id((main.FIXTURES / f'{name}.txt').read_bytes()), blob)
@@ -262,11 +283,11 @@ class OracleTests(LiveCategoryCase):
         self.assertIs(loaded['physician_report'].customer, loaded['customer'])
         self.assertIs(loaded['physician_xlsx'].physician_report, loaded['physician_report'])
         self.assertIs(loaded['record_bundle'].customer, loaded['customer'])
-        self.assertEqual(loaded['customer'].code_json.__code__.co_filename, 'main-09dee0ef studio/customer.py')
+        self.assertEqual(loaded['customer'].code_json.__code__.co_filename, 'main-78d6f6b0 studio/customer.py')
 
 
 class LiveCategoryParityTests(LiveCategoryCase):
-    """Every live category's round, on every customer surface, is main 09dee0ef's (module docstring)."""
+    """Every live category's round, on every customer surface, is main 78d6f6b0's (module docstring)."""
 
     def assert_main(self, enc, round_, membership, user, what):
         mine, main_ = surfaces(ours(), enc, round_, membership, user), surfaces(theirs(), enc, round_, membership, user)
@@ -303,14 +324,44 @@ class LiveCategoryParityTests(LiveCategoryCase):
             with self.subTest(category=slug, surface='the practice export'):
                 self.assert_practice_export_is_main_s(ws)
 
-    def assert_practice_export_is_main_s(self, ws):
+    def test_a_live_category_s_round_whose_model_written_field_names_a_vendor_is_main_s_on_every_surface(self):
+        # the verifier's F3 (the lead's D1222): main moved by #1590 (the model words: every model-written field passes
+        # the vendor-name filter), so a live category's round is held to main 78d6f6b0's surfaces - an oracle still at
+        # main 09dee0ef serves L1's modifiers as written, ['59', 'per Claude'], where this branch serves
+        # ['59', 'per the system'], and fails here on GET's code rows
+        kind = vendor_kind()
+        for slug in LIVE:
+            ws, owner, membership = self.practice(slug)
+            with self.subTest(category=slug, round=kind[0]):
+                enc, round_ = self.document(ws, owner, kind)
+                self.assertIsNone(jobs.round_anesthesia(round_))  # no anesthesia mark: a live category's round
+                # the case is what it says: the stored row names a vendor, and the page's code rows never show it
+                self.assertEqual(next(row for row in round_.codes if row['line'] == 'L1')['modifiers'],
+                                 ['59', 'per Claude'])
+                client = Client()
+                client.force_login(owner)
+                response = client.get(f'/api/encounters/{enc.pk}')
+                self.assertEqual(response.status_code, 200)
+                served = response.json()['codes']
+                self.assertEqual(next(row for row in served if row['line'] == 'L1')['modifiers'],
+                                 ['59', 'per the system'])
+                self.assertNotIn(b'Claude', JsonResponse({'codes': served}).content)
+                # the code rows GET serves first (the field the model words filter), then every surface
+                main_codes = main.module('customer').encounter_json(enc, membership, now=NOW, user=owner)['codes']
+                same(self, JsonResponse(plain(self, {'codes': served})).content,
+                     JsonResponse({'codes': main_codes}).content, f"{slug}, {kind[0]}: GET's code rows")
+                self.assert_main(enc, round_, membership, owner, f'{slug}, {kind[0]}')
+            with self.subTest(category=slug, round=kind[0], surface='the practice export'):
+                self.assert_practice_export_is_main_s(ws, documents=1)  # the practice's one document, its record.json
+
+    def assert_practice_export_is_main_s(self, ws, documents=3):
         with tempfile.TemporaryDirectory() as parent:
             mine = record_bundle.export_practice(ws, Path(parent) / 'branch', now=NOW)
             main_ = main.module('record_bundle').export_practice(ws, Path(parent) / 'main', now=NOW)
             self.assertEqual(mine, main_)
             ours_, theirs_ = files_of(Path(parent) / 'branch'), files_of(Path(parent) / 'main')
             self.assertEqual(sorted(ours_), sorted(theirs_))
-            self.assertGreaterEqual(len([name for name in theirs_ if name.endswith('/record.json')]), 3)
+            self.assertGreaterEqual(len([name for name in theirs_ if name.endswith('/record.json')]), documents)
             for name, data in theirs_.items():
                 same(self, ours_[name], data, f'the practice export: {name}')
 
@@ -399,7 +450,7 @@ class AnesthesiaRoundControlTests(LiveCategoryCase):
 
 class ExcelWorldsTests(LiveCategoryCase):
     """The approved Excel file's gate holds each writer's closed world (physician_xlsx.problems, the lead's D1152):
-    main 09dee0ef's A to N for every report but an anesthesia round's, A to R for that one - the round's own writer when
+    main 78d6f6b0's A to N for every report but an anesthesia round's, A to R for that one - the round's own writer when
     the caller names it (exports.render_xlsx), else the world the file's used range names - and nothing of the other."""
 
     def files(self):
@@ -479,7 +530,7 @@ class PageParityTests(SimpleTestCase):
     (tests/test_frontend.py BrowserLogicTests) - every test it declares passed, none skipped or todo, the two
     comparisons among them by name."""
 
-    def test_every_fixture_is_drawn_as_main_09dee0ef_draws_it(self):
+    def test_every_fixture_is_drawn_as_main_78d6f6b0_draws_it(self):
         node = shutil.which('node')
         if node is None:
             self.skipTest('node is not installed; the page parity test needs it')
@@ -494,8 +545,8 @@ class PageParityTests(SimpleTestCase):
         self.assertGreaterEqual(declared, 4)
         self.assertEqual((total('fail')[-1:], total('skipped')[-1:], total('todo')[-1:]), ([0], [0], [0]))
         self.assertEqual(total('pass')[-1:], [declared])
-        for name in ("every customer fixture's review page is main 09dee0ef's, byte for byte \\(D1152\\)",
-                     "every code row and every line's review-dialog detail is main 09dee0ef's, byte for byte "
+        for name in ("every customer fixture's review page is main 78d6f6b0's, byte for byte \\(D1152\\)",
+                     "every code row and every line's review-dialog detail is main 78d6f6b0's, byte for byte "
                      "\\(D1152\\)"):
             self.assertRegex(done.stdout, rf'(?m)^ok \d+ - {name}$')
 
@@ -507,7 +558,8 @@ class AnesthesiaReportStateTests(LiveCategoryCase):
     round (export@4: no minutes, no anesthesia details, no CPT Studio reasons) is made again here, never answered as the
     current report, while this release's own copy is answered again while it is current. The refutation's probe
     (build/s8/act/test_zz_lens_an8_probe.py.txt, LensReportReuseProbe) kept as a regression test: release 4.7's web is
-    main 09dee0ef's own exports.create (tests/support/main_09dee0ef.py). Every other round's state is main's - no
+    main's own exports.create (tests/support/main_78d6f6b0.py: release 4.7's with the model words, which move nothing
+    a report's state marks - module docstring). Every other round's state is main's - no
     mark -, so a live category's PDF main made is answered again here as main answers it; and an Excel file carries
     no mark (its writer decides it, D-X-29)."""
 

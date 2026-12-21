@@ -145,12 +145,13 @@ NOT_THE_TREES_OWN_FILES = {'.git', '__pycache__', 'node_modules', 'staticfiles',
 SEALED_FOLDERS = {'acceptance-a1'}
 # Records that name release 1's build because they record it, never a copy of the value: the decisions log, synced from
 # the working log, which names release 1's build where it was decided (refutation round 1, compat[1]); as release 1's
-# install declaration, outside this tree, is left as written. And main 09dee0ef's own customer.py and app.js, vendored
-# as the lead's D1152 oracles (tests/support/main_09dee0ef.py, each pinned by its git blob id; re-aimed from main
-# 2a9ff087's by the merge of release 4.7, the lead's D1180): they name release 4.7's build, the build before this one,
-# because they are release 4.7's code.
-RECORDS = {'docs/gemini-migration/DECISIONS.md', 'tests/fixtures/main-09dee0ef/customer.py.txt',
-           'tests/fixtures/main-09dee0ef/app.js.txt'}
+# install declaration, outside this tree, is left as written. And main 78d6f6b0's own customer.py and app.js, vendored
+# as the lead's D1152 oracles (tests/support/main_78d6f6b0.py, each pinned by its git blob id; re-aimed from main
+# 2a9ff087's by the merge of release 4.7, the lead's D1180, and from main 09dee0ef's by main's model words, #1590, the
+# lead's D1222): they name release 4.7's build, the build before this one, because they are release 4.7's code - the
+# model words kept its build.
+RECORDS = {'docs/gemini-migration/DECISIONS.md', 'tests/fixtures/main-78d6f6b0/customer.py.txt',
+           'tests/fixtures/main-78d6f6b0/app.js.txt'}
 # Every file that holds a copy of the value: RELEASE-2-SPEC section 7's table, and the two copies release 2 added
 # outside it (ARCHITECTURE.md's client-version paragraph; the session-news browser test's own header), which release 3
 # lists (FEATURES-SPEC section 7, D-X-43): with this module, the 22 files git grep -l named at release 3's branch point
