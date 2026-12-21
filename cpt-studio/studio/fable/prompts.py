@@ -169,6 +169,85 @@ _with_official); the texts are unchanged for it. The reader's "index_entry" - th
 was coded from, for an Index lookup - was asked for and taken out again: the lookup is deferred from release 4.1 (the
 lead's D592, after the mandatory refutation), so READER_SYSTEM_DX's JSON is the classes' text again.
 
+Ruling R1 (the owner's D960; the anesthesia build's S2, its plan's sections 4 and 5): READER_SYSTEM_ANES and
+CHECKER_SYSTEM_ANES, the texts a round marked 'anesthesia@1' is sent in place of the DX pair (studio.jobs: the round's
+own mark, on every path that codes a round), each the matching DX text rebuilt at import by checked
+replacement (anchored: every anchor found exactly once, or the import fails) - the plan's A1-A8 in its words and, for
+the checker, A1-A8 as checks and its base-units sentence; and the output contract their JSON shapes give (each reader
+code and missed code carries an "anesthesia" block, each review a "correct_anesthesia"), read by studio.fable.result.
+The DX texts and every constant they read are unchanged, so every other round's requests stay byte-identical. The
+section at the end of this module says what each text replaces and where each new paragraph stands. S2's clinical
+refutation amended both texts before any paid read was sent, so they stay 'anesthesia@1' (the lead's decisions, D1055
+among them): A1 scoped to the anesthesia code and its details, its provider the role of the clinician a line is for, as
+the record names them; the reader's needs_answer meaning carrying A5's exception, said once; one sentence listing each
+code once with the two-provider exception, which A5 no longer repeats; the checker disputing a pricing modifier that
+rests on direction facts the office has not answered, never a role the record names; minutes a number in both shapes;
+and no example in the reader's document_kind. S2's second clinical refutation amended them again, still before any paid
+read, so they stay 'anesthesia@1' (the lead's Clarification 2, D1055 and D1056), each change by checked replacement of
+S2's words: any trainee's part joins A5's facts the office answers, in both texts, and no provider value is a
+trainee's; A1 and the checker's agree sentence say that the anesthesia code is chosen from the procedure done and where,
+which the note of the procedure sent with the record may show, while the anesthetic, its times and the role of the
+clinician come only from the anesthesia record; and A8, in both texts, says minutes are a whole number on a line paid by
+anesthesia time and null on any other line, the shapes keeping their number. S2's third clinical re-attack amended
+them once more (R3-CLIN-1, the lead's D1057), by checked replacement of the second repair's words: the facts the office
+answers are one named set, the direction facts, named in full once in each text, in A5, and every other sentence that
+refers to them - the reader's needs_answer meaning, the checker's pricing-modifier check - refers to that whole set by
+its name, so no sentence lists a subset and each of the four gets the same order. They stay 'anesthesia@1' by the
+lead's decision (D1057): pair A is paid on b3625ffa's texts, and the lead records which revision each paid read used.
+S2's fourth repair amended them again, by checked replacement of the third repair's words: A8's last sentence, in both
+texts, names the section markers' words exactly as the texts' marker formats write them - the seven, read from the
+marker constants and written out in no string of this module (release 4.7's section-word rule) - and says that no
+analysis line, bullet, label or heading may begin with one in any letter case, even after a dash, a number, a bullet or
+emphasis, unless the line is that marker itself (D1060: pair A's c1t answered round, whose checker began a bullet with
+"Line", which the section reader reads as a marker-like line that is no marker, so every diagnosis of that round went to
+a person - the reader is unchanged); and A3's example of another event leaves the reader's text (R4-CLIN-4; the
+checker's matching check names none). They stay 'anesthesia@1' by the lead's decision: the version is fixed at the first
+install, and no anesthesia@1 round persists anywhere.
+S2's fifth repair amended A8's last sentence once more, in both texts, by checked replacement of the fourth
+repair's words (R5-CLIN-2; the lead's D1072, the rulings' Clarification 4): it also names the shared section
+reader's other marker-like leads - a longer word that begins with a section marker's word and is followed by a
+line label, and "Diagnosis" followed by a line label or a number - and says none may begin a line even after a
+list letter or any other mark (the fifth re-attack: each such line, inserted into pair A's c1t round 1, left its
+diagnosis sections unread - the reader is unchanged). No example is given, and they stay 'anesthesia@1' until
+the first install.
+S2's sixth repair replaced that sentence, in both texts, by one checked replacement of the fifth repair's words
+(R6-CLIN-1 and R6-CLIN-2; the lead's D1088, the rulings' Clarification 5 - a principle, not a list of forms, the
+owner's D324): each re-attack had found another lead the shared section reader takes for a marker, and each named
+form left the next one open. It now says that every analysis line is a full sentence that begins with an ordinary
+word, never a heading or a label (a word or an abbreviation followed by a colon, a period or a bracket), and that
+no line begins with a section marker's word, named as before, or with "Diagnosis", in any letter case and after
+any mark, unless the line is that marker itself. It lists no lead form and gives no example; the reader is
+unchanged, and a line it still takes for a marker keeps failing closed (the round's diagnoses go to a person).
+They stay 'anesthesia@1' until the first install.
+S2's seventh repair gave that sentence back the fifth repair's longer-word clause, in both texts, by one
+checked replacement of the sixth repair's words (R7-CLIN-1; the lead's D1093, the rulings' Clarification 6):
+the sixth repair's sentence had dropped it, and a full sentence beginning with a longer word that begins with a
+section marker's word is still taken for a marker by the shared section reader (the seventh re-attack: each
+such line, inserted into pair A's c1t round 1, left its diagnosis sections unread). It now says that no line
+begins with a section marker's word, named as before, with a longer word that begins with one, or with
+"Diagnosis", in any letter case and after any mark, unless the line is that marker itself. It lists no lead
+form and gives no example, and the reader is unchanged. The text chase ends there (Clarification 6): a line the
+reader still takes for a marker that the texts do not plainly forbid keeps failing closed (the round's
+diagnoses go to a person), a known limit measured on the paid pair B. They stay 'anesthesia@1' until the
+first install.
+S2's eighth repair made that sentence speak of analysis lines only, in both texts, by one checked replacement
+of the seventh repair's words (the lead's D1096, the rulings' Clarification 7): read literally, its "no line
+begins with a section marker's word, with a longer word that begins with one, or with "Diagnosis"" also
+covered the final JSON's own keys - "missed_codes", "missed_diagnoses", the diagnosis keys -, and a model
+renaming a key to obey it would silently drop what that key carries (the eighth re-attack). It now says "no
+analysis line begins"; nothing else in the sentence or in either text moves, and the JSON's form is unchanged.
+They stay 'anesthesia@1' until the first install.
+S8's repair (the lead's D1176 (6), the rulings' Clarification 11) states neuraxial labor analgesia's time, once
+in each text, by one checked replacement of the eighth repair's words in each: S7's paid pair G failed on a labor
+epidural whose coder summed the anesthesiologist's four face-to-face visits where the record documents the labor
+analgesia care from its start to its end - A3's rule for every other anesthetic read on a labor record. After A3's
+rule in the reader, and after the time check's in the checker - one constant both read -, each text now says that
+for neuraxial labor analgesia the anesthesia time is the continuous labor analgesia care the record documents, from
+its start to its end, never only the face-to-face visits within it, whose minutes the line's reason gives too, and
+that no payer's cap is applied to it: payer time methods and caps are payer rules, for later (R3 (b), (f)). A3's
+rule for every other anesthetic - the sum of the continuous segments, a gap not counted - is unchanged. It names no
+payer, cap, number, modifier, code or example. They stay 'anesthesia@1' until the first install (Clarification 4).
+
 The section-word sentence (2026-12-19; the lead's D1129, after the anesthesia texts' D1060): the shared section
 reader (studio.fable.result, D-X-83 - fail-closed, and unchanged) reads a line of an answer that begins with a
 section marker's word, in any letter case and after any mark, as marker-like, and one that is no marker of the
@@ -185,6 +264,15 @@ out of its reach (the anesthesia texts' D1096). Release 2's texts hold none of i
 off is never read by the fail-closed reader). The reader is as strict as it was, so a line the sentence does not
 forbid that the reader still takes for a marker keeps failing closed - a person reviews that round's diagnoses.
 tests/test_section_words.py holds the named words to the reader's own.
+
+The merge of main's release 4.7 into the anesthesia build (2026-12-20; the lead's D1180, on D1153's CLIN-2): each
+anesthesia text is built on its DX text, so each would carry the section-word sentence too, beside its own principle
+(A8's last sentence, the rulings' Clarifications 5 to 7) - the rule stated twice, in two forms. The branch merged
+second decides it: the anesthesia texts keep their own principle and leave the general sentence out, deliberately, by
+one checked replacement each, applied first (_GENERAL_SECTION_WORDS, anchored: found exactly once in its DX text at
+import, or the import fails). So READER_SYSTEM_ANES and CHECKER_SYSTEM_ANES are byte for byte the texts S8's repair
+left - still 'anesthesia@1' (Clarification 4) - and their request pins do not move, while both DX texts carry the
+sentence as release 4.7 ships them.
 """
 from __future__ import annotations
 
@@ -559,3 +647,398 @@ def checker_instruction_dx(context: dict, listing: dict, facts: str = '', releas
     if release:
         text += f'\n\n{release}'
     return text + '\n\nCheck it against the document.'
+
+
+# --- the anesthesia texts (ruling R1, the owner's D960; the anesthesia build plan, sections 4 and 5) --------------------
+# A round made in an anesthesia workspace with ICD-10 on ('anesthesia@1', studio.jobs.round_anesthesia) is sent these two
+# texts in place of the DX pair. Each is the matching DX text rebuilt by checked replacement (anchored): every anchor is
+# found exactly once, at import - a DX text that loses or repeats one fails the import, never an anesthesia text that
+# silently kept a DX sentence - and every DX sentence the plan does not name is kept, in its place. The DX texts and every
+# constant they read (_ASK, _CLAIM, _OFFICE, _DIAGNOSIS, _LINK, _INTERPRETATION) are untouched, so every other round's
+# requests stay byte-identical (tests/test_request_identity.py). The shared sentences the plan names are replaced, never
+# added to: the reader's "(a procedure report or visit note)" sentence by A1; _ASK's release sentence by A5, which
+# carries its own exception, so there are never two opposite orders; _CLAIM by A7; and the reader's "List each code
+# once." by one sentence that also carries the exception for two anesthesia providers who each bill the anesthetic (the
+# lead's decision on S2's own deviation: no rule said twice, so A5 no longer says it). A2, A3, A4 and A6 are a paragraph
+# of their own after the interpretation paragraph, before the ICD-10-CM one (the DX texts' place for a new paragraph),
+# and A8 one after the JSON shape. A1-A8 are the plan's words, character for character, but A1 and A5 as S2's clinical
+# refutation amended them; the checker's are A1-A8 rewritten as checks - A5's and A7's reach it as the shared constants
+# reach CHECKER_SYSTEM_DX, with A5's direction facts also a check - and the plan's base-units sentence, word for word:
+# the CMS facts may give base units (the build's S4), and the text is final now, so they need no anesthesia@2.
+# S2's clinical refutation (the lead's decisions; made before any paid read was sent, so the texts stay 'anesthesia@1'):
+# - S2-CLIN-2: the reader's needs_answer status meaning carries A5's exception - for the direction facts a line needs an
+#   answer until the office answers them - so the reader's A5 ends at its question and the order is said once; by
+#   checked replacement in the reader alone (READER_SYSTEM_DX's meaning, and the checker, which has none, as they were);
+# - S2-CLIN-3 (the lead's D1055): a block's provider is the role of the clinician the line is for, as the record names
+#   them; who personally performed, directed or supervised, and the concurrency, are the office's answers, never read
+#   from the record - so A1, the shape's provider and the checker's agree and disagree sentences say so, and the checker
+#   disputes a pricing modifier resting on direction facts the office has not answered, never a role the record names;
+#   the assistant's value is written out ('anesthesiologist_assistant'), so no value reads like a modifier's letters;
+# - S2-CLIN-4: both shapes write minutes as a number, unquoted, as the DX shape writes its numbers (the parser reads a
+#   JSON integer or ASCII digits, studio.fable.result.anesthesia_block);
+# - S2-CLIN-5: A1 is scoped to the anesthesia code and its details; the diagnosis rules stay as they are;
+# - the reader's document_kind gives no example (the DX shape's stays in READER_SYSTEM_DX).
+# No sentence here names a modifier, a code or an example (house style, as release 4.1's), but A3's own "such as", which
+# the plan gives - and which S2's fourth repair takes out of the text the reader is sent (R4-CLIN-4, below); the
+# section-word sentence names the section markers' words, the texts' own markers, one of which (DX) has a modifier's
+# shape and is none. Fable decides every code: nothing here is a code list, a rule table or a routing by code (D358, D568;
+# tests/test_no_rule_engine.py), and a change to either text once a paid read has been sent makes 'anesthesia@2'
+# (ruling R1).
+
+# The output contract (the plan's section 5): the block each reader code and each missed code carries under
+# ANESTHESIA_BLOCK, and each review under CORRECT_ANESTHESIA, its fields in this order, each taking the values given here
+# (the texts' JSON shapes are built from them, and studio.fable.result.anesthesia_block reads the block against them).
+# No output schema is sent: citations cannot be combined with structured outputs, so result.py does the checking.
+# ANESTHESIA_BLOCK is the JSON field's name, which the plan gives the same word as the category's slug: it is never
+# compared with a slug, and the category is read by studio.features.anesthesia_for alone (tests/test_features.py).
+ANESTHESIA_BLOCK = 'anesthesia'
+CORRECT_ANESTHESIA = 'correct_anesthesia'
+ANESTHESIA_FIELDS = ('kind', 'provider', 'add_on_to', 'date', 'segments', 'minutes', 'physical_status', 'mode',
+                     'procedure')
+ANESTHESIA_KINDS = ('time', 'no_time', 'qualifying', 'separate')
+# the role of the clinician a line is for, as the record names them (S2-CLIN-3, the lead's D1055): never who personally
+# performed, directed or supervised, which is the office's answer (ruling R3 (e)); the assistant's value written out.
+# S2's second clinical refutation, R2-CLIN-3 (the lead's Clarification 2): no line is ever for a trainee, so 'resident'
+# and 'student' are no values - a trainee's part is the office's answer (A5) - and a block naming either does not read
+ANESTHESIA_PROVIDERS = ('anesthesiologist', 'crna', 'anesthesiologist_assistant', 'not_documented')
+ANESTHETIC_MODES = ('general', 'spinal', 'epidural', 'peripheral_block', 'mac', 'other', 'not_documented')
+# an anesthesia round's listing: each line also carries its block as the reader wrote it (the plan's section 5: the
+# checker's listing gains the block)
+LISTING_KEYS_ANES = LISTING_KEYS_DX + (ANESTHESIA_BLOCK,)
+# the block as both texts' shapes give it: the provider described as that role (S2-CLIN-3), and minutes a number written
+# unquoted, as the DX shape writes its numbers (S2-CLIN-4)
+_PROVIDER_ROLE = 'the role of the clinician this line is for, as the record names them'
+_ANESTHESIA_SHAPE = ('{"kind": "' + ' | '.join(ANESTHESIA_KINDS) + '", "provider": "' + _PROVIDER_ROLE + ': '
+                     + ' | '.join(ANESTHESIA_PROVIDERS) + '", "add_on_to": "L<n> or null", "date": "YYYY-MM-DD or null", '
+                     '"segments": [{"start": "HH:MM", "stop": "HH:MM"}], "minutes": 1, "physical_status": "as written, or '
+                     'null", "mode": "' + ' | '.join(ANESTHETIC_MODES) + '", "procedure": {"quote": "exact words from the '
+                     'document", "page": 1}}')
+
+# A1-A8 and the base-units sentence, the plan's words character for character (BUILD-PLAN-v1.md, section 4) - but A1
+# and A5 as S2's clinical refutation amended them, by the lead's decisions: A1's second sentence scoped to the anesthesia
+# code and its details (S2-CLIN-5), its provider the role of the clinician the line is for, as the record names them
+# (S2-CLIN-3, D1055); A5 without its last sentence, which the reader's once sentence carries (no rule said twice)
+_A1 = ("You will receive one document as the original file: an anesthesia record, sometimes with the note of the "
+       "procedure it was for. Take the anesthesia code and its details only from the anesthesia record: the "
+       "anesthetic, its times and the role of the clinician each line is for, as the record names them. A procedure "
+       "note alone, or a record of sedation given by the doctor doing the procedure, is not one: list no anesthesia "
+       "code from it, and say in documentation_problems what is missing.")
+_A2 = ("Choose the anesthesia code from the procedure done and where, by the code descriptors: the specific code first, a "
+       "body region's not-otherwise-specified code before the general unlisted one. One anesthetic gets one anesthesia "
+       "code, and an add-on only with its primary. When several procedures shared one anesthetic, list every code you "
+       "considered: the one the rules choose as the line, each other as not_supported, naming its procedure.")
+_A3 = ("Read each anesthesia time exactly as written; never construct or round one, or take it from another event such "
+       "as the end of surgery or arrival in recovery. Anesthesia time is the sum of the continuous segments the record "
+       "documents, each with its own start and stop; a gap is not counted. A missing, unclear or inconsistent time, or "
+       "an unexplained gap, is a question.")
+_A4 = ("Report physical status and emergency status only as the anesthesia provider wrote them; never derive them from "
+       "diagnoses, the hour or the kind of procedure. Report a qualifying circumstance only when the record documents "
+       "what it needs, on a line of its own. Say in the reason whether this claim's payer pays it, or that it depends on "
+       "the payer.")
+_A5 = ("Once the office has nothing to add, decide it yourself and don't ask it again, except who personally performed, "
+       "directed or supervised the anesthesia, the most cases directed at once across all patients and payers, and "
+       "whether every condition of medical direction was met: never read these from the record, even when it seems to "
+       "say; ask them in one question, and a line that depends on them needs an answer until the office answers.")
+_A6 = ("Report a block, catheter, line or echocardiogram apart from the anesthesia only for the purpose the record "
+       "documents and as the anesthetic mode allows; one that is part of the anesthetic or its monitoring is not "
+       "reported. When its purpose, who placed it, whether the surgeon asked for it or whether the anesthetic depended "
+       "on it is not written, ask.")
+_A7 = ("Bill what each anesthesia provider did, on that provider's own line, as the coding rules say, never by what a "
+       "code pays. When the insurance is not given, ask the payer before final modifiers. Name in each reason the rule "
+       "you rely on and its year, and say when it is one payer's or contractor's.")
+_A8 = ("On a line paid by anesthesia time, give its minutes in its anesthesia details and leave units null. Write "
+       "modifiers in claim order: the pricing modifier first, then informational ones, physical status last. Begin no "
+       "analysis line with a section marker's word unless it is the marker.")
+_BASE_UNITS = ("For a Medicare claim the facts may give CMS's base units for codes on the lines: check that one "
+               "anesthetic carries the listed code with the highest, and say which you compared; base units are never "
+               "a line's units.")
+# the DX sentences A1 and A5 replace (the plan's section 4: replaced, never added to) - _ASK's release sentence read
+# from _ASK itself, from its first words to its full stop, never written here a second time (the owner's sentences have
+# one literal each: tests/test_r3_dx_prompts.py)
+_DOCUMENT_SENTENCE = "You will receive one document (a procedure report or visit note) as the original file."
+_RELEASE_SENTENCE = _ASK[_ASK.index('Once the office has nothing to add,'):
+                         _ASK.index("don't ask it again.") + len("don't ask it again.")]
+# the reader's "List each code once.", and the one sentence that carries it with the exception for two anesthesia
+# providers who each bill the anesthetic (the lead's decision on S2's own deviation)
+_ONCE_SENTENCE = ' List each code once.'
+_ONCE_SENTENCE_ANES = (' List each code once, except that when two anesthesia providers each bill the anesthetic, its '
+                       'anesthesia code is listed once for each, on lines of their own.')
+# S2-CLIN-2, in the reader alone: its needs_answer meaning from the release on - anchored on its end, so the seven words
+# before it stay READER_SYSTEM_DX's own (tests/test_r3_dx_prompts.py: no other constant holds them) - carrying A5's
+# exception; and A5's clause that said it, which the reader's A5 no longer holds (one order, said once)
+_NEEDS_ANSWER_END = 'nothing to add; the questions'
+_NEEDS_ANSWER_END_ANES = ('nothing to add - or, for who personally performed, directed or supervised the anesthesia, the '
+                          'most cases directed at once and whether every condition of medical direction was met, until '
+                          'the office answers them; the questions')
+_A5_ORDER = ', and a line that depends on them needs an answer until the office answers.'
+# the reader's document_kind: the DX shape's example, and the neutral words in its place
+_DOCUMENT_KIND = "\"short description, for example 'EGD and colonoscopy procedure report'\""
+_DOCUMENT_KIND_ANES = '"short description of the document"'
+# S2's second clinical refutation (the lead's Clarification 2, D1055 and D1056; made before any paid read was sent, so
+# the texts stay 'anesthesia@1'): each change an (anchor, replacement) applied by anchored() to the words above - A1,
+# A5, A8 and the checker's checks as S2's first refutation left them - every anchor found exactly once at import:
+# - R2-CLIN-3: A5's facts the office answers, never read from the record, add any trainee's part - in both texts,
+#   through A5, and said there alone (the reader's needs_answer meaning and the checker's pricing-modifier sentence keep
+#   the three direction facts they name);
+_A5_FACTS_END = ', and whether every condition of medical direction was met: never read these'
+_A5_FACTS_END_TRAINEE = (", whether every condition of medical direction was met, and any trainee's part: never read "
+                         "these")
+# - R2-CLIN-4: where the anesthesia code comes from - chosen from the procedure done and where, which the note of the
+#   procedure sent with the record may show; the anesthetic, its times and the role of the clinician a line is for
+#   come only from the anesthesia record - in A1 and in the checker's agree sentence, so no sentence is left that a code
+#   chosen from the procedure note's procedure must break;
+_A1_SOURCE = ('Take the anesthesia code and its details only from the anesthesia record: the anesthetic, its times '
+              'and the role of the clinician each line is for, as the record names them.')
+_A1_SOURCE_SENT = ('The anesthesia code is chosen from the procedure done and where, which the note of the procedure '
+                   'sent with the record may show; the anesthetic, its times and the role of the clinician each line '
+                   'is for, as the record names them, come only from the anesthesia record.')
+_AGREE_SOURCE = ('Agree with an anesthesia code only when the anesthesia record supports it and its details: the '
+                 'anesthetic, its times and the role of the clinician the line is for, as the record names them;')
+_AGREE_SOURCE_SENT = ('Agree with an anesthesia code only when it is chosen from the procedure done and where, which '
+                      'the note of the procedure sent with the record may show, and its details - the anesthetic, its '
+                      'times and the role of the clinician the line is for, as the record names them - come only from '
+                      'the anesthesia record;')
+# - minutes' null: the block's description, A8's (and the checker's A8's) - minutes a whole number on a line paid by
+#   anesthesia time, null on any other line; the shapes keep "minutes": 1, a number (S2-CLIN-4).
+_A8_MINUTES = 'give its minutes in its anesthesia details and leave units null.'
+_A8_MINUTES_NULL = ('give its minutes in its anesthesia details, a whole number, and leave units null; on any other '
+                    'line, minutes are null.')
+_A8_CHECKS_MINUTES = 'its minutes belong in its anesthesia details and its units are null:'
+_A8_CHECKS_MINUTES_NULL = ('its minutes belong in its anesthesia details, a whole number, and its units are null; on '
+                           'any other line, minutes are null:')
+# S2's third clinical re-attack (the lead's D1057; the texts stay 'anesthesia@1' by his decision - pair A is paid on
+# b3625ffa's texts, and he records which revision each paid read used), R3-CLIN-1: the facts the office answers are one
+# named set, the direction facts - who personally performed, directed or supervised, the most cases directed at once,
+# whether every condition of medical direction was met, and any trainee's part (R2-CLIN-3) - named in full once in each
+# text, in A5, and every other sentence that refers to them refers to that whole set by its name: the reader's
+# needs_answer meaning and the checker's pricing-modifier check, which named three of the four (so a line resting on a
+# trainee's part was given two opposite orders). Each an (anchor, replacement) applied by anchored() to the words S2's
+# second repair left, every anchor found exactly once at import: A5's facts as _A5_SENT names them, the needs_answer
+# meaning's as _NEEDS_ANSWER_END_ANES names them, and the pricing-modifier check's as _ANESTHESIA_CHECKS_SENT does
+_DIRECTION_FACTS_NAME = 'the direction facts'
+_DIRECTION_FACTS = ("who personally performed, directed or supervised the anesthesia, the most cases directed at once "
+                    "across all patients and payers, whether every condition of medical direction was met, and any "
+                    "trainee's part")
+_DIRECTION_FACTS_NAMED = f'{_DIRECTION_FACTS_NAME} ({_DIRECTION_FACTS})'
+_NEEDS_ANSWER_FACTS = ('who personally performed, directed or supervised the anesthesia, the most cases directed at '
+                       'once and whether every condition of medical direction was met')
+_PRICING_FACTS = ('facts the office has not answered - who personally performed, directed or supervised the '
+                  'anesthesia, the most cases directed at once across all patients and payers, or whether every '
+                  'condition of medical direction was met - and')
+_PRICING_FACTS_NAMED = f'{_DIRECTION_FACTS_NAME} before the office answers them, and'
+
+
+def anchored(text: str, swaps) -> str:
+    """``text`` with each (anchor, replacement) of ``swaps`` applied in turn, each anchor found in the text as it stands
+    exactly once; AssertionError, raised (never an assert statement, which -O would drop), naming the anchor and how
+    many times it was found, otherwise - so an anesthesia text is never built from a DX text that lost or repeated a
+    sentence it replaces."""
+    for anchor, replacement in swaps:
+        found = text.count(anchor)
+        if found != 1:
+            raise AssertionError(f'the anesthesia texts are built on {anchor[:60]!r}, found {found} times, not once')
+        text = text.replace(anchor, replacement, 1)
+    return text
+
+
+# S2's second clinical refutation: A1, A5 and A8 as the texts send them - each S2's words above with its change applied
+# by anchored(), every anchor found exactly once at import (R2-CLIN-4, R2-CLIN-3, minutes' null)
+_A1_SENT = anchored(_A1, [(_A1_SOURCE, _A1_SOURCE_SENT)])
+_A5_SENT = anchored(_A5, [(_A5_FACTS_END, _A5_FACTS_END_TRAINEE)])
+_A8_SENT = anchored(_A8, [(_A8_MINUTES, _A8_MINUTES_NULL)])
+# _ASK with A5 in place of its release sentence (principle 7.4.11, "a question, not a default", is _ASK's first sentence,
+# kept), and _CLAIM's paragraph A7 - each one constant both anesthesia texts read, as both DX texts read _ASK and _CLAIM;
+# but the reader's A5 ends at its question, the order after it being its status meanings' (S2-CLIN-2: _ASK_ANES_READER)
+# S2's third clinical re-attack (R3-CLIN-1): A5 as both texts send it - the second repair's words with the direction
+# facts named as one set, in full, here alone (anchored, its anchor found exactly once at import)
+_A5_NAMED = anchored(_A5_SENT, [(_DIRECTION_FACTS, _DIRECTION_FACTS_NAMED)])
+_ASK_ANES = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_NAMED)])
+_A5_READER = anchored(_A5_NAMED, [(_A5_ORDER, '.')])
+_ASK_ANES_READER = anchored(_ASK, [(_RELEASE_SENTENCE, _A5_READER)])
+_CLAIM_ANES = _A7
+# the reader's anesthesia paragraph, and the checker's checks: A1-A6 rewritten as checks (A5's direction facts among
+# them, beside _ASK_ANES - a pricing modifier resting on them disputed until the office answers, never a role the
+# record names: S2-CLIN-3, D1055), then the plan's base-units sentence
+_ANESTHESIA_READER = f'{_A2} {_A3} {_A4} {_A6}'
+_ANESTHESIA_CHECKS = (
+    "Agree with an anesthesia code only when the anesthesia record supports it and its details: the anesthetic, its "
+    "times and the role of the clinician the line is for, as the record names them; a procedure note alone, or a record "
+    "of sedation given by the doctor doing the procedure, supports none. "
+    "Disagree with an anesthesia code not chosen from the procedure done and where, by the code descriptors: the "
+    "specific code first, a body region's not-otherwise-specified code before the general unlisted one. Disagree when "
+    "one anesthetic carries more than one anesthesia code, or an add-on is listed without its primary; when several "
+    "procedures shared one anesthetic, the line is the code the rules choose, and each other code considered is "
+    "not_supported. Disagree with a time not read exactly as written - one constructed, rounded or taken from another "
+    "event - and with minutes that are not the sum of the continuous segments the record documents, each with its own "
+    "start and stop, a gap not counted; a missing, unclear or inconsistent time, or an unexplained gap, is a question. "
+    "Disagree with a physical status or an emergency status other than as the anesthesia provider wrote it, or derived "
+    "from diagnoses, the hour or the kind of procedure, and with a qualifying circumstance reported without the record "
+    "documenting what it needs, or not on a line of its own; such a line's reason says whether this claim's payer pays "
+    "it, or that it depends on the payer. Disagree with a pricing modifier that rests on facts the office has not "
+    "answered - who personally performed, directed or supervised the anesthesia, the most cases directed at once across "
+    "all patients and payers, or whether every condition of medical direction was met - and with a line that depends on "
+    "them and is ready before the office answers, never with the role of the clinician a line is for, as the record "
+    "names them; when two anesthesia providers each bill the anesthetic, the code is listed once for each, on lines of "
+    "their own. Disagree with a block, catheter, line or echocardiogram reported apart from the anesthesia for a "
+    "purpose the record does not document or that the anesthetic mode does not allow, and with one that is part of the "
+    "anesthetic or its monitoring; when its purpose, who placed it, whether the surgeon asked for it or whether the "
+    f"anesthetic depended on it is not written, it is a question. {_BASE_UNITS}")
+# A8 for the checker, after its JSON shape as the reader's is after its own: the minutes and units of a line paid by
+# anesthesia time, and the modifiers' order, as checks (and so in its own reviews and missed codes); its last sentence
+# is A8's own, about the checker's own analysis
+_A8_CHECKS = ("On a line paid by anesthesia time, its minutes belong in its anesthesia details and its units are null: "
+              "disagree with a line that gives them otherwise, and write your reviews and missed codes the same way. "
+              "Disagree with modifiers not in claim order: the pricing modifier first, then informational ones, "
+              "physical status last. Begin no analysis line with a section marker's word unless it is the marker.")
+# S2's second clinical refutation: the checks and the checker's A8 as the checker's text sends them - each with its
+# change applied by anchored() (R2-CLIN-4, minutes' null)
+_ANESTHESIA_CHECKS_SENT = anchored(_ANESTHESIA_CHECKS, [(_AGREE_SOURCE, _AGREE_SOURCE_SENT)])
+_A8_CHECKS_SENT = anchored(_A8_CHECKS, [(_A8_CHECKS_MINUTES, _A8_CHECKS_MINUTES_NULL)])
+# S2's third clinical re-attack (R3-CLIN-1): the checks as the checker's text sends them, the pricing-modifier check
+# referring to the direction facts by their name, and the reader's needs_answer meaning the same - the whole set, never
+# three of the four (each anchored, its anchor found exactly once at import)
+_ANESTHESIA_CHECKS_NAMED = anchored(_ANESTHESIA_CHECKS_SENT, [(_PRICING_FACTS, _PRICING_FACTS_NAMED)])
+_NEEDS_ANSWER_END_NAMED = anchored(_NEEDS_ANSWER_END_ANES, [(_NEEDS_ANSWER_FACTS, _DIRECTION_FACTS_NAME)])
+# S2's fourth repair (the lead's decisions after the third repair's re-attack; the texts stay 'anesthesia@1' - the version
+# is fixed at the first install, and no anesthesia@1 round persists anywhere), each an (anchor, replacement) applied by
+# anchored() to the words the third repair left, every anchor found exactly once at import:
+# - the section-word sentence (D1060; pair A's c1t answered round): A8's last sentence, in both texts, named the class
+#   of word and not the words, and the checker began an analysis bullet "- **Line role and form:** ..." that the shared
+#   section reader (studio.fable.result, D-X-83 - unchanged) reads as a marker-like line that is no marker, so every
+#   diagnosis of that round went to a person. It now names the section markers' words exactly as the texts' marker
+#   formats write them - read from the marker constants above, never written here a second time; every word the
+#   section reader reads as a marker's (result._SECTION_WORDS), in both texts, since it reads them in either answer -
+#   and where none may begin a line;
+_SECTION_WORD = "Begin no analysis line with a section marker's word unless it is the marker."
+_SECTION_WORDS = (READER_MARK, DX_MARK, CHECKER_MARK, MISSED_MARK, DX_REVIEW_MARK, DX_MISSED_MARK, END_MARK)
+_SECTION_WORDS_NAMED = ("No analysis line, bullet, label or heading may begin with a section marker's word - "
+                        + ', '.join(_SECTION_WORDS[:-1]) + f' or {_SECTION_WORDS[-1]} - in any letter case, even after '
+                        'a dash, a number, a bullet or emphasis, unless the line is that marker itself.')
+# - R4-CLIN-4: A3's example of another event a time is never taken from leaves the reader's text (the checker's
+#   matching check names none)
+_A3_EXAMPLE = ' such as the end of surgery or arrival in recovery.'
+_A8_WORDS = anchored(_A8_SENT, [(_SECTION_WORD, _SECTION_WORDS_NAMED)])
+_A8_CHECKS_WORDS = anchored(_A8_CHECKS_SENT, [(_SECTION_WORD, _SECTION_WORDS_NAMED)])
+_ANESTHESIA_READER_TIMES = anchored(_ANESTHESIA_READER, [(_A3_EXAMPLE, '.')])
+# S2's fifth repair (the lead's D1072, the rulings' Clarification 4; the texts stay 'anesthesia@1' until the first
+# install), an (anchor, replacement) applied by anchored() to the words the fourth repair left, its anchor found
+# exactly once at import - R5-CLIN-2: the section-word sentence also names the shared section reader's other
+# marker-like leads (studio.fable.result's _SECTION_LIKE and _SECTION_LEAD, unchanged): a longer word that begins
+# with a section marker's word and is followed by a line label (its longer-word branch), "Diagnosis" followed by
+# a line label or a number (its last branch, R3-7's end rule, the label's letter written or not), and a section
+# marker's word after a list letter or any other mark (its lead: anything before the word that is no letter, and
+# list letters) - the fifth re-attack inserted each, as one analysis line, into pair A's c1t round 1 checker, and
+# its diagnosis sections no longer read exactly. No example is given (Clarification 4)
+_SECTION_LEADS = ' - in any letter case, even after a dash, a number, a bullet or emphasis,'
+_SECTION_LEADS_NAMED = (' -, with a longer word that begins with one of them and is followed by a line label, or '
+                        'with "Diagnosis" followed by a line label or a number, in any letter case, even after a '
+                        'dash, a number, a list letter, a bullet, emphasis or any other mark,')
+_SECTION_WORDS_LED = anchored(_SECTION_WORDS_NAMED, [(_SECTION_LEADS, _SECTION_LEADS_NAMED)])
+_A8_WORDS_LED = anchored(_A8_WORDS, [(_SECTION_WORDS_NAMED, _SECTION_WORDS_LED)])
+_A8_CHECKS_WORDS_LED = anchored(_A8_CHECKS_WORDS, [(_SECTION_WORDS_NAMED, _SECTION_WORDS_LED)])
+# S2's sixth repair (the lead's D1088, the rulings' Clarification 5; the texts stay 'anesthesia@1' until the first
+# install), one (anchor, replacement) applied by anchored() to the words the fifth repair left, in each text, its
+# anchor found exactly once at import - R6-CLIN-1 and R6-CLIN-2: the section-word sentence states a principle, not
+# a list of lead forms (the owner's rule-by-principle, D324). Each re-attack found another lead the shared section
+# reader (studio.fable.result's _SECTION_LIKE and _SECTION_LEAD, unchanged) takes for a marker - "Diagnosis" with a
+# section's word before its label, a short abbreviation or a Roman numeral with its mark before the word - and each
+# named form left the next one open. The sentence now says that every analysis line is a full sentence that begins
+# with an ordinary word, never a heading or a label (a word or an abbreviation followed by a colon, a period or a
+# bracket), and that no line begins with a section marker's word - named as before, read from the marker constants,
+# never written here a second time - or with "Diagnosis", in any letter case and after any mark, unless the line is
+# that marker itself. It lists no lead form and gives no example; a line the reader still takes for a marker keeps
+# failing closed (the round's diagnoses go to a person)
+_SECTION_PRINCIPLE = ('Every analysis line is a full sentence that begins with an ordinary word, never a heading or a '
+                      'label (a word or an abbreviation followed by a colon, a period or a bracket); and no line begins '
+                      "with a section marker's word - " + ', '.join(_SECTION_WORDS[:-1])
+                      + f' or {_SECTION_WORDS[-1]} - or with "Diagnosis", in any letter case and after any mark, unless '
+                      'the line is that marker itself.')
+_A8_WORDS_PRINCIPLE = anchored(_A8_WORDS_LED, [(_SECTION_WORDS_LED, _SECTION_PRINCIPLE)])
+_A8_CHECKS_WORDS_PRINCIPLE = anchored(_A8_CHECKS_WORDS_LED, [(_SECTION_WORDS_LED, _SECTION_PRINCIPLE)])
+# S2's seventh repair (the lead's D1093, the rulings' Clarification 6; the texts stay 'anesthesia@1' until the first
+# install), one (anchor, replacement) applied by anchored() to the words the sixth repair left, its anchor found
+# exactly once at import - R7-CLIN-1: the principle gains back the fifth repair's longer-word clause, which the
+# sixth repair's sentence dropped. A full sentence that begins with a longer word that begins with a section
+# marker's word, a line label after it, is still taken for a marker by the shared section reader
+# (studio.fable.result's _SECTION_LIKE, its longer-word branch - unchanged), and the sixth repair's words did not
+# forbid it. The sentence now says that no line begins with a section marker's word - named as before, read from
+# the marker constants -, with a longer word that begins with one, or with "Diagnosis", in any letter case and
+# after any mark, unless the line is that marker itself: _SECTION_PRINCIPLE with that clause put in, then each
+# text's A8 with the sixth repair's sentence replaced by it. It lists no lead form and gives no example. The text
+# chase ends here (Clarification 6): a line the reader still takes for a marker that the texts do not plainly
+# forbid keeps failing closed (the round's diagnoses go to a person), a known limit measured on the paid pair B
+_SECTION_OR_DIAGNOSIS = ' - or with "Diagnosis",'
+_SECTION_LONGER_OR_DIAGNOSIS = ' -, with a longer word that begins with one, or with "Diagnosis",'
+_SECTION_PRINCIPLE_LONGER = anchored(_SECTION_PRINCIPLE, [(_SECTION_OR_DIAGNOSIS, _SECTION_LONGER_OR_DIAGNOSIS)])
+_A8_WORDS_LONGER = anchored(_A8_WORDS_PRINCIPLE, [(_SECTION_PRINCIPLE, _SECTION_PRINCIPLE_LONGER)])
+_A8_CHECKS_WORDS_LONGER = anchored(_A8_CHECKS_WORDS_PRINCIPLE, [(_SECTION_PRINCIPLE, _SECTION_PRINCIPLE_LONGER)])
+# S2's eighth repair (the lead's D1096, the rulings' Clarification 7; the texts stay 'anesthesia@1' until the first
+# install), one (anchor, replacement) applied by anchored() to the words the seventh repair left, its anchor found
+# exactly once at import: the principle is about analysis lines only. Read literally, the seventh repair's "no line
+# begins with a section marker's word, with a longer word that begins with one, or with "Diagnosis"" also covered the
+# final JSON's own keys - "missed_codes", "missed_diagnoses", the diagnosis keys -, and a model renaming a key to obey
+# it would silently drop what that key carries (the eighth re-attack). The sentence now says "no analysis line
+# begins" - nothing else in it or in either text moves, and the JSON's form is unchanged -: _SECTION_PRINCIPLE_LONGER
+# with that one change, then each text's A8 with the seventh repair's sentence replaced by it, one checked replacement
+# in each
+_NO_LINE_BEGINS = 'no line begins'
+_NO_ANALYSIS_LINE_BEGINS = 'no analysis line begins'
+_SECTION_PRINCIPLE_ANALYSIS = anchored(_SECTION_PRINCIPLE_LONGER, [(_NO_LINE_BEGINS, _NO_ANALYSIS_LINE_BEGINS)])
+_A8_WORDS_ANALYSIS = anchored(_A8_WORDS_LONGER, [(_SECTION_PRINCIPLE_LONGER, _SECTION_PRINCIPLE_ANALYSIS)])
+_A8_CHECKS_WORDS_ANALYSIS = anchored(_A8_CHECKS_WORDS_LONGER,
+                                     [(_SECTION_PRINCIPLE_LONGER, _SECTION_PRINCIPLE_ANALYSIS)])
+# S8's repair (the lead's D1176 (6), the rulings' Clarification 11; S7's paid pair G, c13h - for a labor epidural the
+# coder summed the anesthesiologist's four face-to-face visits, 70 minutes, where the record documents labor analgesia
+# care from 03:10 to 10:55, 465 minutes, as the dossier's case 13 key and the blind coder give it): neuraxial labor
+# analgesia's time, one rule said once in each text - after A3's rule in the reader, after the time check's in the
+# checker, one constant both read -: the continuous labor analgesia care the record documents, from its start to its
+# end, never only the face-to-face visits within it, whose minutes the line's reason gives too (the block's form has no
+# field for them, and a block holding any other key does not read), and no payer's cap applied to it (payer time
+# methods and caps are payer rules, for later: R3 (b), (f)). A3's rule for every other anesthetic - the sum of the
+# continuous segments, a gap not counted - stands. Each an (anchor, replacement) applied by anchored() to the words the
+# eighth repair left, its anchor found exactly once at import; no payer, cap, number, modifier, code or example named.
+# The texts stay 'anesthesia@1' until the first install (Clarification 4)
+_LABOR_TIME = ("for neuraxial labor analgesia, the anesthesia time is the continuous labor analgesia care the record "
+               "documents, from its start to its end, never only the face-to-face visits within it - the line's reason "
+               "gives their minutes too - and no payer's cap is applied to it")
+_A3_GAP = 'each with its own start and stop; a gap is not counted.'
+_CHECK_GAP = 'each with its own start and stop, a gap not counted;'
+_ANESTHESIA_READER_LABOR = anchored(_ANESTHESIA_READER_TIMES, [(_A3_GAP, f'{_A3_GAP[:-1]} - but {_LABOR_TIME}.')])
+_ANESTHESIA_CHECKS_LABOR = anchored(_ANESTHESIA_CHECKS_NAMED, [(_CHECK_GAP, f'{_CHECK_GAP[:-1]} - but {_LABOR_TIME};')])
+# The merge of main's release 4.7 into the anesthesia build (2026-12-20; the lead's D1180, on D1153's CLIN-2; the module
+# docstring): both DX texts now carry the section-word sentence (_MARKER_WORDS_SENTENCE, release 4.7's D1129), right
+# after the sentence that forbids a heading inside a section, and each anesthesia text is built on its DX text - so each
+# would state the rule twice, in two forms, beside its own principle (A8's: _SECTION_PRINCIPLE_ANALYSIS, the rulings'
+# Clarifications 5 to 7). Each leaves the general sentence out, deliberately, by this one (anchor, replacement), applied
+# first, its anchor found exactly once in the DX text at import: the anesthesia texts are byte for byte the texts S8's
+# repair left (still 'anesthesia@1'; tests/test_anesthesia_prompts.py's ANESTHESIA_TEXTS), the DX texts release 4.7's
+_GENERAL_SECTION_WORDS = f' {_MARKER_WORDS_SENTENCE}'
+
+READER_SYSTEM_ANES = anchored(READER_SYSTEM_DX, [
+    (_GENERAL_SECTION_WORDS, ''),
+    (_DOCUMENT_SENTENCE, _A1_SENT),
+    (_ASK, _ASK_ANES_READER),
+    (_CLAIM, _CLAIM_ANES),
+    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_READER_LABOR}\n\n'),
+    (_DOCUMENT_KIND, _DOCUMENT_KIND_ANES),
+    ('      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
+     '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
+     f'      "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}\n    }}'),
+    ('\n}\n\nQuestions. Write every question once',
+     f'\n}}\n\n{_A8_WORDS_ANALYSIS}\n\nQuestions. Write every question once'),
+    (_NEEDS_ANSWER_END, _NEEDS_ANSWER_END_NAMED),
+    (_ONCE_SENTENCE, _ONCE_SENTENCE_ANES),
+])
+CHECKER_SYSTEM_ANES = anchored(CHECKER_SYSTEM_DX, [
+    (_GENERAL_SECTION_WORDS, ''),
+    (_ASK, _ASK_ANES),
+    (_CLAIM, _CLAIM_ANES),
+    (f'\n\n{_INTERPRETATION}\n\n', f'\n\n{_INTERPRETATION}\n\n{_ANESTHESIA_CHECKS_LABOR}\n\n'),
+    ('      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]\n    }',
+     '      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"],\n'
+     f'      "{CORRECT_ANESTHESIA}": {_ANESTHESIA_SHAPE}\n    }}'),
+    ('"question_ids": [], "diagnosis_pointers": []}',
+     f'"question_ids": [], "diagnosis_pointers": [], "{ANESTHESIA_BLOCK}": {_ANESTHESIA_SHAPE}}}'),
+    ("\n}\n\nQuestions. The first coder's questions are given",
+     f"\n}}\n\n{_A8_CHECKS_WORDS_ANALYSIS}\n\nQuestions. The first coder's questions are given"),
+])

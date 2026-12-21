@@ -1,5 +1,5 @@
 """The customer contract of the Fable coding build (ops/verification/customer-contract.json; BUILD-SPEC section 6, client
-contract customer-2026-12-18), held to itself, to the tools that read it and to the client build they name. The Django
+contract customer-2026-12-19), held to itself, to the tools that read it and to the client build they name. The Django
 suite holds the server to the same file (tests/test_api_customer.py, through ops/scan_customer.py's readers). No Django,
 no database, no network.
 
@@ -148,7 +148,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(sorted(types['code']['keys']), sorted([
             'line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
             'quotes', 'decision', 'allowed_actions', 'diagnoses', 'second_check_diagnoses', 'reference',
-            'page_note']))  # release 4.5 (its own test below)
+            'page_note',  # release 4.5 (its own test below)
+            'anesthesia', 'second_check_anesthesia', 'base_units']))  # the anesthesia build's S6 (its own test below)
         self.assertEqual(types['code']['keys']['second_check_diagnoses'], {'items': {'ref': 'pointer'}, 'nullable': True})
         self.assertEqual(types['code']['keys']['reference'], {'nullable': True, 'keys': {'text': 'string'}})
         self.assertEqual(types['pointer'], {'keys': {'letter': 'string?', 'line': 'string', 'code': 'string?'}})
@@ -170,7 +171,8 @@ class ContractTests(unittest.TestCase):
                 'status_label': 'Ready for approval', 'reason': '', 'second_check': {'agrees': True, 'reason': None},
                 'question': None, 'quotes': [], 'decision': None, 'allowed_actions': []}
         empty = {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None,
-                 'page_note': None}  # and release 4.5's, null where the round has no page check
+                 'page_note': None,  # and release 4.5's, null where the round has no page check
+                 'anesthesia': None, 'second_check_anesthesia': None, 'base_units': None}  # and the anesthesia S6's
         self.assertEqual(sc.shape_problems({**code, **empty}, {'ref': 'code'}), [])
         self.assertTrue(sc.shape_problems(code, {'ref': 'code'}))
         question = {'id': 'q', 'text': 'Which?', 'codes': [], 'lines': []}
@@ -306,7 +308,9 @@ class ContractTests(unittest.TestCase):
         code = {'line': 'L1', 'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
                 'status_label': 'Ready for approval', 'reason': '', 'second_check': {'agrees': True, 'reason': None},
                 'question': None, 'quotes': [], 'decision': None, 'allowed_actions': [], 'diagnoses': [],
-                'second_check_diagnoses': None, 'reference': None, 'page_note': None}
+                'second_check_diagnoses': None, 'reference': None, 'page_note': None,
+                # and the anesthesia build's S6 keys every code row carries (null on a line of any other round)
+                'anesthesia': None, 'second_check_anesthesia': None, 'base_units': None}
         self.assertEqual(sc.shape_problems(code, {'ref': 'code'}), [])
         self.assertEqual(sc.shape_problems({**code, 'decidable': True}, {'ref': 'code'}),
                          ['$.decidable: not in the customer contract'])

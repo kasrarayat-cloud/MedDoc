@@ -78,7 +78,10 @@
    ],
    "diagnoses": [],
    "second_check_diagnoses": null,
-   "reference": null
+   "reference": null,
+   "anesthesia": null,
+   "second_check_anesthesia": null,
+   "base_units": null
   },
   {
    "line": "L2",
@@ -109,7 +112,10 @@
    ],
    "diagnoses": [],
    "second_check_diagnoses": null,
-   "reference": null
+   "reference": null,
+   "anesthesia": null,
+   "second_check_anesthesia": null,
+   "base_units": null
   },
   {
    "line": "M1",
@@ -138,7 +144,10 @@
    ],
    "diagnoses": [],
    "second_check_diagnoses": null,
-   "reference": null
+   "reference": null,
+   "anesthesia": null,
+   "second_check_anesthesia": null,
+   "base_units": null
   }
  ],
  "questions": [],

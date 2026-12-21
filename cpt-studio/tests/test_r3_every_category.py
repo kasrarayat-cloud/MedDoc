@@ -6,7 +6,7 @@ installed ICD10 'on', D-X-90, D-X-92: the merged fix's refutation round 1, F-r1-
 the answer step on, as a reviewed change would turn it on (FEATURES-SPEC 9.9; release 3 installs it 'off', D-X-140) - a
 document of a neurosurgery practice, of an orthopedic-surgery practice, of a vascular-surgery (vein) and of a
 bariatrics (weight loss) practice (the owner's D558, 2026-12-03), of an ophthalmology (eyes) practice (the owner's
-D1120, 2026-12-18), and of a practice whose category was added
+D1120, 2026-12-18), of an anesthesia practice (his D960, 2026-12-16), and of a practice whose category was added
 later (its slug in no list: settings.SPECIALTY_SLUGS, provision.SPECIALTIES) is coded through the shipped job path
 (jobs.start_round, then jobs.run_job of the claimed job) with lane C's fake coder (tests.support.coding.FakeCoder,
 D-X-55, which records every send by its role): the reader and the checker are sent the ICD-10 texts, the round is coded
@@ -16,7 +16,10 @@ finder and the answer checker are asked, the found answer, its passage located o
 shows both (GET /api/encounters/<id>, through the real studio.features.for_workspace). The control is the scope gate
 itself: the same documents under a scope of gastroenterology alone are coded and shown as release 2 codes and shows
 them in each of those practices, while a gastroenterology practice's are coded with both - so the cases above can only
-pass because the scope is every category.
+pass because the scope is every category. But for the answer step in an anesthesia practice: S2's third clinical
+re-attack (R3-CLIN-2; the lead's D1057) turns it off there whatever AUTO_ANSWER says, the direction facts being only
+ever the office's answers - so an anesthesia practice's document is coded with ICD-10 (the anesthesia texts) and shown
+its diagnoses, and nothing is searched (its test amended on purpose).
 
 The official lists are stood in for at the four seams studio.jobs names for them, as tests/test_r3_dx_job.py stands
 them in (lane R's shapes, tests.support.rounds.synthetic_fact): no category is read there, and nothing here depends on
@@ -91,12 +94,15 @@ class EveryCategoryTests(TestCase):
 
     def code(self, ws):
         """Round 1 of a new document of ``ws``, uploaded by a reviewer and coded through the shipped job path with a fake
-        coder that answers every role: (the encounter, the reviewer, the round read again, the fake)."""
+        coder that answers every role - an anesthesia practice's reader and checker with each line's block (ruling R1,
+        the anesthesia build's S2: tests.support.rounds' READER_ANES, CHECKER_ANES): (the encounter, the reviewer, the
+        round read again, the fake)."""
         user = f.member(ws)
         enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare')
         rev = f.upload(enc, user)
-        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX)),
-                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)),
+        anesthesia = ws.category.slug == f.ANESTHESIA
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_ANES if anesthesia else r.READER_DX)),
+                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_ANES if anesthesia else r.CHECKER_DX)),
                            answer_finder=f.succeeded(r.finder_message([r.found('q1')])),
                            answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1')])))
         round_ = jobs.start_round(enc, rev, Round.UPLOAD, user)
@@ -115,26 +121,48 @@ class EveryCategoryTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content[:300])
         return response.json()
 
-    def assert_both(self, ws):
-        """A document of ``ws`` coded with ICD-10 and the answer step, and its page showing both."""
+    def assert_both(self, ws, *, anesthesia=False):
+        """A document of ``ws`` coded with ICD-10 and the answer step, and its page showing both; marked 'anesthesia@1'
+        when ``anesthesia`` (ruling R1: an anesthesia practice's round made with ICD-10 on), else never - and then its
+        answer step off, nothing searched and no found answer shown (S2's third clinical re-attack, R3-CLIN-2)."""
         self.assertEqual(features.for_workspace(models.Workspace.objects.select_related('category').get(pk=ws.pk)),
-                         ('checker', 'show'))
+                         ('checker', 'off' if anesthesia else 'show'))
         enc, user, round_, fake = self.code(ws)
         self.assertEqual(round_.state, Round.DONE)
-        # the answer step ran: the finder and the answer checker were asked, after the reader and the checker
-        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
-        # the ICD-10 parts: the DX texts sent, the round's own mode, its diagnoses each with the lists' fact beside it
+        # the answer step ran: the finder and the answer checker were asked, after the reader and the checker - but in
+        # an anesthesia practice, where it never runs (R3-CLIN-2)
+        self.assertEqual(fake.roles(), ['reader', 'checker'] if anesthesia
+                         else ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        # the ICD-10 parts: the DX texts sent - an anesthesia practice's, the anesthesia texts in their place (ruling
+        # R1, the anesthesia build's S2) -, the round's own mode, its diagnoses each with the lists' fact beside it
         self.assertEqual([request.params['system'] for _role, request in fake.calls[:2]],
-                         [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
+                         [prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES] if anesthesia
+                         else [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
         # the one thing 'checker' changes, in every category (studio/jobs.py): the official lists' facts reach the
         # checker's request, never the reader's
         texts = [request.params['messages'][0]['content'][1]['text'] for _role, request in fake.calls[:2]]
         self.assertNotIn('SYNTHETIC FACTS', texts[0])
         self.assertIn('SYNTHETIC FACTS', texts[1])
         self.assertEqual(round_.context.get('icd10'), 'checker')
+        # ruling R1 (the owner's D960): the mark on an anesthesia practice's round alone, by which it was sent the
+        # anesthesia texts; its rows carry their blocks, every other round's none
+        self.assertEqual(round_.context.get(jobs.ANESTHESIA_KEY), 'anesthesia@1' if anesthesia else None)
+        self.assertEqual([row.get('anesthesia') for row in round_.codes],
+                         [line['anesthesia'] for line in r.READER_ANES['codes']] if anesthesia else [None, None])
+        self.assertEqual(any('anesthesia' in row for row in round_.codes), anesthesia)
         self.assertEqual([(row['line'], row['code']) for row in round_.diagnoses or []], DIAGNOSES)
         self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['valid'] * len(DIAGNOSES))
         self.assertEqual(set(round_.diagnosis_reference or {}), {'service_date_used', 'lookups', 'cpt_lines'})
+        if anesthesia:  # nothing searched, so no found answer, kept or shown (R3-CLIN-2)
+            self.assertFalse(Found.objects.filter(round=round_).exists())
+            self.assertEqual(Round.objects.filter(encounter=enc).count(), 1)
+            payload = self.page(enc, user)
+            self.assertEqual(sorted(item['code'] for item in payload['diagnoses']),
+                             sorted(code for _, code in DIAGNOSES))
+            self.assertIs(payload['can_correct_date'], True)
+            self.assertTrue(payload['questions'])
+            self.assertEqual({question['found'] for question in payload['questions']}, {None})
+            return
         # the found answer: accepted, its passage located on its page
         found = list(Found.objects.filter(round=round_))
         self.assertEqual([(row.question_key, row.question, row.outcome, row.verdict, row.accepted) for row in found],
@@ -158,6 +186,7 @@ class EveryCategoryTests(TestCase):
         self.assertEqual([request.params['system'] for _role, request in fake.calls],
                          [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM])
         self.assertNotIn('icd10', round_.context)
+        self.assertNotIn(jobs.ANESTHESIA_KEY, round_.context)  # ruling R1: never without ICD-10
         self.assertIsNone(round_.diagnoses)
         self.assertFalse(Found.objects.filter(round=round_).exists())
         payload = self.page(enc, user)
@@ -189,6 +218,15 @@ class EveryCategoryTests(TestCase):
         self.assert_both(self.practice(f.EYES))
 
     @EVERY
+    def test_an_anesthesia_practice_is_coded_with_icd10_and_shown_it_its_answer_step_off(self):
+        # the owner's D960 (rulings R1 to R3): a category inside ('all',) as the others are - its round marked
+        # 'anesthesia@1', and sent the anesthesia texts (the build's S2), with ICD-10 as every other category; its answer
+        # step off whatever AUTO_ANSWER says, the direction facts being only ever the office's answers (S2's third
+        # clinical re-attack, R3-CLIN-2; S2's test gave it both features and is amended on purpose)
+        self.assertIn(f.ANESTHESIA, provision.SPECIALTIES)  # a specialty's practice, as provisioning makes it
+        self.assert_both(self.practice(f.ANESTHESIA), anesthesia=True)
+
+    @EVERY
     def test_a_practice_of_a_category_added_later_gets_both(self):
         # a category no list holds yet - as one added after release 3 - is inside the scope 'all' with no change of it
         self.assertNotIn(ADDED, settings.SPECIALTY_SLUGS)
@@ -201,7 +239,7 @@ class EveryCategoryTests(TestCase):
     def test_the_control_a_scope_of_gastroenterology_alone_leaves_the_others_release_2s(self):
         # the gate itself stays proven: under a scope of slugs a practice outside it is release 2's whatever the
         # switches say, and the listed one has both - the same documents, the same fake coder
-        for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES, ADDED):
+        for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES, f.ANESTHESIA, ADDED):
             with self.subTest(slug=slug):
                 self.assert_release_2(self.practice(slug))
         with self.subTest(slug=f.GI):

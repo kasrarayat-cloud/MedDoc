@@ -119,12 +119,15 @@ class DocumentBundleTests(BundleCase, TestCase):
         self.assertEqual(files['original/zz-file-marker-X.pdf'], f.PDF_BYTES + b'ZZ-TEXT-MARKER-X')
         self.assertEqual(files[f'reports/{export.filename}'], bytes(export.content))
         record = json.loads(files['record.json'])
-        self.assertEqual(record['document'], app)  # the app's own payload, byte for byte as JSON
+        # the app's own payload, byte for byte as JSON - its code rows main 2a9ff087's (the lead's D1152: the three
+        # anesthesia keys, null on this GI round's rows, set aside; an anesthesia round's keep them,
+        # tests/test_anesthesia_surfaces.py)
+        self.assertEqual(record['document'], {**app, 'codes': main_rows(self, app['codes'])})
         self.assertEqual(record['format'], record_bundle.FORMAT)
         self.assertEqual(list(record), ['format', 'notice', 'generated_at', 'document', 'rounds'])
         self.assertEqual(record['notice'], ama.AMA_LINE)
         self.assertEqual([item['number'] for item in record['rounds']], [1, 2])
-        self.assertEqual(record['rounds'][-1]['codes'], app['codes'])  # the latest round as the page shows it
+        self.assertEqual(record['rounds'][-1]['codes'], main_rows(self, app['codes']))  # the latest round, as shown
         self.assertTrue(all(code['quotes'] for code in record['rounds'][0]['codes']))  # the citations, as shown
         self.assertEqual([(row['line'], row['code'], row['action'], row['note']) for row in record['rounds'][0]['decisions']],
                          [('L1', '45385', 'approve', 'ZZ-NOTE-X')])
@@ -277,6 +280,20 @@ RELEASE_3_DIAGNOSIS = ['line', 'letter', 'code', 'title', 'status', 'status_labe
                        'quotes', 'reference', 'decision', 'allowed_actions']
 RELEASE_45_BLOCK = ('page_check',)  # release 4.5 (the page warnings): added to the document's own block
 RELEASE_45_LINE = ('page_note',)  # release 4.5: added to every code and diagnosis row, the document's and each round's
+# the anesthesia build's S6: the keys every code row of the app's payload carries (record_bundle.ANESTHESIA_LINE_KEYS) -
+# null on a round that is no anesthesia round, whose rows record.json carries as main 2a9ff087's, without them (the
+# lead's D1152: record_bundle.plain_rows)
+ANESTHESIA_LINE = ('anesthesia', 'second_check_anesthesia', 'base_units')
+
+
+def main_rows(test, codes) -> list:
+    """The app's code rows of a round that is no anesthesia round as record.json carries them (the lead's D1152): each
+    without the three anesthesia keys, asserted null first; every other key, in its order, the app's."""
+    out = []
+    for row in codes:
+        test.assertEqual(tuple(row[key] for key in ANESTHESIA_LINE), (None, None, None))
+        out.append({key: value for key, value in row.items() if key not in ANESTHESIA_LINE})
+    return out
 
 
 def release_3_files(enc, membership, now) -> list:
@@ -652,7 +669,8 @@ class ReleaseThreeRecordTests(BundleCase, TestCase):
         enc = self.coded()
         app = self.client_for(self.reviewer).get(f'/api/encounters/{enc.pk}').json()
         record = json.loads(unzip(self.get_bundle(enc).content)['record.json'])
-        self.assertEqual(record['rounds'][-1]['codes'], app['codes'])  # the page's rows, the release-3 keys included
+        # the page's rows, the release-3 keys included (and the three anesthesia keys not, the lead's D1152)
+        self.assertEqual(record['rounds'][-1]['codes'], main_rows(self, app['codes']))
         for round_ in record['rounds']:
             with self.subTest(round=round_['number']):
                 self.assertEqual((round_['diagnoses'], round_['found_answers'], round_['automatic'],

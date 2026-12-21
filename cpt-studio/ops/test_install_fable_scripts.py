@@ -446,13 +446,18 @@ class CloseOnTheDatabaseTests(FableRows):
                                         'it was switched back', ['extract', 'predict'])
         (image, env, body, params), kwargs = script.call_args
         self.assertEqual((image, body), (IMAGE, install.CLOSE_STAGES))
-        self.assertEqual(sorted(params), ['code_note', 'failed_note', 'icd10_note', 'icd10_rounds_read', 'kinds', 'note',
-                                          'since'])
+        self.assertEqual(sorted(params), ['anesthesia_modes', 'anesthesia_note', 'code_note', 'failed_note',
+                                          'icd10_note', 'icd10_rounds_read', 'kinds', 'note', 'since'])
         self.assertEqual(params['kinds'], ['extract', 'predict'])
         # the lead's D-X-102: kinds not read from a next image of this design (a plain list) say it reads no round's
         # ICD-10 mode, so the close fails a resumable round coded with one (tests/test_r3_switch_back.py), its job with
         # the ICD-10 note, which promises no Resume (D-X-108 (5))
         self.assertIs(params['icd10_rounds_read'], False)
+        # ruling R1 (the anesthesia build's S2): nor does it code an anesthesia mode, so the close fails such a round and
+        # closes every anesthesia practice (tests/test_anesthesia_switch_back.py), its job's note promising no Resume
+        self.assertEqual(params['anesthesia_modes'], [])
+        self.assertIn('coded as an anesthesia round', params['anesthesia_note'])
+        self.assertIn('no Resume continues it on either revision', params['anesthesia_note'])
         self.assertIn('a Resume continues it', params['code_note'])
         self.assertIn('Its round is closed as failed', params['failed_note'])
         self.assertNotIn('Resume', params['failed_note'])

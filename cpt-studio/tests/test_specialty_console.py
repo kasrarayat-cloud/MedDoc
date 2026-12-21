@@ -4,7 +4,8 @@ lock, an audit row naming the slug - and refuses an unknown slug, a closed pract
 and one it does not code, writing nothing; its card and the workspaces list name every specialty. The label joins one,
 two and three names; the session names them all at no statement more (the shell's gate) and reads exactly as before for
 a practice of one; the report prints them; the console's Specialty check card shows the document's words only with the
-content open, and the check's runs labelled and costed. Synthetic data only."""
+content open, and the check's runs labelled and costed. Ruling R2 (the owner's D960): an anesthesia practice is never
+mixed with another specialty, both ways, and a practice of several others is as before. Synthetic data only."""
 import html
 import re
 import time
@@ -14,6 +15,7 @@ from django.conf import settings
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from studio import console, customer, jobs, models, request_meta, specialty
 from studio.fable import specialty as fs
@@ -21,9 +23,12 @@ from studio.management.commands import provision
 from tests.support import coding as f
 from tests.support import operator as ops
 from tests.support import rounds as r
+from tests.test_anesthesia_mode import anesthesia_workspace
 
 PLAIN_STATIC = {**settings.STORAGES, 'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}}
 GI, ORTHO, VEIN, BARIATRICS = f.GI, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS
+EYES = f.EYES  # main's D1120, merged into the anesthesia build at S6
+NEURO, ANESTHESIA = f.NEUROSURGERY, f.ANESTHESIA
 TWO = 'Vascular surgery (vein) and Bariatrics (weight loss)'
 KNEE = 'right total knee arthroplasty, cemented'
 
@@ -385,3 +390,149 @@ class CardTests(r.CustomerCase, TestCase):
         spending = console.spending()
         self.assertEqual(spending['total']['runs'], 2)
         self.assertEqual(spending['other_runs'], 0)
+
+
+@override_settings(STORAGES=PLAIN_STATIC, SPECIALTY_CHECK='on')
+class AnesthesiaStandsAloneTests(r.CustomerCase, TestCase):
+    """Ruling R2 (the owner's D960): an anesthesia practice is never mixed with another specialty. The console's act
+    refuses anesthesia added to another practice, and any specialty added to an anesthesia practice, writing nothing and
+    auditing nothing; the card offers neither; a column that would mix them is read as not added, so no page names a
+    mixed practice and the check is never asked about one - and such an entry, written by another release, is
+    cleared by its REMOVE, every write normalizing the column (S1's refutation, SM-1); and a practice of several other
+    specialties - vein and bariatrics - adds and removes as before. The anesthesia category is made as provisioning
+    makes it."""
+
+    def setUp(self):
+        super().setUp()
+        self.vein = f.workspace('Synthetic vein clinic', slug=VEIN)
+        self.anesthesia = anesthesia_workspace()
+        self.console = ops.admin_client(f.user('platform-operator'))
+
+    def act(self, practice, act, slug):
+        return self.console.post(f'/ops/workspaces/{practice.pk}/specialties',
+                                 {'act': act, 'specialty': slug, 'requested_by': 'Synthetic practice contact, ticket 5120'})
+
+    @staticmethod
+    def added(practice):
+        return models.Workspace.objects.get(pk=practice.pk).added_specialties
+
+    def card(self, practice) -> str:
+        """The workspace page's Specialties card, as the console renders it."""
+        page = self.console.get(f'/ops/workspaces/{practice.pk}').content.decode()
+        start = page.index('aria-labelledby="specialties-title"')
+        return page[start:page.index('</section>', start)]
+
+    @staticmethod
+    def loaded(practice):
+        return models.Workspace.objects.select_related('category').get(pk=practice.pk)
+
+    def test_anesthesia_is_never_added_to_another_practice(self):
+        gi = f.workspace('Synthetic digestive care', slug=GI)
+        eyes = f.workspace('Synthetic eye care', slug=EYES)  # the S6 merge of main: an eye practice too
+        for practice in (self.vein, gi, eyes):
+            with self.subTest(practice=practice.name):
+                refused = self.act(practice, 'add', ANESTHESIA)
+                self.assertEqual(refused.status_code, 409)
+                self.assertIn(specialty.ANESTHESIA_OWN_PRACTICE, refused.content.decode())
+                self.assertIsNone(self.added(practice))
+                self.assertNotIn(f'<option value="{ANESTHESIA}">', self.card(practice))  # never offered
+        # a practice of two other specialties is refused it too, and keeps its two
+        models.Workspace.objects.filter(pk=self.vein.pk).update(added_specialties=[BARIATRICS])
+        self.assertEqual(self.act(self.vein, 'add', ANESTHESIA).status_code, 409)
+        self.assertEqual(self.added(self.vein), [BARIATRICS])
+        with self.assertRaises(specialty.ChangeRefused) as caught:
+            specialty.change(self.loaded(gi), specialty.ADD, ANESTHESIA)
+        self.assertEqual((caught.exception.message, caught.exception.status), (specialty.ANESTHESIA_OWN_PRACTICE, 409))
+        self.assertFalse(models.AuditEvent.objects.filter(event__startswith='operator.specialty').exists())
+
+    def test_no_specialty_is_added_to_an_anesthesia_practice(self):
+        for slug in (GI, NEURO, ORTHO, VEIN, BARIATRICS, EYES):  # the S6 merge of main: eyes refused too
+            with self.subTest(slug=slug):
+                refused = self.act(self.anesthesia, 'add', slug)
+                self.assertEqual(refused.status_code, 409)
+                self.assertIn(specialty.ANESTHESIA_ALONE, refused.content.decode())
+                with self.assertRaises(specialty.ChangeRefused) as caught:
+                    specialty.change(self.loaded(self.anesthesia), specialty.ADD, slug)
+                self.assertEqual((caught.exception.message, caught.exception.status),
+                                 (specialty.ANESTHESIA_ALONE, 409))
+        self.assertIsNone(self.added(self.anesthesia))
+        # its own slug is the one it already codes, as before
+        self.assertIn('This practice already codes Anesthesia.',
+                      self.act(self.anesthesia, 'add', ANESTHESIA).content.decode())
+        self.assertFalse(models.AuditEvent.objects.filter(event__startswith='operator.specialty').exists())
+        # the card offers nothing to add: no form, no choice
+        card = self.card(self.anesthesia)
+        self.assertIn('<li>Anesthesia (first specialty: it stays)</li>', card)
+        self.assertNotIn('<form', card)
+        self.assertNotIn('<option', card)
+
+    def test_the_card_offers_neither_from_the_row_as_loaded(self):
+        vein, anesthesia = self.loaded(self.vein), self.loaded(self.anesthesia)
+        with self.assertNumQueries(0):
+            cards = (specialty.workspace_card(vein), specialty.workspace_card(anesthesia))
+        # main's D1120 made Ophthalmology (eyes) addable to another practice (the S6 merge; amended on purpose):
+        # anesthesia still is not
+        self.assertEqual([slug for slug, _name in cards[0]['addable']], [GI, NEURO, ORTHO, BARIATRICS, EYES])
+        self.assertEqual(cards[1]['addable'], [])
+
+    def test_a_column_that_would_mix_them_is_read_as_not_added(self):
+        # change() never writes one; a column written by any other means is read as R2 allows, at no statement
+        vein, anesthesia = self.loaded(self.vein), self.loaded(self.anesthesia)
+        vein.added_specialties = [ANESTHESIA, BARIATRICS, ANESTHESIA]
+        anesthesia.added_specialties = [GI, BARIATRICS]
+        with self.assertNumQueries(0):
+            self.assertEqual((specialty.held(vein), specialty.label(vein)), ([VEIN, BARIATRICS], TWO))
+            self.assertEqual(specialty.practice(vein), [(VEIN, 'Vascular surgery (vein)'),
+                                                        (BARIATRICS, 'Bariatrics (weight loss)')])
+            self.assertEqual((specialty.held(anesthesia), specialty.label(anesthesia), specialty.practice(anesthesia)),
+                             ([ANESTHESIA], 'Anesthesia', [(ANESTHESIA, 'Anesthesia')]))
+            self.assertNotIn(ANESTHESIA, [slug for slug, _name in specialty.workspace_card(vein)['added']])
+            self.assertEqual(specialty.workspace_card(anesthesia)['added'], [])
+
+    def test_a_mixed_entry_another_release_wrote_is_cleared_by_its_remove_and_any_write_normalizes(self):
+        # S1's refutation, SM-1: an earlier release's console, which knows no R2, adds a specialty to an anesthesia
+        # practice. _added hides the entry, and its REMOVE was refused as a specialty the practice does not code, so it
+        # stayed for good. Its REMOVE succeeds now, by its slug, and writes the list as _added reads it
+        models.Workspace.objects.filter(pk=self.anesthesia.pk).update(added_specialties=[GI, BARIATRICS])
+        self.assertEqual(specialty.workspace_card(self.loaded(self.anesthesia))['added'], [])
+        self.assertEqual(self.act(self.anesthesia, 'remove', GI).status_code, 303)
+        self.assertIsNone(self.added(self.anesthesia))  # the other hidden entry goes with the same write
+        removed = models.AuditEvent.objects.filter(event='operator.specialty_removed')
+        self.assertEqual([event.data['category'] for event in removed], [GI])
+        # anesthesia hidden in another practice's column: the same
+        gi = f.workspace('Synthetic digestive care', slug=GI)
+        models.Workspace.objects.filter(pk=gi.pk).update(added_specialties=[ANESTHESIA])
+        self.assertEqual(specialty.change(self.loaded(gi), specialty.REMOVE, ANESTHESIA), [])
+        self.assertIsNone(self.added(gi))
+        # a specialty neither added nor written is refused as before, and nothing is written
+        models.Workspace.objects.filter(pk=gi.pk).update(added_specialties=[VEIN])
+        with self.assertRaises(specialty.ChangeRefused) as caught:
+            specialty.change(self.loaded(gi), specialty.REMOVE, NEURO)
+        self.assertEqual(caught.exception.message, specialty.DOES_NOT_CODE.format(name='Neurosurgery'))
+        self.assertEqual(self.added(gi), [VEIN])
+        # any successful write normalizes the column: what _added reads, with the act applied - an add as a remove
+        models.Workspace.objects.filter(pk=self.vein.pk).update(
+            added_specialties=[BARIATRICS, BARIATRICS, 'synthetic-coding', 7, VEIN, ANESTHESIA])
+        self.assertEqual(specialty.change(self.loaded(self.vein), specialty.ADD, GI), [BARIATRICS, GI])
+        self.assertEqual(self.added(self.vein), [BARIATRICS, GI])
+        # and a closed practice keeps its column: nothing changes there, an entry hidden or not (CLOSED_PRACTICE)
+        models.Workspace.objects.filter(pk=self.anesthesia.pk).update(added_specialties=[NEURO],
+                                                                      closed_at=timezone.now())
+        with self.assertRaises(specialty.ChangeRefused) as caught:
+            specialty.change(self.loaded(self.anesthesia), specialty.REMOVE, NEURO)
+        self.assertEqual(caught.exception.message, specialty.CLOSED_PRACTICE)
+        self.assertEqual(self.added(self.anesthesia), [NEURO])
+
+    def test_a_practice_of_several_other_specialties_adds_and_removes_as_before(self):
+        models.Workspace.objects.filter(pk=self.vein.pk).update(added_specialties=[BARIATRICS])
+        self.assertEqual(self.act(self.vein, 'add', GI).status_code, 303)
+        self.assertEqual(self.added(self.vein), [BARIATRICS, GI])
+        card = self.card(self.vein)
+        for slug in (NEURO, ORTHO):
+            self.assertIn(f'<option value="{slug}">', card)
+        self.assertNotIn(f'<option value="{ANESTHESIA}">', card)
+        self.assertEqual(self.act(self.vein, 'remove', BARIATRICS).status_code, 303)
+        self.assertEqual(self.added(self.vein), [GI])
+        self.assertEqual(self.act(self.vein, 'remove', GI).status_code, 303)
+        self.assertIsNone(self.added(self.vein))
+        self.assertEqual(models.AuditEvent.objects.filter(event__startswith='operator.specialty').count(), 3)

@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-12-18` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-12-19` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-18` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-19` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -126,7 +126,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ```json
 {"user": {"id": "...", "label": "...", "initials": "AB", "actor_kind": "human|agent"},
  "workspace": {"id": "...", "name": "...",
-               "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery|Vascular surgery (vein)|Bariatrics (weight loss)|Ophthalmology (eyes)"},
+               "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery|Vascular surgery (vein)|Bariatrics (weight loss)|Ophthalmology (eyes)|Anesthesia"},
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
  "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",
@@ -542,7 +542,10 @@ before anything is read.
           question | null, quotes: [{text, page}],
           decision: {id, action, by, at, note} | null, allowed_actions[],
           diagnoses: [{letter | null, line, code | null}], second_check_diagnoses: [...] | null,
-          reference: {text} | null, page_note: {kinds[], pages[], text} | null}],
+          reference: {text} | null, page_note: {kinds[], pages[], text} | null,
+          anesthesia: {kind, role, add_on_to | null, date | null, segments: [{start, stop}], minutes | null,
+                       physical_status | null, mode, procedure: {quote, page | null} | null} | null,
+          second_check_anesthesia: {...} | null, base_units | null}],
  diagnoses: [{line, letter | null, code, title | null, status, status_label, reason,
               second_check: {agrees, reason}, question | null, quotes: [{text, page}],
               reference: {state, text, checked_on_read}, decision | null, allowed_actions[],
@@ -557,6 +560,43 @@ before anything is read.
  service_date_corrected: {date, by, at | null} | null,
  can_correct_date}
 ```
+
+The anesthesia build's S6 (ruling R1 on the owner's D960, `docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md`;
+the client build `customer-2026-12-19`). Three keys are on every code row, null where they do not apply - every line of
+a round that is no anesthesia round, whatever its stored row carries (the lead's D1152: a round is an anesthesia round
+by its own mark, the `anesthesia@1` mode its context keeps, never by anything its rows hold):
+- `anesthesia`: the line's anesthesia details as the coding review wrote them and CPT Studio read them (a block that did
+  not read is null, and the line's reason says so): `kind` (`time` - paid by anesthesia time -, `no_time`, `qualifying`
+  or `separate`), `role` (the clinician the line is for, as the record names them: `anesthesiologist`, `crna`,
+  `anesthesiologist_assistant` or `not_documented` - a role, never who directed whom, which only the office answers),
+  `add_on_to` (the line it is an add-on to, `L<n>`), `date`, `segments` (each `{start, stop}`, `HH:MM`), `minutes` (a
+  time line's minutes: its `units` are null, and the page shows its minutes where units are not given; no time unit is
+  ever computed or shown), `physical_status` (as written), `mode` (`general`, `spinal`, `epidural`, `peripheral_block`,
+  `mac`, `other` or `not_documented`) and `procedure` (the words the code was chosen from, `{quote, page}`).
+- `second_check_anesthesia`: the second check's details for an `L` line where any of them but the procedure's words
+  differ from the line's, else null (null for an `M` line, which is the second check's own).
+- `base_units`: CMS's anesthesia base units of the line's code (CMS's file, `2022 BASE UNIT`) - only in an anesthesia
+  round of a Medicare claim that kept CMS's file when it was made, and never a 0 (the unlisted code's, which has no
+  national base unit); a Medicare fact, never a line's units.
+In an anesthesia round alone (D1152), a code row's `reason` opens with CPT Studio's own where it gave one - why the line
+went to a person or waits (its anesthesia details missing or not adding up, the second check stating other details, the
+direction facts never asked, a question of the last review about it or the direction facts left unanswered, part of a
+reply's final answer missing) - then the coding review's (S2's R3-CLIN-5), as a
+diagnosis's does; a line held while every review agreed keeps that sentence in its `second_check`, as before. An
+anesthesia round's reports print the same: the PDF a line's details, CMS's base units and the second check's details
+under it, and says `cpt-studio-customer-export@5` when it prints any of them or a CPT Studio reason on a code line (its
+state marks that content, so a PDF release 4.6 or 4.7 made of an anesthesia round after a switch-back is made again on
+its next request, never answered as current); its
+approved Excel file (`xlsx-writer@3`) holds them in columns O to R (the details, the minutes, the base units, the second
+check's details), each rebuilt from its cells and compared with the PDF's line, or the file is refused. The record
+bundle and the practice export carry the three keys on an anesthesia round's code rows (codes.csv keeps release 2's
+columns), and the bundle's size cap sets them aside. Every other round - each of the six categories before anesthesia,
+and a round of an anesthesia practice coded without the mark - is served as release 4.6 (main `2a9ff087`) served it,
+byte for byte (`tests/test_live_category_parity.py`, `tests/frontend/main_parity.test.cjs`): its code rows' `reason` the
+coding review's as written, its page, its reports `@3` or `@4` with no anesthesia line, its Excel file `xlsx-writer@2`'s
+(columns A to N), its record bundle and practice export without the three keys - so record.json's document is the
+app's payload but for the three null keys on its code rows. Only the API's code rows differ from release 4.6's, by those
+three keys, null, which the contract lists on every code row.
 
 Release 4.5 (the page warnings; the owner's D956 row 2 and D967; `studio/pagecheck.py`). A picture-only page reads
 right to the coding service, but a quote from it carries no citation, so nothing on it is matched to the file word for
@@ -996,7 +1036,8 @@ the latest round offers of the answers found only with the answer step on for th
   file name, quotation, reason, or answer's question, passage or typed words: its report reference and its lines tie
   it to its PDF (every approved PDF that prints the same reference and names the same lines in the same order numbers
   its evidence as column K does). A report the sheet cannot carry exactly, or a cell over 32,767 characters, is
-  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@2`) beside
+  refused (the 503 above), never cut or guessed. Its `export.created` row names its writer (`xlsx-writer@2`; an
+  anesthesia round's file `xlsx-writer@3`, the anesthesia build's S6 and the lead's D1152) beside
   the state it was made from, and a stored Excel file is reused only while that is the current writer and the state
   is the state now, so a writer fix - or the AMA line's new words - reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with

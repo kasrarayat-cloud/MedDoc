@@ -14,6 +14,7 @@ from studio.fable import specialty as fs
 from tests.support import coding as f
 
 GI, ORTHO, VEIN, BARIATRICS = f.GI, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS
+NEURO, ANESTHESIA = f.NEUROSURGERY, f.ANESTHESIA
 KNEE = 'right knee arthroscopy, partial medial meniscectomy'
 NOTE = f'SYNTHETIC OPERATIVE NOTE\nProcedure: {KNEE}.\nFindings: a torn posterior horn.\nPlan: physical therapy.'
 
@@ -94,6 +95,38 @@ class ShapeTests(SimpleTestCase):
     def test_none_is_another_specialty_no_one_named(self):
         found = answer(f.specialty_message('other', other=fs.NONE))
         self.assertEqual((found.verdict, found.other_slug, found.why), (fs.OTHER, fs.NONE, ''))
+
+
+class ListedSlugTests(SimpleTestCase):
+    """Ruling R3 (i) (the owner's D960): the guard on a read's slug checks against the rows listed to the practice
+    (fs.listed) - anesthesia's only to a practice that holds anesthesia - so a practice without it never has a read
+    naming it, and an anesthesia practice's reads may name any of the five, as its instructions list them."""
+
+    def test_a_practice_without_anesthesia_never_has_a_read_naming_it(self):
+        for practice in ((GI,), (VEIN, BARIATRICS), (ORTHO,)):
+            for verdict, message in (('other', f.specialty_message('other', other=ANESTHESIA)),
+                                     ('mixed', f.specialty_message('mixed', practice=practice[0], other=ANESTHESIA)),
+                                     ('ours', f.specialty_message('ours', practice=ANESTHESIA))):
+                with self.subTest(practice=practice, verdict=verdict):
+                    found = answer(message, practice=practice)
+                    self.assertEqual((found.verdict, found.why), (None, fs.SLUG))
+            with self.subTest(practice=practice, control='another of the five'):
+                found = answer(f.specialty_message('other', other=NEURO), practice=practice)
+                self.assertEqual((found.verdict, found.other_slug, found.why), (fs.OTHER, NEURO, ''))
+
+    def test_an_anesthesia_practices_reads_name_it_or_any_of_the_five(self):
+        own = (ANESTHESIA,)
+        found = answer(f.specialty_message('ours', practice=ANESTHESIA), practice=own)
+        self.assertEqual((found.verdict, found.practice_slug, found.why), (fs.OURS, ANESTHESIA, ''))
+        for slug in (GI, NEURO, ORTHO, VEIN, BARIATRICS):
+            with self.subTest(other=slug):
+                found = answer(f.specialty_message('other', other=slug), practice=own)
+                self.assertEqual((found.verdict, found.other_slug, found.why), (fs.OTHER, slug, ''))
+        mixed = answer(f.specialty_message('mixed', practice=ANESTHESIA, other=GI), practice=own)
+        self.assertEqual((mixed.verdict, mixed.practice_slug, mixed.other_slug), (fs.MIXED, ANESTHESIA, GI))
+        # its own slug is never another specialty's, and none of CPT Studio's stays a verdict
+        self.assertEqual(answer(f.specialty_message('other', other=ANESTHESIA), practice=own).why, fs.SLUG)
+        self.assertEqual(answer(f.specialty_message('other', other=fs.NONE), practice=own).verdict, fs.OTHER)
 
 
 class QuoteTests(SimpleTestCase):

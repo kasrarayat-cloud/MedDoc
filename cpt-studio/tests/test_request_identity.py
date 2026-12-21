@@ -74,6 +74,11 @@ outside the scope (refutation round 2, F-r2-repairs-0); the blob table is releas
 change on purpose under D430, each in the commit that changes its file, with that file's own pins (lanes R, C and A).
 CI runs release 2's five tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so none of them is
 renamed.
+
+The anesthesia build's S2 (ruling R1, the owner's D960): a round of an anesthesia practice made with ICD-10 on is sent
+the anesthesia reader's and checker's texts, its checker listed each line's block - pinned in tables of their own
+(ANESTHESIA_ON_REQUESTS, ANESTHESIA_CHECKER_REQUESTS), and no other table moves for them: the five other categories'
+requests are byte for byte as before. S1's test that held such a round to the DX pins is replaced on purpose.
 """
 from __future__ import annotations
 
@@ -541,13 +546,80 @@ RELEASE_3_BLOBS = {
     # texts main's but for D-R41-3's paragraph; every ICD-10-on reader and checker request moves again (82 values each),
     # re-measured twice in two fresh processes on two test databases (r4a, r4b), equal value for value; every
     # answer-step and flags-off request kept; it was 3ebd5a4b)
+    # (the anesthesia build's S2, 2026-12-17, ruling R1 on the owner's D960: READER_SYSTEM_ANES and CHECKER_SYSTEM_ANES,
+    # each the DX text rebuilt by checked replacement at import, and the output contract they give - appended at the
+    # module's end, the DX texts, release 2's and every constant they read unchanged (tests/test_anesthesia_prompts.py
+    # holds their sha256 as measured before): no pinned request moves; it was f79d59b5)
+    # (S2's clinical refutation, 2026-12-17, the lead's decisions: both anesthesia texts amended by checked replacement
+    # before any paid read - still anesthesia@1 - and the provider's assistant value written out; the DX texts, release
+    # 2's and every shared constant byte-identical: only ANESTHESIA_ON_REQUESTS and ANESTHESIA_CHECKER_REQUESTS move,
+    # re-measured; it was 75dff84f)
+    # (S2's second clinical refutation, 2026-12-17, the lead's Clarification 2: both anesthesia texts amended again by
+    # checked replacement before any paid read - still anesthesia@1 -: any trainee's part among A5's facts the office
+    # answers and no trainee's provider value (R2-CLIN-3), the code chosen from the procedure done and where, which
+    # the note of the procedure may show (R2-CLIN-4), and minutes null on a line not paid by time; the DX texts,
+    # release 2's and every shared constant byte-identical: only ANESTHESIA_ON_REQUESTS and
+    # ANESTHESIA_CHECKER_REQUESTS move, re-measured; it was 0e228abc)
+    # (S2's third clinical re-attack, 2026-12-17, R3-CLIN-1, the lead's D1057: both anesthesia texts amended by
+    # checked replacement of the second repair's words - the direction facts one named set, in full once in each
+    # text (A5), referred to whole by the reader's needs_answer meaning and the checker's pricing-modifier check;
+    # still anesthesia@1 by his decision -; the DX texts, release 2's and every shared constant byte-identical: only
+    # ANESTHESIA_ON_REQUESTS and ANESTHESIA_CHECKER_REQUESTS move, re-measured; it was 15d007d4)
+    # (S2's fourth repair, 2026-12-17, the lead's decisions: both anesthesia texts amended by checked replacement
+    # of the third repair's words - A8's last sentence names the section markers' words exactly as the texts'
+    # marker formats write them, read from the marker constants (D1060), and the reader's A3 loses its example
+    # (R4-CLIN-4); still anesthesia@1 by his decision -; the DX texts, release 2's and every shared constant
+    # byte-identical: only ANESTHESIA_ON_REQUESTS and ANESTHESIA_CHECKER_REQUESTS move, re-measured; it was
+    # 78dd251d)
+    # (S2's fifth repair, 2026-12-18, the lead's D1072 - the rulings' Clarification 4: both anesthesia texts amended
+    # by checked replacement of the fourth repair's words - A8's last sentence also names the shared section
+    # reader's other marker-like leads, "Diagnosis" followed by a line label or a number, a longer word that
+    # begins with a section marker's word and is followed by a line label, and a section marker's word after a
+    # list letter or any other mark (R5-CLIN-2); still anesthesia@1 until the first install -; the DX texts,
+    # release 2's and every shared constant byte-identical: only ANESTHESIA_ON_REQUESTS and
+    # ANESTHESIA_CHECKER_REQUESTS move, re-measured; it was 71227b2d)
+    # (S2's sixth repair, 2026-12-18, the lead's D1088 - the rulings' Clarification 5: both anesthesia texts amended
+    # by one checked replacement of the fifth repair's words - A8's last sentence states a principle, not a list
+    # of lead forms: every analysis line a full sentence that begins with an ordinary word, never a heading or a
+    # label, and no line begun with a section marker's word or with "Diagnosis", in any letter case and after
+    # any mark, unless it is that marker (R6-CLIN-1 and R6-CLIN-2); still anesthesia@1 until the first install -;
+    # the DX texts, release 2's and every shared constant byte-identical: only ANESTHESIA_ON_REQUESTS and
+    # ANESTHESIA_CHECKER_REQUESTS move, re-measured; it was 139a53e4)
+    # (S2's seventh repair, 2026-12-18, the lead's D1093 - the rulings' Clarification 6: both anesthesia texts
+    # amended by one checked replacement of the sixth repair's words - A8's principle gains back the fifth
+    # repair's longer-word clause: no line begun with a section marker's word, with a longer word that begins
+    # with one, or with "Diagnosis", in any letter case and after any mark, unless it is that marker
+    # (R7-CLIN-1); still anesthesia@1 until the first install -; the DX texts, release 2's and every shared
+    # constant byte-identical: only ANESTHESIA_ON_REQUESTS and ANESTHESIA_CHECKER_REQUESTS move, re-measured;
+    # it was 86ec4e37)
+    # (S2's eighth repair, 2026-12-18, the lead's D1096 - the rulings' Clarification 7: both anesthesia texts
+    # amended by one checked replacement of the seventh repair's words - A8's principle speaks of analysis
+    # lines only, "no analysis line begins" where it said "no line begins", so read literally it no longer
+    # covers the final JSON's own keys; still anesthesia@1 until the first install -; the DX texts, release
+    # 2's and every shared constant byte-identical: only ANESTHESIA_ON_REQUESTS and
+    # ANESTHESIA_CHECKER_REQUESTS move, re-measured; it was b8b616de)
+    # (S8's repair, 2026-12-20, the lead's D1176 (6) - the rulings' Clarification 11: both anesthesia texts
+    # amended by one checked replacement of the eighth repair's words in each - neuraxial labor analgesia's
+    # time stated once, after A3's rule in the reader and after the time check's in the checker; still
+    # anesthesia@1 until the first install -; the DX texts, release 2's and every shared constant
+    # byte-identical: only ANESTHESIA_ON_REQUESTS and ANESTHESIA_CHECKER_REQUESTS move, re-measured; it
+    # was bb25caa6)
     # (the section-word sentence, 2026-12-19, the lead's D1129 after D1060: one sentence in both DX texts, right after
     # the one that forbids a heading inside a section, naming the words the shared section reader takes for a
     # marker's - every ICD-10-on reader and checker request moves (82 of the 86 table entries measured, 328 hashes;
     # the 4 kept are R3_SEARCH_*'s, ICD-10 off), re-measured twice in two fresh processes on two test databases (sw1,
     # sw6), equal value for value; the harness at main's texts (sw1) gave main's pins value for value; every
     # answer-step and flags-off request kept; it was f79d59b5)
-    'studio/fable/prompts.py': 'c0104075e1b2b59e390156fd8646ff9e61ec806e',
+    # (the merge of main's release 4.7 into the anesthesia build, 2026-12-20, the lead's D1180: both files' words kept
+    # - the section-word sentence in both DX texts, as release 4.7 ships them, and the anesthesia texts byte for
+    # byte S8's, its general sentence left out by one checked replacement each (_GENERAL_SECTION_WORDS); the
+    # docstring's record of the anesthesia texts' fourth repair names the seven marker words in words, never as a
+    # written list (release 4.7's one-list rule, tests/test_section_words.py); every request table of this module
+    # re-measured on the merged tree twice in two fresh processes on two test databases (anes71, anes72), equal
+    # value for value and to these pins, every row as one side pinned it - the harness at the anesthesia build's
+    # prompts.py (anes73) gave the anesthesia build's pins on every table but the two the Index packet moves; it was
+    # 1e05901a on the anesthesia build and c0104075 on main)
+    'studio/fable/prompts.py': '983730b4c5e9603dd9f0487b31155b015a2cf682',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
     # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
@@ -662,7 +734,126 @@ RELEASE_3_BLOBS = {
     # it only narrows the adoption; no coder request's bytes move and no pin moves; the answer step's requests move
     # only in a round whose askable question names a D line that now keeps the code listed - no pinned request is such
     # a round; it was 078fedaa)
-    'studio/fable/result.py': '48d05bc1e85e2eec06c43c0c5f14d47cf073638d',
+    # (the anesthesia build's S2, 2026-12-17, ruling R1 on the owner's D960: anesthesia_block, the lenient reading of
+    # a line's anesthesia block, and combine's and listing's ``anesthesia``, read only in a round marked anesthesia@1 -
+    # without it every function reads as before (tests/test_anesthesia_result.py); no coder request's bytes move and no
+    # pin moves; it was 48d05bc1)
+    # (S2's clinical refutation, S2-CLIN-1, 2026-12-17: an unread anesthesia block holds a ready line alone and keeps
+    # every other status - combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was
+    # 3ca9fca5)
+    # (S2's clinical refutation, S2-CLIN-4, 2026-12-17: anesthesia_block reads minutes written as ASCII digits as their
+    # whole number - read only in an anesthesia round; no coder request's bytes move and no pin moves; it was 107ac82c,
+    # then de6294a6 with a second, equal _DIGITS, taken out again)
+    # (S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2, 2026-12-17, the lead's Clarification 2: in an
+    # anesthesia round a waiting line stays waiting whatever the second check says, a missed code listed needs_answer
+    # among them, and a round that asked the office nothing holds them for a person (DIRECTION_UNASKED) - combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 4d5da3e6)
+    # (S2's third clinical re-attack, R3-CLIN-3, 2026-12-17, the lead's D1057: an anesthesia round's waiting rule
+    # applied after every rule a DX round applies, so its diagnoses, every line not waiting and every question of the
+    # reader's or the checker's are a DX round's given the same reads - a waiting line no question names asked about by
+    # CPT Studio's own question, never by a review's own text -, and asked_about and combine read it alike; combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 15b65084)
+    # (S2's third clinical re-attack, R3-CLIN-4, 2026-12-17, the lead's D1057: combine's ``answered`` - whether the
+    # office had answered anything when the round was made, studio.jobs passing its context's answers - and the
+    # never-asked hold only when it had not; an answered round's waiting line no question names waits on CPT Studio's
+    # own question as in a DX round; read with ``anesthesia`` only; no coder request's bytes move and no pin moves; it
+    # was 4caa173f)
+    # (S2's fourth repair, R4-CLIN-1, 2026-12-17, the lead's decision: a waiting line is a needs_answer row, so the DX
+    # round's fallback applies to it - the question its own review writes on itself with no id, when no question names
+    # the line and the text is none of the round's questions yet, asked about it as a question of the checker's after
+    # the DX round's questions, and counted by the never-asked hold; combine with ``anesthesia`` only; no coder
+    # request's bytes move and no pin moves; it was 2daed2a2)
+    # (S2's fourth repair, R4-CLIN-2, 2026-12-17, the lead's decision: the never-asked hold drops only the questions
+    # about the waiting lines it holds, and nothing else - a D or E line SECTIONS_UNREAD moved off needs_answer keeping
+    # the question the DX round of the same reads asks; combine with ``anesthesia`` only; no coder request's bytes move
+    # and no pin moves; it was 20a7b201)
+    # (S2's fourth repair, R4-CLIN-3, 2026-12-17, the lead's decision - the build plan's S5 floor, brought forward: in a
+    # round made before any office answer, a time line - the kind its own block declares, never its code - that the DX
+    # reading leaves ready or needs_review waits for the office as a waiting line does, a person deciding it in a round
+    # that asked nothing; combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was
+    # 0c19ce7f)
+    # (S2's fifth repair, R5-CLIN-1, 2026-12-18, the lead's D1072 - the rulings' Clarification 4: the round-1 floor
+    # reads a time line's kind from its block as written - an object whose "kind" is exactly 'time' - whether or not the
+    # rest of the block reads, so a near miss that declares a time line waits as one that reads does; a block that
+    # cannot be read at all keeps the unread block's rule; combine with ``anesthesia`` only; no coder request's bytes
+    # move and no pin moves; it was f14424d0)
+    # (S2's sixth repair, R6-CLIN-3, 2026-12-18, the lead's D1088 - the rulings' Clarification 5: CPT Studio's own
+    # question for a waiting line, asked by an anesthesia round's waiting rule, is always its own question naming
+    # only that line (_Questions.apart) - never folded into a question with the same words, and none folded into
+    # it; every other question merges as before; combine with ``anesthesia`` only; no coder request's bytes move
+    # and no pin moves; it was f00f4a7f)
+    # (S2's seventh repair, R7-CLIN-2 with R6-CLIN-3, 2026-12-18, the lead's D1093 - the rulings' Clarification 6:
+    # CPT Studio's own questions merge only with each other (_Questions.studio, in place of _Questions.apart) - two
+    # waiting lines of one code named by one question again, as before the sixth repair - and never with a
+    # question of the reader's or the checker's, in either direction; the DX round's fallback merges as before;
+    # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 10759bf8)
+    # (S2's eighth repair, 2026-12-18, the lead's D1096 - the rulings' Clarification 7: in an anesthesia round a
+    # final answer that lacks a key its form requires - the form read from the anesthesia texts at import - is
+    # read as that part unread, never as nothing there: a gap in the diagnosis part reads the diagnoses as unread
+    # sections do (form_reads; citations' form_read), and any gap sends every ready line to needs_review with
+    # CPT Studio's reason, the gap in the problems; a block that lacks a field, or a procedure its page, reads
+    # no more; combine with ``anesthesia`` only - every other round, and a key present and empty, read as
+    # before; no coder request's bytes move and no pin moves; it was c7e72679)
+    # (S2's ninth repair, R9-1, 2026-12-18, the lead's D1103 - the rulings' Clarification 8: a gap never makes a
+    # readable review disappear - a gap of the checker's alone in its diagnosis part, in a round whose sections read
+    # exactly, leaves form_reads' reader_read False, so each D line takes the status the round's reading of what is
+    # there gives it, never less review; combine with ``anesthesia`` only; no coder request's bytes move and no pin
+    # moves; it was fdac42ec)
+    # (S2's ninth repair, R9-4, 2026-12-18, the lead's D1103: each line's anesthesia block key is required, so a
+    # block written under another key, or left out, is a gap, named in place of its 'as written' line; combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was ec73c8d2)
+    # (S2's ninth repair, R9-5, 2026-12-18, the lead's D1103: a value that is neither a list nor null where the
+    # anesthesia form gives a list of objects is a gap, GAP_LIST, never walked as a list of one; combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 664c5eab)
+    # (S2's tenth repair, R10-1, 2026-12-18, the lead's D1105 - the rulings' Clarification 9: in an anesthesia round
+    # the sections are read past the gaps - a marker naming a line a named gap took away is the gap's, never an
+    # unplaced marker (round_reads, gap_lines; diagnosis_sections_read's, reader_sections_read's and citations'
+    # ``taken``, given only in an anesthesia round); without it every function reads as before; no coder request's
+    # bytes move and no pin moves; it was 1c65f87b)
+    # (S2's tenth repair, R10-2, 2026-12-18, the lead's D1105 - the rulings' Clarification 9: in an anesthesia round
+    # every value present in a shape the anesthesia form does not give its key is a gap, GAP_TEXT, GAP_NUMBER,
+    # GAP_LIST or GAP_OBJECT, as a missing key is, and what a review states so written states nothing (_said's
+    # ``shapes``); combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was b6ecd3d8)
+    # (S2's eleventh repair, R11-1, 2026-12-18, the lead's D1108 - the rulings' Clarification 10: in an anesthesia
+    # round a list a gap broke has lost its places from the first item the gap took on - a marker naming that item's
+    # line or any later one that no line places is the gap's (GapLines.takes, _taken_place; ``taken``, given only in
+    # an anesthesia round); without it every function reads as before; no coder request's bytes move and no pin
+    # moves; it was f6b1f25f)
+    # (S2's eleventh repair, R11-2, 2026-12-18, the lead's D1108 - the rulings' Clarification 10: in an anesthesia
+    # round each item of a list of words the form gives that is not text is a gap where it stands, GAP_TEXT, what reads
+    # of it reading as before; checked at import that the forms give such lists text alone; combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was e7db5ac2)
+    # (S2's eleventh repair, R11-3, 2026-12-18, the lead's D1108 - the rulings' Clarification 10: in an anesthesia
+    # round a line's block is walked as any object of the form is - a field it leaves out a gap, GAP_KEY, a value in
+    # another shape a gap where it stands, minutes written as digits stored as their number with the gap named - while
+    # it keeps its own reading (anesthesia_block, unchanged); combine with ``anesthesia`` only; no coder request's
+    # bytes move and no pin moves; it was c5619f32)
+    # (the anesthesia build's S5, item 3, 2026-12-18 - the plan's section 5: in an anesthesia round a review's
+    # correct_modifiers is compared with its line's in order, not as a multiset (_said's ``ordered``); combine with
+    # ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 0640025c)
+    # (the anesthesia build's S5, item 1, 2026-12-18 - the plan's section 6: in an anesthesia round each line's block
+    # is checked - its times, its minutes against its segments, a time line's units and minutes, another line's
+    # minutes, its date against the round's date of service (combine's ``service_date``) - a ready line failing one
+    # held with CPT Studio's reason, nothing else of it changed; combine with ``anesthesia`` only; no coder request's
+    # bytes move and no pin moves; it was 05a957af)
+    # (the anesthesia build's S5, item 1, 2026-12-18 - the plan's section 6, its last three: across an anesthesia
+    # round's lines not ruled not_supported, one primary time line per provider, an add-on naming a listed primary and
+    # one code on two providers' time lines with equal minutes, a ready line failing one held with CPT Studio's reason;
+    # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was 288e7ece)
+    # (the anesthesia build's S5, item 2, 2026-12-18 - the plan's section 5: in an anesthesia round a review placed on a
+    # line stating other minutes, segments, kind, provider or add_on_to in its correct_anesthesia holds a ready line,
+    # read leniently and kept out of the form's gaps; combine with ``anesthesia`` only; no coder request's bytes move
+    # and no pin moves; it was 4e4e23f7)
+    # (the anesthesia build's S6, 2026-12-19 - the plan's section 5: in an anesthesia round a reader line's second check
+    # also keeps the anesthesia details its shown review states, read whole as a line's block is, for the page alone;
+    # combine with ``anesthesia`` only; no coder request's bytes move and no pin moves; it was aadbf166)
+    # (S8's repair, 2026-12-20, the lead's D1176 - the rulings' Clarification 11: in an anesthesia round the
+    # floor holds every line whose own modifiers carry a pricing modifier resting on the direction facts, and
+    # in an answered one releases a line only when the previous round's questions that concern it have an
+    # answer (prior_round, read by studio.jobs); ordered modifiers read the first and the last in place; the
+    # one-primary check never counts a line both reads leave not supported; combine with ``anesthesia``
+    # only; no coder request's bytes move and no pin moves; it was 45cb0dad)
+    'studio/fable/result.py': 'd8f5ae2d77753bd2605e06f5cceab09f7b3af78e',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     # (release 4.6, R46-7, 2026-12-18: a token count the API refused keeps what it answered - its status, error type
@@ -779,7 +970,13 @@ RELEASE_3_BLOBS = {
     # - a row of any other shape, the short one's among them, failing closed; no pinned request moves; it was e75c3a56)
     # (refutation round 2, F-r2-0-0: an MUE of 0 - Medicare's non-payment of the code under another column's name -
     # told on no claim, its row's shape still checked first; no pinned request moves; it was d5b7c1a4)
-    'studio/reference/cms_facts.py': '38acf531e1184eb4a6d79a3761df5eba9fdfe3d3',
+    # (the anesthesia build's S4, 2026-12-18: CMS's anesthesia base units, a fourth kind, kept only for an anesthesia
+    # round of a Medicare claim and told to its checker for the codes on its lines, a row the reader cannot read told
+    # nothing; every other round keeps and is told exactly what it was, so no pinned request moves; it was 38acf531)
+    # (the anesthesia build's S5, 2026-12-18, the lead's D1119: a base unit of 0 - the unlisted code's - told on no
+    # claim, its row's shape still checked first, as an MUE of 0 is not; only an anesthesia round of a Medicare claim
+    # keeps the kind and none is pinned here, so no pinned request moves; it was 80426cd1)
+    'studio/reference/cms_facts.py': '6fb7b19da99ff9ff46dde0ba7a76b6b3a32613b6',
     # release 3.2 (D503): the window rule cms_facts reuses to choose a round's sources (store.applied_sources), so a
     # change to it is a change to what a checker can be told (the design's refutation, finding 11) - pinned at release
     # 3's blob, unchanged
@@ -1144,6 +1341,22 @@ RELEASE_3_DX_READER = {'document_kind': 'synthetic colonoscopy report',
                                       'affects': ['L2']},
                                      {'id': 'Q2', 'question': 'Does the pathology report confirm the polyp?',
                                       'affects': ['D2']}]}
+# The anesthesia build's S2 (ruling R1, the owner's D960): RELEASE_3_DX_READER as an anesthesia round's reader answers
+# it, each line with its anesthesia block - copied as literals, so an edit to a support module's fixture never moves the
+# anesthesia pins: the checker's request lists each block (the plan's section 5). Synthetic: the codes, times and roles
+# are test values for the shape, never coding advice
+RELEASE_ANES_BLOCKS = (
+    {'kind': 'time', 'provider': 'crna', 'add_on_to': None, 'date': '2026-11-02',
+     'segments': [{'start': '08:02', 'stop': '08:29'}], 'minutes': 27, 'physical_status': 'P2', 'mode': 'mac',
+     'procedure': {'quote': 'removed by cold snare', 'page': 1}},
+    {'kind': 'separate', 'provider': 'anesthesiologist', 'add_on_to': None, 'date': '2026-11-02', 'segments': [],
+     'minutes': None, 'physical_status': None, 'mode': 'general', 'procedure': None},
+    {'kind': 'qualifying', 'provider': 'not_documented', 'add_on_to': 'L1', 'date': None, 'segments': [],
+     'minutes': None, 'physical_status': None, 'mode': 'not_documented', 'procedure': None},
+)
+RELEASE_ANES_READER = {**{key: value for key, value in RELEASE_3_DX_READER.items() if key != 'codes'},
+                       'codes': [{**code, 'anesthesia': block}
+                                 for code, block in zip(RELEASE_3_DX_READER['codes'], RELEASE_ANES_BLOCKS)]}
 # its checker answer decides only the round's final state; it enters no request
 RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdict': 'agree', 'correct_code': code,
                                      'correct_units': 1, 'correct_modifiers': [], 'correct_status': status,
@@ -1656,6 +1869,192 @@ R3_ICD10_CHECKER_WIRE = {
 }
 R3_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
 R3_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+# The anesthesia build's S2 (ruling R1, the owner's D960): label -> each request an anesthesia practice's round made with
+# ICD-10 on, then ICD10=checker over the pinned release (install_pinned_release), is sent - the anesthesia texts, its
+# checker listed each block (coded_anes) - measured 2026-12-17 twice in two fresh processes on two test databases
+# (anes1 and anes2), equal value for value. Pins of their own: no other table moves for them
+# (S2's clinical refutation, 2026-12-17: both tables re-measured on purpose, the anesthesia texts amended before any paid
+# read - still anesthesia@1 - twice in two fresh processes on two test databases, anes1 and anes2, equal value for
+# value; every reader and checker request of these tables moves, and no other table moves)
+# (S2's second clinical refutation, 2026-12-17: both tables re-measured on purpose, the anesthesia texts amended
+# again before any paid read by the lead's Clarification 2 - still anesthesia@1 - twice in two fresh processes on
+# two test databases, anes1 and anes2, equal value for value; every reader and checker request of these tables
+# moves, and no other table moves)
+# (S2's third clinical re-attack, 2026-12-17, R3-CLIN-1: both tables re-measured on purpose, the anesthesia texts
+# naming the direction facts as one set - still anesthesia@1 by the lead's decision, D1057 - twice in two fresh
+# processes on two test databases, anes1 and anes2, equal value for value; every reader and checker request of
+# these tables moves, and no other table moves)
+# (S2's fourth repair, 2026-12-17: both tables re-measured on purpose, the anesthesia texts' A8 naming the section
+# markers' words (D1060) and the reader's A3 without its example (R4-CLIN-4) - still anesthesia@1 by the lead's
+# decision - twice in two fresh processes on two test databases, anes1 and anes2, equal value for value; every
+# reader and checker request of these tables moves, and no other table moves)
+# (S2's fifth repair, 2026-12-18: both tables re-measured on purpose, the anesthesia texts' A8 naming the shared
+# section reader's other marker-like leads too (R5-CLIN-2, the lead's D1072) - still anesthesia@1 until the first
+# install - twice in two fresh processes on two test databases, anes1 and anes2, equal value for value, the
+# harness giving HEAD's pins at the texts before the change; every reader and checker request of these tables
+# moves, and no other table moves)
+# (S2's sixth repair, 2026-12-18: both tables re-measured on purpose, the anesthesia texts' A8 stating the
+# section-word sentence as a principle, not a list of lead forms (R6-CLIN-1 and R6-CLIN-2, the lead's D1088 -
+# the rulings' Clarification 5) - still anesthesia@1 until the first install - twice in two fresh processes on
+# two test databases, anes1 and anes2, equal value for value, the harness giving HEAD's pins (7df6c7bc) at the
+# texts before the change on a third, anes3; every reader and checker request of these tables moves, and no
+# other table moves)
+# (S2's seventh repair, 2026-12-18: both tables re-measured on purpose, the anesthesia texts' A8 principle
+# given back the fifth repair's longer-word clause (R7-CLIN-1, the lead's D1093 - the rulings' Clarification
+# 6) - still anesthesia@1 until the first install - twice in two fresh processes on two test databases, anes1
+# and anes2, equal value for value, the harness giving HEAD's pins (cd6307c1) at the texts before the change
+# on a third, anes3; every reader and checker request of these tables moves, and no other table moves)
+# (S2's eighth repair, 2026-12-18: both tables re-measured on purpose, the anesthesia texts' A8 principle
+# speaking of analysis lines only - "no analysis line begins" where it said "no line begins" (the lead's
+# D1096 - the rulings' Clarification 7) - still anesthesia@1 until the first install - twice in two fresh
+# processes on two test databases, anes1 and anes2, equal value for value, the harness giving HEAD's pins
+# (b1ba3739) at the texts before the change on a third, anes3; every reader and checker request of these
+# tables moves, and no other table moves)
+# (S8's repair, 2026-12-20: both tables re-measured on purpose, the anesthesia texts stating neuraxial
+# labor analgesia's time once in each - after A3's rule in the reader, after the time check's in the
+# checker (the lead's D1176 (6) - the rulings' Clarification 11; S7's paid pair G, c13h) - still
+# anesthesia@1 until the first install - twice in two fresh processes on two test databases, anes37 and
+# anes38, equal value for value, the harness giving these tables' pins as 77317aa56e held them at the
+# texts before the change on a third, anes39, the rest of the tree this repair's; every reader and
+# checker request of these tables moves, and no other table moves)
+ANESTHESIA_ON_REQUESTS = {
+    'paste': (
+        ('reader', '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07',
+         '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07', 2),
+        ('checker', 'd77828d42a0ec67046b86639d3e369740d40141c7651a3c2a744bbe63aa70296',
+         'd77828d42a0ec67046b86639d3e369740d40141c7651a3c2a744bbe63aa70296', 2),
+    ),
+    'paste-crlf': (
+        ('reader', '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07',
+         '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07', 2),
+        ('checker', 'd77828d42a0ec67046b86639d3e369740d40141c7651a3c2a744bbe63aa70296',
+         'd77828d42a0ec67046b86639d3e369740d40141c7651a3c2a744bbe63aa70296', 2),
+    ),
+    'pdf': (
+        ('reader', 'd0e850a7b063862f38ba76ad0999248b69f6595ab9514bf607db3bd51a0a1c07',
+         '86b4ebd4096b0897492d2763d59aa4be0f8cfeb3ade792df85d711b711227f65', 2),
+        ('checker', '0decb608a57fa99cdf2ff1f9afbb1fb794f048e22838dbc909a93f78d64636ae',
+         'ef683e0e8f6432433bb8ac5d8cf21b31d86e78a0b5559509b9bc76f7f51647f3', 2),
+    ),
+    'txt': (
+        ('reader', 'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0',
+         'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0', 2),
+        ('checker', '26a7cc8f891d8a220eeef6be073dffcb53225ed05f45f4a34260f2569cb08192',
+         '26a7cc8f891d8a220eeef6be073dffcb53225ed05f45f4a34260f2569cb08192', 2),
+    ),
+    'txt-bom': (
+        ('reader', 'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0',
+         'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0', 2),
+        ('checker', '26a7cc8f891d8a220eeef6be073dffcb53225ed05f45f4a34260f2569cb08192',
+         '26a7cc8f891d8a220eeef6be073dffcb53225ed05f45f4a34260f2569cb08192', 2),
+    ),
+    'txt-cr': (
+        ('reader', '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f',
+         '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f', 2),
+        ('checker', 'c57d05fce12ca218eeefb3b82a1fcb4e9e652a6151e2983683be462aff073b9b',
+         'c57d05fce12ca218eeefb3b82a1fcb4e9e652a6151e2983683be462aff073b9b', 2),
+    ),
+    'txt-crlf': (
+        ('reader', '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f',
+         '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f', 2),
+        ('checker', 'c57d05fce12ca218eeefb3b82a1fcb4e9e652a6151e2983683be462aff073b9b',
+         'c57d05fce12ca218eeefb3b82a1fcb4e9e652a6151e2983683be462aff073b9b', 2),
+    ),
+    'txt-kept': (
+        ('reader', '7a48a6753ac421152144a2056fec11171cb3cc1900655de2e9f360d2515e89b1',
+         '7a48a6753ac421152144a2056fec11171cb3cc1900655de2e9f360d2515e89b1', 2),
+        ('checker', 'f72a4993ad9223d00751a3e8c93581970eb923d32de4bd44db795950f953e61e',
+         'f72a4993ad9223d00751a3e8c93581970eb923d32de4bd44db795950f953e61e', 2),
+    ),
+    'txt-lf': (
+        ('reader', '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f',
+         '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f', 2),
+        ('checker', 'c57d05fce12ca218eeefb3b82a1fcb4e9e652a6151e2983683be462aff073b9b',
+         'c57d05fce12ca218eeefb3b82a1fcb4e9e652a6151e2983683be462aff073b9b', 2),
+    ),
+    'txt-nfc': (
+        ('reader', 'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4',
+         'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4', 2),
+        ('checker', '919b09352e0fb58d0243cb8f3e309692f8ce778a149904e9fc880df7cb963803',
+         '919b09352e0fb58d0243cb8f3e309692f8ce778a149904e9fc880df7cb963803', 2),
+    ),
+    'txt-nfd': (
+        ('reader', 'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4',
+         'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4', 2),
+        ('checker', '919b09352e0fb58d0243cb8f3e309692f8ce778a149904e9fc880df7cb963803',
+         '919b09352e0fb58d0243cb8f3e309692f8ce778a149904e9fc880df7cb963803', 2),
+    ),
+}
+ANESTHESIA_CHECKER_REQUESTS = {
+    'paste': (
+        ('reader', '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07',
+         '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07', 2),
+        ('checker', '981b91ab72cece35837da89a836648e713d53d2d60cfc02f50f33dcae16b2998',
+         '981b91ab72cece35837da89a836648e713d53d2d60cfc02f50f33dcae16b2998', 2),
+    ),
+    'paste-crlf': (
+        ('reader', '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07',
+         '0db7746e26dfd55981834f198206ef791b7c5e5c765c62d415af51286c0bdc07', 2),
+        ('checker', '981b91ab72cece35837da89a836648e713d53d2d60cfc02f50f33dcae16b2998',
+         '981b91ab72cece35837da89a836648e713d53d2d60cfc02f50f33dcae16b2998', 2),
+    ),
+    'pdf': (
+        ('reader', 'd0e850a7b063862f38ba76ad0999248b69f6595ab9514bf607db3bd51a0a1c07',
+         '86b4ebd4096b0897492d2763d59aa4be0f8cfeb3ade792df85d711b711227f65', 2),
+        ('checker', '3c23d2a8b8ed4281e5cf90d0b3b4beb73d938186d0bd48f8532b1ea58b47e200',
+         '09a3963c6b65e335a4218a417f65e1a57e25d6eaad276afef446d8c3c1f7880c', 2),
+    ),
+    'txt': (
+        ('reader', 'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0',
+         'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0', 2),
+        ('checker', '87efb99c54befa58bd969bdd56d75db0dcd9fab63350e1e01ec052ad917523cd',
+         '87efb99c54befa58bd969bdd56d75db0dcd9fab63350e1e01ec052ad917523cd', 2),
+    ),
+    'txt-bom': (
+        ('reader', 'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0',
+         'fb883e1ea28d1a138733aacae042e6863db6cd6a677894187ceac72138c006e0', 2),
+        ('checker', '87efb99c54befa58bd969bdd56d75db0dcd9fab63350e1e01ec052ad917523cd',
+         '87efb99c54befa58bd969bdd56d75db0dcd9fab63350e1e01ec052ad917523cd', 2),
+    ),
+    'txt-cr': (
+        ('reader', '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f',
+         '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f', 2),
+        ('checker', '94aff8762e2d7397d2aebba90ff30b16d99e7cca6302c76c17572bbea8b694d6',
+         '94aff8762e2d7397d2aebba90ff30b16d99e7cca6302c76c17572bbea8b694d6', 2),
+    ),
+    'txt-crlf': (
+        ('reader', '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f',
+         '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f', 2),
+        ('checker', '94aff8762e2d7397d2aebba90ff30b16d99e7cca6302c76c17572bbea8b694d6',
+         '94aff8762e2d7397d2aebba90ff30b16d99e7cca6302c76c17572bbea8b694d6', 2),
+    ),
+    'txt-kept': (
+        ('reader', '7a48a6753ac421152144a2056fec11171cb3cc1900655de2e9f360d2515e89b1',
+         '7a48a6753ac421152144a2056fec11171cb3cc1900655de2e9f360d2515e89b1', 2),
+        ('checker', '232a5780c14ffc5f1c9cc67452ff613074d988b6c7b207dd7927a564230969cc',
+         '232a5780c14ffc5f1c9cc67452ff613074d988b6c7b207dd7927a564230969cc', 2),
+    ),
+    'txt-lf': (
+        ('reader', '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f',
+         '887402f24c6883d9d658d91cf66bd64afb36001a43feb09338ff505d423f4f6f', 2),
+        ('checker', '94aff8762e2d7397d2aebba90ff30b16d99e7cca6302c76c17572bbea8b694d6',
+         '94aff8762e2d7397d2aebba90ff30b16d99e7cca6302c76c17572bbea8b694d6', 2),
+    ),
+    'txt-nfc': (
+        ('reader', 'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4',
+         'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4', 2),
+        ('checker', 'c1b4ec1466ff8032463086e41ad35880c38008a9c6c1fa2ae378e9bdf7218687',
+         'c1b4ec1466ff8032463086e41ad35880c38008a9c6c1fa2ae378e9bdf7218687', 2),
+    ),
+    'txt-nfd': (
+        ('reader', 'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4',
+         'ac4f0c9f77f246732d42c90fe4788426c69654b3629172ad0b915af542bf10e4', 2),
+        ('checker', 'c1b4ec1466ff8032463086e41ad35880c38008a9c6c1fa2ae378e9bdf7218687',
+         'c1b4ec1466ff8032463086e41ad35880c38008a9c6c1fa2ae378e9bdf7218687', 2),
+    ),
+}
+ANES_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',)}
+ANES_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('all',)}
 
 
 def coded_dx(ws, user, case) -> tuple:
@@ -1667,6 +2066,21 @@ def coded_dx(ws, user, case) -> tuple:
     revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
     jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
     fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    return list(fake.calls), models.CodingRound.objects.get(encounter=enc).state
+
+
+def coded_anes(ws, user, case) -> tuple:
+    """coded_dx() for a round of an anesthesia practice made with ICD-10 on (ruling R1; the build's S2): the shipped job
+    path answered by RELEASE_ANES_READER - each line with its block - and RELEASE_3_DX_CHECKER. The (role, Request) pairs
+    the coder was sent, in order, and the round's final state."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_ANES_READER)),
                        checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
     with mock.patch.object(fable_client, 'coder', return_value=fake):
         jobs.run_job(jobs.claim_next())
@@ -1696,10 +2110,10 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
         super().tearDownClass()
 
     def test_the_out_of_scope_workspaces_are_sent_release_1_s_requests(self):
-        # F1 (D-F-55): both features on, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) and
-        # an eye practice (D1120) - release 1's requests, byte for byte
+        # F1 (D-F-55): both features on, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558), an eye
+        # practice (D1120) and an anesthesia practice (D960) - release 1's requests, byte for byte
         with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
-            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES, f.ANESTHESIA):
                 ws = f.workspace(f'Out of scope: {slug}', slug=slug)
                 user = f.member(ws)
                 for case in CASES:
@@ -1709,6 +2123,10 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                         self.assertEqual(sent, RELEASE_1_REQUESTS[case])
                 self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10')
                                  .exists())
+                # ruling R1 (the owner's D960): outside the scope ICD-10 is off, so an anesthesia practice's round is
+                # never marked
+                self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws,
+                                                                  context__has_key=jobs.ANESTHESIA_KEY).exists())
 
     def dx_requests(self, settings_):
         ws = f.workspace('Requests with ICD-10', slug=f.GI)
@@ -1746,6 +2164,38 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
 
     def test_each_request_with_icd10_on_goes_on_the_wire_as_pinned(self):
         self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
+
+    def anes_requests(self, settings_):
+        """The requests an anesthesia practice's rounds are sent under ``settings_`` (coded_anes), each round marked
+        'anesthesia@1' and each send the anesthesia text of its role."""
+        ws = f.workspace('Requests of an anesthesia practice', slug=f.ANESTHESIA)
+        user = f.member(ws)
+        measured = {}
+        with override_settings(**settings_):
+            for case in CASES:
+                calls, final = coded_anes(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual([(role, request.params['system']) for role, request in calls],
+                                 [('reader', prompts.READER_SYSTEM_ANES), ('checker', prompts.CHECKER_SYSTEM_ANES)], case)
+                measured[case] = calls
+        rounds = models.CodingRound.objects.filter(encounter__workspace=ws)
+        self.assertEqual([jobs.round_anesthesia(round_) for round_ in rounds], ['anesthesia@1'] * len(CASES))
+        return measured
+
+    def test_an_anesthesia_practices_round_with_icd10_on_is_sent_the_anesthesia_texts_as_pinned(self):
+        # ruling R1 (the owner's D960), the anesthesia build's S2: a round of an anesthesia practice made with ICD-10 on
+        # is marked 'anesthesia@1' and sent the anesthesia texts in place of the DX pair - its own pins, measured apart;
+        # S1's test, which held it to the DX pins above, is replaced on purpose, and no other table moves for it
+        measured = self.anes_requests(ANES_ON)
+        self.assert_pinned(measured, ANESTHESIA_ON_REQUESTS)
+        for case, calls in measured.items():  # and none of them is a DX round's request
+            with self.subTest(case=case):
+                self.assertFalse({request.sha256 for _role, request in calls}
+                                 & {pin[1] for pin in R3_ICD10_ON_REQUESTS.get(case, ())})
+
+    def test_an_anesthesia_practices_round_with_icd10_checker_is_sent_the_anesthesia_texts_as_pinned(self):
+        install_pinned_release()
+        self.assert_pinned(self.anes_requests(ANES_CHECKER), ANESTHESIA_CHECKER_REQUESTS)
 
     def test_each_request_with_icd10_checker_is_pinned(self):
         install_pinned_release()
@@ -2255,10 +2705,10 @@ class TheDocumentSearchIsPinnedTests(TestCase):
         return tuple(sent)
 
     def test_a_practice_outside_the_features_scope_is_never_searched(self):
-        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558) and
-        # an eye practice (D1120) - release 1's requests, no search
+        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery, an orthopedic, a vein and a bariatrics practice (D558), an eye
+        # practice (D1120) and an anesthesia practice (D960) - release 1's requests, no search
         with override_settings(ICD10='off', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
-            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES, f.ANESTHESIA):
                 ws = f.workspace(f'Out of scope: {slug}', slug=slug)
                 user = f.member(ws)
                 for case in CASES:

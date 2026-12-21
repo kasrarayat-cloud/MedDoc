@@ -64,9 +64,38 @@ facts slot (prompts.checker_instruction_dx's facts, after the ICD-10-CM facts wh
 then also holds the facts cms_facts reads from them for the first coder's codes and modifiers, exactly as written:
 the HCPCS Level II modifiers' descriptors and - for a Medicare claim alone, Medicare's NCCI tables - the NCCI
 practitioner PTP edits of its code pairs and its codes' practitioner MUEs (_with_cms_facts; refutation round 1,
-F-r1-0-0 and F-r1-0-2). A round coded with ICD-10 off never carries the key, so its context and both its
-requests stay release 2's; nor does one made with the switch off, whose requests are as before. The reader is never
-told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
+F-r1-0-0 and F-r1-0-2) - and, the anesthesia build's S4, for an anesthesia round of a Medicare claim alone, CMS's
+anesthesia base units of its codes (rulings R3 (c), (d)): whether a round is an anesthesia round is passed to
+cms_facts from the mark the round is made with (context_snapshot) and reads back (round_anesthesia), so every other
+round keeps and is told exactly what it was before. A round coded with ICD-10 off never carries the key, so its context
+and both its requests stay release 2's; nor does one made with the switch off, whose requests are as before. The
+reader is never told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
+
+The anesthesia mode (ruling R1, the owner's D960; the anesthesia build's S1). A round made in an anesthesia workspace
+(studio.features.anesthesia_for, asked in modes_for from the one read of the workspace with its category) with ICD-10
+on keeps ANESTHESIA_MODE ('anesthesia@1') in its context under ANESTHESIA_KEY, fixed when the round is made, as its
+ICD-10 mode is (context_snapshot); round_anesthesia reads it back from the round alone, never from the live workspace or
+the settings, so what reads it treats a round as it was made. A round made with ICD-10 off, or in any other workspace,
+never carries the key, so its context and both its requests are as before. The anesthesia build's S2: a round marked
+with a mode of ANESTHESIA_PAIRS is sent that mode's two texts in place of the DX pair (_pair), wherever a round is
+coded - the first round, the answered round, a Resume, a Retry, Code it, the automatic round all code in _code, by the
+round's own mark (S2's third clinical re-attack, R3-CLIN-2: no automatic round is made in an anesthesia workspace,
+whose answer step studio.features.for_workspace always gives 'off', so _answer_plan's rule 1 skips it there) - and
+its reader and checker always come from the same mode: a pass that reuses the round's paid reader
+pairs it with the checker of the round's own mode, and a paid reader sent another mode's text fails the round before its
+checker is sent (_same_mode; D-X-54's mixed pair). Its checker's listing carries each reader line's anesthesia block,
+and its combination reads the blocks (studio.fable.result, ``anesthesia``) and is told whether the office had answered
+anything when the round was made (``answered``: its context's answers; S2's third clinical re-attack, R3-CLIN-4);
+every other round's requests and rows are as before - ``answered`` is read for every round, so a stored context that is
+not an object is read as {}, as prompts.practice_context reads it, and such a round is coded as main codes it (S2's
+fifth repair, R5BI-1). S2's eighth repair (the lead's D1096, the rulings' Clarification 7): in an anesthesia round a
+final answer that lacks a key its form requires in the diagnosis part leaves the round's diagnoses unread exactly as
+unread sections do (studio.fable.result.form_reads) - for its corrections and its citations as for its combination,
+which also holds the round's ready lines for any gap. S2's tenth repair (R10-1; the lead's D1105, the rulings'
+Clarification 9): in an anesthesia round whether the diagnosis sections (and the reader's own) were read exactly is
+read past the gaps - a marker naming a line a named gap took away is the gap's, never an unplaced marker - and the
+combination, the corrections and the citations all take that one reading (studio.fable.result.round_reads, gap_lines);
+every other round's reading is as before. A change to the anesthesia texts makes 'anesthesia@2' (ruling R1).
 """
 from __future__ import annotations
 
@@ -149,6 +178,18 @@ ICD10_KEY = 'icd10'
 # kept only in a round coded with ICD-10 on, and only when the mode is 'checker'
 CMS_FACTS_CHECKER = 'checker'
 CMS_FACTS_KEY = 'cms_facts'
+# Ruling R1 (the owner's D960): the anesthesia mode a new round is made with, the modes a round can be coded with, and
+# the round's context key that keeps the mode - only in a round made in an anesthesia workspace with ICD-10 on
+# (context_snapshot; round_anesthesia). A later change to the anesthesia texts makes 'anesthesia@2' (ruling R1). The key
+# is not the category's slug (S1's refutation, F2): no constant here equals it, so none can stand in for
+# studio.features.anesthesia_for (tests/test_features.py reads the source)
+ANESTHESIA_MODE = 'anesthesia@1'
+ANESTHESIA_MODES = (ANESTHESIA_MODE,)
+ANESTHESIA_KEY = 'anesthesia_mode'
+# The anesthesia build's S2: each mode a round can be marked with, and the (reader, checker) texts it is sent - read by
+# _pair, and by an undo's close in the image a switch-back hands the rows to (ops/install.py UNRUNNABLE_STAGES'
+# 'anesthesia_modes': a pair whose image codes no round of a mode gets every such round failed, never resumable)
+ANESTHESIA_PAIRS = {ANESTHESIA_MODE: (prompts.READER_SYSTEM_ANES, prompts.CHECKER_SYSTEM_ANES)}
 # Release 3 (D-X-65, R3-14; lane A): the date of service a member corrected, the key of Encounter.user_values the answers
 # endpoint writes and of a round's context (context_snapshot) - only in a round coded with an ICD-10 mode
 CORRECTED_DATE_KEY = 'service_date_corrected'
@@ -352,7 +393,10 @@ def context_snapshot(encounter) -> dict:
     context exactly. Release 3 (lane A2's refutation round 1, the class of guess-3 and compliance-1): an answer that is a
     passage he chose in a conflict (chosen_from: its text the passage's fixed rendering, document text) is stored on
     one line (prompts._one_line), as the found block writes its values, so no document text starts a line of release
-    2's answers block; every other answer - release 2's, his own words - exactly as typed."""
+    2's answers block; every other answer - release 2's, his own words - exactly as typed. Ruling R1 (the owner's D960):
+    with an ICD-10 mode, and only in an anesthesia workspace (modes_for: studio.features.anesthesia_for),
+    ANESTHESIA_MODE under ANESTHESIA_KEY, read back by round_anesthesia from the round, never from the live workspace;
+    no other round carries the key."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
@@ -362,14 +406,16 @@ def context_snapshot(encounter) -> dict:
                'answers': [{'question': answer.question,
                             'answer': answer.answer if answer.chosen_from_id is None else prompts._one_line(answer.answer)}
                            for answer in answers]}
-    icd10, cms_facts = modes_for(encounter)
+    icd10, cms_facts, anesthesia = modes_for(encounter)
     if icd10 in ICD10_MODES:
         context[ICD10_KEY] = icd10
         corrected = values.get(CORRECTED_DATE_KEY)
         if isinstance(corrected, str) and corrected.strip():
             context[CORRECTED_DATE_KEY] = corrected
         if cms_facts == CMS_FACTS_CHECKER:  # release 3.2 (D503): only with ICD-10 on, so release 2's context holds
-            context[CMS_FACTS_KEY] = _cms_facts_entry(context)
+            context[CMS_FACTS_KEY] = _cms_facts_entry(context, anesthesia)  # S4: the mark set just below
+        if anesthesia:  # ruling R1 (D960): only with ICD-10 on, as the CMS facts, so every other round's context holds
+            context[ANESTHESIA_KEY] = ANESTHESIA_MODE
     found = found_answers_in_force(encounter.pk)
     if found:  # D-X-65: the key only when one is in force, so a round with none keeps release 2's context
         context[FOUND_KEY] = [{'found_answer': str(row.pk), 'question': row.question, 'reading': row.answer,
@@ -416,12 +462,14 @@ def icd10_mode_for(encounter) -> str:
 
 
 def modes_for(encounter) -> tuple:
-    """(the ICD-10 mode, the CMS reference facts' mode) in force now for ``encounter``'s workspace: icd10_mode_for's,
-    and - release 3.2, D503 - studio.features.cms_facts_for's ('off' or 'checker', within the same scope), from the one
-    read of the workspace with its category, so a round's snapshot costs no statement more for it."""
+    """(the ICD-10 mode, the CMS reference facts' mode, whether it is an anesthesia workspace) in force now for
+    ``encounter``'s workspace: icd10_mode_for's, - release 3.2, D503 - studio.features.cms_facts_for's ('off' or
+    'checker', within the same scope), and - ruling R1, the owner's D960 - studio.features.anesthesia_for's (True or
+    False, whatever the switches say: context_snapshot keeps it only with ICD-10 on), from the one read of the workspace
+    with its category, so a round's snapshot costs no statement more for either."""
     workspace = models.Workspace.objects.select_related('category').get(pk=encounter.workspace_id)
     icd10, _auto_answer = features.for_workspace(workspace)
-    return icd10, features.cms_facts_for(workspace)
+    return icd10, features.cms_facts_for(workspace), features.anesthesia_for(workspace)
 
 
 def round_icd10(round_) -> Optional[str]:
@@ -430,6 +478,42 @@ def round_icd10(round_) -> Optional[str]:
     context = round_.context if isinstance(round_.context, dict) else {}
     icd10 = context.get(ICD10_KEY)
     return icd10 if isinstance(icd10, str) and icd10 in ICD10_MODES else None
+
+
+def round_anesthesia(round_) -> Optional[str]:
+    """The anesthesia mode ``round_`` is coded with (ruling R1, the owner's D960): its context's ANESTHESIA_KEY when
+    that is one of ANESTHESIA_MODES and the round has an ICD-10 mode (round_icd10) - context_snapshot keeps the mode
+    only with ICD-10 on, and a round without one is coded as release 2 codes it -; None for every other round. Read
+    from the round's own context, never the live workspace or the settings."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    mode = context.get(ANESTHESIA_KEY)
+    if not isinstance(mode, str) or mode not in ANESTHESIA_MODES or round_icd10(round_) is None:
+        return None
+    return mode
+
+
+def _pair(icd10, anesthesia) -> tuple:
+    """(the reader's system text, the checker's) of a round coded with ``icd10`` (round_icd10) and ``anesthesia``
+    (round_anesthesia): release 2's pair with no ICD-10 mode, the DX pair with one, and - ruling R1, the anesthesia
+    build's S2 - the pair of the round's anesthesia mode in place of the DX pair. One pair, from the round's own modes,
+    for both sends of every pass (D-X-54: never a reader of one mode with a checker of another)."""
+    if anesthesia:
+        return ANESTHESIA_PAIRS[anesthesia]
+    if icd10:
+        return prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX
+    return prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM
+
+
+def _same_mode(run, reader_system: str, anesthesia) -> None:
+    """Ruling R1 (the anesthesia build's S2; D-X-54's mixed pair): a paid reader ``run`` a pass reuses was sent the
+    reader text of the round's own mode, wherever an anesthesia text is concerned - in an anesthesia round, its mode's;
+    in any other, none of the anesthesia ones. ValueError otherwise: the coding stage's unexpected error fails the round
+    before its checker is sent, so no checker of one mode is ever sent beside a reader answer of another (a Retry codes a
+    new round). Any other round's reused reader is not read here, so its passes are as before."""
+    sent = run.request_body.get('system') if isinstance(run.request_body, dict) else None
+    texts = {reader for reader, _checker in ANESTHESIA_PAIRS.values()}
+    if sent != reader_system and (anesthesia or sent in texts):
+        raise ValueError("the paid reader of this round was sent another mode's reader text than the round's")
 
 
 def _judge_unjudged(locked):
@@ -1036,6 +1120,10 @@ def _code(job, round_):
     specialty.gate(job, round_, document, coder)  # D572: the specialty check, before the coder's first request
     context = round_.context or {}
     icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
+    # ruling R1 (the anesthesia build's S2): the round's own anesthesia mark, never the live workspace; its two texts in
+    # place of the DX pair, both from the round's modes (_pair)
+    anesthesia = round_anesthesia(round_)
+    reader_system, checker_system = _pair(icd10, anesthesia)
     # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read from the lists
     # and the round's date alone on the pass that sends the reader; never read with ICD-10 off, whose requests stay
     # release 2's. A later pass that reuses this round's paid reader (a Resume, a requeue) tells its checker the block
@@ -1043,6 +1131,8 @@ def _code(job, round_):
     # between two passes never gives the checker another release in force than its reader (lane DX repair, request-0;
     # R3-6, D-X-54)
     kept_reader = _reused(round_, READER)
+    if kept_reader is not None:
+        _same_mode(kept_reader, reader_system, anesthesia)  # D-X-54: never a reader of one mode beside another's checker
     if not icd10:
         release = ''
     elif kept_reader is not None:
@@ -1050,7 +1140,7 @@ def _code(job, round_):
     else:
         release = _icd10_release(_lists_date(round_))
     reader_request = fable_client.build_request(
-        system=prompts.READER_SYSTEM_DX if icd10 else prompts.READER_SYSTEM, document=document,
+        system=reader_system, document=document,
         instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
         effort=settings.CODING_EFFORT)
     reader_run = kept_reader or _send(job, round_, READER, reader_request, coder)
@@ -1068,14 +1158,13 @@ def _code(job, round_):
     # cms_facts.KeptSourcesChanged) guard what a checker is sent, and a Resume that sends nothing keeps its paid answers
     checker_run = _reused(round_, CHECKER)
     if checker_run is None:
-        if icd10:  # release 3 (R3-6): the DX checker, its facts only with 'checker' (D-F-4)
-            checker_system = prompts.CHECKER_SYSTEM_DX
+        if icd10:  # release 3 (R3-6): the DX checker - or the anesthesia one (R1) -, its facts only with 'checker' (D-F-4)
             facts = _checker_facts(reader, first) if icd10 == ICD10_CHECKER else ''
+            # ruling R1: an anesthesia round's listing carries each reader line's block (the plan's section 5)
             checker_instruction = prompts.checker_instruction_dx(
-                context, fable_result.listing(reader, diagnoses=True),
+                context, fable_result.listing(reader, diagnoses=True, anesthesia=bool(anesthesia)),
                 _with_official(_with_cms_facts(facts, round_, reader), round_, reader, icd10, first), release)
         else:
-            checker_system = prompts.CHECKER_SYSTEM
             checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
         checker_request = fable_client.build_request(system=checker_system, document=document,
                                                      instruction=checker_instruction, effort=settings.CODING_EFFORT)
@@ -1090,15 +1179,40 @@ def _code(job, round_):
     # release 3 (D-X-83, as the lead's D-X-134 refines it): a round whose diagnosis sections cannot be read exactly
     # sends every D and E line to a person but a D line the reader itself ruled not_supported, which stays so when the
     # reader's own reply read exactly and is otherwise what an exact read makes it (fable_result.combine; refutation
-    # clinical-0: so combine is told whose reply could be read)
-    sections_read = fable_result.diagnosis_sections_read(reader_message, checker_message) if icd10 else True
-    reader_read = fable_result.reader_sections_read(reader_message) if icd10 else True
+    # clinical-0: so combine is told whose reply could be read). S2's eighth repair (the lead's D1096, the rulings'
+    # Clarification 7): in an anesthesia round a final answer that lacks a key its form requires in the diagnosis part
+    # leaves the round's diagnoses unread exactly as unread sections do (form_reads) - for the corrections and the
+    # citations below as for the combination, which reads the same gaps itself. S2's tenth repair (R10-1; the lead's
+    # D1105, the rulings' Clarification 9): in an anesthesia round the sections are read past the gaps - a marker naming
+    # a line a named gap took away is the gap's, never an unplaced marker - and the combination, the corrections and the
+    # citations all take that one reading (fable_result.round_reads; gap_lines for the citations); every other round's
+    # reading is as before
+    sections_read, reader_read = (fable_result.round_reads(reader_message, checker_message, reader, checker,
+                                                           anesthesia=bool(anesthesia)) if icd10 else (True, True))
+    # S2's third clinical re-attack (R3-CLIN-4; the lead's D1057): an anesthesia round's never-asked hold applies only
+    # in a round made before the office answered anything - its own context's answers, never the live encounter's. S2's
+    # fifth repair, R5BI-1: read for every round, so a stored context that is not an object is read as {}, as
+    # prompts.practice_context reads it - such a round is coded as main codes it, never failed here
+    answered = bool((context if isinstance(context, dict) else {}).get('answers'))
+    # the anesthesia build's S5, item 1 (the plan's section 6): an anesthesia round's blocks are checked against the
+    # round's own date of service - the date a member corrected, else the one typed at upload (_lists_date, as its
+    # page reads it) -, read by combine only with ``anesthesia``, so every other round is combined as before. S8's
+    # repair (L1-CLIN-1, L4-2; the lead's D1176, the rulings' Clarification 11): an answered anesthesia round is given
+    # its previous round as read from the database (_prior_round), so its floor releases only what the office's answers
+    # answer; every other round reads nothing more, and is combined as before
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read,
-                                    reader_read=reader_read)
+                                    reader_read=reader_read, anesthesia=bool(anesthesia), answered=answered,
+                                    service_date=_lists_date(round_),
+                                    prior=_prior_round(round_) if anesthesia and answered else None)
     # release 3 (R3-8): the second lookup; release 3.2 (D-R32-5): the official list read on the D lines
     found = _diagnosis_fields(round_, first, combined, checker, sections_read,
                               fable_result.asked_about(reader, checker)) if icd10 else {}
-    citations = fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10))
+    # the anesthesia build's S2 (the lead's D1096, D1105): an anesthesia round's citations read past its named gaps,
+    # as its combination does (form_read, gap_lines); every other round's are main's, read as before - and the quote
+    # check below reads these very citations, the ones the done write stores
+    citations = fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10),
+                                       form_read=not anesthesia or sections_read,
+                                       taken=fable_result.gap_lines(reader, checker) if anesthesia else None)
     # release 4.7 (R47-1 to R47-4): the quote check - one Fable second reading of the quotes that come from pages with
     # no text layer - after the combination and the official list's holds and before the answer step's rules and both
     # done writes: it may only move a ready line to needs_review, and nothing it meets ends the round (studio.quotecheck;
@@ -1654,6 +1768,23 @@ def _told_release(run, context) -> str:
     return block
 
 
+def _prior_round(round_) -> fable_result.PriorRound:
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11), read only for an answered
+    anesthesia round: its previous round as fable_result.prior_round reads it - the last round of its encounter coded
+    before it (the DONE round of the highest lower number: past a round that failed or was stopped between them, the
+    round whose questions the office last answered), that round's stored questions and code rows, and for each answer
+    recorded on it (CodingAnswer.round) the question it was given for, as recorded (CodingAnswer.question). With no such
+    round, a round that cannot be read, so every line the floor holds waits (fail closed). Read when the round is coded,
+    every time it is (a Resume reads the same rows: an answer is recorded only on the latest done round, and a round of
+    a later number exists once it is). Two statements."""
+    previous = (Round.objects.filter(encounter_id=round_.encounter_id, number__lt=round_.number, state=Round.DONE)
+                .order_by('-number').only('pk', 'questions', 'codes').first())
+    if previous is None:
+        return fable_result.prior_round(None, None, ())
+    answers = models.CodingAnswer.objects.filter(round_id=previous.pk).values_list('question', flat=True)
+    return fable_result.prior_round(previous.questions, previous.codes, list(answers))
+
+
 def _lists_date(round_) -> Optional[date]:
     """The round's date of service for the official lists (R3-5, D-F-31): the date a member corrected - its context's
     service_date_corrected (lane A, R3-14) - when there is one, else the date typed at upload; None when the date chosen
@@ -1671,13 +1802,16 @@ def _lists_date(round_) -> Optional[date]:
         return None
 
 
-def _cms_facts_entry(context: dict) -> dict:
+def _cms_facts_entry(context: dict, anesthesia=False) -> dict:
     """Release 3.2 (D503): what a round made with the CMS facts' mode 'checker' keeps under CMS_FACTS_KEY -
     studio.reference.cms_facts.context_entry for the date of service its ``context`` gives as _lists_date reads it (the
     corrected date first) and the insurance it keeps (Medicare's NCCI tables only for a Medicare claim: refutation
-    round 1, F-r1-0-0 and F-r1-0-2), so the sources it reads are chosen once, when it is made."""
+    round 1, F-r1-0-0 and F-r1-0-2), so the sources it reads are chosen once, when it is made. The anesthesia build's
+    S4: and ``anesthesia``, whether the round is marked an anesthesia round (context_snapshot gives the mark exactly
+    when this is true), so CMS's anesthesia base units are kept for an anesthesia round of a Medicare claim alone."""
     from .reference import cms_facts
-    return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)), context.get('insurance'))
+    return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)), context.get('insurance'),
+                                   anesthesia=bool(anesthesia))
 
 
 def _with_cms_facts(facts: str, round_, reader) -> str:
@@ -1688,10 +1822,12 @@ def _with_cms_facts(facts: str, round_, reader) -> str:
     found, gives ``facts`` exactly, so its request is as before, byte for byte. A database error leaves the block out
     (cms_facts.checker_block logs it); a kept entry or source that is not as it was made fails the round before its
     checker is sent (cms_facts.KeptSourcesChanged, fail closed) - built only for a checker that is sent (_code;
-    REPAIR-2, BLK-R2-1)."""
+    REPAIR-2, BLK-R2-1). The anesthesia build's S4: whether the round is an anesthesia round is read from its own mark
+    (round_anesthesia), never the live workspace, so only an anesthesia round of a Medicare claim is told CMS's
+    anesthesia base units, and any other round keeping them fails closed."""
     from .reference import cms_facts
     block = cms_facts.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
-                                    _lists_date(round_))
+                                    _lists_date(round_), anesthesia=round_anesthesia(round_) is not None)
     return '\n\n'.join(part for part in (facts, block) if part)
 
 

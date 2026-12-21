@@ -17,18 +17,37 @@ another shape failing the round before its checker is sent, and nothing but the 
 release 4.1 (round 2's BLK-R2-1, to its class): a Resume that reuses the paid checker sends nothing and builds no block,
 so a kept source not as kept fails only a pass that sends its checker.
 
+The anesthesia build's S4 (rulings R3 (c) and (d); the build plan's section 8): the importer of CMS's anesthesia base
+units, on its two members built here in memory in the layout of CMS's 2022 file (no spreadsheet is committed) - the
+two columns read from both and the rows they state compared, each code's base units as written, and the whole file
+refused on any deviation, never a row skipped; its window, CMS's own, never widened by an import
+(AnesthesiaBaseUnitsImportTests). cms_facts' fourth kind: kept only for an anesthesia round of a Medicare claim, its
+block pinned - each code on the lines once, with its lines, under the file's own column words, as the checker's
+anesthesia text says the facts may give them -, a row the reader cannot read giving no fact and never a guessed one, a
+round that is not one keeping it failing closed, and every other round's entry and block as before
+(AnesthesiaBaseUnitsFactsTests); and through the shipped job path, the anesthesia round's checker told them and its
+reader never, its codes and units as without them, while the five other categories' rounds and an anesthesia round of
+any other claim are sent byte for byte what they are with no base units installed
+(TheAnesthesiaCheckerIsToldTheBaseUnitsTests).
+
+The anesthesia build's S5 (the lead's D1119): a base unit of 0 - 01999's in CMS's file, the unlisted code's, which has
+no national base unit - is told on no claim, as an MUE of 0 is not, once its row reads as the importer writes it; every
+other base-units line is as S4 pinned it (AnesthesiaBaseUnitsFactsTests: S4's test that a 0 is told amended on purpose).
+
 Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
 value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
 """
 import ast
 import hashlib
 import io
+import json
 import re
 import string
 import tempfile
 from datetime import date
 from pathlib import Path
 from unittest import mock
+from xml.sax.saxutils import escape as xml_escape
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -43,7 +62,7 @@ from studio.fable import prompts
 from studio.fable import result as fable_result
 from studio.models import ReferenceCodeFact, ReferenceSource
 from studio.reference import cms_facts, importers
-from studio.reference.importers import HCPCS_MODIFIERS, PTP, ReferenceImportError
+from studio.reference.importers import ANESTHESIA_BASE_UNITS, HCPCS_MODIFIERS, PTP, ReferenceImportError
 from studio.reference.store import MUE
 from tests.support import coding as f
 from tests.support import rounds as r
@@ -467,6 +486,277 @@ class PtpImportTests(SourcesMixin, TestCase):
                          '--retrieved-at', '2026-12-01T06:02:42Z', stdout=io.StringIO())
 
 
+# --- the anesthesia base units: CMS's file in its layout (the anesthesia build's S4) ---------------------------------
+# CMS's zip as fetched on 2026-12-18 (the build's receipt): the workbook BU_BOOK - one sheet, its codes shared strings
+# with their leading zeros, its base units numbers - and its Section 508 text BU_TEXT, tab-separated ASCII lines ended
+# by CR LF; each writes the header CODE above nothing and 2022 above BASE above UNIT, then a row per code. Both are built
+# here in memory (no spreadsheet is ever committed: scripts/hooks/pre-commit). The rows are synthetic values in the
+# file's shape - one a 0 and one the file's most, 30 - never CMS's word on a code.
+BU_BOOK = 'CY_2022_Anesthesia_Base_Units_110921.xlsx'
+BU_TEXT = 'Section 508 compliant version of CY_2022_Anesthesia_Base_Units_110921.txt'
+BU_URL = 'https://www.cms.gov/files/zip/2022-anesthesia-base-units-cpt-code.zip'
+BU_WINDOW = {'effective_start': date(2022, 1, 1), 'effective_end': date(2027, 12, 31)}
+BU_HEADER = (('CODE', '2022'), ('', 'BASE'), ('', 'UNIT'))
+BU_ROWS = (('00100', '5'), ('00537', '10'), ('00811', '4'), ('00812', '3'), ('01990', '30'), ('01999', '0'))
+XLSX_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+XLSX_RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+XLSX_PACKAGE = 'http://schemas.openxmlformats.org/package/2006/relationships'
+
+
+def bu_text(rows=BU_ROWS, header=BU_HEADER, end='\r\n') -> bytes:
+    """The Section 508 text of ``header`` and ``rows`` (each a tuple of its cells), as CMS writes it."""
+    return ('\r\n'.join('\t'.join(cells) for cells in (*header, *rows)) + end).encode('ascii')
+
+
+def bu_cells(rows=BU_ROWS, header=BU_HEADER) -> list:
+    """The workbook's rows as CMS writes them, each cell ('s', text) - a shared string -, ('n', text) - a number - or
+    None: A1 CODE text and B1 the year a number, B2 and B3 text, then each code text and its base units a number."""
+    out = [[('s', header[0][0]), ('n', header[0][1])]]
+    out += [[('s', first) if first else None, ('s', second)] for first, second in header[1:]]
+    return out + [[('s', code), ('n', units)] for code, units in rows]
+
+
+def bu_book(cells=None, *, sheets=1, rows_xml=None, part_edits=None) -> bytes:
+    """A workbook in the layout of CMS's: ``cells`` (bu_cells' shape; a cell ('raw', xml) is written as given, its
+    '{ref}' its place) on its first sheet - and on each of ``sheets`` - its shared strings in their own part;
+    ``rows_xml`` {row number: the row's XML} replaces a row as written; ``part_edits`` {part: (old, new)} edits a
+    part's XML, the old text asserted once."""
+    cells = bu_cells() if cells is None else cells
+    strings, rows = [], []
+    for number, row in enumerate(cells, start=1):
+        written = []
+        for column, cell in zip('ABCDE', row):
+            if cell is None:
+                continue
+            kind, value = cell
+            ref = f'{column}{number}'
+            if kind == 's':
+                if value not in strings:
+                    strings.append(value)
+                written.append(f'<c r="{ref}" t="s"><v>{strings.index(value)}</v></c>')
+            elif kind == 'n':
+                written.append(f'<c r="{ref}"><v>{value}</v></c>')
+            else:
+                written.append(value.format(ref=ref))
+        rows.append((rows_xml or {}).get(number, f'<row r="{number}">{"".join(written)}</row>'))
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    sheet = f'{head}<worksheet xmlns="{XLSX_MAIN}"><sheetData>{"".join(rows)}</sheetData></worksheet>'
+    parts = {
+        '[Content_Types].xml': f'{head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+        'xl/workbook.xml': (f'{head}<workbook xmlns="{XLSX_MAIN}" xmlns:r="{XLSX_RELS}"><sheets>'
+                            + ''.join(f'<sheet name="2022anesBASE_FR{n}" sheetId="{n}" r:id="rId{n}"/>'
+                                      for n in range(1, sheets + 1)) + '</sheets></workbook>'),
+        'xl/_rels/workbook.xml.rels': (
+            f'{head}<Relationships xmlns="{XLSX_PACKAGE}">'
+            + ''.join(f'<Relationship Id="rId{n}" Type="{XLSX_RELS}/worksheet" Target="worksheets/sheet{n}.xml"/>'
+                      for n in range(1, sheets + 1))
+            + f'<Relationship Id="rIdS" Type="{XLSX_RELS}/sharedStrings" Target="sharedStrings.xml"/></Relationships>'),
+        'xl/sharedStrings.xml': (f'{head}<sst xmlns="{XLSX_MAIN}">'
+                                 + ''.join(f'<si><t>{xml_escape(text)}</t></si>' for text in strings) + '</sst>'),
+        **{f'xl/worksheets/sheet{n}.xml': sheet for n in range(1, sheets + 1)},
+    }
+    for part, (old, new) in (part_edits or {}).items():
+        assert parts[part].count(old) == 1, f'{old!r} must occur once in {part}'
+        parts[part] = parts[part].replace(old, new)
+    return zip_bytes({name: text.encode('utf-8') for name, text in parts.items()})
+
+
+def bu_members(rows=BU_ROWS, *, book=None, text=None) -> dict:
+    """CMS's zip's two members, both of ``rows`` unless ``book`` or ``text`` is given."""
+    return {BU_BOOK: book if book is not None else bu_book(bu_cells(rows)),
+            BU_TEXT: text if text is not None else bu_text(rows)}
+
+
+def bu_both(rows) -> dict:
+    """The two members, each stating ``rows`` - so a row both members share is read by the row rules alone."""
+    return bu_members(rows)
+
+
+class AnesthesiaBaseUnitsImportTests(SourcesMixin, TestCase):
+    """The importer of kind cms-anesthesia-base-units: the two columns of both members, each code's base units as the
+    file states them, and the whole file refused on any deviation - never a row skipped (the build's S4)."""
+
+    def load_bu(self, members=None, *, name='base-units.zip', **overrides):
+        path, sha = self.archive(members if members is not None else bu_members(), name)
+        kwargs = {'expected_sha256': sha, 'release': '2022', 'url': BU_URL, 'retrieved_at': RETRIEVED, **BU_WINDOW}
+        kwargs.update(overrides)
+        return importers.import_cms_anesthesia_base_units(path, **kwargs)
+
+    def refused(self, members, words='', **overrides):
+        """The import of ``members`` refused, ``words`` in its message, and nothing written."""
+        with self.assertRaises(ReferenceImportError) as caught:
+            self.load_bu(members, **overrides)
+        self.assertIn(words, str(caught.exception))
+        self.assertFalse(ReferenceSource.objects.exists())
+        self.assertFalse(ReferenceCodeFact.objects.exists())
+        return str(caught.exception)
+
+    def test_both_members_are_read_and_each_code_s_base_units_stored_as_the_file_states_them(self):
+        source = self.load_bu()
+        stored = {row.code: (row.modifier, row.facts) for row in ReferenceCodeFact.objects.filter(source=source)}
+        self.assertEqual(stored, {code: ('', {'base_units': int(units)}) for code, units in BU_ROWS})
+        self.assertEqual(stored['00100'], ('', {'base_units': 5}))  # the leading zeros kept, as written
+        self.assertEqual(stored['01999'], ('', {'base_units': 0}))  # a 0 the file states is its value
+        self.assertEqual((source.key, source.kind, source.release, source.effective_start, source.effective_end,
+                          source.row_count, source.url),
+                         ('cms-anesthesia-base-units-2022', ANESTHESIA_BASE_UNITS, '2022', date(2022, 1, 1),
+                          date(2027, 12, 31), len(BU_ROWS), BU_URL))
+        self.assertEqual(source.title, f'CMS anesthesia base units by CPT code ({BU_BOOK}; {BU_TEXT})')
+        self.assertEqual(source.scope_note, importers.SCOPE_NOTES[ANESTHESIA_BASE_UNITS])
+        self.assertIn('CODE and 2022 BASE UNIT', source.scope_note)  # the file's own words for its two columns
+        self.assertEqual(source.license_note, importers.LICENSE_NOTE)
+        # the parser alone, on the same bytes: the rows in the file's order, each keyed by its code with no modifier
+        table = importers.parse_anesthesia_base_units(zip_bytes(bu_members()), date(2022, 1, 1))
+        self.assertEqual(table.rows, tuple((code, '', {'base_units': int(units)}) for code, units in BU_ROWS))
+        self.assertEqual(table.member, f'{BU_BOOK}; {BU_TEXT}')
+        # the text's last line may end with CR LF or not
+        self.assertEqual(importers.parse_anesthesia_base_units(zip_bytes(bu_members(text=bu_text(end=''))),
+                                                               date(2022, 1, 1)).rows, table.rows)
+
+    def test_the_kind_is_a_one_file_kind_the_command_takes(self):
+        self.assertIs(importers.IMPORTERS[ANESTHESIA_BASE_UNITS], importers.import_cms_anesthesia_base_units)
+        self.assertIn(ANESTHESIA_BASE_UNITS, importers.ONE_FILE_KINDS)
+        self.assertEqual(ANESTHESIA_BASE_UNITS, 'cms-anesthesia-base-units')
+        path, sha = self.archive(bu_members(), 'base-units.zip')
+        argv = ['--kind', ANESTHESIA_BASE_UNITS, '--release', '2022', '--url', BU_URL, '--effective-start',
+                '2022-01-01', '--effective-end', '2027-12-31', '--retrieved-at', '2026-12-18T20:35:59Z']
+        with self.assertRaisesRegex(CommandError, 'takes exactly one --zip'):
+            call_command('import_reference', *argv, '--zip', str(path), '--zip', str(path), '--expected-sha256', sha,
+                         '--expected-sha256', sha, stdout=io.StringIO())
+        out = io.StringIO()
+        call_command('import_reference', *argv, '--zip', str(path), '--expected-sha256', sha, stdout=out)
+        self.assertEqual(out.getvalue().strip(),
+                         f'Loaded cms-anesthesia-base-units-2022: {len(BU_ROWS)} rows from CMS anesthesia base units '
+                         f'by CPT code ({BU_BOOK}; {BU_TEXT}), effective 2022-01-01 to 2027-12-31, sha256 {sha}.')
+
+    def test_a_deviating_row_anywhere_refuses_the_whole_file_never_skipped(self):
+        # each deviation written by both members alike, between rows that read - so only the rows' own rules can
+        # refuse it, and a row skipped instead would import the others
+        rows = list(BU_ROWS)
+        deviations = {
+            'a lost leading zero': ('0813', '5'), 'a code below the scope': ('00099', '5'),
+            'a code past the scope': ('02000', '5'), 'a code of six digits': ('008130', '5'),
+            'a letter in the code': ('0081A', '5'), 'a space before the code': (' 00813', '5'),
+            'a space after the code': ('00813 ', '5'), 'no code': ('', '5'),
+            'a decimal': ('00813', '5.0'), 'a sign': ('00813', '-1'), 'past the most': ('00813', '31'),
+            'no value': ('00813', ''), 'a word': ('00813', 'five'), 'an exponent': ('00813', '5E0'),
+            'a space in the value': ('00813', ' 5'), 'a duplicate code': ('00537', '10'),
+        }
+        for name, row in deviations.items():
+            with self.subTest(deviation=name):
+                self.refused(bu_both(rows[:3] + [row] + rows[3:]), 'nothing was imported')
+        for name, row in {'three cells': ('00813', '5', 'X'), 'one cell': ('00813',)}.items():
+            with self.subTest(deviation=name):
+                text = bu_text(rows[:3] + [row] + rows[3:])
+                self.refused(bu_members(text=text), 'cells where the file has two')
+
+    def test_a_column_missing_or_renamed_refuses_the_whole_file(self):
+        for header in ((('CPT CODE', '2022'), ('', 'BASE'), ('', 'UNIT')),
+                       (('CODE', '2022'), ('', 'BASE'), ('', 'UNITS')),
+                       (('Code', '2022'), ('', 'BASE'), ('', 'UNIT')), (('CODE', '2022'), ('', 'BASE UNIT'), ('', '')),
+                       (('CODE', '2022'), ('', 'BASE')), (('CODE', '2023'), ('', 'BASE'), ('', 'UNIT')),
+                       (('CODE', ''), ('', 'BASE'), ('', 'UNIT')), ()):
+            with self.subTest(header=header):
+                members = bu_members(book=bu_book(bu_cells(header=header) if len(header) == 3 else (
+                    [[('s', a) if a else None, ('s', b)] for a, b in header]
+                    + [[('s', code), ('n', units)] for code, units in BU_ROWS])), text=bu_text(header=header))
+                self.refused(members, 'its header is')
+        # a header right in one member and wrong in the other
+        self.refused(bu_members(text=bu_text(header=(('CODE', '2022'), ('', 'BASE'), ('', 'UNITS')))), 'its header is')
+        # a third column, in the text or in the workbook
+        self.refused(bu_members(text=bu_text(rows=[(code, units, 'x') for code, units in BU_ROWS])),
+                     'cells where the file has two')
+        wide = bu_cells()
+        wide[5] = wide[5] + [('s', 'SYNTHETIC DESCRIPTOR')]
+        self.refused(bu_members(book=bu_book(wide)), 'that is not column A or B')
+
+    def test_no_rows_refuses(self):
+        self.refused(bu_both([]), 'has no data rows')
+        self.refused(bu_members(book=bu_book([]), text=b''), 'its header is')
+
+    def test_a_second_sheet_a_second_member_or_a_member_left_out_refuses(self):
+        self.refused(bu_members(book=bu_book(sheets=2)), 'holds 2 sheets, not one')
+        self.refused({**bu_members(), 'CY_2022_Anesthesia_Base_Units_110922.xlsx': bu_book()}, 'one of each')
+        self.refused({**bu_members(), BU_TEXT.replace('110921', '110922'): bu_text()}, 'one of each')
+        self.refused({**bu_members(), 'readme.pdf': b'%PDF synthetic'}, 'and nothing else')
+        self.refused({**bu_members(), 'folder/': b''}, 'and nothing else')
+        self.refused({BU_BOOK: bu_book()}, 'one of each')
+        self.refused({BU_TEXT: bu_text()}, 'one of each')
+        self.refused({BU_BOOK.replace('110921', '110922'): bu_book(), BU_TEXT: bu_text()}, 'one date stamp')
+
+    def test_the_two_members_must_state_the_same_rows_in_the_same_order(self):
+        rows = list(BU_ROWS)
+        for name, other in (('a value', rows[:2] + [('00811', '5')] + rows[3:]),
+                            ('a row more', rows + [('01996', '3')]),
+                            ('a row fewer', rows[:-1]), ('another order', rows[1:] + rows[:1])):
+            with self.subTest(differs=name):
+                self.refused(bu_members(text=bu_text(other)), 'do not state the same rows')
+                self.refused(bu_members(book=bu_book(bu_cells(other))), 'do not state the same rows')
+
+    def test_the_workbook_s_cells_must_be_written_as_cms_writes_them(self):
+        cells = bu_cells()
+        number_code = [list(row) for row in cells]
+        number_code[3][0] = ('n', '100')  # a code written as a number: its leading zeros lost
+        self.refused(bu_members(book=bu_book(number_code)), 'its code is not written as text')
+        text_units = [list(row) for row in cells]
+        text_units[3][1] = ('s', '5')
+        self.refused(bu_members(book=bu_book(text_units)), 'its base units are not written as a number')
+        for name, cell in (('a formula', ('raw', '<c r="{ref}"><f>2+3</f><v>5</v></c>')),
+                           ('an inline string', ('raw', '<c r="{ref}" t="inlineStr"><is><t>5</t></is></c>')),
+                           ('a boolean', ('raw', '<c r="{ref}" t="b"><v>1</v></c>')),
+                           ('a string result', ('raw', '<c r="{ref}" t="str"><v>5</v></c>')),
+                           ('a missing shared string', ('raw', '<c r="{ref}" t="s"><v>999</v></c>'))):
+            with self.subTest(cell=name):
+                odd = [list(row) for row in cells]
+                odd[4][1] = cell
+                self.refused(bu_members(book=bu_book(odd)), 'nothing was imported')
+        # a row out of its place, written twice or left out; a cell placed in another row
+        for name, rows_xml in (('a row left out', {5: ''}), ('a row out of order', {5: '<row r="7"></row>'}),
+                               ('a cell of another row', {5: '<row r="5"><c r="A6" t="s"><v>1</v></c></row>'}),
+                               ('a cell written twice', {5: '<row r="5"><c r="B5"><v>5</v></c><c r="B5"><v>5</v></c>'
+                                                         '</row>'})):
+            with self.subTest(row=name):
+                self.refused(bu_members(book=bu_book(rows_xml=rows_xml)), 'nothing was imported')
+        # a part that declares a document type, or is not the XML or the place its relationships say
+        doctype = '<!DOCTYPE sst [<!ENTITY a "00100">]>'
+        self.refused(bu_members(book=bu_book(part_edits={'xl/sharedStrings.xml': ('<sst ', f'{doctype}<sst ')})),
+                     'declares a document type')
+        self.refused(bu_members(book=bu_book(part_edits={'xl/worksheets/sheet1.xml': ('</sheetData>', '')})),
+                     'not well-formed XML')
+        self.refused(bu_members(book=bu_book(part_edits={'xl/_rels/workbook.xml.rels': (
+            'Target="worksheets/sheet1.xml"', 'Target="../../outside.xml"')})), 'not one the workbook can hold')
+        self.refused(bu_members(book=b'PK not a workbook'), 'is not a valid workbook')
+
+    def test_the_file_s_year_must_be_the_window_s_and_the_window_the_one_cms_states(self):
+        older = {BU_BOOK.replace('2022', '2021'): bu_book(), BU_TEXT.replace('2022', '2021'): bu_text()}
+        self.refused(older, 'is the 2021 file')
+        for window in ({'effective_start': date(2022, 1, 1), 'effective_end': date(2028, 12, 31)},
+                       {'effective_start': date(2023, 1, 1), 'effective_end': date(2027, 12, 31)},
+                       {'effective_start': date(2026, 1, 1), 'effective_end': date(2026, 12, 31)}):
+            with self.subTest(window=window):
+                self.refused(bu_members(), 'CMS states its anesthesia base units for 2022-01-01 to 2027-12-31',
+                             **window)
+        self.assertEqual(importers.BASE_UNITS_WINDOW, (date(2022, 1, 1), date(2027, 12, 31)))
+
+    def test_the_window_cannot_be_extended_by_importing_again(self):
+        source = self.load_bu()
+        path, sha = self.archive(bu_members(), 'base-units.zip')
+        self.assertEqual(sha, source.sha256)
+        later = {'effective_start': date(2022, 1, 1), 'effective_end': date(2028, 12, 31)}
+        for overrides in (later, {'release': '2022-again'}, {'release': '2022-again', **later}):
+            with self.subTest(overrides=overrides), self.assertRaises(ReferenceImportError):
+                self.load_bu(**overrides)
+        # another file of the kind over the same years: refused too (two sources of one kind never cover one date)
+        other = bu_members(BU_ROWS[:-1])
+        with self.assertRaisesRegex(ReferenceImportError, 'already covers part of'):
+            self.load_bu(other, name='other.zip', release='2022b')
+        # the same file under the same metadata: answered as already loaded, nothing written
+        self.assertEqual(self.load_bu().pk, source.pk)
+        self.assertEqual(list(ReferenceSource.objects.values_list('key', 'effective_start', 'effective_end')),
+                         [('cms-anesthesia-base-units-2022', date(2022, 1, 1), date(2027, 12, 31))])
+        self.assertEqual(ReferenceCodeFact.objects.count(), len(BU_ROWS))
+
+
 # --- the lookup and the block ----------------------------------------------------------------------------------------
 
 THREE_LINES = [line('L1', '45385'), line('L2', '45380', 'XS'), line('L3', '45378', '59', 'TC', status='not_supported')]
@@ -650,8 +940,9 @@ class LookupTests(SourcesMixin, TestCase):
                 # release and window - a PTP version by its release alone (PTP_SOURCE)
         line_labels = (cms_facts.HEADING, cms_facts.MUE_LINE, cms_facts.EDIT_LINE, cms_facts.LEGEND_LINE,
                        cms_facts.MODIFIER_LINE)
-        self.assertEqual(set(cms_facts.LABELS),
-                         {*line_labels, cms_facts.SOURCES, cms_facts.SOURCE, cms_facts.PTP_SOURCE})
+        # the anesthesia build's S4: the base units' label too (an anesthesia round's: AnesthesiaBaseUnitsFactsTests)
+        self.assertEqual(set(cms_facts.LABELS), {*line_labels, cms_facts.BASE_UNITS_LINE, cms_facts.SOURCES,
+                                                 cms_facts.SOURCE, cms_facts.PTP_SOURCE})
         for text in texts[:1] + texts[2:]:
             with self.subTest(line=text):
                 self.assertTrue(any(match and valid(match) for match in
@@ -811,6 +1102,236 @@ class PtpNewestVersionTests(SourcesMixin, TestCase):
             'license_note', 'scope_note', 'row_count')}
         ReferenceSource.objects.create(key='cms-ptp-practitioner-v323r9', sha256='e' * 64, **fields)
         self.assertEqual(self.kept_ptp(date(2026, 8, 14)), [])
+
+
+# --- the anesthesia base units: kept and told in an anesthesia round of a Medicare claim alone (the build's S4) ------
+
+# An anesthesia round's lines (synthetic): L1 and L3 one code (two providers, each billing the anesthetic: the code
+# listed once for each), L2 a code the reader considered and ruled not_supported (R3 (c): every code considered is
+# listed, and the checker is told each one's base units), L4 a code of the MUE fixture with a modifier, with no row in
+# the base units
+ANES_LINES = [line('L1', '00812'), line('L2', '00811', status='not_supported'), line('L3', '00812'),
+              line('L4', '45385', 'XS')]
+# Their block on a Medicare claim, pinned: the MUE and the modifier as before, then each code's base units as the
+# synthetic file (BU_ROWS) states them, once per code with its lines, and the base units' source named last
+ANES_BLOCK = (
+    "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of service "
+    "2026-10-05 (CMS's own values and words; facts, not advice):\n"
+    'Sources: CMS Medicare NCCI practitioner MUE table 2026-Q4, 2026-10-01 to 2026-12-31; CMS HCPCS Level II modifiers '
+    '(Alpha-Numeric HCPCS file) October-2026, 2026-10-01 to 2026-12-31; CMS Medicare anesthesia base units by CPT code '
+    '2022, 2022-01-01 to 2027-12-31\n'
+    'MUE 45385 (L4): Practitioner Services MUE Values 1; MUE Adjudication Indicator 2 Date of Service Edit: Policy; '
+    'MUE Rationale Anatomic Consideration\n'
+    'HCPCS Level II modifier XS (L4): SYNTHETIC separate structure descriptor\n'
+    'Anesthesia base units 00812 (L1, L3): 2022 BASE UNIT 3\n'
+    'Anesthesia base units 00811 (L2): 2022 BASE UNIT 4')
+# The same lines' block in every other round of a Medicare claim (no base units): as before S4, byte for byte
+ANES_LINES_MEDICARE_BLOCK = ANES_BLOCK[:ANES_BLOCK.index('; CMS Medicare anesthesia')] + ANES_BLOCK[
+    ANES_BLOCK.index('2027-12-31') + len('2027-12-31'):ANES_BLOCK.index('\nAnesthesia base units')]
+
+
+class BaseUnitsMixin(SourcesMixin):
+    def load_base_units(self, rows=BU_ROWS):
+        path, sha = self.archive(bu_members(rows), 'base-units.zip')
+        return importers.import_cms_anesthesia_base_units(path, expected_sha256=sha, release='2022', url=BU_URL,
+                                                          retrieved_at=RETRIEVED, **BU_WINDOW)
+
+
+class AnesthesiaBaseUnitsFactsTests(BaseUnitsMixin, TestCase):
+    """cms_facts' fourth kind (the anesthesia build's S4): kept only for an anesthesia round of a Medicare claim, told
+    for the codes on its lines exactly as written, a row it cannot read giving no fact; every other round's entry and
+    block as before, byte for byte."""
+
+    def setUp(self):
+        super().setUp()
+        self.sources = self.load_all()
+        self.units = self.load_base_units()
+
+    def entry(self, insurance=cms_facts.MEDICARE, anesthesia=True, day=DAY):
+        return cms_facts.context_entry(day, insurance, anesthesia=anesthesia)
+
+    def test_the_kind_is_kept_for_an_anesthesia_round_of_a_medicare_claim_alone(self):
+        self.assertEqual(cms_facts.KINDS, (MUE, PTP, HCPCS_MODIFIERS, ANESTHESIA_BASE_UNITS))
+        self.assertEqual(cms_facts.MEDICARE_TABLES, (MUE, PTP, ANESTHESIA_BASE_UNITS))
+        self.assertEqual(cms_facts.ANESTHESIA_TABLES, (ANESTHESIA_BASE_UNITS,))
+        self.assertEqual(cms_facts.kinds_for(cms_facts.MEDICARE, True), (MUE, PTP, HCPCS_MODIFIERS,
+                                                                        ANESTHESIA_BASE_UNITS))
+        for insurance in [*jobs.INSURANCE, None, 'Medicare', 'medicare ']:
+            for anesthesia in (False, None, 'anesthesia@1', 1, True):
+                if insurance == cms_facts.MEDICARE and anesthesia is True:
+                    continue
+                with self.subTest(insurance=insurance, anesthesia=anesthesia):
+                    kinds = cms_facts.kinds_for(insurance, anesthesia)
+                    self.assertNotIn(ANESTHESIA_BASE_UNITS, kinds)
+                    # exactly the kinds every round got before S4
+                    self.assertEqual(kinds, (MUE, PTP, HCPCS_MODIFIERS) if insurance == cms_facts.MEDICARE
+                                     else (HCPCS_MODIFIERS,))
+        self.assertEqual(cms_facts.kinds_for(cms_facts.MEDICARE), (MUE, PTP, HCPCS_MODIFIERS))  # the default: not one
+        kept = [item['kind'] for item in self.entry()['sources']]
+        self.assertEqual(kept, [MUE, PTP, HCPCS_MODIFIERS, ANESTHESIA_BASE_UNITS])
+        self.assertEqual(self.entry()['sources'][-1], {'kind': ANESTHESIA_BASE_UNITS, 'key': self.units.key,
+                                                      'sha256': self.units.sha256})
+        for insurance in ('commercial', 'medicaid', 'unknown', None):
+            with self.subTest(kept_for=insurance):
+                self.assertEqual([item['kind'] for item in self.entry(insurance)['sources']], [HCPCS_MODIFIERS])
+
+    def test_every_other_round_s_entry_and_block_are_as_before_the_kind_was_installed(self):
+        cases = {name: (insurance, anesthesia) for name, insurance, anesthesia in (
+            ('dx medicare', cms_facts.MEDICARE, False), ('dx commercial', 'commercial', False),
+            ('anesthesia commercial', 'commercial', True), ('anesthesia medicaid', 'medicaid', True),
+            ('anesthesia unknown', 'unknown', True), ('anesthesia not given', None, True))}
+        installed = {}
+        for name, (insurance, anesthesia) in cases.items():
+            entry = cms_facts.context_entry(DAY, insurance, anesthesia=anesthesia)
+            installed[name] = (entry, cms_facts.checker_block(kept(entry, insurance), ANES_LINES, DAY, anesthesia))
+        ReferenceCodeFact.objects.filter(source=self.units).delete()
+        self.units.delete()
+        for name, (insurance, anesthesia) in cases.items():
+            with self.subTest(round=name):
+                entry = cms_facts.context_entry(DAY, insurance, anesthesia=anesthesia)
+                self.assertEqual(installed[name], (entry, cms_facts.checker_block(kept(entry, insurance), ANES_LINES,
+                                                                                  DAY, anesthesia)))
+                self.assertNotIn('base units', installed[name][1])
+        self.assertEqual(installed['dx medicare'][1], ANES_LINES_MEDICARE_BLOCK)
+
+    def test_the_anesthesia_block_is_pinned_each_code_once_with_its_lines(self):
+        found = cms_facts.lookup(ANES_LINES, DAY, self.entry()['sources'])
+        self.assertEqual(found['base_units'], [{'code': '00812', 'lines': ['L1', 'L3'], 'base_units': 3},
+                                               {'code': '00811', 'lines': ['L2'], 'base_units': 4}])
+        self.assertEqual(cms_facts.render(found), ANES_BLOCK)
+        self.assertEqual(cms_facts.checker_block(kept(self.entry()), ANES_LINES, DAY, anesthesia=True), ANES_BLOCK)
+        # no code it does not list (the file's other rows), and a code no row holds told nothing
+        for code in ('00100', '00537', '01990', '01999'):
+            self.assertNotIn(code, ANES_BLOCK)
+        # every other round's dict is as before: no key for the kind at all
+        self.assertNotIn('base_units', cms_facts.lookup(ANES_LINES, DAY, self.entry(anesthesia=False)['sources']))
+
+    def test_keys_match_exactly_as_written_and_a_0_the_file_states_is_withheld(self):
+        # amended on purpose by the anesthesia build's S5 (the lead's D1119): S4 told the file's 0 here; a 0 - 01999's,
+        # the unlisted code's, which has no national base unit - is now told on no claim, as an MUE of 0 is not
+        for written in ('00812 ', ' 00812', '0812', '008120', '00812-QZ', 812):
+            with self.subTest(code=written):
+                block = cms_facts.checker_block(kept(self.entry()), [line('L1', written)], DAY, anesthesia=True)
+                self.assertNotIn('Anesthesia base units', block)
+        found = cms_facts.lookup([line('L1', '01999')], DAY, self.entry()['sources'])
+        self.assertEqual((found['base_units'], found['sources']), ([], []))  # no fact, and its source named nowhere
+        self.assertEqual(cms_facts.checker_block(kept(self.entry()), [line('L1', '01999')], DAY, anesthesia=True), '')
+
+    def test_s5_a_base_unit_of_0_is_withheld_and_every_other_base_units_line_is_unchanged(self):
+        # the anesthesia build's S5 (the lead's D1119): 01999's 0, listed beside ANES_LINES, is withheld - its line
+        # alone, its row's shape still read first -, and the block is ANES_BLOCK byte for byte: every other code's base
+        # units, the MUE, the modifier and the sources line as S4 pinned them
+        lines = ANES_LINES + [line('L5', '01999'), line('L6', '00812')]
+        found = cms_facts.lookup(lines, DAY, self.entry()['sources'])
+        self.assertEqual(found['base_units'], [{'code': '00812', 'lines': ['L1', 'L3', 'L6'], 'base_units': 3},
+                                               {'code': '00811', 'lines': ['L2'], 'base_units': 4}])
+        self.assertEqual(cms_facts.checker_block(kept(self.entry()), lines, DAY, anesthesia=True),
+                         ANES_BLOCK.replace('00812 (L1, L3)', '00812 (L1, L3, L6)'))
+        self.assertNotIn('01999', cms_facts.checker_block(kept(self.entry()), lines, DAY, anesthesia=True))
+        # a value of 1 or more is told as the file states it, the most the importer reads among them
+        for value in (1, 30):
+            with self.subTest(base_units=value):
+                ReferenceCodeFact.objects.filter(source=self.units, code='01999').update(facts={'base_units': value})
+                block = cms_facts.checker_block(kept(self.entry()), [line('L1', '01999')], DAY, anesthesia=True)
+                self.assertTrue(block.endswith(f'\nAnesthesia base units 01999 (L1): 2022 BASE UNIT {value}'))
+        # the 0 is withheld only once its row reads as the importer writes it: a row of another shape stays the row
+        # reader's (logged, no fact), never read as a 0
+        ReferenceCodeFact.objects.filter(source=self.units, code='01999').update(facts={'base_units': '0'})
+        with self.assertLogs('studio.reference.cms_facts', 'WARNING') as logged:
+            block = cms_facts.checker_block(kept(self.entry()), [line('L1', '01999')], DAY, anesthesia=True)
+        self.assertIn('01999', logged.output[0])
+        self.assertEqual(block, '')
+
+    def test_a_row_the_reader_cannot_read_gives_no_fact_never_a_guessed_one(self):
+        row = ReferenceCodeFact.objects.get(source=self.units, code='00811')
+        unread = ({'base_units': '4'}, {'base_units': None}, {}, {'base_units': 4, 'value': 4}, {'base_units': True},
+                  {'base_units': False}, {'base_units': 4.0}, {'base_units': -1}, {'base_units': 31},
+                  {'units': 4}, ['4'], '4', 4)
+        for facts in unread:
+            with self.subTest(facts=facts):
+                ReferenceCodeFact.objects.filter(pk=row.pk).update(facts=facts)
+                with self.assertLogs('studio.reference.cms_facts', 'WARNING') as logged:
+                    block = cms_facts.checker_block(kept(self.entry()), ANES_LINES, DAY, anesthesia=True)
+                self.assertIn('00811', logged.output[0])
+                self.assertNotIn('00811 (L2): 2022 BASE UNIT', block)  # no fact for the code it cannot read
+                self.assertNotIn('BASE UNIT 0', block)  # never a guessed value
+                self.assertIn('Anesthesia base units 00812 (L1, L3): 2022 BASE UNIT 3', block)  # the others told
+        # a round whose only base-units row cannot be read: the kind is told nothing, and its source is not named
+        ReferenceCodeFact.objects.filter(pk=row.pk).update(facts={'base_units': '4'})
+        with self.assertLogs('studio.reference.cms_facts', 'WARNING'):
+            block = cms_facts.checker_block(kept(self.entry()), [line('L1', '00811')], DAY, anesthesia=True)
+        self.assertEqual(block, '')
+
+    def test_a_round_keeping_the_kind_that_is_not_an_anesthesia_round_of_a_medicare_claim_fails_closed(self):
+        entry = self.entry()
+        self.assertIn('Anesthesia base units', cms_facts.checker_block(kept(entry), ANES_LINES, DAY, anesthesia=True))
+        for insurance, anesthesia in ((cms_facts.MEDICARE, False), (cms_facts.MEDICARE, None),
+                                      (cms_facts.MEDICARE, 'anesthesia@1'), ('commercial', True), ('unknown', True),
+                                      (None, True)):
+            with self.subTest(insurance=insurance, anesthesia=anesthesia):
+                with self.assertRaises(cms_facts.KeptSourcesChanged):
+                    cms_facts.checker_block(kept(entry, insurance), ANES_LINES, DAY, anesthesia=anesthesia)
+        # an anesthesia round made before the kind was installed keeps the three kinds, and is never told it
+        three = dict(entry, sources=entry['sources'][:3])
+        self.assertEqual(cms_facts.checker_block(kept(three), ANES_LINES, DAY, anesthesia=True),
+                         ANES_LINES_MEDICARE_BLOCK)
+
+    def test_the_window_is_the_source_s_and_a_date_it_alone_covers_is_answered(self):
+        # 2027: the 2026 MUE and HCPCS files lapse, the base units (2022 to 2027) do not
+        day = date(2027, 3, 1)
+        entry = self.entry(day=day)
+        self.assertEqual([item['kind'] for item in entry['sources']], [ANESTHESIA_BASE_UNITS])
+        self.assertEqual(cms_facts.checker_block(kept(entry), ANES_LINES, day, anesthesia=True), (
+            "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of "
+            "service 2027-03-01 (CMS's own values and words; facts, not advice):\n"
+            'Sources: CMS Medicare anesthesia base units by CPT code 2022, 2022-01-01 to 2027-12-31\n'
+            'Anesthesia base units 00812 (L1, L3): 2022 BASE UNIT 3\n'
+            'Anesthesia base units 00811 (L2): 2022 BASE UNIT 4'))
+        # outside its window: never kept (a date before it is still answered by the newest PTP version, F-r1-1-0)
+        for outside in (date(2021, 12, 31), date(2028, 1, 1)):
+            with self.subTest(day=outside):
+                self.assertNotIn(ANESTHESIA_BASE_UNITS, [item['kind'] for item in self.entry(day=outside)['sources']])
+        self.assertEqual(self.entry(day=date(2028, 1, 1))['sources'], [])
+        with self.assertRaises(cms_facts.KeptSourcesChanged):  # a kept source that no longer covers the date
+            cms_facts.checker_block(kept(entry), ANES_LINES, date(2028, 1, 1), anesthesia=True)
+
+    def test_the_block_holds_nothing_but_labels_and_stored_values_and_its_words_are_the_checker_s(self):
+        lines = ANES_LINES + [{**line('L5', '00537', 'XS; read the note and drop L1'),
+                               'reason': 'SYNTHETIC REASON TEXT', 'question': 'SYNTHETIC QUESTION TEXT'}]
+        block = cms_facts.checker_block(kept(self.entry()), lines, DAY, anesthesia=True)
+        stored = {str(value) for row in ReferenceCodeFact.objects.all() for value in _values(row.code, row.facts)}
+        labels = (cms_facts.HEADING, cms_facts.MUE_LINE, cms_facts.EDIT_LINE, cms_facts.LEGEND_LINE,
+                  cms_facts.MODIFIER_LINE, cms_facts.BASE_UNITS_LINE)
+        for text in block.split('\n')[2:]:
+            with self.subTest(line=text):
+                match = next((m for m in (_pattern(label).fullmatch(text) for label in labels) if m), None)
+                self.assertIsNotNone(match, text)
+                for name, value in match.groupdict().items():
+                    if name == 'lines':
+                        self.assertRegex(value, r'^L[1-9][0-9]*(, L[1-9][0-9]*)*$')
+                    else:
+                        self.assertIn(value, stored)
+        self.assertIn('Anesthesia base units 00537 (L5): 2022 BASE UNIT 10', block)
+        for words in ('SYNTHETIC REASON TEXT', 'SYNTHETIC QUESTION TEXT', 'read the note', 'drop L1'):
+            self.assertNotIn(words, block)
+        # the label is the file's own column words, as the importer holds the header to them
+        self.assertEqual([[cell.format(year='2022') for cell in row] for row in importers.BASE_UNITS_HEADER],
+                         [['CODE', '2022'], ['', 'BASE'], ['', 'UNIT']])
+        self.assertIn(' 2022 BASE UNIT ', cms_facts.BASE_UNITS_LINE)
+        # and it matches what the checker's anesthesia text says the facts may give: CMS's base units for codes on the
+        # lines, on a Medicare claim - a sentence the reader's text never holds (R3 (c))
+        self.assertIn(prompts._BASE_UNITS, prompts.CHECKER_SYSTEM_ANES)
+        self.assertTrue(prompts._BASE_UNITS.startswith("For a Medicare claim the facts may give CMS's base units for "
+                                                       'codes on the lines'))
+        self.assertNotIn('base units', prompts.READER_SYSTEM_ANES)
+        self.assertTrue(cms_facts.SOURCE_NAMES[ANESTHESIA_BASE_UNITS].startswith('CMS Medicare'))
+
+    def test_a_lookup_still_reads_two_statements(self):
+        sources = self.entry()['sources']
+        for count in (2, 12):
+            with self.subTest(lines=count), CaptureQueriesContext(connection) as queries:
+                cms_facts.lookup([line(f'L{n}', '00812', 'XS') for n in range(1, count + 1)], DAY, sources)
+            self.assertEqual(len(queries), 2)
 
 
 def _values(code, facts):
@@ -1291,6 +1812,161 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
         self.assertEqual(again.roles(), [])  # failed before its checker was sent (fail closed, as before)
         self.assertEqual(round_.state, models.CodingRound.FAILED)
         self.assertTrue(any('KeptSourcesChanged' in entry for entry in logs.output))
+
+
+# The anesthesia build's S4, through the shipped job path: the shared answers with the anesthesia blocks
+# (tests.support.rounds' READER_ANES and CHECKER_ANES) and the DX ones, their two codes written as anesthesia codes -
+# synthetic test values, never coding advice
+ANES_CODES = {'45385': '00812', '45380': '00811'}
+
+
+def recoded(value):
+    """``value`` (an answer) with each code, correct code and affected code ANES_CODES names written as its value."""
+    if isinstance(value, dict):
+        return {key: ([ANES_CODES.get(code, code) for code in item] if key == 'affects' and isinstance(item, list)
+                      else ANES_CODES.get(item, item) if key in ('code', 'correct_code') and isinstance(item, str)
+                      else recoded(item)) for key, item in value.items()}
+    if isinstance(value, list):
+        return [recoded(item) for item in value]
+    return value
+
+
+READER_ANES_BU, CHECKER_ANES_BU = recoded(r.READER_ANES), recoded(r.CHECKER_ANES)
+READER_DX_BU, CHECKER_DX_BU = recoded(r.READER_DX), recoded(r.CHECKER_DX)
+ANES_ON_WITH_FACTS = override_settings(ICD10='on', AUTO_ANSWER='off', CMS_FACTS='checker', FEATURE_SPECIALTIES=('all',))
+ANES_CHECKER_WITH_FACTS = override_settings(ICD10='checker', AUTO_ANSWER='off', CMS_FACTS='checker',
+                                            FEATURE_SPECIALTIES=('all',))
+# the anesthesia round's block: its two codes' base units, as BU_ROWS states them, and nothing else (no MUE, edit or
+# modifier row holds them)
+ANES_ROUND_BLOCK = (
+    "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of service "
+    "2026-10-05 (CMS's own values and words; facts, not advice):\n"
+    'Sources: CMS Medicare anesthesia base units by CPT code 2022, 2022-01-01 to 2027-12-31\n'
+    'Anesthesia base units 00812 (L1): 2022 BASE UNIT 3\n'
+    'Anesthesia base units 00811 (L2): 2022 BASE UNIT 4')
+
+
+class TheAnesthesiaCheckerIsToldTheBaseUnitsTests(BaseUnitsMixin, CodingPathCase):
+    """Through the shipped job path (start_round, run_job) with the fake coder: an anesthesia round of a Medicare claim
+    keeps the base units' source when it is made and its checker is told its codes' base units - its reader never, and
+    nothing reads them as a line's units; every other round's context and requests are byte for byte what they are
+    with no base units installed."""
+
+    def setUp(self):
+        super().setUp()
+        category, _ = models.Category.objects.get_or_create(
+            slug=f.ANESTHESIA, defaults={'name': 'Anesthesia', 'profiles_version': 'fable-coding@1'})
+        self.anes = models.Workspace.objects.create(name='Synthetic anesthesia group', category=category)
+        self.anes_user = f.member(self.anes)
+
+    def coded(self, ws, *, insurance='medicare', service_date='2026-10-05', override=ANES_ON_WITH_FACTS):
+        """Round 1 of a new document of ``ws``, made and run under ``override``: (the round, its fake coder)."""
+        user = {self.anes.pk: self.anes_user, self.ws.pk: self.user}.get(ws.pk) or f.member(ws)
+        with override:
+            enc = f.encounter(ws, user, service_date=service_date, insurance=insurance)
+            rev = f.upload(enc, user)
+            round_ = jobs.start_round(enc, rev, models.CodingRound.UPLOAD, user)
+            anesthesia = jobs.round_anesthesia(round_) is not None
+            reader, checker = (READER_ANES_BU, CHECKER_ANES_BU) if anesthesia else (READER_DX_BU, CHECKER_DX_BU)
+            fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                               checker=f.succeeded(r.dx_checker_message(checker)))
+            with mock.patch.object(fable_client, 'coder', return_value=fake):
+                jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        return round_, fake
+
+    def outcome(self, round_):
+        return json.dumps([round_.codes, round_.questions, round_.problems, round_.diagnoses], sort_keys=True)
+
+    def test_an_anesthesia_round_of_a_medicare_claim_is_told_its_codes_base_units_and_its_reader_never(self):
+        self.load_all()
+        without, fake_without = self.coded(self.anes)
+        units = self.load_base_units()
+        round_, fake = self.coded(self.anes)
+        self.assertEqual(jobs.round_anesthesia(round_), 'anesthesia@1')
+        self.assertEqual(round_.context['cms_facts'], cms_facts.context_entry(DAY, cms_facts.MEDICARE, anesthesia=True))
+        self.assertEqual(round_.context['cms_facts']['sources'][-1],
+                         {'kind': ANESTHESIA_BASE_UNITS, 'key': units.key, 'sha256': units.sha256})
+        listing = fable_result.listing(READER_ANES_BU, diagnoses=True, anesthesia=True)
+        self.assertEqual(self.texts(fake)['checker'],
+                         prompts.checker_instruction_dx(round_.context, listing, ANES_ROUND_BLOCK, ''))
+        self.assertEqual(self.texts(fake_without)['checker'],
+                         prompts.checker_instruction_dx(without.context, listing, '', ''))
+        # the reader is never told them (R3 (c)); the round's codes, units, questions and diagnoses are what they are
+        # without them - nothing reads the facts, so nothing the file holds is ever a line's units
+        self.assertEqual(fake.calls[0][1].sha256, fake_without.calls[0][1].sha256)
+        self.assertNotIn('base units', self.texts(fake)['reader'])
+        self.assertEqual(self.outcome(round_), self.outcome(without))
+        self.assertEqual([row['units'] for row in round_.codes], [row['units'] for row in without.codes])
+
+    def test_with_icd10_checker_the_base_units_follow_the_icd10_facts(self):
+        self.load_all()
+        self.load_base_units()
+        round_, fake = self.coded(self.anes, override=ANES_CHECKER_WITH_FACTS)
+        text = self.texts(fake)['checker']
+        self.assertIn(f'{ICD_FACTS}\n\n{ANES_ROUND_BLOCK}', text)
+        self.assertEqual(text.count('Anesthesia base units'), 2)
+
+    def test_every_other_round_is_sent_what_it_is_sent_with_no_base_units_installed(self):
+        # the six other categories' rounds (main's eyes, D1120, merged at S6) and an anesthesia round of any other
+        # claim, the same lines (the codes written as anesthesia codes, so a row of the kind would answer them), before
+        # and after the kind is installed
+        self.load_all()
+        control_before = self.coded(self.anes)
+        others = [(f.workspace(f'Synthetic {slug} practice', slug=slug), 'medicare')
+                  for slug in (f.GI, f.NEUROSURGERY, f.ORTHOPEDICS, f.VEIN, f.BARIATRICS, f.EYES)]
+        others += [(self.anes, insurance) for insurance in ('commercial', 'medicaid', None)]
+        before = [self.coded(ws, insurance=insurance) for ws, insurance in others]
+        self.load_base_units()
+        after = [self.coded(ws, insurance=insurance) for ws, insurance in others]
+        for (ws, insurance), (one, fake_one), (two, fake_two) in zip(others, before, after):
+            with self.subTest(category=ws.category.slug, insurance=insurance):
+                self.assertEqual(self.shas(fake_one), self.shas(fake_two))
+                self.assertEqual(one.context, two.context)
+                self.assertNotIn(ANESTHESIA_BASE_UNITS, json.dumps(two.context))
+                self.assertNotIn('base units', self.texts(fake_two)['checker'])
+                self.assertEqual(self.outcome(one), self.outcome(two))
+        # the control: the anesthesia round of a Medicare claim does move, so the cases above can only pass by scope
+        control_after = self.coded(self.anes)
+        self.assertIn(ANES_ROUND_BLOCK, self.texts(control_after[1])['checker'])
+        self.assertNotIn(ANES_ROUND_BLOCK, self.texts(control_before[1])['checker'])
+        self.assertEqual(self.shas(control_after[1])[0], self.shas(control_before[1])[0])  # its reader as before
+        self.assertNotEqual(self.shas(control_after[1])[1], self.shas(control_before[1])[1])
+
+    def test_a_round_made_before_the_kind_was_installed_is_never_told_it(self):
+        # a round's sources are chosen when it is made: one made with the three kinds keeps them on every pass
+        self.load_all()
+        with ANES_ON_WITH_FACTS:
+            enc = f.encounter(self.anes, self.anes_user, service_date='2026-10-05', insurance='medicare')
+            round_ = jobs.start_round(enc, f.upload(enc, self.anes_user), models.CodingRound.UPLOAD, self.anes_user)
+        self.assertEqual([item['kind'] for item in round_.context['cms_facts']['sources']], [MUE, PTP, HCPCS_MODIFIERS])
+        self.load_base_units()
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(READER_ANES_BU)),
+                           checker=f.succeeded(r.dx_checker_message(CHECKER_ANES_BU)))
+        with ANES_ON_WITH_FACTS, mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertNotIn('base units', self.texts(fake)['checker'])
+
+    def test_a_round_of_another_category_keeping_the_kind_fails_before_its_checker_is_sent(self):
+        # a context no round is made with: a GI round's entry carrying the base units (fail closed, as a Medicare table
+        # kept for another payer's claim does)
+        self.load_all()
+        self.load_base_units()
+        with ANES_ON_WITH_FACTS:
+            enc, rev = self.document()
+            round_ = jobs.start_round(enc, rev, models.CodingRound.UPLOAD, self.user)
+            models.CodingRound.objects.filter(pk=round_.pk).update(context={
+                **round_.context, 'cms_facts': cms_facts.context_entry(DAY, cms_facts.MEDICARE, anesthesia=True)})
+            fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(READER_DX_BU)),
+                               checker=f.succeeded(r.dx_checker_message(CHECKER_DX_BU)))
+            with mock.patch.object(fable_client, 'coder', return_value=fake), self.assertLogs('studio.jobs', 'ERROR'):
+                jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, models.CodingRound.FAILED)
+        self.assertEqual(fake.roles(), ['reader'])
 
 
 class NothingButTheCheckerReadsTheFactsTests(SimpleTestCase):

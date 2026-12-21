@@ -70,7 +70,9 @@ def j7_round() -> dict:
 # its own lists, so a case that changes one changes no other payload
 def release_3_code_keys():
     return {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None,
-            'page_note': None}  # and release 4.5's: no note where the round has no page check
+            'page_note': None,  # and release 4.5's: no note where the round has no page check
+            # and the anesthesia build's S6: no anesthesia details, nor base units, on a line of any other round
+            'anesthesia': None, 'second_check_anesthesia': None, 'base_units': None}
 
 
 def release_3_encounter_keys():

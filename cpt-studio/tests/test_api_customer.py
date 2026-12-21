@@ -1,4 +1,4 @@
-"""The customer API (BUILD-SPEC 6; client contract customer-2026-12-18): the contract's keys exactly (held to
+"""The customer API (BUILD-SPEC 6; client contract customer-2026-12-19): the contract's keys exactly (held to
 ops/verification/customer-contract.json by the shipped reader, ops/scan_customer.py, and to the spec's own key lists),
 the export pairs a request may name (exports.makes: a draft or approved PDF since the owner's direction of 2026-11-21, and
 the approved report's Excel file, D437; one sentence refusing any other; the contract's fmt still lists csv and txt for
@@ -47,7 +47,10 @@ PROGRESS_KEYS = {'phase', 'busy', 'started_at', 'finished_at', 'server_time', 'm
 CODE_KEYS = {'line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
              'quotes', 'decision', 'allowed_actions',
              'diagnoses', 'second_check_diagnoses', 'reference',  # release 3 (R3-15, D-X-74): always present
-             'page_note'}  # release 4.5: the line's note on its quotes' pages, null where none
+             'page_note',  # release 4.5: the line's note on its quotes' pages, null where none
+             # the anesthesia build's S6: the line's anesthesia details, the second check's where they differ, CMS's
+             # base units of its code - null on every line of any other round
+             'anesthesia', 'second_check_anesthesia', 'base_units'}
 QUESTION_KEYS = {'id', 'text', 'codes', 'lines', 'found'}
 DOCX_BYTES = b'PK\x03\x04 synthetic word bytes, never opened by the tests'
 CONVERTED = b'%PDF-1.7\n% the synthetic conversion of a Word file\n%%EOF\n'
@@ -241,7 +244,7 @@ class ContractTests(ApiCase):
             response = self.client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=earlier)
             self.assertEqual((response.status_code, response.json()), (409, client_contract.OUTDATED))
         self.assertEqual(Client().get('/api/session').status_code, 401)
-        self.assertEqual(client_contract.VERSION, 'customer-2026-12-18')
+        self.assertEqual(client_contract.VERSION, 'customer-2026-12-19')
 
 
 class TenancyAndRoleTests(ApiCase):

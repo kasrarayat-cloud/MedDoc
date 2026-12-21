@@ -1,17 +1,22 @@
 """Create a specialty's workspace and its accounts, idempotently.
 
-The specialties (owner directions of 2026-10-23, 2026-11-22, 2026-12-03 and 2026-12-18, DECISIONS D390, D558 and
-D1120): Gastroenterology, Neurosurgery, Orthopedic Surgery, Vascular surgery (vein), Bariatrics (weight loss) and
-Ophthalmology (eyes), each a workspace category. A workspace's specialty is a label - the page and the PDF report show
-it - and the coder's requests never name it: Fable codes every specialty, with no engine, code list or routing (D358).
-The specialty check (D572; studio.specialty.gate, ARCHITECTURE.md 5.3a) does read it on the coding path: before a
-document's first coding it reads the practice's specialties, to stop a document that is not the practice's own.
-Release 3's features read it too (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to
-tell whether release 3's two features (ICD-10-CM diagnoses, and answers found in the document) act in that workspace at
-all (settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
+The specialties (owner directions of 2026-10-23, 2026-11-22, 2026-12-03, 2026-12-16 and 2026-12-18, DECISIONS D390,
+D558, D960 and D1120): Gastroenterology, Neurosurgery, Orthopedic Surgery, Vascular surgery (vein), Bariatrics (weight
+loss), Ophthalmology (eyes) and Anesthesia, each a workspace category. A workspace's specialty is a label - the page
+and the PDF report show it - and the coder's requests never name it (an anesthesia round is sent anesthesia's own
+texts, below): Fable codes every specialty, with no engine, code list or routing (D358). The specialty check (D572;
+studio.specialty.gate, ARCHITECTURE.md 5.3a) does read it on the coding path: before a document's first coding it
+reads the practice's specialties, to stop a document that is not the practice's own. Release 3's features read it
+too (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to tell whether release 3's two
+features (ICD-10-CM diagnoses, and answers found in the document) act in that workspace at all
+(settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
 owner's D459, the lead's D-X-92): then every specialty provisioned here, and any added later, is inside the features'
 scope, and no slug is read. It changes no code and no instruction, and every workspace in scope is sent the same
-requests.
+requests. And anesthesia's, the second named exception after D-F-55 (ruling R1 on the owner's D960,
+docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md): studio.features.anesthesia_for tells an anesthesia
+workspace, a round made in it with ICD-10 on is marked 'anesthesia@1' when it is made (studio.jobs.context_snapshot),
+and by that mark it is to be sent the anesthesia texts; Fable still codes every line, with no code list. An
+anesthesia practice stands alone (ruling R2): it is never mixed with another specialty (studio.specialty.change).
 
 One login serves one workspace until a workspace switcher exists (D390): a run never adds an account to a second
 workspace (an account an earlier installation put in several keeps working there), so nobody is left seeing the wrong
@@ -61,7 +66,8 @@ from studio.management.commands.grant_operator import by_label
 # the category an installation already has. profiles_version is a label that nothing reads. A slug is its name's letters
 # and digits joined by hyphens (django.utils.text.slugify of the name), so the name rules below (_read) read a slug and
 # its name alike. Vascular surgery (vein) and Bariatrics (weight loss) are the owner's D558 (2026-12-03) and
-# Ophthalmology (eyes) his D1120 (2026-12-18), each named as the lead offered it.
+# Ophthalmology (eyes) his D1120 (2026-12-18), each named as the lead offered it; Anesthesia is his D960 (2026-12-16;
+# ruling R1, 2026-12-17).
 SPECIALTIES = {
     'gastroenterology': ('Gastroenterology', 'gi-profiles@3'),
     'neurosurgery': ('Neurosurgery', 'fable-coding@1'),
@@ -69,6 +75,7 @@ SPECIALTIES = {
     'vascular-surgery-vein': ('Vascular surgery (vein)', 'fable-coding@1'),
     'bariatrics-weight-loss': ('Bariatrics (weight loss)', 'fable-coding@1'),
     'ophthalmology-eyes': ('Ophthalmology (eyes)', 'fable-coding@1'),
+    'anesthesia': ('Anesthesia', 'fable-coding@1'),
 }
 CATEGORY_SLUG = 'gastroenterology'
 CATEGORY_NAME, PROFILES_VERSION = SPECIALTIES[CATEGORY_SLUG]

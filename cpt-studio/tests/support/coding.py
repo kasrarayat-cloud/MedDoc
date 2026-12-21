@@ -15,6 +15,15 @@ D572 (the specialty check; additions only): the check's three system texts route
 specialty_ref), read from that module only while it exists, as lane A's are; FakeCoder takes an answer for each; and
 specialty_message builds a read's answer - its reasoning, the cited words, and the fenced JSON.
 
+The anesthesia build's S2 (ruling R1, the owner's D960; additions only): the anesthesia reader's and checker's texts
+(prompts.READER_SYSTEM_ANES, CHECKER_SYSTEM_ANES) route to the reader and the checker, as the DX texts do; anesthesia()
+and anesthetized() build a line's block and a line carrying one, and tests.support.rounds' READER_ANES and CHECKER_ANES
+are READER_DX and CHECKER_DX with every line's block - so an anesthesia round is answered with blocks, and the suite
+exercises its path (the texts sent, the blocks read, listed and copied) with no paid call. S2's eighth repair (the
+lead's D1096, the rulings' Clarification 7; additions only): an anesthesia round reads a final answer that lacks a key
+its form requires as that part unread, so formed() gives an anesthesia answer each key it leaves out as present and
+empty - read as its absence was read before - and READER_ANES and CHECKER_ANES are formed.
+
 Release 4.7 (the quote check; additions only): its one system text routes to a role of its own (studio.fable.quotecheck's
 SYSTEM: quote_check), read from that module only while it exists, as the others are; FakeCoder takes an answer for it;
 and quote_check_message builds a reading's answer - a sentence per quotation, and the fenced JSON."""
@@ -42,6 +51,9 @@ GI, NEUROSURGERY, ORTHOPEDICS = 'gastroenterology', 'neurosurgery', 'orthopedic-
 VEIN, BARIATRICS = 'vascular-surgery-vein', 'bariatrics-weight-loss'
 # the owner's D1120 (2026-12-18): one more, outside that default scope and inside ('all',) as the others are
 EYES = 'ophthalmology-eyes'
+# the owner's D960 (2026-12-16; rulings R1 to R3, 2026-12-17): one more, as the others are, and a practice of its own
+# (R2)
+ANESTHESIA = 'anesthesia'
 # no specialty: features.for_workspace answers ('off', 'off') under any scope of slugs, whatever the switches say -
 # inside ('all',) only, as every category is (tests/test_r3_every_category.py)
 SYNTHETIC_CATEGORY = 'synthetic-coding'
@@ -163,6 +175,78 @@ def dx_review(line, code='K63.5', verdict='agree', *, status='ready', reason='Th
             'question_ids': list(question_ids)}
 
 
+# The anesthesia build's S2 (ruling R1, the owner's D960): a line's anesthesia block as the anesthesia texts' contract
+# gives it (prompts.ANESTHESIA_FIELDS, each in its values), and a code line carrying one. Synthetic: the times, roles,
+# codes and statuses are test values for the shape, never coding advice
+ANESTHESIA_QUOTE = 'screening colonoscopy under monitored anesthesia care'
+
+
+def anesthesia(kind='time', *, provider='crna', add_on_to=None, date='2026-10-05', segments=(('08:02', '08:29'),),
+               minutes=27, physical_status='P2', mode='mac', procedure=ANESTHESIA_QUOTE, page=1):
+    """An anesthesia block, every field present (``procedure`` None writes null; else {quote, page})."""
+    return {'kind': kind, 'provider': provider, 'add_on_to': add_on_to, 'date': date,
+            'segments': [{'start': start, 'stop': stop} for start, stop in segments], 'minutes': minutes,
+            'physical_status': physical_status, 'mode': mode,
+            'procedure': None if procedure is None else {'quote': procedure, 'page': page}}
+
+
+def anesthetized(row, block=None):
+    """A code line (code(), a missed code) carrying ``block`` - anesthesia() by default - under "anesthesia"."""
+    return {**row, 'anesthesia': anesthesia() if block is None else block}
+
+
+# S2's eighth repair (the lead's D1096, the rulings' Clarification 7): an anesthesia round reads a final answer that
+# lacks a key its form requires as that part unread (studio.fable.result.form_gaps), so the suite's anesthesia answers -
+# most of them written before it, in release 2's or the DX shape - are given each key they leave out as present and
+# empty (formed). The form is read here from the texts, apart from result.py's own reading of it: the same anchor, and
+# the same keys left out (those no reader reads, and each line's anesthesia block, which keeps the block's own reading).
+# Each key is filled with what its absence was read as - [] where the form gives a list, null elsewhere -, so an answer
+# reads as before, but where a key's presence is itself read: a line's diagnosis_pointers and a review's
+# correct_diagnosis_pointers are copied onto the row as written, an empty list there.
+# S2's ninth repair (the lead's D1103, the rulings' Clarification 8; R9-4): each line's anesthesia block key is required
+# too, while what it holds keeps the block's own reading and is never filled here (_FORM_OWN), so a line that leaves it
+# out is given it as null - no block, the unread block's rule and its 'as written: null' line, exactly as its absence
+# was read until then (amended on purpose; the key left out is read in MissingKeyTests and BlockKeyTests, through
+# result.combine itself). S2's eleventh repair (R11-3): result.py now walks what a block holds, a field it leaves out a
+# gap - so a block is never filled here, its fields left out read as such (ABlockValueInAnotherShapeTests). A value is
+# never reshaped: a single object where the form gives a list stays one (a gap since the ninth repair, R9-5)
+_FORM_LEAD = 'Use this shape:\n\n'
+_FORM_LEFT_OUT = ('document_kind', 'services_found', 'correct_anesthesia')
+_FORM_OWN = ('anesthesia',)
+
+
+def anesthesia_form(role):
+    """The JSON form the anesthesia text of ``role`` ('reader' or 'checker') gives its final answer, read as JSON."""
+    text = prompts.READER_SYSTEM_ANES if role == 'reader' else prompts.CHECKER_SYSTEM_ANES
+    start = text.index(_FORM_LEAD) + len(_FORM_LEAD)
+    return json.loads(text[start:text.index('\n}\n\n', start) + 2])
+
+
+def formed(answer, role):
+    """``answer`` - a reader's or a checker's final JSON, as ``role`` names it - with every key the anesthesia form
+    requires that it leaves out given as present and empty, at every level: its own keys, each object item of its
+    lists (a single object where the form gives a list too, as the readers read it), each quote; each line's block key
+    as null, what a block holds never filled (S2's ninth repair, R9-4). A copy: ``answer`` is never changed; an item
+    that is no object is kept as it is, and a single object where the form gives a list stays a single object."""
+    def fill(form, value):
+        if isinstance(form, list) and form and isinstance(form[0], dict):
+            if isinstance(value, list):
+                return [fill(form[0], item) for item in value]
+            return fill(form[0], value)
+        if not (isinstance(form, dict) and isinstance(value, dict)):
+            return value
+        out = dict(value)
+        for key, shape in form.items():
+            if key in _FORM_LEFT_OUT:
+                continue
+            if key in _FORM_OWN:  # the block keeps its own reading: its key given as null, what it holds as written
+                out.setdefault(key, None)
+                continue
+            out[key] = fill(shape, out[key]) if key in out else [] if isinstance(shape, list) else None
+        return out
+    return fill(anesthesia_form(role), answer)
+
+
 def code(code='45385', status='ready', *, units=1, modifiers=(), reason='The note documents it.', question=None):
     return {'code': code, 'units': units, 'modifiers': list(modifiers), 'status': status, 'reason': reason,
             'evidence': [{'quote': 'removed by cold snare', 'page': 1}], 'question': question}
@@ -275,10 +359,12 @@ def _quote_check_systems() -> dict:
 
 def systems() -> dict:
     """{system text: role} of every send of the coding path (D-X-55): release 2's two, release 3's two ICD-10 texts,
-    lane A's two once its module exists, the specialty check's three (D572) once its module exists, and the quote
-    check's one (release 4.7) once its module exists."""
+    the anesthesia build's two (ruling R1: READER_SYSTEM_ANES, CHECKER_SYSTEM_ANES), lane A's two once its module
+    exists, the specialty check's three (D572) once its module exists, and the quote check's one (release 4.7)
+    once its module exists."""
     return {prompts.READER_SYSTEM: READER_ROLE, prompts.READER_SYSTEM_DX: READER_ROLE,
-            prompts.CHECKER_SYSTEM: CHECKER_ROLE, prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, **_answer_systems(),
+            prompts.READER_SYSTEM_ANES: READER_ROLE, prompts.CHECKER_SYSTEM: CHECKER_ROLE,
+            prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, prompts.CHECKER_SYSTEM_ANES: CHECKER_ROLE, **_answer_systems(),
             **_specialty_systems(), **_quote_check_systems()}
 
 

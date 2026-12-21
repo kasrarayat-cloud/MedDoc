@@ -539,14 +539,14 @@ class MarkedNoteSignedTests(SignedCase):
         text's own sha256 and never reads a cell's `strong`, so on a marked note - whose digest holds its runs - its every
         Sign was answered CHANGED until a reload by hand, the build it named being this release's too. Release 4.5 named
         the build of 2026-12-16 (studio.client_contract, every copy moved as the page-warnings branch moved it, 312a36c1f),
-        and release 4.7 customer-2026-12-18 (the quote check), so a page of an earlier build - here the installed one,
-        RELEASE_1_BUILD - has its Sign of the plain digest answered client_outdated before any view runs, and nothing is
-        signed or written; this release's own build reaches the view (its refusal is the view's own, never
-        client_outdated)."""
+        release 4.7 the build of 2026-12-18 (the quote check) and the anesthesia build a later one (its surfaces, kept
+        over release 4.7's by the merge), so a page of an earlier build - here the installed one, RELEASE_1_BUILD - has
+        its Sign of the plain digest answered client_outdated before any view runs, and nothing is signed or written;
+        this release's own build reaches the view (its refusal is the view's own, never client_outdated)."""
         import hashlib
 
         from studio import client_contract
-        from tests.test_cux_client_contract import RELEASE_1_BUILD  # the installed build, an earlier one
+        from tests.test_cux_client_contract import RELEASE_1_BUILD  # the build before this one, the installed one
         dictation, _template = self.replayed('table')
         review = self.detail(dictation)['review']
         self.assertTrue(any(cell['strong'] for line in review['lines'] if line['kind'] == 'row' for cell in line['cells']))

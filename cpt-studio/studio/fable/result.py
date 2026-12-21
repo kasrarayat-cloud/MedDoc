@@ -224,6 +224,255 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   not a marker ends the section it is in, as END does, so the quote after it goes to the document and never to the line
   before it, a code line's above all; a line led by no such word ("Diagnosis: polyp", "The diagnosis is K63.5.") ends
   nothing, and an answer whose only marker-like lines are its own exact markers reads as release 2 reads it.
+
+The anesthesia block (ruling R1, the owner's D960; the anesthesia build's S2, its plan's section 5). Read only in a
+round marked 'anesthesia@1' - combine and listing take ``anesthesia`` (studio.jobs passes the round's own mark, never
+the live workspace) - so every other round reads exactly as before. Each reader code and each missed code carries an
+"anesthesia" block, its fields and their values prompts.ANESTHESIA_FIELDS' (anesthesia_block reads them). Read
+leniently, as the diagnoses are: a block missing, or one that cannot be read, holds a ready line - it goes to
+needs_review - and leaves a line of any other status as it was (S2's clinical refutation, S2-CLIN-1: a hold only moves a
+line toward a person, so it never makes a needs_answer or not_supported line one a member can approve), each with CPT
+Studio's own reason (ANESTHESIA_UNREAD) and what was written kept in the round's problems (ANESTHESIA_WRITTEN); it never
+makes an answer Unreadable, and it never changes the line. A block that reads is copied onto its row as written, its
+absent fields null; a line's minutes stay in its block and its units as it wrote them (the plan's settlement a: nothing
+moves minutes into units, and no time unit is computed; minutes written as ASCII digits are stored as their whole
+number, S2-CLIN-4). The listing the checker is given carries each line's block as
+the reader wrote it. A review's correct_anesthesia is not read at this revision: what a review states of a block, and the
+holds on a block's times, are a later step's (the plan's section 6).
+
+Waiting stays waiting (S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2; the lead's Clarification 2), in a round
+marked 'anesthesia@1' alone: a reader line the reader listed needs_answer stays needs_answer whatever its reviews say,
+and so does a reader line a review that belongs to it marks correct_status needs_answer; a missed code the checker
+listed needs_answer is needs_answer, not release 2's needs_review (_waiting). Each keeps its second check as the
+combination reads it - a disagreement beside the line, shown as before - and the questions name it as they name any
+line (a missed code's question ids among them), a waiting line no question names getting CPT Studio's own
+question; it is never decidable before the office answers, so the encounter awaits the answer and studio.decisions
+refuses it as it refuses any waiting line. A round that asked the office nothing - no question of the reader's or the
+checker's - holds those lines for a person instead: needs_review, with CPT Studio's reason that the direction facts
+were never asked in it (DIRECTION_UNASKED), its questions read again without them. Every other round's combination
+is release 3.2's. S2's third clinical re-attack (R3-CLIN-3; the lead's D1057, the rulings' Clarification 3): the rule
+changes nothing else - it is applied after every rule a DX round applies, so the round is first read exactly as a DX
+round reads it, its questions attributed and D-R32-1's holds (the D519 hold of a reader's question naming no line
+among them) and asked_about's lines read alike, and only then are the waiting lines' statuses and reasons set: the
+diagnoses, every line that is not waiting and every question of the reader's or the checker's are a DX round's
+given the same reads, a review's own question text included (asked only where a DX round asks it); a waiting line
+no question names gets CPT Studio's own question, added after the DX round's questions, and a waiting line carries
+no HELD_WHILE_AGREEING, which says a person decides it. And the never-asked hold applies only in a round made before
+the office answered anything - round 1; combine's ``answered``, which studio.jobs reads from the round's context
+(R3-CLIN-4) -: in an answered round a waiting line that no question names waits on CPT Studio's own question exactly
+as in a DX round, its encounter awaiting the answer.
+
+S2's fourth repair (the lead's decisions after the third repair's re-attack). R4-CLIN-1: a waiting line is a
+needs_answer row, so the DX round's fallback applies to it - when no question names it by its affects or a line's own
+"question" text, what the reviews that belong to it write on themselves is asked about it (_review_questions): each
+such text that is none of the round's questions yet is asked as a question of the checker's naming that waiting line,
+after the DX round's questions (one question a text, so two waiting lines whose reviews write the same words are asked
+it together), and the never-asked hold counts it as asked. A text the DX round asks already is never folded into that
+question, so every question the DX round asks names what it names there (R3-CLIN-3), and the line, if no question names
+it, waits on CPT Studio's own question. The reorder of R3-CLIN-3 had lost this fallback: a waiting line whose review
+wrote the second check's question on itself, with no id, was asked nothing, the never-asked hold fired, and the line
+went to a person with no question for the office to answer. Every line that is not waiting, every question the DX round
+asks and every hold are as in a DX round. R4-CLIN-2 (the lens's R4BI-1): the never-asked hold drops only the questions
+about the waiting lines it holds, and nothing else (_without_held) - it read the round's questions again from the
+final statuses, which also dropped CPT Studio's own question about a D or E line that SECTIONS_UNREAD had moved off
+needs_answer, a question the DX round of the same reads asks; a question naming a held line and another line keeps the
+other, and the questions kept are numbered again by their places. R4-CLIN-3 (the lead's decision; the build plan's S5
+floor under D960's always-ask rule, brought forward): in a round made before any office answer, a time line - its
+block's kind as its own block declares it (_timed), never its code - that the DX reading leaves ready or needs_review
+waits for the office too, whatever its reviews say and whether or not a review is placed on it: every rule above treats
+it as a waiting line - it waits on a question of the round that names it, its own reviews' questions among them, else on
+CPT Studio's own question, and in a round that asked the office nothing it goes to a person with DIRECTION_UNASKED
+(Clarification 2). A line whose block declares no kind, as written, keeps the unread block's rule (S2's fifth repair,
+below), a not_supported or needs_answer line is not moved by it, and an answered round is read as before. No question is
+read for its words, so the floor never decides which question is the direction question: a time line no question names
+waits on CPT Studio's own question, as every waiting line does (R3-CLIN-3, R3-CLIN-4).
+
+S2's fifth repair (the lead's D1072, the rulings' Clarification 4). R5-CLIN-1: the floor reads the kind from the block
+as written - the reader's line's or the missed code's own "anesthesia" value, an object whose "kind" is exactly
+_TIME_KIND (_declared_kind) - whether or not the rest of the block reads; it read only blocks anesthesia_block reads, so
+a near miss that still declared a time line (one field outside its values) left its line decidable before the office
+answered. Such a line waits exactly as the same line with a block that reads - on a question that names it, else on CPT
+Studio's own; held for a person with DIRECTION_UNASKED in a round that asked the office nothing - and the unread
+block's rule then adds only what it adds to any waiting line: CPT Studio's reason unless the line carries one already
+(ANESTHESIA_UNREAD), no block on the row, and what was written kept in the problems. A block that cannot be read at
+all - none, no object, an object with no "kind" that is exactly that word - declares no kind, so its line keeps the
+unread block's rule alone (a ready one to a person). No code is read, and an answered round is read as before.
+
+S2's sixth repair (the lead's D1088, the rulings' Clarification 5). R6-CLIN-3: CPT Studio's own question for a
+waiting line - the one an anesthesia round's waiting rule asks about a waiting line no question names, after the DX
+round's questions - is always its own question, naming only that line (_Questions.apart): it never merges into
+another question whose words are the same, and no question merges into it. Asked through today's merge, it folded
+into a question of the round with the same text - a question of the reader's naming only a diagnosis line, in the
+words CPT Studio uses for the waiting line's code, then named the waiting line too, its lines no longer the DX
+round's (R3-CLIN-3) - and two waiting lines carrying one code were asked one question. Each now gets a question of
+its own in the same words, the page showing each with its own line. Every other question merges as before - the
+reader's, the checker's, the reviews' own and the DX round's fallback, CPT Studio's own question about a
+needs_answer line of the DX reading among them -, so every round that is not an anesthesia round is combined
+exactly as before.
+
+S2's seventh repair (the lead's D1093, the rulings' Clarification 6) narrows that. R7-CLIN-2 with R6-CLIN-3: CPT
+Studio's own questions merge only with each other (_Questions.studio, which replaces _Questions.apart). Two
+waiting lines of one code are named by ONE question in CPT Studio's words, as before the sixth repair: the page
+and the next round show a question's words and codes, never its lines, so two questions in the same words could
+not be told apart (R7-CLIN-2). CPT Studio's own question never merges into a coder's question - the reader's,
+the checker's, a review's own - and a coder's question never merges into one of CPT Studio's (R6-CLIN-3), so
+every question of the reader's or the checker's names what it names in the DX round of the same reads. The DX
+round's fallback merges as before (Clarification 3): its question for a line the reader itself lists
+needs_answer folds into a question in its words as in the DX round, and when it stands as CPT Studio's own, the
+waiting rule's question in the same words names that question's lines and its own together. Every other
+question merges as before, so every round that is not an anesthesia round is combined exactly as before.
+
+S2's eighth repair (the lead's D1096, the rulings' Clarification 7). A final answer missing a key its form requires is
+never read as nothing there. In an anesthesia round the form is the JSON shape each anesthesia text gives its final
+answer, read from the text at import (ANESTHESIA_FORMS), and every key of it this module reads is required, at every
+level - the answer's lists, each item of a list of objects, each quote; the reader's document_kind and services_found
+and a review's correct_anesthesia are read by nothing, and a line's anesthesia block keeps its own reading
+(anesthesia_block), which now also reads a block that lacks one of its fields, or a procedure without its page, as
+unread. A key the answer leaves out, or an item that is no object where the form gives one, is a gap (form_gaps), and
+the part it is in is read as unread. A gap in the diagnosis part - the reader's diagnoses, the checker's diagnosis
+reviews and missed diagnoses, or a key of one of their items - leaves the round's diagnoses unread exactly as unread
+sections do (form_reads: combine's sections_read False, and reader_read False when the gap is the reader's - the read
+that cannot be read contributes nothing, D-X-134; studio.jobs gives the same to the corrections and the citations). And
+a gap anywhere fails the round closed toward a person: every ready line, code or diagnosis, goes to needs_review, and no
+other status moves - a waiting line stays waiting, a not_supported line not_supported (S2-CLIN-1) -, each code line
+with CPT Studio's own reason, ANSWER_PART_UNREAD, unless it carries one already, each diagnosis line it moves with the
+same reason, and each gap named in the round's problems. Applied last, beside the unread block's rule, so no later rule
+readies a line it held. A key present with an empty list, or null, is read as before: nothing there. Every round that
+is not an anesthesia round is read exactly as before.
+
+S2's ninth repair (the lead's D1103, the rulings' Clarification 8). R9-1: a gap never makes a readable review
+disappear. A gap that is the checker's alone, anywhere in its diagnosis part - a missed diagnosis's reason, a quote's
+page, one review's question ids, the missed-diagnoses list renamed -, in a round whose diagnosis sections read exactly,
+leaves the checker's diagnosis reviews read as written, so the reader's ruling of a D line not_supported no longer
+stands whatever the second check says: form_reads gives reader_read False there too, and each D line takes the status
+the round's reading of what is there gives it (_unread_status's branch for a read that is not exact, D-X-134's own
+"never less review than an exact read gives it") - a reader's not_supported line stays so only where its reviews, at
+least one, all say exactly agree, none is unplaced and D-R32-1 holds none of them, else it goes to a person, and every
+other D and E line goes to a person, as unread sections send it. The eighth repair read such a gap as the checker's
+sections unread, so D-X-134 kept a reader's not_supported diagnosis not_supported though a complete, placed review of
+the checker disputed it (disagree, or agree stating correct_status ready, or a review placed nowhere), with no person
+to decide it. Where the sections themselves could not be read exactly, D-X-134 reads the round as before, and a gap of
+the reader's reads as built; the corrections and the citations read sections_read alone, so none is adopted, and no
+quote filed under a D or E line, in a round with a gap in its diagnosis part, as the eighth repair built it. A
+not_supported line whose only sign of support was the key the answer left out stays not_supported (R9-3), and a line
+whose waiting would rest on a key left out goes to a person, needs_review with the gap named (R9-2): known limits
+(Clarification 8). R9-4: each line's anesthesia block key is required like every other key of the form - present,
+null still no block -, so a block written under another key, or left out, is a gap, named in the problems in place of
+an 'as written' line for that line (it wrote nothing); what the key holds keeps the block's own reading
+(anesthesia_block), and a block present that cannot be read keeps the unread block's rule and its 'as written' line
+(S2-CLIN-1). R9-5: a value that is neither a list nor null where the form gives a list of objects - a single quote
+object, say, which _evidence reads as no quote at all - is a gap (GAP_LIST) wherever it stands, never walked as a list
+of one (form_gaps says what each reader makes of it). Every round that is not an anesthesia round is read exactly as
+before, and so is every anesthesia answer that carries every key of its form, each list written as a list.
+
+S2's tenth repair (the lead's D1105, the rulings' Clarification 9). R10-1: in an anesthesia round, whether the
+diagnosis sections (and the reader's own) were read exactly is read past the gaps (round_reads). A section marker
+that cannot be placed only because a named gap took away the line it names - a missed-codes, missed-diagnoses or
+diagnoses list left out, renamed or written as no list, an item of one that is no object or whose code is left out
+(gap_lines) - is the gap's, already named, never an unplaced marker: it stands where that line's marker would, so it
+still repeats nothing and rises (_taken_place). So a gap that is the checker's alone, every other marker placed, reads
+as Clarification 8 says even when the reply's analysis names the line the gap took, as a reply written from the
+complete answer does; until then such a marker left the sections unread, and D-X-134 kept a reader's not_supported
+diagnosis not_supported though a complete, placed review disputed it. Sections that cannot be read for any other
+reason read exactly as before (D-X-83, D-X-134). studio.jobs gives the combination and the corrections that one
+reading, and the citations read the same (citations' ``taken``: a taken line's section cites under the document).
+R10-2: in an anesthesia round every value present in a shape the form does not give its key is a named gap, as a
+missing key is, so the round-wide hold of Clarification 7 applies: a list or an object where the form gives a code or
+a word, a number for a code or a word (GAP_TEXT), text or a fraction where it gives a whole number (GAP_NUMBER), a
+single value where it gives a list of words (GAP_LIST, as R9-5 names one where it gives a list of objects), and a
+line's block written as no object (GAP_OBJECT, beside the unread block's own rule). Null still means nothing there,
+and a key no reader reads stays unchecked. Never read as another value: a review's stated field so written - a
+correct code as a list, an object or a number, a correct status as a list, modifiers as one text - states nothing, as
+the field left out does (_said); it stated another value until then, which kept a not_supported line not_supported
+though its review agreed and stated correct_status ready of that very code (D-R32-1 (b)). Every other reader reads
+such a value as it read it, the gap named beside it, and an item whose code is so written is no line, its marker the
+gap's (R10-1).
+
+S2's eleventh repair (the lead's D1108, the rulings' Clarification 10). R11-1: a list a gap broke has lost its places
+from the first item the gap took on. In the reader's diagnoses, the checker's missed codes or its missed diagnoses, an
+item a named gap took - no object, its code left out or in another shape - may hold several lines (a list inside the
+list, a list of codes, one text naming several codes) or push the later items down a place, so a reply written from
+the complete answer names lines past the list's end, or lines that are there with another code. A section marker of
+that list's letter naming the taken item's line or any later one, that no line places, is the gap's (GapLines.takes,
+_taken_place) and stands where that line's marker would, still repeating nothing and rising; until then only the
+taken item's own label was, so such a reply's sections read as unread and D-X-134 kept a reader's not_supported
+diagnosis not_supported though a complete, placed review disputed it. A marker naming a line before that item, or one
+a line places (its label and its code), reads as before; a quote is filed under a line only where its marker's label
+and code are that line's (_section_events), and a diagnosis review belongs only to the D line holding its code
+(_dx_place; an unplaced one reaches every D and E line, D-X-52) - so reading the sections past a broken list files no
+quote and places no review on another line's code. The combination, the corrections and the citations take that one
+reading (round_reads, gap_lines). R11-2: "a value in a shape the form does not give it" is every value the form gives
+a shape, items included - an item of a list of words (a line's or a missed code's diagnosis_pointers, a review's
+correct_diagnosis_pointers, question_ids, modifiers and correct_modifiers, a question's affects, the documentation
+problems) that is not text - an object, a list, a number, true or false, or null - is a named gap where it stands
+(GAP_TEXT), so Clarification 7's round-wide hold applies; until then the walk read no item of such a list, and a
+pointer written as an object left its line ready with no gap named. What reads of it still reads as before: an integer
+modifier or id as its decimal string, a question object as the question it writes, a pointer naming no line kept for
+the console, a reader that cannot show such an item (a line's modifiers, a question's affects) making the answer
+Unreadable. R11-3: the values inside a line's anesthesia block are checked against the shapes the form gives them -
+kind, provider and mode text; segments a list of {start, stop} objects of text; add_on_to, date and physical_status
+text or null; minutes a whole number or null; procedure null or {quote: text, page: a whole number or null} -: the
+block is walked as any object of the form is, so each field it leaves out is a named gap (GAP_KEY; the block's own
+reading read such a block as no block, the unread block's rule, and named no gap) and each value in another shape a
+gap where it stands. What it holds keeps its own reading (anesthesia_block): minutes written as ASCII digits are
+still stored as their number (S2-CLIN-4), now with the gap named; a block that does not read keeps the unread block's
+rule and its 'as written' line, the gap named beside them when a shape caused it, and a value of its shape outside its
+values (a kind or a mode no value of the form names, a date that is no day) or a key outside the fields leaves the
+block unread as before, no gap. Null, an empty list and blank text written as a whole value still mean nothing there,
+a marker naming no line (L0, D0) still leaves the sections unread, and Clarification 8's third bullet stands. Every
+round that is not an anesthesia round is read exactly as before.
+
+The anesthesia build's S5 (the plan's sections 5 and 6; the lead's D1119). Item 3, ordered modifiers: in an anesthesia
+round a review's correct_modifiers is compared with its line's modifiers in order - the claim's order, the pricing
+modifier first and physical status last (A8) - not as a multiset (_said's ``ordered``), each item read as before, so the
+same modifiers in another order are other modifiers: D-R32-1 holds a ready line an agreeing review states them of, its
+second check showing that review and HELD_WHILE_AGREEING its reason ("another ... modifiers"), and such a review is no
+carried disagreement (D-R32-6). Every other round compares them as a multiset, as before.
+Item 1, the validation holds that are no code list (the plan's section 6; the rulings' "Holds never change a line"):
+after every rule above, each line's block that reads is checked (_block_holds) - each segment stops after it starts
+and the segments run forward within a day, in order, not overlapping, passing midnight once at most (_times: each time
+read as the first moment at or after the one before it); minutes are the sum of the segments; a line paid by anesthesia
+time - the kind its block declares, never its code - gives no units and, when ready, minutes, and a line of any other
+kind gives no minutes; the block's date, when it gives one, is the round's date of service, when the round has one
+(combine's ``service_date``, studio.jobs' _lists_date); and across the round's lines it has not ruled not_supported,
+whose blocks read, one primary time line per provider, an add-on naming a listed primary - a line of the round that
+reads, is no add-on and is not ruled not_supported - and one code on two providers' time lines with equal minutes. A
+ready line whose block fails a check goes to needs_review, CPT Studio's reason the checks' sentences in order (TIMES_*,
+TIME_LINE_*, OTHER_LINE_MINUTES, DATE_NOT_THE_SERVICE_DATE, then TWO_PRIMARIES, ADD_ON_*, MINUTES_APART); a line of any
+other status keeps it, and no check changes anything else of a line. A block that cannot be read is checked by none of
+them (the unread block's rule holds its line). The floor under the always-ask
+rule - a ready time line in a round with no office answer held, keyed on the kind its block declares - is S2's, built
+in its fourth and fifth repairs (_timed, _declared_kind: such a line waits for the office), and stands.
+Item 2, the stated-review hold (the plan's section 5): a review placed on a line whose correct_anesthesia states other
+minutes, segments, kind, provider or add_on_to than the line's block that reads - each read as the block's own reading
+reads it, null a value where the form gives null a meaning (minutes, add_on_to) - holds a ready line the same way,
+CPT Studio's reason naming the fields (STATED_ANESTHESIA), after the block's own sentences; a correct_anesthesia that
+is no object can only hold (STATED_ANESTHESIA_UNREAD). Read leniently: left out, null or blank it states nothing, and
+it stays out of the form's gap walk (_FORM_UNREAD) - a deviation from Clarification 7's "every key read is required",
+recorded for the lead. The second check's details are read for the hold alone; copying them onto the line's second
+check is the surfaces' step (the plan's section 7), not built here.
+
+S8's repair (the lead's D1176, the rulings' Clarification 11), after the build's one refutation. L4-1: the floor holds,
+besides a time line, every line whose own modifiers carry a pricing modifier that rests on the direction facts - AA,
+AD, QK, QX, QY or QZ, as the rulings name them (_priced: letter case, white space and a mark between two modifiers
+written as one text aside), whatever kind its block declares and whether or not it reads -, never its code: a no_time
+line, a supervision line or an add-on of no time on a guessed pricing modifier was decidable in round 1 until then.
+L1-CLIN-1 and L4-2: the floor stands in an answered round too. A line it holds there is released only when every
+question of the previous round - the last one coded before it, studio.jobs' reading of it (prior_round, PriorRound) -
+that concerns it has an answer: one that named it there (its label, or its code), one that named no line, and one that
+named a code line there whose own fields rest on the direction facts (_direction_line: a block of time or of no time,
+a block that did not read, a pricing modifier) - any of which may have asked them, read by the questions' ids and
+lines, never their words; an answer is the answer to the question of its round it was given for, as recorded with it,
+and two questions of one round that cannot be told apart count as answered only when both are. A line a question that
+concerns it leaves unanswered waits - needs_answer, CPT Studio's reason DIRECTION_UNANSWERED, on a question that names
+it, else on CPT Studio's own (_unanswered) - so a partial answer (the end time alone, a diagnosis alone) never releases
+a pricing modifier the office was asked and did not answer; until then any answer released every line. A line waiting
+by its own reads waits as before. L4-4: ordered modifiers read the first and the last in place and those between as a
+multiset (_said_modifiers) - the texts order the pricing modifier first and the physical status last, and nothing
+between them, so two reads that differ only in the informational modifiers' order agree. L4-5: the one-primary check
+never counts a line both reads leave not supported - the reader's not_supported line that the second check also rules
+not_supported, or leaves unreviewed (_left_not_supported) -, so such a candidate no longer holds the agreed primary
+with a sentence neither read asserts. Every round that is not an anesthesia round is read exactly as before.
 """
 from __future__ import annotations
 
@@ -232,10 +481,14 @@ import json
 import math
 import re
 import unicodedata
+from collections import Counter
+from datetime import date
 from typing import Any, NamedTuple, Optional
 
-from .prompts import (CHECKER_MARK, DIAGNOSIS_LISTING_KEYS, DX_MARK, DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK,
-                      LISTING_KEYS, LISTING_KEYS_DX, MISSED_MARK, READER_MARK)
+from .prompts import (ANESTHESIA_BLOCK, ANESTHESIA_FIELDS, ANESTHESIA_KINDS, ANESTHESIA_PROVIDERS, ANESTHETIC_MODES,
+                      CHECKER_MARK, CHECKER_SYSTEM_ANES, CORRECT_ANESTHESIA, DIAGNOSIS_LISTING_KEYS, DX_MARK,
+                      DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK, LISTING_KEYS, LISTING_KEYS_ANES, LISTING_KEYS_DX,
+                      MISSED_MARK, READER_MARK, READER_SYSTEM_ANES)
 
 READY, NEEDS_ANSWER, NOT_SUPPORTED, NEEDS_REVIEW = 'ready', 'needs_answer', 'not_supported', 'needs_review'
 READER_STATUSES = (READY, NEEDS_ANSWER, NOT_SUPPORTED)
@@ -375,6 +628,123 @@ CORRECTION_LABEL = '{line} correction'
 LIST_CORRECTED = ("The coding review listed {listed}, which the official ICD-10-CM list does not accept for this date of "
                   "service; the code shown is the second check's, so it needs your review.")
 LIST_NO_FACT = 'The official ICD-10-CM list gave no fact for this code, so it was not checked.'
+# The anesthesia build's S2 (ruling R1, the owner's D960; the plan's section 5): CPT Studio's own reason, under
+# 'studio_reason', on a line of an anesthesia round whose block is missing or cannot be read (combine with anesthesia) -
+# unless the line carries one already - whatever its status (a ready one held, any other kept: S2-CLIN-1), and the entry
+# the round's problems keep of what it wrote, the block's JSON as written ('null' for none)
+ANESTHESIA_UNREAD = "The reply's anesthesia details for this line are missing or could not be read."
+ANESTHESIA_WRITTEN = '{line} {code} anesthesia details as written: {written}'
+# S2's second clinical refutation (R2-CLIN-1, R2-CLIN-2; the lead's Clarification 2, "waiting stays waiting"): CPT
+# Studio's own reason, under 'studio_reason', on a line of an anesthesia round that waits for the office's answer
+# (_waiting) in a round that asked the office nothing - no question of the reader's or the checker's (_CODERS, the
+# sources a question of theirs is stored under) - so the line goes to a person: the direction facts were never asked in
+# it (ruling R3 (e): never read from the record, the office's answers alone). S2's third clinical re-attack
+# (R3-CLIN-4; the lead's D1057): only in a round made before the office answered anything (combine's ``answered``
+# False, round 1); an answered round's waiting line no question names waits on CPT Studio's own question instead
+DIRECTION_UNASKED = ("This code waits for the office's answer, but this coding review asked the office nothing: who "
+                     "personally performed, directed or supervised the anesthesia, the most cases directed at once, "
+                     "whether every condition of medical direction was met and any trainee's part were never asked in "
+                     "it, so this code needs your review.")
+_CODERS = ('reader', 'checker')
+# S2's fourth repair, R4-CLIN-3 (the lead's decision; the plan's S5 floor, brought forward): the kind of a line paid by
+# anesthesia time as its own block declares it (prompts.ANESTHESIA_KINDS) - the floor keys on it, never on a code -
+# checked against the contract at import, so the floor can never key on a kind the texts do not give
+_TIME_KIND = 'time'
+if _TIME_KIND not in ANESTHESIA_KINDS:
+    raise AssertionError(f'the anesthesia contract gives no kind {_TIME_KIND!r}: the floor would read nothing')
+# S8's repair, L4-1 (the lead's D1176 (2), the rulings' Clarification 11): the pricing modifiers that rest on the
+# direction facts, as the rulings name them - the floor reads a line's own modifiers for one of them (_priced), never
+# its code, and reads no other list of words -, a mark between two modifiers written as one text, and the kinds of a
+# line apart from the anesthetic's time: a qualifying circumstance and a line reported apart, which (their modifiers
+# carrying no pricing modifier) no question about them asks the direction facts for (_direction_line) - checked against
+# the contract at import, so the reading can never key on a kind the texts do not give
+PRICING_MODIFIERS = ('AA', 'AD', 'QK', 'QX', 'QY', 'QZ')
+_MODIFIER_PARTS = re.compile('[^0-9A-Za-z]+')
+_NO_TIME_KIND = 'no_time'
+_APART_KINDS = tuple(kind for kind in ANESTHESIA_KINDS if kind not in (_TIME_KIND, _NO_TIME_KIND))
+if _NO_TIME_KIND not in ANESTHESIA_KINDS or not _APART_KINDS:
+    raise AssertionError('the anesthesia contract gives no kind of no time, or none apart from the anesthetic')
+# S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11): CPT Studio's own reason on a
+# line the floor keeps waiting in an answered round, a question of the previous round that concerns it unanswered
+# (_unanswered) - the office's partial answer, said as what the code knows: not which question, nor its words
+DIRECTION_UNANSWERED = ("This code waits for the office's answer: the office has not answered every question the last "
+                        "coding review asked about it, or that may ask who personally performed, directed or "
+                        "supervised the anesthesia, the most cases directed at once, whether every condition of "
+                        "medical direction was met and any trainee's part.")
+_LINE_LABEL = re.compile(f'{READER_LINE}[1-9][0-9]*')  # an add-on's primary: a reader line's label
+_CLOCK = re.compile('(?:[01][0-9]|2[0-3]):[0-5][0-9]')  # a segment's start or stop, HH:MM
+_ISO_DAY = re.compile('[0-9]{4}-[0-9]{2}-[0-9]{2}')  # the block's date, YYYY-MM-DD
+# The anesthesia build's S5, item 1 (the plan's section 6, the validation holds that are no code list; the rulings'
+# "Holds never change a line"): CPT Studio's own reasons, under 'studio_reason', on a ready line of an anesthesia round
+# that its block's checks hold (_block_holds) - each a fact of what the reply wrote, in plain words, saying no more than
+# the code knows, never a coding or payer rule; a line held for several carries each sentence, in the order the checks
+# run, as its one reason. The times are read as _times reads them: a stop at its start is no stop after it; segments
+# that need a day or more to run forward overlap or are out of order, or pass midnight more than once
+TIMES_STOP_AT_START = "This line's time segment {start} to {stop} does not stop after it starts."
+TIMES_OUT_OF_ORDER = "This line's time segments overlap, are out of order or span a day or more."
+TIMES_NO_SEGMENTS = "This line gives anesthesia minutes ({minutes}) but no time segments."
+TIMES_NOT_THE_SUM = "This line's anesthesia minutes ({minutes}) are not the sum of its time segments ({total} minutes)."
+TIME_LINE_UNITS = "This line is paid by anesthesia time but gives units ({units}), where a time line gives minutes."
+TIME_LINE_NO_MINUTES = 'This line is paid by anesthesia time but gives no minutes.'
+OTHER_LINE_MINUTES = 'This line is not paid by anesthesia time but gives minutes ({minutes}).'
+DATE_NOT_THE_SERVICE_DATE = "This line's anesthesia date ({date}) is not the date of service ({service})."
+# and the checks across the round's lines (the same plan's section 6), each read among the lines the round has not
+# ruled not supported whose blocks read: one primary time line per provider, an add-on naming a listed primary, and one
+# code on two providers' time lines with equal minutes
+TWO_PRIMARIES = 'This line and {others} are each a primary anesthesia time line for the same provider ({provider}).'
+ADD_ON_NO_LINE = 'This line is an add-on to {primary}, but the round lists no line {primary}.'
+ADD_ON_TO_AN_ADD_ON = 'This line is an add-on to {primary}, which is an add-on itself.'
+ADD_ON_TO_UNREAD = "This line is an add-on to {primary}, whose anesthesia details could not be read."
+ADD_ON_TO_NOT_SUPPORTED = 'This line is an add-on to {primary}, which the round rules not supported.'
+MINUTES_APART = 'Code {code} is on the time lines of different providers ({lines}) with different minutes ({minutes}).'
+_DAY_MINUTES = 24 * 60  # the clock's day: a segment's times carry no date of their own
+# The anesthesia build's S5, item 2 (the plan's section 5: "a review that states different minutes, segments, kind,
+# provider or add_on_to holds a ready line"): CPT Studio's own reason on a ready line a review placed on it states other
+# anesthesia details of (_stated_holds) - the fields it states otherwise, named in the form's order - or whose stated
+# details cannot be read at all; each field's name as the sentence gives it
+STATED_ANESTHESIA = 'The second check gave other anesthesia details for this line: {fields}.'
+STATED_ANESTHESIA_UNREAD = "The second check's anesthesia details for this line could not be read."
+_STATED_ANESTHESIA = (('minutes', 'its minutes'), ('segments', 'its time segments'), ('kind', 'its kind'),
+                      ('provider', 'its provider'), ('add_on_to', 'the line it is an add-on to'))
+_STATED_NULLABLE = ('minutes', 'add_on_to')  # where the form gives null a meaning: no minutes, no primary
+if not {field for field, _name in _STATED_ANESTHESIA} | set(_STATED_NULLABLE) <= set(ANESTHESIA_FIELDS):
+    raise AssertionError('the stated-review hold names a field the anesthesia contract does not give')
+# S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring): the form each anesthesia text
+# gives its final answer - from 'Use this shape:' to the paragraph after it, read as JSON at import, found exactly once
+# in each text or the import fails -, so a key the form requires is read from the text the coder is sent and never
+# written here a second time; the keys of it no reader reads (the reader's document_kind and services_found, a
+# review's correct_anesthesia, which is not read at this revision) left out of the gaps, and each line's anesthesia
+# block, whose key is required like any other (present; null still no block: S2's ninth repair, R9-4, the lead's
+# D1103, the rulings' Clarification 8 - the block key was left out of the gaps until then, so a block written under
+# another key read as no block, unnamed) while what it holds keeps its own reading (anesthesia_block) - and, S2's
+# eleventh repair (R11-3, the lead's D1108, the rulings' Clarification 10), is walked as any object of the form is,
+# each field required and each value in the shape the form gives it (it was never walked until then, so a field left
+# out, or minutes written as text, named no gap); the
+# lists of the diagnosis part, a gap in which leaves the round's diagnoses unread; CPT Studio's own reason on a line of
+# a round with a gap - what could not be read, never that the line needs a person (as SECTIONS_UNREAD and
+# ANESTHESIA_UNREAD say it) -; and what the round's problems keep of each gap, naming the answer as the office is told
+# of it ('the coding review', 'the second check'): a key left out, an item that is no object, and (the ninth repair,
+# R9-5) a value that is neither a list nor null where the form gives a list of objects; and (the tenth repair, R10-2,
+# the lead's D1105, the rulings' Clarification 9) any value present in a shape the form does not give its key - a
+# list or an object where it gives a code or a word, a single value where it gives a list (of objects or of words), a
+# number for a code or a word, text where it gives a whole number, no object where it gives a line's block (or a
+# block's procedure) - its items (the eleventh repair, R11-2: an item of a list of words that is not text) and a
+# block's own values (R11-3) among them. The anesthesia build's S5, item 2: a review's correct_anesthesia is now read,
+# by the stated-review hold alone (_stated_holds), and stays out of the gaps on purpose - read leniently, as a
+# correct_* field of a DX round is (_said): left out, null or blank it states nothing, and a value it cannot read can
+# only hold its line; making it a key the walk requires (a review leaving it out holding the whole round) is not built
+# here and is left to the lead's decision
+_FORM_LEAD = 'Use this shape:\n\n'
+_FORM_UNREAD = ('document_kind', 'services_found', CORRECT_ANESTHESIA)
+_UNWRITTEN = object()  # a key an answer left out (R9-4): no value a parsed answer can hold
+_DIAGNOSIS_PART = ('diagnoses', 'diagnosis_reviews', 'missed_diagnoses')
+ANSWER_PART_UNREAD = "Part of the reply's final answer is missing, so it could not be read in full."
+GAP_KEY = 'The {answer} final answer as written has no "{key}"{where}.'
+GAP_OBJECT = 'The {answer} final answer as written has no object at {where}.'
+GAP_LIST = 'The {answer} final answer as written has no list at {where}.'
+GAP_TEXT = 'The {answer} final answer as written has no text at {where}.'
+GAP_NUMBER = 'The {answer} final answer as written has no whole number at {where}.'
+_ANSWERS = {'reader': "coding review's", 'checker': "second check's"}
 
 
 # The CPT book's marks before a code: "+" an add-on, "#" a resequenced code, at most one of each, in either order.
@@ -536,7 +906,7 @@ def read_checker(message: object) -> dict:
     return parsed
 
 
-def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
+def listing(reader: dict, *, diagnoses: bool = False, anesthesia: bool = False) -> dict[str, list[dict]]:
     """What the checker is given of the reader's answer (FIX-SPEC 1; D370): {'lines': each reader line's line, code,
     units, modifiers and status as the customer is shown them, the ids it names (question_ids, as read: the id of each
     question object it writes among them) and - only when it wrote one without an id, as in today's shape - its own
@@ -549,7 +919,12 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
     line, code as read, status as written, question ids, and a question text written without an id), the questions they
     define on themselves with an id joining 'questions' after the code lines'; and, from release 3.2 (fix 2's second
     half, D-R32-T3 (b)), 'problems': the reader's documentation problems as combine reads them (_problems), which the
-    checker's user text gives after the questions."""
+    checker's user text gives after the questions.
+
+    With ``anesthesia`` (ruling R1, the anesthesia build's S2: a round marked 'anesthesia@1', whose diagnoses are read
+    too): each line also carries its anesthesia block exactly as the reader wrote it, under ANESTHESIA_BLOCK
+    (LISTING_KEYS_ANES; None when it wrote none) - the plan's section 5, so the checker checks times, providers and modes
+    against the reader's own; without it every listing is what it was."""
     questions, listed_by = [], {}
     for asked in _asked(reader, 'reader'):
         questions.append({'id': asked.id, 'question': asked.text, 'affects': asked.affects})
@@ -568,10 +943,10 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
             if line['line'] not in entry['affects']:
                 entry['affects'].append(line['line'])
 
-    lines, keys = [], LISTING_KEYS_DX if diagnoses else LISTING_KEYS
+    lines, keys = [], LISTING_KEYS_ANES if anesthesia else LISTING_KEYS_DX if diagnoses else LISTING_KEYS
     for line, item in zip(_reader_lines(reader), reader.get('codes') or ()):
         values = {**line, 'status': line['listed_status'], 'question_ids': line['refs'].ids,
-                  'diagnosis_pointers': item.get('diagnosis_pointers', [])}
+                  'diagnosis_pointers': item.get('diagnosis_pointers', []), ANESTHESIA_BLOCK: item.get(ANESTHESIA_BLOCK)}
         listed = {key: values[key] for key in keys}
         own = [entry.text for entry in line['asked'] if entry.id is None]
         if own:
@@ -598,7 +973,8 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
 # --- the combination --------------------------------------------------------------------------------------------------
 
 def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_read: bool = True,
-            reader_read: bool = False) -> dict[str, list]:
+            reader_read: bool = False, anesthesia: bool = False, answered: bool = False,
+            service_date: Optional[date] = None, prior: Optional[PriorRound] = None) -> dict[str, list]:
     """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
     (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
@@ -615,8 +991,104 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     _unread_status's (the lead's D-X-134: a D line the reader ruled not_supported stays not_supported when its answer
     read exactly, and is what the round read exactly makes it when it did not; every other D and E row is
     needs_review), with CPT Studio's reason under 'studio_reason' (SECTIONS_UNREAD) beside the reader's reason and the
-    second check, which are kept as read; codes, questions and problems are those the round reads either way."""
-    return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read)[0]
+    second check, which are kept as read; codes, questions and problems are those the round reads either way.
+
+    ``anesthesia`` (ruling R1, the anesthesia build's S2: a round marked 'anesthesia@1', studio.jobs passes the round's
+    own mark): each code row - the reader's lines and the checker's missed codes - also carries its block under
+    ANESTHESIA_BLOCK, as anesthesia_block reads it from that line's own item: the precedent of the pointers copied onto
+    the rows above, read leniently as the diagnoses are. A block missing, or one that cannot be read - no object, a key
+    outside the plan's fields, a field outside its values -, leaves None there; a ready line goes to needs_review, and a
+    line of any other status keeps it (S2's clinical refutation, S2-CLIN-1: a needs_answer line stays needs_answer, its
+    question still to be answered, and a not_supported line stays not_supported, so the encounter's state and the
+    decisions a member may record are those of the same line with a block that reads); each such line carries CPT
+    Studio's own reason (ANESTHESIA_UNREAD, under 'studio_reason' unless the line carries one already, as a line D-R32-1
+    held does) and keeps what was written in the round's problems (ANESTHESIA_WRITTEN, after the diagnoses'): it never
+    makes the answer Unreadable, and it changes nothing else of the line - its code, units, modifiers, reason, quotes,
+    question and second check are as without it. Applied last, so no later rule readies a line it held. Without it a
+    block is never read, and every row is what it was. The anesthesia build's S6 (the plan's section 5): a reader
+    line's second check also carries, under ANESTHESIA_BLOCK, the anesthesia details the review it shows states
+    (correct_anesthesia), as anesthesia_block reads a line's block - None where that review states none that reads
+    whole -, as its pointers are carried; nothing reads them but the page (studio.customer), so every status, reason,
+    question and hold is as without them.
+
+    ``anesthesia`` also keeps waiting lines waiting (S2's second clinical refutation, R2-CLIN-1 and R2-CLIN-2; the
+    lead's Clarification 2; module docstring): a reader line listed needs_answer, a reader line a review that belongs
+    to it marks correct_status needs_answer and a missed code listed needs_answer are needs_answer whatever the second
+    check says - set before the questions are read, so one no question names gets CPT Studio's own question, and no
+    later hold moves it - each with its second check as read; in a round that asked the office nothing (no question of
+    the reader's or the checker's), they are needs_review with DIRECTION_UNASKED instead, and the round's questions are
+    read again without them. A block that cannot be read keeps a line's reason (the first CPT Studio gives it) and is
+    kept in the problems. S2's third clinical re-attack (R3-CLIN-3): the waiting rule is applied after every rule
+    above, the round first read exactly as a DX round reads it - so its diagnoses, every line that is not waiting and
+    every question of the reader's or the checker's are a DX round's given the same reads, and asked_about's lines are
+    the lines its holds read as asked; only the waiting lines' statuses and reasons differ, a waiting line no question
+    names asked about by CPT Studio's own question, after the DX round's questions. ``answered`` (R3-CLIN-4, read only
+    with ``anesthesia``): whether the office had answered anything when the round was made - studio.jobs passes whether
+    the round's context holds an office answer -; the never-asked hold applies only when it had not (round 1), and in
+    an answered round a waiting line no question names waits on CPT Studio's own question, as in a DX round. S2's
+    fourth repair, R4-CLIN-1: a waiting line is a needs_answer row, so the DX round's fallback applies to it - what the
+    reviews that belong to it write on themselves, when no question names it by its affects or a line's own "question"
+    text and the text is none of the round's questions yet, is asked about it as a question of the checker's, after the
+    DX round's questions (_review_questions), and the never-asked hold counts it as asked; a text the DX round asks
+    already is never folded into that question. R4-CLIN-2: the never-asked hold drops only the questions about the
+    lines it holds (_without_held), never reading the questions again - so a D or E line ``sections_read`` False moved
+    off needs_answer keeps the question the DX round of the same reads asks about it. R4-CLIN-3 (the build plan's S5
+    floor): with ``answered`` False, a time line (_timed: the kind its own block declares, never its code) that the DX
+    reading leaves ready or needs_review waits as a waiting line does - on a question that names it, else on CPT
+    Studio's own; held for a person with DIRECTION_UNASKED in a round that asked the office nothing. S2's fifth repair,
+    R5-CLIN-1 (Clarification 4): that kind is read from the block as written (_declared_kind), whether or not the rest
+    of the block reads, so a near miss that declares a time line waits as one that reads does, its unread block's reason
+    and problem beside it; a block that cannot be read at all declares no kind and keeps the unread block's rule.
+    S2's sixth repair, R6-CLIN-3 (Clarification 5): CPT Studio's own question for a waiting line no question names is
+    always its own, naming only that line (_Questions.apart) - never folded into a question with the same words, and
+    none folded into it. S2's seventh repair narrows that, R7-CLIN-2 with R6-CLIN-3 (Clarification 6): CPT Studio's
+    own questions merge only with each other (_Questions.studio) - one question in CPT Studio's words names every
+    waiting line of its code that no question names, as before the sixth repair -, never with a question of the
+    reader's or the checker's, in either direction.
+
+    S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring), with ``anesthesia`` alone: a
+    final answer that lacks a key its form requires is read as that part unread, never as nothing there (form_gaps). A
+    gap in the diagnosis part reads the round's diagnoses as unread sections do (form_reads: ``sections_read`` False,
+    ``reader_read`` False when the gap is the reader's); and a gap anywhere sends every ready line, code or diagnosis,
+    to needs_review - no other status moves -, each code line with ANSWER_PART_UNREAD unless it carries a reason, each
+    diagnosis line it moves with the same, and each gap in the problems, last. A key present with an empty list, or
+    null, is read as before.
+
+    S2's ninth repair (the lead's D1103, the rulings' Clarification 8; module docstring), with ``anesthesia`` alone:
+    a gap that is the checker's alone in its diagnosis part, in a round whose sections read exactly, erases none of its
+    reviews that read - form_reads gives ``reader_read`` False there, so each D line takes the status the round's
+    reading of what is there gives it (_unread_status), never less review (R9-1); each line's block key is required, so
+    a block written under another key, or left out, is a gap, named in place of its 'as written' line (R9-4); and a
+    value that is neither a list nor null where the form gives a list of objects is a gap (R9-5).
+
+    S2's tenth repair (the lead's D1105, the rulings' Clarification 9; module docstring), with ``anesthesia`` alone:
+    every value present in a shape the form does not give its key is a gap, as a missing key is (R10-2: form_gaps),
+    and what a review states of its line so written states nothing (_said), never another value; ``sections_read`` and
+    ``reader_read`` are those studio.jobs reads past the gaps (R10-1: round_reads).
+
+    S2's eleventh repair (the lead's D1108, the rulings' Clarification 10; module docstring), with ``anesthesia`` alone:
+    studio.jobs reads the sections past a list a gap broke from the first item it took on (R11-1: round_reads,
+    GapLines.takes); and an item of a list of words that is not text is a gap where it stands (R11-2: form_gaps), what
+    reads of it read as before, as is a field a line's block leaves out or a value of it in another shape (R11-3), the
+    block keeping its own reading.
+
+    The anesthesia build's S5 (module docstring), with ``anesthesia`` alone: a review's correct_modifiers is compared
+    with its line's in order, not as a multiset (item 3); and each line's block is checked (_block_holds, item 1) - a
+    ready line whose block fails a check goes to needs_review with CPT Studio's reason, the check's sentences, and
+    nothing else of it changes -, as is a ready line a review placed on it states other minutes, segments, kind,
+    provider or add_on_to of (_stated_holds, item 2). ``service_date`` (read only with ``anesthesia``): the round's date
+    of service, a date or None - studio.jobs passes _lists_date's - which a block's date is checked against.
+
+    S8's repair (the lead's D1176, the rulings' Clarification 11; module docstring), with ``anesthesia`` alone: the
+    floor holds every line whose own modifiers carry a pricing modifier that rests on the direction facts, as a time
+    line (L4-1: _priced); in a round with ``answered``, a line the floor holds waits, with DIRECTION_UNANSWERED, while a
+    question of the previous round that concerns it has no answer (L1-CLIN-1, L4-2: _unanswered) - ``prior``, that
+    round as studio.jobs reads it (prior_round), which it gives every answered anesthesia round; None, as for a caller
+    that read no previous round, releases them as before, and a PriorRound whose questions could not be read holds every
+    one -; ordered modifiers agree on the same first and last modifier and the same ones between in any order (L4-4);
+    and the one-primary check never counts a line both reads leave not supported (L4-5: _left_not_supported)."""
+    return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read,
+                        anesthesia=anesthesia, answered=answered, service_date=service_date, prior=prior)[0]
 
 
 def asked_about(reader: dict, checker: dict) -> list[str]:
@@ -627,14 +1099,24 @@ def asked_about(reader: dict, checker: dict) -> list[str]:
     - whatever their status, the sections read or not (asks() reads neither). Computed by combine's own code from the
     round's two parsed answers, so the hold and the adoption read the round alike; the round's stored questions cannot
     say a line's own reference that names no question, nor which review names a question whose lines are empty. Never
-    stored: studio.jobs gives it to diagnosis_corrections and checked_diagnoses."""
+    stored: studio.jobs gives it to diagnosis_corrections and checked_diagnoses. An anesthesia round's combination
+    reads the round as this does: its waiting rule is applied after the hold (S2's third clinical re-attack,
+    R3-CLIN-3), so combine with ``anesthesia`` holds exactly the lines this gives and attributes every question as
+    this does."""
     return _combination(reader, checker, diagnoses=True)[1]
 
 
 def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read: bool = True,
-                 reader_read: bool = False) -> tuple[dict, list]:
+                 reader_read: bool = False, anesthesia: bool = False, answered: bool = False,
+                 service_date: Optional[date] = None, prior: Optional[PriorRound] = None) -> tuple[dict, list]:
     """(combine's dict, the labels asked_about gives - none without ``diagnoses``): combine's body, so that the lines
     the round asks about are read where the hold reads them."""
+    # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): in an anesthesia round the keys its form
+    # requires that either answer leaves out, read before anything else - a gap in the diagnosis part reads the round's
+    # diagnoses as unread sections do (form_reads), and the last step below holds the round's ready lines
+    gaps = form_gaps(reader, checker) if anesthesia else []
+    if gaps:
+        sections_read, reader_read = form_reads(reader, checker, sections_read, reader_read, gaps)
     lines, missed = _reader_lines(reader), _missed_lines(checker)
     by_label = {line['line']: line for line in lines}
     every = lines + missed
@@ -646,10 +1128,16 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         review = _review(item)
         if diagnoses and 'correct_diagnosis_pointers' in item:  # release 3: for the line's second check, as written
             review['pointers'] = item['correct_diagnosis_pointers']
+        if anesthesia:  # the anesthesia build's S6 (the plan's section 5): the anesthesia details a review states, as
+            # anesthesia_block reads a line's - None for none it states that read whole -, stored on its line's second
+            # check by _second_check when it is the review shown, as the pointers are; read for nothing else
+            review[ANESTHESIA_BLOCK] = anesthesia_block(item.get(CORRECT_ANESTHESIA))
         label, hits = _placement(review, by_label, every)
         if label is not None:
             if diagnoses:  # release 3.2 (D-R32-1): what it states of its line, beside its verdict
-                review['said'] = _said(item, by_label[label], STATED)
+                review['said'] = _said(item, by_label[label], STATED,  # S2's tenth repair (R10-2): shapes read
+                                       shapes=_STATED_FORMS['reviews'] if anesthesia else None,
+                                       ordered=anesthesia)  # the anesthesia build's S5, item 3: modifiers in order
             matched[label].append(review)
         elif hits:
             for hit in hits & reached.keys():
@@ -681,7 +1169,8 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
                 row['diagnosis_pointers'] = item['diagnosis_pointers']
             if review is not None and 'pointers' in review:
                 row['second_check']['diagnosis_pointers'] = review['pointers']
-        found_dx = _combined_diagnoses(reader, checker)
+        found_dx = _combined_diagnoses(reader, checker,  # S2's tenth repair (R10-2): shapes read in an anesthesia round
+                                       shapes=_STATED_FORMS['diagnosis_reviews'] if anesthesia else None)
         rows, every, shown = rows + found_dx.rows, every + found_dx.lines, shown + found_dx.shown
         about, matched = about + found_dx.about, {**matched, **found_dx.matched}
         problems = problems + found_dx.problems
@@ -742,7 +1231,431 @@ def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read:
         # release 3.2 (D-R32-5 (b) as amended by the final fix's refutation, the lead's D519): the lines the reader
         # listed that asks() holds, whatever their status - asked_about's, never stored
         asked = [row['line'] for row in rows if row['listed_by'] == 'reader' and asks(row['line'])]
+    # the anesthesia build's S2, its second clinical refutation (R2-CLIN-1, R2-CLIN-2; the lead's Clarification 2): in an
+    # anesthesia round a line that waits for the office's answer stays waiting whatever the second check says - applied
+    # here, after every rule above (S2's third clinical re-attack, R3-CLIN-3; the lead's D1057): the round was read
+    # exactly as a DX round reads it - its questions attributed, its holds and asked_about's lines read - so the
+    # diagnoses, every line that is not waiting and every question of the reader's or the checker's are a DX round's,
+    # and only the waiting lines' statuses and reasons move. No hold above moves a waiting line again
+    blocks, written, keyed = [], [], []
+    if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block as written and as read, once - the
+        # floor below reads the kind it declares, and the last step copies it onto the row. S2's ninth repair (R9-4):
+        # and whether the line wrote its block key at all - one it left out is a gap the problems name, so no
+        # 'as written' line is kept for it (nothing was written)
+        missed_items = checker.get('missed_codes') if isinstance(checker.get('missed_codes'), list) else []
+        items = list(reader.get('codes') or ()) + missed_items
+        written = [item.get(ANESTHESIA_BLOCK) for item in items]
+        keyed = [item.get(ANESTHESIA_BLOCK, _UNWRITTEN) is not _UNWRITTEN for item in items]
+        blocks = [anesthesia_block(value) for value in written]
+    waiting = _waiting(lines, missed, matched) if anesthesia else set()
+    kept = set()  # S8's repair (L1-CLIN-1, L4-2): the lines the floor keeps waiting in an answered round
+    if anesthesia:
+        # S2's fourth repair, R4-CLIN-3 (the lead's decision; the plan's S5 floor, brought forward): in a round made
+        # before any office answer a time line - its block's kind as its own block declares it, never its code - that
+        # the DX reading left ready or needs_review waits too, whatever its reviews say and whether or not a review is
+        # placed on it (_timed): every rule below treats it as it treats a waiting line. S2's fifth repair, R5-CLIN-1
+        # (Clarification 4): the kind as the block is written, whether or not the rest of it reads. S8's repair (the
+        # lead's D1176, Clarification 11), L4-1: and every line whose own modifiers carry a pricing modifier that rests
+        # on the direction facts, whatever kind its block declares (_priced); L1-CLIN-1 and L4-2: in an answered round
+        # each such line not waiting by its own reads waits still while a question of the previous round that concerns
+        # it has no answer (_unanswered, ``prior``), and is released otherwise, as before
+        floor = _timed(codes, written) | _priced(codes)
+        if not answered:
+            waiting |= floor
+        else:
+            kept = _unanswered(codes, floor - waiting, prior)
+            waiting |= kept
+    # S2's fourth repair, R4-CLIN-1 (the lead's decision): a waiting line is a needs_answer row, so the DX round's
+    # fallback applies to it (_questions: the question a review that belongs to a needs_answer row writes on itself is
+    # asked about that row when no question names it by its affects or a line's own "question" text) - each such text
+    # that is none of the round's questions yet is asked below, naming that waiting line alone, after the DX round's
+    # questions (_review_questions); one already among them is never folded into it (R3-CLIN-3). The never-asked hold
+    # counts what this asks: a round whose second check wrote the office's question on a waiting line's review asked it
+    own = _review_questions(codes, waiting, matched, questions)
+    if waiting and not answered and not own and not any(question['source'] in _CODERS
+                                                        for question in out['questions']):
+        # R2-CLIN-1 and R2-CLIN-2 (Clarification 2): a round made before the office answered anything (round 1;
+        # R3-CLIN-4, the lead's D1057) that asked the office nothing - no question of the reader's or the checker's,
+        # only CPT Studio's own - holds its waiting lines for a person, with CPT Studio's reason; the questions about
+        # them alone are dropped and nothing else (S2's fourth repair, R4-CLIN-2: _without_held), so none of CPT
+        # Studio's own is left about a line that no longer waits, while a D or E line SECTIONS_UNREAD moved off
+        # needs_answer keeps the question the DX round of the same reads asks about it. What a line or a review shows
+        # as its question is unchanged: no question of theirs exists for an id to name, and CPT Studio's own is never
+        # shown on a line
+        for row in codes:
+            if row['line'] in waiting:
+                row.update(status=NEEDS_REVIEW, studio_reason=DIRECTION_UNASKED)
+        out['questions'] = _without_held(out['questions'], waiting, questions.codes)
+    elif waiting:
+        # each waiting line needs an answer - in an answered round too, whatever it asked (R3-CLIN-4) -, carrying no
+        # HELD_WHILE_AGREEING (that sentence says a person decides it); what its reviews wrote on themselves that the
+        # round does not ask yet is asked about it (R4-CLIN-1), after the DX round's questions - one question a text,
+        # so two waiting lines' reviews writing the same words are asked it together, and never folded into a question
+        # the DX round asks, which would change what it names (R3-CLIN-3) -; and one no question names - by its
+        # affects, its own question or an id - gets CPT Studio's own question, as any waiting line does. S2's sixth
+        # repair, R6-CLIN-3 (the lead's D1088, Clarification 5), as its seventh narrows it, R7-CLIN-2 (the lead's
+        # D1093, Clarification 6): that question merges only with CPT Studio's own questions in the same words
+        # (_Questions.studio) - so every waiting line of one code that no question names is named by one question, as
+        # before the sixth repair, the DX round's fallback's among them when it stands as CPT Studio's own -, never
+        # folded into a question of the reader's or the checker's, a review's own among them, and none of theirs
+        # folded into it
+        for row in codes:
+            if row['line'] in waiting:
+                row['status'] = NEEDS_ANSWER
+                if row.get('studio_reason') == HELD_WHILE_AGREEING:
+                    del row['studio_reason']
+                if row['line'] in kept:  # S8's repair (L1-CLIN-1, L4-2): the round says why it still waits
+                    row['studio_reason'] = DIRECTION_UNANSWERED
+                for text in own.get(row['line'], ()):
+                    questions.add(text, [row['line']], 'checker')
+                if not questions.names(row['line']):
+                    questions.studio(UNASKED_QUESTION.format(code=row['code']), [row['line']])
+        out['questions'] = questions.out()
+    if anesthesia:  # ruling R1 (the anesthesia build's S2): each code line's block onto its row, read leniently - last
+        for row, value, block, wrote in zip(codes, written, blocks, keyed):
+            row[ANESTHESIA_BLOCK] = block
+            if block is None:  # missing or unreadable: the line otherwise as it was
+                if row['status'] == READY:  # S2's clinical refutation, S2-CLIN-1: a ready line alone moves, to a
+                    # person; a needs_answer or not_supported line keeps its status, never promoted to a decidable one
+                    row['status'] = NEEDS_REVIEW
+                row.setdefault('studio_reason', ANESTHESIA_UNREAD)
+                if wrote:  # S2's ninth repair (R9-4): what the line wrote under its block key, null among it; a key
+                    # left out wrote nothing - it is a gap, named in the problems below in place of this line
+                    out['problems'].append(ANESTHESIA_WRITTEN.format(line=row['line'], code=row['code'],
+                                                                     written=json.dumps(value, ensure_ascii=False)))
+        # the anesthesia build's S5, item 1 (the plan's section 6; the rulings' "Holds never change a line"): each
+        # block's checks (_block_holds) - after every rule above, so the lines they read are the round's, and a ready
+        # line alone moves, to needs_review with the checks' sentences as CPT Studio's reason; every other status, and
+        # everything of a line but its status and reason, as it was. And item 2 (the plan's section 5): a review placed
+        # on a line stating other minutes, segments, kind, provider or add_on_to holds it the same way, its sentence
+        # after the block's own (_stated_holds)
+        holds = _block_holds(codes, blocks, service_date, _left_not_supported(lines, matched, reached))
+        stated = _stated_holds(checker, by_label, lines + missed, codes, blocks)
+        for row in codes:
+            reasons = holds.get(row['line'], []) + stated.get(row['line'], [])
+            if row['status'] == READY and reasons:
+                row['status'] = NEEDS_REVIEW
+                row.setdefault('studio_reason', ' '.join(reasons))
+    if gaps:  # S2's eighth repair (the lead's D1096, the rulings' Clarification 7): a final answer that lacks a key its
+        # form requires fails the round closed toward a person - every ready line, code or diagnosis, to needs_review,
+        # no other status moved (a waiting line stays waiting, a not_supported line not_supported: S2-CLIN-1), CPT
+        # Studio's reason on each code line unless it carries one and on each diagnosis line moved, and each gap in the
+        # problems - last, so no rule readies a line it held
+        for row in codes:
+            if row['status'] == READY:
+                row['status'] = NEEDS_REVIEW
+            row.setdefault('studio_reason', ANSWER_PART_UNREAD)
+        for row in out.get('diagnoses') or ():
+            if row['status'] == READY:
+                row['status'] = NEEDS_REVIEW
+                row.setdefault('studio_reason', ANSWER_PART_UNREAD)
+        out['problems'].extend(gap.text for gap in gaps)
     return out, asked
+
+
+class FormGap(NamedTuple):
+    """A key the anesthesia form requires that a final answer leaves out, or an item of it that is no object where the
+    form gives one (S2's eighth repair, the lead's D1096; form_gaps), or a value that is no list where the form gives a
+    list of objects (S2's ninth repair, R9-5, the lead's D1103), or any value present in a shape the form does not give
+    its key (S2's tenth repair, R10-2, the lead's D1105: GAP_TEXT, GAP_NUMBER, GAP_LIST, GAP_OBJECT), an item of a list
+    of words that is not text among them (S2's eleventh repair, R11-2, the lead's D1108: GAP_TEXT), and a field a
+    line's block leaves out or writes in another shape (R11-3)."""
+    answer: str  # 'reader' or 'checker'
+    part: str  # the answer's key it is in: its own, or the list it is an item of ('codes', 'missed_diagnoses' ..)
+    text: str  # as the round's problems keep it (GAP_KEY, GAP_OBJECT, GAP_LIST)
+
+
+def _form(text: str) -> dict:
+    """The JSON form an anesthesia text gives its final answer: from 'Use this shape:' to the paragraph after it, read
+    as JSON (as tests/test_anesthesia_prompts.py reads it). AssertionError, raised (never an assert statement, which -O
+    would drop), when the text gives it other than once or it does not read as an object - so the import fails, and no
+    gap is ever read against a form that is not the one the coder is sent."""
+    found = text.count(_FORM_LEAD)
+    if found != 1:
+        raise AssertionError(f"an anesthesia text gives its final answer's form {found} times, not once")
+    start = text.index(_FORM_LEAD) + len(_FORM_LEAD)
+    end = text.find('\n}\n', start)
+    loaded = _loads(text[start:end + 2]) if end != -1 else (False, None)
+    if not loaded[0] or not isinstance(loaded[1], dict):
+        raise AssertionError("an anesthesia text's final answer form does not read as a JSON object")
+    return loaded[1]
+
+
+ANESTHESIA_FORMS = {'reader': _form(READER_SYSTEM_ANES), 'checker': _form(CHECKER_SYSTEM_ANES)}
+if not set(_DIAGNOSIS_PART) <= set(ANESTHESIA_FORMS['reader']) | set(ANESTHESIA_FORMS['checker']):
+    raise AssertionError('the anesthesia forms give no diagnosis part: a gap there would be read nowhere')
+
+
+def _form_leaves(form: object) -> list:
+    """S2's tenth repair (R10-2): every leaf of ``form`` that the gap walk judges by its shape - each value of a key
+    that is neither an object nor a list, the keys no reader reads aside (S2's eleventh repair, R11-3: each line's
+    block's own values among them, walked now), and each item of a list that is not a list of objects."""
+    out = []
+    if isinstance(form, dict):
+        for key, shape in form.items():
+            if key not in _FORM_UNREAD:
+                out += _form_leaves(shape)
+    elif isinstance(form, list):
+        out += _form_leaves(form[0]) if form and isinstance(form[0], dict) else list(form)
+    else:
+        out.append(form)
+    return out
+
+
+# S2's tenth repair (R10-2): the walk judges a leaf the forms give as text or as a whole number (_shaped), and a list
+# of words as a list - raised (never an assert statement, which -O would drop) when a form gives another kind of leaf,
+# so no value is ever judged against a shape the walk cannot read
+if not all(isinstance(leaf, str) or type(leaf) is int for role in ANESTHESIA_FORMS
+           for leaf in _form_leaves(ANESTHESIA_FORMS[role])):
+    raise AssertionError('an anesthesia form gives a leaf that is neither text nor a whole number')
+
+
+def _word_lists(form: object) -> list:
+    """S2's eleventh repair (R11-2): every list of words ``form`` gives - a list that is not a list of objects (line
+    labels, question ids, modifiers, the documentation problems, a question's affects) -, the keys no reader reads
+    aside."""
+    out = []
+    if isinstance(form, dict):
+        for key, shape in form.items():
+            if key not in _FORM_UNREAD:
+                out += _word_lists(shape)
+    elif isinstance(form, list):
+        out += _word_lists(form[0]) if form and isinstance(form[0], dict) else [form]
+    return out
+
+
+# S2's eleventh repair (R11-2): the walk judges each item of a list of words as text - raised (never an assert
+# statement, which -O would drop) when a form gives a list of words with an item that is not text, so no item is ever
+# judged against a shape the form does not give it
+if not all(isinstance(item, str) for role in ANESTHESIA_FORMS for words in _word_lists(ANESTHESIA_FORMS[role])
+           for item in words):
+    raise AssertionError('an anesthesia form gives a list of words with an item that is not text')
+# S2's tenth repair (R10-2): the shape the checker's anesthesia form gives each field a review states of its line - a
+# code review's STATED, a diagnosis review's DX_STATED -, which _said reads in an anesthesia round (a field the form
+# does not give raises here, at import)
+_STATED_FORMS = {'reviews': {field: ANESTHESIA_FORMS['checker']['reviews'][0][field] for field in STATED},
+                 'diagnosis_reviews': {field: ANESTHESIA_FORMS['checker']['diagnosis_reviews'][0][field]
+                                       for field in DX_STATED}}
+
+
+def _in_shape(form: object, value: object) -> bool:
+    """S2's tenth repair (R10-2): whether ``value`` - present, not null - is in the shape ``form`` gives it: a list
+    where the form gives a list, an object where it gives an object, else as _shaped reads a code, a word or a whole
+    number."""
+    if isinstance(form, list):
+        return isinstance(value, list)
+    if isinstance(form, dict):
+        return isinstance(value, dict)
+    return _shaped(form, value)
+
+
+def form_gaps(reader: object, checker: object) -> list[FormGap]:
+    """S2's eighth repair (the lead's D1096, the rulings' Clarification 7; module docstring), read only in an
+    anesthesia round (combine with ``anesthesia``; studio.jobs): each key of ANESTHESIA_FORMS - its keys no reader reads
+    aside (_FORM_UNREAD) - that the reader's or the checker's final answer (as parsed) leaves out, at every level: the
+    answer's own keys, each item of a list whose form is a list of objects, and each quote; and each such item that is
+    no object. Each line's anesthesia block key is one of them (S2's ninth repair, R9-4, the lead's D1103, the rulings'
+    Clarification 8: present, null still no block, so a block written under another key, or left out, is a gap); what
+    it holds keeps the block's own reading (anesthesia_block) and - S2's eleventh repair, R11-3, the lead's D1108, the
+    rulings' Clarification 10 - is walked as any object of the form is: each field it leaves out a gap (GAP_KEY; the
+    block's own reading reads such a block as no block, and named nothing until then), each value in a shape the form
+    does not give it a gap where it stands (minutes written as digits among them, stored as their number all the
+    same), a procedure written null nothing there. Where the form gives
+    a list of objects, a list is walked item by item and null is nothing there; any other value is a gap of its own
+    (R9-5: GAP_LIST), never walked as a list of one, whatever the readers make of it - and they make three things of
+    it: the diagnosis lists read a single value as a list of one (_dx_items) and the top-level questions a single object
+    (_asked; any other value there makes the answer Unreadable); a code line's, a review's, a missed code's, a
+    diagnosis's or a diagnosis review's evidence reads a value that is no list as no quote at all (_evidence), which the
+    walk read as a list of one until then, so a quote written as a single object was dropped with no gap; and the
+    reader's codes or the checker's reviews in anything but a list, or its missed codes in anything but a list or null,
+    make the answer Unreadable before any gap is read (read_reader, read_checker). S2's tenth repair (R10-2; the lead's
+    D1105, the rulings' Clarification 9): every value present, not null, in a shape the form does not give its key is a
+    gap where it stands, as a missing key is - text where the form gives a code or a word, a whole number (a JSON
+    integer) where it gives one (GAP_TEXT, GAP_NUMBER: a list, an object or a number for a code or a word, text or a
+    fraction for a number), a list where it gives a list of words (GAP_LIST: a single value; S2's eleventh repair,
+    R11-2, the lead's D1108, the rulings' Clarification 10: and each item of such a list that is not text - an object, a
+    list, a number, true or false, or null - a gap where it stands, GAP_TEXT, what reads of it read as before), an
+    object for a line's block (GAP_OBJECT: what an object holds is still the block's own reading); a
+    review's stated fields so written state nothing (_said with _STATED_FORMS), never another value. The reader's gaps
+    first, then the checker's, each in the form's order. Any other key present is no gap whatever it holds - an empty
+    list or null among them: nothing there, read as before. Plumbing only: it reads which keys Fable wrote and in what
+    shape, never what they hold (D358)."""
+    out: list[FormGap] = []
+    for role, answer in (('reader', reader), ('checker', checker)):
+        _form_gaps(ANESTHESIA_FORMS[role], answer, role, '', (), out)
+    return out
+
+
+def _form_gaps(form: object, value: object, role: str, part: str, where: tuple, out: list):
+    """form_gaps' walk of ``value`` against ``form``: ``part`` the answer's key it is in ('' at its top), ``where``
+    the place it is read at ("codes item 2", "evidence item 1" ..), each gap appended to ``out``."""
+    if isinstance(form, dict):
+        if not isinstance(value, dict):
+            out.append(FormGap(role, part, GAP_OBJECT.format(answer=_ANSWERS[role],
+                                                             where=', '.join(where) or 'its top level')))
+            return
+        for key, shape in form.items():
+            if key in _FORM_UNREAD:
+                continue
+            if key not in value:
+                within = f" in {', '.join(where)}" if where else ''
+                out.append(FormGap(role, part or key, GAP_KEY.format(answer=_ANSWERS[role], key=key, where=within)))
+            elif value[key] is None:  # null, a key's whole value, is nothing there - a line's block (no block, S2's
+                # ninth repair, R9-4) and a block's procedure (S2's eleventh repair, R11-3) as every list, code and word
+                continue
+            else:  # S2's eleventh repair (R11-3, the lead's D1108, the rulings' Clarification 10): a line's block is
+                # walked as any object of the form is - a field it leaves out a gap (GAP_KEY), a value in a shape the
+                # form does not give it a gap where it stands, minutes written as digits among them -, while what it
+                # holds keeps the block's own reading (anesthesia_block); written as no object it is a gap where it
+                # stands (S2's tenth repair, R10-2: GAP_OBJECT), beside the unread block's rule
+                _form_gaps(shape, value[key], role, part or key, where + (key,), out)
+    elif isinstance(form, list):
+        if value is None:  # nothing there, read as before
+            return
+        if not isinstance(value, list):  # S2's ninth repair (R9-5): no list where the form gives a list of objects,
+            # never walked as a list of one - a reader may read it as nothing (_evidence); S2's tenth repair (R10-2):
+            # and where it gives a list of words, a single value is in a shape the form does not give it alike
+            out.append(FormGap(role, part, GAP_LIST.format(answer=_ANSWERS[role], where=', '.join(where))))
+            return
+        for number, item in enumerate(value, start=1):
+            place = where[:-1] + (f'{where[-1]} item {number}',)
+            if form and isinstance(form[0], dict):
+                _form_gaps(form[0], item, role, part, place, out)
+            elif not isinstance(item, str):  # S2's eleventh repair (R11-2): an item of a list of words that is not
+                # text - an object, a list, a number, true or false, or null - is a gap where it stands; what reads of
+                # it still reads as before (an integer modifier or id as its decimal string, a question object as the
+                # question it writes, a pointer naming no line kept for the console)
+                out.append(FormGap(role, part, GAP_TEXT.format(answer=_ANSWERS[role], where=', '.join(place))))
+    elif value is not None and not _shaped(form, value):  # S2's tenth repair (R10-2): a code, a word or a whole number
+        # written in another shape - a list, an object, a number for a code or a word, text for a number
+        out.append(FormGap(role, part, (GAP_NUMBER if type(form) is int else GAP_TEXT).format(
+            answer=_ANSWERS[role], where=', '.join(where))))
+
+
+def _shaped(form: object, value: object) -> bool:
+    """S2's tenth repair (R10-2): whether ``value`` - present, not null - has the shape the form gives its key where the
+    form gives a code, a word (text) or a whole number (a JSON integer, never a boolean, a fraction or text of digits).
+    The forms give their keys no other kind of leaf (checked at import, _form_leaves)."""
+    if isinstance(form, str):
+        return isinstance(value, str)
+    return type(value) is int
+
+
+def form_reads(reader: object, checker: object, sections_read: bool, reader_read: bool,
+               gaps: Optional[list] = None) -> tuple[bool, bool]:
+    """S2's eighth repair (the lead's D1096, the rulings' Clarification 7), read only in an anesthesia round: combine's
+    (``sections_read``, ``reader_read``) once the round's gaps (form_gaps, or ``gaps`` when the caller has read them)
+    are read - a gap in the diagnosis part (the reader's diagnoses, the checker's diagnosis reviews and missed
+    diagnoses, or a key of one of their items) leaves the round's diagnoses unread exactly as unread sections do:
+    sections_read False, and reader_read False when that gap is the reader's (the read that cannot be read contributes
+    nothing, D-X-134); else both as given. studio.jobs reads the same for the corrections and the citations, which read
+    sections_read alone: in a round with a gap in its diagnosis part none is adopted, and no quote is filed under a D or
+    E line.
+
+    S2's ninth repair (R9-1; the lead's D1103, the rulings' Clarification 8): a gap never makes a readable review
+    disappear. When the diagnosis part's gaps are the checker's alone and the round's sections read exactly
+    (``sections_read`` as given), the checker's diagnosis reviews are read as written - those complete and placed among
+    them - so the reader's ruling of a line not_supported does not stand whatever the second check says: reader_read is
+    False there too, and each D line takes the status the round's reading of what is there gives it (_unread_status's
+    branch for a read that is not exact, D-X-134's own "never less review than an exact read gives it"): a reader's
+    not_supported line stays so only where its reviews, at least one, all say exactly agree, none is unplaced and
+    D-R32-1 holds none of them, else it goes to a person - a disputed one as in the complete answer. Until then the gap
+    left reader_read True, and D-X-134 kept such a line not_supported though a complete, placed review disputed it.
+    Where the sections could not be read exactly (``sections_read`` False as given), reader_read is as given and
+    D-X-134 reads the round as before (nothing offers a code no read supports); a gap of the reader's reads as before.
+    Given back what it gives, it gives the same.
+
+    S2's tenth repair (R10-1; the lead's D1105, the rulings' Clarification 9): studio.jobs gives it the sections read
+    past the gaps (round_reads) - a marker naming a line a named gap took away is the gap's - so a gap that is the
+    checker's alone, every other marker placed, reads as above even when the reply's analysis names the line the gap
+    took (as a reply written from the complete answer does)."""
+    found = [gap for gap in (form_gaps(reader, checker) if gaps is None else gaps) if gap.part in _DIAGNOSIS_PART]
+    if not found:
+        return sections_read, reader_read
+    return False, reader_read and not sections_read and not any(gap.answer == 'reader' for gap in found)
+
+
+class GapLines(NamedTuple):
+    """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9): the lines of a round that a named gap
+    took away (gap_lines) - a section marker naming one of them, which no line of the answers can place, is the gap's,
+    never an unplaced marker (_sections_read, _taken_place). S2's eleventh repair, R11-1 (the lead's D1108, the
+    rulings' Clarification 10): a list a gap broke has lost its places from the first item the gap took on - that item
+    may hold several lines (a list inside the list, a list of codes, one text naming several codes) or push the later
+    items down a place -, so the lines it took are that item's and every later one of its list (takes)."""
+    lists: frozenset  # the letters of the lists a gap took away whole: left out, renamed, or written as no list
+    labels: frozenset  # the labels of the items a gap took away: no object, or their code left out or not text
+
+    def takes(self, label: str) -> bool:
+        """Whether a named gap took away the line ``label`` names: every line of a list it took whole; and (S2's
+        eleventh repair, R11-1) in a list it broke, the line of the first item it took and every later one - a line
+        past the list's end, or one that is there with another code, among them -, never a line before that item."""
+        letter, number = label[:1], label[1:]
+        if letter in self.lists:
+            return True
+        first = min((int(taken[1:]) for taken in self.labels if taken[:1] == letter), default=None)
+        return first is not None and number.isascii() and number.isdigit() and int(number) >= first
+
+
+# S2's tenth repair (R10-1): the lists whose lines a section marker names and a gap can take away - the reader's
+# diagnoses, the checker's missed codes and missed diagnoses - each with its lines' letter. The reader's code lines and
+# the reviews' lines are never taken: an answer whose codes or reviews cannot be read cannot be shown (Unreadable)
+_TAKEN_LISTS = (('reader', 'diagnoses', DX_LINE), ('checker', 'missed_codes', MISSED_LINE),
+                ('checker', 'missed_diagnoses', DX_MISSED_LINE))
+
+
+def gap_lines(reader: object, checker: object) -> GapLines:
+    """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9), read only in an anesthesia round
+    (round_reads; studio.jobs gives it to citations): the lines a named gap took away (form_gaps names each), whose
+    section markers no line can place - of the reader's diagnoses (D), the checker's missed codes (M) and its missed
+    diagnoses (E): every line of a list left out or renamed (GAP_KEY) or written as something that is neither a list nor
+    null (GAP_LIST: what the readers read of it - a single diagnosis read as a list of one - places its own markers as
+    before), and the line of an item that is no object (GAP_OBJECT) or whose code is left out (GAP_KEY) or - S2's tenth
+    repair, R10-2 - written in a shape the form does not give it, a list, an object or a number (GAP_TEXT); and (S2's
+    eleventh repair, R11-1, the lead's D1108, the rulings' Clarification 10) every later line of a list such an item
+    broke (GapLines.takes: the list has lost its places from that item on). A list
+    present and empty or null, and a code written as null or as text that names no code, are no gap and take nothing: a
+    marker naming such a line cannot be placed, as before. The reader's code lines and the reviews' lines are never
+    taken (an answer whose codes or reviews cannot be read cannot be shown). ``reader`` and ``checker``: the answers as
+    read (read_reader, read_checker). Plumbing only: it reads which keys Fable wrote and in what shape, never what they
+    hold (D358)."""
+    lists, labels = set(), set()
+    answers = {'reader': reader, 'checker': checker}
+    for role, key, letter in _TAKEN_LISTS:
+        answer = answers[role]
+        if not isinstance(answer, dict):
+            continue
+        value = answer.get(key, _UNWRITTEN)
+        if value is _UNWRITTEN or (value is not None and not isinstance(value, list)):
+            lists.add(letter)  # the whole list: left out, renamed, or written as no list
+            continue
+        for number, item in enumerate(value or (), start=1):
+            code = item.get('code', _UNWRITTEN) if isinstance(item, dict) else _UNWRITTEN
+            if code is _UNWRITTEN or (code is not None and not isinstance(code, str)):
+                labels.add(f'{letter}{number}')  # an item that is no object, or whose code is left out or (R10-2)
+                # written in a shape the form does not give it
+    return GapLines(frozenset(lists), frozenset(labels))
+
+
+def round_reads(reader_message: object, checker_message: object, reader: object, checker: object, *,
+                anesthesia: bool) -> tuple[bool, bool]:
+    """(sections_read, reader_read) of a round coded with ICD-10 on, as studio.jobs reads it and gives it to the
+    combination, the corrections and - with gap_lines - the citations (S2's tenth repair, R10-1; the lead's D1105, the
+    rulings' Clarification 9): diagnosis_sections_read and reader_sections_read of the round's two messages, and in an
+    anesthesia round (``anesthesia``) each read past the gaps (gap_lines: a marker naming a line a named gap took away
+    is the gap's, never an unplaced marker), then folded by form_reads - so a gap that is the checker's alone, every
+    other marker placed, reads as Clarification 8 says (each D line no less review than the complete reading of what is
+    there gives it), whether the reply's analysis names the line the gap took or not, while sections that cannot be
+    read for any other reason read as before (D-X-83, D-X-134). S2's eleventh repair, R11-1 (the lead's D1108, the
+    rulings' Clarification 10): a list a gap broke has lost its places from the first item the gap took on, so the
+    lines past it a reply names - past the list's end, or there with another code - are the gap's too (GapLines.takes).
+    Every other round's reading is exactly as before. ``reader`` and ``checker``: the two answers as read (read_reader,
+    read_checker)."""
+    taken = gap_lines(reader, checker) if anesthesia else None
+    sections_read = diagnosis_sections_read(reader_message, checker_message, taken=taken)
+    reader_read = reader_sections_read(reader_message, taken=taken)
+    if anesthesia:
+        sections_read, reader_read = form_reads(reader, checker, sections_read, reader_read)
+    return sections_read, reader_read
 
 
 def _placement(review: dict, by_label: dict[str, dict], every: list[dict]) -> tuple[Optional[str], set]:
@@ -1016,11 +1929,13 @@ class _CombinedDiagnoses(NamedTuple):
     unplaced: int  # release 3.2 (D-R32-6): the diagnosis reviews placed on no D line (one that cannot be read among them)
 
 
-def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
+def _combined_diagnoses(reader: dict, checker: dict, shapes: Optional[dict] = None) -> _CombinedDiagnoses:
     """The diagnosis lines of a round, combined (module docstring: Diagnoses): a D line keeps the reader's status only
     when the diagnosis reviews that belong to it all say exactly agree (at least one), no diagnosis review is unplaced
     and the status is one the instructions allow; otherwise needs_review. Every E line is needs_review. The problems:
-    the reader's unreadable diagnoses, then the checker's unreadable diagnosis reviews, then its missed diagnoses."""
+    the reader's unreadable diagnoses, then the checker's unreadable diagnosis reviews, then its missed diagnoses.
+    ``shapes`` (S2's tenth repair, R10-2; an anesthesia round's): what a diagnosis review states read as _said reads it
+    with them."""
     lines, problems = _dx_lines(reader, 'diagnoses', DX_LINE)
     missed, missed_problems = _dx_lines(checker, 'missed_diagnoses', DX_MISSED_LINE)
     by_label = {line['line']: line for line in lines}
@@ -1036,7 +1951,8 @@ def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
         if label is None:
             unplaced += 1
         else:
-            review['said'] = _said(item, by_label[label], DX_STATED, diagnosis=True)  # release 3.2 (D-R32-1)
+            review['said'] = _said(item, by_label[label], DX_STATED, diagnosis=True,  # release 3.2 (D-R32-1)
+                                   shapes=shapes)
             matched[label].append(review)
         about.append((review, [label] if label is not None else []))
     rows, shown, held = [], [], set()
@@ -1070,8 +1986,11 @@ def _unread_status(row: dict, reader_read: bool) -> str:
     agree and none is unplaced, else needs_review) - never less review than an exact read gives it (refutation
     clinical-0). Every other row - a D line the reader proposes (ready, needs_answer), one whose status is not exactly
     one the instructions allow, and every E line the checker added - stays unconfirmed and goes to a person,
-    needs_review (fail-closed, as D-X-83 had it). Plumbing only: it reads the statuses Fable wrote, never the note, and
-    decides no code (D358, D461)."""
+    needs_review (fail-closed, as D-X-83 had it). S2's ninth repair (R9-1; the lead's D1103, the rulings'
+    Clarification 8): in an anesthesia round whose sections read exactly, a gap that is the checker's alone in its
+    diagnosis part erases none of its reviews that read, so form_reads gives ``reader_read`` False there too and the
+    line is what the round's reading of what is there makes it, by the same branch. Plumbing only: it reads the
+    statuses Fable wrote, never the note, and decides no code (D358, D461)."""
     if row.get('listed_by') == 'reader' and row.get('listed_status') == NOT_SUPPORTED:
         return NOT_SUPPORTED if reader_read or row.get('status') == NOT_SUPPORTED else NEEDS_REVIEW
     return NEEDS_REVIEW
@@ -1252,16 +2171,23 @@ def unplaced_diagnosis_reviews(diagnoses: object, checker: object) -> list[dict]
     return out
 
 
-def citations(reader_message: object, checker_message: object, *, diagnoses: bool = False) -> dict[str, list[dict]]:
+def citations(reader_message: object, checker_message: object, *, diagnoses: bool = False,
+              form_read: bool = True, taken: Optional[GapLines] = None) -> dict[str, list[dict]]:
     """{line: [{'text', 'page', 'source'}]} from both messages' citations (module docstring); ``_document`` for a
     citation no line's section holds. With ``diagnoses`` (release 3), the diagnosis sections file their citations under
     the D and E lines too - only when the round's diagnosis sections can be read exactly (diagnosis_sections_read,
     D-X-83: else no citation is filed under a D or E line) - and a marker-like line ends the section it is in (module
-    docstring: Diagnoses)."""
+    docstring: Diagnoses). ``form_read`` (S2's eighth repair, the lead's D1096; studio.jobs gives it only in an
+    anesthesia round): False when a gap in the round's diagnosis part leaves its diagnoses unread (form_reads) - no
+    citation is then filed under a D or E line either, exactly as with unread sections; True for every other round.
+    ``taken`` (S2's tenth repair, R10-1; studio.jobs gives it only in an anesthesia round, gap_lines): the sections read
+    past the gaps, as round_reads reads them for the combination and the corrections - a marker naming a line a named
+    gap took away is the gap's, and what its section cites goes under ``_document`` (no line of the round holds that
+    label), every other section's as before; without it every round's citations are as before."""
     found: dict[str, list[dict]] = {}
     reader_codes = _line_codes(reader_message, 'reader', diagnoses)
     every_code = {**reader_codes, **_line_codes(checker_message, 'checker', diagnoses)}
-    read = diagnoses and _round_read(reader_message, checker_message, reader_codes, every_code)
+    read = diagnoses and form_read and _round_read(reader_message, checker_message, reader_codes, every_code, taken)
     for message, role, codes in ((reader_message, 'reader', reader_codes), (checker_message, 'checker', every_code)):
         source = role
         blocks, offset = [], 0
@@ -1394,7 +2320,8 @@ def _shown_review(found: list[dict], agrees: bool, contrary: bool = False) -> Op
         (review for review in found if review['verdict'] != AGREE), found[0])
 
 
-def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False) -> dict:
+def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False, shapes: Optional[dict] = None,
+          ordered: bool = False) -> dict:
     """What the review ``item`` (as written) states of the ``line`` it belongs to (as read), for each of ``fields``
     (release 3.2, D-R32-1): True when it states the line's own value, False when it states another, None when it states
     nothing - the field is absent, null or blank (a string of white space). A value is read losslessly as the line's
@@ -1405,11 +2332,22 @@ def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False) -> dic
     blank items removed; a line whose modifiers were not given has none), correct_status exactly; a value in any other
     shape states another value, so it can only hold. Pointers are not among the fields (guideline-5 carries a pointer
     dispute in the verdict). Plumbing only: it compares what Fable wrote with what Fable wrote, and reads no meaning
-    (D358)."""
+    (D358). ``shapes`` (S2's tenth repair, R10-2, the lead's D1105, the rulings' Clarification 9; given only in an
+    anesthesia round, _STATED_FORMS): {field: the form's value of it} - a field written in a shape the form does not
+    give it (a code as a list, an object or a number, a status as a list, modifiers as one text, units as text) states
+    nothing, as the field left out does, and never another value: it is a gap (form_gaps), which holds the round. It
+    read as another value until then, so a not_supported line whose review agreed and stated correct_status ready of
+    that very code stayed not_supported (D-R32-1 (b)) where the same review with its correct_code left out sent it to
+    a person. Without it every round reads as before. ``ordered`` (the anesthesia build's S5, item 3 - the plan's
+    section 5; given only in an anesthesia round): correct_modifiers compared with the line's in order - the claim's
+    order, the pricing modifier first and physical status last (A8) - not as a multiset, each item read as above, so the
+    same modifiers in another order state other modifiers; without it they are a multiset, as before."""
     out = {}
     for field in fields:
         value = item.get(field)
         if value is None or (isinstance(value, str) and not value.strip()):
+            out[field] = None
+        elif shapes is not None and not _in_shape(shapes[field], value):  # S2's tenth repair (R10-2): a gap
             out[field] = None
         elif field == 'correct_code':
             out[field] = _said_code(value, diagnosis) == _key(line['code'])
@@ -1417,8 +2355,8 @@ def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False) -> dic
             units = _said_units(value)
             out[field] = units is not None and units == line.get('units')
         elif field == 'correct_modifiers':
-            modifiers = _said_modifiers(value)
-            out[field] = modifiers is not None and modifiers == _said_modifiers(line.get('modifiers') or [])
+            modifiers = _said_modifiers(value, ordered)
+            out[field] = modifiers is not None and modifiers == _said_modifiers(line.get('modifiers') or [], ordered)
         else:
             out[field] = value == line.get('listed_status')
     return out
@@ -1446,9 +2384,13 @@ def _said_units(value: object) -> Optional[int]:
     return None
 
 
-def _said_modifiers(value: object) -> Optional[list]:
-    """Modifiers as a multiset (a sorted list), each item with letter case and surrounding white space aside, an integer
-    item as its decimal string, blank items removed; None when ``value`` is no list or holds an item of another shape."""
+def _said_modifiers(value: object, ordered: bool = False) -> Optional[list]:
+    """Modifiers as a multiset (a sorted list) - or, ``ordered`` (the anesthesia build's S5, an anesthesia round's), as
+    written, in order -, each item with letter case and surrounding white space aside, an integer item as its decimal
+    string, blank items removed; None when ``value`` is no list or holds an item of another shape. S8's repair (L4-4,
+    the lead's D1176 (4), the rulings' Clarification 11): ``ordered`` reads the first and the last item in place and
+    those between as a multiset (sorted) - the texts order the pricing modifier first and the physical status last
+    (A8), and nothing between them, so the informational modifiers' order among themselves states nothing."""
     if not isinstance(value, list):
         return None
     out = []
@@ -1459,7 +2401,9 @@ def _said_modifiers(value: object) -> Optional[list]:
             return None
         if item.strip():
             out.append(item.strip().casefold())
-    return sorted(out)
+    if not ordered:
+        return sorted(out)
+    return out if len(out) < 3 else [out[0], *sorted(out[1:-1]), out[-1]]
 
 
 def _contrary(said: Optional[dict]) -> bool:
@@ -1533,6 +2477,415 @@ def _held(listed: object, found: list[dict]) -> bool:
         return any(review.get('correct_status') in (READY, NEEDS_ANSWER) and (review.get('said') or {}).get(
             'correct_code') is not False for review in found)
     return False
+
+
+def _waiting(lines: list[dict], missed: list[dict], matched: dict[str, list[dict]]) -> set:
+    """The anesthesia build's S2, its second clinical refutation (R2-CLIN-1, R2-CLIN-2; the lead's Clarification 2,
+    "waiting stays waiting"), read only in an anesthesia round (combine with ``anesthesia``): the labels of the code
+    lines that wait for the office's answer whatever the second check says - a reader line the reader listed
+    needs_answer, whatever the reviews that belong to it or reach it say; a reader line a review that belongs to it
+    marks correct_status needs_answer, exactly as written (as _held reads it); and a missed code the checker listed
+    needs_answer. Release 2's rule sends a line a review disputes to a person, and every missed code: in an anesthesia
+    round such a line could then be approved before the office answered who directed the anesthesia (the owner's D960:
+    direction is never guessed). A hold toward the office's answer only: the line's code, units, modifiers, reason,
+    quotes and second check are as without it. Read after every rule a DX round applies (S2's third clinical re-attack,
+    R3-CLIN-3), from the reviews as placed (``matched``), so it changes no other line and no question's lines."""
+    out = {line['line'] for line in lines if line['listed_status'] == NEEDS_ANSWER
+           or any(review['correct_status'] == NEEDS_ANSWER for review in matched[line['line']])}
+    return out | {line['line'] for line in missed if line['listed_status'] == NEEDS_ANSWER}
+
+
+def _timed(codes: list[dict], written: list) -> set:
+    """S2's fourth repair, R4-CLIN-3 (the lead's decision after the third repair's re-attack; the plan's S5 floor under
+    D960's always-ask rule, brought forward), read only in an anesthesia round made before any office answer (combine's
+    ``answered`` False): the labels of the code lines - the reader's lines and the checker's missed codes, ``codes`` as
+    the DX reading left them, ``written`` their blocks as written, in the same order - whose block declares a line paid
+    by anesthesia time (_TIME_KIND) and whose status is ready or needs_review. S2's fifth repair, R5-CLIN-1 (the lead's
+    D1072, the rulings' Clarification 4): the kind is read from the block as written (_declared_kind), whether or not
+    the rest of the block reads - it was read from the block as anesthesia_block reads it, so a near miss (one field
+    outside its values) that still declared a time line left its line decidable before the office answered. Each waits
+    for the office's answer as any waiting line does (_waiting), whatever its reviews say and whether or not a review is
+    placed on it: on a question of the round that names it, else on CPT Studio's own question, and in a round that asked
+    the office nothing it goes to a person with DIRECTION_UNASKED (the lead's Clarification 2) - so a time line with a
+    pricing modifier written before the office answered the direction facts is never decidable in round 1. Keyed on the
+    kind the line's own block declares - Fable's answer -, never on its code: no code family, code list or code rule is
+    read (D956, D358, D568). A line whose block cannot be read at all - none, no object, an object whose "kind" is not
+    exactly that word - declares no kind, so it keeps the unread block's own rule alone (a ready one to a person,
+    ANESTHESIA_UNREAD); a not_supported or needs_answer line is not moved by it. A hold only moves a line toward the
+    office's answer or a person: its code, units, modifiers, reason, quotes and second check are as without it (D390
+    (c))."""
+    return {row['line'] for row, value in zip(codes, written)
+            if _declared_kind(value) == _TIME_KIND and row['status'] in (READY, NEEDS_REVIEW)}
+
+
+def _declared_kind(value: object) -> Optional[str]:
+    """S2's fifth repair, R5-CLIN-1 (the lead's D1072, the rulings' Clarification 4), read only by the floor (_timed):
+    the kind a line's anesthesia block declares as written - ``value``, the reader's line's or the missed code's own
+    "anesthesia" value, never the block as anesthesia_block reads it - its "kind" when it is an object and that field is
+    text, compared by the floor exactly (no letter case or white space set aside); None for anything else, a block that
+    cannot be read at all. Nothing else of the block is read here, and nothing is converted."""
+    kind = value.get('kind') if isinstance(value, dict) else None
+    return kind if isinstance(kind, str) else None
+
+
+def _priced(codes: list[dict]) -> set:
+    """S8's repair, L4-1 (the lead's D1176 (2), the rulings' Clarification 11), read only in an anesthesia round, beside
+    _timed: the labels of the code lines - the reader's lines and the checker's missed codes, ``codes`` as the DX
+    reading left them - whose own modifiers carry a pricing modifier that rests on the direction facts
+    (_direction_priced) and whose status is ready or needs_review, whatever kind their block declares and whether or
+    not it reads. Each waits for the office's answer as a time line does: a no_time line, a supervision line or an
+    add-on of no time on a guessed pricing modifier was decidable before the office answered until then. Read from the
+    line's own modifiers, as Fable wrote them, never its code (D956, D358, D568). A hold only moves a line toward the
+    office's answer or a person (D390 (c))."""
+    return {row['line'] for row in codes
+            if row['status'] in (READY, NEEDS_REVIEW) and _direction_priced(row.get('modifiers'))}
+
+
+def _direction_priced(modifiers: object) -> bool:
+    """Whether a line's ``modifiers`` as stored (_modifiers: text items as written) carry one of PRICING_MODIFIERS: an
+    item read with its compatibility forms folded (NFKC), letter case and white space aside, and parted at any mark
+    between letters and digits - so one text holding two modifiers ("QZ-P2") is read as both."""
+    if not isinstance(modifiers, list):
+        return False
+    return any(part.upper() in PRICING_MODIFIERS for item in modifiers if isinstance(item, str)
+               for part in _MODIFIER_PARTS.split(unicodedata.normalize('NFKC', item)))
+
+
+class PriorQuestion(NamedTuple):
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11): one question of the
+    previous round the office could answer (prior_round): its id there (q1, q2, ..), the labels of the lines it named
+    there - None when they cannot be read, so it may concern any line - and their codes (as compared, _key), and whether
+    the office answered it."""
+    id: object
+    lines: Optional[tuple]
+    codes: tuple
+    answered: bool
+
+
+class PriorRound(NamedTuple):
+    """The previous round of an answered anesthesia round as combine reads it (``prior``; prior_round): ``questions`` -
+    each of its questions the office could answer (PriorQuestion), in its order, or None when that round or its
+    questions cannot be read, so every line the floor holds waits - and ``direction_lines`` - the labels of its code
+    lines whose own fields rest on the direction facts (_direction_line)."""
+    questions: Optional[tuple]
+    direction_lines: frozenset
+
+
+def prior_round(questions: object, codes: object, answers) -> PriorRound:
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11): the previous round of an
+    answered anesthesia round - the last one coded before it, as studio.jobs reads it - from its stored ``questions``
+    and code rows (``codes``), and ``answers``: for each answer the office gave on that round, the question it was given
+    for, as recorded with it (studio.models.CodingAnswer.question - the question as asked, the round's stored text
+    copied whole by studio.decisions.record_answers and record_changes). The questions the office could answer are those
+    studio.decisions.round_questions offers - an object whose text is not blank (blank_question) -, each with its id and
+    lines: matched by ids and lines, never by reading a question's words. An answer belongs to the question of its round
+    it was given for; two questions of the round that hold the same text cannot be told apart, so they count as answered
+    only when there are as many answers given for that text as questions holding it (fail closed). Questions that are
+    no list, or code rows that are no list, read as a round that cannot be read (questions None)."""
+    if not isinstance(questions, list) or not isinstance(codes, list):
+        return PriorRound(None, frozenset())
+    asked = [item for item in questions
+             if isinstance(item, dict) and isinstance(item.get('text'), str) and not blank_question(item['text'])]
+    given = Counter(text for text in answers or () if isinstance(text, str))
+    holding = Counter(item['text'] for item in asked)
+    out = []
+    for item in asked:
+        lines, written = item.get('lines'), item.get('codes')
+        lines = (tuple(label for label in lines if isinstance(label, str))
+                 if isinstance(lines, list) and all(isinstance(label, str) for label in lines) else None)
+        out.append(PriorQuestion(item.get('id'), lines, tuple(_key(code) for code in written if isinstance(code, str))
+                                 if isinstance(written, list) else (), given[item['text']] >= holding[item['text']]))
+    return PriorRound(tuple(out), frozenset(row['line'] for row in codes if isinstance(row, dict)
+                                            and isinstance(row.get('line'), str) and _direction_line(row)))
+
+
+def _direction_line(row: dict) -> bool:
+    """S8's repair, L1-CLIN-1 and L4-2: whether a code row of the previous round is one the direction facts rest on, by
+    its own fields - its block (as stored, as anesthesia_block read it) declares a time line or one of no time, or did
+    not read (or the round wrote none: fail closed), or its modifiers carry a pricing modifier (_direction_priced). A
+    qualifying circumstance or a line reported apart (_APART_KINDS) carrying none is not, so a question about it alone -
+    a block's purpose, the payer of a qualifying circumstance - never keeps the anesthesia lines waiting."""
+    block = row.get(ANESTHESIA_BLOCK)
+    kind = block.get('kind') if isinstance(block, dict) else None
+    return kind not in _APART_KINDS or _direction_priced(row.get('modifiers'))
+
+
+def _unanswered(codes: list[dict], floor: set, prior: Optional[PriorRound]) -> set:
+    """S8's repair, L1-CLIN-1 and L4-2 (the lead's D1176 (1), the rulings' Clarification 11), read only in an answered
+    anesthesia round: the labels of the lines in ``floor`` - the floor's lines not waiting by their own reads - that a
+    question of the previous round (``prior``) concerns and the office left unanswered, each of which waits, with
+    DIRECTION_UNANSWERED. A question concerns a line when it named no line, or that line there (its label, or its code),
+    or a code line there the direction facts rest on (_direction_line): any of those may have asked them, and a
+    question's words are never read. ``prior`` None (a caller that read no previous round): none, as before; a previous
+    round that cannot be read (questions None): every one."""
+    if prior is None:
+        return set()
+    if prior.questions is None:
+        return set(floor)
+    out = set()
+    for row in codes:
+        if row['line'] in floor and any(not question.answered and _concerns(question, row, prior.direction_lines)
+                                        for question in prior.questions):
+            out.add(row['line'])
+    return out
+
+
+def _concerns(question: PriorQuestion, row: dict, direction_lines: frozenset) -> bool:
+    """Whether a question of the previous round concerns a line of this one (_unanswered): it named no line, or lines
+    that cannot be read; it named the line's label or code; or it named a line the direction facts rest on there."""
+    if not question.lines:
+        return True
+    return (row['line'] in question.lines or _key(row['code']) in question.codes
+            or any(label in direction_lines for label in question.lines))
+
+
+def _left_not_supported(lines: list[dict], matched: dict[str, list[dict]], reached: dict[str, int]) -> frozenset:
+    """S8's repair, L4-5 (the lead's D1176 (5), the rulings' Clarification 11), read only in an anesthesia round: the
+    labels of the reader's lines both reads leave not supported, which the one-primary check never counts
+    (_block_holds' ``left``) - a line the reader listed not_supported that no review placed elsewhere reaches (by its
+    label or its code: ``reached``) and whose reviews (``matched``) each rule it not_supported too - stating
+    correct_status not_supported, whatever the verdict, or agreeing and stating no status - or that no review is placed
+    on (left unreviewed). Whatever status the combination gave such a line stands; a line a review says is supported, or
+    disputes stating no status, still counts."""
+    def rules_it_out(review):
+        status = review['correct_status']
+        return status == NOT_SUPPORTED or (review['verdict'] == AGREE and not (status or '').strip())
+    return frozenset(line['line'] for line in lines if line['listed_status'] == NOT_SUPPORTED
+                     and not reached[line['line']] and all(rules_it_out(review) for review in matched[line['line']]))
+
+
+def _block_holds(codes: list[dict], blocks: list, service_date: Optional[date],
+                 left: frozenset = frozenset()) -> dict[str, list[str]]:
+    """The anesthesia build's S5, item 1 (the plan's section 6; the rulings' "Holds never change a line"), read only in
+    an anesthesia round, last but the gaps (combine with ``anesthesia``): {the label of a code line - a reader's line or
+    a missed code, ``codes`` as the round's rules left them, ``blocks`` their blocks as anesthesia_block reads them, in
+    the same order -: the sentences of the checks its block fails, in order}. A line whose block cannot be read is
+    checked by none of them: the unread block's rule holds it already (ANESTHESIA_UNREAD). Each check compares what the
+    reply wrote with what the reply wrote, or with the round's date of service, and reads no code, code family, code
+    list or payer rule (D358, D568; the plan's section 6 exclusions):
+    - the times (_times): each segment stops after it starts, and the segments run forward within a day - in order, not
+      overlapping, passing midnight once at most;
+    - minutes are the sum of the segments: a block that gives minutes and no segment, or minutes that are not the sum of
+      segments that run forward, is held (TIMES_NO_SEGMENTS, TIMES_NOT_THE_SUM);
+    - a line paid by anesthesia time - the kind its block declares, never its code - gives no units (the plan's
+      settlement a: its units null) and, when ready, minutes; a line of any other kind gives no minutes (A8: "on any
+      other line, minutes are null");
+    - the block's date, when it gives one, is the round's date of service, when the round has one (``service_date``,
+      studio.jobs' _lists_date: the date a member corrected, else the one typed at upload) - with either unknown there
+      is nothing to compare, and nothing is held for it;
+    and across the round's lines, among those the round has not ruled not_supported - each a code considered and not
+    chosen (A2), never billed - whose blocks read (S5, item 1, the same section's last three):
+    - one primary time line per provider: two or more lines paid by anesthesia time that are no add-on (add_on_to null)
+      naming one provider, as the record names them, are each held, naming the others (TWO_PRIMARIES) - S8's repair
+      (L4-5, the lead's D1176 (5)): never counting a line in ``left``, one both reads leave not supported
+      (_left_not_supported), whatever status the combination gave it;
+    - an add-on names a listed primary: a line whose add_on_to names no line of the round, a line that is an add-on
+      itself (itself among them), a line whose block cannot be read, or a line the round rules not_supported, is held
+      (ADD_ON_NO_LINE, ADD_ON_TO_AN_ADD_ON, ADD_ON_TO_UNREAD, ADD_ON_TO_NOT_SUPPORTED);
+    - one code on two providers' time lines has equal minutes: the time lines of one code (case and white space aside)
+      naming more than one provider and giving more than one number of minutes (none among them) are each held
+      (MINUTES_APART).
+    combine moves only a ready line it lists here - to needs_review, with these sentences as CPT Studio's reason -, so
+    "when ready" is the moving rule's; a line of any other status, and everything of a line but its status and reason,
+    are as without them (D390 (c): nothing may narrow or drop a code Fable writes)."""
+    out = {}
+
+    def hold(label, text):
+        out.setdefault(label, []).append(text)
+
+    for row, block in zip(codes, blocks):
+        if block is None:
+            continue
+        found, total = _times(block['segments'])
+        minutes = block['minutes']
+        if minutes is not None and not block['segments']:
+            found.append(TIMES_NO_SEGMENTS.format(minutes=minutes))
+        elif minutes is not None and total is not None and minutes != total:
+            found.append(TIMES_NOT_THE_SUM.format(minutes=minutes, total=total))
+        if block['kind'] == _TIME_KIND:
+            if row['units'] is not None:
+                found.append(TIME_LINE_UNITS.format(units=row['units']))
+            if minutes is None:
+                found.append(TIME_LINE_NO_MINUTES)
+        elif minutes is not None:
+            found.append(OTHER_LINE_MINUTES.format(minutes=minutes))
+        if block['date'] is not None and service_date is not None and block['date'] != service_date.isoformat():
+            found.append(DATE_NOT_THE_SERVICE_DATE.format(date=block['date'], service=service_date.isoformat()))
+        for text in found:
+            hold(row['line'], text)
+    lines = {row['line']: (row, block) for row, block in zip(codes, blocks)}
+    listed = [(row, block) for row, block in zip(codes, blocks) if block is not None and row['status'] != NOT_SUPPORTED]
+    primaries = {}
+    for row, block in listed:
+        if block['kind'] == _TIME_KIND and block['add_on_to'] is None and row['line'] not in left:
+            primaries.setdefault(block['provider'], []).append(row['line'])
+    for provider, labels in primaries.items():
+        for label in labels if len(labels) > 1 else ():
+            hold(label, TWO_PRIMARIES.format(others=_and([other for other in labels if other != label]),
+                                             provider=provider))
+    for row, block in listed:
+        primary = block['add_on_to']
+        if primary is None:
+            continue
+        named, named_block = lines.get(primary, (None, None))
+        text = (ADD_ON_NO_LINE if named is None else ADD_ON_TO_UNREAD if named_block is None
+                else ADD_ON_TO_AN_ADD_ON if named_block['add_on_to'] is not None
+                else ADD_ON_TO_NOT_SUPPORTED if named['status'] == NOT_SUPPORTED else None)
+        if text is not None:
+            hold(row['line'], text.format(primary=primary))
+    by_code = {}
+    for row, block in listed:
+        if block['kind'] == _TIME_KIND:
+            by_code.setdefault(_key(row['code']), []).append((row, block))
+    for group in by_code.values():
+        providers, given = {block['provider'] for _row, block in group}, {block['minutes'] for _row, block in group}
+        if len(providers) > 1 and len(given) > 1:
+            text = MINUTES_APART.format(code=group[0][0]['code'], lines=', '.join(row['line'] for row, _block in group),
+                                        minutes=', '.join('none' if block['minutes'] is None else str(block['minutes'])
+                                                          for _row, block in group))
+            for row, _block in group:
+                hold(row['line'], text)
+    return out
+
+
+def _and(items: list[str]) -> str:
+    """Line labels as a sentence names them: 'L2', 'L2 and L3', 'L2, L3 and L4' (and so any names)."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _stated_holds(checker: dict, by_label: dict[str, dict], every: list[dict], codes: list[dict],
+                  blocks: list) -> dict[str, list[str]]:
+    """The anesthesia build's S5, item 2 (the plan's section 5: "a review that states different minutes, segments, kind,
+    provider or add_on_to holds a ready line"), read only in an anesthesia round, beside _block_holds: {the label of a
+    reader line whose block reads: CPT Studio's sentence} for each line a review placed on it (combine's own placement:
+    _review, _placement - its line and its code; ``by_label`` and ``every`` as combine reads them) states other
+    anesthesia details of - its correct_anesthesia read field by field against the line's block as read (_states_other),
+    the fields it states otherwise named in the form's order (STATED_ANESTHESIA) -, or states them in a value that is no
+    object at all (STATED_ANESTHESIA_UNREAD: what it states cannot be read, so it can only hold, as D-R32-1 reads a
+    stated field of another shape in every other round). A correct_anesthesia left out, null or blank states nothing, as
+    a correct_* field left out does (_said): it is no key the form walk requires (_FORM_UNREAD), so a review that leaves
+    it out says nothing of the block, never that it agrees. Whatever its verdict - a disagreement leaves a line ready
+    only where D-R32-6 carries it -, combine moves only a ready line, to needs_review, its block's own sentences first;
+    nothing of the line changes (the anesthesia build's S6: the shown review's details, read whole as a line's block
+    is, are kept on the line's second check for the page alone - never read by a hold or a decision). The date,
+    physical status, mode and procedure a review states are not read here (the plan names five fields)."""
+    block_of = {row['line']: block for row, block in zip(codes, blocks)}
+    out = {}
+    for item in checker.get('reviews') or ():
+        label, _hits = _placement(_review(item), by_label, every)
+        block = block_of.get(label) if label is not None else None
+        stated = item.get(CORRECT_ANESTHESIA) if isinstance(item, dict) else None
+        if block is None or stated is None or (isinstance(stated, str) and not stated.strip()):
+            continue
+        if not isinstance(stated, dict):
+            text = STATED_ANESTHESIA_UNREAD
+        else:
+            fields = [name for field, name in _STATED_ANESTHESIA if _states_other(field, stated, block)]
+            if not fields:
+                continue
+            text = STATED_ANESTHESIA.format(fields=_and(fields))
+        if text not in out.get(label, ()):
+            out.setdefault(label, []).append(text)
+    return out
+
+
+def _states_other(field: str, stated: dict, block: dict) -> bool:
+    """S5, item 2: whether a review's correct_anesthesia (``stated``, an object) states ``field`` otherwise than the
+    line's ``block`` (as anesthesia_block reads it). A field it leaves out, or writes as blank text, states nothing;
+    null states nothing where the form gives the field no null (kind, provider, segments) and states that null where it
+    does (minutes and add_on_to: no minutes, no primary - _STATED_NULLABLE); any other value is read as the block's own
+    reading reads it - minutes a whole number, a JSON integer or ASCII digits (_minutes); segments a list of {start,
+    stop}, each HH:MM, compared in order; kind, provider and add_on_to text, exactly - and one that cannot be so read
+    states another value, so it can only hold. Plumbing only: what Fable wrote compared with what Fable wrote (D358)."""
+    if field not in stated:
+        return False
+    value = stated[field]
+    if isinstance(value, str) and not value.strip():
+        return False
+    if value is None:
+        return field in _STATED_NULLABLE and block[field] is not None
+    if field == 'minutes':
+        read, minutes = _minutes(value)
+        return not read or minutes != block['minutes']
+    if field == 'segments':
+        if not isinstance(value, list) or not all(_segment(item) for item in value):
+            return True
+        return [(item['start'], item['stop']) for item in value] != [
+            (item['start'], item['stop']) for item in block['segments']]
+    return value != block[field]
+
+
+def _times(segments: list) -> tuple[list[str], Optional[int]]:
+    """S5, item 1: the times of a block that reads (anesthesia_block: each segment {start, stop}, HH:MM) - (the
+    sentences that hold it, their total minutes when they run forward, else None). Each time is read as the first moment
+    at or after the time before it - a stop after its own start, a start at or after the stop before it - so a time
+    earlier than the one before it passes midnight. The segments run forward when the last stop comes less than a day
+    after the first start: that allows one midnight crossing and no more (two need more than a day), and it tells
+    segments that overlap or run out of order - which need a day or more read so - from a crossing; else
+    TIMES_OUT_OF_ORDER. A segment that stops at its start (0 minutes read so) is TIMES_STOP_AT_START, its first such one
+    named. The clock carries no day, so an anesthetic of a day or more reads as out of order and goes to a person."""
+    found, first, now, total = [], None, None, 0
+    for segment in segments:
+        start, stop = _clock_minutes(segment['start']), _clock_minutes(segment['stop'])
+        if start == stop and not found:
+            found.append(TIMES_STOP_AT_START.format(start=segment['start'], stop=segment['stop']))
+        begin = start if now is None else now + (start - now) % _DAY_MINUTES
+        first = begin if first is None else first
+        now = begin + (stop - start) % _DAY_MINUTES
+        total += now - begin
+    if now is not None and now - first >= _DAY_MINUTES:
+        return found + [TIMES_OUT_OF_ORDER], None
+    return found, total
+
+
+def _clock_minutes(text: str) -> int:
+    """A time written HH:MM (_CLOCK, as anesthesia_block reads it) as minutes after midnight."""
+    return int(text[:2]) * 60 + int(text[3:])
+
+
+def _review_questions(codes: list[dict], waiting: set, matched: dict[str, list[dict]],
+                      questions: _Questions) -> dict[str, list[str]]:
+    """S2's fourth repair, R4-CLIN-1 (the lead's decision), read only in an anesthesia round: {the label of a waiting
+    line: the texts to ask about it, in order} - what the DX round's fallback asks about a needs_answer row (_questions),
+    since a waiting line is one. ``questions``: the round's questions as the DX reading left them. For each waiting line
+    (_waiting) that no question names by today's naming (its affects, or a line's own "question" text), the question
+    texts the reviews that belong to it (``matched``) write on themselves - in "question", or as a question object in
+    their question_ids - each that is none of the round's questions yet, folded as two questions are one; a text written
+    with an id is one of the checker's questions already (_questions), so only those written without one are ever new.
+    A text the round asks already is left to that question and never folded into it, so every question of the DX round
+    names what it names there (S2's third clinical re-attack, R3-CLIN-3); the line then waits on CPT Studio's own
+    question when no question names it. A missed code has no review that belongs to it. Without this, the second check's
+    question written on a waiting line's own review was never asked - the round counting as one that asked the office
+    nothing, so the never-asked hold sent the line to a person with no question for the office to answer."""
+    asked = set(questions.by_text)
+    out = {}
+    for row in codes:
+        if row['line'] not in waiting or questions.names(row['line'], plain=True):
+            continue
+        texts = [own.text for review in matched.get(row['line'], ()) for own in review['asked']
+                 if _folded(own.text) not in asked]
+        if texts:
+            out[row['line']] = texts
+    return out
+
+
+def _without_held(stored: list[dict], held: set, codes: dict[str, str]) -> list[dict]:
+    """S2's fourth repair, R4-CLIN-2 (the lead's decision), read only in an anesthesia round the never-asked hold holds:
+    the round's questions as stored (``stored``: the DX reading's, built before any line of it moved) without the lines
+    the hold holds for a person (``held``) - a question that named those lines alone is dropped, and one that names
+    another line too keeps that line, its codes those of the lines it keeps - and nothing else: every other question,
+    CPT Studio's own about a D or E line that SECTIONS_UNREAD moved off needs_answer among them, is the DX round's,
+    only its id given again by its place (q1, q2.. in order, as every round's stored ids are). ``codes``: each line's
+    code (_Questions.codes). Reading the questions again from the final statuses, as the hold did before, dropped those
+    too."""
+    out = []
+    for question in stored:
+        lines = [label for label in question['lines'] if label not in held]
+        if question['lines'] and not lines:
+            continue
+        out.append({**question, 'id': f'q{len(out) + 1}', 'lines': lines,
+                    'codes': list(dict.fromkeys(codes[label] for label in lines))})
+    return out
 
 
 def _second_check(shown: Optional[dict], agrees: bool) -> dict:
@@ -1683,6 +3036,7 @@ class _Questions:
             self.by_code.setdefault(_key(self.codes[label]), []).append(label)
         self.entries: list[_Entry] = []
         self.by_text: dict[str, _Entry] = {}
+        self.by_studio: dict[str, _Entry] = {}  # CPT Studio's own questions studio() asked: folded text -> entry
         # whose list -> id (as compared) -> the numbers of the questions carrying it, in the order they were defined
         self.ids: dict[str, dict[str, dict[int, None]]] = {'reader': {}, 'checker': {}}
         self.named_lines: set = set()  # the lines a question names
@@ -1713,6 +3067,28 @@ class _Questions:
             entry = self.by_text[folded] = _Entry(len(self.entries), text, folded, source)
             self.entries.append(entry)
         self._name(entry, lines, plain)
+        return entry
+
+    def studio(self, text: str, lines: list[str]) -> _Entry:
+        """S2's seventh repair, R7-CLIN-2 with R6-CLIN-3 (the lead's D1093, the rulings' Clarification 6; it replaces
+        the sixth repair's apart()), called only by an anesthesia round's waiting rule, for CPT Studio's own question
+        about a waiting line: CPT Studio's own question with this text (folded) - one this rule asked already, or the
+        one the DX round's fallback asked when it stands as CPT Studio's own (its source 'studio') - naming ``lines``
+        too by today's naming, else that question asked now, as CPT Studio's own. CPT Studio's own questions merge
+        only with each other: two waiting lines of one code are named by one question, as before the sixth repair
+        (R7-CLIN-2: the page and the next round show a question's words and codes, never its lines, so two in the
+        same words could not be told apart); it never merges into a question of the reader's or the checker's, a
+        review's own among them, and none of theirs merges into it - one asked here is kept out of ``by_text``, the
+        folded-text index every other question's merge reads, in ``by_studio`` (R6-CLIN-3). Every other question is
+        asked through add() and merges as before, the DX round's fallback among them (Clarification 3)."""
+        folded = _folded(text)
+        entry = self.by_studio.get(folded)
+        if entry is None:
+            entry = self.by_text.get(folded)
+            if entry is None or entry.source != 'studio':
+                entry = self.by_studio[folded] = _Entry(len(self.entries), text, folded, 'studio')
+                self.entries.append(entry)
+        self._name(entry, lines, True)
         return entry
 
     def _name(self, entry: _Entry, lines: list[str], plain: bool):
@@ -1814,7 +3190,8 @@ def _problems(value: object) -> list[str]:
 
 # --- citations: the sections of an answer --------------------------------------------------------------------------
 
-def diagnosis_sections_read(reader_message: object, checker_message: object) -> bool:
+def diagnosis_sections_read(reader_message: object, checker_message: object, *,
+                            taken: Optional[GapLines] = None) -> bool:
     """Whether a round's diagnosis sections can be read exactly (D-X-83; module docstring: Diagnoses): the reader's
     answer and the checker's each read exactly (_sections_read). When either does not, the whole round is unusable for
     its diagnoses - citations files nothing under a D or E line (no partial filing, ever), and combine, given
@@ -1822,36 +3199,45 @@ def diagnosis_sections_read(reader_message: object, checker_message: object) -> 
     exactly (``reader_read``, reader_sections_read), makes it what the round read exactly makes it where that answer
     did not, and sends every other D and E line to needs_review, each with SECTIONS_UNREAD (_unread_status, the lead's
     D-X-134). Read only for a round coded with ICD-10 on (studio.jobs: the round's own mode); release 2's reading never
-    asks it."""
+    asks it. ``taken`` (S2's tenth repair, R10-1; given only in an anesthesia round, round_reads): read past the gaps -
+    a marker naming a line a named gap took away is the gap's (_taken_place); without it every round reads as before."""
     reader_codes = _line_codes(reader_message, 'reader', True)
     return _round_read(reader_message, checker_message, reader_codes,
-                       {**reader_codes, **_line_codes(checker_message, 'checker', True)})
+                       {**reader_codes, **_line_codes(checker_message, 'checker', True)}, taken)
 
 
-def reader_sections_read(reader_message: object) -> bool:
+def reader_sections_read(reader_message: object, *, taken: Optional[GapLines] = None) -> bool:
     """Whether the reader's answer alone reads exactly: _sections_read with the line codes diagnosis_sections_read
     gives it - the reader's half of the round's one answer, read the same way. studio.jobs asks it beside
     diagnosis_sections_read, so that in a round whose diagnosis sections are unread combine can tell a reader's ruling
     read exactly from one that was not (``reader_read``; the lead's D-X-134, refutation clinical-0: _unread_status).
-    Read only for a round coded with ICD-10 on; the marker-like reading is unchanged."""
-    return _sections_read(message_text(reader_message), 'reader', _line_codes(reader_message, 'reader', True))
+    Read only for a round coded with ICD-10 on; the marker-like reading is unchanged. ``taken``: read past the gaps, as
+    diagnosis_sections_read reads it (S2's tenth repair, R10-1)."""
+    return _sections_read(message_text(reader_message), 'reader', _line_codes(reader_message, 'reader', True), taken)
 
 
 def _round_read(reader_message: object, checker_message: object, reader_codes: dict[str, str],
-                every_code: dict[str, str]) -> bool:
+                every_code: dict[str, str], taken: Optional[GapLines] = None) -> bool:
     """diagnosis_sections_read, given each answer's line codes as citations reads them (_line_codes with diagnoses):
-    the one reading both diagnosis_sections_read and citations take."""
-    return (_sections_read(message_text(reader_message), 'reader', reader_codes)
-            and _sections_read(message_text(checker_message), 'checker', every_code))
+    the one reading both diagnosis_sections_read and citations take - with ``taken`` (an anesthesia round, S2's tenth
+    repair, R10-1), past the gaps, alike."""
+    return (_sections_read(message_text(reader_message), 'reader', reader_codes, taken)
+            and _sections_read(message_text(checker_message), 'checker', every_code, taken))
 
 
-def _sections_read(text: str, role: str, codes: dict[str, str]) -> bool:
+def _sections_read(text: str, role: str, codes: dict[str, str], taken: Optional[GapLines] = None) -> bool:
     """Whether one answer's sections read exactly (D-X-83): every marker-like line (_section_like_at) before its final
     answer is one of the answer's own markers for a line it may name, with that line's code, or END, exactly (_place);
     none repeats; their places rise (_SECTION_ORDER: the instructions' order of kinds, each kind's labels rising but
     for the checker's reviews, _SECTIONS_IN_ANY_ORDER; END once and last); and an answer whose last section is a
     diagnosis section ends it with END (_SECTIONS_NEEDING_END). ``codes``: {line: code} of the lines its markers may
-    name (citations')."""
+    name (citations'). ``taken`` (S2's tenth repair, R10-1, the lead's D1105, the rulings' Clarification 9; given only
+    in an anesthesia round): the lines a named gap took away (gap_lines) - a marker that is exactly one of the answer's
+    own, naming such a line, is the gap's, never an unplaced marker, and stands where that line's marker would, so it
+    still repeats nothing and rises (_taken_place); every other line reads as before. S2's eleventh repair, R11-1 (the
+    lead's D1108, the rulings' Clarification 10): in a list a gap broke, such a line is the first item the gap took and
+    every later one (GapLines.takes), a marker no line places naming it the gap's. Without it every answer reads as
+    before."""
     final = final_answer(text)
     limit = final[1] if final is not None else len(text)
     order = _SECTION_ORDER[role]
@@ -1861,6 +3247,8 @@ def _sections_read(text: str, role: str, codes: dict[str, str]) -> bool:
             break
         offset += len(line) + 1
         place = _place(line, role, codes)
+        if place is None and taken is not None:  # S2's tenth repair (R10-1): a marker of a line a named gap took away
+            place = _taken_place(line, role, codes, taken)
         if place is None:
             if _section_like_at(line) is not None:
                 return False  # a marker-like line that is no marker: the sections cannot be read exactly
@@ -1926,6 +3314,29 @@ def _place(line: str, role: str, codes: dict[str, str]) -> Optional[tuple[int, i
             label = found.group(2)
             if label in codes and _key(codes[label]) == read(found.group(3)):
                 return order.index(found.group(1)), int(label[1:])
+            return None
+    return None
+
+
+def _taken_place(line: str, role: str, codes: dict[str, str], taken: GapLines) -> Optional[tuple[int, int]]:
+    """S2's tenth repair, R10-1 (the lead's D1105, the rulings' Clarification 9), read only in an anesthesia round
+    (_sections_read with ``taken``, for a line _place placed nowhere): _place's (kind's place, label's number) for a
+    line that is exactly one of the answer's own markers - its kind's word, a label of that kind's letter and a code,
+    as _place reads them - that no line of ``codes`` places only because a named gap took its line away (``taken``,
+    gap_lines): the marker is the gap's, already named in the problems, and stands where that line's marker would. Its
+    code is not compared: the gap took the line, or the line's code. S2's eleventh repair, R11-1 (the lead's D1108, the
+    rulings' Clarification 10): in a list a gap broke, a marker naming the line of the first item it took or any later
+    one (GapLines.takes) - a line past the list's end, or one that is there with another code, the item having held
+    several lines or pushed the later ones down a place - is the gap's; until then only a label none of ``codes`` held,
+    the taken item's own, was, so the markers of a reply written for the complete answer left its sections unread.
+    Else None - a marker naming a line no gap took, a line before that item among them, cannot be placed, as before (a
+    marker a line places - its label and its code - is _place's, read as before)."""
+    for pattern, marks in ((_MARKER, _ROLE_MARKS[role]), (_DX_MARKER, _DX_ROLE_MARKS[role])):
+        found = pattern.fullmatch(line)
+        if found and marks.get(found.group(1)) == found.group(2)[0]:
+            label = found.group(2)
+            if taken.takes(label):  # S2's eleventh repair (R11-1): whether or not a line holds that label
+                return _SECTION_ORDER[role].index(found.group(1)), int(label[1:])
             return None
     return None
 
@@ -2075,3 +3486,91 @@ def _evidence(value: object) -> list[dict[str, Any]]:
         return []
     return [{'quote': item['quote'], 'page': _int(item.get('page'))} for item in value
             if isinstance(item, dict) and isinstance(item.get('quote'), str)]
+
+
+def anesthesia_block(value: object) -> Optional[dict]:
+    """A line's anesthesia block (the anesthesia build plan, section 5; ruling R1) as read - read only in an anesthesia
+    round (combine and listing with ``anesthesia``) - or None when ``value`` is not one: an object holding no key but
+    ANESTHESIA_FIELDS, kind, provider and mode each one of its values (ANESTHESIA_KINDS, ANESTHESIA_PROVIDERS,
+    ANESTHETIC_MODES), segments a list of {start, stop} objects, each HH:MM, add_on_to a reader line's label (L<n>) or
+    null, date YYYY-MM-DD and a day of the calendar or null, minutes a whole number of zero or more or null (_minutes:
+    a JSON integer, or a string of ASCII digits alone - S2's clinical refutation, S2-CLIN-4), physical_status text that
+    is not blank (as written) or null, and procedure {quote: text that is not blank, page: a whole number of one or more,
+    or null} or null. S2's eighth repair (the lead's D1096, the rulings' Clarification 7): every field is present - a
+    block that lacks one, or a procedure that lacks its page, is no block, never read as null there (it was read as null
+    until then). Lenient as the diagnoses are (D-F-6): it never makes an answer Unreadable, and it converts nothing but
+    minutes written as digits, stored as their whole number - a block that reads is the block as written, every field
+    present; minutes stay minutes and never become units (the plan's settlement a). S2's eleventh repair (R11-3, the
+    lead's D1108, the rulings' Clarification 10): this reading is unchanged, and beside it the gap walk names each field
+    a block leaves out and each value in a shape the form does not give it (form_gaps) - minutes written as digits
+    among them, read here as their number all the same."""
+    if not isinstance(value, dict) or not set(value) <= set(ANESTHESIA_FIELDS):
+        return None
+    if any(field not in value for field in ANESTHESIA_FIELDS):  # S2's eighth repair (D1096): every field the form
+        # gives, null where it may be - an absent field is never read as null
+        return None
+    block = {field: value[field] for field in ANESTHESIA_FIELDS}
+    segments, (minutes_read, minutes) = block['segments'], _minutes(block['minutes'])
+    if not (block['kind'] in ANESTHESIA_KINDS and block['provider'] in ANESTHESIA_PROVIDERS
+            and block['mode'] in ANESTHETIC_MODES
+            and (block['add_on_to'] is None
+                 or isinstance(block['add_on_to'], str) and _LINE_LABEL.fullmatch(block['add_on_to']))
+            and (block['date'] is None or _iso_day(block['date']))
+            and isinstance(segments, list) and all(_segment(item) for item in segments)
+            and minutes_read
+            and (block['physical_status'] is None
+                 or isinstance(block['physical_status'], str) and block['physical_status'].strip())
+            and (block['procedure'] is None or _procedure(block['procedure']))):
+        return None
+    procedure = block['procedure']
+    return {**block, 'segments': [{'start': item['start'], 'stop': item['stop']} for item in segments],
+            'minutes': minutes,
+            'procedure': None if procedure is None else {'quote': procedure['quote'], 'page': procedure.get('page')}}
+
+
+def _minutes(value: object) -> tuple[bool, Optional[int]]:
+    """(whether ``value`` reads as a block's minutes, the minutes as stored): null or absent, read as None; a whole
+    number of zero or more, written as a JSON integer; or the same written as a string of ASCII digits alone - no sign,
+    decimal point, space, separator or unit (S2's clinical refutation, S2-CLIN-4: the texts' shape had shown minutes as
+    text) - stored as its integer, as _units reads a line's units (the module's one _DIGITS). Anything else does not
+    read, as before; nor does a string of more digits than this interpreter converts (int_max_str_digits), which is
+    never raised from here."""
+    if value is None:
+        return True, None
+    if type(value) is int:
+        return value >= 0, value
+    if isinstance(value, str) and _DIGITS.fullmatch(value):
+        try:
+            return True, int(value)
+        except ValueError:
+            return False, None
+    return False, None
+
+
+def _iso_day(value: object) -> bool:
+    """A date written YYYY-MM-DD that is a day of the calendar."""
+    if not isinstance(value, str) or not _ISO_DAY.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _segment(value: object) -> bool:
+    """A segment of anesthesia time: exactly {start, stop}, each HH:MM (whether stop comes after start, and the
+    segments' order, are the holds' - the plan's section 6, built in S5: _times, _block_holds)."""
+    return (isinstance(value, dict) and set(value) == {'start', 'stop'}
+            and all(isinstance(value[key], str) and _CLOCK.fullmatch(value[key]) for key in ('start', 'stop')))
+
+
+def _procedure(value: object) -> bool:
+    """The procedure a code was chosen from: {quote, page}, the quote text that is not blank, the page a whole number
+    of one or more, or null - both present (S2's eighth repair, the lead's D1096: a page that is absent is never read as
+    null)."""
+    if not isinstance(value, dict) or set(value) != {'quote', 'page'}:
+        return False
+    page = value['page']
+    return (isinstance(value.get('quote'), str) and bool(value['quote'].strip())
+            and (page is None or type(page) is int and page >= 1))
