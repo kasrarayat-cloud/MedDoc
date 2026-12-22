@@ -921,7 +921,7 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 - Neither is offered, and both answer `409 "Whether the last coding finished is not known yet. It can run again once
   it has been checked."`, while a request of the round may have reached the coding service with its outcome unknown
   and no platform operator has reconciled it.
-- D572, the specialty check: before a document's first coding, two Fable reads (and a referee when they disagree)
+- D572, the specialty check: before a document's first coding, two reads (and a referee when they disagree)
   decide whether it is the work of one of the practice's specialties. A document it stops reads `other_specialty`;
   its `progress.error.text` is the stop's sentence and, when the check verified the words of another specialty's care
   in the document, `The document says: «...» (page n).` Its `retry` is **Code it**: offered (`can_retry`) to an owner

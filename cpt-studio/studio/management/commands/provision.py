@@ -4,8 +4,9 @@ The specialties (owner directions of 2026-10-23, 2026-11-22, 2026-12-03, 2026-12
 D558, D960 and D1120): Gastroenterology, Neurosurgery, Orthopedic Surgery, Vascular surgery (vein), Bariatrics (weight
 loss), Ophthalmology (eyes) and Anesthesia, each a workspace category. A workspace's specialty is a label - the page
 and the PDF report show it - and the coder's requests never name it (an anesthesia round is sent anesthesia's own
-texts, below): the same coders code every specialty, with no engine, code list or routing (D358); which model each
-step asks is the installation's own setting (settings.CODER_MODEL and MODEL_*). The specialty check (D572;
+texts, below): the same reader and checker code every specialty, with no engine, code list or routing (D358); which
+model each step asks, an anesthesia round's among them, is the installation's own setting (settings.CODER_MODEL and
+MODEL_*). The specialty check (D572;
 studio.specialty.gate, ARCHITECTURE.md 5.3a) does read it on the coding path: before a document's first coding it
 reads the practice's specialties, to stop a document that is not the practice's own. Release 3's features read it
 too (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to tell whether release 3's two

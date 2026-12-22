@@ -15,11 +15,11 @@ run the next. Nothing here was executed by the session that wrote it.
 | image | `cpt-studio:<sha12>`, built from `git archive <revision> cpt-studio/`, label `org.opencontainers.image.revision=<revision>` |
 | database | container `cpt-studio-db` (postgres 17.11, pinned by digest), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory and memory + swap equal, its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
 | web | container `cpt-studio-web`, gunicorn: four sync processes forked from one master that has loaded and warmed the application, in 1 GiB of memory without swap (memory and memory + swap equal), each keeping its own database connection (release 2, R2-5 to R2-7; **Known limits**); read-only root, uid 10150, `127.0.0.1:9150` or `127.0.0.1:9151` → 8000: a fresh host starts on 9150, and each install after it starts the incoming web `cpt-studio-web-next` on the other port and switches to it (blue/green, **app**), so the port alternates |
-| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 70 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; release 3's document search adds two more sends to that stage, which a worker asked to stop never starts (it reads its stopping flag before each, ruling D-X-57), so the bound is what a parked worker can still run, and the stale sweep's threshold for a running coding job, `studio.jobs.CODE_STALE_SECONDS`, is never below it (release 3 raises it for a round's four sends, D-F-20); a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the Fable coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
+| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 70 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; release 3's document search adds two more sends to that stage, which a worker asked to stop never starts (it reads its stopping flag before each, ruling D-X-57), so the bound is what a parked worker can still run, and the stale sweep's threshold for a running coding job, `studio.jobs.CODE_STALE_SECONDS`, is never below it (release 3 raises it for a round's four sends, D-F-20); a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
 | network | `cpt-studio-net` (bridge). Web and worker reach the database as `cpt-studio-db:5432` |
 | files | volume `cpt-studio-files` at `/var/lib/cpt-studio` (originals, reference copies) |
 | secrets | `/etc/cpt-studio/` root 0700: `app.env`, `db.env` (root 0600), `initial-credentials.json` (root 0600), `operator-enrolment.json` (root 0600, the platform operator's single-use setup code, valid 30 minutes: **operators** and **manage**; release 1, A6). No operator password is written to a file: an `operator-credentials.json` an earlier install wrote is left untouched, and deleting it is the owner's decision (D12). The Fable coding build (DECISIONS D351-D353) neither reads Corti's source nor writes Corti's copy: a `corti-credentials.env` an earlier install wrote is left as it is, and only a `switch-back` to an earlier pair given `--provider-mode live` mounts it |
-| coding credential | the Fable coder's (Claude Fable 5.2; CPT Studio's existing Anthropic credential): `/etc/cpt-studio/anthropic-credentials.env`, 10150:10150 0400, copied from `/etc/cpt-studio-provider-sources/anthropic.env` (root 0600 in a root 0700 directory, `ANTHROPIC_API_KEY` and an optional `ANTHROPIC_WORKSPACE_ID`) when the owner placed it; never part of the two-file set above. The only credentials file an `app` requires (`--coding-mode live`) or mounts: read-only into the WORKER alone at `/run/cpt-studio/anthropic-credentials.env` (the web is given the mode and the path, never the file); no access check. Astra's `openai.env` is no longer read or copied; an `openai-credentials.env` an earlier install wrote is left as it is, for a `switch-back` to an earlier pair that runs Astra. An earlier `/etc/cpt-studio/gemini.env` is no longer copied or mounted: it is left untouched and reported (`preflight`, `secrets`), deleting it being the owner's decision |
+| coding credential | the coder's (every model of **The model of each coding send**; CPT Studio's existing Anthropic credential): `/etc/cpt-studio/anthropic-credentials.env`, 10150:10150 0400, copied from `/etc/cpt-studio-provider-sources/anthropic.env` (root 0600 in a root 0700 directory, `ANTHROPIC_API_KEY` and an optional `ANTHROPIC_WORKSPACE_ID`) when the owner placed it; never part of the two-file set above. The only credentials file an `app` requires (`--coding-mode live`) or mounts: read-only into the WORKER alone at `/run/cpt-studio/anthropic-credentials.env` (the web is given the mode and the path, never the file); no access check. Astra's `openai.env` is no longer read or copied; an `openai-credentials.env` an earlier install wrote is left as it is, for a `switch-back` to an earlier pair that runs Astra. An earlier `/etc/cpt-studio/gemini.env` is no longer copied or mounted: it is left untouched and reported (`preflight`, `secrets`), deleting it being the owner's decision |
 | passages | the CMS passage files the revision commits under `studio/reference/data/`, imported into `PassageSource`/`ReferencePassage` |
 | agent login | `/home/claude/.cpt-studio/agent-credentials.json` (0600, agent account only) - only when `provision` is given `--agent-username` (release 1, A6: a review agent is opt-in) |
 | operator accounts | `platform-operator` (human) alone (release 1, A6): no workspace membership, an operator grant (`manage grant_operator` with `--by`, `--review-by` and the declaration as `--authorization-ref`), an unusable password until its holder sets one with the setup code on admin.quillmd.com. No automated account is an operator: `ops-agent` (an earlier install's) is revoked by a ruled act, and its login file is left untouched - deleting it is the owner's decision (D11) |
@@ -361,7 +361,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   anything until a healthy converter of this revision runs (`run --phase
   converter first`), and a `switch-back` to a revision that has the converter
   refuses until one runs; an older revision's pair never uses it.
-- **app** (live mode) first checks the Fable coder's credentials
+- **app** (live mode) first checks the coder's credentials
   (`--coding-mode live`) before anything changes: its copy in `/etc/cpt-studio/` must be
   the 10150:10150 0400 file the secrets phase writes (a missing source leaves
   none, and the coder can then only be installed disabled), and the
@@ -1463,7 +1463,7 @@ worker starts with one; which of the five each send is given is held by the test
 | `reader` - the first reading of a document's own round | `CPT_STUDIO_MODEL_READER` | `claude-opus-5-6` |
 | `checker` - its independent second reading | `CPT_STUDIO_MODEL_CHECKER` | `claude-opus-5-6` |
 | `quote_check` - the quotes on pages with no text | `CPT_STUDIO_MODEL_QUOTE_CHECK` | `claude-opus-5-6` |
-| `specialty_check` | `CPT_STUDIO_MODEL_SPECIALTY` | `claude-fable-5-2`: no document of another specialty was tried |
+| `specialty_check` - before a document's first coding, in every practice | `CPT_STUDIO_MODEL_SPECIALTY` | `claude-opus-5-6` (D1269) |
 | `anesthesia_rounds` - an anesthesia round's reader, checker and quote check | `CPT_STUDIO_MODEL_ANESTHESIA` | `claude-fable-5-2`: not tried |
 | `answered_rounds` - the reader and the checker of a round made after the practice answered a question or corrected the date of service | `CPT_STUDIO_MODEL_ANSWERED` | `claude-fable-5-2`: not tried |
 | `date_reads` - the bulk upload's | `CPT_STUDIO_MODEL_DATE` | `claude-fable-5-2`: not tried |
@@ -1489,14 +1489,16 @@ gave the earlier pair, from B2 on.
   person, never change a code. A paid reading of the same quotes is reused, whichever
   model made it.
 - A document a person sends on with **Code it**, after the specialty check stopped it,
-  is coded as the practice's own, so on `claude-opus-5-6`, whatever it holds.
+  is coded as the practice's own, whatever it holds: on `claude-opus-5-6`, or in an
+  anesthesia practice on `claude-fable-5-2`.
 - A send that stays on `claude-fable-5-2` reserves up to 14% more than release 4.8's
   did: its one possible second attempt is reserved at the dearest model that may serve
-  it. A document whose earlier rounds Claude Fable 5.2 also read (coded before the
-  install, or an anesthesia record) can meet its ceiling in an answered round that
-  release 4.8 would have finished: from some 338,000 tokens in the first answered
-  round, 231,000 in the second and 170,000 in the third (release 4.8: 384,000,
-  260,000 and 191,000).
+  it. A document can so meet its ceiling where release 4.8 would have finished it (each
+  figure at 10,000 output tokens a reading): an anesthesia record in its first round
+  from some 576,000 tokens (release 4.8: 672,000), and one whose earlier rounds Claude
+  Fable 5.2 also read (coded before the install, or an anesthesia record) from some
+  338,000 tokens in the first answered round, 231,000 in the second and 170,000 in the
+  third (release 4.8: 384,000, 260,000 and 191,000).
 - A stored run that a fallback model served is priced at that model's own rates, where
   release 4.8 priced it at Fable's. Every other stored run keeps its cost.
 
@@ -1509,8 +1511,14 @@ the nine, so it codes every round on `claude-fable-5-2`, whatever its receipt sa
 was given. It prices every stored run at that model's rates, so a run Claude Opus 5.6
 made reads there at twice its cost: a document's ceiling is reached sooner, never
 later. A round stopped between its reader and its checker is finished there with a
-Fable checker beside the Opus reader. It does not look for a quote check paid on
-another model, so a later round there buys that one again on `claude-fable-5-2`.
+Fable checker beside the Opus reader. It does not look for a quote check, or a read of
+the specialty check, paid on another model, so a later pass there buys that one again
+on `claude-fable-5-2`.
+
+**A `switch-back` to release 4.9** gives that pair the nine this installer holds, so
+its specialty check stays on `claude-opus-5-6`: to move that back too, change its line
+and run `app`. Release 4.9 finds a paid quote check whichever model made it, and a paid
+read of the specialty check only under the model it asks now.
 
 ## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
 

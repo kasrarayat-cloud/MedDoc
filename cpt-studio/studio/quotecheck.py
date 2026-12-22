@@ -38,12 +38,10 @@ and fixed words only ("Events carry ids and counts, never note text"). The switc
 default so every pin holds on every head (R47-7; the installer writes on); its effort settings.QUOTE_CHECK_EFFORT."""
 from __future__ import annotations
 
-import hashlib
 import logging
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db.models import Case, IntegerField, Value, When
 
 from . import audit, customer, jobs, models, pagecheck
 from .fable import BUSY, FAILED, UNAVAILABLE, UNKNOWN, UNREADABLE
@@ -112,41 +110,6 @@ def _quotes(row) -> list:
             if isinstance(item, dict) and isinstance(item.get('quote'), str) and item['quote'].strip()]
 
 
-def identity(request, model: str) -> str:
-    """The sha256 ``request`` has when it is sent to ``model``: the output limit and the fallback parameters are the
-    model's own (studio.fable.client.build_request; claude-haiku-5-5 has no fallbacks), everything else is as it is."""
-    from .fable import catalog, client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
-    own = {'model', 'max_tokens', *fable_client.fallback_params(request.stored['model'])}
-    body = {**{key: value for key, value in request.stored.items() if key not in own}, 'model': model,
-            'max_tokens': min(fable_client.MAX_TOKENS, catalog.current(model).max_output),
-            **fable_client.fallback_params(model)}
-    return hashlib.sha256(fable_client.canonical(body)).hexdigest()
-
-
-def _kept(round_, request):
-    """The run of the check on the round's revision made for exactly this request, whichever model it was sent to (its
-    sha256 under each model a send may name): the newest that answered, and the newest of any state when none did - one
-    statement, on the revision's foreign-key index (the specialty check's _kept). A Resume, a requeue and a later round
-    asking about the same quotes on the same pages reuse it, and an install between the two that moves the check to
-    another model buys no second reading and sends none again that may have been billed (the refutation's A3 and B-1,
-    D1260). An answer paid for is never hidden by a later send of the same request that failed - the release before
-    this one asks again on its own model after a switch-back (D1265)."""
-    same = [identity(request, model) for model in settings.CODER_MODELS]
-    answered = Case(When(state=Run.SUCCEEDED, then=Value(0)), default=Value(1), output_field=IntegerField())
-    return (Run.objects.filter(revision_id=round_.revision_id, purpose=PURPOSE, request_sha256__in=same)
-            .order_by(answered, '-created_at', '-pk').first())
-
-
-def _never_again(run) -> bool:
-    """Whether ``run`` may have been billed with no usable answer, so it is never sent again: an unknown outcome no
-    operator reconciled, one still marked sending, or a failure that answered with usage (the specialty check's)."""
-    if run.state == Run.UNKNOWN:
-        return run.reconciled_at is None
-    if run.state == Run.SENDING:
-        return True
-    return run.state == Run.FAILED and bool(run.sent) and bool(run.usage)
-
-
 def _run_why(run) -> str:
     """Why a run that did not succeed gives no reading: its own failure kind, else its state's (the answer step's
     reading of a run, never studio.jobs._settled, which fails the round)."""
@@ -161,10 +124,10 @@ def _reading(job, round_, document, coder, sent) -> tuple:
     been billed never sent again, else - unless the worker is stopping - one send through studio.jobs._send."""
     request = fable_quotecheck.request(document, sent=sent, effort=settings.QUOTE_CHECK_EFFORT,
                                        model=jobs.round_model(round_, 'MODEL_QUOTE_CHECK'))
-    kept = _kept(round_, request)
+    kept = jobs.kept_check(round_, PURPOSE, request)
     if kept is not None and kept.state == Run.SUCCEEDED:
         run = kept
-    elif kept is not None and _never_again(kept):
+    elif kept is not None and jobs.never_again(kept):
         return {}, _run_why(kept)
     else:
         if jobs.worker_stopping():  # D-X-57: a parked worker never starts the check's send
