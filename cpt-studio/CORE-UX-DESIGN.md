@@ -562,8 +562,8 @@ apart from the page script.
 - **A quote the page's text does not hold, placed by the second reading** (release 5.1, R51-3 and R51-4; the code is
   `isPlace`, `placeQuote` and `placeBox`). A scan, or words drawn as an image, gives the matcher nothing to find. Where the
   quote's exact words are not found and the second reading of the page image gave the quote's place
-  (`page_note.places`, beside its `reads`: left, top, right, bottom in whole thousandths of the page as shown, from its
-  top left corner; anything else is no place), a box is painted there, on the quote's own page and no other: 4
+  (`page_note.places`, beside a read that found the quote: left, top, right, bottom in whole thousandths of the page as
+  shown, from its top left corner; anything else is no place), a box is painted there, on the quote's own page and no other: 4
   thousandths wider on each side, inside the page, a light fill under the drawing with an outline, so it covers no word.
   It takes no pointer and is hidden from assistive technology; the note says it, and whose the mark is: "Marked on page
   N, where the second reading of the page image found this quote. The mark is that reading's, not a match to the file."

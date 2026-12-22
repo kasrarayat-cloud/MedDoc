@@ -1375,8 +1375,9 @@ def _quoted(row, index) -> tuple:
     """(quotes(), quote_reads(), quote_verbatim(), places) of one line, in one loop: each shown quote once, beside it
     the worst answer of the evidence quotes merged into it (none for a cited line or a line with no reading), whether it
     is shown as stored by the owner's rule (the decision of the first quote merged into it, whose words are the ones
-    shown) and, release 5.1 (R51-2), the first place among those quotes (_reading_places; None for none, and no list
-    where there are no answers).
+    shown) and, release 5.1 (R51-2), the first place among those quotes (_reading_places) - None for none, and where the
+    worst answer did not find the quote, so no place stands beside "not on the page" - and no list where there are no
+    answers.
     R47B-CLIN-1 (the lead's D1095): no answers either for a line one of whose quotes the vendor-name filter (shown)
     rewrote - "organ of Corti" is shown "organ of the system" - for the reading read the stored words, never the shown
     ones: such a line's quotes carry no reading and its note is the one a line with no reading has
@@ -1407,6 +1408,7 @@ def _quoted(row, index) -> tuple:
         elif answers is not None:
             reads[seen[key]] = fable_quotecheck.worst(reads[seen[key]], answer)
             places[seen[key]] = places[seen[key]] or where.get(position)
+    places = [place if read in fable_quotecheck.ON_THE_PAGE else None for place, read in zip(places, reads)]
     return out, (reads if answers is not None else None), written, (places if answers is not None else None)
 
 

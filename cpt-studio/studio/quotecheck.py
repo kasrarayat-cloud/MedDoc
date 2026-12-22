@@ -72,6 +72,7 @@ STOPPED = 'stopped'  # a member's Stop, seen before the send
 STOPPING = 'stopping'  # the worker was asked to stop (D-X-57)
 UNSENT = 'unsent'  # no quote of the check could be sent (each over QUOTE_CHARS, past QUOTES_MAX, or not carried)
 ERROR = 'error'  # an exception inside the step (logged by its class)
+UNLOOKED = pagecheck.UNLOOKED  # release 5.1 (R51-6): the page check never looked at a page the quotes name
 REPLY = fable_quotecheck.REPLY
 
 
@@ -108,6 +109,16 @@ def in_check(row, index, page_facts) -> bool:
     if not isinstance(row, dict) or row.get('status') not in DECIDABLE or not isinstance(row.get('line'), str):
         return False
     return pagecheck.reads_again(page_facts, customer.quotes(row, index), customer.cited(row, index))
+
+
+def unlooked(row, index, page_facts) -> bool:
+    """Release 5.1 (R51-6): whether ``row`` is a ready line with no citation whose quotes name a page the page check
+    never looked at (studio.pagecheck.looked_at). Nothing says whether such a page is a scan, so nothing has read those
+    quotes again: a person must."""
+    if not isinstance(row, dict) or row.get('status') != READY or not isinstance(row.get('line'), str):
+        return False
+    shown = customer.quotes(row, index)
+    return bool(shown) and not customer.cited(row, index) and not pagecheck.looked_at(page_facts, shown)
 
 
 def _quotes(row) -> list:
@@ -189,20 +200,34 @@ def step(job, round_, document, coder, combined: dict, found: dict, citations) -
         return combined, found
     try:
         page_facts = getattr(round_, 'page_facts', None)
-        readable = pagecheck.readable(page_facts)
-        if readable is None or not readable['ok']:
-            return combined, found  # a text file, a paste, no page check, or one that did not run: release 4.6's notes
+        if document.kind not in jobs.PAGE_CHECKED_KINDS:
+            return combined, found  # a text file or a paste: it has no pages, and release 4.6's notes stand
         index = customer.citations_index(citations, page_facts)  # R51-1: none on a page with no text of its own
         codes = list(combined.get('codes') or [])
         diagnoses = list(found.get('diagnoses') or []) if isinstance(found, dict) else []
         chosen = [(name, position) for name, rows in (('codes', codes), ('diagnoses', diagnoses))
                   for position, row in enumerate(rows) if in_check(row, index, page_facts)]
+        waiting = [(name, position) for name, rows in (('codes', codes), ('diagnoses', diagnoses))
+                   for position, row in enumerate(rows) if unlooked(row, index, page_facts)]
     except Exception as exc:  # noqa: BLE001 - logged; the lines keep release 4.6's notes, the round goes on
         log.error('the quote check could not choose its lines for round %s (%s)', round_.pk, type(exc).__name__)
         return combined, found
-    if not chosen:
+    if not chosen and not waiting:
         return combined, found
     rows = {'codes': codes, 'diagnoses': diagnoses}
+    if waiting:  # nothing is sent for them: each waits for a person
+        for name, position in waiting:
+            rows[name][position] = _attached(rows[name][position], {}, UNLOOKED, {})
+        _audit(job, round_, waiting, rows, {}, {}, UNLOOKED)
+    if chosen:
+        _read_again(job, round_, document, coder, rows, chosen)
+    return ({**combined, 'codes': rows['codes']},
+            {**found, 'diagnoses': rows['diagnoses']} if isinstance(found, dict) and 'diagnoses' in found else found)
+
+
+def _read_again(job, round_, document, coder, rows, chosen):
+    """The one reading of the quotes of ``chosen`` ([(rows' key, position)]), attached to their rows in ``rows``, and its
+    audit."""
     quotes = [(text, page) for name, position in chosen for _at, text, page in _quotes(rows[name][position])]
     sent, ids = fable_quotecheck.items(quotes)
     answers, why, places = {}, UNSENT, {}
@@ -219,8 +244,6 @@ def step(job, round_, document, coder, combined: dict, found: dict, citations) -
     for name, position in chosen:
         rows[name][position] = _attached(rows[name][position], answers, why, places)
     _audit(job, round_, chosen, rows, ids, answers, why)
-    return ({**combined, 'codes': rows['codes']},
-            {**found, 'diagnoses': rows['diagnoses']} if isinstance(found, dict) and 'diagnoses' in found else found)
 
 
 def _audit(job, round_, chosen, rows, ids, answers, why):

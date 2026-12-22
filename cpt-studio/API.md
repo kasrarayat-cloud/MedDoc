@@ -727,10 +727,16 @@ citation is then an uncited one everywhere above: it shows the coding review's o
 read again. A line also cited on another page keeps that citation alone and stays cited (a known limit). A PDF stored
 before that printed such a passage is listed earlier and made again on its next request, once.
 - `page_note` may add `places`, beside a list of `reads` only and only where the second reading found at least one of
-  the line's quotes: one entry per quote, in their order - null, or `[left, top, right, bottom]`, the box where that
+  the line's quotes: one entry per quote, in their order - null (always, beside an answer that did not find it), or
+  `[left, top, right, bottom]`, the box where that
   reading found the quote on its page, in whole numbers from 0 to 1000: thousandths of the page's width and height from
   the top left corner of the page as it is shown. It is that reading's place, never a match with the file, and it
   decides nothing: `reads`, `text`, the statuses and the reports are the same with or without it (R51-2, R51-3).
+- A ready line with no citation, one of whose quotes comes from a page the page check never looked at (no check that ran, a
+  page it could not read or did not reach, or no page named while one was left out), is shown `needs_review`, `reads` null
+  and `text` "The quotes for this code were not matched to the file word for word, and CPT Studio could not look at the
+  pages they come from. This code waits for your review: compare the quotes with the document before approving." (R51-6).
+  A text file or a paste, which has no pages, is as before.
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the

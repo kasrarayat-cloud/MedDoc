@@ -1217,7 +1217,7 @@ function quotesOf(code) {
   const note = record(code?.page_note), reads = list(note.reads), places = list(note.places);
   return list(code?.quotes).map((quote, index) => [quote, reads[index], places[index]]).filter(([quote]) => objects([quote]).length && text(quote.text))
     .map(([quote, read, place]) => ({ text: text(quote.text), page: quotePage(quote),
-      ...(readWords(read) ? { read, ...(isPlace(place) ? { place } : {}) } : {}) }));
+      ...(readWords(read) ? { read, ...(PLACE_READS.includes(read) && isPlace(place) ? { place } : {}) } : {}) }));
 }
 
 // Release 4.7: a quote's second reading of the page image (page_note.reads), in pagecheck.py's words (a pinned copy).
@@ -1227,8 +1227,10 @@ function readWords(read) {
   return typeof read === 'string' && Object.hasOwn(READ_WORDS, read) ? `${READ_PREFIX}${READ_WORDS[read]}` : '';
 }
 
-// Release 5.1 (R51-3): where that reading found the quote (page_note.places): [left, top, right, bottom], whole
+// Release 5.1 (R51-3): where that reading found the quote (page_note.places, beside the two answers that say it did):
+// [left, top, right, bottom], whole
 // thousandths of the page as shown from its top left corner, at most half the page tall. Anything else is no place.
+const PLACE_READS = ['as_written', 'other_words'];
 function isPlace(value) {
   const edges = list(value), [left, top, right, bottom] = edges;
   return edges.length === 4 && edges.every(Number.isInteger) && left >= 0 && left < right && right <= 1000

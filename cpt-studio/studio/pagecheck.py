@@ -773,6 +773,21 @@ def no_text_pages(stored) -> frozenset:
     return frozenset(n for n, facts in found['page'].items() if set(facts['kinds']) & set(NO_TEXT_KINDS))
 
 
+def looked_at(stored, quotes) -> bool:
+    """Release 5.1 (R51-6): whether the page check looked at every page these quotes come from: False with no check, or
+    one that did not run; and where it left pages out (unread, or past the last it reached), False for a quote on one of
+    them and for a quote that names no page of the file, which may come from one."""
+    found = readable(stored)
+    if found is None or not found['ok']:
+        return False
+    if not found['unread'] and found['beyond'] is None:
+        return True
+    first, last = found['beyond'] or (1, 0)
+    pages = [_page_number(item.get('page') if isinstance(item, dict) else None) for item in quotes]
+    return all(n is not None and n <= found['pages'] and n not in found['unread'] and not first <= n <= last
+               for n in pages)
+
+
 def reads_again(stored, quotes, cited: bool) -> bool:
     """Release 4.7 (R47-3): whether a line's quotes are read again from the page images (studio.quotecheck) - the one
     predicate the quote check's step (studio.quotecheck.in_check) and every surface (studio.customer.page_note) read.
@@ -818,6 +833,11 @@ READ_NONE = ('CPT Studio could not make its second reading of the page image thi
              'are not checked.')
 READ_HELD = ' This {noun} waits for your review: compare {what} with {pages} before approving.'
 READ_COMPARE = ' Compare {what} with {pages} before approving.'
+# release 5.1 (R51-6): the note of a line held because the page check never looked at its quotes' pages (looked_at)
+UNLOOKED = 'unlooked'  # its stored reading's why (studio.quotecheck)
+NOTE_UNLOOKED = ('The quotes for this {noun} were not matched to the file word for word, and CPT Studio could not look at '
+                 'the pages they come from. This {noun} waits for your review: compare the quotes with the document '
+                 'before approving.')
 READ_ON_PAGE = ('as_written', 'other_words')  # studio.fable.quotecheck.ON_THE_PAGE: "in other words" counts as on it
 
 
@@ -826,10 +846,13 @@ def note(stored, quotes, cited: bool, noun: str = 'code', reads=None, why: str =
     'reads': None; or, for a line with a reading (``reads``: one answer word per shown quote, studio.customer.quote_reads)
     whose quotes reads_again reads again, the second reading's note (reading_note) with 'reads'. None for a line with no
     note. ``why``: why the reading was not made ('' when it was); ``held``: whether the reading moved the line to
-    needs_review."""
+    needs_review. Release 5.1 (R51-6): an uncited line held because no check looked at its pages (UNLOOKED) says so and
+    that it waits, in line_note's place (NOTE_UNLOOKED)."""
     if reads is not None and reads_again(stored, quotes, cited) and len(reads) == len(quotes):
         return reading_note(stored, quotes, noun, reads, why=why, held=held)
     found = line_note(stored, quotes, cited, noun)
+    if found is not None and held and why == UNLOOKED and not cited:
+        found = {**found, 'text': NOTE_UNLOOKED.format(noun=noun if noun in NOUNS else NOUNS[0])}
     return None if found is None else {**found, 'reads': None}
 
 

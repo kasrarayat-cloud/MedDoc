@@ -2265,6 +2265,11 @@ def _page_check(round_, document):
             _update_round(round_, page_facts=found)
     except Exception as exc:  # noqa: BLE001 - never the round's failure: its class only (a message can quote a row)
         log.error('round %s: its pages were not checked (%s)', round_.pk, type(exc).__name__)
+        try:  # release 5.1 (R51-6): said, so the page never reads as a round coded before there was a check
+            with transaction.atomic():
+                _update_round(round_, page_facts=pagecheck.record({'ok': False, 'error': pagecheck.FAILED}, document.sha256))
+        except Exception as again:  # noqa: BLE001 - the same rule
+            log.error('round %s: nor could that be recorded (%s)', round_.pk, type(again).__name__)
 
 
 def _reused_page_facts(round_, sha256):

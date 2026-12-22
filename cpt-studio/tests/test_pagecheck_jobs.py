@@ -239,7 +239,8 @@ class FailureTests(PageCheckCase):
         with mock.patch.object(pagecheck, 'facts', side_effect=RuntimeError('a word from the file: QUOKKA')), \
                 self.assertLogs('studio.jobs', level='ERROR') as logs:
             round_, fake = self.code()
-        self.assertEqual((round_.state, round_.page_facts), (Round.DONE, None))
+        # release 5.1 (R51-6): stored as not checked, so the page never reads as a round coded before there was a check
+        self.assertEqual((round_.state, round_.page_facts['ok'], round_.page_facts['error']), (Round.DONE, False, 'failed'))
         self.assertEqual(fake.roles(), ['reader', 'checker'])
         self.assertEqual(len(logs.output), 1)
         self.assertIn('its pages were not checked (RuntimeError)', logs.output[0])

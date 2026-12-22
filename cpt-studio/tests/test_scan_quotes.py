@@ -363,10 +363,15 @@ class ServedPlaceTests(SimpleTestCase):
         for answers, places, expected in (
                 (('as_written', 'other_words', 'as_written'), [BOX, LOWER, None], [BOX, None]),  # both: the first
                 (('as_written', 'other_words', 'as_written'), [None, LOWER, None], [LOWER, None]),
-                (('not_on_page', 'other_words', 'as_written'), [BOX, LOWER, BOX], [LOWER, BOX]),  # the first not found
+                # one of the two was not found: the passage reads as the worst of them, and has no place beside that
+                (('not_on_page', 'other_words', 'as_written'), [BOX, LOWER, BOX], [None, BOX]),
+                (('as_written', 'not_on_page', 'as_written'), [BOX, LOWER, BOX], [None, BOX]),
+                (('as_written', 'not_read', 'as_written'), [BOX, None, BOX], [None, BOX]),
                 (('not_on_page', 'unreadable', 'as_written'), [BOX, LOWER, LOWER], [None, LOWER])):
             with self.subTest(answers=answers, places=places):
                 note = self.note(row(again, reading(*answers, places=places)))
+                self.assertTrue(all(place is None or read in ('as_written', 'other_words')
+                                    for place, read in zip(note['places'], note['reads'])))
                 self.assertEqual((len(note['reads']), note['places']), (2, expected))
                 self.assertEqual({key: value for key, value in note.items() if key != 'places'},
                                  self.note(row(again, reading(*answers))))  # the note itself never moves

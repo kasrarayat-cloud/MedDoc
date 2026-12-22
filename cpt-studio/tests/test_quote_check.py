@@ -513,7 +513,7 @@ class DiagnosisTests(SimpleTestCase):
         with override_settings(QUOTE_CHECK='on'), \
                 mock.patch.object(quotecheck, '_reading', return_value=({'Q1': 'not_on_page'}, '', {})) as reading, \
                 mock.patch.object(quotecheck, '_audit'):
-            combined, found = quotecheck.step(None, round_, None, None, {'codes': codes, 'questions': []},
+            combined, found = quotecheck.step(None, round_, SimpleNamespace(kind='pdf'), None, {'codes': codes, 'questions': []},
                                               {'diagnoses': diagnoses, 'diagnosis_reference': {}}, {})
         sent = reading.call_args.args[4]
         self.assertEqual(sent, [{'id': 'Q1', 'page': 1, 'quotation': Q2}])

@@ -457,7 +457,8 @@ the check (such a report is release 4.4's, so none goes stale at the install). T
 `pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and diagnosis's
 `page_note`); the page, the PDF report (the check's sentences, and a noted quote's short words) and the console print
 them as given. A failure of the check is logged by its class name and never fails, stops or holds the round past its own
-limits. Release 4.6 (R46-6; the owner's D1070) words every sentence plainly - "a scan or photo of a page" for a picture
+limits (since release 5.1 it is also stored as not checked, and a line may wait for a person because of it: R51-6,
+below). Release 4.6 (R46-6; the owner's D1070) words every sentence plainly - "a scan or photo of a page" for a picture
 page, "its words are an image" for drawn text, "matched to the file" said only of what the API cited (a hidden text
 layer) or could not cite - with every action and placeholder kept; the document viewer's note on a page with no text
 to search reads the same check (`document.page_check`'s warnings: their kinds and pages) instead of guessing.
@@ -524,10 +525,19 @@ not run, or a citation with no page. A PDF's state marks a round with one left o
 stored before is made again once. The quote check also asks where each quote is: "box", whole thousandths of the page
 as it is shown, read by `studio.fable.quotecheck.place` - at most half the page tall, else no place - and kept as
 `page_reading.places` beside the answers (`'v'` stays 1; an earlier record has none), served as `page_note.places` for
-the viewer to mark. A place decides nothing: it is read apart from the answers and after the hold, and no status,
+the viewer to mark (a passage merged from several quotes has one only where the worst of their answers found it). A
+place decides nothing: it is read apart from the answers and after the hold, and no status,
 sentence, report, report's mark or audit row changes with one; the console counts places and prints none. The
 instruction's new words make the check another request, so a reading paid for before is not reused: a later pass of its
 round sends it once more.
+R51-6: a page the page check never looked at may be a scan, and then nothing has read its quotes again. So a ready line
+with no citation, one of whose quotes comes from such a page (`pagecheck.looked_at`: no check, one that did not run, a page
+unread or past the last one reached, or no page named while one was left out), moves to needs_review with `page_reading`'s
+why `unlooked`: nothing is sent for it, `quotes.checked` records it with that reason, and its note says so
+(`pagecheck.NOTE_UNLOOKED`). A text file or a paste has no pages and is as before. A check that could not be made or stored
+is stored as not checked ('failed'), so the page never reads as a round coded before there was a check; when even that
+cannot be stored, the line waits all the same. A line with a citation is not held, though on a scan nobody looked at the
+citation may be a fax line: the document's own "not checked" sentence stands over every code (a known limit).
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line

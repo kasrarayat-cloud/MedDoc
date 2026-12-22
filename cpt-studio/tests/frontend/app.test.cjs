@@ -12715,8 +12715,11 @@ test('R51-3: a quote\'s place is four whole thousandths of the page in order, at
   for (const reads of [undefined, null, [], [null], ['found']]) {
     assert.deepEqual(app.quotesOf({ quotes: [quote], page_note: { reads, places: [place] } }), [quote], String(JSON.stringify(reads)));
   }
-  // quotes merged into one show the worst answer and take the first place found (the contract): it stands beside any answer
-  for (const answer of Object.keys(app.READ_WORDS)) assert.deepEqual(of([place], [answer]), [{ ...quote, read: answer, place }], answer);
+  // beside an answer that did not find the quote there is no place (the server sends none), so "not on the page" never
+  // stands beside a mark
+  for (const answer of Object.keys(app.READ_WORDS)) {
+    assert.deepEqual(of([place], [answer]), [{ ...quote, read: answer, ...(['as_written', 'other_words'].includes(answer) ? { place } : {}) }], answer);
+  }
   // aligned with the served quotes: one the page does not show keeps its turn
   assert.deepEqual(app.quotesOf({ quotes: [{ text: ' ', page: 1 }, quote, quote], page_note: { reads: ['as_written', 'other_words', 'not_on_page'], places: [[1, 2, 3, 4], [5, 6, 7, 8], null] } }),
     [{ ...quote, read: 'other_words', place: [5, 6, 7, 8] }, { ...quote, read: 'not_on_page' }]);
