@@ -86,7 +86,9 @@ class RoundThreeCase(r.CustomerCase, TestCase):
     def test_modifiers_read_the_system_mid_list(self):
         enc = self.encounter()
         r.write_round(enc, codes=[r.row('45385', 'ready', modifiers=['59', 'Claude', 'gemini-2.5', 'XS', 'Opus 4.5'])])
-        self.assertIn('Modifiers: 59, the system, the system, XS, Opus 4.5', flat(text_of(self.pdf(enc))))
+        # "Opus 4.5" is a model's own version: read as the system since the follow-up to release 4.9 (D1265 g); a device's
+        # whole number stays as written (test_a_device_beside_a_word_the_filter_takes_for_a_name_is_left_as_written)
+        self.assertIn('Modifiers: 59, the system, the system, XS, the system', flat(text_of(self.pdf(enc))))
 
     # --- R3-1-5, R3-2-4: a title that prints no ink ------------------------------------------------------------------------
 
