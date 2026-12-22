@@ -68,7 +68,6 @@ from unittest import mock
 from django.conf import settings
 from django.http import JsonResponse
 from django.test import Client, SimpleTestCase, TestCase, override_settings
-from pypdf import PdfReader
 
 from studio import customer, exports, jobs, models, physician_report, physician_xlsx, record_bundle, state
 from studio.fable import prompts
@@ -201,7 +200,7 @@ def files_of(root: Path) -> dict:
 
 
 def pdf_text(data: bytes) -> str:
-    return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+    return r.pdf_words(data)
 
 
 def sheet1(content: bytes) -> str:

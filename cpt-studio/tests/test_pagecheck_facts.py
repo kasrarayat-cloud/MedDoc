@@ -482,6 +482,46 @@ class KindTests(SimpleTestCase):
                 self.assertEqual((made['ok'], first(raw)['read']), (True, True))
                 self.assertEqual((first(raw)['chars'], warned), (1836, {}))
 
+    def test_a_form_that_cannot_be_read_leaves_unread_the_page_it_may_cover(self):
+        # release 5.2 (R52-5), the refutation of pypdf 7: pypdf leaves out a form it cannot read with a line in its log
+        # alone and reads the page on, so a scan with hidden text in one read "checked", with no warning. Version 7 reads
+        # fewer forms than 6.21.4, which these PDFs' warnings came from (a stream's short filter name, a long font map)
+        quote = [{'text': 'removed with a cold snare', 'page': 1}]
+        _raw, made, warned = checked(corpus.unread_form('read'))
+        self.assertEqual((warned, pc.looked_at(made, quote)), ({'hidden_text': [1]}, True))  # the control
+        kinds = [(kind, {}) for kind in ('short', 'unknown', 'cut', 'font', 'dictionary')]
+        kinds += [(kind, {'resources': False}) for kind in ('short', 'unknown', 'cut', 'dictionary')]  # the check's walk
+        kinds += [('short', {'inside': True}), ('short', {'box': b''}), ('short', {'lines': 40})]
+        for kind, options in kinds:
+            with self.subTest(form=kind, **options):
+                raw, made, _warned = checked(corpus.unread_form(kind, **options))
+                self.assertEqual((raw['ok'], first(raw)), (True, {'n': 1, 'read': False}))
+                self.assertEqual((made['ok'], made['error'], pc.page_check(made)['state']),
+                                 (False, 'unreadable', 'not_checked'))
+                self.assertFalse(pc.looked_at(made, quote))
+        data = corpus.joined(corpus.typed(40), corpus.unread_form('unknown'), corpus.scan())
+        _raw, made, warned = checked(data)
+        self.assertEqual((made['checked'], warned), (2, {'picture': [3]}))  # the other pages are read
+        self.assertEqual((pc.page_check(made)['state'], pc.page_check(made)['text']),
+                         ('partly_checked', 'Page 2 could not be looked at for scans or hidden text.'))
+        self.assertTrue(pc.looked_at(made, quote))
+        self.assertFalse(pc.looked_at(made, [{'text': 'removed with a cold snare', 'page': 2}]))
+
+    def test_the_place_a_form_that_cannot_be_read_may_paint_in_decides(self):
+        # R52-5: under BARE_AREA of the page - a logo, a stamp - the page is read as pypdf reads it (D983), and each such
+        # form's place counts, where it shows: within the clip, through its matrix - and never that of a form painted
+        # after it, or of one that paints it, which was read
+        tenth = [b'1 0 0 0.1 0 %d cm' % y for y in (0, 80, 160)]
+        for placed, read in (((b'0.49 0 0 0.49 9 9 cm',), True), ((b'0.51 0 0 0.51 9 9 cm',), False),
+                             ((b'9 9 100 100 re W n',), True), ((b'1 0 0 1 500 0 cm',), True),
+                             (tenth[:2], True), (tenth, False)):
+            for options in ({}, {'resources': False}, {'then': True}, {'inside': True}):
+                with self.subTest(placed=placed, **options):
+                    raw, made, warned = checked(corpus.unread_form('unknown', placed=placed, **options))
+                    self.assertEqual(first(raw)['read'], read)
+                    if read:
+                        self.assertEqual((made['checked'], warned, first(raw)['chars'] > 0), (1, {}, True))
+
     def test_margins_measured_for_the_calibration(self):
         self.assertEqual(checked(corpus.scan(margin=36))[2], {'picture': [1]})
         self.assertEqual(round(first(checked(corpus.scan(margin=36))[0])['cover'], 2), 0.8)
@@ -560,6 +600,51 @@ class FileTests(SimpleTestCase):
         self.assertEqual(pc.facts(corpus.encrypted()), {'ok': False, 'error': 'encrypted'})
         raw, _made, warned = checked(corpus.encrypted(user=''))
         self.assertEqual((raw['ok'], warned), (True, {}))
+
+    def test_a_page_a_damaged_object_stream_leaves_empty_is_unread(self):
+        # release 5.2 (R52-5), the refutation of pypdf 7: it answers an object whose object stream is damaged with a null
+        # and a line in its log alone, so a scan read as a blank page, "checked", which other readers mend and show;
+        # 6.21.4 raised. Under each damage: the page's resources, a font, and the page itself (then the file is a page
+        # short, and which one is not known)
+        scan = {1: b'<< /Type /Catalog /Pages 2 0 R >>', 2: b'<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>',
+                3: b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources 5 0 R /Contents 4 0 R >>',
+                4: corpus.stream(b'', b'q 612 0 0 792 0 0 cm /Im1 Do Q'), 5: b'<< /XObject << /Im1 6 0 R >> >>',
+                6: corpus.gray_image(1700, 2200),
+                7: b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources '
+                   b'<< /Font << /F1 9 0 R >> >> >>',
+                8: corpus.stream(b'', corpus.typed_ops(40)),
+                9: b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'}
+        empty = {**scan, 3: scan[3].replace(b'/Contents 4 0 R', b'/Contents [10 0 R 4 0 R]'), 10: b'null'}
+        for objects, held in ((scan, (5,)), (scan, (9,)), (scan, (3, 5)), (scan, (7, 9)), (scan, (2, 3, 7)),
+                              (empty, (5, 10))):  # the controls; in the last the file itself says null
+            raw, _made, warned = checked(corpus.packed(objects, held))
+            self.assertEqual((warned, [item['chars'] for item in raw['page']]), ({'picture': [1]}, [0, 1836]), held)
+        for damage in ('type', 'missing', 'nested'):
+            for held, unread, left in (((5,), 1, {}), ((9,), 2, {'picture': [1]})):
+                with self.subTest(damage=damage, held=held):
+                    raw, made, warned = checked(corpus.packed(scan, held, damage=damage))
+                    self.assertEqual(([item['n'] for item in raw['page'] if not item['read']], warned), ([unread], left))
+                    self.assertEqual(pc.page_check(made)['state'], 'partly_checked')
+                    self.assertIn(f'Page {unread} could not be looked at for scans or hidden text.',
+                                  pc.page_check(made)['text'])
+            for held in ((3, 5), (7, 9), (2, 3, 7)):
+                with self.subTest(damage=damage, held=held):
+                    raw, made, _warned = checked(corpus.packed(scan, held, damage=damage))
+                    self.assertEqual((raw['ok'], raw['error'], pc.page_check(made)['state']),
+                                     (False, 'unreadable', 'not_checked'))
+
+    def test_a_page_whose_contents_are_no_stream_is_unread(self):
+        # R52-5: one damaged letter in a stream's dictionary leaves /Contents, or a part of it, a plain dictionary: pypdf 7
+        # reads the page as an empty one; a null, or no /Contents, is a blank page in every reader
+        words = corpus.stream(b'', corpus.typed_ops(40))
+        for contents, read, chars in ((words, True, 1836), (b'<< /Length 9 >>', False, None), (b'(words)', False, None),
+                                      (b'[8 0 R 9 0 R]', False, None), (b'[8 0 R 10 0 R]', True, 1836),
+                                      (b'[8 0 R]', True, 1836), (b'[]', True, 0), (b'null', True, 0)):
+            with self.subTest(contents=contents[:20]):
+                raw, made, warned = checked(corpus.one_page(b'', b'<< ' + corpus.HELVETICA + b' >>', objects={
+                    4: contents, 8: words, 9: b'<< /Length 9 >>', 10: b'null'}))
+                self.assertEqual((first(raw)['read'], first(raw).get('chars'), warned), (read, chars, {}))
+                self.assertEqual(pc.page_check(made)['state'], 'checked' if read else 'not_checked')
 
     def test_a_file_that_is_not_a_pdf(self):
         for data in (b'hello', b'', 'a string', None, b'PK\x03\x04 a zip'):
@@ -649,10 +734,13 @@ class ContainmentTests(SimpleTestCase):
         self.assertEqual(len(logs.output), 1)
 
     def test_pypdf_is_pinned_at_the_version_the_visitor_was_written_against(self):
-        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.in').read_text().splitlines())
-        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.txt').read_text())
+        # written on 6.21.4; 7.4.2 (release 5.2, CVE-2026-150312) gave the same facts on 615 of 616 PDFs that are not built
+        # to break a reader, and on the 616th (a 48-bit key) says encrypted where 6.21.4 could not read it. On PDFs built
+        # to break one it leaves out what 6.21.4 read or raised on, with a line in its log alone: _unread, _lost, _page
+        self.assertIn('pypdf==7.4.2', (ROOT / 'requirements.in').read_text().splitlines())
+        self.assertIn('pypdf==7.4.2', (ROOT / 'requirements.txt').read_text())
         import pypdf
-        self.assertEqual(pypdf.__version__, '6.21.4')
+        self.assertEqual(pypdf.__version__, '7.4.2')
 
 
 def telling(data, soft_seconds):

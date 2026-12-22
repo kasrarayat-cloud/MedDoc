@@ -7,7 +7,6 @@ reports and bundles are what they were: the new keys are null there and nothing 
 
 Synthetic values in the code shape, never coding advice; no real AI call (the shared fake coder)."""
 import dataclasses
-import io
 import json
 import re
 from datetime import date
@@ -18,7 +17,6 @@ from django.conf import settings
 from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
-from pypdf import PdfReader
 
 from studio import customer, exports, jobs, models, physician_report, physician_xlsx, record_bundle, state
 from studio.fable import client as fable_client
@@ -422,7 +420,7 @@ class ThroughTheApiTests(BaseUnitsMixin, CodingPathCase):
         scanner = r.scan_customer()
         hits = scanner.scan_pdf(scanner.read_pdf(content), scanner.scan_context(), 'draft')
         self.assertEqual([hit for hit in hits if hit['severity'] == 'hard'], [])
-        text = ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(content)).pages).split())
+        text = r.pdf_words(content)
         for words in ('Anesthesia: Nurse anesthetist (CRNA) · Paid by anesthesia time · 08:02 to 08:29 · 27 minutes',
                       'CMS base units (Medicare): 3', "Second check's anesthesia details:", 'export@5',
                       result.STATED_ANESTHESIA.format(fields='its minutes')):

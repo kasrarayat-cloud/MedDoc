@@ -30,7 +30,7 @@ DUMP = os.environ.get('CPT_PDF_DUMP_DIR')
 
 def text_of(data: bytes) -> list:
     """Each page's extracted text."""
-    return [page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages]
+    return r.pdf_pages(data)
 
 
 def flat(pages) -> str:
@@ -388,12 +388,12 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
         for kind in ('draft', 'approved'):
             with self.subTest(kind=kind):
                 data, _ = self.pdf(enc, kind, name=f'ama-{kind}')
-                pages = PdfReader(io.BytesIO(data)).pages
+                pages = text_of(data)
                 # once on each page, whole, at the left margin, 10 pt under the footer's line, in 7 pt
                 self.assertEqual(ama_lines(data), [[(physician_pdf.MARGIN_X, physician_pdf.FOOTER_RULE_Y - 25, 7.0)]]
                                  * len(pages))
                 for page in pages:
-                    lines = [line.strip() for line in (page.extract_text() or '').split('\n')]
+                    lines = [line.strip() for line in page.split('\n')]
                     # after the five running lines a reader takes first (ops/walk.cjs RUNNING_LINES) and the footer's
                     # reference, before the body
                     self.assertEqual(lines[4], 'Synthetic data · Not for billing or claims')

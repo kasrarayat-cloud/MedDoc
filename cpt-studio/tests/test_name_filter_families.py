@@ -7,12 +7,10 @@ customer-denylist.json; tests/test_api_customer.py pins its name rules equal to 
 number, is not a name - GPT is also the liver enzyme ALT. Through the API, a round written that way gives a page JSON and
 a physician PDF (the doctor's report since the owner's direction of 2026-11-21: no more TXT or CSV) that carry no vendor
 name, keep the clinical words, and pass the customer scanner. Synthetic data only; nothing reaches the network."""
-import io
 import json
 import re
 
 from django.test import SimpleTestCase, TestCase
-from pypdf import PdfReader
 
 from studio import customer
 from tests.support import rounds as r
@@ -95,7 +93,7 @@ class FamilyNameSurfaceTests(r.CustomerCase, TestCase):
         ctx = self.sc.scan_context(self.sc.quotations(payload))
         self.assertEqual(self.sc.scan_json(payload, ctx), [])
         got = self.made(enc, 'draft')
-        text = ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(got.content)).pages).split())
+        text = r.pdf_words(got.content)
         self.assertIsNone(VENDOR.search(text), text)
         self.assertIn('Reason: The system read the snare; the MED-EL SONNET 2 processor was checked.', text)
         for kept in ('asked ChatGPT', 'OPUS trial'):

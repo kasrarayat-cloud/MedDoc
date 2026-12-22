@@ -33,10 +33,10 @@ import install  # noqa: E402
 
 DEPLOY = Path(__file__).resolve().parents[1] / 'deploy'
 # What install.hardening() gives every service container's HostConfig (release 1, A3: service_problems holds them): a
-# memory limit with memory + swap equal to it - no swap - and core dumps off.
+# memory limit with no swap beside it (no_swap: memory + swap one byte more than the memory) and core dumps off.
 # The database container's own cgroup as db_args leaves it (release 1, A3): 512 MiB and no swap.
 DB_CGROUP_OK = {'memory.max': str(512 * 2 ** 20), 'memory.swap.max': '0'}
-HARDENED_LIMITS = {'Memory': 768 * 2 ** 20, 'MemorySwap': 768 * 2 ** 20,
+HARDENED_LIMITS = {'Memory': 768 * 2 ** 20, 'MemorySwap': 768 * 2 ** 20 + 1,
                    'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}]}
 REVISION = 'a' * 40
 OTHER = 'b' * 40
@@ -964,7 +964,7 @@ class DockerArgumentTests(unittest.TestCase):
         self.assertEqual(self.flags(argv, '--cap-drop'), ['ALL'])
         self.assertEqual(self.flags(argv, '--security-opt'), ['no-new-privileges'])
         self.assertEqual(self.flags(argv, '--user'), [f'{install.APP_UID}:{install.APP_UID}'])
-        self.assertEqual(self.flags(argv, '--memory'), self.flags(argv, '--memory-swap'))
+        self.assertEqual(self.flags(argv, '--memory-swap'), [install.no_swap(self.flags(argv, '--memory')[0])])
         self.assertEqual(self.flags(argv, '-p'), ['127.0.0.1:9150:8000'])  # the fresh host's port, WEB_PORT
         incoming = install.service_args('web', self.IMAGE, REVISION, 'live', 'docs/x.md', name=install.INCOMING_WEB,
                                         port=9151)
