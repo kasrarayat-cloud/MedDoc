@@ -658,9 +658,9 @@ def unread_form(kind: str = 'short', *, placed=(b'',), box: bytes = b'/BBox [0 0
     (its stream's filter by the short name /Fl, which PDF keeps for inline images: pypdf read it until its version 7),
     'unknown' (a filter there is none of), 'cut' (an inline image cut off after ID), 'font' (its font's map to Unicode
     writes 65,536 characters one by one, past the limit of pypdf 7), 'dictionary' (a form that is no stream), or 'read'
-    (the control: nothing wrong). ``placed``: what stands before each painting of it (a cm, a clip); ``box``: its /BBox; ``resources``: whether it names its own
-    (else the page's are its); ``inside``: painted by another form, which can be read; ``then``: a form as large as the
-    page, which can be read, is painted after it."""
+    (the control: nothing wrong). ``placed``: what stands before each painting of it (a cm, a clip); ``box``: its /BBox;
+    ``resources``: whether it names its own (else the page's are its); ``inside``: painted by another form, which can be
+    read; ``then``: a form as large as the page, which can be read, is painted after it."""
     font = b'/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 8 0 R >> >>'
     both = (b'<< /XObject << /Im1 7 0 R /Fm1 5 0 R /Fm2 6 0 R /Fm3 9 0 R >> ' +
             (font if kind == 'font' else HELVETICA) + b' >>')

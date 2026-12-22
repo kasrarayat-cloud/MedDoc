@@ -510,12 +510,12 @@ class KindTests(SimpleTestCase):
     def test_the_place_a_form_that_cannot_be_read_may_paint_in_decides(self):
         # R52-5: under BARE_AREA of the page - a logo, a stamp - the page is read as pypdf reads it (D983), and each such
         # form's place counts, where it shows: within the clip, through its matrix - and never that of a form painted
-        # after it, which was read
+        # after it, or of one that paints it, which was read
         tenth = [b'1 0 0 0.1 0 %d cm' % y for y in (0, 80, 160)]
         for placed, read in (((b'0.49 0 0 0.49 9 9 cm',), True), ((b'0.51 0 0 0.51 9 9 cm',), False),
                              ((b'9 9 100 100 re W n',), True), ((b'1 0 0 1 500 0 cm',), True),
                              (tenth[:2], True), (tenth, False)):
-            for options in ({}, {'resources': False}, {'then': True}):
+            for options in ({}, {'resources': False}, {'then': True}, {'inside': True}):
                 with self.subTest(placed=placed, **options):
                     raw, made, warned = checked(corpus.unread_form('unknown', placed=placed, **options))
                     self.assertEqual(first(raw)['read'], read)
