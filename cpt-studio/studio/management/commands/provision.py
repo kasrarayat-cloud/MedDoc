@@ -6,10 +6,9 @@ loss), Ophthalmology (eyes) and Anesthesia, each a workspace category. A workspa
 and the PDF report show it - and the coder's requests never name it (an anesthesia round is sent anesthesia's own
 texts, below): the same reader and checker code every specialty, with no engine, code list or routing (D358); which
 model each step asks, an anesthesia round's among them, is the installation's own setting (settings.CODER_MODEL and
-MODEL_*). The specialty check (D572;
-studio.specialty.gate, ARCHITECTURE.md 5.3a) does read it on the coding path: before a document's first coding it
-reads the practice's specialties, to stop a document that is not the practice's own. Release 3's features read it
-too (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to tell whether release 3's two
+MODEL_*). The specialty check (D572; studio.specialty.gate, ARCHITECTURE.md 5.3a) does read it on the coding path:
+before a document's first coding it reads the practice's specialties, to stop a document that is not the practice's
+own. Release 3's features read it too (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to tell whether release 3's two
 features (ICD-10-CM diagnoses, and answers found in the document) act in that workspace at all
 (settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
 owner's D459, the lead's D-X-92): then every specialty provisioned here, and any added later, is inside the features'

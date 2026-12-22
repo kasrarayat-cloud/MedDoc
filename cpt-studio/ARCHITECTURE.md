@@ -29,9 +29,9 @@ routing or specialty rule (D358), so a Neurosurgery, Orthopedic Surgery, Vascula
 loss) or Ophthalmology (eyes) document runs exactly the GI path. Anesthesia is the second named exception (ruling R1 on
 the owner's D960, docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md): a round made in an anesthesia workspace
 with ICD-10 on is marked `anesthesia@1` and sent the anesthesia reader and checker texts, to the model of its own
-setting (`CPT_STUDIO_MODEL_ANESTHESIA`, 5.3), each line carrying its anesthesia details,
-which the page, the reports and the exports show (API.md, the anesthesia build's S6); the coders still code every line,
-with no code list. An anesthesia practice stands alone: no specialty is added to it and it is added to no practice
+setting (`CPT_STUDIO_MODEL_ANESTHESIA`, 5.3), each line carrying its anesthesia details, which the page, the reports and
+the exports show (API.md, the anesthesia build's S6); the coders still code every line, with no code list. An
+anesthesia practice stands alone: no specialty is added to it and it is added to no practice
 (ruling R2). The specialty check
 (5.3a, D572) does read it on the coding path: before a document's first coding it reads the practice's specialties, to
 stop a document that is not the practice's own. "Subcategories"
@@ -43,8 +43,8 @@ of another specialty has exactly (ops/INSTALL.md, provision).
 
 ## 2. Truth rules
 
-1. **The coding model's decision is final apart from the human.** No code holds, drops, downgrades or upgrades a code the coding
-   step returned. The only glue logic is the combination of the two reads (5.3) and display hygiene (5.10).
+1. **The coding model's decision is final apart from the human.** No code holds, drops, downgrades or upgrades a code
+   the coding step returned. The only glue logic is the combination of the two reads (5.3) and display hygiene (5.10).
 2. **No automatic resend of a paid request, with one exception: Dictation's (D700).** The SDK client retries nothing
    (`max_retries=0`); a round reuses a read it already paid for; an outcome that may have reached the vendor is
    `unknown`, and no one may resume or retry its round until an operator has reconciled it (5.4). The one exception:
@@ -335,8 +335,8 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   rounds 1 and 2; the final fix's refutation) - or it or a review of it writes a question or a
   reference to one on
   itself (refutation rounds 1 and 2: a reference naming no question too), and a `not_supported` line when an agreeing
-  review gives `ready` or `needs_answer` for that very code - the coder's own hold signals reaching the line; it only holds,
-  and CPT Studio's sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their
+  review gives `ready` or `needs_answer` for that very code - the coder's own hold signals reaching the line; it only
+  holds, and CPT Studio's sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their
   diagnosis sections read exactly, no diagnosis review unplaced): a ready line held only by a disagreement that changes
   none of its `correct_*` fields and whose pointers differ only by leaving out or adding diagnoses the same check
   disputes (the reader's naming only its own `D` lines, the rest in the same order, the check's list not empty, the
@@ -403,16 +403,14 @@ moves). Before a document's first coding, the code job (`jobs._code`, right afte
 told only their verdict words, the specialty names they gave and their page numbers - reads it again when they do not
 settle it. Each is the coder's request shape, sent to the model `CPT_STUDIO_MODEL_SPECIALTY` names (5.3), over the
 coder's own document block titled `Document` (the file name never reaches a read), at
-`CPT_STUDIO_SPECIALTY_CHECK_EFFORT` (the coder's effort when unset). Code guards each
-answer mechanically: one fenced JSON object with exactly its keys, a verdict of four words, slugs the practice or CPT
-Studio names, and a quote that lies in the document - a text document's own text, or a passage the API itself cited.
+`CPT_STUDIO_SPECIALTY_CHECK_EFFORT` (the coder's effort when unset). Code guards each answer mechanically: one fenced
+JSON object with exactly its keys, a verdict of four words, slugs the practice or CPT Studio names, and a quote that lies in the document - a text document's own text, or a passage the API itself cited.
 Two agreeing reads, or a sure referee siding with one, decide; every stop that names another specialty rests on
 verified words; anything else waits for a person. Every send goes through `jobs._send`; the check's runs
 (`specialty_text`, `specialty_pages`, `specialty_ref`) are kept out of `jobs.PURPOSES` - they count against no coding
 ceiling and never hold back a Resume, a Retry or a switch-back - but count on the Spending page. A paid read is reused
 for an identical request only, whichever model it was sent to (`jobs.kept_check`); an unknown or paid-but-unusable read
-is never sent again (no answer); a read refused
-before it answered fails the round with the coder's own sentence, never charged. The worker's stopping is read before
+is never sent again (no answer); a read refused before it answered fails the round with the coder's own sentence, never charged. The worker's stopping is read before
 each send and before a pass goes on to the coder (`jobs.Requeue`), so a parked worker finishes one send or the coder's
 two, never both. A stop is a failed round (failure kind `specialty`): billing's own $0 row and the hold released. The
 person's choices: Code it (the guarded Retry, `jobs.retry` with `specialty.code_it`: charged once, who and when
@@ -1058,9 +1056,9 @@ A member uploads many PDFs at once (the owner's request of 2026-12-02). Each fil
 included - but made with no coding round, in `bulk.READING`, and a `date` job (`jobs.DATE`) in place of round 1's code
 job: its date of service picks the code-set release, so it is read first. Agents decide it - three reads by Fable,
 through the coder's own request (`fable.client.build_request`: its output limit, effort and fallbacks; the model is
-`CPT_STUDIO_MODEL_DATE`'s) - and code keeps only small mechanical guards on their output (the owner's D566, D567 and D568, after the
-second independent refutation found the text reads blind to what a person sees; no list of labels, words or date forms
-reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage
+`CPT_STUDIO_MODEL_DATE`'s) - and code keeps only small mechanical guards on their output (the owner's D566, D567 and
+D568, after the second independent refutation found the text reads blind to what a person sees; no list of labels, words
+or date forms reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage
 (`bulk.stage_date`): read A (`dates.DATE_READER`) - the PDF with citations, asked for this encounter's date and the
 note's words that state it; its guard (`dates.verify`): a real date from 2000 to tomorrow UTC, its quote really the
 document's text (the PDF's own text, read by pypdf in a bounded child of the worker, or a passage the API cited), never

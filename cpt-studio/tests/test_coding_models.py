@@ -96,8 +96,9 @@ class InstalledModelsTests(SimpleTestCase):
 
     def test_a_kind_of_round_given_a_model_that_cannot_read_it_stops_the_worker(self):
         blind = dataclasses.replace(catalog.FACTS['claude-haiku-5-5'], pdf=False)
-        for setting, sends in (('MODEL_ANESTHESIA', ['anesthesia reader', 'anesthesia checker', 'anesthesia quote check']),
-                               ('MODEL_ANSWERED', ['answered reader', 'answered checker'])):
+        for setting, sends in (
+                ('MODEL_ANESTHESIA', ['anesthesia reader', 'anesthesia checker', 'anesthesia quote check']),
+                ('MODEL_ANSWERED', ['answered reader', 'answered checker'])):
             with self.subTest(setting=setting), override_settings(**{**INSTALLED, setting: 'claude-haiku-5-5'}), \
                     mock.patch.dict(catalog.FACTS, {'claude-haiku-5-5': blind}):
                 self.assertEqual([problem.partition(':')[0] for problem in client.configuration_problems()], sends)
@@ -346,8 +347,8 @@ class RefusedSendTests(job_tests.CodingCase):
 
 class IdentityTests(SimpleTestCase):
     def test_a_request_has_on_every_model_the_identity_it_is_built_with_there(self):
-        built = {model: client.build_request(system='Read.', document=pdf_document(), instruction='Answer.', effort='high',
-                                             model=model) for model in settings.CODER_MODELS}
+        built = {model: client.build_request(system='Read.', document=pdf_document(), instruction='Answer.',
+                                             effort='high', model=model) for model in settings.CODER_MODELS}
         self.assertEqual(len({request.sha256 for request in built.values()}), len(settings.CODER_MODELS))
         for asked, request in built.items():
             for model in settings.CODER_MODELS:
@@ -381,9 +382,9 @@ class KeptCheckTests(quoted.QuoteCheckCase):
                 for at, (kind, model) in enumerate(zip(kinds, (OPUS, FABLE))):  # each sent to a model of its own
                     state, spend_ = self.RUNS[kind]
                     made.append(Run.objects.create(
-                        encounter=self.enc, revision_id=round_.revision_id, provider='fable', adapter_version='synthetic@1',
-                        request_sha256=jobs.request_identity(request, model), request_body={}, contexts={},
-                        purpose='quote_check', requested_model=model, state=state,
+                        encounter=self.enc, revision_id=round_.revision_id, provider='fable',
+                        adapter_version='synthetic@1', request_sha256=jobs.request_identity(request, model),
+                        request_body={}, contexts={}, purpose='quote_check', requested_model=model, state=state,
                         reconciled_at=now if kind == 'reconciled' else None, **spend_))
                     Run.objects.filter(pk=made[-1].pk).update(created_at=now + timedelta(minutes=at))
                 self.assertEqual(jobs.kept_check(round_, 'quote_check', request).pk, made[chosen].pk)
