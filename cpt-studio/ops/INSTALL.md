@@ -1492,9 +1492,11 @@ gave the earlier pair, from B2 on.
   is coded as the practice's own, so on `claude-opus-5-6`, whatever it holds.
 - A send that stays on `claude-fable-5-2` reserves up to 14% more than release 4.8's
   did: its one possible second attempt is reserved at the dearest model that may serve
-  it. A document of some 350,000 tokens or more whose first round Claude Fable 5.2
-  also read (coded before the install, or an anesthesia record) can meet its ceiling
-  in an answered round that release 4.8 would have finished.
+  it. A document whose earlier rounds Claude Fable 5.2 also read (coded before the
+  install, or an anesthesia record) can meet its ceiling in an answered round that
+  release 4.8 would have finished: from some 338,000 tokens in the first answered
+  round, 231,000 in the second and 170,000 in the third (release 4.8: 384,000,
+  260,000 and 191,000).
 - A stored run that a fallback model served is priced at that model's own rates, where
   release 4.8 priced it at Fable's. Every other stored run keeps its cost.
 
@@ -1507,7 +1509,8 @@ the nine, so it codes every round on `claude-fable-5-2`, whatever its receipt sa
 was given. It prices every stored run at that model's rates, so a run Claude Opus 5.6
 made reads there at twice its cost: a document's ceiling is reached sooner, never
 later. A round stopped between its reader and its checker is finished there with a
-Fable checker beside the Opus reader.
+Fable checker beside the Opus reader. It does not look for a quote check paid on
+another model, so a later round there buys that one again on `claude-fable-5-2`.
 
 ## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
 

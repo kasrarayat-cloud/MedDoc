@@ -521,13 +521,22 @@ def _pair(icd10, anesthesia) -> tuple:
     return prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM
 
 
+def _system_text(body):
+    """The system text of a stored request's ``body``: the same words whether it was sent as they are or marked for the
+    prompt cache (studio.fable.client.build_request: one text block)."""
+    system = body.get('system') if isinstance(body, dict) else None
+    if isinstance(system, list) and len(system) == 1 and isinstance(system[0], dict):
+        return system[0].get('text')
+    return system
+
+
 def _same_mode(run, reader_system: str, anesthesia) -> None:
     """Ruling R1 (the anesthesia build's S2; D-X-54's mixed pair): a paid reader ``run`` a pass reuses was sent the
     reader text of the round's own mode, wherever an anesthesia text is concerned - in an anesthesia round, its mode's;
     in any other, none of the anesthesia ones. ValueError otherwise: the coding stage's unexpected error fails the round
     before its checker is sent, so no checker of one mode is ever sent beside a reader answer of another (a Retry codes a
     new round). Any other round's reused reader is not read here, so its passes are as before."""
-    sent = run.request_body.get('system') if isinstance(run.request_body, dict) else None
+    sent = _system_text(run.request_body)
     texts = {reader for reader, _checker in ANESTHESIA_PAIRS.values()}
     if sent != reader_system and (anesthesia or sent in texts):
         raise ValueError("the paid reader of this round was sent another mode's reader text than the round's")

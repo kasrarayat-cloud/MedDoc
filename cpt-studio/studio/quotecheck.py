@@ -43,6 +43,7 @@ import logging
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db.models import Case, IntegerField, Value, When
 
 from . import audit, customer, jobs, models, pagecheck
 from .fable import BUSY, FAILED, UNAVAILABLE, UNKNOWN, UNREADABLE
@@ -111,17 +112,29 @@ def _quotes(row) -> list:
             if isinstance(item, dict) and isinstance(item.get('quote'), str) and item['quote'].strip()]
 
 
+def identity(request, model: str) -> str:
+    """The sha256 ``request`` has when it is sent to ``model``: the output limit and the fallback parameters are the
+    model's own (studio.fable.client.build_request; claude-haiku-5-5 has no fallbacks), everything else is as it is."""
+    from .fable import catalog, client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
+    own = {'model', 'max_tokens', *fable_client.fallback_params(request.stored['model'])}
+    body = {**{key: value for key, value in request.stored.items() if key not in own}, 'model': model,
+            'max_tokens': min(fable_client.MAX_TOKENS, catalog.current(model).max_output),
+            **fable_client.fallback_params(model)}
+    return hashlib.sha256(fable_client.canonical(body)).hexdigest()
+
+
 def _kept(round_, request):
-    """The newest run of the check on the round's revision made for exactly this request, whichever model it was sent to
-    (its sha256 under each model a send may name): one statement, on the revision's foreign-key index (the specialty
-    check's _kept). A Resume, a requeue and a later round asking about the same quotes on the same pages reuse it, and
-    an install between the two that moves the check to another model buys no second reading and sends none again that
-    may have been billed (the refutation's A3 and B-1, D1260)."""
-    from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
-    same = [hashlib.sha256(fable_client.canonical({**request.stored, 'model': model})).hexdigest()
-            for model in settings.CODER_MODELS]
+    """The run of the check on the round's revision made for exactly this request, whichever model it was sent to (its
+    sha256 under each model a send may name): the newest that answered, and the newest of any state when none did - one
+    statement, on the revision's foreign-key index (the specialty check's _kept). A Resume, a requeue and a later round
+    asking about the same quotes on the same pages reuse it, and an install between the two that moves the check to
+    another model buys no second reading and sends none again that may have been billed (the refutation's A3 and B-1,
+    D1260). An answer paid for is never hidden by a later send of the same request that failed - the release before
+    this one asks again on its own model after a switch-back (D1265)."""
+    same = [identity(request, model) for model in settings.CODER_MODELS]
+    answered = Case(When(state=Run.SUCCEEDED, then=Value(0)), default=Value(1), output_field=IntegerField())
     return (Run.objects.filter(revision_id=round_.revision_id, purpose=PURPOSE, request_sha256__in=same)
-            .order_by('-created_at', '-pk').first())
+            .order_by(answered, '-created_at', '-pk').first())
 
 
 def _never_again(run) -> bool:

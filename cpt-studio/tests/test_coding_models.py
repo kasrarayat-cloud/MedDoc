@@ -25,6 +25,7 @@ import hashlib
 import importlib.util
 import tempfile
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,7 +35,7 @@ from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from dictation.note import request as note_request
-from studio import console, dates, jobs, models, operator, spend
+from studio import console, dates, jobs, models, operator, quotecheck, spend
 from studio.fable import catalog, client, pricing
 from tests import test_coding_job as job_tests
 from tests import test_model_bench as bench
@@ -46,7 +47,7 @@ from tests.support import rounds as r
 from tests.test_fable_client import document as pdf_document
 
 Run, Round = models.ProviderRun, models.CodingRound
-FABLE, OPUS = 'claude-fable-5-2', 'claude-opus-5-6'
+FABLE, OPUS, HAIKU = 'claude-fable-5-2', 'claude-opus-5-6', 'claude-haiku-5-5'
 INSTALLER = Path(settings.BASE_DIR) / 'ops' / 'install.py'
 INSTALLED_ENV = {'CPT_STUDIO_CODER_MODEL': FABLE, 'CPT_STUDIO_MODEL_READER': OPUS, 'CPT_STUDIO_MODEL_CHECKER': OPUS,
                  'CPT_STUDIO_MODEL_QUOTE_CHECK': OPUS, 'CPT_STUDIO_MODEL_SPECIALTY': FABLE,
@@ -311,6 +312,17 @@ class RefusedSendTests(job_tests.CodingCase):
                 self.assertEqual((models_of(fake.calls), fake.controls), ([('reader', model)], (('high', model),)))
 
 
+class IdentityTests(SimpleTestCase):
+    def test_a_request_has_on_every_model_the_identity_it_is_built_with_there(self):
+        built = {model: client.build_request(system='Read.', document=pdf_document(), instruction='Answer.', effort='high',
+                                             model=model) for model in settings.CODER_MODELS}
+        self.assertEqual(len({request.sha256 for request in built.values()}), len(settings.CODER_MODELS))
+        for asked, request in built.items():
+            for model in settings.CODER_MODELS:
+                with self.subTest(asked=asked, model=model):
+                    self.assertEqual(quotecheck.identity(request, model), built[model].sha256)
+
+
 @quoted.ON
 class QuoteCheckTests(quoted.QuoteCheckCase):
     LINES = [quoted.line('45385', 'ready', quoted.quote(quoted.Q1, 1))]
@@ -359,6 +371,29 @@ class QuoteCheckTests(quoted.QuoteCheckCase):
                     round_ = self.code(self.fake(self.LINES), Round.ANSWERS)  # a second send fails the test
                 self.assertHeldUnread(round_, 'unknown')
                 self.assertEqual([run.requested_model for run in self.check_runs()], [FABLE])
+
+    def test_a_later_send_that_failed_hides_no_answer_paid_for(self):
+        # after a switch-back the release before sends the same check on its own model, and here that send failed
+        for state in (Run.FAILED, Run.UNKNOWN, Run.NOT_SENT):
+            with self.subTest(state=state):
+                request = self.sent(INSTALLED)
+                later = self.check_runs()[0]
+                at = later.created_at + timedelta(minutes=5)
+                later.pk, later.run_identity, later._state.adding = uuid.uuid4(), uuid.uuid4(), True
+                later.requested_model, later.state, later.request_sha256 = FABLE, state, quotecheck.identity(request, FABLE)
+                later.save()
+                Run.objects.filter(pk=later.pk).update(created_at=at)
+                with override_settings(**INSTALLED):
+                    round_ = self.code(self.fake(self.LINES), Round.ANSWERS)  # a second send fails the test
+                self.assertEqual((round_.state, self.rows(round_)['L1']['status']), (Round.DONE, 'ready'))
+                self.assertEqual([run.requested_model for run in self.check_runs()], [OPUS, FABLE])
+
+    def test_one_paid_on_a_model_without_fallbacks_is_found_again(self):
+        self.sent({**INSTALLED, 'MODEL_QUOTE_CHECK': HAIKU})
+        with override_settings(**INSTALLED):
+            round_ = self.code(self.fake(self.LINES), Round.ANSWERS)  # a second send fails the test
+        self.assertEqual((round_.state, self.rows(round_)['L1']['status']), (Round.DONE, 'ready'))
+        self.assertEqual([run.requested_model for run in self.check_runs()], [HAIKU])
 
     def test_other_quotes_are_a_request_of_their_own(self):
         self.sent({})

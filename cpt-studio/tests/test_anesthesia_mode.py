@@ -929,6 +929,19 @@ class SameModePairTests(ModeCase):
                 Round.objects.filter(pk=round_.pk).update(state=Round.CANCELLED, failure_kind='')
 
     @ALL_ON
+    def test_a_reader_text_marked_for_the_prompt_cache_is_read_as_its_words(self):
+        def marked(system):
+            return [{'type': 'text', 'text': system, 'cache_control': dict(fable_client.CACHE_MARKER)}]
+        for system, mixed in ((prompts.READER_SYSTEM_DX, True), (prompts.READER_SYSTEM_ANES, False)):
+            with self.subTest(mixed=mixed):
+                run = SimpleNamespace(request_body={'system': marked(system)})
+                if mixed:
+                    self.assertRaises(ValueError, jobs._same_mode, run, prompts.READER_SYSTEM_ANES, 'auto')
+                else:
+                    self.assertIsNone(jobs._same_mode(run, prompts.READER_SYSTEM_ANES, 'auto'))
+                    self.assertRaises(ValueError, jobs._same_mode, run, prompts.READER_SYSTEM_DX, None)
+
+    @ALL_ON
     def test_an_anesthesia_reader_answer_is_never_paired_with_a_dx_checker(self):
         gi = f.workspace('Synthetic digestive care', slug=f.GI)
         enc, rev, user = self.document(gi)
