@@ -67,8 +67,8 @@ class ConverterArgumentTests(unittest.TestCase):
         self.assertEqual(flags(argv, '--user'), [f'{install.CONVERTER_UID}:{install.APP_UID}'])
         self.assertIn('--init', argv)
         self.assertEqual(flags(argv, '--cpus'), ['2'])
-        self.assertEqual(flags(argv, '--memory'), flags(argv, '--memory-swap'))
         self.assertEqual(flags(argv, '--memory'), ['1536m'])
+        self.assertEqual(flags(argv, '--memory-swap'), [str(1536 * MIB + 1)])  # no swap (no_swap)
         # the volume's root is the installer's preparation alone: Docker never copies the image's mount point over it
         self.assertEqual(flags(argv, '--mount'),
                          [f'type=volume,src={install.CONVERT_VOLUME},dst={install.CONVERT_DIR},volume-nocopy'])

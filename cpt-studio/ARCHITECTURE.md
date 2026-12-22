@@ -137,7 +137,8 @@ for Word files), run as three long-running roles - web, worker and converter - a
   1,000 (`max_requests`, `max_requests_jitter`); its replacement is a fork of the warmed master, so no request waits for
   the application to load. A web whose application cannot load writes one fixed line to stderr, never the error's text,
   and does not start: `CPT Studio web: the application could not be loaded.` The container has 1 GiB of memory and no
-  swap (memory and memory + swap equal), 128 pids and a 256 MiB `/tmp` (`ops/install.py` `WEB_LIMITS`, `hardening`).
+  swap (`no_swap`: one byte beside the memory, which the kernel counts as none), 128 pids and a 256 MiB `/tmp`
+  (`ops/install.py` `WEB_LIMITS`, `hardening`).
 - **No AI library in the web** (R2-4): `studio.jobs` imports the coder's sender (`studio.fable.client`, and the
   Anthropic SDK with it) only inside the three functions a worker's send runs (`_live_gate`, `_code`, `_send`); the
   worker's command imports it at its start (`studio/management/commands/run_worker.py`), and the installer's image phase

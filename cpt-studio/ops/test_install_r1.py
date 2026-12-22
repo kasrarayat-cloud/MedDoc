@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import stat
 import sys
 import unittest
@@ -264,8 +265,11 @@ class DbWorld:
                         name, _, value = command[len('ALTER SYSTEM SET '):].partition(' = ')
                         self.settings[name] = value.strip("'")
         elif args[0] == 'update':
-            self.container['HostConfig'].update(Memory=512 * MIB, MemorySwap=512 * MIB)
-            self.cgroup.update({'memory.max': str(512 * MIB), 'memory.swap.max': '0'})
+            # the numbers it was given; the kernel counts swap in whole pages, so less than one reads 0
+            memory = install.docker_bytes(args[args.index('--memory') + 1])
+            swap = int(args[args.index('--memory-swap') + 1])
+            self.container['HostConfig'].update(Memory=memory, MemorySwap=swap)
+            self.cgroup.update({'memory.max': str(memory), 'memory.swap.max': str((swap - memory) // 4096 * 4096)})
         elif args[0] in ('start', 'run'):
             pass
         else:
@@ -297,14 +301,48 @@ class DbWorld:
         return [call for call in self.calls if call[0] == verb]
 
 
+class NoSwapTests(unittest.TestCase):
+    """No swap is asked for as one byte more than the memory, which a daemon-reload on the host keeps: given the same
+    number, the runtime leaves the limit out of the container's systemd unit, and the reload puts it back to max."""
+
+    def test_no_swap_is_the_memory_and_one_byte_and_reads_only_the_limits_given_here(self):
+        for memory, expected in (('512m', 512 * MIB + 1), ('768m', 768 * MIB + 1), ('1536m', 1536 * MIB + 1),
+                                 ('2560m', 2560 * MIB + 1), ('1g', 1024 * MIB + 1)):
+            with self.subTest(memory):
+                self.assertEqual(install.no_swap(memory), str(expected))
+        for wrong in ('', '512', '0m', '-1m', '1.5g', '512M', '1gb', ' 1g', '1g\n'):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                install.no_swap(wrong)
+
+    def test_every_container_the_installer_starts_asks_for_it_and_none_for_the_equal_number(self):
+        limits = (install.WEB_LIMITS, install.WORKER_LIMITS, install.CONVERTER_LIMITS)
+        for argv in (*(install.hardening(*each) for each in limits), install.db_args()):
+            memory, swap = argv[argv.index('--memory') + 1], argv[argv.index('--memory-swap') + 1]
+            with self.subTest(memory):
+                self.assertEqual(int(swap), install.docker_bytes(memory) + 1)
+        source = Path(install.__file__).read_text(encoding='utf-8')
+        given = re.findall(r"'--memory-swap',\s*([^,\]]+)", source)
+        self.assertEqual(sorted(given), ['no_swap(DB_MEMORY)', 'no_swap(DB_MEMORY)', 'no_swap(memory)'])
+
+    def test_a_memory_limit_with_one_byte_or_the_equal_number_swaps_nothing_and_no_other_does(self):
+        limit = 1024 * MIB
+        cases = ((limit, limit, True), (limit, limit + 1, True), (limit, limit + 2, False), (limit, limit + 4096, False),
+                 (limit, 2 * limit, False), (limit, limit - 1, False), (limit, -1, False), (limit, 0, False),
+                 (limit, None, False), (0, 0, False), (0, 1, False), (None, None, False))
+        for memory, swap, nothing in cases:
+            with self.subTest(memory=memory, swap=swap):
+                self.assertIs(install.swaps_nothing({'Memory': memory, 'MemorySwap': swap}), nothing)
+        self.assertIs(install.swaps_nothing({}), False)
+
+
 class DatabaseMemoryTests(TemporaryDirectoryTest):
     """A3, the database half: no swap for the database - an existing container updated in place when its peak allows,
     drift reported - and its hardening held."""
 
     def test_db_args_start_it_with_no_swap_and_the_two_log_settings_after_the_image(self):
         argv = install.db_args()
-        self.assertEqual(argv[argv.index('--memory') + 1], argv[argv.index('--memory-swap') + 1])
-        self.assertEqual(argv[argv.index('--memory') + 1], '512m')
+        self.assertEqual((argv[argv.index('--memory') + 1], argv[argv.index('--memory-swap') + 1]),
+                         ('512m', '536870913'))
         after = argv[argv.index(install.POSTGRES_IMAGE) + 1:]
         self.assertEqual(after, ['-c', 'log_min_error_statement=panic', '-c', 'log_error_verbosity=terse'])
         for flag in ('--cap-drop', '--shm-size', '--ulimit'):
@@ -324,6 +362,12 @@ class DatabaseMemoryTests(TemporaryDirectoryTest):
                 problems = install.db_container_problems(container, POSTGRES_ID, cgroup)
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(said, problems[0])
+        # one byte beside the memory (no_swap) is as good as the equal numbers of the releases before it: the cgroup
+        # decides
+        self.assertEqual(install.db_container_problems(db_container(swap=512 * MIB + 1), POSTGRES_ID, good), [])
+        self.assertEqual(install.db_container_problems(db_container(swap=512 * MIB + 1), POSTGRES_ID,
+                                                       {**good, 'memory.swap.max': 'max'}),
+                         ["its cgroup allows swap (memory.swap.max 'max', not 0)"])
         # the db phase's read before its in-place update leaves the memory limits out
         self.assertEqual(install.db_container_problems(db_container(swap=-1), POSTGRES_ID, memory=False), [])
 
@@ -331,11 +375,11 @@ class DatabaseMemoryTests(TemporaryDirectoryTest):
         world = DbWorld(db_container(swap=-1), peak=200 * MIB, swapped=30 * MIB)
         details, error = world.run(self.tmp)
         self.assertIsNone(error, error and str(error))
-        self.assertEqual(world.acts('update'), [('update', '--memory', '512m', '--memory-swap', '512m',
+        self.assertEqual(world.acts('update'), [('update', '--memory', '512m', '--memory-swap', '536870913',
                                                  install.DB_CONTAINER)])
         memory = details['memory']
         self.assertEqual(memory['state'], 'updated')
-        self.assertEqual((memory['before']['memory_swap'], memory['after']['memory_swap']), (-1, 512 * MIB))
+        self.assertEqual((memory['before']['memory_swap'], memory['after']['memory_swap']), (-1, 512 * MIB + 1))
         self.assertEqual((memory['before']['cgroup']['memory.swap.max'], memory['after']['cgroup']['memory.swap.max']),
                          ('max', '0'))
         self.assertEqual((memory['peak'], memory['swap_before']), (200 * MIB, 30 * MIB))

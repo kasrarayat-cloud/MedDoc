@@ -3408,20 +3408,47 @@ def installed_image(ctx) -> str:
 # phase's conversion gate (image_conversion) converts a Word file under the same ones, so the gate is the worker's case.
 # Release 4.6 (the lead's D1097, beside R46-C's 8 documents at once): 2,560 MiB, where 1,536 MiB was sized for 4 - 8
 # documents of 23 MiB (the largest PDF a round sends) were measured at +751 MiB at their peak in the worker's process,
-# a process peak of 1,036 MiB, before the ICD-10 tables, the page check's child and Dictation's threads. Memory and
-# memory + swap stay equal (hardening: no swap); the pids and /tmp are unchanged, as are the converter's and the web's.
+# a process peak of 1,036 MiB, before the ICD-10 tables, the page check's child and Dictation's threads. Still no swap
+# (hardening, no_swap); the pids and /tmp are unchanged, as are the converter's and the web's.
 WORKER_LIMITS = ('2560m', 256, '1g')
 # The web's (release 2, R2-6, D-R2-17): gunicorn's four sync processes, forked from one master that holds the loaded
 # application (deploy/gunicorn.conf.py), each serving one request at a time. The worst case measured - every process
 # hashing a sign-in's password after the largest upload, download and report - is about 610 MiB of the gibibyte, which
-# leaves the health check's own process and some growth room; memory and swap stay equal (hardening), so no swap. A
+# leaves the health check's own process and some growth room; no swap here either (hardening, no_swap). A
 # worker killed for memory is kept in its log (KEPT_LOG_FORMATS['web']). The one-shots keep their own 768m.
 WEB_LIMITS = ('1g', 128, '256m')
 
 
+def docker_bytes(size) -> int:
+    """A container limit as it is given to docker here ('512m', '1g'), in bytes."""
+    found = re.fullmatch(r'([1-9][0-9]*)([mg])', size)
+    if found is None:
+        raise ValueError(f'not a container limit in MiB or GiB: {size!r}')
+    return int(found[1]) * 2 ** {'m': 20, 'g': 30}[found[2]]
+
+
+def no_swap(memory) -> str:
+    """The --memory-swap (memory + swap) that gives a container limited to ``memory`` no swap, and keeps doing so.
+
+    One byte more than the memory, not the same number. Given the same number, the runtime writes 0 into the cgroup's
+    memory.swap.max but leaves the limit out of the container's systemd unit, so the next daemon-reload on the host -
+    the installer of any other program runs one - puts it back to 'max' (2026-12-22: all five containers started that
+    way read max after one, and all nine with a larger limit kept theirs). One byte is written into the unit
+    (MemorySwapMax=1), so a daemon-reload puts that back, and the kernel counts swap in whole pages: memory.swap.max
+    reads 0."""
+    return str(docker_bytes(memory) + 1)
+
+
+def swaps_nothing(host) -> bool:
+    """Whether a HostConfig sets a memory limit and allows no swap beside it: no_swap's one byte, or the equal numbers
+    of every release before it (the previous pair kept for a switch-back, a database container not updated since)."""
+    memory = host.get('Memory')
+    return bool(memory) and host.get('MemorySwap') in (memory, memory + 1)
+
+
 def hardening(memory, pids, tmp_size, user=f'{APP_UID}:{APP_UID}'):
     return ['--read-only', '--tmpfs', f'/tmp:rw,noexec,nosuid,nodev,size={tmp_size}', '--cap-drop', 'ALL',
-            '--security-opt', 'no-new-privileges', '--user', user, '--memory', memory, '--memory-swap', memory,
+            '--security-opt', 'no-new-privileges', '--user', user, '--memory', memory, '--memory-swap', no_swap(memory),
             '--pids-limit', str(pids), '--ulimit', 'core=0']
 
 
@@ -3790,7 +3817,7 @@ def service_args(role, image_id, revision, provider_mode, authorization_ref, par
 
 
 # The database container's limits (db_args) and what db_container_problems holds an existing one to (RELEASE-1-SPEC A3):
-# memory and memory + swap equal, so the database never swaps to the host's unencrypted swap file, its own cgroup
+# no swap beside its memory (no_swap), so the database never swaps to the host's unencrypted swap file, its own cgroup
 # agreeing (memory.swap.max 0); core dumps off; every capability dropped; a 128 MiB /dev/shm.
 DB_MEMORY = '512m'
 DB_MEMORY_BYTES = 512 * 2 ** 20
@@ -3813,7 +3840,7 @@ def db_args() -> list:
     return ['--name', DB_CONTAINER, '--pull=never', '--restart', 'unless-stopped', '--network', NETWORK,
             '--label', f'{LABEL}=1', '--label', f'{ROLE_LABEL}=db', '-p', f'127.0.0.1:{DB_PORT}:5432',
             '--user', f'{POSTGRES_UID}:{POSTGRES_UID}', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-            '--memory', DB_MEMORY, '--memory-swap', DB_MEMORY, '--pids-limit', '256', '--shm-size', '128m',
+            '--memory', DB_MEMORY, '--memory-swap', no_swap(DB_MEMORY), '--pids-limit', '256', '--shm-size', '128m',
             '--ulimit', 'core=0', '--log-opt', 'max-size=10m', '--log-opt', 'max-file=5', '--stop-timeout', '60',
             '--mount', f'type=volume,src={DB_VOLUME},dst=/var/lib/postgresql/data',
             '-e', f'POSTGRES_USER={DB_USER}', '-e', f'POSTGRES_DB={DB_NAME}', '--env-file', '/dev/stdin',
@@ -4706,14 +4733,14 @@ def no_core_dumps(host) -> bool:
 
 
 def db_memory_problems(container, cgroup=None) -> list:
-    """A3: what makes the database's memory limits other than db_args' - memory and memory + swap equal at
-    DB_MEMORY_BYTES (swap off) - in its HostConfig and, when ``cgroup`` (db_cgroup's reading) is given, in its own
-    cgroup: memory.swap.max 'max' is a database that swaps whatever its HostConfig says."""
+    """A3: what makes the database's memory limits other than DB_MEMORY_BYTES with no swap (swaps_nothing: db_args'
+    numbers, or the equal ones of the releases before) - in its HostConfig and, when ``cgroup`` (db_cgroup's reading)
+    is given, in its own cgroup: memory.swap.max 'max' is a database that swaps whatever its HostConfig says."""
     host = container.get('HostConfig') or {}
     problems = []
-    if host.get('Memory') != DB_MEMORY_BYTES or host.get('MemorySwap') != DB_MEMORY_BYTES:
+    if host.get('Memory') != DB_MEMORY_BYTES or not swaps_nothing(host):
         problems.append(f'its memory and swap limits are {host.get("Memory")!r}/{host.get("MemorySwap")!r}, not '
-                        f'{DB_MEMORY}/{DB_MEMORY} (no swap)')
+                        f'{DB_MEMORY} with no swap')
     return problems + (db_cgroup_problems(cgroup) if cgroup is not None else [])
 
 
@@ -4797,7 +4824,7 @@ def started_seconds_ago(container):
 
 def db_memory(container) -> dict:
     """A3, on an existing database container: as installed, or - when its HostConfig or its cgroup differ from
-    db_args' 512m/512m (swap off) - updated in place with `docker update --memory 512m --memory-swap 512m` (applied to
+    512m with no swap - updated in place with `docker update --memory 512m --memory-swap <no_swap>` (applied to
     the running container: no restart, no connection dropped), but only once it has run DB_PEAK_MIN_UPTIME_DAYS (a
     younger memory.peak is skipped, and said) and while its memory.peak plus its swap's high-water mark
     (memory.swap.peak, never below what it has in swap now) stays below DB_PEAK_SHARE of 512 MiB; otherwise refused
@@ -4821,7 +4848,7 @@ def db_memory(container) -> dict:
                        f'run {DB_PEAK_MIN_UPTIME_DAYS} days (verify reports the swap until then).'}
     peak, swapped = cgroup_bytes(cgroup, 'memory.peak'), cgroup_bytes(cgroup, 'memory.swap.current')
     if peak is None or swapped is None:
-        raise InstallError(f'{DB_CONTAINER}\'s memory limits are not {DB_MEMORY}/{DB_MEMORY} (no swap), and its cgroup\'s '
+        raise InstallError(f'{DB_CONTAINER}\'s memory limits are not {DB_MEMORY} with no swap, and its cgroup\'s '
                            'memory.peak and memory.swap.current cannot be read, so it cannot be told whether turning swap '
                            'off in place is safe; its limits were left as they are.', details={'before': before})
     swap_peak = cgroup_bytes(cgroup, 'memory.swap.peak')
@@ -4842,7 +4869,7 @@ def db_memory(container) -> dict:
                            f'({limit} bytes): turning swap off at {DB_MEMORY} could get it killed, so its limits were '
                            'left as they are. The owner decides on a larger limit (RELEASE-1-SPEC A3).',
                            details={'before': before, 'peak': peak, 'swap': swapped, 'swap_peak': swap_peak})
-    docker('update', '--memory', DB_MEMORY, '--memory-swap', DB_MEMORY, DB_CONTAINER, timeout=60)
+    docker('update', '--memory', DB_MEMORY, '--memory-swap', no_swap(DB_MEMORY), DB_CONTAINER, timeout=60)
     updated = inspect('container', DB_CONTAINER) or {}
     after = reading(updated, db_cgroup())
     return {'state': 'updated', 'before': before, 'after': after, 'peak': peak, 'swap_before': swapped,
@@ -4899,10 +4926,10 @@ def service_problems(container, role, image_id, port=None) -> list:
     if (container.get('Config') or {}).get('User') != user:
         problems.append('not running as the application user' if role != 'converter'
                         else f'not running as the converter\'s own user ({user})')
-    # release 1 (A3): hardening() sets both; the check keeps them set - no swap (memory + swap equal to the memory
-    # limit, which is set), and no core dump, which would write process memory to disk
-    if not host.get('Memory') or host.get('MemorySwap') != host.get('Memory'):
-        problems.append('its memory limit allows swap (memory and memory + swap are not equal)')
+    # release 1 (A3): hardening() sets both; the check keeps them set - no swap beside a memory limit that is set
+    # (swaps_nothing), and no core dump, which would write process memory to disk
+    if not swaps_nothing(host):
+        problems.append('its memory limit allows swap, or is not set')
     if not no_core_dumps(host):
         problems.append('core dumps are not off (core=0)')
     bindings = host.get('PortBindings') or {}

@@ -70,23 +70,23 @@ class WebContainerTests(unittest.TestCase):
             with self.subTest(name=name):
                 web = install.service_args('web', IMAGE, REVISION, 'disabled', '', name=name, port=port)
                 self.assertEqual((flags(web, '--memory'), flags(web, '--memory-swap'), flags(web, '--pids-limit')),
-                                 (['1g'], ['1g'], ['128']))
+                                 (['1g'], [str(2 ** 30 + 1)], ['128']))
                 self.assertEqual(flags(web, '--tmpfs'), ['/tmp:rw,noexec,nosuid,nodev,size=256m'])
         self.assertEqual(install.WEB_LIMITS, ('1g', 128, '256m'))
 
     def test_the_worker_and_the_one_shots_keep_their_own_limits(self):
         # release 4.6 (the lead's D1097): the worker's 2,560 MiB for 8 documents at once (1,536 MiB was sized for 4);
-        # memory and memory + swap equal, so still no swap, and its pids and /tmp unchanged
+        # still no swap (no_swap: one byte more than the memory), and its pids and /tmp unchanged
         worker = install.service_args('worker', IMAGE, REVISION, 'disabled', '')
         self.assertEqual((flags(worker, '--memory'), flags(worker, '--memory-swap'), flags(worker, '--pids-limit')),
-                         (['2560m'], ['2560m'], ['256']))
+                         (['2560m'], [str(2560 * 2 ** 20 + 1)], ['256']))
         self.assertEqual(flags(worker, '--tmpfs'), ['/tmp:rw,noexec,nosuid,nodev,size=1g'])
         self.assertEqual(install.WORKER_LIMITS, ('2560m', 256, '1g'))
         self.assertEqual(install.CONVERTER_LIMITS, ('1536m', 128, '1g'))  # the converter's and the web's unchanged
         self.assertEqual(install.WEB_LIMITS, ('1g', 128, '256m'))
         argv = one_shot_argv()
         self.assertEqual((flags(argv, '--memory'), flags(argv, '--memory-swap'), flags(argv, '--pids-limit')),
-                         (['768m'], ['768m'], ['128']))
+                         (['768m'], [str(768 * 2 ** 20 + 1)], ['128']))
 
     def test_every_process_of_the_web_fits_the_limit_with_each_hashing_a_password(self):
         # measured (R2-6): 218 MiB for the master and four workers after the largest upload, download and report, and
