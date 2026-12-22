@@ -1965,7 +1965,7 @@ test('every quote is chosen and judged by the walk\'s own reading through the pa
     const quotes = [{ text: 'Cold forceps biopsies were taken.', page: 1 }, { text: 'made-up clinic', page: 1 }, { text: 'Two polyps were removed.', page: 2 },
       { text: 'Words read otherwise.', page: 3 }, { text: 'Words not on the page.', page: 3 }];
     const note = { kinds: ['picture'], pages: [1, 2, 3], text: 'Made-up words of the server.', reads: ['as_written', 'as_written', 'other_words', 'as_written', 'not_on_page'],
-      places: [[91, 227, 420, 243], [91, 100, 420, 120], [600, 50, 900, 80], [0, 480, 1000, 500], null] };
+      places: [[91, 227, 420, 243], [91, 100, 420, 120], [600, 50, 900, 80], [0, 240, 1000, 500], null] }; // the last a quarter of its page tall, over what is drawn
     const { enc, page, context, violations } = await crafted(quotes, pdf, null, note);
     const chosen = await walk.chooseQuotes(page, enc, { bytes: pdf });
     const made = walk.quoteMarkChecks(chosen);
@@ -1976,8 +1976,8 @@ test('every quote is chosen and judged by the walk\'s own reading through the pa
     // the walk's own eye: the same page with its box moved, hidden or drawn twice is refused
     await page.locator('#quotesPanel .quote').nth(0).click();
     await page.waitForFunction(() => document.querySelector('#documentViewer').dataset.markStatus === 'placed' && document.querySelector('.pdf-place')?.closest('.pdf-page').dataset.page === '1');
-    const again = async change => {
-      await page.evaluate(change);
+    const again = async (change, given) => {
+      await page.evaluate(change, given);
       const reading = await page.evaluate(walk.readViewer);
       reading.document = chosen[0].reading.document;
       reading.pageCheck = chosen[0].reading.pageCheck;
@@ -1988,8 +1988,12 @@ test('every quote is chosen and judged by the walk\'s own reading through the pa
     };
     assert.equal((await again(() => null)).outcome, 'placed', 'control');
     assert.match((await again(() => { document.querySelector('.pdf-place').style.transform = 'translateY(12px)'; })).problems.join(), /its box lies 12 px from its place/);
-    assert.match((await again(() => { Object.assign(document.querySelector('.pdf-place').style, { transform: '', outline: 'none' }); })).problems.join(), /its box cannot be seen/);
-    assert.match((await again(() => { const box = document.querySelector('.pdf-place'); box.style.outline = ''; box.after(box.cloneNode()); })).problems.join(), /2 box\(es\) drawn for its place, not one/);
+    const shown = { transform: '', outline: '', display: '', visibility: '', opacity: '' };
+    for (const hidden of [{ outline: 'none' }, { display: 'none' }, { visibility: 'hidden' }, { opacity: '0' }]) {
+      const judged = await again(style => { Object.assign(document.querySelector('.pdf-place').style, style); }, { ...shown, ...hidden });
+      assert.match(judged.problems.join(), /its box cannot be seen/, JSON.stringify(hidden));
+    }
+    assert.match((await again(style => { const box = document.querySelector('.pdf-place'); Object.assign(box.style, style); box.after(box.cloneNode()); }, shown)).problems.join(), /2 box\(es\) drawn for its place, not one/);
     assert.deepEqual(violations, []);
     await context.close();
   });
