@@ -972,6 +972,15 @@ function locateQuote(quote, texts, prepared = null) {
   return { ...result, status: 'marked', caseBlind: hit.caseBlind, count: hit.found.length, pages: marked, marks };
 }
 
+// Release 5.1 (R51-4): a quote whose exact words are not found, but which the second reading of the page image placed on a
+// page of the document (quotesOf), is marked there: status 'placed', one mark, on the quote's page. The place is that
+// reading's, never a match; words that are found keep their marks, and a quote with no place keeps `result`.
+function placeQuote(result, quote) {
+  const { status, page, pageCount } = result;
+  return status !== 'marked' && quote.place && page && page <= pageCount
+    ? { ...result, status: 'placed', count: 1, pages: [page], place: quote.place } : result;
+}
+
 function pagesText(numbers) {
   return numbers.length === 1 ? `page ${numbers[0]}` : `pages ${joinWords(numbers.map(String))}`;
 }
@@ -981,6 +990,7 @@ function pagesText(numbers) {
 // the server's page check (`check`) names that page (release 4.6, R46-6).
 function markNote(result, check) {
   const { page, status, scope, count, pages, textless } = record(result);
+  if (status === 'placed') return `Marked on page ${page}, where the second reading of the page image found this quote. The mark is that reading's, not a match to the file.`;
   if (status === 'marked') {
     if (scope === 'continued') {
       return count === 1 ? `Marked on page ${page}, continuing onto page ${page + 1}.`
@@ -1204,9 +1214,10 @@ function quotePage(quote) {
 }
 
 function quotesOf(code) {
-  const reads = list(record(code?.page_note).reads);
-  return list(code?.quotes).map((quote, index) => [quote, reads[index]]).filter(([quote]) => objects([quote]).length && text(quote.text))
-    .map(([quote, read]) => ({ text: text(quote.text), page: quotePage(quote), ...(readWords(read) ? { read } : {}) }));
+  const note = record(code?.page_note), reads = list(note.reads), places = list(note.places);
+  return list(code?.quotes).map((quote, index) => [quote, reads[index], places[index]]).filter(([quote]) => objects([quote]).length && text(quote.text))
+    .map(([quote, read, place]) => ({ text: text(quote.text), page: quotePage(quote),
+      ...(readWords(read) ? { read, ...(isPlace(place) ? { place } : {}) } : {}) }));
 }
 
 // Release 4.7: a quote's second reading of the page image (page_note.reads), in pagecheck.py's words (a pinned copy).
@@ -1214,6 +1225,14 @@ const READ_PREFIX = 'Second reading of the page image: ';
 const READ_WORDS = { as_written: 'on the page', other_words: 'on the page in other words', not_on_page: 'not on the page', unreadable: 'unreadable here', not_read: 'not made' };
 function readWords(read) {
   return typeof read === 'string' && Object.hasOwn(READ_WORDS, read) ? `${READ_PREFIX}${READ_WORDS[read]}` : '';
+}
+
+// Release 5.1 (R51-3): where that reading found the quote (page_note.places): [left, top, right, bottom], whole
+// thousandths of the page as shown from its top left corner, at most half the page tall. Anything else is no place.
+function isPlace(value) {
+  const edges = list(value), [left, top, right, bottom] = edges;
+  return edges.length === 4 && edges.every(Number.isInteger) && left >= 0 && left < right && right <= 1000
+    && top >= 0 && top < bottom && bottom <= 1000 && bottom - top <= 500;
 }
 
 // One quoted passage of one row: the row's line (its place, for a row without one) and the passage's place in it.
@@ -3993,7 +4012,7 @@ function buildPages(viewer, proxies) {
     element.setAttribute('aria-label', `Page ${index + 1} of ${proxies.length}`);
     holder.append(element);
     return { number: index + 1, proxy, element, viewport: null, near: false, drawn: '', drawing: '', serial: 0, render: null,
-      layer: null, painted: [] };
+      layer: null, painted: [], box: null };
   });
   viewer.element.replaceChildren(holder);
   viewer.element.dataset.mode = 'pdf';
@@ -4272,14 +4291,30 @@ function releasePage(page) {
   page.proxy?.cleanup?.();
 }
 
+// The box over a quote's place (R51-4): 4 thousandths of the page wider on each side, in per cent of the page element, so
+// it follows every zoom and width, and a pixel inside the page at least, where its outline shows whole. Under the drawing,
+// as the word marks are, so it covers no word; hidden from assistive technology: the note says it.
+function placeBox([left, top, right, bottom]) {
+  const box = document.createElement('div');
+  box.className = 'pdf-place';
+  box.setAttribute('aria-hidden', 'true');
+  box.style.inset = [top, 1000 - right, 1000 - bottom, left].map(edge => `max(1px, ${(edge - 4) / 10}%)`).join(' ');
+  return box;
+}
+
 // The chosen quote's marks on one drawn page: the text layer's spans of the marked items, each split into its unmarked
-// text and mark.pdf-mark[data-occurrence] around exactly the marked characters. Text only, never markup.
+// text and mark.pdf-mark[data-occurrence] around exactly the marked characters (text only, never markup), or the box over
+// its place.
 function paintPage(viewer, page) {
   if (!page.layer || !page.drawn) return;
   const divs = page.layer.textDivs;
   const strings = page.layer.textContentItemsStr;
   for (const item of page.painted) if (divs[item]) divs[item].textContent = strings[item];
   page.painted = [];
+  page.box?.remove();
+  const { place, pages } = record(viewer.mark?.result);
+  page.box = place && pages[0] === page.number ? placeBox(place) : null;
+  if (page.box) page.element.append(page.box);
   const byItem = new Map();
   for (const mark of list(viewer.mark?.result?.marks?.[page.number])) {
     if (!byItem.has(mark.item)) byItem.set(mark.item, []);
@@ -4313,7 +4348,7 @@ function scrollToQuote(viewer, page) {
   const { element } = viewer;
   let top = page.element.offsetTop - PDF_VIEW.gap;
   let left = null;
-  const mark = page.drawn ? page.element.querySelector('.pdf-mark') : null;
+  const mark = page.drawn ? page.element.querySelector('.pdf-mark, .pdf-place') : null;
   if (mark) {
     const box = mark.getBoundingClientRect();
     const frame = page.element.getBoundingClientRect();
@@ -4384,9 +4419,9 @@ function nextTask() {
 // mark (so nothing of it is painted on a page drawn meanwhile), its marks on every drawn page, the mark state kept on
 // #documentViewer and the note. Then the text of its page (and the next) or of every page is read, one page at a time,
 // each read under the watchdog, and prepared once per document (preparedPage), in slices that let the page breathe; then
-// the quote is located (locateQuote), its marks painted on every drawn page, the note and the mark state set and the page
-// scrolled to. A quote whose pages are prepared already is shown in the same task as the clearing, so nothing flickers.
-// The quote being chosen is kept (viewer.chosen), so a frame shown meanwhile names its page.
+// the quote is located (locateQuote, else its place: placeQuote), its marks painted on every drawn page, the note and the
+// mark state set and the page scrolled to. A quote whose pages are prepared already is shown in the same task as the
+// clearing, so nothing flickers. The quote being chosen is kept (viewer.chosen), so a frame shown meanwhile names its page.
 async function showPdfQuote(viewer, quote, key) {
   if (viewer.mode === 'frame') return frameQuote(viewer, quote);
   viewer.chosen = { quote, key };
@@ -4423,14 +4458,14 @@ async function showPdfQuote(viewer, quote, key) {
     fallbackViewer(viewer, error instanceof TimeLimit ? 'library' : 'document');
     return undefined;
   }
-  const result = locateQuote(quote, Array.from({ length: count }, () => null), viewer.prepared);
+  const result = placeQuote(locateQuote(quote, Array.from({ length: count }, () => null), viewer.prepared), quote);
   viewer.mark = { key, quote, result };
   for (const item of viewer.pages) paintPage(viewer, item);
   setMarkState(viewer.element, key, result);
   setMarkNote(markNote(result, state.doc?.document?.page_check), result.status !== 'marked');
   const target = viewer.pages[(result.pages[0] || (page && page <= count ? page : 0)) - 1];
   if (target) {
-    viewer.reveal = result.status === 'marked' && !target.drawn ? target.number : 0;
+    viewer.reveal = result.count && !target.drawn ? target.number : 0;
     scrollToQuote(viewer, target);
   }
   return result;
@@ -6101,6 +6136,8 @@ if (typeof module === 'object' && module.exports) {
     progressButtons, specialtyNotice, CODE_IT, NOT_CODED_ASK,
     // release 4.7
     readWords, setReadNote, READ_PREFIX, READ_WORDS,
+    // release 5.1
+    isPlace, placeQuote, placeBox,
   };
 }
 if (typeof document !== 'undefined') boot();

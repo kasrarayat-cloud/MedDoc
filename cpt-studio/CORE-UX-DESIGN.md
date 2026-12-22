@@ -549,8 +549,9 @@ apart from the page script.
 - **Marks and notes.** Every occurrence found is marked (`mark.pdf-mark[data-occurrence]`, role mark, around exactly the
   matched characters of the text layer, in the page's lime beneath the drawing) and counted in the note: "Marked on page
   2.", "These words appear 2 times on page 1. Each is marked.", "Marked on page 1, continuing onto page 2." Where nothing
-  is found, nothing is marked and the page still opens: "These exact words are not in the searchable words of page N,
-  so nothing is marked. Page N is shown." (with no page: "... of this document, so nothing is marked."); where the
+  is found (and no place was given: the next point), nothing is marked and the page still opens: "These exact words are
+  not in the searchable words of page N, so nothing is marked. Page N is shown." (with no page: "... of this document, so
+  nothing is marked."); where the
   quote's page has no searchable text at all (no character after folding, copies left out, whatever the next page
   holds): "Page N has no words that can be searched, so nothing is marked. Page N is shown." - and, release 4.6
   (R46-6, settlement 1.l), where the document's own page check (`document.page_check`) warns of that page, why: "Page
@@ -558,6 +559,17 @@ apart from the page script.
   that cannot be searched, ..." (a `picture` warning), never a guess made in the page (with no page, where the whole
   document has none: "This document has no words that can be searched, so nothing is marked."). Never a partial
   match.
+- **A quote the page's text does not hold, placed by the second reading** (release 5.1, R51-3 and R51-4; the code is
+  `isPlace`, `placeQuote` and `placeBox`). A scan, or words drawn as an image, gives the matcher nothing to find. Where the
+  quote's exact words are not found and the second reading of the page image gave the quote's place
+  (`page_note.places`, beside its `reads`: left, top, right, bottom in whole thousandths of the page as shown, from its
+  top left corner; anything else is no place), a box is painted there, on the quote's own page and no other: 4
+  thousandths wider on each side, inside the page, a light fill under the drawing with an outline, so it covers no word.
+  It takes no pointer and is hidden from assistive technology; the note says it, and whose the mark is: "Marked on page
+  N, where the second reading of the page image found this quote. The mark is that reading's, not a match to the file."
+  `data-mark-status` is `placed`. Words that are found keep their marks, whatever place came with them; without a place,
+  and in the browser's own viewer, nothing changes. The box stays, goes, is painted again and is scrolled to as the marks
+  are (the next point).
 - The mark stays until another quote is chosen or the document changes (a newer coding review clears it with the
   passage chosen); it is painted again whenever its page is drawn again (a new width or zoom, scrolled back into view),
   and a read of the document that only changes the codes never reloads the viewer. A read that names another stored
