@@ -24,7 +24,7 @@ D1120): Gastroenterology, Neurosurgery, Orthopedic Surgery, Vascular surgery (ve
 Ophthalmology (eyes) and Anesthesia, each a workspace category provisioned the same way (`manage provision
 --specialty`; ops/INSTALL.md, provision). A workspace's specialty is a label: the page names it (the upload form's
 Specialty field and the review heading, rendered from the member's workspace) and so does the PDF report's Specialty
-cell. The coder's requests never name it - Fable codes every specialty, with no engine, code list, routing or specialty
+cell. The coder's requests never name it - one model codes every specialty, with no engine, code list, routing or specialty
 rule (D358), so a Neurosurgery, Orthopedic Surgery, Vascular surgery (vein), Bariatrics (weight loss) or Ophthalmology
 (eyes) document runs exactly the GI path. Anesthesia is the second named exception (ruling R1 on the owner's D960,
 docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md): a round made in an anesthesia workspace with ICD-10 on is
@@ -42,7 +42,7 @@ of another specialty has exactly (ops/INSTALL.md, provision).
 
 ## 2. Truth rules
 
-1. **Fable's decision is final apart from the human.** No code holds, drops, downgrades or upgrades a code the coding
+1. **The coding model's decision is final apart from the human.** No code holds, drops, downgrades or upgrades a code the coding
    step returned. The only glue logic is the combination of the two reads (5.3) and display hygiene (5.10).
 2. **No automatic resend of a paid request, with one exception: Dictation's (D700).** The SDK client retries nothing
    (`max_retries=0`); a round reuses a read it already paid for; an outcome that may have reached the vendor is
@@ -314,7 +314,7 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   joined; a question list one question each; a line label the reader writes on its own items must be its place in the
   list; a code line's code (a reader code or a missed code) written with the CPT book's marks before it - `+` an add-on,
   `#` a resequenced code, at most one of each - is the code they mark (`+22614` is 22614: the code itself says what the
-  mark says; owner direction 2026-11-22, D390, nothing may drop a code Fable writes), and so are a review's code, the
+  mark says; owner direction 2026-11-22, D390, nothing may drop a code the coder writes), and so are a review's code, the
   checker's correction and a question's target, so a marked line and a marked review of it agree (refutation
   N2-1-1..4) - a review's code, a correction and a target in any other form are kept as written and matched as before
   (white space and case aside), never unreadable; a stored round is read again whenever a page shows it, so the release
@@ -332,7 +332,7 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   rounds 1 and 2; the final fix's refutation) - or it or a review of it writes a question or a
   reference to one on
   itself (refutation rounds 1 and 2: a reference naming no question too), and a `not_supported` line when an agreeing
-  review gives `ready` or `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds,
+  review gives `ready` or `needs_answer` for that very code - the coder's own hold signals reaching the line; it only holds,
   and CPT Studio's sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their
   diagnosis sections read exactly, no diagnosis review unplaced): a ready line held only by a disagreement that changes
   none of its `correct_*` fields and whose pointers differ only by leaving out or adding diagnoses the same check
@@ -1051,8 +1051,8 @@ bulk upload stays PDF-only: its date is read from the PDF's text before coding.
 A member uploads many PDFs at once (the owner's request of 2026-12-02). Each file is an ordinary upload through
 `intake.create_encounter` with the batch's id - every rule of the one-file upload, billing's admission and billable row
 included - but made with no coding round, in `bulk.READING`, and a `date` job (`jobs.DATE`) in place of round 1's code
-job: its date of service picks the code-set release, so it is read first. Agents decide it - three reads by Fable, the
-coder's own model, through the coder's own request (`fable.client.build_request`: its model, output limit, effort and
+job: its date of service picks the code-set release, so it is read first. Agents decide it - three reads by Fable,
+through the coder's own request (`fable.client.build_request`: its model, output limit, effort and
 fallbacks) - and code keeps only small mechanical guards on their output (the owner's D566, D567 and D568, after the
 second independent refutation found the text reads blind to what a person sees; no list of labels, words or date forms
 reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage

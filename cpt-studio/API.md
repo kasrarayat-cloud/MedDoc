@@ -365,7 +365,7 @@ in its practice gives `[]` and `null`. A row is the list's row (`id`, `title`, `
 reads, reason, again, found: [{date, quote, read, event, this_encounter}], suggested: {date, quote, page, read, why} |
 null}` - a `page` beyond 2^53 - 1, more than a browser's number holds exactly, is served `null`, so a card's `seen`
 comes back as it went (REFUTE-11's R11-CARD-3: every press of such a card was refused `changed`). The
-date is decided by three reads, each Fable - the coder's own model and request (the owner's D566, D567, D568): read
+date is decided by three reads, each Fable through the coder's own request (the owner's D566, D567, D568): read
 `a` (the note's text, its quote checked to be the document's own words), read `b` (the PDF as a person sees it
 printed) and, only when they do not settle it, the referee `c`. It settles with no person when `a` and `b` give the
 same plausible date `b` names this encounter's (`agreed`, `reads` `["a", "b"]`), or when the referee is sure of a
@@ -685,7 +685,7 @@ every key as before:
   its next request, once (the clinical lens's R46-LENS-7: below); one whose every quote was cited is not.
 
 Release 4.7 (the owner's D1071; the quote check, `studio/quotecheck.py`). The page facts and warnings above stay computed
-by code, never by a model; what is added is a separate, named result - a second reading of the page image, by Fable,
+by code, never by a model; what is added is a separate, named result - a second reading of the page image, by a Claude model,
 never called a match with the file. A code or diagnosis line a person can decide now (ready or needs_review) whose
 quotes come only from pages with no text layer - uncited, the page check ran, every quote names a page of the file and
 every such page is a picture or drawn text (`pagecheck.reads_again`, the one rule the coding stage and every surface

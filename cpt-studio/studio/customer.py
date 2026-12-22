@@ -163,7 +163,8 @@ def iso(value) -> Optional[str]:
 # model_id, interpreter_model), read here as replacements. The ops directory is not in the image, so the names are
 # repeated; tests/test_api_customer.py pins them to the file's patterns and vectors. A model family's name (Opus, Sonnet,
 # Haiku) is a name only where it continues a vendor's ("Claude 3 Opus" and "Claude Sonnet 4.5" read "the system"):
-# alone it is an ordinary or a clinical word (the OPUS trial, a MED-EL SONNET 2 processor, a haiku), as another
+# alone it is an ordinary or a clinical word (the OPUS trial, a MED-EL SONNET 2 processor, a haiku) - except before a
+# model's own version, two numbers and a dot ("Opus 5.6") -, as another
 # company's product named in a note is ("the patient asked ChatGPT"). A bare "GPT" or "GPT 45" is not a name either,
 # because GPT is also the liver enzyme ALT ("GPT 45 U/L", "SGPT"): only "gpt-<x>" is a model id.
 
@@ -199,7 +200,11 @@ _NAME_RUN = re.compile(rf'(?<![a-z0-9])(?:{_ANTHROPIC_PART}|{_OTHER_PART})(?:{GA
                        rf'(?![a-z0-9])', re.ASCII | re.IGNORECASE)
 # a capitalized name joined to a word by its case alone ("GeminiTimeout", "readingGemini"), as written
 _JOINED = re.compile(rf'(?:{JOINED_NAMES})(?=[A-Z])|(?<=[a-z])(?:{JOINED_NAMES})', re.ASCII)
-_NAME_PATTERNS = (_CLAUDE_ID_FAMILY, _MODEL_ID, _NAME_RUN, _JOINED)  # shown()'s, in its order
+# a family's name alone before a model's own version ("Opus 5.6"): a device's is one number ("OPUS 2"), and a measure is
+# no version ("OPUS 2.5 mm")
+_FAMILY_VERSION = re.compile(rf'(?<![a-z0-9])(?:{FAMILIES}){GAP}v?\d{{1,2}}\.\d{{1,2}}(?![a-z0-9]|\.\d|\s*(?:mm|cm|mg|mcg|ml|%))',
+                             re.ASCII | re.IGNORECASE)
+_NAME_PATTERNS = (_CLAUDE_ID_FAMILY, _MODEL_ID, _NAME_RUN, _FAMILY_VERSION, _JOINED)  # shown()'s, in its order
 _SENTENCE_START = re.compile(r'(?:^|[.!?]\s+|\n\s*)$')
 _ARTICLE = re.compile(r'(?:^|\s)the\s+$', re.IGNORECASE)
 # What a reader sees as nothing (release 4.7's repair, the lead's D1154: DQLE-2 and DQLE-1): the invisible characters GAP

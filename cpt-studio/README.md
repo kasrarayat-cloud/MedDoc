@@ -1,8 +1,9 @@
 # CPT Studio
 
 A standalone, login-protected, **synthetic-only** CPT coding workspace for `cpt.quillmd.com`. A member uploads an
-original clinical document (PDF, DOCX or pasted text) with the practice's date of service and insurance. Claude Fable 5.2
-reads the original file twice through the Anthropic API - once as the coding **reader**, once as an independent
+original clinical document (PDF, DOCX or pasted text) with the practice's date of service and insurance. A Claude
+model (Claude Opus 5.6, or Claude Fable 5.2 where no paid test has shown the other: ARCHITECTURE.md 5.3) reads the
+original file twice through the Anthropic API - once as the coding **reader**, once as an independent
 **checker** - and the page shows each code with its units, modifiers, status, reason, the second check's verdict and the
 quoted passages; the original is shown beside them, and choosing a quoted passage of a PDF opens its page with its words
 marked - only as whole words and whole numbers, an overprinted copy once, with a zoom from 75% to 300% (CORE-UX-DESIGN.md
@@ -14,7 +15,7 @@ questions (which
 starts a new coding round), approves or rejects the codes, and downloads a draft or an approved export. Every decision is recorded against the exact round and code line it was made
 on (two lines of one code are decided apart).
 
-Fable's decision is final apart from the human: no code holds, drops, upgrades or downgrades a code it returned
+The coding model's decision is final apart from the human: no code holds, drops, upgrades or downgrades a code it returned
 (owner decisions D351-D352).
 
 - Owner directive: `docs/foundation/rulings/2026-10-23-cpt-studio-gi.md`

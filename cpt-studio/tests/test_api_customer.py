@@ -475,6 +475,9 @@ class DisplayHygieneTests(TestCase):
             'An affable nurse and Aesop\'s fables, Geminid meteors, googled.',
         'Argon plasma coagulation; carbon dioxide insufflation.': 'Argon plasma coagulation; carbon dioxide insufflation.',
         'A 6 mm polyp at 45385.': 'A 6 mm polyp at 45385.',
+        'Opus 5.6 read the note, and Sonnet 5.6 agreed.': 'The system read the note, and the system agreed.',
+        'Claude Opus 5.6. The OPUS trial; a MED-EL OPUS 2 and a SONNET 2 processor; an OPUS 2.5 mm tip.':
+            'The system. The OPUS trial; a MED-EL OPUS 2 and a SONNET 2 processor; an OPUS 2.5 mm tip.',
     }
 
     def test_vendor_and_model_names_become_the_system_and_nothing_else_changes(self):
