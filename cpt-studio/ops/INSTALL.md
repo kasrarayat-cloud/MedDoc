@@ -1916,7 +1916,8 @@ Releases 1 to 5.1 want a container's memory + swap equal to its memory, not one
 byte above it (**db**, `no_swap`). So release 5.1's own `verify` refuses a pair
 that this installer started and a database that has the byte, although nothing is
 wrong with either; and its own `db` phase puts the equal numbers back on a
-database that has run 7 days, which the host's next daemon-reload lifts.
+database that has run 7 days and whose peak use is below 80% of 512 MiB, which
+the host's next daemon-reload lifts.
 
 Since release 2 of the admin move the previous pair is judged on
 admin.quillmd.com too when its revision serves the admin host (release 1 and

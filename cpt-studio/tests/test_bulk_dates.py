@@ -149,6 +149,33 @@ class TextReadTests(SimpleTestCase):
         self.assertTrue(self.held('2/14/2026 Office visit', data))
         self.assertFalse(self.held('12/14/2026 Office visit', data))
 
+    def test_a_font_that_gives_no_space_parts_the_cells_of_a_table(self):
+        # R52-6: a page a browser printed, its table's numbers and dates in Courier, the font embedded with the signs they
+        # use alone. pypdf 7 took it to have a space as wide as a digit (half as wide when it does not say that all its
+        # signs are one width), so the row's number and the date in the next cell read 12/14/2026; before, 200 thousandths
+        def cells(first, widths, flags, gap):
+            """The number 1 and the date ``gap`` thousandths of the type's size after it, each cell its own text object."""
+            font = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /AAAAAA+Courier /FirstChar %d /LastChar 57 '
+                    b'/Widths [%s] /Encoding /WinAnsiEncoding /FontDescriptor << /Type /FontDescriptor /FontName '
+                    b'/AAAAAA+Courier /Flags %d /FontBBox [0 -200 600 800] >> >> /F2 << /Type /Font /Subtype /Type1 '
+                    b'/BaseFont /Helvetica >> >> >>' % (first, b' '.join(b'%d' % width for width in widths), flags))
+            return corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm (1) Tj ET BT /F1 10 Tf 1 0 0 1 %.2f 700 Tm (2/14/2026) Tj '
+                                   b'ET BT /F2 10 Tf 1 0 0 1 200 700 Tm (Office visit) Tj ET' % (78 + gap / 100), font)
+        digits = [600] * 11  # the slash and the ten digits
+        for name, font in (('all of one width', (47, digits, 33)), ('not said', (47, digits, 32)),
+                           ('a space of no width', (32, [0] * 15 + digits, 33))):
+            for gap in (110, 200, 280):
+                with self.subTest(name, gap=gap):
+                    data = cells(*font, gap)
+                    self.assertEqual(dates.pdf_texts(data)['plain'][0].split(), ['1', '2/14/2026', 'Office', 'visit'])
+                    if gap >= 180:  # the layout text, where the quote is sought as well, parts no closer cells
+                        self.assertTrue(self.held('2/14/2026 Office visit', data))
+                        self.assertFalse(self.held('12/14/2026 Office visit', data))
+                        self.assertFalse(self.held('12/14/2026', data))
+        # what stands closer than that goes on with the word, and a font that gives its space's width is read by it
+        self.assertEqual(dates.pdf_texts(cells(47, digits, 33, 80))['plain'][0].split(), ['12/14/2026', 'Office', 'visit'])
+        self.assertEqual(dates.pdf_texts(cells(32, [600] * 26, 33, 200))['plain'][0].split(), ['12/14/2026', 'Office', 'visit'])
+
     def test_a_move_straight_ahead_may_go_on_with_the_word(self):
         # R52-6: a text object that ends by moving to where its words end, and the next one that goes on there: one word,
         # as pypdf reads it, whichever operator showed its first part
@@ -169,7 +196,7 @@ class TextReadTests(SimpleTestCase):
                 self.assertEqual(self.held('Date of Service: 09/14/2026', data), apart)
 
     def test_the_plain_text_is_pypdfs_own_but_for_the_breaks(self):
-        # R52-6: comparing every move changes where the words part, never a letter or its place in the text
+        # R52-6: what the read does otherwise changes where the words part, never a letter or its place in the text
         from pypdf import PdfReader
         hebrew = corpus.stream(b'', b'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar '
                                     b'<41> <05D0> <42> <05D1> endbfchar endcmap')
@@ -189,7 +216,7 @@ class TextReadTests(SimpleTestCase):
                     self.assertEqual(re.sub(r'\s', '', dates._plain_text(page)), re.sub(r'\s', '', page.extract_text()))
 
     def test_pypdf_reads_so_for_the_date_stages_page_alone(self):
-        # R52-6: what reads every move is put in pypdf's place for one page's read, and taken out again whatever happens
+        # R52-6: the date stage's reader is put in pypdf's place for one page's read, and taken out again whatever happens
         from pypdf import PageObject, PdfReader, _page
         own, page = _page.TextExtraction, PdfReader(io.BytesIO(b.note('DOS: 09/14/2026'))).pages[0]
         seen = []

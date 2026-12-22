@@ -195,26 +195,35 @@ def _read_pdf_pages(data: bytes) -> dict:
 
 
 _MOVES = (b'Td', b'Tm', b'T*')  # the operators of a page's content that move the text position (TD and ' run them)
+_SPACE = 200  # the width of a space, in thousandths of the type's size, in a font that gives none
 
 
 def _plain_text(page) -> str:
-    """The page's plain text as pypdf reads it, with every move of the text position compared with the last one at once.
-    pypdf did so until its version 7.2.0, which holds a move back until text follows and forgets all but the last: two
-    pieces of text the page draws apart may then be joined with nothing between. 'Page 1 of 1' beside '2/14/2026' read
-    '12/14/2026', a date the note never states, and a label lost the space before its value (release 5.2, R52-6):
-    reportlab and iText move after a text object's last words, wkhtmltopdf and Google Docs twice before its first."""
+    """The page's plain text as pypdf reads it, with what the page draws apart kept apart as pypdf 6 kept it (release
+    5.2, R52-6). Since its version 7.2.0 pypdf holds a move of the text position back until text follows and forgets all
+    but the last; and pypdf 7 takes a font that gives no width for a space (a browser embeds only the signs a page uses)
+    to have one half as wide as its other signs, or as wide as they are. Two pieces of text may then be joined with
+    nothing between. 'Page 1 of 1' beside '2/14/2026', or a row's number 1 in the cell before it, read '12/14/2026', a
+    date the note never states, and a label lost the space before its value: reportlab and iText move after a text
+    object's last words, wkhtmltopdf and Google Docs twice before its first."""
     from pypdf import _page
 
     held = _page.TextExtraction
 
-    class EveryMove(held):
+    class Apart(held):
+        def initialize_extraction(self, *args):
+            super().initialize_extraction(*args)
+            for font in self.fonts.values():  # made for this one read
+                if not font.character_widths.get(font.space_char):
+                    font.space_width = _SPACE
+
         def process_operation(self, operator, operands):
             super().process_operation(operator, operands)
             if operator in _MOVES:
                 move, self._pending_move = self._pending_move, None
                 self._post_process_text_operation(move.str_widths, move.font_state)
 
-    _page.TextExtraction = EveryMove  # what page.extract_text makes; the bounded child reads one file, in one thread
+    _page.TextExtraction = Apart  # what page.extract_text makes; the bounded child reads one file, in one thread
     try:
         return page.extract_text() or ''
     finally:
