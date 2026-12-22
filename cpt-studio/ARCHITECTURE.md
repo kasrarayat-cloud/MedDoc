@@ -29,7 +29,7 @@ rule (D358), so a Neurosurgery, Orthopedic Surgery, Vascular surgery (vein), Bar
 (eyes) document runs exactly the GI path. Anesthesia is the second named exception (ruling R1 on the owner's D960,
 docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md): a round made in an anesthesia workspace with ICD-10 on is
 marked `anesthesia@1` and sent the anesthesia reader and checker texts, each line carrying its anesthesia details,
-which the page, the reports and the exports show (API.md, the anesthesia build's S6); Fable still codes every line,
+which the page, the reports and the exports show (API.md, the anesthesia build's S6); the coders still code every line,
 with no code list. An anesthesia practice stands alone: no specialty is added to it and it is added to no practice
 (ruling R2). The specialty check
 (5.3a, D572) does read it on the coding path: before a document's first coding it reads the practice's specialties, to
