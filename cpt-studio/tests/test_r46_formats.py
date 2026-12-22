@@ -19,9 +19,11 @@ HEIC decoding needs pillow-heif (requirements.txt). Where the test venv does not
 real HEIC skips and says why; every other HEIC test - the byte check, the refusal when the library cannot be loaded -
 runs without it."""
 import hashlib
+import importlib.util
 import io
 import json
 import math
+import os
 import random
 import re
 import shutil
@@ -1986,6 +1988,34 @@ class PinTests(SimpleTestCase):
         self.assertIn('pillow-heif==1.9.0', frozen)
         self.assertIn('pillow==13.0.0', frozen)
         self.assertEqual([line for line in given + frozen if line.startswith('pillow-heif==')], ['pillow-heif==1.9.0'] * 2)
+
+    def test_the_one_advisory_the_audits_set_aside_is_in_a_part_of_pillow_nothing_imports(self):
+        # D1266: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, published 2026-12-22 during release 4.9's own CI run): the integer
+        # divide and modulo of ImageMath crash in every Pillow before 13.1.0, which is not released. Both dependency audits
+        # set that one advisory aside while Pillow is pinned at 13.0.0 and no source reaches ImageMath: a newer pin, a
+        # second exception or a use of it fails here
+        top = Path(settings.BASE_DIR).parent
+        libraries = [Path(found.origin).parent for found in map(importlib.util.find_spec, ('PIL', 'pillow_heif', 'reportlab')) if found]
+        for name in ('scripts/ci/verify-cpt-studio.sh', '.github/workflows/test.yml'):
+            audits = [line for line in (top / name).read_text(encoding='utf-8').splitlines() if '-m pip_audit' in line]
+            self.assertEqual(len(audits), 1, name)
+            self.assertEqual(re.findall(r'--ignore-vuln[ =](\S+)', audits[0]), ['CVE-2026-137940'], name)
+        for name in ('cpt-studio/requirements.txt', 'rebuild/requirements.txt'):
+            pins = [line for line in (top / name).read_text(encoding='utf-8').splitlines() if line.startswith('pillow==')]
+            self.assertEqual(pins, ['pillow==13.0.0'], name)
+        part = re.compile('ImageMath|_imagingmath')
+        reach, read = [], 0
+        for folder in (top / 'cpt-studio', top / 'rebuild', *libraries):
+            for where, folders, names in os.walk(folder):  # a link to a folder (a worktree's .venv) is not followed
+                folders[:] = [name for name in folders if name not in {'.venv', 'node_modules', '__pycache__', '.runtime'}]
+                for name in names:
+                    if name.endswith('.py'):
+                        read += 1
+                        path = Path(where) / name
+                        if part.search(path.read_text(encoding='utf-8', errors='replace')):
+                            reach.append(path)
+        self.assertGreater(read, 300)
+        self.assertEqual(reach, [Path(__file__).resolve(), libraries[0] / 'ImageMath.py'])
 
 
 class PageCheckTests(SimpleTestCase):

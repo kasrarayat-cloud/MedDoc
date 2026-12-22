@@ -853,4 +853,8 @@ node --test --test-reporter=tap ops/test_walk.cjs 2>&1 | tee "$log"
 require_walk_passed "$log"
 
 cd "$repo_root"
-"$python" -m pip_audit -r cpt-studio/requirements.txt -r cpt-studio/requirements-dev.txt
+# One advisory is set aside, by name; any other fails this step as before (D1266). CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9,
+# published 2026-12-22): ImageMath's integer divide and modulo crash in every Pillow before 13.1.0, which is not released
+# yet. Nothing here imports ImageMath. tests/test_r46_formats.py (PinTests) holds that, and holds this line to the pin
+# pillow==13.0.0: the exception goes when 13.1.0 is pinned. .github/workflows/test.yml says the same of the rebuild.
+"$python" -m pip_audit --ignore-vuln CVE-2026-137940 -r cpt-studio/requirements.txt -r cpt-studio/requirements-dev.txt

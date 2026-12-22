@@ -88,8 +88,11 @@ jobs:
         working-directory: rebuild
         run: |
           python documents/sdk_word/verify_adapter_v2.py --original '../WM IOV Template.docx' --runtime "$QUILLMD_WORD_RUNTIME" --manifest "$QUILLMD_WORD_MANIFEST" --manifest-sha "$QUILLMD_WORD_MANIFEST_SHA256" --output .runtime/word-qualification
+      # One advisory is set aside, by name; any other fails this step as before. CVE-2026-137940 (published 2026-12-22) is
+      # in Pillow's ImageMath, which the rebuild never imports, and no Pillow release fixes it yet: the exception goes when
+      # Pillow 13.1.0 is pinned (scripts/ci/verify-cpt-studio.sh; cpt-studio/tests/test_r46_formats.py, PinTests).
       - name: Python dependency audit
-        run: python -m pip_audit -r rebuild/requirements.txt
+        run: python -m pip_audit --ignore-vuln CVE-2026-137940 -r rebuild/requirements.txt
 
   marketing:
     name: Marketing build
