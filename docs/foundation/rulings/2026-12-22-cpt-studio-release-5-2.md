@@ -11,8 +11,9 @@ D1298). Every document named here is made up or from the libraries' own public t
 
 - Two advisories were published on 2026-12-22 for libraries CPT Studio has installed. **CVE-2026-150312**: a specially made
   PDF makes pypdf before 7.2.0 use much memory. CPT Studio reads PDFs with pypdf only in a bounded child of the worker
-  (768 MiB, 45 s, one at a time), so such a file costs one refused check and nothing else; the fix exists, so it is taken.
-  **CVE-2026-112307**: sqlparse before 0.6.1, in an output format Django never asks for.
+  (768 MiB, 45 s, one at a time), so such a file costs one refused page check each time it is coded, and its ready codes with
+  no matched quote wait for a person; the fix exists, so it is taken. **CVE-2026-112307**: sqlparse before 0.6.1, in an
+  output format Django never asks for.
 - Every container was given the same number for memory and for memory + swap. The runtime writes that limit (no swap) into
   the container's cgroup and leaves it out of the container's systemd unit, so the next `daemon-reload` on the host - the
   installer of any other program runs one - lifted it: `memory.swap.max` went back to `max`. A container's memory, with a
@@ -75,10 +76,11 @@ the first in a font that has a space, where a small line follows close under a l
 before the left, each placed by one move; new, on hand-made pages only, are the right piece first with extra letter or word
 spacing; letter-spaced pieces, and gaps in bitmap fonts, under about a seventh of the type's size; and, in the second of the
 two texts the guard searches, a gap of 1.0 to 1.3 pt in 10 pt type inside one text object, in an embedded font with no space
-and a default width below its letters' average, as Ghostscript writes such fonts. In the report scan of the operator tools, a
-machine term that opens a line right after a word written right to left is not found. Some shapes a reviewer built by hand are
-still "checked" although a person sees more: after an update of the file, an object table with an odd line, or with a
-reference where a number belongs (an older state of the page is read); a form or a picture whose kind is given by a reference;
-an empty inline picture. None of 1,814 ordinary files has one, and release 5.1 has holes of the same kinds in other spellings.
-A small change of its own closes these shapes and the last of the small gaps after the install. A page of a damaged file whose
-compressed content breaks off is read as far as it goes, which is what a viewer shows.
+and a default width below its letters' average, as Ghostscript writes such fonts (up to 2.8 pt where the font says that all
+its signs have one width). In the report scan of the operator tools, a machine term that opens a line right after a word
+written right to left is not found. Some shapes a reviewer built by hand are still "checked" although a person sees more:
+after an update of the file, an object table with an odd line, or with a reference where a number belongs (an older state of
+the page is read); a form or a picture whose kind is given by a reference; an empty inline picture. None of 1,814 ordinary
+files has one, and release 5.1 has holes of the same kinds in other spellings. A small change of its own closes these shapes
+and the last of the small gaps after the install. A page of a damaged file whose compressed content breaks off is read as far
+as it goes, which is what a viewer shows.
