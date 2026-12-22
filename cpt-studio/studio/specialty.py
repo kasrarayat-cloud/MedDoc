@@ -11,7 +11,7 @@ them is read as not added - and cleared by its REMOVE, the column then written a
 The check runs in the code job, before the coder's first request (gate(), called by studio.jobs._code right after the
 document is prepared): every path to a coded and charged document passes there - an upload's first round, a bulk
 file's, a dictated note's, Review again, Retry, the answers and the automatic rounds - and it runs before a document's
-first coding only (the specification's D14). Three Fable reads (studio.fable.specialty: A the text with citations, B
+first coding only (the specification's D14). Three reads (studio.fable.specialty: A the text with citations, B
 the pages as printed, C a referee told only their verdicts), each sent by studio.jobs._send - the member's Stop, the
 holds, the free count audited first, the ceiling, a provider slot, the run reserved before any network I/O - and kept
 out of studio.jobs.PURPOSES, so they never count against the coding ceiling and never hold back a Resume, a Retry or a

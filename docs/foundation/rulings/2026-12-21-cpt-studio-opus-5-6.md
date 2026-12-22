@@ -39,3 +39,30 @@ its own Fable checker.) A quote check already paid for is reused whichever model
 
 **R49-5 - each run is priced and recorded as the model it was sent to**, so the Spending pages and a document's ceiling
 read the true cost.
+
+## Added 2026-12-22 - the three kinds of send R49-2 left on Claude Fable 5.2 (D1268 to D1273)
+
+The same order and the same condition: each moves only on its own paid test, its rule written before its first send.
+
+**R50-1 - they move.** The specialty check, anesthesia rounds, and the reader and the checker of a round made after the
+practice answered a question or corrected the date of service go to Claude Opus 5.6, each request release 4.8's with the
+model's name alone changed.
+
+- The specialty check: 10 of 10 made-up documents of another specialty stopped (D1268, D1269), and 21 of 21 of the
+  practice's own let through.
+- Anesthesia rounds (D1270, D1272, D1273): four made-up anesthesia records, two rounds each, every keyed line exact after
+  the office's answer and no priced modifier released before it; two records of another specialty sent to an anesthesia
+  practice, both stopped, neither coded as anesthesia when sent on. $5.00 for the six; Claude Fable 5.2 had cost about $12
+  for the same six.
+- Rounds after an answer, outside anesthesia (D1271, D1273): three made-up operation reports that ask one question each,
+  all three exact after the answer.
+
+One run of each document, so this says "as well", not "better". No round after a corrected date was sent; it takes the same
+setting and the same texts but for the date.
+
+**R50-2 - what stays on Claude Fable 5.2:** the bulk upload's date reads and the document search, which is off: not tried.
+Dictation is not touched.
+
+**R50-3 - a switch-back takes the models back too.** The earlier pair is started with the nine models its own revision's
+installer names, read from that revision's tree, never with this installer's. Without it, going back to release 4.9 would
+have brought back its program and left these three sends on the model the switch-back is meant to undo.

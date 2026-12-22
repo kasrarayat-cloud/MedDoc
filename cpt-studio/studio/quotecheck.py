@@ -1,5 +1,5 @@
 """Release 4.7's quote check, the Django side (the owner's D1071 and his standing D568; rulings R47-1 to R47-7, R47-9):
-one Fable second reading, per coding round, of the quotes that come from pages with no text layer (studio.fable.quotecheck:
+one second reading, per coding round, of the quotes that come from pages with no text layer (studio.fable.quotecheck:
 the texts, the request, the reply's reading).
 
 Where it runs: in the code job, inside studio.jobs._code, after the combination and the official list's holds and before

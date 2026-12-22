@@ -1401,7 +1401,8 @@ declaration.**
 
 **A `switch-back` does not undo a setting.** It starts the earlier pair with
 this installer's constants, the seven as it gives every container (as it does
-the coder's effort), so after a settings change it returns the earlier image
+the coder's effort; the coding models are that revision's own: **The model of
+each coding send**), so after a settings change it returns the earlier image
 with the new value. The way back is the reverse change by the same procedure;
 for the auto-answer, the hold first, at once. A `switch-back` to release 2
 shows neither feature only because release 2 reads none of the seven
@@ -1450,9 +1451,10 @@ equal to none of them). `cptstudio/settings.py`'s own default stays
 `ops/install.py` holds the model of every coding send in one constant,
 `CODING_MODELS`, and `runtime_env` writes the nine, as `CODING_MODELS_ENV` names
 them, into every container it gives the coder's effort: the web and the worker of
-an `app` (the incoming web of a blue/green switch included), a `switch-back`'s
-earlier pair, and every one-shot of the app image but the image phase's own checks,
-which run at the settings' defaults. `cptstudio/settings.py` refuses at start a name
+an `app` (the incoming web of a blue/green switch included), and every one-shot of
+the app image but the image phase's own checks, which run at the settings' defaults.
+A `switch-back`'s earlier pair is given its own revision's instead (below).
+`cptstudio/settings.py` refuses at start a name
 that is not one of the five it accepts (`CODER_MODELS`), so neither the web nor the
 worker starts with one; which of the five each send is given is held by the tests.
 
@@ -1492,8 +1494,10 @@ gave the earlier pair, from B2 on.
   is coded as the practice's own, whatever it holds.
 - A coding round on `claude-opus-5-6` reserves 57% of what release 4.8's did, so no
   round meets its document's ceiling sooner than it did there, an answered round of a
-  document Claude Fable 5.2 coded before the install included. The bulk upload's date
-  reads, which stay on `claude-fable-5-2`, reserve up to 14% more than release 4.8's
+  document Claude Fable 5.2 coded before the install included. The exception is a round
+  stopped after Claude Fable 5.2 had read it: its checker stays on that model and
+  reserves up to 14% more than release 4.8's did. The bulk upload's date reads, which
+  stay on `claude-fable-5-2`, reserve up to 14% more than release 4.8's
   did: their one possible second attempt is reserved at the dearest model that may
   serve it. A third read can so meet the ceiling from some 428,000 tokens (release 4.8:
   491,000), at 10,000 output tokens a read; the member then types the date.
@@ -1504,6 +1508,16 @@ gave the earlier pair, from B2 on.
 model: a later pass that reuses a paid reader sends its checker to that reader's model.
 A queued round takes the new models, unless its reader is already paid.
 
+**A `switch-back` takes the models back too** (D1273). The earlier pair is started
+with its own revision's nine, read before anything starts from that revision's
+`ops/install.py` with `ast` (`revision_coding_models`, `git show` of its tree, nothing
+imported or run; refused when it cannot be read), never this installer's. Only a
+revision whose installer names none, release 4.8 and earlier, is given this
+installer's, and its settings read none. The earlier image's one-shots are given this
+installer's nine: before a release names a model for the first time, see that the
+release before it accepts the name (`CODER_MODELS`), or its one-shots will not start
+and the `switch-back` refuses.
+
 **A `switch-back` to release 4.8** needs no step for this. Release 4.8 reads none of
 the nine, so it codes every round on `claude-fable-5-2`, whatever its receipt says it
 was given. It prices every stored run at that model's rates, so a run Claude Opus 5.6
@@ -1513,11 +1527,12 @@ Fable checker beside the Opus reader. It does not look for a quote check, or a r
 the specialty check, paid on another model, so a later pass there buys that one again
 on `claude-fable-5-2`.
 
-**A `switch-back` to release 4.9** gives that pair the nine this installer holds, so
-its specialty check, its anesthesia rounds and its answered rounds stay on
-`claude-opus-5-6`: to move one of them back too, change its line and run `app`. Release
-4.9 finds a paid quote check whichever model made it, and a paid read of the specialty
-check only under the model it asks now.
+**A `switch-back` to release 4.9** puts the specialty check, the anesthesia rounds and
+the answered rounds back on `claude-fable-5-2`, as release 4.9 had them. A round whose
+reader is already paid keeps that reader's model for its checker. Release 4.9 finds a
+paid quote check whichever model made it, and a paid read of the specialty check only
+under the model it asks now, so it buys that read again for a document whose check had
+begun.
 
 ## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
 

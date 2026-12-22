@@ -1253,7 +1253,7 @@ def _code(job, round_):
     citations = fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10),
                                        form_read=not anesthesia or sections_read,
                                        taken=fable_result.gap_lines(reader, checker) if anesthesia else None)
-    # release 4.7 (R47-1 to R47-4): the quote check - one Fable second reading of the quotes that come from pages with
+    # release 4.7 (R47-1 to R47-4): the quote check - one second reading of the quotes that come from pages with
     # no text layer - after the combination and the official list's holds and before the answer step's rules and both
     # done writes: it may only move a ready line to needs_review, and nothing it meets ends the round (studio.quotecheck;
     # with the switch off it returns the very rows it was given, so the done write is release 4.6's). The answer step is
