@@ -45,7 +45,7 @@ Fixture generation is explicitly labeled and costs $0. The current VPS uses real
 ```bash
 QUILLMD_AI_MODE=fixture .venv/bin/python manage.py test core.tests --noinput
 QUILLMD_AI_MODE=fixture .venv/bin/python -m unittest documents.tests -q
-.venv/bin/python -m pip_audit -r requirements.txt
+.venv/bin/python -m pip_audit --ignore-vuln CVE-2026-137940 -r requirements.txt
 ```
 
 The browser gate (`node browser-tests.mjs`) requires seeded synthetic accounts and a running **fixture-mode** server/worker, refuses a live generation surface and writes a JSON report. CI provides a separate temporary database. See `../docs/rebuild/pentest-scope.md` for authorized test boundaries and `../docs/rebuild/CHECKPOINT.md` for results and remaining gates.

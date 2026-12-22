@@ -343,7 +343,10 @@ class FailClosedTests(QuoteCheckCase):
         self.assertEqual(models.InterpreterHold.objects.get(run=run).reason, 'auth')
         self.assertEqual(self.checked_events()[0].data['reason'], 'hold')
 
-    @override_settings(DOCUMENT_CEILING_USD='8.8')  # the coder's two pass ($8.544, then $8.760); the check's would not
+    # the coder's two pass ($9.708, then $9.924); the check's would not ($10.140). Release 4.7's figures were
+    # $8.544, $8.760 and $8.976 under a ceiling of $8.80: the bench patch prices a fallback attempt at
+    # claude-fable-5-1's rates
+    @override_settings(DOCUMENT_CEILING_USD='10')
     def test_the_ceiling_at_its_own_send(self):
         self.assertHeldUnread(self.run_with(f.quote_check_answering()), 'ceiling')
         self.assertEqual(self.check_runs(), [])

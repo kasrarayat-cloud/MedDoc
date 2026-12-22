@@ -1139,8 +1139,10 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
     runs = (Run.objects.filter(Q(sent=True) | Q(state__in=IN_FLIGHT), purpose__in=spend.SPENDING_PURPOSES)
             .select_related('encounter', 'encounter__workspace', 'encounter__workspace__category')
             # the document by its id alone: no title is read (release 1, C2), the page names it by its reference
+            # requested_model with the row: jobs.run_cost prices a run at its model's rates (the cost release's item 6)
             .only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at', 'encounter',
-                  'purpose', 'encounter__destroyed_at', 'encounter__workspace', 'encounter__workspace__name',
+                  'purpose', 'requested_model',
+                  'encounter__destroyed_at', 'encounter__workspace', 'encounter__workspace__name',
                   'encounter__workspace__category', 'encounter__workspace__category__name',
                   # REPAIR-1, TEN-2: what a practice's every specialty is named from, read with the row
                   'encounter__workspace__added_specialties', 'encounter__workspace__category__slug')

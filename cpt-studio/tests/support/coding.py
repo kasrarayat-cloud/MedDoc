@@ -368,8 +368,19 @@ def systems() -> dict:
             **_specialty_systems(), **_quote_check_systems()}
 
 
+def system_text(system):
+    """A request's system text: the text itself, or - with the prompt cache on (the bench patch:
+    studio.fable.client.build_request marks it) - the text of its one marked text block; anything else as it is."""
+    if (isinstance(system, list) and len(system) == 1 and isinstance(system[0], dict)
+            and system[0].get('type') == 'text'):
+        return system[0].get('text')
+    return system
+
+
 def role_of(system) -> str:
-    """The role of a send by its system text alone; UnknownSystem for a text the coding path never sends."""
+    """The role of a send by its system text alone (system_text: a marked one by its text); UnknownSystem for a text the
+    coding path never sends."""
+    system = system_text(system)
     role = systems().get(system) if isinstance(system, str) else None
     if role is None:
         raise UnknownSystem(f'no role sends this system text (its first 60 characters: {str(system)[:60]!r})')

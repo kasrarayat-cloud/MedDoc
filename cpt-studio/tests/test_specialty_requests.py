@@ -40,8 +40,9 @@ PASTE = 'SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFinding
 # it - and no copy of its own; no instruction and no request moves (TEXT_PINS, IDENTITY_PINS); it was 1c296fc2;
 # D1120 on main with the sixth specialty, Ophthalmology (eyes) - df919816 there; and the anesthesia build's S6, the
 # merge of main: SUBJECTS holds both, Ophthalmology (eyes) the sixth and anesthesia's row the last - it was 05ab9149
-# on the branch)
-BLOBS = {'studio/fable/specialty.py': 'eeac6524d97b3038010fcb6d8049fb5f4cc0500d'}
+# on the branch; then the bench patch, 2026-12-20, merged for the Opus 5.6 switch: request() takes the caller's model,
+# settings.MODEL_SPECIALTY - the coder's by default, so no request's bytes move; it was eeac6524)
+BLOBS = {'studio/fable/specialty.py': '9a5cd6dfb4ad78e9e64bc3908b5de7413952dec1'}
 # sha256 of each system text, and of each instruction (A's and B's) for a GI practice and a vein and bariatrics one.
 # D1120 moved the four instruction pins and every identity below, and nothing else: every instruction lists CPT
 # Studio's specialties, and that list gained one line, the sixth's (Ophthalmology (eyes), after Bariatrics (weight

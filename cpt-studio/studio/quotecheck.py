@@ -20,7 +20,7 @@ the free count audited first, the document's ceiling at its own send (R47-5: its
 studio.jobs.PURPOSES, so it never counts against a later coder send), a provider slot, the run reserved before any
 network I/O - with this module's refusal, which ends the step and never the round (D390 (c); the answer step's rule,
 D-X-60). The worker's stopping is read before the send (D-X-57), so a parked worker never starts it. A kept run of this
-very request (the revision's, by its sha256: the specialty check's _kept) is reused when it succeeded; one that may have
+very request (the revision's, by its sha256, whichever model it names) is reused when it succeeded; one that may have
 been billed with no usable answer - unknown and not reconciled, still sending, or failed with usage - is never sent
 again; one refused before it answered may be sent again by a later pass.
 
@@ -38,6 +38,7 @@ and fixed words only ("Events carry ids and counts, never note text"). The switc
 default so every pin holds on every head (R47-7; the installer writes on); its effort settings.QUOTE_CHECK_EFFORT."""
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from django.conf import settings
@@ -111,10 +112,15 @@ def _quotes(row) -> list:
 
 
 def _kept(round_, request):
-    """The newest run of the check on the round's revision made for exactly this request (its sha256): one statement,
-    on the revision's foreign-key index (the specialty check's _kept). A Resume, a requeue and a later round asking
-    about the same quotes on the same pages reuse it."""
-    return (Run.objects.filter(revision_id=round_.revision_id, purpose=PURPOSE, request_sha256=request.sha256)
+    """The newest run of the check on the round's revision made for exactly this request, whichever model it was sent to
+    (its sha256 under each model a send may name): one statement, on the revision's foreign-key index (the specialty
+    check's _kept). A Resume, a requeue and a later round asking about the same quotes on the same pages reuse it, and
+    an install between the two that moves the check to another model buys no second reading and sends none again that
+    may have been billed (the refutation's A3 and B-1, D1260)."""
+    from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
+    same = [hashlib.sha256(fable_client.canonical({**request.stored, 'model': model})).hexdigest()
+            for model in settings.CODER_MODELS]
+    return (Run.objects.filter(revision_id=round_.revision_id, purpose=PURPOSE, request_sha256__in=same)
             .order_by('-created_at', '-pk').first())
 
 
@@ -140,7 +146,8 @@ def _run_why(run) -> str:
 def _reading(job, round_, document, coder, sent) -> tuple:
     """({id: answer word}, why) of the one request about ``sent``: a kept run of it reused, a kept run that may have
     been billed never sent again, else - unless the worker is stopping - one send through studio.jobs._send."""
-    request = fable_quotecheck.request(document, sent=sent, effort=settings.QUOTE_CHECK_EFFORT)
+    request = fable_quotecheck.request(document, sent=sent, effort=settings.QUOTE_CHECK_EFFORT,
+                                       model=jobs.round_model(round_, 'MODEL_QUOTE_CHECK'))
     kept = _kept(round_, request)
     if kept is not None and kept.state == Run.SUCCEEDED:
         run = kept

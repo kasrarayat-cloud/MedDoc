@@ -260,6 +260,13 @@ FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_
                         'specialty_check': 'CPT_STUDIO_SPECIALTY_CHECK',
                         # release 4.7 (R47-7): the quote check's switch, the seventh (QUOTE_CHECK, below)
                         'quote_check': 'CPT_STUDIO_QUOTE_CHECK'}
+# The switch to Claude Opus 5.6 (the owner's order of 2026-12-21; DECISIONS D1259): the environment names of the model
+# each coding send goes to, which runtime_env writes into every container beside the seven above, from CODING_MODELS
+CODING_MODELS_ENV = {'coder': 'CPT_STUDIO_CODER_MODEL', 'reader': 'CPT_STUDIO_MODEL_READER',
+                     'checker': 'CPT_STUDIO_MODEL_CHECKER', 'quote_check': 'CPT_STUDIO_MODEL_QUOTE_CHECK',
+                     'specialty_check': 'CPT_STUDIO_MODEL_SPECIALTY', 'document_search': 'CPT_STUDIO_MODEL_ANSWER',
+                     'date_reads': 'CPT_STUDIO_MODEL_DATE', 'anesthesia_rounds': 'CPT_STUDIO_MODEL_ANESTHESIA',
+                     'answered_rounds': 'CPT_STUDIO_MODEL_ANSWERED'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -326,6 +333,21 @@ SPECIALTY_CHECK = 'on'
 # the coder's (settings.QUOTE_CHECK_EFFORT, given no value here). An earlier release's settings read named keys only,
 # so a switch-back's pair ignores it.
 QUOTE_CHECK = 'on'
+# The switch to Claude Opus 5.6 (the owner's order of 2026-12-21; DECISIONS D1259): the model of each coding send, every
+# one written out and given, as CODING_MODELS_ENV names them, to every container the seven above are given (runtime_env,
+# through coding_models_env) and recorded in each receipt as 'coding_models'. The rule: a send is moved only where a
+# paid test has shown the model there. Tested, so on Claude Opus 5.6: the reader, the checker and the quote check of a
+# document's own round. Not tested, so on Claude Fable 5.2, today's requests byte for byte: the specialty check (no
+# document of another specialty was tried), the reader, the checker and the quote check of an anesthesia round, the
+# reader and the checker of a round made after the practice answered a question, the bulk upload's date reads, and the
+# document search, which is off. 'coder' is what a send with no line of its own would take: it stays Claude Fable 5.2.
+# cptstudio/settings.py's defaults stay Claude Fable 5.2 whatever these say (D-X-41). A line is moved only by a
+# reviewed change here, on its own paid test, and an app phase; ops/test_install_coding_models.py pins every one. An
+# earlier release's settings read none of the nine, so a switch-back's pair codes on Claude Fable 5.2.
+CODING_MODELS = {'coder': 'claude-fable-5-2', 'reader': 'claude-opus-5-6', 'checker': 'claude-opus-5-6',
+                 'quote_check': 'claude-opus-5-6', 'specialty_check': 'claude-fable-5-2',
+                 'document_search': 'claude-fable-5-2', 'date_reads': 'claude-fable-5-2',
+                 'anesthesia_rounds': 'claude-fable-5-2', 'answered_rounds': 'claude-fable-5-2'}
 # Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
 # 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
 # record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
@@ -3622,6 +3644,13 @@ def feature_settings_env() -> dict[str, str]:
             FEATURE_SETTINGS_ENV['quote_check']: QUOTE_CHECK}  # release 4.7 (R47-7): the seventh
 
 
+def coding_models_env() -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': model} of the nine coding models (CODING_MODELS, as CODING_MODELS_ENV names them; D1259): the
+    one mapping runtime_env writes into every container it gives the coder's effort, and an app phase and a switch-back
+    record in their receipts as 'coding_models'."""
+    return {CODING_MODELS_ENV[send]: model for send, model in CODING_MODELS.items()}
+
+
 def dictation_settings_env() -> dict[str, str]:
     """{'CPT_STUDIO_<name>': value} of Dictation Studio's three install constants (DICTATION_SETTINGS_ENV names them): the
     one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in its
@@ -3671,6 +3700,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     values[CODER['effort_env']] = CODING_EFFORT
     values.update(feature_settings_env())  # the seven feature settings, wherever the effort is (R3-1, D-R41-5, D572,
     # R47-7)
+    values.update(coding_models_env())  # the model of each coding send, wherever the effort is (D1259)
     values.update(dictation_settings_env())  # Dictation Studio's three, given wherever the effort is (DS-4)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
@@ -7135,7 +7165,8 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
     # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
     # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
     record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps,
-              'features': feature_settings_env(), 'billing': billing_settings_env(billing)}  # release 4, likewise
+              'features': feature_settings_env(), 'coding_models': coding_models_env(),  # D1259, likewise
+              'billing': billing_settings_env(billing)}  # release 4, likewise
     reached = [None]
 
     def step(name):
@@ -8800,6 +8831,7 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     # coder's mode and effort; the post-check reads the same six names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
+    coding_models = coding_models_env()  # D1259: the model of each coding send, recorded the same way in both outcomes
     # Release 4 (S0-1, S0-2): billing's mode and the price the new pair was started with, by environment name, from the
     # one mapping runtime_env wrote (billing_settings_env), and whether --billing was given, in the receipt of either
     # outcome below; the post-check reads the same names from the running containers
@@ -8829,12 +8861,13 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
                            details={**services, 'states_recomputed': states, 'coding': coding,
-                                    'features': features, 'billing': billing,
+                                    'features': features, 'coding_models': coding_models, 'billing': billing,
                                     'dictation': dictation_settings}) from error
     grants = dictation_grants(image_id, env)  # V1-D-11: after migrate, as migrate's role; never a refusal
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts, 'features': features, 'billing': billing, 'dictation': dictation_settings,
+            'install_counts': counts, 'features': features, 'coding_models': coding_models, 'billing': billing,
+            'dictation': dictation_settings,
             'dictation_grants': grants,
             # Dictation Studio (DS-21): the speech send's and the note writer's modes and authorities the pair was given
             'dictation_modes': {'speech': (dictation or {}).get('speech') or 'disabled',
@@ -9162,6 +9195,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none
     record['features'] = feature_settings_env()
+    record['coding_models'] = coding_models_env()  # D1259: given to the earlier pair too, whose settings may read none
     # Release 4 (round 1 of lane RL, RL-r1-0-7): the billing mode B2's web and B8's worker are started with (``billing``,
     # the previous pair's as --billing gave it; off when not given), recorded as an app receipt records its own pair's -
     # beside 'features', in the receipt of a success and of a failure from B2 on. Round 3 of lane RL (RL-r3-0-2): with

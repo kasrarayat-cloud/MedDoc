@@ -824,7 +824,7 @@ def _send(job, encounter, revision, request, coder, purpose):
                     raise NotRead('hold')
                 audit.record(encounter.workspace, 'provider.count_failed', encounter=encounter, purpose=purpose)
                 raise NotRead('busy')
-            worst = pricing.worst_case_usd(counted, request.params['max_tokens'], attempts=request.attempts)
+            worst = pricing.send_worst_case_usd(counted, request)
         if spent_on(revision) + worst > jobs.ceiling_usd():
             raise NotRead('ceiling')
         run = Run.objects.create(
@@ -861,7 +861,7 @@ def _send(job, encounter, revision, request, coder, purpose):
         held = jobs._release_slot(slot)
     jobs._fresh_connection()
     outcome = jobs.account_outcome(coder, outcome, encounter=encounter, round_=None, purpose=purpose,
-                                   effort=request.params['output_config']['effort'])
+                                   effort=request.params['output_config']['effort'], model=request.params['model'])
     try:
         with transaction.atomic():
             jobs._finish_run(run, outcome, slot_held=held)

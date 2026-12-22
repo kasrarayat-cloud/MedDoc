@@ -87,13 +87,23 @@ class CountTests(SimpleTestCase):
         one, two = pricing.worst_case_usd(counted, top), pricing.worst_case_usd(counted, top, attempts=2)
         # one attempt: the counted input and the margin at the input rate, max_tokens at the output rate
         self.assertEqual(one, (Decimal(counted + 2_000) * 8 + Decimal(top) * 40) / 1_000_000)
-        # with a fallback, the most two attempts bill, both at claude-fable-5-2's rates (no fallback model costs more):
-        # the requested model's, then the fallback's, which reads the first attempt's partial answer as well
-        most = pricing.cost_usd({'iterations': [
-            {'type': 'message', 'input_tokens': counted + 2_000, 'output_tokens': top},
-            {'type': 'fallback_message', 'input_tokens': counted + 2_000 + top, 'output_tokens': top}]})
+        # with a fallback, the most two attempts bill: the requested model's at claude-fable-5-2's rates, then the
+        # fallback's - which reads the first attempt's partial answer as well - at the most expensive of the models it
+        # may run on (the bench patch: the documentation's permitted fallback targets, fallback-credit):
+        # claude-fable-5-1, which costs more than claude-fable-5-2 ($10 and $50 a million tokens, about-claude/pricing)
+        # - release 4.7 priced it at claude-fable-5-2's rates, on the belief that no fallback model costs more
+        def attempts(fallback_model):
+            return {'iterations': [
+                {'type': 'message', 'model': 'claude-fable-5-2', 'input_tokens': counted + 2_000, 'output_tokens': top},
+                {'type': 'fallback_message', 'model': fallback_model, 'input_tokens': counted + 2_000 + top,
+                 'output_tokens': top}]}
+        most = pricing.cost_usd(attempts('claude-fable-5-1'))
         self.assertEqual(two, most)
         self.assertGreater(two, 2 * one)
+        # an answer served by any other permitted target costs less than that
+        for target in ('claude-opus-5', 'claude-opus-4-8'):
+            with self.subTest(target=target):
+                self.assertLess(pricing.cost_usd(attempts(target)), two)
 
     def test_the_worst_case_needs_a_counted_input(self):
         for unusable in (None, 0, -5, '1000', 1.5, True):
@@ -157,7 +167,10 @@ class CountCase(TestCase):
 class SpendCheckTests(CountCase):
     def test_a_counted_send_is_held_to_its_counted_worst_case(self):
         coder = CountingCoder(20_000, **self.answers())
-        with override_settings(DOCUMENT_CEILING_USD='10'):  # the 3 MB document's bytes would say more than 11 dollars
+        # the 3 MB document's bytes would say more than 11 dollars; the count's worst cases pass: $9.996 for the
+        # reader, $0.216 + $9.996 for the checker (the bench patch: the fallback attempt at claude-fable-5-1's rates;
+        # release 4.7's were $8.80 and $9.016, under a ceiling of $10)
+        with override_settings(DOCUMENT_CEILING_USD='10.5'):
             round_ = self.run_round(coder)
         self.assertEqual(round_.state, Round.DONE)
         self.assertEqual(len(coder.counted_requests), 2)

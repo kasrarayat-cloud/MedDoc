@@ -39,6 +39,11 @@ The repair after the repair's own refutation (the lead's D1212), each test faili
   only where the vendor-name filter rewrote its code - so every other diagnosis is served as before (its control, a
   round with no vendor name, holds at 45f7723a too).
 
+The merge of release 4.8 into the cost release (D1217 (d)): the control count's provider.counting row writes
+request_sha256 as the digest of the control request of the refused request's own model (studio.jobs.account_refusal,
+the cost release's bench patch) - a digest, as every provider.counting row's request_sha256 is, never a name:
+DIGEST_KEYS exempts that one key, and only while every value written there is a sha256 digest.
+
 (The page's rule - K2 by status, and since D1212 by the stored code - is app.test.cjs's.) The speech engine is the
 in-process fake; nothing is sent."""
 import ast
@@ -588,6 +593,47 @@ def trail_writers():
     return found
 
 
+# The merge of release 4.8 into the cost release (D1217 (d)) found one writer by this scan that names no model: the
+# control count's provider.counting row (studio.jobs.account_refusal) gives request_sha256 the control request's
+# identity - the sha256 of its canonical bytes, the refused request's model among them since the cost release's bench
+# patch (client.control_sha256(effort, model)) - as every provider.counting row gives its request's sha256, whose bytes
+# hold their model too (request.sha256). A digest, never a name or an id: kept in the export as every request_sha256 is.
+# Exempted by its event and key alone, and only while every value any writer gives it is a digest (is_digest; the test
+# test_a_digest_key_holds_a_digest_wherever_it_is_written), so a model's name written there is still found.
+DIGEST_KEYS = {('provider.counting', 'request_sha256')}
+
+
+def is_digest(node) -> bool:
+    """Whether an expression is a sha256 digest: an attribute named sha256 (a request's identity, request.sha256) or a
+    call of a function whose name ends in sha256 (client.control_sha256)."""
+    if isinstance(node, ast.Attribute):
+        return node.attr == 'sha256'
+    if isinstance(node, ast.Call):
+        return (node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', '')).endswith(
+            'sha256')
+    return False
+
+
+def digest_values():
+    """[((event, key), the value's expression)] of every DIGEST_KEYS keyword an audit.record call in studio/ and
+    dictation/ writes - trail_writers' walk, its files skipped by the same rule before anything is opened."""
+    root, found = Path(settings.BASE_DIR), []
+    for folder in ('studio', 'dictation'):
+        for path in sorted((root / folder).rglob('*.py')):
+            parts = path.relative_to(root).parts
+            if 'tests' in parts or 'migrations' in parts or 'cred' in path.name.lower() or '.env' in path.name:
+                continue
+            for call in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                        and call.func.attr == 'record' and isinstance(call.func.value, ast.Name)
+                        and call.func.value.id == 'audit'
+                        and len(call.args) > 1 and isinstance(call.args[1], ast.Constant)):
+                    continue
+                found += [((call.args[1].value, kw.arg), kw.value) for kw in call.keywords
+                          if (call.args[1].value, kw.arg) in DIGEST_KEYS]
+    return found
+
+
 @override_settings(DICTATION='on')
 class AuditTrailVendorIdTests(TestCase):
     """L1 (the lead's D1171; the owner's rule D1148): the practice export's audit trail (audit.csv, the manifest's
@@ -663,7 +709,18 @@ class AuditTrailVendorIdTests(TestCase):
         found = trail_writers()
         self.assertIn(('dictation.speech_sending', 'engine'), found, 'the scan reads the writers')
         self.assertEqual({(event, key) for event, key in found if key not in record_bundle.VENDOR_ID_KEYS.get(
-            event, ())}, set())
+            event, ()) and (event, key) not in DIGEST_KEYS}, set())
+
+    def test_a_digest_key_holds_a_digest_wherever_it_is_written(self):
+        # DIGEST_KEYS is exempted only while every value written under it is a sha256 digest, so a model's name
+        # written there is still found; and the key exempted is one the scan finds today (an exemption outliving its
+        # writer fails here)
+        values = digest_values()
+        self.assertEqual(len(values), 3)  # studio.jobs: the control count's and every request's; studio.bulk: its own
+        for (event, key), value in values:
+            with self.subTest(event=event, key=key, value=ast.unparse(value)):
+                self.assertTrue(is_digest(value))
+        self.assertLessEqual(DIGEST_KEYS, trail_writers())
 
 
 # --- L3: Dictation's cards that never print ---------------------------------------------------------------------------

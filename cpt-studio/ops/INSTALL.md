@@ -1262,7 +1262,7 @@ the worker starts with one.
 | `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery`, `orthopedic-surgery`, `vascular-surgery-vein`, `bariatrics-weight-loss`, `ophthalmology-eyes` and `anesthesia`, comma-separated with no spaces, each once (an anesthesia workspace's answer step is off whatever `AUTO_ANSWER` says, R3-CLIN-2) |
 | `CMS_FACTS` | `CPT_STUDIO_CMS_FACTS` | `checker` (release 4.1, D-R41-5; releases 3.2 to 4 named no value, so settings.py's `off`) | `off`; `checker` (in a round coded with ICD-10 on, the checker is also told CMS's facts for the codes and modifiers the first coder wrote: **Release 4.1's reference facts**, below) |
 | `SPECIALTY_CHECK` (D572) | `CPT_STUDIO_SPECIALTY_CHECK` | `on` | `off` (nothing sent; every request as before); `record` (the specialty check runs and is recorded, and never stops a document - the fallback if the paid check shows too many false stops); `on` (a document that looks like another specialty, or that the check cannot tell, stops before coding for the practice's choice) |
-| `QUOTE_CHECK` (release 4.7, R47-7) | `CPT_STUDIO_QUOTE_CHECK` | `on` | `off` (nothing sent; every request and every round's rows as before); `on` (one Fable second reading, per coding round, of the quotes that come from pages with no text layer - a picture of a page or drawn text: `studio/quotecheck.py` - and a ready line whose quotes were not every one read on its page waits for a person; nothing else changes) |
+| `QUOTE_CHECK` (release 4.7, R47-7) | `CPT_STUDIO_QUOTE_CHECK` | `on` | `off` (nothing sent; every request and every round's rows as before); `on` (one second reading by the model `CPT_STUDIO_MODEL_QUOTE_CHECK` names, per coding round, of the quotes that come from pages with no text layer - a picture of a page or drawn text: `studio/quotecheck.py` - and a ready line whose quotes were not every one read on its page waits for a person; nothing else changes) |
 
 Release 4.7: the quote check's own effort, `CPT_STUDIO_QUOTE_CHECK_EFFORT`, is given
 no value either (the coder's, `high`), and its default in the settings stays `off`.
@@ -1444,6 +1444,70 @@ specialty is first a provisioning change (`tests/test_features.py` holds the
 settings' slugs equal to `provision`'s and to the installer's names, and `all`
 equal to none of them). `cptstudio/settings.py`'s own default stays
 `gastroenterology`, release 2's behaviour (D-X-41).
+
+## The model of each coding send (the switch to Claude Opus 5.6, D1259)
+
+`ops/install.py` holds the model of every coding send in one constant,
+`CODING_MODELS`, and `runtime_env` writes the nine, as `CODING_MODELS_ENV` names
+them, into every container it gives the coder's effort: the web and the worker of
+an `app` (the incoming web of a blue/green switch included), a `switch-back`'s
+earlier pair, and every one-shot of the app image but the image phase's own checks,
+which run at the settings' defaults. `cptstudio/settings.py` refuses at start a name
+that is not one of the five it accepts (`CODER_MODELS`), so neither the web nor the
+worker starts with one; which of the five each send is given is held by the tests.
+
+**The rule: a send is moved only where a paid test has shown the model there.**
+
+| send | environment | installed |
+|---|---|---|
+| `reader` - the first reading of a document's own round | `CPT_STUDIO_MODEL_READER` | `claude-opus-5-6` |
+| `checker` - its independent second reading | `CPT_STUDIO_MODEL_CHECKER` | `claude-opus-5-6` |
+| `quote_check` - the quotes on pages with no text | `CPT_STUDIO_MODEL_QUOTE_CHECK` | `claude-opus-5-6` |
+| `specialty_check` | `CPT_STUDIO_MODEL_SPECIALTY` | `claude-fable-5-2`: no document of another specialty was tried |
+| `anesthesia_rounds` - an anesthesia round's reader, checker and quote check | `CPT_STUDIO_MODEL_ANESTHESIA` | `claude-fable-5-2`: not tried |
+| `answered_rounds` - the reader and the checker of a round made after the practice answered a question or corrected the date of service | `CPT_STUDIO_MODEL_ANSWERED` | `claude-fable-5-2`: not tried |
+| `date_reads` - the bulk upload's | `CPT_STUDIO_MODEL_DATE` | `claude-fable-5-2`: not tried |
+| `document_search` - off (`AUTO_ANSWER`) | `CPT_STUDIO_MODEL_ANSWER` | `claude-fable-5-2` |
+| `coder` - what a send with no line of its own would take | `CPT_STUDIO_CODER_MODEL` | `claude-fable-5-2` |
+
+The settings' own defaults stay `claude-fable-5-2` (D-X-41), so a worker no installer
+started sends release 4.8's requests byte for byte. A line moves as a feature does
+(**By setting**, above): its own paid test first, then a reviewed change of the line
+with `ops/test_install_coding_models.py` and `tests/test_coding_models.py`, then
+`app` under its own small declaration. Dictation's note writer names its own model
+and is not among them.
+
+The `app` receipt records the nine as `coding_models`, beside `features`: in the
+receipt of a success, in that of a blue/green switch that fails from S1 on, and in
+that of a failure once the new pair runs. The `switch-back` receipt records what it
+gave the earlier pair, from B2 on.
+
+**What the rule does not reach**, each read before the install and accepted (D1260):
+
+- The quote check is a send of its own. A later round's goes where a document's own
+  does: it is told no answer and no date, and it can only hold a ready line for a
+  person, never change a code. A paid reading of the same quotes is reused, whichever
+  model made it.
+- A document a person sends on with **Code it**, after the specialty check stopped it,
+  is coded as the practice's own, so on `claude-opus-5-6`, whatever it holds.
+- A send that stays on `claude-fable-5-2` reserves up to 14% more than release 4.8's
+  did: its one possible second attempt is reserved at the dearest model that may serve
+  it. A document of some 350,000 tokens or more whose first round Claude Fable 5.2
+  also read (coded before the install, or an anesthesia record) can meet its ceiling
+  in an answered round that release 4.8 would have finished.
+- A stored run that a fallback model served is priced at that model's own rates, where
+  release 4.8 priced it at Fable's. Every other stored run keeps its cost.
+
+**A round under way when the model changes** has its reader and its checker on one
+model: a later pass that reuses a paid reader sends its checker to that reader's model.
+A queued round takes the new models, unless its reader is already paid.
+
+**A `switch-back` to release 4.8** needs no step for this. Release 4.8 reads none of
+the nine, so it codes every round on `claude-fable-5-2`, whatever its receipt says it
+was given. It prices every stored run at that model's rates, so a run Claude Opus 5.6
+made reads there at twice its cost: a document's ceiling is reached sooner, never
+later. A round stopped between its reader and its checker is finished there with a
+Fable checker beside the Opus reader.
 
 ## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
 

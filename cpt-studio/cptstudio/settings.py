@@ -316,6 +316,54 @@ _read_timeout = _env('CODING_READ_TIMEOUT_SECONDS', '900')
 if not (_read_timeout.isascii() and _read_timeout.isdigit()) or int(_read_timeout) < 1:
     raise RuntimeError('CPT_STUDIO_CODING_READ_TIMEOUT_SECONDS must be a whole number of seconds, at least 1.')
 CODING_READ_TIMEOUT_SECONDS = int(_read_timeout)
+# The bench patch (2026-12-20; the owner's "compare multiple claude models", the lead's D1194): the model of each coding
+# send, and the effort of the two coder reads, as settings - every default the request release 4.7 sends, byte for byte
+# (tests/test_request_identity.py). CODER_MODELS: the models the documentation names as the latest (models/overview,
+# "Latest models"), as a literal - settings cannot import the app (studio.fable.catalog.CURRENT, which
+# tests/test_model_bench.py holds equal to it, as SPECIALTY_SLUGS is held to provision.SPECIALTIES). CODER_MODEL: every
+# send's model unless its purpose names another - MODEL_READER, MODEL_CHECKER, MODEL_SPECIALTY (the specialty check's
+# reads), MODEL_QUOTE_CHECK, MODEL_ANSWER (the document search's two sends) and MODEL_DATE (the bulk upload's date
+# reads), each CODER_MODEL when not given. READER_EFFORT and CHECKER_EFFORT: the reader's and the checker's
+# output_config.effort, any of CODING_EFFORTS, each CODING_EFFORT when not given (the date reads keep CODING_EFFORT; the
+# specialty check, the quote check and the answer sends their own efforts, below). PROMPT_CACHE: 'off' (the default:
+# no request carries a cache marker) or 'on' (each send's fixed system text carries one: studio.fable.client). A value
+# outside its set is refused here, at import, so neither the web nor the worker starts with it; the worker's start also
+# refuses a combination the documentation says a model does not take (studio.fable.client.check_configuration).
+CODER_MODELS = ('claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6')
+
+
+def _coder_model(name, default):
+    value = _env(name, default)
+    if value not in CODER_MODELS:
+        raise RuntimeError(f'CPT_STUDIO_{name} must be claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5, '
+                           'claude-haiku-5-5 or claude-opus-5-6.')
+    return value
+
+
+CODER_MODEL = _coder_model('CODER_MODEL', 'claude-fable-5-2')
+MODEL_READER = _coder_model('MODEL_READER', CODER_MODEL)
+MODEL_CHECKER = _coder_model('MODEL_CHECKER', CODER_MODEL)
+MODEL_SPECIALTY = _coder_model('MODEL_SPECIALTY', CODER_MODEL)
+MODEL_QUOTE_CHECK = _coder_model('MODEL_QUOTE_CHECK', CODER_MODEL)
+MODEL_ANSWER = _coder_model('MODEL_ANSWER', CODER_MODEL)
+MODEL_DATE = _coder_model('MODEL_DATE', CODER_MODEL)
+# The switch to Claude Opus 5.6 (the owner's order, 2026-12-21; DECISIONS D1259): two kinds of round name a model of
+# their own, since a model is given a kind of round only once a paid test has shown it there - MODEL_ANESTHESIA, every
+# coding send of an anesthesia round (its reader, its checker, its quote check), and MODEL_ANSWERED, the reader and the
+# checker of a round made after the practice answered a question (studio.jobs.round_model). Each is CODER_MODEL when not
+# given, never the reader's or the checker's: naming those alone moves neither kind of round.
+MODEL_ANESTHESIA = _coder_model('MODEL_ANESTHESIA', CODER_MODEL)
+MODEL_ANSWERED = _coder_model('MODEL_ANSWERED', CODER_MODEL)
+READER_EFFORT = _env('READER_EFFORT', CODING_EFFORT)
+if READER_EFFORT not in CODING_EFFORTS:
+    raise RuntimeError('CPT_STUDIO_READER_EFFORT must be low, medium, high, xhigh or max.')
+CHECKER_EFFORT = _env('CHECKER_EFFORT', CODING_EFFORT)
+if CHECKER_EFFORT not in CODING_EFFORTS:
+    raise RuntimeError('CPT_STUDIO_CHECKER_EFFORT must be low, medium, high, xhigh or max.')
+PROMPT_CACHE_MODES = ('off', 'on')
+PROMPT_CACHE = _env('PROMPT_CACHE', 'off')
+if PROMPT_CACHE not in PROMPT_CACHE_MODES:
+    raise RuntimeError('CPT_STUDIO_PROMPT_CACHE must be off or on.')
 # Release 3 (FEATURES-SPEC R3-1; D430, D-F-8, D-F-55, D-X-45, D-X-92): the switches of its two features, the answer
 # sends' effort and the features' scope. The installer writes each into every container from its own constant
 # (ops/install.py ICD10, AUTO_ANSWER, ANSWER_EFFORT, FEATURE_SPECIALTIES): release 3 installs ICD-10 'on' and the answer

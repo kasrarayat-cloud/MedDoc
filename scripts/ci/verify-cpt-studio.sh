@@ -679,6 +679,25 @@ release3_pins=(
   # REPAIR-2 (BLK-R2-1 to its class): the CMS facts' kept sources likewise, and still fail closed for a checker sent
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_resume_that_reuses_the_paid_checker_is_never_failed_by_a_kept_source_it_would_not_send
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_kept_source_not_as_kept_still_fails_a_resume_that_sends_its_checker
+  # the switch to Claude Opus 5.6 (D1259, D1260): what the installed models send beside release 4.8's requests
+  tests.test_coding_models.InstalledModelsTests.test_installed_env_is_what_the_installer_writes
+  tests.test_coding_models.RoundModelTests.test_a_documents_own_round_takes_each_sends_own
+  tests.test_coding_models.RoundModelTests.test_a_later_rounds_reader_and_checker_take_the_answered_model
+  tests.test_coding_models.RoundModelTests.test_every_send_of_an_anesthesia_round_takes_the_anesthesia_model_answered_or_not
+  tests.test_coding_models.MovedRequestsTests.test_with_icd10_off
+  tests.test_coding_models.MovedRequestsTests.test_with_icd10_on
+  tests.test_coding_models.MovedRequestsTests.test_with_icd10_checker_as_installed
+  tests.test_coding_models.MovedRequestsTests.test_told_the_release_in_force
+  tests.test_coding_models.MovedRequestsTests.test_they_go_on_the_wire_stored_and_priced_as_the_model_they_name
+  tests.test_coding_models.HeldBackRequestsTests.test_an_anesthesia_round
+  tests.test_coding_models.HeldBackRequestsTests.test_an_answered_round
+  tests.test_coding_models.HeldBackRequestsTests.test_a_round_told_a_corrected_date
+  tests.test_coding_models.SpecialtyCheckTests.test_the_specialty_check_stays_and_the_round_it_lets_through_moves
+  tests.test_coding_models.SpecialtyCheckTests.test_the_third_read_that_settles_two_unlike_ones_stays_too
+  tests.test_coding_models.QuoteCheckTests.test_a_documents_own_is_moved_by_its_models_name_alone
+  tests.test_coding_models.QuoteCheckTests.test_an_install_between_two_rounds_buys_no_second_one
+  tests.test_coding_models.QuoteCheckTests.test_one_that_may_have_been_billed_is_not_sent_again_on_the_new_model
+  tests.test_coding_models.FinishedOnTheModelItBeganWithTests.test_an_install_between_two_passes_moves_neither_way
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -740,12 +759,13 @@ require_ran "$log" 'ops unit tests'
 # and that module must show a passing test like the others.
 # Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
 # Release 3.2 (D503): test_install_cms_facts (the CMS files the reference facts read, pinned).
+# The switch to Claude Opus 5.6 (D1259): test_install_coding_models (the model of each coding send in every container).
 # Release 4 (lane RL): test_install_release4 (billing's mode and price in every container, --billing, the receipt,
 # preflight and verify, manage billing-grant, the vhost admitting billing's routes) and test_walk_contract (the
 # two contract readers held to each other, the billing answers among them).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
     test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
-    test_install_cms_facts test_install_icd10cm_tables \
+    test_install_cms_facts test_install_icd10cm_tables test_install_coding_models \
     test_walk_contract; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
@@ -833,4 +853,8 @@ node --test --test-reporter=tap ops/test_walk.cjs 2>&1 | tee "$log"
 require_walk_passed "$log"
 
 cd "$repo_root"
-"$python" -m pip_audit -r cpt-studio/requirements.txt -r cpt-studio/requirements-dev.txt
+# One advisory is set aside, by name; any other fails this step as before (D1266). CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9,
+# published 2026-12-22): ImageMath's integer divide and modulo crash in every Pillow before 13.1.0, which is not released
+# yet. Nothing here imports ImageMath. tests/test_r46_formats.py (PinTests) holds that, and holds this line to the pin
+# pillow==13.0.0: the exception goes when 13.1.0 is pinned. .github/workflows/test.yml says the same of the rebuild.
+"$python" -m pip_audit --ignore-vuln CVE-2026-137940 -r cpt-studio/requirements.txt -r cpt-studio/requirements-dev.txt

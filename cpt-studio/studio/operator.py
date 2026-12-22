@@ -795,8 +795,9 @@ def revision_spend(revision_ids) -> dict:
     run of unknown cost at its worst case). Revisions with no run read zero."""
     out = {key: {'known': Decimal(0), 'unpriced': 0, 'worst': Decimal(0)} for key in revision_ids if key is not None}
     if out:
+        # requested_model with the row: jobs.run_cost prices a run at its model's rates (the cost release's item 6)
         for run in models.ProviderRun.objects.filter(revision_id__in=list(out), purpose__in=jobs.PURPOSES).only(
-                'id', 'revision', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint'):
+                'id', 'revision', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'requested_model'):
             cost, worst = spend.run_spend(run)
             entry = out[run.revision_id]
             if cost is None:

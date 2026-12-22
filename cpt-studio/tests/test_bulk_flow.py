@@ -10,6 +10,7 @@ nothing reaches the network.
 The dates a settle depends on are drawn from today (SEEN: 80 days ago), never fixed: the plausible window counts back
 from the upload, so a fixed date would leave it one day."""
 import json
+import re
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -241,8 +242,10 @@ class AgreedTests(BulkCase):
         event = models.AuditEvent.objects.get(encounter=enc, event=bulk.READ_EVENT)
         self.assertEqual(event.data, {'source': bulk.AGREED, 'reads': ['a', 'b'],
                                       'runs': sorted(str(run.pk) for run in runs.values())})  # never the date
-        self.assertNotIn(str(SEEN.year), json.dumps(list(models.AuditEvent.objects.filter(encounter=enc)
-                                                         .values('data'))))
+        # its random ids and digests left out: one of them spells the year now and then (release 4.8 lost a CI run to it)
+        written = re.sub(r'"[0-9a-f]{64}"|"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"', '""', json.dumps(
+            list(models.AuditEvent.objects.filter(encounter=enc).values('data'))))
+        self.assertNotIn(str(SEEN.year), written)
 
     def test_every_read_is_fable_the_coder_s_model_at_the_coder_s_effort(self):
         """D567: reads A, B and the referee C are Fable (claude-fable-5-2), the coder's own request; pinned on the model

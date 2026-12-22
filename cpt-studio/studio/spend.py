@@ -90,8 +90,10 @@ def window_runs(days, now=None):
         # a run's day is its start's, else its creation's: both bounds read, so no run of the window is missed
         start = datetime.combine(first, dt_time.min, tzinfo=dt_timezone.utc)
         runs = runs.filter(Q(started_at__gte=start) | Q(started_at__isnull=True, created_at__gte=start))
+    # requested_model with the row: jobs.run_cost prices a run at its model's rates (the bench patch; the cost release's
+    # item 6) - a deferred field would be one more statement a run
     return runs.only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at',
-                     'encounter', 'purpose').order_by('created_at', 'pk')
+                     'encounter', 'purpose', 'requested_model').order_by('created_at', 'pk')
 
 
 def document_costs(days, now=None) -> list:

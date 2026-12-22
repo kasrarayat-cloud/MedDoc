@@ -1,9 +1,34 @@
 """One coding request and its outcome (BUILD-SPEC 4.1), through Anthropic's official SDK (anthropic==2.11.0).
 
-The request streams the final message (``client.beta.messages.stream(...)`` then ``get_final_message()``) from
-claude-fable-5-2 at max_tokens 96,000 and the configured effort, with the server-side fallbacks in their ``default``
+The request streams the final message (``client.beta.messages.stream(...)`` then ``get_final_message()``) from its
+purpose's model at max_tokens 96,000 and its purpose's effort, with the server-side fallbacks in their ``default``
 form. The SDK client retries nothing (max_retries=0: no paid request is ever sent again automatically) and its timeout
 is anthropic.Timeout (the SDK's transport is httpx2; httpx is never imported).
+
+The model of each send (the bench patch, 2026-12-20; the lead's D1194): settings.CODER_MODEL ('claude-fable-5-2' by
+default), or its purpose's own (settings.MODEL_READER, MODEL_CHECKER, MODEL_SPECIALTY, MODEL_QUOTE_CHECK, MODEL_ANSWER,
+MODEL_DATE) or its round's (MODEL_ANESTHESIA, MODEL_ANSWERED: studio.jobs.round_model), each one of the models the
+documentation names as current (studio.fable.catalog, which holds what the
+documentation says of each). build_request takes the model its caller names (CODER_MODEL when it names none): its
+max_tokens is MAX_TOKENS, or the model's own maximum output when that is lower (none of the four is: 128K each); the
+server-side fallbacks ride only on a model that has them (claude-haiku-5-5 has none: its request carries neither the
+parameter nor its beta, so one send is one attempt); the token count is asked with the request's own model (count_params
+takes it from the request); the run records the request's model (studio.jobs._send). With every setting at its default
+each request is release 4.7's, byte for byte (tests/test_request_identity.py). The worker's start refuses a combination
+the documentation says a model does not take (check_configuration, run at this module's import: the worker loads it at
+its start, studio/management/commands/run_worker.py), never a document.
+
+Prompt caching (settings.PROMPT_CACHE): 'off', the default, sends no cache marker. 'on' marks each send's system text,
+the fixed part every request of its purpose begins with ("Prompt caching covers the full prefix: tools, system, and
+messages (in that order), up to and including the block designated with cache_control", build-with-claude/
+prompt-caching), so a later send of the same purpose, model and effort within the cache's five minutes reads it at the
+cache-read rate. The document block carries no marker: the cache is a prefix, and the reader's and the checker's -
+every two purposes' - system texts differ before it ("the cache follows the hierarchy: tools -> system -> messages.
+Changes at each level invalidate that level and all subsequent levels"), so no other purpose's send could read a cached
+document, and writing it costs 1.25 times its input. Caching works with the document blocks these requests send ("the
+top-level document content blocks that serve as the source material for citations can be cached", prompt-caching;
+pdf-support: "Cache PDFs with prompt caching"); the count takes a cache marker as it is ("you may provide cache_control
+blocks in your token counting request", build-with-claude/token-counting).
 
 The outcome of one send:
 - a final message: ``succeeded``, or ``failed`` with stop reason ``refusal`` (DECLINED: the whole fallback chain
@@ -44,6 +69,7 @@ import anthropic
 from django.conf import settings
 
 from . import BUSY, DECLINED, DOCUMENT, FAILED, HOLD, TOO_LONG, UNAVAILABLE, UNKNOWN
+from . import catalog, pricing
 from . import credentials as fable_credentials
 
 log = logging.getLogger(__name__)
@@ -59,6 +85,20 @@ CONNECT_SECONDS, WRITE_SECONDS, POOL_SECONDS = 20, 120, 20
 COUNT_READ_SECONDS = 60  # the token count's own read timeout: it answers with a number, not a stream
 COUNT_KEYS = ('model', 'system', 'messages', 'output_config', 'betas')  # what count_tokens takes of a request
 LIVE, REPLAY, DISABLED = 'live', 'replay', 'disabled'
+CACHE_MARKER = {'type': 'ephemeral'}  # prompt caching's marker, its five-minute lifetime the default (PROMPT_CACHE on)
+# The bench patch: each purpose's model and effort settings - (purpose, model setting, effort setting); the date reads
+# run at the coder's effort (CODING_EFFORT)
+PURPOSE_SETTINGS = (('reader', 'MODEL_READER', 'READER_EFFORT'), ('checker', 'MODEL_CHECKER', 'CHECKER_EFFORT'),
+                    ('specialty check', 'MODEL_SPECIALTY', 'SPECIALTY_CHECK_EFFORT'),
+                    ('quote check', 'MODEL_QUOTE_CHECK', 'QUOTE_CHECK_EFFORT'),
+                    ('document search', 'MODEL_ANSWER', 'ANSWER_EFFORT'), ('date reads', 'MODEL_DATE', 'CODING_EFFORT'),
+                    # the two kinds of round that name their own model (studio.jobs.round_model): an anesthesia round's
+                    # reader, checker and quote check, and an answered round's reader and checker, each at its effort
+                    ('anesthesia reader', 'MODEL_ANESTHESIA', 'READER_EFFORT'),
+                    ('anesthesia checker', 'MODEL_ANESTHESIA', 'CHECKER_EFFORT'),
+                    ('anesthesia quote check', 'MODEL_ANESTHESIA', 'QUOTE_CHECK_EFFORT'),
+                    ('answered reader', 'MODEL_ANSWERED', 'READER_EFFORT'),
+                    ('answered checker', 'MODEL_ANSWERED', 'CHECKER_EFFORT'))
 SUCCEEDED_STATE, FAILED_STATE, UNKNOWN_STATE, NOT_SENT_STATE = 'succeeded', 'failed', 'unknown', 'not_sent'
 FINISHED_STOPS = ('end_turn', 'stop_sequence')
 TOO_LONG_STOPS = ('max_tokens', 'model_context_window_exceeded')
@@ -117,28 +157,47 @@ def fallback_attempts(fallbacks) -> int:
     raise ValueError(f'{fallbacks!r} is not a fallbacks value the spend check can count')
 
 
-def build_request(*, system: str, document, instruction: str, effort: str) -> Request:
-    """The request for one read of ``document`` (studio.fable.document.Document)."""
+def fallback_params(model: str) -> dict:
+    """The server-side fallbacks' parameters of a request to ``model``: the beta and the ``default`` form for a model
+    that has them, none for one that has none (catalog: claude-haiku-5-5)."""
+    return {'betas': list(BETAS), 'fallbacks': FALLBACKS} if catalog.current(model).server_fallback else {}
+
+
+def build_request(*, system: str, document, instruction: str, effort: str, model: Optional[str] = None,
+                  cache: Optional[bool] = None) -> Request:
+    """The request for one read of ``document`` (studio.fable.document.Document) by ``model`` (settings.CODER_MODEL
+    when None) at ``effort``; its system text carries a cache marker when ``cache`` (settings.PROMPT_CACHE 'on' when
+    None). ValueError for a model the documentation does not name as current, or an effort it does not take."""
+    model = settings.CODER_MODEL if model is None else model
+    facts = catalog.current(model)
+    if effort not in facts.efforts:
+        raise ValueError(f'{model} takes no effort {effort!r}')
+    marked = settings.PROMPT_CACHE == 'on' if cache is None else bool(cache)
+    fallback = fallback_params(model)
+
     def body(block):
-        return {'model': MODEL, 'max_tokens': MAX_TOKENS, 'system': system,
+        return {'model': model, 'max_tokens': min(MAX_TOKENS, facts.max_output),
+                'system': [{'type': 'text', 'text': system, 'cache_control': dict(CACHE_MARKER)}] if marked else system,
                 'messages': [{'role': 'user', 'content': [block, {'type': 'text', 'text': instruction}]}],
-                'output_config': {'effort': effort}, 'betas': list(BETAS), 'fallbacks': FALLBACKS}
+                'output_config': {'effort': effort}, **fallback}
     stored = body(document.stored_block)
     return Request(params=body(document.block), stored=stored, sha256=hashlib.sha256(canonical(stored)).hexdigest(),
-                   attempts=1 + fallback_attempts(FALLBACKS))
+                   attempts=1 + fallback_attempts(fallback.get('fallbacks')))
 
 
-def control_params(effort: str) -> dict:
-    """Release 4.6 (R46-7): the control count's keyword arguments - the coder's model and betas, ``effort``, a fixed
-    system text and one fixed user text: no document, no patient text, no file name."""
-    return {'model': MODEL, 'system': CONTROL_SYSTEM,
+def control_params(effort: str, model: str = MODEL) -> dict:
+    """Release 4.6 (R46-7): the control count's keyword arguments - the refused request's model (the bench patch:
+    ``model``, the coder's own by default) and its betas, ``effort``, a fixed system text and one fixed user text: no
+    document, no patient text, no file name."""
+    return {'model': model, 'system': CONTROL_SYSTEM,
             'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': CONTROL_TEXT}]}],
-            'output_config': {'effort': effort}, 'betas': list(BETAS)}
+            'output_config': {'effort': effort}, **{key: value for key, value in fallback_params(model).items()
+                                                    if key == 'betas'}}
 
 
-def control_sha256(effort: str) -> str:
+def control_sha256(effort: str, model: str = MODEL) -> str:
     """The control request's identity, as a counted request's is named in its provider.counting row."""
-    return hashlib.sha256(canonical(control_params(effort))).hexdigest()
+    return hashlib.sha256(canonical(control_params(effort, model))).hexdigest()
 
 
 def count_params(request: Request) -> dict:
@@ -359,12 +418,12 @@ class LiveCoder:
         log.warning('the token count of a coding request answered no whole number of tokens; nothing is sent')
         return None
 
-    def count_control(self, effort: str):
-        """Release 4.6 (R46-7): the free count of the control request (control_params: no document, no patient text)
-        with the key read now - a CountRefusal when the API refused it, None when it counted it (a whole positive
-        number), CONTROL_UNKNOWN when it cannot tell (the credentials refused, a timeout, a lost connection, any other
-        end). It answers studio.jobs.account_refusal's question - the account, or this request? - as D1062's hand
-        count did, at no cost. Never raises; logs only the error's type."""
+    def count_control(self, effort: str, model: str = MODEL):
+        """Release 4.6 (R46-7): the free count of the control request (control_params: no document, no patient text;
+        the bench patch: the refused request's ``model``) with the key read now - a CountRefusal when the API refused
+        it, None when it counted it (a whole positive number), CONTROL_UNKNOWN when it cannot tell (the credentials
+        refused, a timeout, a lost connection, any other end). It answers studio.jobs.account_refusal's question - the
+        account, or this request? - as D1062's hand count did, at no cost. Never raises; logs only the error's type."""
         try:
             sdk = self.client()
         except Exception as exc:  # noqa: BLE001 - the credentials file refused or the client not made
@@ -372,7 +431,7 @@ class LiveCoder:
             return CONTROL_UNKNOWN
         try:
             counted = sdk.beta.messages.count_tokens(
-                **control_params(effort),
+                **control_params(effort, model),
                 timeout=anthropic.Timeout(connect=CONNECT_SECONDS, read=COUNT_READ_SECONDS, write=WRITE_SECONDS,
                                           pool=POOL_SECONDS))
         except anthropic.APIStatusError as exc:  # the API answered, refusing even a request with no document
@@ -457,3 +516,56 @@ def coder(mode: Optional[str] = None):
     if mode == REPLAY:
         return ReplayCoder(settings.CODING_REPLAY_DIR)
     return None
+
+
+def configuration_problems(conf=None) -> list:
+    """What the documentation says the configured sends cannot do (the bench patch), as the operator reads it: per
+    purpose (PURPOSE_SETTINGS), a model that is not one of the current models, an effort it does not take, no citations
+    or PDF document blocks (every coding read sends a PDF document block, most with citations), no adaptive thinking
+    when a request omits thinking (every coding request does), a cache minimum unknown when PROMPT_CACHE is 'on', or a
+    model - its own or a fallback target's - with no rates to price its worst case (studio.fable.pricing); and
+    CODER_MODEL, CODER_MODELS and PROMPT_CACHE themselves. [] when there is none."""
+    conf = settings if conf is None else conf
+    problems = []
+    named = getattr(conf, 'CODER_MODELS', None)
+    if not isinstance(named, (tuple, list)) or not named or any(model not in catalog.CURRENT for model in named):
+        problems.append(f'CODER_MODELS {named!r} names a model the documentation does not name as current')
+    if getattr(conf, 'CODER_MODEL', None) not in catalog.CURRENT:
+        problems.append(f'CODER_MODEL {getattr(conf, "CODER_MODEL", None)!r} is not a current model')
+    cache = getattr(conf, 'PROMPT_CACHE', None)
+    if cache not in ('off', 'on'):
+        problems.append(f'PROMPT_CACHE {cache!r} is neither off nor on')
+    for purpose, model_setting, effort_setting in PURPOSE_SETTINGS:
+        model, effort = getattr(conf, model_setting, None), getattr(conf, effort_setting, None)
+        if model not in catalog.CURRENT:
+            problems.append(f'{purpose}: {model_setting} {model!r} is not a current model')
+            continue
+        facts = catalog.FACTS[model]
+        if effort not in facts.efforts:
+            problems.append(f'{purpose}: {model} takes no effort {effort!r} ({effort_setting})')
+        if not (facts.citations and facts.pdf):
+            problems.append(f'{purpose}: {model} takes no PDF document block with citations')
+        if not facts.thinks_by_default:
+            problems.append(f'{purpose}: {model} does not think when a request omits thinking')
+        if cache == 'on' and facts.cache_minimum is None:
+            problems.append(f'{purpose}: {model} has no documented prompt cache')
+        for priced in (model, *(facts.fallback_targets if facts.server_fallback else ())):
+            if priced not in pricing.MODEL_RATES or priced not in catalog.FACTS:
+                problems.append(f'{purpose}: no documented rates or facts for {priced}, so no worst case')
+    return problems
+
+
+def check_configuration(conf=None) -> None:
+    """ImproperlyConfigured when configuration_problems finds any: the worker's start refuses the configuration, never
+    a document."""
+    from django.core.exceptions import ImproperlyConfigured
+
+    problems = configuration_problems(conf)
+    if problems:
+        raise ImproperlyConfigured('The coding step cannot send what is configured: ' + '; '.join(problems) + '.')
+
+
+# The worker loads this module at its start (studio/management/commands/run_worker.py): a configuration the
+# documentation says the models cannot take stops it here. A process whose settings are not loaded checks nothing yet.
+if settings.configured:
+    check_configuration()

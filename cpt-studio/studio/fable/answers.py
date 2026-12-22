@@ -278,22 +278,24 @@ def checker_instruction(proposed, questions, rows, context: dict) -> str:
             + f'\n\n{prompts.practice_context(context)}\n\nCheck each answer against the document.')
 
 
-def finder_request(*, document, questions, rows, context: dict, effort: str):
-    """The finder's request over the round's own document block (studio.fable.client.build_request, unchanged)."""
+def finder_request(*, document, questions, rows, context: dict, effort: str, model=None):
+    """The finder's request over the round's own document block (studio.fable.client.build_request, unchanged), to
+    ``model`` (the bench patch: the caller's, settings.MODEL_ANSWER; the coder's model when None)."""
     from . import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
 
     return fable_client.build_request(system=FINDER_SYSTEM, document=document,
-                                      instruction=finder_instruction(questions, rows, context), effort=effort)
+                                      instruction=finder_instruction(questions, rows, context), effort=effort,
+                                      model=model)
 
 
-def checker_request(*, document, proposed, questions, rows, context: dict, effort: str):
+def checker_request(*, document, proposed, questions, rows, context: dict, effort: str, model=None):
     """The answer checker's request over the round's own document block (studio.fable.client.build_request,
-    unchanged)."""
+    unchanged), to ``model`` (as finder_request's)."""
     from . import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
 
     return fable_client.build_request(system=ANSWER_CHECKER_SYSTEM, document=document,
                                       instruction=checker_instruction(proposed, questions, rows, context),
-                                      effort=effort)
+                                      effort=effort, model=model)
 
 
 # --- the replies ----------------------------------------------------------------------------------------------------------

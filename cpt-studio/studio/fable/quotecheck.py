@@ -3,8 +3,8 @@ one Fable second reading, per coding round, of the quotes that come from pages w
 page or a page whose words are drawn shapes (studio.pagecheck.NO_TEXT_KINDS), where no quote can carry a citation, so
 nothing matched it to the file (studio.pagecheck's module docstring, D967).
 
-- The request (R47-2): the coder's own shape (studio.fable.client.build_request, unchanged: claude-fable-5-2,
-  max_tokens, the server-side fallbacks; the effort is the caller's, settings.QUOTE_CHECK_EFFORT) over the coder's own
+- The request (R47-2): the coder's own shape (studio.fable.client.build_request, unchanged: max_tokens, the
+  server-side fallbacks; the model and the effort are the caller's, settings.QUOTE_CHECK_EFFORT) over the coder's own
   frozen document block - the whole PDF the coder and the page check read, a Word file's conversion included, its
   pages numbered as the page check and the viewer number them - retitled 'Document' with citations off
   (studio.fable.specialty.variant, used as it is: the file name never reaches a read, and with no citation asked the
@@ -125,15 +125,16 @@ def instruction(sent) -> str:
     return f'{_LISTED}{listed}\n\n{_READ.format(pages=_pages(sent))}\n\n{_FORM}'
 
 
-def request(document, *, sent, effort: str):
+def request(document, *, sent, effort: str, model=None):
     """The check's request over the coder's own ``document`` (its variant: titled 'Document', citations off), through
-    studio.fable.client.build_request unchanged. ``sent``: items' quotations (at least one)."""
+    studio.fable.client.build_request unchanged, to ``model`` (the bench patch: the caller's,
+    settings.MODEL_QUOTE_CHECK; the coder's model when None). ``sent``: items' quotations (at least one)."""
     from . import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
 
     if not sent:
         raise ValueError('a quote check asks about at least one quotation')
     return fable_client.build_request(system=SYSTEM, document=fable_specialty.variant(document, citations=False),
-                                      instruction=instruction(sent), effort=effort)
+                                      instruction=instruction(sent), effort=effort, model=model)
 
 
 def read_reply(message, ids) -> tuple:
