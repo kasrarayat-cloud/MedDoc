@@ -73,9 +73,12 @@ ready with the fax line as its quote, as before release 5.1; the document's own 
 looked at. Two pieces of a line are still read as one, as before, where the second starts less than about half a space after
 the first in a font that has a space, where a small line follows close under a large title, or where the right piece is drawn
 before the left, each placed by one move; new, on hand-made pages only, are the right piece first with extra letter or word
-spacing and very small gaps in bitmap fonts. In the report scan of the operator tools, a machine term that opens a line right
-after a word written right to left is not found. Some shapes a reviewer built by hand are still "checked" although a person
-sees more: after an update of the file, an object table with an odd line, or with a reference where a number belongs (an older
-state of the page is read); a form or a picture whose kind is given by a reference; an empty inline picture. None of 1,814
-ordinary files has one, and release 5.1 has the same holes in other spellings; a small change of its own closes them after the
-install. A page of a damaged file whose compressed content breaks off is read as far as it goes, which is what a viewer shows.
+spacing; letter-spaced pieces, and gaps in bitmap fonts, under about a seventh of the type's size; and, in the second of the
+two texts the guard searches, a gap of 1.0 to 1.3 pt in 10 pt type inside one text object, in an embedded font with no space
+and a default width below its letters' average, as Ghostscript writes such fonts. In the report scan of the operator tools, a
+machine term that opens a line right after a word written right to left is not found. Some shapes a reviewer built by hand are
+still "checked" although a person sees more: after an update of the file, an object table with an odd line, or with a
+reference where a number belongs (an older state of the page is read); a form or a picture whose kind is given by a reference;
+an empty inline picture. None of 1,814 ordinary files has one, and release 5.1 has holes of the same kinds in other spellings.
+A small change of its own closes these shapes and the last of the small gaps after the install. A page of a damaged file whose
+compressed content breaks off is read as far as it goes, which is what a viewer shows.
