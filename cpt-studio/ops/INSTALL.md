@@ -1464,8 +1464,8 @@ worker starts with one; which of the five each send is given is held by the test
 | `checker` - its independent second reading | `CPT_STUDIO_MODEL_CHECKER` | `claude-opus-5-6` |
 | `quote_check` - the quotes on pages with no text | `CPT_STUDIO_MODEL_QUOTE_CHECK` | `claude-opus-5-6` |
 | `specialty_check` - before a document's first coding, in every practice | `CPT_STUDIO_MODEL_SPECIALTY` | `claude-opus-5-6` (D1269) |
-| `anesthesia_rounds` - an anesthesia round's reader, checker and quote check | `CPT_STUDIO_MODEL_ANESTHESIA` | `claude-fable-5-2`: not tried |
-| `answered_rounds` - the reader and the checker of a round made after the practice answered a question or corrected the date of service | `CPT_STUDIO_MODEL_ANSWERED` | `claude-fable-5-2`: not tried |
+| `anesthesia_rounds` - an anesthesia round's reader, checker and quote check | `CPT_STUDIO_MODEL_ANESTHESIA` | `claude-opus-5-6` (D1270) |
+| `answered_rounds` - the reader and the checker of a round made after the practice answered a question or corrected the date of service | `CPT_STUDIO_MODEL_ANSWERED` | `claude-opus-5-6` (D1270) |
 | `date_reads` - the bulk upload's | `CPT_STUDIO_MODEL_DATE` | `claude-fable-5-2`: not tried |
 | `document_search` - off (`AUTO_ANSWER`) | `CPT_STUDIO_MODEL_ANSWER` | `claude-fable-5-2` |
 | `coder` - what a send with no line of its own would take | `CPT_STUDIO_CODER_MODEL` | `claude-fable-5-2` |
@@ -1489,16 +1489,14 @@ gave the earlier pair, from B2 on.
   person, never change a code. A paid reading of the same quotes is reused, whichever
   model made it.
 - A document a person sends on with **Code it**, after the specialty check stopped it,
-  is coded as the practice's own, whatever it holds: on `claude-opus-5-6`, or in an
-  anesthesia practice on `claude-fable-5-2`.
-- A send that stays on `claude-fable-5-2` reserves up to 14% more than release 4.8's
-  did: its one possible second attempt is reserved at the dearest model that may serve
-  it. A document can so meet its ceiling where release 4.8 would have finished it (each
-  figure at 10,000 output tokens a reading): an anesthesia record in its first round
-  from some 576,000 tokens (release 4.8: 672,000), and one whose earlier rounds Claude
-  Fable 5.2 also read (coded before the install, or an anesthesia record) from some
-  338,000 tokens in the first answered round, 231,000 in the second and 170,000 in the
-  third (release 4.8: 384,000, 260,000 and 191,000).
+  is coded as the practice's own, whatever it holds.
+- A coding round on `claude-opus-5-6` reserves 57% of what release 4.8's did, so no
+  round meets its document's ceiling sooner than it did there, an answered round of a
+  document Claude Fable 5.2 coded before the install included. The bulk upload's date
+  reads, which stay on `claude-fable-5-2`, reserve up to 14% more than release 4.8's
+  did: their one possible second attempt is reserved at the dearest model that may
+  serve it. A third read can so meet the ceiling from some 428,000 tokens (release 4.8:
+  491,000), at 10,000 output tokens a read; the member then types the date.
 - A stored run that a fallback model served is priced at that model's own rates, where
   release 4.8 priced it at Fable's. Every other stored run keeps its cost.
 
@@ -1516,9 +1514,10 @@ the specialty check, paid on another model, so a later pass there buys that one 
 on `claude-fable-5-2`.
 
 **A `switch-back` to release 4.9** gives that pair the nine this installer holds, so
-its specialty check stays on `claude-opus-5-6`: to move that back too, change its line
-and run `app`. Release 4.9 finds a paid quote check whichever model made it, and a paid
-read of the specialty check only under the model it asks now.
+its specialty check, its anesthesia rounds and its answered rounds stay on
+`claude-opus-5-6`: to move one of them back too, change its line and run `app`. Release
+4.9 finds a paid quote check whichever model made it, and a paid read of the specialty
+check only under the model it asks now.
 
 ## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
 

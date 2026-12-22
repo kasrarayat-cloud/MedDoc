@@ -2,12 +2,11 @@
 
 A standalone, login-protected, **synthetic-only** CPT coding workspace for `cpt.quillmd.com`. A member uploads an
 original clinical document (PDF, DOCX or pasted text) with the practice's date of service and insurance. A Claude
-model (Claude Opus 5.6, or Claude Fable 5.2 where no paid test has shown the other: ARCHITECTURE.md 5.3) reads the
-original file twice through the Anthropic API - once as the coding **reader**, once as an independent
-**checker** - and the page shows each code with its units, modifiers, status, reason, the second check's verdict and the
-quoted passages; the original is shown beside them, and choosing a quoted passage of a PDF opens its page with its words
-marked - only as whole words and whole numbers, an overprinted copy once, with a zoom from 75% to 300% (CORE-UX-DESIGN.md
-section 8; the PDF is drawn by a pinned copy of pdf.js's legacy build this site serves, `studio/static/studio/lib/pdfjs-6.5.438/`,
+model (Claude Opus 5.6, as installed: ARCHITECTURE.md 5.3) reads the original file twice through the Anthropic API -
+once as the coding **reader**, once as an independent **checker** - and the page shows each code with its units,
+modifiers, status, reason, the second check's verdict and the quoted passages; the original is shown beside them, and
+choosing a quoted passage of a PDF opens its page with its words marked - only as whole words and whole numbers, an
+overprinted copy once, with a zoom from 75% to 300% (CORE-UX-DESIGN.md section 8; the PDF is drawn by a pinned copy of pdf.js's legacy build this site serves, `studio/static/studio/lib/pdfjs-6.5.438/`,
 with its licences and `MANIFEST.json`; the page downloads the document and starts the library's worker itself; it marks
 in Chrome and Edge 119+, Firefox 125+ and Safari 17.4+ - measured in Chromium only, the others from browser-compat data -
 and where it cannot, the browser's own PDF viewer opens the quote's page with a note saying why). The member answers any

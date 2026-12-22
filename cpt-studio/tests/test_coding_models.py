@@ -7,11 +7,12 @@ InstalledModelsTests holds it equal to the installer's in a checkout (ops/ is no
 test says so and is skipped). Every other test codes through the shipped job path under those nine values, with the
 shared fake coders, and compares with the requests tests/test_request_identity.py pins for release 4.8:
 1. Moved - the reader and the checker of a document's own round (ICD-10 off, on, 'checker', and told the release in
-   force), its quote check, and the specialty check (D1268, D1269): the pinned request once the model's name is put
-   back, on the wire the same way, stored with the model it names and priced at that model's rates.
-2. Not moved, since no paid test has shown the new model there - an anesthesia round's reader, checker and quote check;
-   the reader and the checker of a round made after the practice answered or corrected the date of service; the date
-   reads; the document search; Dictation: byte for byte what the defaults send.
+   force), its quote check, the specialty check (D1268, D1269), an anesthesia round's reader, checker and quote check,
+   and the reader and the checker of a round made after the practice answered or corrected the date of service (D1270):
+   the pinned request once the model's name is put back, on the wire the same way, stored with the model it names and
+   priced at that model's rates.
+2. Not moved, since no paid test has shown the new model there - the date reads; the document search; Dictation: byte
+   for byte what the defaults send.
 3. A quote check, or a read of the specialty check, asking what a paid one asked is not paid for twice, nor sent again
    when that one may have been billed, whichever model it went to and whether or not an install came between.
 4. A round's reader and checker are one model's: a later pass that reuses a paid reader never sends its checker to
@@ -53,8 +54,8 @@ FABLE, OPUS, HAIKU = 'claude-fable-5-2', 'claude-opus-5-6', 'claude-haiku-5-5'
 INSTALLER = Path(settings.BASE_DIR) / 'ops' / 'install.py'
 INSTALLED_ENV = {'CPT_STUDIO_CODER_MODEL': FABLE, 'CPT_STUDIO_MODEL_READER': OPUS, 'CPT_STUDIO_MODEL_CHECKER': OPUS,
                  'CPT_STUDIO_MODEL_QUOTE_CHECK': OPUS, 'CPT_STUDIO_MODEL_SPECIALTY': OPUS,
-                 'CPT_STUDIO_MODEL_ANSWER': FABLE, 'CPT_STUDIO_MODEL_DATE': FABLE, 'CPT_STUDIO_MODEL_ANESTHESIA': FABLE,
-                 'CPT_STUDIO_MODEL_ANSWERED': FABLE}
+                 'CPT_STUDIO_MODEL_ANSWER': FABLE, 'CPT_STUDIO_MODEL_DATE': FABLE, 'CPT_STUDIO_MODEL_ANESTHESIA': OPUS,
+                 'CPT_STUDIO_MODEL_ANSWERED': OPUS}
 INSTALLED = {name.removeprefix('CPT_STUDIO_'): model for name, model in INSTALLED_ENV.items()}
 
 
@@ -220,20 +221,12 @@ class MovedRequestsTests(RequestCase):
         # the fakes' 12,000 and 3,000 tokens: $0.108 at $4 and $20 a million, half of Fable's $0.216
         self.assertEqual([jobs.run_cost(run) for run in runs], [Decimal('0.108')] * 2)
 
-
-class HeldBackRequestsTests(RequestCase):
-    def assert_release_4_8_s(self, measured, pinned):
-        self.assertTrue(measured)
-        for case, calls in measured.items():
-            with self.subTest(case=case):
-                self.assertEqual(identity.r3_identities(calls), pinned[case])
-
     def test_an_anesthesia_round(self):
-        self.assert_release_4_8_s(self.coded(identity.coded_anes, f.ANESTHESIA, identity.ANES_ON, identity.CASES),
-                                  identity.ANESTHESIA_ON_REQUESTS)
+        self.assert_moved(self.coded(identity.coded_anes, f.ANESTHESIA, identity.ANES_ON, identity.CASES),
+                          identity.ANESTHESIA_ON_REQUESTS)
         identity.install_pinned_release()
-        self.assert_release_4_8_s(self.coded(identity.coded_anes, f.ANESTHESIA, identity.ANES_CHECKER, identity.CASES),
-                                  identity.ANESTHESIA_CHECKER_REQUESTS)
+        self.assert_moved(self.coded(identity.coded_anes, f.ANESTHESIA, identity.ANES_CHECKER, identity.CASES),
+                          identity.ANESTHESIA_CHECKER_REQUESTS)
 
     def two_rounds(self, named) -> list:
         """The (role, Request) pairs of a document's own round and of the round made after the practice answered it,
@@ -261,10 +254,9 @@ class HeldBackRequestsTests(RequestCase):
     def test_an_answered_round(self):
         identity.install_pinned_release()
         today, installed = self.two_rounds({}), self.two_rounds(INSTALLED)
-        self.assertEqual(models_of(installed[0]), [('reader', OPUS), ('checker', OPUS)])
-        self.assertEqual(models_of(installed[1]), [('reader', FABLE), ('checker', FABLE)])
-        self.assertEqual(identity.r3_identities(installed[1]), identity.r3_identities(today[1]))
-
+        for told, was, sent in zip(('no answer', 'the answer'), today, installed):
+            with self.subTest(told=told):
+                self.assert_moved({told: sent}, {told: identity.r3_identities(was)})
 
     def test_a_round_told_a_corrected_date(self):
         ws = f.workspace('A practice that corrects a date', slug=f.GI)
@@ -274,7 +266,7 @@ class HeldBackRequestsTests(RequestCase):
                 with self.subTest(case=case):
                     calls, final, context = identity.coded_with_corrected_date(ws, user, case)
                     self.assertEqual((final, context['answers']), (Round.DONE, []))  # the date alone, no answer
-                    self.assertEqual(identity.r3_identities(calls), identity.R3_CORRECTED_DATE_REQUESTS[case])
+                    self.assert_moved({case: calls}, identity.R3_CORRECTED_DATE_REQUESTS)
 
 
 class SpecialtyCheckTests(checked.CheckCase):
@@ -414,7 +406,7 @@ class QuoteCheckTests(quoted.QuoteCheckCase):
         with override_settings(**INSTALLED):
             fake = self.fake(self.LINES)  # no quote check answer: a second send fails the test
             self.assertEqual(self.code(fake, Round.ANSWERS).state, Round.DONE)
-        self.assertEqual(models_of(fake.calls), [('reader', FABLE), ('checker', FABLE)])
+        self.assertEqual(models_of(fake.calls), [('reader', OPUS), ('checker', OPUS)])
         self.assertEqual([run.requested_model for run in self.check_runs()], [OPUS])
 
     def test_an_install_between_two_rounds_buys_no_second_one(self):
@@ -487,7 +479,7 @@ class QuoteCheckTests(quoted.QuoteCheckCase):
                                 check=f.quote_check_answering('as_written')), Round.ANSWERS)
         self.assertEqual([run.requested_model for run in self.check_runs()], [FABLE, OPUS])
 
-    def test_an_anesthesia_rounds_stays(self):
+    def test_an_anesthesia_rounds_goes_with_its_round(self):
         self.ws = f.workspace('An anesthesia practice', slug=f.ANESTHESIA)
         self.user = f.member(self.ws)
         self.document()
@@ -495,7 +487,7 @@ class QuoteCheckTests(quoted.QuoteCheckCase):
         with override_settings(**INSTALLED, **identity.ANES_ON):
             fake = self.fake(lines, check=f.quote_check_answering('as_written'))
             self.assertEqual(self.code(fake).state, Round.DONE)
-        self.assertEqual(models_of(fake.calls), [('reader', FABLE), ('checker', FABLE), ('quote_check', FABLE)])
+        self.assertEqual(models_of(fake.calls), [('reader', OPUS), ('checker', OPUS), ('quote_check', OPUS)])
 
 
 class SpendingTests(job_tests.CodingCase):

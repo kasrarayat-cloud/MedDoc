@@ -282,11 +282,11 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   The switch to Claude Opus 5.6 (2026-12-21, D1259): the installer writes the model of every send
   (`ops/install.py` `CODING_MODELS`; the receipt's `coding_models`), and a send is moved only where a paid test has
   shown the model there. On `claude-opus-5-6`: the reader, the checker and the quote check of a document's own round,
-  and the specialty check, in every practice (D1269). On `claude-fable-5-2`, release 4.8's requests byte for byte: the
-  date reads, the document search, the reader, the checker and the quote check of an anesthesia round
-  (`CPT_STUDIO_MODEL_ANESTHESIA`) and the reader and the checker of a round made after the practice answered a question
-  or corrected the date of service (`CPT_STUDIO_MODEL_ANSWERED`) - read from the round's own context by
-  `jobs.round_model`. A round's reader and checker are one model's: a pass that reuses a paid reader sends its checker
+  the specialty check, in every practice (D1269), and (D1270) the two kinds of round that name a model of their own,
+  read from the round's own context by `jobs.round_model`: the reader, the checker and the quote check of an anesthesia
+  round (`CPT_STUDIO_MODEL_ANESTHESIA`), and the reader and the checker of a round made after the practice answered a
+  question or corrected the date of service (`CPT_STUDIO_MODEL_ANSWERED`). On `claude-fable-5-2`, release 4.8's requests
+  byte for byte: the date reads and the document search. A round's reader and checker are one model's: a pass that reuses a paid reader sends its checker
   to that reader's model, whatever an install between the two passes says. A paid quote check, or a paid read of the
   specialty check, asking the same is reused whichever model made it, and one that may have been billed is never sent
   again on another (`jobs.kept_check`). `tests/test_coding_models.py` pins it.

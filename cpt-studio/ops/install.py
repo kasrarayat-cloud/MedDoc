@@ -337,18 +337,18 @@ QUOTE_CHECK = 'on'
 # one written out and given, as CODING_MODELS_ENV names them, to every container the seven above are given (runtime_env,
 # through coding_models_env) and recorded in each receipt as 'coding_models'. The rule: a send is moved only where a
 # paid test has shown the model there. Tested, so on Claude Opus 5.6: the reader, the checker and the quote check of a
-# document's own round, and the specialty check (D1268, D1269: 10 of 10 documents of another specialty stopped, 21 of 21
-# of the practice's own let through). Not tested, so on Claude Fable 5.2, release 4.8's requests byte for byte: the
-# reader, the checker and the quote check of an anesthesia round, the reader and the checker of a round made after the
-# practice answered a question, the bulk upload's date reads, and the document search, which is off. 'coder' is what a
-# send with no line of its own would take: it stays Claude Fable 5.2.
+# document's own round, the specialty check (D1268, D1269: 10 of 10 documents of another specialty stopped, 21 of 21 of
+# the practice's own let through), and (D1270) the reader, the checker and the quote check of an anesthesia round and the
+# reader and the checker of a round made after the practice answered a question. Not tested, so on Claude Fable 5.2,
+# release 4.8's requests byte for byte: the bulk upload's date reads, and the document search, which is off. 'coder' is
+# what a send with no line of its own would take: it stays Claude Fable 5.2.
 # cptstudio/settings.py's defaults stay Claude Fable 5.2 whatever these say (D-X-41). A line is moved only by a
 # reviewed change here, on its own paid test, and an app phase; ops/test_install_coding_models.py pins every one. An
 # earlier release's settings read none of the nine, so a switch-back's pair codes on Claude Fable 5.2.
 CODING_MODELS = {'coder': 'claude-fable-5-2', 'reader': 'claude-opus-5-6', 'checker': 'claude-opus-5-6',
                  'quote_check': 'claude-opus-5-6', 'specialty_check': 'claude-opus-5-6',
                  'document_search': 'claude-fable-5-2', 'date_reads': 'claude-fable-5-2',
-                 'anesthesia_rounds': 'claude-fable-5-2', 'answered_rounds': 'claude-fable-5-2'}
+                 'anesthesia_rounds': 'claude-opus-5-6', 'answered_rounds': 'claude-opus-5-6'}
 # Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
 # 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
 # record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
