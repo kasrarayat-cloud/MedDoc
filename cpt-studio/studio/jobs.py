@@ -2253,8 +2253,8 @@ def _page_check(round_, document):
     waiting, then not checked 'busy'). Release 5.1 (R51-6): a check that left pages out does not stand, so a later pass
     looks again, and the look that read more pages is kept (pagecheck.fuller: a busy moment never undoes one). A Word
     file's conversion is the round's own, so its facts are this round's. The write goes through _update_round inside a
-    savepoint; whatever fails - the parse, the database - is logged by its class name alone and the round goes on: the
-    check never fails, stops or holds a round past its own limits."""
+    savepoint; whatever fails - the parse, the database - is logged by its class name alone and the round goes on, with
+    the look it had, if one ran: the check never fails, stops or holds a round past its own limits."""
     if document.kind not in PAGE_CHECKED_KINDS:
         return
     try:
@@ -2268,8 +2268,9 @@ def _page_check(round_, document):
     except Exception as exc:  # noqa: BLE001 - never the round's failure: its class only (a message can quote a row)
         log.error('round %s: its pages were not checked (%s)', round_.pk, type(exc).__name__)
         try:  # release 5.1 (R51-6): said, so the page never reads as a round coded before there was a check
-            with transaction.atomic():
-                _update_round(round_, page_facts=pagecheck.record({'ok': False, 'error': pagecheck.FAILED}, document.sha256))
+            with transaction.atomic():  # an earlier look that ran stands: this pass's failure undoes nothing
+                _update_round(round_, page_facts=pagecheck.ran(round_.page_facts, document.sha256)
+                              or pagecheck.record({'ok': False, 'error': pagecheck.FAILED}, document.sha256))
         except Exception as again:  # noqa: BLE001 - the same rule
             log.error('round %s: nor could that be recorded (%s)', round_.pk, type(again).__name__)
 

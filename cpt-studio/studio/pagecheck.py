@@ -509,7 +509,7 @@ def record(raw, pdf_sha256) -> dict:
         kept.append({**entry({'n': missing, 'read': False}), 'kinds': []})
     kept.sort(key=lambda item: item['n'])
     checked = len(seen) - sum(1 for item in kept if not item['read'])
-    if pages and not checked:  # not one page could be read: the file was not checked, in time or at all
+    if not checked:  # not one page could be read, or none was found: the file was not checked, in time or at all
         return {**base, 'ok': False, 'error': TIME if raw.get('late') is True else UNREADABLE, 'pages': pages,
                 'checked': 0, 'form': {'fields': 0, 'xfa': False}, 'warnings': [], 'page': []}
     form = {'fields': count(raw.get('fields')), 'xfa': raw.get('xfa') is True}
@@ -524,20 +524,23 @@ def current(stored, pdf_sha256) -> bool:
     """Whether ``stored`` (a round's page_facts) was made by this VERSION for the PDF of ``pdf_sha256`` and can stand -
     a check that ran, or one whose error is the file's own (LASTING_ERRORS): the coding stage checks no page again.
     Release 5.1 (R51-6): a check that left out a page it could have read - unread, or not reached in time - stands no
-    longer, for a line may wait because of it: the next pass looks again (bounded, and nothing is sent for it)."""
+    longer, for a line may wait because of it: the next pass looks again (bounded, and the look sends nothing; pages it
+    adds are read again with the others, though a pass that stopped had already asked about those)."""
     if not (isinstance(stored, dict) and stored.get('version') == VERSION and isinstance(pdf_sha256, str)
             and stored.get('pdf_sha256') == pdf_sha256):
         return False
     if stored.get('ok') is not True:
         return stored.get('error') in LASTING_ERRORS
-    return count(stored.get('checked')) >= min(count(stored.get('pages')), MAX_PAGES)
+    return ran(stored, pdf_sha256) is not None and count(stored['checked']) >= min(count(stored['pages']), MAX_PAGES)
 
 
 def ran(stored, pdf_sha256) -> Optional[dict]:
-    """``stored`` when it is this VERSION's record of a check that ran on the PDF of ``pdf_sha256``, every page read or
-    not; else None."""
+    """``stored`` when it is this VERSION's record of a check that ran on the PDF of ``pdf_sha256`` and read a page of it
+    at least, every page or not; else None."""
     same = isinstance(stored, dict) and stored.get('version') == VERSION and stored.get('pdf_sha256') == pdf_sha256
-    return stored if same and stored.get('ok') is True else None
+    if not same or stored.get('ok') is not True:
+        return None
+    return stored if 0 < count(stored.get('checked')) <= count(stored.get('pages')) else None
 
 
 def fuller(found, kept) -> Optional[dict]:
@@ -802,9 +805,11 @@ def no_text_pages(stored) -> frozenset:
 
 def bare_pages(stored) -> frozenset:
     """Release 5.1 (R51-1): the pages of no_text_pages with no typed words outside their edge bands either (bare) - a
-    scan, with at most a fax line at its edge or a scrap stamped on it - where nothing the API cites is the document's
-    words for a line (studio.customer.citations_index). Never a typed page over a letterhead picture, nor a photo page
-    with typed captions, whose words the API rightly cites."""
+    scan, with at most a fax line at its edge or a scrap stamped on it - where nothing the API cites is taken for the
+    document's words for a line (studio.customer.citations_index). Never a typed page over a letterhead picture, nor a
+    photo page whose captions come to DRAWN_CHARS characters outside the edges, whose words the API rightly cites. Fewer
+    - two photos named in a word each, a chart with its title at the foot - cannot be told from a stamp or a fax line,
+    and are left out as one is (a known limit)."""
     blank = no_text_pages(stored)
     pages = readable(stored)['page'] if blank else {}
     return frozenset(n for n in blank if bare(pages[n]))
@@ -874,10 +879,10 @@ READ_COMPARE = ' Compare {what} with {pages} before approving.'
 # each with the sentence that says so - after line_note's, which keeps naming the pages it names, or, for a line with no
 # quote to show, alone
 UNLOOKED = 'unlooked'  # the page check never looked at a page its quotes may come from (looked_at)
-NO_QUOTE = 'no_quote'  # it was cited on scanned pages alone (bare_pages) and has no quote of its own
+NO_QUOTE = 'no_quote'  # it was cited on scanned pages alone (bare_pages) and has no quote of its own: none is shown
 WAITING = {UNLOOKED: 'CPT Studio could not look at every page of this file, so this {noun} waits for your review.',
-           NO_QUOTE: ('CPT Studio has no words of the document to show for this {noun}, so it waits for your review: find '
-                      'it in the document before approving.')}
+           NO_QUOTE: ('CPT Studio shows no quote for this {noun}, so it waits for your review: find it in the document '
+                      'before approving.')}
 READ_ON_PAGE = ('as_written', 'other_words')  # studio.fable.quotecheck.ON_THE_PAGE: "in other words" counts as on it
 
 

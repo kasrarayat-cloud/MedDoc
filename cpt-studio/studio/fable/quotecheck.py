@@ -22,7 +22,8 @@ own words, so nothing matched it to the file (studio.pagecheck's module docstrin
 - The place (release 5.1: R51-2, R51-3): on a scan no words of the file can be marked, so the same reading also says
   where it found each quote, as a box in thousandths of the page as shown (place, read_places). A place decides nothing:
   it is read apart from the answers and after them, and a box that is no place leaves its quote's answer, and everything
-  made of it, as it is - one that is not even JSON too: the reply is then read without its boxes (_named).
+  made of it, as it is - one that is not even JSON too, where it is nothing but numbers, commas and brackets: the reply
+  is then read with null for it (_unboxed).
 - Fable decides, code plumbs (D568, D390 (c)): nothing here holds, changes or hides a code, a unit, a modifier or a
   quote; what a reading does to a line - a ready line whose every quote was not read on its page waits for a person -
   is studio.quotecheck's.
@@ -61,6 +62,7 @@ REPLY = 'reply'  # why every quote reads not_read when the reply holds no final 
 # taller, at most PLACE_NARROW wide: a line that runs down a page scanned sideways
 PLACE_SCALE = 1000
 PLACE_TALLEST, PLACE_NARROW = 500, 100
+BOX_SIGNS = '0123456789+-.,[] \t\r\n'  # all a badly written box may hold for its reply to be read all the same (_unboxed)
 TITLE = fable_specialty.TITLE  # 'Document': the block's title, never the file name
 
 # --- the texts, composed of fixed parts (tests/test_quote_check_requests.py checks the composition) ------------------
@@ -152,42 +154,29 @@ def request(document, *, sent, effort: str, model=None):
 
 
 def _unboxed(text):
-    """``text`` with each "box" and what is given for it left out, and one comma beside it: read on to the comma or the
-    bracket that ends it, past its own brackets and quoted text. Nothing else moves (release 5.1, R51-3)."""
+    """``text`` with null for each "box" given as nothing but numbers, commas and brackets (BOX_SIGNS), up to the end of
+    its item or its next key. Any other box stays as it is, so nothing else of the reply - an id, an answer, a quotation
+    mark, a fence - is ever left out or moved (release 5.1, R51-3)."""
     head, *tails = text.split('"box"')
     kept = [head]
     for tail in tails:
-        if not tail.lstrip().startswith(':'):  # the word alone, in the prose before the answer
-            kept.append(f'"box"{tail}')
-            continue
-        depth, quoted, end = 0, False, len(tail)
-        for at, char in enumerate(tail):
-            if char == '"' and tail[at - 1] != '\\':
-                quoted = not quoted
-            elif quoted:
-                continue
-            elif char in '[{':
-                depth += 1
-            elif char in ']},' and not depth:
-                end = at
-                break
-            elif char in ']}':
-                depth -= 1
-        last, rest = kept[-1].rstrip(), tail[end:]
-        if last.endswith(','):
-            kept[-1] = last[:-1]
-        else:
-            rest = rest.removeprefix(',')
-        kept.append(rest)
-    return ''.join(kept)
+        value = tail.lstrip()
+        rest = value[1:].lstrip(BOX_SIGNS)
+        if value.startswith(':') and rest.startswith('}'):
+            tail = f': null{rest}'
+        elif value.startswith(':') and rest.startswith('"') and value[:-len(rest)].rstrip().endswith(','):
+            tail = f': null, {rest}'
+        kept.append(tail)
+    return '"box"'.join(kept)
 
 
 def _named(message, ids):
     """{id: the items of the final answer's "quotations" naming it} for ``ids``, or None for a reply with no final
     answer of the form asked: the last fenced JSON block, with nothing after it but white space, an object whose
     "quotations" is a list. Unknown ids and items that are not objects are ignored. Release 5.1 (R51-3): a final answer
-    that is no JSON as it stands is read once more without its boxes, so a box written with a leading zero, twice or
-    with a trailing comma costs its reply its places and no answer; one that is no JSON without them either is none."""
+    that is no JSON as it stands is read once more with null for its boxes of numbers (_unboxed), so a box written with a
+    leading zero, a comma or a bracket too many costs its reply its places and no answer; one that is no JSON then
+    either is none."""
     text = fable_result.message_text(message)
     parsed, found = fable_specialty._final(text)
     if not parsed:

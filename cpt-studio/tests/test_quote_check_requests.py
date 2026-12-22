@@ -35,7 +35,7 @@ MODULE = ROOT / 'studio' / 'fable' / 'quotecheck.py'
 # default, so no request's bytes move; it was 4bb5582a)
 # (release 5.1, 2026-12-22, R51-2 and R51-3: the instruction asks for each found quote's place - _PLACE and the form's
 # "box" - and place and read_places read it; it was cd78daaa)
-BLOBS = {'studio/fable/quotecheck.py': '52529f0f9a53beb92fdd802c457a4bfbff946ee3'}
+BLOBS = {'studio/fable/quotecheck.py': '79d768e1cc07d79cf97e4b9a8495cfd54b0ffea9'}
 # the quotes every pin below is measured over: two on page 2 (one with a line break and a soft hyphen as the coding
 # review wrote it), one on page 3 with typographic marks and an accent, and one repeated with other spacing, sent once
 FIXED = (('Polyp removed by cold\nsnare from the sig-­moid colon.', 2),

@@ -312,7 +312,9 @@ class RecordTests(SimpleTestCase):
         self.assertEqual((late['ok'], late['error'], late['pages']), (False, 'time', 2))
         broken = pc.record(raw(page(1, read=False)), SHA)
         self.assertEqual((broken['ok'], broken['error']), (False, 'unreadable'))
-        self.assertEqual(pc.record(raw(), SHA)['ok'], True)  # a file of no page: nothing to check, nothing unread
+        none = pc.record(raw(), SHA)  # a file whose pages could not be found: nobody looked at any, so it says so
+        self.assertEqual((none['ok'], none['error'], none['pages'], none['checked']), (False, 'unreadable', 0, 0))
+        self.assertFalse(pc.looked_at(none, [{'text': 'x', 'page': 1}]))
 
     def test_a_page_an_answer_skips_is_unread_and_one_past_the_parse_is_left_out(self):
         made = stored(page(2, **SCAN), page(4), total=5)  # pages 1 and 3 never reported: not read
@@ -325,6 +327,17 @@ class RecordTests(SimpleTestCase):
         made = stored(page(2, **SCAN), page(2, chars=0), page(9, **SCAN), total=3)
         self.assertEqual(made['warnings'], [{'kind': 'picture', 'pages': [2]}])
         self.assertEqual(made['checked'], 1)
+
+    def test_the_words_of_a_line_that_waits_are_the_ones_the_api_document_gives(self):
+        # release 5.1 (R51-6, R51-7), word for word: a customer reads them, and API.md names them
+        said = {'unlooked': 'CPT Studio could not look at every page of this file, so this code waits for your review.',
+                'no_quote': 'CPT Studio shows no quote for this code, so it waits for your review: find it in the document '
+                            'before approving.'}
+        self.assertEqual({why: words.format(noun='code') for why, words in pc.WAITING.items()}, said)
+        api = ' '.join((Path(__file__).resolve().parents[1] / 'API.md').read_text(encoding='utf-8').split())
+        for why, words in said.items():
+            with self.subTest(why=why):
+                self.assertEqual(api.count(f'"{words}"'), 1)
 
     def test_current_says_when_the_coding_stage_need_not_check_again(self):
         good = stored(page(1))
@@ -342,6 +355,12 @@ class RecordTests(SimpleTestCase):
         self.assertFalse(pc.current(stored(page(1), total=2), SHA))
         self.assertFalse(pc.current(stored(page(1), total=300), SHA))
         self.assertTrue(pc.current(stored(*(page(n) for n in range(1, pc.MAX_PAGES + 1)), total=300), SHA))
+        # nor one that says no page was read, or more than the file has (no code writes one)
+        for shape in ({'pages': None}, {'pages': 0}, {'pages': '1'}, {'pages': []}, {'pages': True}, {'pages': -1},
+                      {'checked': 0}, {'checked': None}, {'checked': 2}):
+            with self.subTest(**shape):
+                self.assertFalse(pc.current({**good, **shape}, SHA))
+                self.assertIsNone(pc.ran({**good, **shape}, SHA))
 
     def test_of_two_checks_of_one_file_the_one_that_read_more_pages_stands(self):
         one, two = stored(page(1), total=3), stored(page(1), page(2), total=3)

@@ -12622,6 +12622,18 @@ test('R4.5 (D995): the review dialog of a line whose note names no page shows th
   });
 });
 
+test('R51-7: a line with no quote to show says so, then why it waits, each once; with no note, the first alone', () => {
+  // the second review: the note could leave the row of a line with no quote and no test would say so
+  const empty = 'No passage of the document is quoted for this code.';
+  const waits = 'CPT Studio shows no quote for this code, so it waits for your review: find it in the document before approving.';
+  for (const [note, expected] of [[{ kinds: [], pages: [], text: waits, reads: null }, [empty, waits]], [null, [empty]]]) {
+    const doc = clone(fixture('encounter-needs-review.json'));
+    Object.assign(doc.codes[0], { quotes: [], page_note: note });
+    const row = dom(app.codeRow(doc.codes[0], doc, 0));
+    assert.deepEqual([...row.all('.code-quotes'), ...row.all('.page-note')].map(item => item.text.trim()), expected);
+  }
+});
+
 // --- the anesthesia build's S6 (ruling R1; the plan's section 7; S2's R3-CLIN-5) -------------------------------------
 // A line's anesthesia details as served (code.anesthesia), the second check's where they differ
 // (code.second_check_anesthesia) and CMS's base units on a Medicare claim (code.base_units): drawn after the line's
