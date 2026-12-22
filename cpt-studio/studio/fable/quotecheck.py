@@ -22,7 +22,7 @@ own words, so nothing matched it to the file (studio.pagecheck's module docstrin
 - The place (release 5.1: R51-2, R51-3): on a scan no words of the file can be marked, so the same reading also says
   where it found each quote, as a box in thousandths of the page as shown (place, read_places). A place decides nothing:
   it is read apart from the answers and after them, and a box that is no place leaves its quote's answer, and everything
-  made of it, as it is.
+  made of it, as it is - one that is not even JSON too: the reply is then read without its boxes (_named).
 - Fable decides, code plumbs (D568, D390 (c)): nothing here holds, changes or hides a code, a unit, a modifier or a
   quote; what a reading does to a line - a ready line whose every quote was not read on its page waits for a person -
   is studio.quotecheck's.
@@ -57,9 +57,10 @@ WORST_FIRST = (NOT_ON_PAGE, UNREADABLE, NOT_READ, OTHER_WORDS, AS_WRITTEN)
 QUOTE_CHARS, QUOTES_MAX = 600, 60
 REPLY = 'reply'  # why every quote reads not_read when the reply holds no final answer of the form asked
 # release 5.1 (R51-2, R51-3): a place's edges are counted from 0 to PLACE_SCALE, thousandths of the page's width and
-# height, and it is at most PLACE_TALLEST tall: half the page, where a box no longer says where a quote is
+# height, and it is at most PLACE_TALLEST tall: half the page, where a box no longer says where a quote is - or, when
+# taller, at most PLACE_NARROW wide: a line that runs down a page scanned sideways
 PLACE_SCALE = 1000
-PLACE_TALLEST = 500
+PLACE_TALLEST, PLACE_NARROW = 500, 100
 TITLE = fable_specialty.TITLE  # 'Document': the block's title, never the file name
 
 # --- the texts, composed of fixed parts (tests/test_quote_check_requests.py checks the composition) ------------------
@@ -150,11 +151,47 @@ def request(document, *, sent, effort: str, model=None):
                                       instruction=instruction(sent), effort=effort, model=model)
 
 
+def _unboxed(text):
+    """``text`` with each "box" and what is given for it left out, and one comma beside it: read on to the comma or the
+    bracket that ends it, past its own brackets and quoted text. Nothing else moves (release 5.1, R51-3)."""
+    head, *tails = text.split('"box"')
+    kept = [head]
+    for tail in tails:
+        if not tail.lstrip().startswith(':'):  # the word alone, in the prose before the answer
+            kept.append(f'"box"{tail}')
+            continue
+        depth, quoted, end = 0, False, len(tail)
+        for at, char in enumerate(tail):
+            if char == '"' and tail[at - 1] != '\\':
+                quoted = not quoted
+            elif quoted:
+                continue
+            elif char in '[{':
+                depth += 1
+            elif char in ']},' and not depth:
+                end = at
+                break
+            elif char in ']}':
+                depth -= 1
+        last, rest = kept[-1].rstrip(), tail[end:]
+        if last.endswith(','):
+            kept[-1] = last[:-1]
+        else:
+            rest = rest.removeprefix(',')
+        kept.append(rest)
+    return ''.join(kept)
+
+
 def _named(message, ids):
     """{id: the items of the final answer's "quotations" naming it} for ``ids``, or None for a reply with no final
     answer of the form asked: the last fenced JSON block, with nothing after it but white space, an object whose
-    "quotations" is a list. Unknown ids and items that are not objects are ignored."""
-    parsed, found = fable_specialty._final(fable_result.message_text(message))
+    "quotations" is a list. Unknown ids and items that are not objects are ignored. Release 5.1 (R51-3): a final answer
+    that is no JSON as it stands is read once more without its boxes, so a box written with a leading zero, twice or
+    with a trailing comma costs its reply its places and no answer; one that is no JSON without them either is none."""
+    text = fable_result.message_text(message)
+    parsed, found = fable_specialty._final(text)
+    if not parsed:
+        parsed, found = fable_specialty._final(_unboxed(text))
     if not parsed or not isinstance(found, dict) or not isinstance(found.get('quotations'), list):
         return None
     named: dict = {ident: [] for ident in ids}
@@ -185,15 +222,17 @@ def read_reply(message, ids) -> tuple:
 
 def place(box):
     """``box`` as a place - [left, top, right, bottom]: four whole numbers from 0 to PLACE_SCALE, left before right, top
-    above bottom, at most PLACE_TALLEST tall - or None for anything else (missing, malformed or absurd: R51-3), a bool
-    and a float among them. The one reading of a box: the reply's (read_places) and a stored record's
-    (studio.customer)."""
+    above bottom, at most PLACE_TALLEST tall or at most PLACE_NARROW wide - or None for anything else (missing,
+    malformed or absurd: R51-3), a bool and a float among them. The one reading of a box: the reply's (read_places) and
+    a stored record's (studio.customer)."""
     if not isinstance(box, list) or len(box) != 4:
         return None
     if not all(type(edge) is int and 0 <= edge <= PLACE_SCALE for edge in box):
         return None
     left, top, right, bottom = box
-    return [left, top, right, bottom] if left < right and top < bottom and bottom - top <= PLACE_TALLEST else None
+    if not (left < right and top < bottom and (bottom - top <= PLACE_TALLEST or right - left <= PLACE_NARROW)):
+        return None
+    return [left, top, right, bottom]
 
 
 def read_places(message, answers) -> dict:

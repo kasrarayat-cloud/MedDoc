@@ -336,6 +336,25 @@ class RecordTests(SimpleTestCase):
             self.assertFalse(pc.current(pc.record({'ok': False, 'error': error}, SHA), SHA), error)
         self.assertFalse(pc.current(None, SHA))
         self.assertFalse(pc.current(good, None))
+        # release 5.1 (R51-6): one that left out a page it could have read is made again; one that read its first
+        # MAX_PAGES pages stands, for no later pass reads more
+        self.assertFalse(pc.current(stored(page(1), page(2, read=False)), SHA))
+        self.assertFalse(pc.current(stored(page(1), total=2), SHA))
+        self.assertFalse(pc.current(stored(page(1), total=300), SHA))
+        self.assertTrue(pc.current(stored(*(page(n) for n in range(1, pc.MAX_PAGES + 1)), total=300), SHA))
+
+    def test_of_two_checks_of_one_file_the_one_that_read_more_pages_stands(self):
+        one, two = stored(page(1), total=3), stored(page(1), page(2), total=3)
+        late = pc.record({'ok': False, 'error': 'busy'}, SHA)
+        for found, kept, expected in ((one, two, two), (two, one, two), (late, one, one), (one, late, one),
+                                      (late, None, late), (None, one, one), (None, None, None)):
+            self.assertIs(pc.fuller(found, kept), expected)
+        again = stored(page(1), total=3)
+        self.assertIs(pc.fuller(again, one), again)  # as many: the newer one
+        self.assertIs(pc.ran(one, SHA), one)
+        for other in (None, late, {**one, 'version': 'cptstudio-page-check@2'}, 'x'):
+            self.assertIsNone(pc.ran(other, SHA))
+        self.assertIsNone(pc.ran(one, 'b' * 64))
 
 
 class WordingTests(SimpleTestCase):

@@ -35,7 +35,7 @@ MODULE = ROOT / 'studio' / 'fable' / 'quotecheck.py'
 # default, so no request's bytes move; it was 4bb5582a)
 # (release 5.1, 2026-12-22, R51-2 and R51-3: the instruction asks for each found quote's place - _PLACE and the form's
 # "box" - and place and read_places read it; it was cd78daaa)
-BLOBS = {'studio/fable/quotecheck.py': '90957ed80442d654b03063bc6384cc09df144f3d'}
+BLOBS = {'studio/fable/quotecheck.py': '52529f0f9a53beb92fdd802c457a4bfbff946ee3'}
 # the quotes every pin below is measured over: two on page 2 (one with a line break and a soft hyphen as the coding
 # review wrote it), one on page 3 with typographic marks and an accent, and one repeated with other spacing, sent once
 FIXED = (('Polyp removed by cold\nsnare from the sig-­moid colon.', 2),
@@ -61,7 +61,8 @@ NO_PLACES = {
     'beyond the bottom': [62, 990, 938, 1001], 'far beyond': [62, 101, 10 ** 30, 124],
     'left is right': [500, 101, 500, 124], 'left after right': [938, 101, 62, 124],
     'top is bottom': [62, 124, 938, 124], 'top below bottom': [62, 124, 938, 101],
-    'taller than half the page': [0, 0, 1000, 501], 'the whole page': [0, 0, 1000, 1000]}
+    'taller than half the page': [0, 0, 1000, 501], 'the whole page': [0, 0, 1000, 1000],
+    'tall, and wider than a line': [300, 91, 401, 675]}
 
 
 def sha(text) -> str:
@@ -379,12 +380,14 @@ class ReadReplyTests(SimpleTestCase):
                 self.assertEqual((answers, why), (plain, ''))
                 self.assertEqual(fq.read_places(message, answers), {'Q2': good})
 
-    def test_a_place_is_four_whole_numbers_of_thousandths_in_order_at_most_half_the_page_tall(self):
-        for box in ([0, 0, 1000, 500], [0, 500, 1000, 1000], [499, 0, 500, 1], [62, 101, 938, 124]):
+    def test_a_place_is_four_whole_numbers_of_thousandths_in_order_half_the_page_tall_or_a_line_down_it(self):
+        # a line of 100 characters at 10 points runs down 0.58 of a Letter page scanned sideways: [300, 91, 316, 675]
+        for box in ([0, 0, 1000, 500], [0, 500, 1000, 1000], [499, 0, 500, 1], [62, 101, 938, 124], [300, 91, 316, 675],
+                    [900, 0, 1000, 1000]):
             with self.subTest(box=box):
                 self.assertEqual(fq.place(box), box)
                 self.assertIsNot(fq.place(box), box)  # its own list: the message read stays as it is
-        self.assertEqual((fq.PLACE_SCALE, fq.PLACE_TALLEST), (1000, 500))
+        self.assertEqual((fq.PLACE_SCALE, fq.PLACE_TALLEST, fq.PLACE_NARROW), (1000, 500, 100))
 
     def test_the_worst_answer_first(self):
         self.assertEqual(fq.WORST_FIRST, ('not_on_page', 'unreadable', 'not_read', 'other_words', 'as_written'))

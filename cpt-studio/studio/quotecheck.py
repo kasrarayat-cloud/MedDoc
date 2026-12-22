@@ -15,7 +15,9 @@ check ran, every quote names a page of the file and every such page is a picture
 reads it here (in_check) and every surface reads it through studio.customer.page_note, over the same quotes and the same
 citations - since release 5.1 (R51-1) without those on such a page (studio.customer.citations_index), so a scan whose one
 fax line the API cited is read again as a scan with no text is. A needs_answer line is checked in the round that makes it
-decidable; a not_supported one never is.
+decidable; a not_supported one never is. Release 5.1 (R51-6, R51-7): two kinds of ready, uncited line wait for a person
+with nothing sent for them (waits): one whose quotes may come from a page the page check never looked at, and one with
+no quote to show that the API cited on scanned pages alone.
 
 The send: one request a pass (studio.fable.quotecheck.request), sent by studio.jobs._send - the member's Stop, the holds,
 the free count audited first, the document's ceiling at its own send (R47-5: its purpose, 'quote_check', is in no
@@ -72,7 +74,8 @@ STOPPED = 'stopped'  # a member's Stop, seen before the send
 STOPPING = 'stopping'  # the worker was asked to stop (D-X-57)
 UNSENT = 'unsent'  # no quote of the check could be sent (each over QUOTE_CHARS, past QUOTES_MAX, or not carried)
 ERROR = 'error'  # an exception inside the step (logged by its class)
-UNLOOKED = pagecheck.UNLOOKED  # release 5.1 (R51-6): the page check never looked at a page the quotes name
+UNLOOKED = pagecheck.UNLOOKED  # release 5.1 (R51-6): the page check never looked at a page the quotes may come from
+NO_QUOTE = pagecheck.NO_QUOTE  # release 5.1 (R51-7): the line has no quote, and was cited on scanned pages alone
 REPLY = fable_quotecheck.REPLY
 
 
@@ -111,14 +114,19 @@ def in_check(row, index, page_facts) -> bool:
     return pagecheck.reads_again(page_facts, customer.quotes(row, index), customer.cited(row, index))
 
 
-def unlooked(row, index, page_facts) -> bool:
-    """Release 5.1 (R51-6): whether ``row`` is a ready line with no citation whose quotes name a page the page check
-    never looked at (studio.pagecheck.looked_at). Nothing says whether such a page is a scan, so nothing has read those
-    quotes again: a person must."""
-    if not isinstance(row, dict) or row.get('status') != READY or not isinstance(row.get('line'), str):
-        return False
+def waits(row, index, page_facts, stored) -> str:
+    """Release 5.1: why ``row``, a ready line with no citation, waits for a person though nothing is read again, or ''.
+    UNLOOKED (R51-6): its quotes may come from a page the page check never looked at (studio.pagecheck.looked_at);
+    nothing says whether that page is a scan, so nothing has read them again. NO_QUOTE (R51-7): it has no quote to show,
+    for all the API cited for it lies on scanned pages (left out of ``index``; ``stored``: the index of every
+    citation)."""
+    if not isinstance(row, dict) or row.get('status') != READY or not isinstance(row.get('line'), str) \
+            or customer.cited(row, index):
+        return ''
     shown = customer.quotes(row, index)
-    return bool(shown) and not customer.cited(row, index) and not pagecheck.looked_at(page_facts, shown)
+    if not shown:
+        return NO_QUOTE if customer.cited(row, stored) else ''
+    return '' if pagecheck.looked_at(page_facts, shown) else UNLOOKED
 
 
 def _quotes(row) -> list:
@@ -207,18 +215,22 @@ def step(job, round_, document, coder, combined: dict, found: dict, citations) -
         diagnoses = list(found.get('diagnoses') or []) if isinstance(found, dict) else []
         chosen = [(name, position) for name, rows in (('codes', codes), ('diagnoses', diagnoses))
                   for position, row in enumerate(rows) if in_check(row, index, page_facts)]
-        waiting = [(name, position) for name, rows in (('codes', codes), ('diagnoses', diagnoses))
-                   for position, row in enumerate(rows) if unlooked(row, index, page_facts)]
+        stored, waiting = customer.citations_index(citations), {}  # {why: [(rows' key, position)]}
+        for name, rows in (('codes', codes), ('diagnoses', diagnoses)):
+            for position, row in enumerate(rows):
+                reason = waits(row, index, page_facts, stored)
+                if reason:
+                    waiting.setdefault(reason, []).append((name, position))
     except Exception as exc:  # noqa: BLE001 - logged; the lines keep release 4.6's notes, the round goes on
         log.error('the quote check could not choose its lines for round %s (%s)', round_.pk, type(exc).__name__)
         return combined, found
     if not chosen and not waiting:
         return combined, found
     rows = {'codes': codes, 'diagnoses': diagnoses}
-    if waiting:  # nothing is sent for them: each waits for a person
-        for name, position in waiting:
-            rows[name][position] = _attached(rows[name][position], {}, UNLOOKED, {})
-        _audit(job, round_, waiting, rows, {}, {}, UNLOOKED)
+    for reason, held in waiting.items():  # nothing is sent for them: each waits for a person
+        for name, position in held:
+            rows[name][position] = _attached(rows[name][position], {}, reason, {})
+        _audit(job, round_, held, rows, {}, {}, reason)
     if chosen:
         _read_again(job, round_, document, coder, rows, chosen)
     return ({**combined, 'codes': rows['codes']},
@@ -280,9 +292,10 @@ def runs_of(encounter) -> list:
 def card(round_, *, content: bool):
     """The round card's "Quote check" (ops_encounter.html), from the round's own stored rows - no statement: with the
     content closed, fixed words and counts only (how many lines were read and held, how many of their quotes took each
-    answer and, release 5.1, have a place, why the reading was not made); with it open (``content``), each line's
-    reading - its line, status, each quote's answer word and how many have a place - never a quote's words nor a box.
-    None when no line of the round carries a reading."""
+    answer and, release 5.1, have a place, why the reading was not made; apart from them, how many lines wait though
+    nothing was read again: 'waiting', by their reason); with it open (``content``), each line's reading - its line,
+    status, each quote's answer word and how many have a place - never a quote's words nor a box. None when no line of
+    the round carries a reading."""
     lines = []
     for name in ('codes', 'diagnoses'):
         stored = getattr(round_, name, None)
@@ -300,9 +313,12 @@ def card(round_, *, content: bool):
                               'places': sum(1 for box in boxes if fable_quotecheck.place(box) is not None)})
     if not lines:
         return None
-    every = [answer for line in lines for answer in line['answers']]
-    whys = sorted({line['why'] for line in lines if line['why']})
-    return {'lines': len(lines), 'held': sum(1 for line in lines if line['held']),
+    read = [line for line in lines if line['why'] not in pagecheck.WAITING]
+    every = [answer for line in read for answer in line['answers']]
+    whys = sorted({line['why'] for line in read if line['why']})
+    waiting = [line['why'] for line in lines if line['why'] in pagecheck.WAITING]
+    return {'lines': len(read), 'held': sum(1 for line in read if line['held']),
             'counts': [(answer, every.count(answer)) for answer in fable_quotecheck.READINGS],
-            'places': sum(line['places'] for line in lines), 'why': ', '.join(whys),
+            'places': sum(line['places'] for line in read), 'why': ', '.join(whys),
+            'waiting': [(why, waiting.count(why)) for why in sorted(set(waiting))],
             'readings': lines if content else []}

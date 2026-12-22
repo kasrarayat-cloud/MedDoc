@@ -1,8 +1,10 @@
 """Main 0ed1c68c's quote surfaces as test oracles (release 5.1: a typed document's quotes, notes, requests, stored rows,
-reports and marks are byte for byte as before, held against the merge base's own code, never a copy of this branch's).
+reports and marks are byte for byte as before, held against the code before this release, never a copy of this branch's).
 
 studio/customer.py, pagecheck.py, quotecheck.py and fable/quotecheck.py - the four modules release 5.1's R51-1 to R51-3
-change - exactly as main 0ed1c68c (release 4.9, this branch's merge base) ships them, vendored under
+change - exactly as main 0ed1c68c (release 4.9) ships them. Release 5.0 (b3d1b21b, this branch's merge base) changed one of
+the four since, and nothing these comparisons read: studio/quotecheck.py finds a reading already paid for through
+studio.jobs. They are vendored under
 tests/fixtures/main-0ed1c68c/ so every comparison runs wherever the tests run - CI's clone is shallow and the image has no
 .git (tests/support/main_78d6f6b0.py's pattern) - and each checked against its git blob id before it is loaded: a fixture
 that is not its blob fails the test that reads it; it is never skipped.

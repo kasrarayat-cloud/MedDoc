@@ -12695,19 +12695,20 @@ test('S6: every word is the server\'s value named, a value outside the words is 
 
 const placedNote = page => `Marked on page ${page}, where the second reading of the page image found this quote. The mark is that reading's, not a match to the file.`;
 
-test('R51-3: a quote\'s place is four whole thousandths of the page in order, at most half of it tall, beside its reading; anything else is no place and nothing else changes', () => {
+test('R51-3: a quote\'s place is four whole thousandths of the page in order, at most half of it tall or a tenth of it wide, beside its reading; anything else is no place and nothing else changes', () => {
   const quote = { text: 'Signed: R. Madeup, MD', page: 2 };
   const place = [100, 200, 300, 240];
   const of = (places, reads = ['as_written']) => app.quotesOf({ quotes: [quote], page_note: { kinds: ['picture'], pages: [2], text: 'x', reads, places } });
   const read = { ...quote, read: 'as_written' };
-  for (const good of [place, [0, 0, 1000, 500], [0, 500, 1000, 1000], [999, 999, 1000, 1000]]) {
+  for (const good of [place, [0, 0, 1000, 500], [0, 500, 1000, 1000], [999, 999, 1000, 1000], [300, 91, 316, 675], [900, 0, 1000, 1000]]) {
     assert.deepEqual(of([good]), [{ ...read, place: good }], JSON.stringify(good));
   }
-  // not a list of four; not whole numbers (a bool is none); outside the page; no width or height; taller than half the page
+  // not a list of four; not whole numbers (a bool is none); outside the page; no width or height; taller than half the page and
+  // wider than a line that runs down a page scanned sideways
   for (const bad of [undefined, null, {}, '100,200,300,240', 7, true, [], [100, 200, 300], [100, 200, 300, 240, 5], [place],
     ['100', 200, 300, 240], [100.5, 200, 300, 240], [NaN, 200, 300, 240], [100, 200, Infinity, 240], [null, 200, 300, 240], [false, 200, 300, 240], [0, 0, 300, true],
     [-1, 200, 300, 240], [100, -1, 300, 240], [100, 200, 1001, 240], [100, 600, 300, 1001],
-    [300, 200, 300, 240], [301, 200, 300, 240], [100, 240, 300, 240], [100, 241, 300, 240], [100, 200, 300, 701]]) {
+    [300, 200, 300, 240], [301, 200, 300, 240], [100, 240, 300, 240], [100, 241, 300, 240], [100, 200, 300, 701], [100, 200, 201, 701]]) {
     assert.deepEqual(of([bad]), [read], String(JSON.stringify(bad)));
   }
   for (const odd of [undefined, null, {}, 'places', 7, []]) assert.deepEqual(of(odd), [read], String(JSON.stringify(odd)));

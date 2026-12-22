@@ -1,8 +1,8 @@
 # CPT Studio - release 5.1: the right words shown, checked and marked on scanned pages - 2026-12-22
 
 Recorded by the receiving session (6407a8c0) per AGENTS.md. The working record is the lead's decision log (D1277, D1278,
-D1281). Every document named here is synthetic; the live finding was made from page numbers, kinds, counts and lengths,
-with no document's words opened.
+D1281, D1289). Every document named here is synthetic; the live finding was made from page numbers, kinds, counts and
+lengths, with no document's words opened.
 
 ## The owner's messages, verbatim (2026-12-22)
 
@@ -21,16 +21,22 @@ nothing could be marked.
 ## Rulings
 
 **R51-1 - a citation on a page with no machine-readable text is not the document's words for a line.** Where the round's
-page check ran and calls the page a picture or drawn text, the citation is left out of the one index every surface and the
-quote check read. A line with no other citation is then an uncited line: it shows the coding review's own quotes, and its
-pages are read again. The stored citations never change, and nothing is left out where no check ran.
-A known limit: a line that also has a citation on a typed page keeps that one and stays cited.
+page check ran and calls the page a picture or drawn text, with no typed words outside its edges (fewer than 20 characters),
+the citation is left out of the one index every surface and the quote check read. A line with no other citation is then an
+uncited line: it shows the coding review's own quotes, and its pages are read again. The stored citations never change, and
+nothing is left out where no check ran. A typed page printed over a letterhead picture, or a photo page with typed captions,
+is a picture page to the page check too; its words are typed, so its citations stay (the refutation's one HIGH finding).
+Known limits: a line that also has a citation on a typed page keeps that one and stays cited; a scan with a line typed on it
+outside its edges, such as an e-signature, keeps what it had before; and a citation is judged by its first page, the only
+one stored.
 
 **R51-2 - the second reading also says where it found each quote**, as a box in thousandths of the page as shown. One
 request, the same send: no new purpose, model, setting or cost line.
 
 **R51-3 - a place decides nothing.** It never changes an answer, a hold, a status, a note's words or a report. A missing,
-malformed or absurd box is no place, and nothing else changes. Where several quotes are shown as one passage and one of
+malformed or absurd box is no place, and nothing else changes: a reply that one badly written box makes unreadable is read
+once more without its boxes, and its answers stand. A box is at most half the page tall, or a tenth of it wide (a line down
+a page scanned sideways). Where several quotes are shown as one passage and one of
 them was not found, the passage reads as the worst of them and has no place: "not on the page" never stands beside a mark.
 
 **R51-4 - the viewer marks the place and says whose mark it is:** "Marked on page N, where the second reading of the page
@@ -41,10 +47,27 @@ mark, and with no place the page says what it said before.
 
 **R51-6 - a page nobody looked at waits for a person** (SCANS-1, D1249 and D1251 (e); the owner's D1227: never a check
 silently skipped). Where the page check did not run, or could not read or reach a page, a ready line with no citation that
-quotes such a page (or names no page while one was left out) moves to needs review, and its note says why. A check that could not be made or stored is stored as not
-checked. On live the check had run on every one of the 28 PDF rounds made since release 4.5, so this is a guard, not a
+quotes such a page (or names no page while one was left out) moves to needs review, and its note says why after the words it
+had. A check that left pages out is made again on a later pass, and the one that read more pages is kept. A check that could
+not be made or stored is stored as not checked. On live the check had run on every one of the 28 PDF rounds made since release 4.5, so this is a guard, not a
 change anyone sees today. A known limit: on such a page a line that cites a fax line is still a cited one; the page's own
 warning for the whole file stands.
 A second known limit: the step that looks in the document for an answer (`studio/fable/answers.located`) can still take a
-fax line on a scan as its passage. Its own checker must agree first, and on live no answer had ever been taken from a
-document when this was written, so it is left as it is.
+fax line on a scan as its passage. That step is switched off on live and had never taken an answer from a document when this
+was written, so it is left as it is; whoever switches it on settles this first.
+
+**R51-7 - a line with nothing to show waits for a person.** Where R51-1 leaves a ready line with no citation and the coding
+review gave no quote for it, nothing is left to compare with the document: the line moves to needs review, and its note says
+so. A line that never had either is as it was.
+
+## What the independent review changed, and what it leaves
+
+Five reviewers were told to break the finished change (D1289). R51-1's typed words, R51-3's second look at a spoiled reply and
+its narrow boxes, R51-6's second look at a partly read file and its note's words, and R51-7 are theirs. What stays, known:
+
+- A line with no citation that quotes both a typed page and a scanned one is not read again (release 4.7's R47-3); it keeps
+  its note to compare the quotes with the document.
+- Both holds are the quote check's, so they go with its switch, which is on.
+- A page the reader passes over without an error counts as looked at.
+- A scan whose coding stopped at its second reading before the install is asked once more after it.
+- A PDF report stored before the install is made again when it is next asked for on its own, not inside a record bundle.

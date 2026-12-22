@@ -1085,10 +1085,10 @@ test('release 5.1 (R51-4): a quote the walk does not find is held to the place s
 test('release 5.1 (R51-3): the walk reads a place from the served note itself: four whole thousandths beside a reading that found the quote', () => {
   const note = (places, reads = ['as_written']) => ({ kinds: ['picture'], pages: [1], text: 'Made-up words.', reads, places });
   const good = [0, 0, 1000, 500];
-  assert.deepEqual(walk.servedPlace(note([good]), 0), good);
+  for (const box of [good, [300, 91, 316, 675], [900, 0, 1000, 1000]]) assert.deepEqual(walk.servedPlace(note([box]), 0), box, 'half the page tall, or a line down a page scanned sideways');
   assert.deepEqual(walk.servedPlace(note([null, good], ['not_on_page', 'other_words']), 1), good);
   for (const box of [null, undefined, 'x', {}, [], [1, 2, 3], [1, 2, 3, 4, 5], [1.5, 2, 3, 4], ['1', 2, 3, 4], [true, 2, 3, 4], [-1, 0, 10, 10], [0, -1, 10, 10], [10, 0, 10, 10],
-    [0, 10, 10, 10], [0, 0, 1001, 10], [0, 990, 10, 1001], [0, 0, 10, 501], [NaN, 0, 10, 10]]) {
+    [0, 10, 10, 10], [0, 0, 1001, 10], [0, 990, 10, 1001], [0, 0, 101, 501], [NaN, 0, 10, 10]]) {
     assert.equal(walk.servedPlace(note([box]), 0), null, JSON.stringify(box));
   }
   for (const read of ['not_on_page', 'unreadable', 'not_read', 'maybe', null, undefined, 7]) assert.equal(walk.servedPlace(note([good], [read]), 0), null, String(read));

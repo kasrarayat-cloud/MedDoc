@@ -353,7 +353,7 @@ class ConsoleTests(SurfaceCase):
         round_ = Round.objects.get(encounter=enc)
         closed = quotecheck.card(round_, content=False)
         self.assertEqual({key: value for key, value in closed.items() if key != 'counts'},
-                         {'lines': 2, 'held': 1, 'places': 0, 'why': '', 'readings': []})
+                         {'lines': 2, 'held': 1, 'places': 0, 'why': '', 'waiting': [], 'readings': []})
         self.assertEqual(dict(closed['counts']), {'as_written': 1, 'other_words': 0, 'not_on_page': 1, 'unreadable': 0,
                                                   'not_read': 0})
         opened = quotecheck.card(round_, content=True)

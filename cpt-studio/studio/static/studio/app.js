@@ -1229,12 +1229,13 @@ function readWords(read) {
 
 // Release 5.1 (R51-3): where that reading found the quote (page_note.places, beside the two answers that say it did):
 // [left, top, right, bottom], whole
-// thousandths of the page as shown from its top left corner, at most half the page tall. Anything else is no place.
+// thousandths of the page as shown from its top left corner, at most half the page tall - or, a line down a page scanned
+// sideways, a tenth of it wide. Anything else is no place.
 const PLACE_READS = ['as_written', 'other_words'];
 function isPlace(value) {
   const edges = list(value), [left, top, right, bottom] = edges;
   return edges.length === 4 && edges.every(Number.isInteger) && left >= 0 && left < right && right <= 1000
-    && top >= 0 && top < bottom && bottom <= 1000 && bottom - top <= 500;
+    && top >= 0 && top < bottom && bottom <= 1000 && (bottom - top <= 500 || right - left <= 100);
 }
 
 // One quoted passage of one row: the row's line (its place, for a row without one) and the passage's place in it.
@@ -1977,7 +1978,7 @@ function decisionButton(action, code, position, doc) {
 
 function codeQuotes(code, doc, position) {
   const quotes = quotesOf(code);
-  if (!quotes.length) return '<p class="code-quotes code-quotes-empty">No passage of the document is quoted for this code.</p>';
+  if (!quotes.length) return '<p class="code-quotes code-quotes-empty">No passage of the document is quoted for this code.</p>' + pageNote(code);
   return `<ul class="code-quotes" aria-label="${escapeHtml(`Passages quoted for ${code.code}`)}">${quotes.map((quote, index) => `<li><button type="button" class="code-quote" data-quote="${escapeHtml(quoteKey(code, index, position, doc))}" data-view-page="${quote.page ?? ''}"${quoteTitle(doc)}>${quoteBody(quote)}</button></li>`).join('')}</ul>${pageNote(code)}`;
 }
 

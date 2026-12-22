@@ -1207,24 +1207,28 @@ def citations_index(citations, page_facts=None) -> dict:
     """citation_index's reading of a round's ``citations`` as stored - or, release 4.7, as the coding stage is about
     to store them (studio.quotecheck reads its lines' quotes before the done write, by this one rule).
 
-    Release 5.1 (R51-1): a citation on a page the round's page check (``page_facts``) calls a picture or drawn text
-    (pagecheck.no_text_pages) is left out of its line. The page's words are in its image, so the API can only have cited
-    what the file holds beside them, such as a fax line at its edge: not the document's words for a line. A line with no
-    other citation is therefore uncited (cited): it shows the coding review's own quotes and its pages are read again.
+    Release 5.1 (R51-1): a citation on a page the round's page check (``page_facts``) calls a picture or drawn text, with
+    no typed words outside its edge bands (pagecheck.bare_pages), is left out of its line. The page's words are in its
+    image, so the API can only have cited what the file holds beside them, such as a fax line at its edge: not the
+    document's words for a line. A typed page over a letterhead picture keeps its citations, for its words are typed. A
+    line with no other citation is therefore uncited (cited): it shows the coding review's own quotes and its pages are
+    read again.
     The citation is filed under DOCUMENT_KEY, as one no line's section holds is: no surface shows it, but it is still
     words the file holds, so a quote of them stays as the document has it (verbatim; the owner's rule of 2026-12-19).
     The stored citations never change. Nothing is left out with no page check, or one that did not run, nor a citation
-    with no page. A known limit: a line that also has a citation on another page keeps that one alone and stays cited,
-    so its quotes from the scanned page are neither shown nor read again."""
+    with no page. Known limits: a line that also has a citation on another page keeps that one alone and stays cited, so
+    its quotes from the scanned page are neither shown nor read again; and a citation is judged by its first page, the
+    only one stored, so one that runs on from a typed page into a scan's fax line stays, and one that runs on from a
+    fax line into a typed page is left out."""
     index: dict = {}
     citations = citations if isinstance(citations, dict) else {}
-    blank = pagecheck.no_text_pages(page_facts)
+    bare = pagecheck.bare_pages(page_facts)
     for key, items in citations.items():
         if not isinstance(key, str) or not isinstance(items, list):
             continue
         for item in items:
             if isinstance(item, dict) and isinstance(item.get('text'), str) and item['text'].strip():
-                holder = fable_result.DOCUMENT_KEY if _page(item.get('page')) in blank else key
+                holder = fable_result.DOCUMENT_KEY if _page(item.get('page')) in bare else key
                 index.setdefault(holder, []).append((item['text'], item.get('page')))
     return index
 

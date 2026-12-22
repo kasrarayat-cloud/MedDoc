@@ -1,8 +1,9 @@
 """Release 5.1 (R51-6, SCANS-1): a page the page check never looked at may be a scan, and then nothing has read its
 quotes again. So a ready line with no citation, one of whose quotes comes from such a page, waits for a person, and its
-note says why: no check that ran, a page it could not read, a page past its last. Nothing is sent for it. A cited line, a
-line on pages that were looked at, a text file and a paste are as before; and a check that could not be made or stored is
-stored as not checked, so no page calls the round one coded before there was a check. Synthetic documents only; every
+note says why, after the words it had: no check that ran, a page it could not read, a page past its last. Nothing is sent
+for it. A cited line, a line on pages that were looked at, a text file and a paste are as before; a check that left pages
+out is made again on a later pass, and the one that read more pages stands; and a check that could not be made or stored
+is stored as not checked, so no page calls the round one coded before there was a check. Synthetic documents only; every
 answer is the shared fake coder's."""
 import json
 from types import SimpleNamespace
@@ -22,6 +23,11 @@ Round = models.CodingRound
 
 def not_checked(error='time'):
     return mock.patch.object(pagecheck, 'facts', return_value={'ok': False, 'error': error})
+
+
+def waits(noun='code', words=pagecheck.NOTE_UNCITED):
+    """The note of a line held because not every page was looked at: its own words, then why it waits."""
+    return f"{words.format(noun=noun)} {pagecheck.WAITING['unlooked'].format(noun=noun)}"
 
 
 def shown(round_, name, noun='code'):
@@ -57,7 +63,7 @@ class UnlookedTests(QuoteCheckCase):
                                    'unreadable': 0, 'not_read': 0, 'held': 1, 'reason': 'unlooked'}])
                 note = shown(round_, 'L1')
                 self.assertEqual((note['text'], note['reads'], note['pages']),
-                                 (pagecheck.NOTE_UNLOOKED.format(noun='code'), None, []))
+                                 (waits(), None, []))
                 self.assertEqual(shown(round_, 'L2')['text'], pagecheck.NOTE_UNCITED.format(noun='code'))
 
     def test_nothing_else_of_a_held_row_changes(self):
@@ -114,8 +120,44 @@ class UnlookedTests(QuoteCheckCase):
                          [None, 'unlooked', '', 'unlooked', 'unlooked'])
         self.assertEqual(sorted((event.data['reason'], event.data['lines'], event.data['held'])
                                 for event in self.checked_events()), [('', 1, 0), ('unlooked', 3, 3)])
-        self.assertEqual([shown(round_, name)['text'] == pagecheck.NOTE_UNLOOKED.format(noun='code')
-                          for name in ('L1', 'L2', 'L3', 'L4', 'L5')], [False, True, False, True, True])
+        self.assertEqual([shown(round_, name)['text'] == waits() for name in ('L1', 'L2', 'L3', 'L4', 'L5')],
+                         [False, True, False, True, True])
+
+    def test_the_note_keeps_naming_the_scanned_page_a_quote_may_come_from(self):
+        # the refutation: on a file partly looked at, a quote that names no page may come from the scan the check did
+        # find, or from the page it could not read. The line's own note names the scan; why it waits is said after it,
+        # with the same kinds and pages, so the approval dialog and the PDF still name that page
+        data = corpus.joined(corpus.typed(), corpus.drawn(), corpus.typed())
+        raw = pagecheck.facts(data)
+        raw['page'] = [item if item['n'] != 3 else {'n': 3, 'read': False} for item in raw['page']]
+        self.document(data)
+        with mock.patch.object(pagecheck, 'facts', return_value=raw):
+            round_ = self.code(self.fake([line('45385', 'ready', quote(Q1, None))]))
+        self.assertEqual(self.rows(round_)['L1']['status'], 'needs_review')
+        plain = pagecheck.line_note(round_.page_facts, [{'text': Q1, 'page': None}], False)
+        self.assertIn('page 2', plain['text'])
+        note = shown(round_, 'L1')
+        self.assertEqual(note, {**plain, 'text': waits(words=plain['text']), 'reads': None})
+        self.assertEqual((note['pages'], pagecheck.possible(note)), ([2], True))
+        self.assertEqual(pagecheck.quote_short(note, pagecheck.quote_words(round_.page_facts, note, False), None, 3),
+                         pagecheck.NOTE_SHORT_POSSIBLE)
+
+    def test_a_check_that_left_pages_out_is_made_again_and_the_fuller_one_stands(self):
+        # the refutation: a busy moment left a typed file's last pages unread; the same partial record was then reused by
+        # every later round, so its lines waited for good, each Retry a paid coding that could not help
+        data = corpus.typed(pages=3)
+        whole = pagecheck.facts(data)
+        first = {**whole, 'page': whole['page'][:1], 'late': True}
+        second = {**whole, 'page': whole['page'][:2], 'late': True}
+        lines = [line('45385', 'ready', quote(Q1, 1)), line('45380', 'ready', quote(Q2, 2)),
+                 line('45378', 'ready', quote(Q3, 3))]
+        self.document(data)
+        looks, seen = [second, first, {'ok': False, 'error': 'busy'}, whole], []
+        for expected in (['ready', 'ready', 'needs_review'],) * 3 + (['ready'] * 3,) * 2:
+            with mock.patch.object(pagecheck, 'facts', side_effect=lambda _data: seen.append(1) or looks[len(seen) - 1]):
+                round_ = self.code(self.fake(lines))
+            self.assertEqual([row['status'] for row in round_.codes], expected)
+        self.assertEqual((round_.page_facts['checked'], len(seen)), (3, 4))  # the whole one is never made again
 
     def test_a_check_that_could_not_be_stored_is_stored_as_not_checked_and_holds(self):
         real, refused = jobs._update_round, []
@@ -151,7 +193,7 @@ class UnlookedTests(QuoteCheckCase):
         self.assertEqual((round_.state, round_.page_facts), (Round.DONE, None))
         self.assertEqual(self.rows(round_)['L1'][quotecheck.KEY]['why'], 'unlooked')
         self.assertEqual(self.rows(round_)['L1']['status'], 'needs_review')
-        self.assertEqual(shown(round_, 'L1')['text'], pagecheck.NOTE_UNLOOKED.format(noun='code'))
+        self.assertEqual(shown(round_, 'L1')['text'], waits())
 
 
 class LookedAtTests(SimpleTestCase):
@@ -197,7 +239,8 @@ class LookedAtTests(SimpleTestCase):
 
     def test_the_note_is_said_only_of_a_held_uncited_line(self):
         quotes = [{'text': Q1, 'page': 1}]
-        for held, why, cited, expected in ((True, 'unlooked', False, pagecheck.NOTE_UNLOOKED),
+        for held, why, cited, expected in ((True, 'unlooked', False,
+                                            f"{pagecheck.NOTE_UNCITED} {pagecheck.WAITING['unlooked']}"),
                                            (False, 'unlooked', False, pagecheck.NOTE_UNCITED),
                                            (True, 'failed', False, pagecheck.NOTE_UNCITED),
                                            (True, 'unlooked', True, None)):

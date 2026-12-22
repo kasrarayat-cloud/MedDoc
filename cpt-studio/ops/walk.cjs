@@ -1151,7 +1151,7 @@ function quoteKey(code, page) {
 // image found it, is held to that place instead: one box, there and nowhere else, and the note that says whose mark it is.
 
 // Release 5.1 (R51-3): the place served beside a quote (page_note.places), as the walk reads the note itself: [left, top,
-// right, bottom], whole thousandths of the page as shown, at most half the page tall, beside a reading that found the quote
+// right, bottom], whole thousandths of the page as shown, at most half the page tall or a tenth of it wide, beside a reading that found the quote
 // (as_written, other_words). null for anything else.
 const PLACE_READS = ['as_written', 'other_words'];
 function servedPlace(note, index) {
@@ -1159,7 +1159,7 @@ function servedPlace(note, index) {
   const box = of('places');
   if (!PLACE_READS.includes(of('reads')) || !Array.isArray(box) || box.length !== 4 || !box.every(Number.isInteger)) return null;
   const [left, top, right, bottom] = box;
-  return left >= 0 && left < right && right <= 1000 && top >= 0 && top < bottom && bottom <= 1000 && bottom - top <= 500 ? box : null;
+  return left >= 0 && left < right && right <= 1000 && top >= 0 && top < bottom && bottom <= 1000 && (bottom - top <= 500 || right - left <= 100) ? box : null;
 }
 
 // The quotes the page lists, in its order: {code, line, text, page} of every quote of every code that has words, with its

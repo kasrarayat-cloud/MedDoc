@@ -1,12 +1,14 @@
 """Release 5.1, the server's half of quotes and marks on scanned pages (the lead's rules of 2026-12-22):
 
-- R51-1: a citation on a page the round's page check calls a picture or drawn text is no line's quote
-  (studio.customer.citations_index, the one place). The defect's own shape runs the shipped path: a scan of three pages
-  whose one line of text is a fax header, the only words the API can cite - so every code showed that line as its quote,
-  and no page was read again. It stays words the file holds: a quote of them is the document's own text, as before.
+- R51-1: a citation on a page the round's page check calls a picture or drawn text, with no typed words outside its edge
+  bands, is no line's quote (studio.customer.citations_index, the one place). The defect's own shape runs the shipped
+  path: a scan of three pages whose one line of text is a fax header, the only words the API can cite - so every code
+  showed that line as its quote, and no page was read again. It stays words the file holds: a quote of them is the
+  document's own text, as before. A typed page over a letterhead picture, and a photo page's typed captions, keep theirs.
 - R51-2: the second reading says where it found each quote. The place is stored beside the quote's evidence and served
   beside the quote's answer (page_note's 'places'), where the viewer reads it.
 - R51-3: a place decides nothing - no answer, hold, status, word, report or mark - and a malformed one is no place.
+- R51-7: a ready line left with no quote to show at all waits for a person, and its note says so.
 - Everything else is as before: every other round's surfaces, requests, stored rows and stored reports are held against
   the merge base's own code (tests/support/main_0ed1c68c.py), byte for byte.
 
@@ -16,6 +18,7 @@ import copy
 import io
 import json
 import random
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -24,10 +27,12 @@ from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from pypdf import PdfReader
 
-from studio import customer, exports, models, pagecheck, physician_report, quotecheck, record_bundle
+from studio import customer, exports, models, pagecheck, physician_report, quotecheck, record_bundle, state
 from studio.fable import client as fable_client
 from studio.fable import document as fable_document
 from studio.fable import quotecheck as fq
+from studio.fable import result as fable_result
+from studio.fable import specialty as fable_specialty
 from tests.support import coding as f
 from tests.support import main_0ed1c68c as main
 from tests.support import operator as ops
@@ -137,7 +142,7 @@ class ScanCase(QuoteCheckCase):
 # --- R51-1 -------------------------------------------------------------------------------------------------------------
 
 # one page of every kind the page check tells: (its name, its facts, whether a citation on it is left out)
-PAGES = (('typed', page(1), False), ('a scan', page(1, **SCAN), True), ('perhaps a scan', page(1, **MAYBE), True),
+PAGES = (('typed', page(1), False), ('a scan', page(1, **SCAN), True), ('perhaps a scan', page(1, **MAYBE), False),
          ('drawn words', page(1, **DRAWN), True), ('a scan with a text layer', page(1, **OCR), False),
          ('fill-in boxes', page(1, **FIELDS), False),
          ('a scan with fill-in boxes', page(1, **{**SCAN, 'widgets': 2}), True), ('not read', {'read': False}, False))
@@ -151,10 +156,21 @@ class CitationRuleTests(SimpleTestCase):
                 index = customer.citations_index({'L1': [cite(FAX, number)]}, FACTS)
                 self.assertEqual(index, {'_document' if left_out else 'L1': [(FAX, number)]})  # filed as the document's
                 self.assertEqual(customer.cited({'line': 'L1'}, index), not left_out)
-                self.assertEqual(number in pagecheck.no_text_pages(FACTS), left_out)
-        # the kinds are the page check's own, both sure and perhaps; reads_again reads the same pages
+                self.assertEqual(number in pagecheck.bare_pages(FACTS), left_out)
+        # reads_again reads every page with no text the check tells, sure and perhaps (an uncited line's: release 4.7's)
         self.assertEqual(pagecheck.no_text_pages(FACTS), {n for n in range(1, 9) if pagecheck.reads_again(
             FACTS, [{'text': 'A quote.', 'page': n}], False)})
+        self.assertEqual(pagecheck.no_text_pages(FACTS) - pagecheck.bare_pages(FACTS), {3})  # perhaps a scan
+
+    def test_a_page_keeps_its_citations_from_the_first_typed_words_of_its_body(self):
+        # the page check's own line between a scrap and typed words (pagecheck.bare: DRAWN_CHARS), hidden text counted
+        for facts, left_out in (({'body': 0}, True), ({'body': 19}, True), ({'body': 20}, False),
+                                ({'body': 10, 'hidden': 9}, True), ({'body': 10, 'hidden': 10}, False),
+                                ({'body': 199}, False)):
+            with self.subTest(**facts):
+                stored = checked(page(1, **{**SCAN, 'chars': 400, **facts}))
+                self.assertEqual(pagecheck.no_text_pages(stored), {1})  # a picture page, each of them
+                self.assertEqual(pagecheck.bare_pages(stored), {1} if left_out else set())
 
     def test_nothing_is_left_out_with_no_check_that_ran_or_no_page_of_the_file(self):
         numbers = (*range(1, 9), None, 0, 99, '2', True, 2.0)
@@ -170,8 +186,8 @@ class CitationRuleTests(SimpleTestCase):
         self.assertEqual(customer.citations_index(citations), whole)  # a caller that tells no check
         index = customer.citations_index(citations, FACTS)
         self.assertEqual([str(number) for _text, number in index['L1']],
-                         ['1', '5', '6', '8', 'None', '0', '99', '2', 'True', '2.0'])
-        self.assertEqual([number for _text, number in index['_document']], [2, 3, 4, 7, 2])  # L1's four, and its own
+                         ['1', '3', '5', '6', '8', 'None', '0', '99', '2', 'True', '2.0'])
+        self.assertEqual([number for _text, number in index['_document']], [2, 4, 7, 2])  # L1's three, and its own
         self.assertEqual(set(index), {'L1', '_document'})
 
     def test_the_stored_citations_never_change(self):
@@ -201,7 +217,7 @@ class CitationRuleTests(SimpleTestCase):
             'jobs.py': ['fable_result'],  # the function that makes them
             'fable/client.py': ['facts']})  # a document block's own setting
         self.assertEqual({name: sorted(found) for name, found in calls.items()},
-                         {'customer.py': [1, 2], 'quotecheck.py': [2]})  # quote_mark's; citation_index; the step
+                         {'customer.py': [1, 2], 'quotecheck.py': [1, 2]})  # quote_mark's, citation_index; the step's
 
 
 @ON
@@ -283,9 +299,63 @@ class FaxLineTests(ScanCase):
         self.assertEqual(served['L1'], ([{'text': TYPED_WORDS, 'page': 1}], None))
         self.assertEqual(served['L2'][0], [{'text': Q2, 'page': 2}])
 
-    def test_a_line_with_no_quote_of_its_own_shows_none(self):
-        round_, _fake = self.coded([line('45385', 'ready')], {'L1': [(FAX, 1)]}, data=self.scan)
-        self.assertEqual(self.notes(round_)['L1'], ([], None))
+    def test_a_ready_line_with_no_quote_of_its_own_waits_and_says_why(self):
+        # R51-7: the fax line was all it showed, so nothing is left to compare with the document. Nothing is sent for it
+        lines = [line('45385', 'ready'), line('45380', 'ready', quote(Q2, 2)), line('45378', 'not_supported')]
+        round_, fake = self.coded(lines, {name: [(FAX, 1)] for name in ('L1', 'L2', 'L3')},
+                                  f.quote_check_answering(('as_written', BOX)), data=self.scan)
+        rows = self.rows(round_)
+        self.assertEqual((rows['L1']['status'], rows['L1'][quotecheck.KEY]),
+                         ('needs_review', {'v': 1, 'quotes': [], 'why': 'no_quote', 'held': True}))
+        self.assertEqual((rows['L2']['status'], rows['L3']['status']), ('ready', 'not_supported'))
+        self.assertNotIn(quotecheck.KEY, rows['L3'])
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'quote_check'])
+        self.assertEqual(self.notes(round_)['L1'], ([], {
+            'kinds': [], 'pages': [], 'reads': None, 'text': pagecheck.WAITING['no_quote'].format(noun='code')}))
+        self.assertIsNone(self.notes(round_)['L3'][1])
+        self.assertEqual(sorted((event.data['reason'], event.data['lines'], event.data['held'], event.data['quotes'])
+                                for event in self.checked_events()), [('', 1, 0, 1), ('no_quote', 1, 1, 0)])
+        self.enc.refresh_from_db()
+        self.assertEqual(self.enc.state, state.NEEDS_REVIEW)
+
+    def test_a_line_the_api_cited_nowhere_and_with_no_quote_is_as_before(self):
+        # R51-7 is about what the page check's cut leaves: a line with neither, on any document, is not this release's
+        for data, cites in ((self.scan, {}), (corpus.typed(), {}), (corpus.typed(), {'L1': [(TYPED_WORDS, 1)]})):
+            round_, fake = self.coded([line('45385', 'ready')], cites, data=data)
+            self.assertEqual((self.rows(round_)['L1']['status'], fake.roles()), ('ready', ['reader', 'checker']))
+            self.assertNotIn(quotecheck.KEY, self.rows(round_)['L1'])
+
+    def test_a_typed_page_over_a_picture_keeps_its_true_citations(self):
+        # the refutation's one HIGH finding: the last page of a typed note printed on stationery, and a photo page with
+        # typed captions, are picture pages to the page check - and their words are typed, so the API's citations are
+        # the document's own. Nothing is left out, sent or held, and nothing any surface shows moves
+        words = corpus.LAST_LINES[1]
+        captions = ('Photo 1: snare around the polyp.', 'Photo 2: clean base.')
+        for name, data, number, cited_words in (
+                ('stationery', corpus.joined(corpus.typed(), corpus.stationery()), 2, words),
+                ('stationery alone', corpus.stationery(), 1, words),
+                ('typed captions', corpus.stationery(captions), 1, captions[0])):
+            with self.subTest(document=name):
+                lines = [line('45385', 'ready', quote('The polyp was removed with a snare.', number)),
+                         line('45380', 'ready')]
+                round_, fake = self.coded(lines, {'L1': [(cited_words, number)], 'L2': [(cited_words, number)]}, data=data)
+                self.assertIn('picture', pagecheck.readable(round_.page_facts)['page'][number]['kinds'])
+                self.assertEqual(fake.roles(), ['reader', 'checker'])
+                self.assertEqual({row['status'] for row in round_.codes}, {'ready'})
+                served = self.notes(round_)
+                self.assertEqual(served, {name_: ([{'text': cited_words, 'page': number}], None) for name_ in ('L1', 'L2')})
+                self.approve(round_)
+                modules = now_and_before()
+                self.assertEqual(self.shown(modules['now'], round_), self.shown(modules['before'], round_))
+
+    def test_a_scan_with_a_line_typed_on_it_keeps_what_it_had(self):
+        # a known limit of R51-1: the facts cannot tell an e-signature typed on a scan from a typed page's own words
+        signed = 'Electronically signed by Made-up Surgeon, MD 12/01/2026'
+        round_, fake = self.coded([line('45385', 'ready', quote(Q1, 1))], {'L1': [(signed, 1)]},
+                                  data=corpus.stationery((signed,), top=120))
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assertEqual(self.notes(round_)['L1'], ([{'text': signed, 'page': 1}], None))
+        self.assertEqual([item['kind'] for item in round_.page_facts['warnings']], ['picture'])  # the page's warning stands
 
     def test_a_quote_of_the_fax_line_itself_stays_as_the_document_has_it(self):
         # the owner's rule of 2026-12-19: the document's own words are never rewritten. The line the API cited there is
@@ -656,38 +726,81 @@ class RequestTests(SimpleTestCase):
 
     def test_the_answers_are_read_as_before_whatever_the_boxes(self):
         # a seeded fuzz of replies - ids asked, unknown, repeated or missing; words of the four, another or none; boxes
-        # of every shape; the block cut, doubled or followed by words -: read_reply's answers are the merge base's
+        # of every shape; the block cut, doubled or followed by words -: read_reply's answers are the merge base's. And
+        # with boxes that are no JSON (a leading zero, NaN) they are the merge base's for the same reply with no box
         before = main.module('fable_quotecheck')
+
+        def said(text):
+            return f.message([f.text_block('I looked at each page.\n'), f.text_block(text)])
+
         rng = random.Random(20261222)
         ids = ['Q1', 'Q2', 'Q3']
         boxes = [BOX, LOWER] * 15 + [*NO_PLACES.values()]
-        seen = {'read': 0, 'unread': 0, 'placed': 0}
+        seen = {'read': 0, 'unread': 0, 'placed': 0, 'mended': 0}
         for _ in range(1500):
             items = [{'id': rng.choice([*ids, 'Q9', 3]), 'answer': rng.choice([*fq.ANSWERS, *fq.ON_THE_PAGE, 'maybe', None]),
                       **({'box': rng.choice(boxes)} if rng.random() < 0.8 else {})} for _ in range(rng.randrange(5))]
-            text = f.fenced(rng.choice([{'quotations': items}] * 8 + [{'quotations': 'none'}, items]))
-            text = rng.choice([text] * 6 + [text[:-9], text + '\nThat is all.', text.replace('null', 'NaN'), text + text])
-            message = f.message([f.text_block('I looked at each page.\n'), f.text_block(text)])
+            whole = rng.choice([lambda rows: {'quotations': rows}] * 8 + [lambda rows: {'quotations': 'none'}, list])
+            told = rng.choice([str] * 6 + [lambda text: text[:-9], lambda text: f'{text}\nThat is all.',
+                                           lambda text: text + text])
+            slip = rng.choice([('', '')] * 4 + [(' 62,', ' 062,'), ('null', 'NaN')])
+            clean = told(f.fenced(whole(items)))
+            text = clean.replace(*slip) if slip[0] else clean
+            message = said(text)
             answers, why = fq.read_reply(message, ids)
-            self.assertEqual((answers, why), before.read_reply(message, ids), text)
+            expected = before.read_reply(message, ids)
+            if text != clean:
+                self.assertTrue(expected[1], text)  # no JSON: the merge base's reader gives the whole reply up
+                bare = [{key: value for key, value in item.items() if key != 'box'} for item in items]
+                expected = before.read_reply(said(told(f.fenced(whole(bare))).replace(*slip)), ids)
+                seen['mended'] += not expected[1]
+            self.assertEqual((answers, why), expected, text)
             places = fq.read_places(message, answers)
             self.assertTrue(all(answers[ident] in fq.ON_THE_PAGE and fq.place(box) == box for ident, box in
                                 places.items()), text)
             seen['unread' if why else 'read'] += 1
             seen['placed'] += bool(places)
-        self.assertGreater(min(seen.values()), 100, seen)
+        self.assertGreater(min(seen.values()), 90, seen)
 
-    def test_a_box_that_is_no_json_costs_the_whole_reply_as_any_such_slip_does(self):
-        # the form's one block is read whole or not at all (studio.fable.result._loads), today as before: a limit of
-        # asking for the places in it, and a safe one - every quote not read, each ready line toward a person
-        good = '{"quotations": [{"id": "Q1", "answer": "as_written", "box": [62, 101, 938, 124]}]}'
-        for name, bad in (('a number that is none', good.replace('62', 'NaN')), ('two boxes', good.replace(
-                '"box"', '"box": null, "box"')), ('a trailing comma', good.replace('124]', '124,]')), ('good', good)):
-            message = f.message([f.text_block(f'```json\n{bad}\n```')])
-            answers, why = fq.read_reply(message, ['Q1'])
+    def test_a_box_that_is_no_json_costs_its_reply_the_places_and_no_answer(self):
+        # R51-3: the form's one block is strict JSON (studio.fable.result._loads), so one box written with a leading zero
+        # would have cost every quote of the check its answer, and held every line. The block is read again without its
+        # boxes: every answer stands, and no place is served
+        block = ('{"quotations": [{"id": "Q1", "answer": "as_written", "box": %s},\n {"id": "Q2", "answer": "not_on_page", '
+                 '"box": null}, {"id": "Q3", "answer": "other_words", "box": [62, 300, 700, 340]}]}')
+        answers = {'Q1': 'as_written', 'Q2': 'not_on_page', 'Q3': 'other_words'}
+        slips = {'a leading zero': '[062, 101, 938, 124]', 'a number that is none': '[NaN, 101, 938, 124]',
+                 'a trailing comma': '[62, 101, 938, 124,]', 'the key twice': '[62, 101, 938, 124], "box": null',
+                 'a comment': '[62, 101, 938, 124 /* about */]', 'a plus sign': '[+62, 101, 938, 124]',
+                 'a bare word': 'none', 'nothing': '', 'an object with bare keys': '{left: 62, top: 101}',
+                 'a list in the list': '[[062, 101], [938, 124]]', 'numbers and words': '["62", 0101, 938, 124]',
+                 'over two lines': '[062,\n 101,\n 938,\n 124]', 'a string with a quote mark in it': '"6\\"2", "box": 07'}
+        for name, box in slips.items():
+            message = f.message([f.text_block(f'I looked.\n```json\n{block % box}\n```')])
             with self.subTest(box=name):
-                self.assertEqual((answers, why, fq.read_places(message, answers)), (
-                    {'Q1': 'as_written'}, '', {'Q1': BOX}) if name == 'good' else ({'Q1': fq.NOT_READ}, fq.REPLY, {}))
+                self.assertFalse(fable_specialty._final(fable_result.message_text(message))[0])  # no JSON as it stands
+                self.assertEqual(fq.read_reply(message, ['Q1', 'Q2', 'Q3']), (answers, ''))
+                self.assertEqual(fq.read_places(message, answers), {})
+        # named before the answer, alone in its item and in the prose before the block too
+        text = ('Each "box" is in thousandths, as asked, [left, top, right, bottom].\n```json\n{"quotations": [{"box": [062, 1], '
+                '"id": "Q1", "answer": "as_written"}, {"id": "Q2", "box": 07, "answer": "not_on_page"}, {"box": 01}]}\n```')
+        self.assertEqual(fq.read_reply(f.message([f.text_block(text)]), ['Q1', 'Q2']),
+                         ({'Q1': 'as_written', 'Q2': 'not_on_page'}, ''))
+        # a box that is JSON costs only itself, as before; and what is no JSON without its boxes either is no answer
+        message = f.message([f.text_block(f'```json\n{block % "[62.5, 101, 938, 124]"}\n```')])
+        self.assertEqual((fq.read_reply(message, ['Q1', 'Q2', 'Q3']), fq.read_places(message, answers)),
+                         ((answers, ''), {'Q3': LOWER}))
+        for bad in ((block % '[062, 1, 2, 3]').replace('"other_words"', 'other_words'), (block % '[062, 1, 2, 3]')[:-1],
+                    (block % '[062, 1, 2, 3').replace('"box": null', '"box": null,')):
+            message = f.message([f.text_block(f'```json\n{bad}\n```')])
+            self.assertEqual(fq.read_reply(message, ['Q1']), ({'Q1': fq.NOT_READ}, fq.REPLY))
+
+    def test_a_reply_full_of_open_boxes_is_read_in_a_moment(self):
+        for filler in ('[', '{', '"', '[1, ', '[[', ', "box": '):
+            text = '```json\n{"quotations": [' + f', "box": {filler}' * 40000 + '\n```'
+            began = time.perf_counter()
+            self.assertEqual(fq.read_reply(f.message([f.text_block(text)]), ['Q1']), ({'Q1': fq.NOT_READ}, fq.REPLY))
+            self.assertLess(time.perf_counter() - began, 5, filler)
 
 
 @ON

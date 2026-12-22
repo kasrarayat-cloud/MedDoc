@@ -722,7 +722,8 @@ off (nothing else: no code, line, status, reason, practice, member, date or insu
 
 Release 5.1 (quotes and marks on scanned pages). What a scan's file holds beside its picture - a fax line at its edge -
 is not the document's words for a line, though the coding service can cite nothing else there: a passage it cited on a
-page this round's page check calls a picture or drawn text is in no line's `quotes` (R51-1). A line with no other
+page this round's page check calls a picture or drawn text, with no typed words outside its edges, is in no line's
+`quotes` (R51-1; a typed page over a letterhead picture keeps its passages). A line with no other
 citation is then an uncited one everywhere above: it shows the coding review's own quotes, takes their note, and is
 read again. A line also cited on another page keeps that citation alone and stays cited (a known limit). A PDF stored
 before that printed such a passage is listed earlier and made again on its next request, once.
@@ -734,9 +735,11 @@ before that printed such a passage is listed earlier and made again on its next 
   decides nothing: `reads`, `text`, the statuses and the reports are the same with or without it (R51-2, R51-3).
 - A ready line with no citation, one of whose quotes comes from a page the page check never looked at (no check that ran, a
   page it could not read or did not reach, or no page named while one was left out), is shown `needs_review`, `reads` null
-  and `text` "The quotes for this code were not matched to the file word for word, and CPT Studio could not look at the
-  pages they come from. This code waits for your review: compare the quotes with the document before approving." (R51-6).
-  A text file or a paste, which has no pages, is as before.
+  and its note's `text` followed by "CPT Studio could not look at every page of this file, so this code waits for your
+  review." (R51-6); the note's `kinds` and `pages` stand. A text file or a paste, which has no pages, is as before.
+- A ready line with no quote to show, whose passages all lie on such scanned pages, is shown `needs_review`, its `quotes`
+  empty and its note `kinds` [], `pages` [], `reads` null and `text` "CPT Studio has no words of the document to show for
+  this code, so it waits for your review: find it in the document before approving." (R51-7).
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
