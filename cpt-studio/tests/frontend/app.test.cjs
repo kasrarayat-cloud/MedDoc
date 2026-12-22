@@ -12629,8 +12629,8 @@ test('R51-7: a line with no quote to show says so, then why it waits, each once;
   for (const [note, expected] of [[{ kinds: [], pages: [], text: waits, reads: null }, [empty, waits]], [null, [empty]]]) {
     const doc = clone(fixture('encounter-needs-review.json'));
     Object.assign(doc.codes[0], { quotes: [], page_note: note });
-    const row = dom(app.codeRow(doc.codes[0], doc, 0));
-    assert.deepEqual([...row.all('.code-quotes'), ...row.all('.page-note')].map(item => item.text.trim()), expected);
+    const said = dom(app.codeRow(doc.codes[0], doc, 0)).all('p').filter(item => /code-quotes|page-note/.test(item.attr('class')));
+    assert.deepEqual(said.map(item => item.text.trim()), expected);  // in the row's own order
   }
 });
 

@@ -534,13 +534,19 @@ def current(stored, pdf_sha256) -> bool:
     return ran(stored, pdf_sha256) is not None and count(stored['checked']) >= min(count(stored['pages']), MAX_PAGES)
 
 
+def _looked(stored) -> bool:
+    """Whether a record's counts are those of a check that ran: a page read at least, and no more than the file has.
+    Release 5.0 wrote a check of no page for a file in which it found none, and called it one that ran."""
+    return 0 < count(stored.get('checked')) <= count(stored.get('pages'))
+
+
 def ran(stored, pdf_sha256) -> Optional[dict]:
     """``stored`` when it is this VERSION's record of a check that ran on the PDF of ``pdf_sha256`` and read a page of it
     at least, every page or not; else None."""
     same = isinstance(stored, dict) and stored.get('version') == VERSION and stored.get('pdf_sha256') == pdf_sha256
     if not same or stored.get('ok') is not True:
         return None
-    return stored if 0 < count(stored.get('checked')) <= count(stored.get('pages')) else None
+    return stored if _looked(stored) else None
 
 
 def fuller(found, kept) -> Optional[dict]:
@@ -558,13 +564,14 @@ def readable(stored) -> Optional[dict]:
     record this module made): {ok, error, pages, checked, form, warnings: {kind: [pages]}, page: {n: entry with its
     kinds}, unread: [pages], beyond: (first, last) or None}. A kind it does not know is left out. A record of another
     VERSION reads as not checked (OTHER_RELEASE): the coding stage never reuses one (current), and no surface shows its
-    kinds - an earlier release's rules called an inset scan "checked, no warnings" (D983)."""
+    kinds - an earlier release's rules called an inset scan "checked, no warnings" (D983). So does a check of no page
+    (_looked), as one that failed."""
     if not isinstance(stored, dict) or not isinstance(stored.get('version'), str):
         return None
     if not stored['version'].startswith(VERSION_PREFIX) or not isinstance(stored.get('ok'), bool):
         return None
     pages = count(stored.get('pages')) if stored.get('pages') is not None else None
-    if not stored['ok'] or stored['version'] != VERSION:
+    if not stored['ok'] or stored['version'] != VERSION or not _looked(stored):
         error = OTHER_RELEASE if stored['version'] != VERSION else (
             stored.get('error') if stored.get('error') in ERRORS else FAILED)
         return {'ok': False, 'error': error, 'pages': pages, 'checked': 0, 'form': {'fields': 0, 'xfa': False},

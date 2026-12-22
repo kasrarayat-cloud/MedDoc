@@ -522,37 +522,38 @@ its own quotes shown, its pages read again - and one also cited on another page 
 known limit). A picture page with more words than that in its body keeps its citations: they are typed there, as on a
 note printed over a letterhead picture or a photo page with typed captions, and the API cites them rightly. The facts
 cannot tell such a page from a scan with one line typed on it (an e-signature), where a line cited from that line stays
-cited, as before (a known limit; the page's own warning stands). Nor can they tell a picture page with fewer - two photos
-captioned in a word each, a chart whose title stands in an edge band - from a scan with a stamp or a fax line, so its
-citations are left out as theirs are: a line cited there alone shows its own quote, read again on the page, or waits
-(a known limit). A citation left out is filed under `_document`,
-as one no line's section holds is: no line's quote, but still words the file holds, so a quote of them is verbatim as
-before (section 5.10). The stored `citations` never change, and nothing is left out with no page check, one that did
-not run, or a citation with no page. A PDF's state marks a round with one left out (`customer.LEFT_OUT_MARK`), so a PDF
-stored before is made again once. The quote check also asks where each quote is: "box", whole thousandths of the page
-as it is shown, read by `studio.fable.quotecheck.place` - at most half the page tall, or a tenth of it wide (a line down
-a page scanned sideways), else no place; a reply whose JSON block a badly written box spoils is read once more with null
-for each box that is nothing but numbers, commas and brackets (`_unboxed`), so its answers stand and it gives no place,
-and a block spoiled by anything else is unread as before, its lines held - and kept as
-`page_reading.places` beside the answers (`'v'` stays 1; an earlier record has none), served as `page_note.places` for
-the viewer to mark (a passage merged from several quotes has one only where the worst of their answers found it). A
-place decides nothing: it is read apart from the answers and after the hold, and no status,
-sentence, report, report's mark or audit row changes with one; the console counts places and prints none. The
-instruction's new words make the check another request, so a reading paid for before is not reused: a later pass of its
-round sends it once more.
+cited, as before (a known limit; the page's own warning stands). Nor can they tell a picture page with fewer - two
+photos captioned in a word each, a chart whose title stands in an edge band - from a scan with a stamp or a fax line, so
+its citations are left out as theirs are: a line cited there alone shows its own quotes - read again where each of them
+names such a page, else noted to be compared with the document - and waits when it has none (a known limit). A citation
+left out is filed under `_document`, as one no line's section holds is: no line's quote, but still words the file holds,
+so a quote of them is verbatim as before (section 5.10). The stored `citations` never change, and nothing is left out
+with no page check, one that did not run, or a citation with no page. A PDF's state marks a round with one left out
+(`customer.LEFT_OUT_MARK`), so a PDF stored before is made again once. The quote check also asks where each quote is:
+"box", whole thousandths of the page as it is shown, read by `studio.fable.quotecheck.place` - at most half the page
+tall, or a tenth of it wide (a line down a page scanned sideways), else no place; where a badly written box spoils a
+reply's JSON block, that block, found in the reply as it was written, is read once more with null for each box that is
+nothing but numbers, commas and brackets (`_unboxed`), so its answers stand and it gives no place, and a block spoiled
+by anything else is unread as before, its lines held - and kept as `page_reading.places` beside the answers (`'v'` stays
+1; an earlier record has none), served as `page_note.places` for the viewer to mark (a passage merged from several
+quotes has one only where the worst of their answers found it). A place decides nothing: it is read apart from the
+answers and after the hold, and no status, sentence, report, report's mark or audit row changes with one; the console
+counts places and prints none. The instruction's new words make the check another request, so a reading paid for before
+is not reused: a later pass of its round sends it once more.
 R51-6: a page the page check never looked at may be a scan, and then nothing has read its quotes again. So a ready line
-with no citation, one of whose quotes comes from such a page (`pagecheck.looked_at`: no check, one that did not run, a page
-unread or past the last one reached, or no page named while one was left out), moves to needs_review with `page_reading`'s
-why `unlooked`: nothing is sent for it, `quotes.checked` records it with that reason, and its note says so after its own
-words, whose kinds and pages stand (`pagecheck.WAITING`). A text file or a paste has no pages and is as before. A check
-that left out a page it could have read does not stand for a later pass (`pagecheck.current`): that pass looks again, and
-of two checks of one file the one that read more pages is kept (`pagecheck.fuller`), so a busy moment never holds a line
-for good; where a look reads pages an earlier, stopped pass had not, that pass's quotes are asked about once more with
-theirs (a known limit). A check that could not be made or stored is stored as not checked ('failed'), so the page never
-reads as a round coded before there was a check - unless an earlier pass's look ran, which stands; when even that cannot be
-stored, the line waits all the same. A file in which no page was found is not checked either. A line with a citation is not
-held, though on a scan nobody looked at the citation may be a fax line: the document's own "not checked" sentence stands
-over every code (a known limit).
+with no citation, one of whose quotes comes from such a page (`pagecheck.looked_at`: no check, one that did not run, a
+page unread or past the last one reached, or no page named while one was left out), moves to needs_review with
+`page_reading`'s why `unlooked`: nothing is sent for it, `quotes.checked` records it with that reason, and its note says
+so after its own words, whose kinds and pages stand (`pagecheck.WAITING`). A text file or a paste has no pages and is as
+before. A check that left out a page it could have read does not stand for a later pass (`pagecheck.current`): that pass
+looks again, and of two checks of one file the one that read more pages is kept (`pagecheck.fuller`), so a busy moment
+never holds a line for good; where a look reads pages an earlier, stopped pass had not, that pass's quotes are asked
+about once more with theirs (a known limit). A check that could not be made or stored is stored as not checked
+('failed'), so the page never reads as a round coded before there was a check - unless an earlier pass's look ran, which
+stands; when even that cannot be stored, a line waits unless an earlier look had read its page. A file in which no page
+was found is not checked either, and release 5.0's record of one, which said it was, reads as a check that failed. A
+line with a citation is not held, though on a scan nobody looked at the citation may be a fax line: the document's own
+"not checked" sentence stands over every code (a known limit).
 R51-7: a ready line with no quote of its own, cited on scanned pages alone, has nothing left to show, so it moves to
 needs_review with why `no_quote` and a note that says so; nothing is sent for it. A line with neither a quote nor a
 citation is as before. Both holds are the quote check's (`QUOTE_CHECK`): switched off, no line is moved.

@@ -355,12 +355,17 @@ class RecordTests(SimpleTestCase):
         self.assertFalse(pc.current(stored(page(1), total=2), SHA))
         self.assertFalse(pc.current(stored(page(1), total=300), SHA))
         self.assertTrue(pc.current(stored(*(page(n) for n in range(1, pc.MAX_PAGES + 1)), total=300), SHA))
-        # nor one that says no page was read, or more than the file has (no code writes one)
-        for shape in ({'pages': None}, {'pages': 0}, {'pages': '1'}, {'pages': []}, {'pages': True}, {'pages': -1},
-                      {'checked': 0}, {'checked': None}, {'checked': 2}):
+        # nor one that says no page was read (release 5.0 wrote one for a file in which it found none), or more than the
+        # file has: no reader takes it for a check that ran
+        here = [{'text': 'Polyp removed.', 'page': 1}]
+        self.assertEqual((pc.page_check(good)['state'], pc.looked_at(good, here)), ('checked', True))
+        for shape in ({'pages': 0, 'checked': 0}, {'pages': None}, {'pages': 0}, {'pages': '1'}, {'pages': []},
+                      {'pages': True}, {'pages': -1}, {'checked': 0}, {'checked': None}, {'checked': 2}):
             with self.subTest(**shape):
-                self.assertFalse(pc.current({**good, **shape}, SHA))
-                self.assertIsNone(pc.ran({**good, **shape}, SHA))
+                record = {**good, **shape}
+                self.assertFalse(pc.current(record, SHA))
+                self.assertIsNone(pc.ran(record, SHA))
+                self.assertEqual((pc.page_check(record)['state'], pc.looked_at(record, here)), ('not_checked', False))
 
     def test_of_two_checks_of_one_file_the_one_that_read_more_pages_stands(self):
         one, two = stored(page(1), total=3), stored(page(1), page(2), total=3)

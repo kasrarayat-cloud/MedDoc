@@ -233,10 +233,9 @@ class FaxLineTests(ScanCase):
         super().setUpClass()
         cls.scan = corpus.scan(header=FAX, pages=3)
 
-    def test_a_later_look_that_fails_leaves_the_one_that_ran(self):
-        # the second review: two of the fax's three pages looked at, then the round queued again. A database error in the
-        # later pass's look wrote "not checked" over that record, so nothing was read again and both codes stood ready on
-        # the fax line, with no note
+    def looked_twice(self, cites, **kept):
+        """(the round after its first pass, the round done, its fake coder): two of the fax's three pages looked at and the
+        round queued again, its record given ``kept`` too, then a pass whose own look the database refuses to store."""
         whole = pagecheck.facts(self.scan)
         part = {**whole, 'page': whole['page'][:2], 'late': True}
         real, refused = jobs._update_round, []
@@ -248,7 +247,6 @@ class FaxLineTests(ScanCase):
             return real(round_, **fields)
 
         lines = [line('45385', 'ready', quote(Q1, 1)), line('45380', 'ready', quote(Q2, 2))]
-        cites = {'L1': [(FAX, 1)], 'L2': [(FAX, 2)]}
         fake = f.FakeCoder(reader=f.succeeded(answer(f.reader_result(lines), cites)),
                            checker=f.succeeded(answer(agree(lines), cites, checker=True)),
                            quote_check=f.quote_check_answering('as_written'))
@@ -258,17 +256,35 @@ class FaxLineTests(ScanCase):
                     mock.patch.object(jobs, '_take_slot', side_effect=jobs.Requeue('every provider slot is in use')):
                 first = self.code(fake)
             self.assertEqual((first.state, first.page_facts['ok'], first.page_facts['checked']), (Round.QUEUED, True, 2))
+            self.assertEqual(Round.objects.filter(pk=first.pk).update(page_facts={**first.page_facts, **kept}), 1)
             with mock.patch.object(pagecheck, 'facts', return_value=whole), mock.patch.object(jobs, '_update_round', once), \
                     self.assertLogs('studio.jobs', level='ERROR') as logs:
                 round_ = self.code(fake, start=False)
         self.assertNotIn('QUOKKA', '\n'.join(logs.output))
         self.assertEqual((round_.pk, round_.state, refused), (first.pk, Round.DONE, [1]))
+        return first, round_, fake
+
+    def test_a_later_look_that_fails_leaves_the_one_that_ran(self):
+        # the second review: a database error in the later pass's look wrote "not checked" over the first pass's record, so
+        # nothing was read again and both codes stood ready on the fax line, with no note
+        first, round_, fake = self.looked_twice({'L1': [(FAX, 1)], 'L2': [(FAX, 2)]})
         self.assertEqual(round_.page_facts, first.page_facts)
         self.assertEqual(fake.roles(), ['reader', 'checker', 'quote_check'])
         for name, (quotes, note) in self.notes(round_).items():
             with self.subTest(line=name):
                 self.assertNotIn(FAX, [item['text'] for item in quotes])
                 self.assertEqual(note['reads'], ['as_written'])
+
+    def test_a_later_look_that_fails_leaves_no_look_at_another_file_or_by_another_version(self):
+        # the third review: only a look at these very bytes by this version stands. Else nobody looked, and a line with no
+        # citation waits
+        for kept in ({'pdf_sha256': 'b' * 64}, {'version': 'cptstudio-page-check@2'}):
+            with self.subTest(**kept):
+                _first, round_, fake = self.looked_twice({}, **kept)
+                self.assertEqual([round_.page_facts[key] for key in ('version', 'ok', 'error')],
+                                 [pagecheck.VERSION, False, pagecheck.FAILED])
+                self.assertEqual(fake.roles(), ['reader', 'checker'])
+                self.assertEqual({row['status'] for row in self.rows(round_).values()}, {'needs_review'})
 
     def test_before_every_code_showed_the_fax_line_and_no_page_was_read_again(self):
         round_, fake = self.coded(self.LINES, self.CITES, step=main.module('quotecheck'), data=self.scan)
@@ -819,7 +835,8 @@ class RequestTests(SimpleTestCase):
                  'a comma after it': '[62, 101, 938, 124],', 'a plus sign': '[+62, 101, 938, 124]', 'nothing': '',
                  'two of them': '[62, 101, 938, 124], [62, 130, 400, 150]', 'a list in the list': '[[062, 101], [938, 124]]',
                  'no last bracket': '[62, 101, 938, 124', 'a bracket too many': '[62, 101, 938, 124]]',
-                 'no bracket': '62, 101, 938, 124', 'over two lines': '[062,\n 101,\n 938,\n 124]'}
+                 'no bracket': '62, 101, 938, 124', 'over four lines': '[062,\n 101,\r\n\t938,\n 124]',
+                 'a minus sign and a point': '[-062, .5, 938, 124]'}
         for name, box in slips.items():
             text = f'I looked: "box" is null for Q2 ("box": null).\n```json\n{self.BLOCK % box}\n```'
             message = f.message([f.text_block(text)])
@@ -831,10 +848,14 @@ class RequestTests(SimpleTestCase):
         text = ('Each "box" is in thousandths, as asked, [left, top, right, bottom].\n```json\n{"quotations": [{"box": [062, 1], '
                 '"id": "Q1", "answer": "as_written"}, {"id": "Q2", "box": 07, "answer": "not_on_page"}, {"box": 01}]}\n```')
         self.assertEqual(self.read(text, ('Q1', 'Q2')), ({'Q1': 'as_written', 'Q2': 'not_on_page'}, ''))
-        # beside a box of words, which is JSON and stays as it is
-        text = f"```json\n{self.BLOCK % '[062, 101, 938, 124]'}\n```"
-        self.assertEqual(text.count('[62, 300, 700, 340]'), 1)
-        self.assertEqual(self.read(text.replace('[62, 300, 700, 340]', '"62, 300: lower down"')), (self.ANSWERED, ''))
+        # beside a box with words in it, which is JSON: it stays as it is, and the answers stand
+        block = self.BLOCK % '[062, 101, 938, 124]'
+        self.assertEqual((block.count('[062, 101, 938, 124]'), block.count('[62, 300, 700, 340]')), (1, 1))
+        for words in ('"62, 300: lower down"', '["62", 300, 700, 340]', '[62, "300", 700, 340]', '[62, 300, "lower: down"]'):
+            with self.subTest(beside=words):
+                beside = block.replace('[62, 300, 700, 340]', words)
+                self.assertEqual(fq._unboxed(beside), beside.replace('[062, 101, 938, 124]', 'null'))
+                self.assertEqual(self.read(f'```json\n{beside}\n```'), (self.ANSWERED, ''))
         # a box that is JSON costs only itself, as before
         message = f.message([f.text_block(f'```json\n{self.BLOCK % "[62.5, 101, 938, 124]"}\n```')])
         self.assertEqual((fq.read_reply(message, ['Q1', 'Q2', 'Q3']), fq.read_places(message, self.ANSWERED)),
@@ -847,7 +868,8 @@ class RequestTests(SimpleTestCase):
         texts = {name: f'I looked.\n```json\n{self.BLOCK % box}\n```' for name, box in {
             'a number that is none': '[NaN, 101, 938, 124]', 'the key twice': '[62, 101, 938, 124], "box": null',
             'a comment': '[62, 101, 938, 124 /* about */]', 'a bare word': 'none', 'bare keys': '{left: 62, top: 101}',
-            'a stray quotation mark': '[62, 101, 938, 124"]', 'numbers as text': '["62", 0101, 938, 124]'}.items()}
+            'a stray quotation mark': '[62, 101, 938, 124"]', 'numbers as text': '["62", 0101, 938, 124]',
+            'no comma before the next key': '[62, 101, 938, 124] "of": 1'}.items()}
         spoiled = self.BLOCK % '[062, 1, 2, 3]'
         texts.update({'an answer with no marks': f'```json\n{spoiled.replace(chr(34) + "other_words" + chr(34), "other_words")}\n```',
                       'the block cut': f'```json\n{spoiled[:-1]}\n```',
@@ -864,13 +886,14 @@ class RequestTests(SimpleTestCase):
         # the merge base's reader, which refuses every reply that is no JSON, does not
         before = main.module('fable_quotecheck')
         yes, no = ('{"id": "Q1", "answer": "%s", "box": %%s}' % word for word in ('as_written', 'not_on_page'))
+        first, refused = ('{"box": %%s, "id": "Q1", "answer": "%s"}' % word for word in ('as_written', 'not_on_page'))
         block = '```json\n{"quotations": [%s]}\n```'
         box = '[62, 101, 938, 124]'
         back = {'twice in one list': block % f'{yes % box}, {no % "null"}',
-                'twice, the first refused': block % f'{no % "null"}, {yes % box}',
+                'twice, the first refused, its box first': block % f'{refused % box}, {first % box}',
                 'a first block, then the final one': f'{block % (yes % box)}\nLooking again: 18 mg, not 81 mg.\n{block % (no % "00")}',
                 'words after the block': f'{block % (yes % box)}\n"box": wrong for Q1; its words are not on the page after all.',
-                'a second list': '```json\n{"quotations": [%s], "first_look": [%s]}\n```' % (no % 'null', yes % box)}
+                'a second list': '```json\n{"quotations": [%s], "first_look": [%s]}\n```' % (refused % box, first % box)}
         broken = f'```json\n{{"quotations": [{yes % "[62, 101"}'[:-1] + f'\n```\nLooking again: 18 mg, not 81 mg.\n{block % (no % "00")}'
         self.assertEqual(self.read(broken, ['Q1']), ({'Q1': 'not_on_page'}, ''))  # what the final block plainly says
         mended = 0
@@ -883,6 +906,20 @@ class RequestTests(SimpleTestCase):
                     mended += 1
                     self.assertEqual((then[1], now[0]['Q1'] == 'as_written'), (fq.REPLY, False), f'{name}: {one}')
         self.assertGreater(mended, 50)
+
+    def test_the_final_block_is_found_in_the_reply_as_it_was_written(self):
+        # the third review: a box begun on the opening fence's own line and ended on the next one. Setting it aside pulled
+        # that next line up into the fence's line, where nothing is read, and with it the quote's other answer, or the words
+        # that took it back: the quote read as on its page
+        before = main.module('fable_quotecheck')
+        yes, no = ('{"quotations": [{"id": "Q1", "answer": "%s", "box": %%s}]}' % word for word in ('as_written', 'not_on_page'))
+        over = '[62, 101,\n938, 124]'
+        texts = {'an answer': f'```json {no % over}\n{yes % "[62, 101, 938, 124]"}\n```',
+                 'words': f'```json "box": [62, 101, 938, 124],\n"Q1": its words are not on the page.\n{yes % "[062]"}\n```'}
+        for name, text in texts.items():
+            with self.subTest(moved=name):
+                self.assertEqual(self.read(text, ['Q1']), ({'Q1': fq.NOT_READ}, fq.REPLY))
+                self.assertEqual(self.read(text, ['Q1']), self.read(text, ['Q1'], module=before))
 
     def test_a_reply_full_of_open_boxes_is_read_in_a_moment(self):
         for filler in ('[', '{', '"', '[1, ', '[[', ', "box": '):

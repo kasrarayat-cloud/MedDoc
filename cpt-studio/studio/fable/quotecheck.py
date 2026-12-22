@@ -153,18 +153,20 @@ def request(document, *, sent, effort: str, model=None):
                                       instruction=instruction(sent), effort=effort, model=model)
 
 
-def _unboxed(text):
-    """``text`` with null for each "box" given as nothing but numbers, commas and brackets (BOX_SIGNS), up to the end of
-    its item or its next key. Any other box stays as it is, so nothing else of the reply - an id, an answer, a quotation
-    mark, a fence - is ever left out or moved (release 5.1, R51-3)."""
-    head, *tails = text.split('"box"')
+def _unboxed(block):
+    """``block``, the lines of a reply's final block, with null for each "box" given as nothing but numbers, commas and
+    brackets (BOX_SIGNS), up to the end of its item or its next key. Any other box stays as it is, so nothing else of the
+    block - an id, an answer, a quotation mark - is ever left out (release 5.1, R51-3)."""
+    head, *tails = block.split('"box"')
     kept = [head]
     for tail in tails:
         value = tail.lstrip()
         rest = value[1:].lstrip(BOX_SIGNS)
-        if value.startswith(':') and rest.startswith('}'):
+        given = value[:len(value) - len(rest)].rstrip()  # its colon and the signs after it, up to any other character
+        after = rest[1:].partition('"')[2].lstrip() if rest.startswith('"') else ''  # what follows the next quoted words
+        if given.startswith(':') and rest.startswith('}'):
             tail = f': null{rest}'
-        elif value.startswith(':') and rest.startswith('"') and value[:-len(rest)].rstrip().endswith(','):
+        elif given.startswith(':') and given.endswith(',') and after.startswith(':'):
             tail = f': null, {rest}'
         kept.append(tail)
     return '"box"'.join(kept)
@@ -176,11 +178,12 @@ def _named(message, ids):
     "quotations" is a list. Unknown ids and items that are not objects are ignored. Release 5.1 (R51-3): a final answer
     that is no JSON as it stands is read once more with null for its boxes of numbers (_unboxed), so a box written with a
     leading zero, a comma or a bracket too many costs its reply its places and no answer; one that is no JSON then
-    either is none."""
+    either is none. The block is found in the reply as it was written: nothing outside it is changed or read."""
     text = fable_result.message_text(message)
     parsed, found = fable_specialty._final(text)
-    if not parsed:
-        parsed, found = fable_specialty._final(_unboxed(text))
+    blocks = () if parsed else fable_result._fenced_blocks(text)
+    if blocks and not text[blocks[-1].after:].strip():
+        parsed, found = fable_result._loads(_unboxed(text[blocks[-1].body:blocks[-1].end]))
     if not parsed or not isinstance(found, dict) or not isinstance(found.get('quotations'), list):
         return None
     named: dict = {ident: [] for ident in ids}

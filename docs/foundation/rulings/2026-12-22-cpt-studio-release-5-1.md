@@ -1,7 +1,7 @@
 # CPT Studio - release 5.1: the right words shown, checked and marked on scanned pages - 2026-12-22
 
 Recorded by the receiving session (6407a8c0) per AGENTS.md. The working record is the lead's decision log (D1277, D1278,
-D1281, D1289 to D1293). Every document named here is synthetic; the live finding was made from page numbers, kinds, counts and
+D1281, D1289 to D1294). Every document named here is synthetic; the live finding was made from page numbers, kinds, counts and
 lengths, with no document's words opened.
 
 ## The owner's messages, verbatim (2026-12-22)
@@ -30,19 +30,21 @@ Known limits: a line that also has a citation on a typed page keeps that one and
 outside its edges, such as an e-signature, keeps what it had before; a citation is judged by its first page, the only one
 stored; and a picture page whose typed words are fewer than that - two photos captioned in a word each, a chart whose title
 stands at its foot - is taken for a scan with a stamp or a fax line, for its facts are the same: a code cited there alone
-shows the coding review's own quote, read again on the page, or waits when it has none.
+shows the coding review's own quotes - read again where each of them names such a page, else noted to be compared with the
+document - and waits when it has none.
 
 **R51-2 - the second reading also says where it found each quote**, as a box in thousandths of the page as shown. One
 request, the same send: no new purpose, model, setting or cost line.
 
 **R51-3 - a place decides nothing.** It never changes an answer, a hold, a status, a note's words or a report. A missing,
-malformed or absurd box is no place, and nothing else changes: a reply that a badly written box makes unreadable is read once
-more with nothing for each box that is only numbers, commas and brackets, and its answers stand. A reply spoiled by anything
-else - a word, a quotation mark, a missing brace - is unread, as it was before this release, and its codes wait: no part of
-the reply but a box's numbers is ever set aside. A box is at most half the page tall, or a tenth of it wide (a line down a
-page scanned sideways). Where several quotes are shown as one passage and one of them was not found, the passage reads as
-the worst of them and has no place: "not on the page" never stands beside a mark. A known limit: a box whose numbers are
-right but in another order (top before left) can still be a box, and is drawn where it says, a tall strip.
+malformed or absurd box is no place, and nothing else changes: where a badly written box makes a reply unreadable, its final
+block, found in the reply as it was written, is read once more with nothing for each box that is only numbers, commas and
+brackets, and its answers stand. A reply spoiled by anything else - a word, a quotation mark, a missing brace - is unread,
+as it was before this release, and its codes wait: no part of the reply but a box's numbers is ever set aside. A box is at
+most half the page tall, or a tenth of it wide (a line down a page scanned sideways). Where several quotes are shown as one
+passage and one of them was not found, the passage reads as the worst of them and has no place: "not on the page" never
+stands beside a mark. A known limit: a box whose numbers are right but in another order (top before left) can still be a
+box, and is drawn where it says, a tall strip.
 
 **R51-4 - the viewer marks the place and says whose mark it is:** "Marked on page N, where the second reading of the page
 image found this quote. The mark is that reading's, not a match to the file." Words found in the page's own text keep their
@@ -88,6 +90,13 @@ might stand. What stays, known:
   about once more with the new ones: a few cents, once.
 - A code of a scan coded before the install, cited on the fax line alone and with no quote of its own, says only that no
   passage is quoted, and does not wait. None is on live: every one of the 53 such codes has a quote of its own.
+
+One last review read only the second repairs (D1294), by the same rule. It made up one reply whose answer began on its fence's
+own line: setting aside a box that ran on to the next line moved that next line out of what is read, and with it the quote's
+other answer, and the quote read as found. So the final block is now found in the reply as it was written, before any box is
+set aside. The rest of what it found was small and failed safe: a file of no page that release 5.0 had called checked (none is
+on live), a few words of the documents, and tests that could not fail for the fault they named. There was no fourth review:
+the same reviewers' attacks were run again on the last version and found nothing.
 
 ## What the paid check showed, before the merge
 
