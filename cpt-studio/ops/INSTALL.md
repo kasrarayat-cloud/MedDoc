@@ -316,13 +316,20 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   changes (recreating the container would interrupt the site: the owner's
   call). Release 1 (A3): its memory must be 512m, its memory + swap no more than
   one byte above that, and its own cgroup (read inside it) must allow no swap.
-  Every container here asks for that one byte (`no_swap`): asked for as the same
+  The web, the worker, the converter, the one-shots and the database ask for that
+  one byte (`no_swap`): asked for as the same
   number, the limit is written into the cgroup but not into the container's
   systemd unit, and the next daemon-reload on the host - the installer of any
   other program runs one - lifts it (`memory.swap.max` reads `max`); one byte is
   in the unit and comes back after a reload, and the kernel counts swap in whole
-  pages, so it reads 0. A container started before that, with the equal numbers,
-  passes while its cgroup reads 0. When they differ, the
+  pages, so it reads 0. The database alone, whose cgroup is read, passes with the
+  equal numbers of the releases before that, while the cgroup reads 0; a web, a
+  worker or a converter with them is refused. This phase leaves such a database as
+  it is until the cgroup allows swap. To move it to the number that holds:
+  `docker update --memory 512m --memory-swap 536870913 cpt-studio-db`, without a
+  restart, as was done on the live server on 2026-12-22 by a ruled act
+  (`docs/foundation/mutations/20261222-cpt-studio-db-no-swap-one-byte.md`). When the
+  limits or the cgroup differ from this, the
   cgroup's `memory.peak`, `memory.swap.current` and `memory.swap.peak` are read
   first, and `memory.peak` plus the swap's high-water mark (`memory.swap.peak`,
   never less than what sits in swap now) - swap the database used, even if it
@@ -1904,6 +1911,12 @@ interrupted (DECISIONS D247, F4); a `rollback-app` whose database refused
 before its close started says the close was not started, and that nothing was
 closed or set back. The availability record runs from B2 to the end.
 To come back to this revision, run `app` again.
+
+Releases 1 to 5.1 want a container's memory + swap equal to its memory, not one
+byte above it (**db**, `no_swap`). So release 5.1's own `verify` refuses a pair
+that this installer started and a database that has the byte, although nothing is
+wrong with either; and its own `db` phase puts the equal numbers back on a
+database that has run 7 days, which the host's next daemon-reload lifts.
 
 Since release 2 of the admin move the previous pair is judged on
 admin.quillmd.com too when its revision serves the admin host (release 1 and

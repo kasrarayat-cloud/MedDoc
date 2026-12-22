@@ -3440,8 +3440,11 @@ def no_swap(memory) -> str:
 
 
 def swaps_nothing(host) -> bool:
-    """Whether a HostConfig sets a memory limit and allows no swap beside it: no_swap's one byte, or the equal numbers
-    of every release before it (the previous pair kept for a switch-back, a database container not updated since)."""
+    """Whether the database's HostConfig sets a memory limit and allows no swap beside it: no_swap's one byte, or the
+    equal numbers of every release before it, which a database container not updated since still has. For the database
+    alone: its own cgroup is read too (db_cgroup_problems), and says when a daemon-reload has lifted the equal numbers.
+    No other container's is, so a web, a worker or a converter must have the byte (service_problems) - each was started
+    with it, an earlier revision's pair too: a switch-back starts that pair anew, with this installer's numbers."""
     memory = host.get('Memory')
     return bool(memory) and host.get('MemorySwap') in (memory, memory + 1)
 
@@ -4926,10 +4929,13 @@ def service_problems(container, role, image_id, port=None) -> list:
     if (container.get('Config') or {}).get('User') != user:
         problems.append('not running as the application user' if role != 'converter'
                         else f'not running as the converter\'s own user ({user})')
-    # release 1 (A3): hardening() sets both; the check keeps them set - no swap beside a memory limit that is set
-    # (swaps_nothing), and no core dump, which would write process memory to disk
-    if not swaps_nothing(host):
-        problems.append('its memory limit allows swap, or is not set')
+    # release 1 (A3): hardening() sets both; the check keeps them set - no swap beside a memory limit that is set, and
+    # no core dump, which would write process memory to disk. The one byte of no_swap alone passes, not the equal
+    # numbers a database may have (swaps_nothing): this container's cgroup is not read, so one set back to them by hand
+    # would pass here and swap from the host's next daemon-reload on
+    memory = host.get('Memory')
+    if not memory or host.get('MemorySwap') != memory + 1:
+        problems.append('its memory limit allows swap, now or after a daemon-reload on the host, or is not set')
     if not no_core_dumps(host):
         problems.append('core dumps are not off (core=0)')
     bindings = host.get('PortBindings') or {}

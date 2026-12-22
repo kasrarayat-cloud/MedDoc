@@ -7,6 +7,8 @@ text is read by pypdf in a bounded child, for read A's guard alone. No list of l
 settles, holds or flags a date (D568: the strict labelled reader and its grammar are gone). Synthetic PDFs drawn with
 reportlab; nothing is sent."""
 import datetime as dt
+import io
+import re
 from unittest import mock
 
 from django.conf import settings
@@ -15,6 +17,7 @@ from django.test import SimpleTestCase, override_settings
 from studio import bounded, dates
 from studio.fable import client as fable_client
 from tests.support import bulk as b
+from tests.support import pdf_corpus as corpus
 
 TODAY = dt.date(2026, 12, 3)
 
@@ -82,12 +85,78 @@ class TextReadTests(SimpleTestCase):
 
     def test_an_encrypted_pdf_that_needs_a_password_is_not_read(self):
         from pypdf import PdfReader, PdfWriter
-        import io
         writer = PdfWriter(clone_from=PdfReader(io.BytesIO(b.note('DOS: 09/14/2026'))))
         writer.encrypt(user_password='synthetic-secret', owner_password='synthetic-owner')
         out = io.BytesIO()
         writer.write(out)
         self.assertEqual(dates.pdf_texts(out.getvalue()), {'ok': False, 'error': 'encrypted'})
+
+    def held(self, quote, data) -> bool:
+        """Whether read A's guard finds ``quote``, cited nowhere, in the PDF's own text."""
+        return dates.quote_place(quote, {}, dates.pdf_texts(data))[0] is not None
+
+    def test_words_drawn_apart_on_one_line_are_never_read_as_one_word(self):
+        # release 5.2 (R52-6), the refutation of pypdf 7: it joined what a program draws one after another on a line. A
+        # page number drawn at the right before the visit's line at the left made 12/14/2026 of 2/14/2026, so a date the
+        # note never states passed the guard, and the right one was refused
+        header = b.draw([[(500, 'Page 1 of 1'), (72, '2/14/2026 Office visit')]])
+        self.assertTrue(self.held('2/14/2026 Office visit', header))
+        self.assertFalse(self.held('12/14/2026 Office visit', header))
+        # and a value one point after its label lost the space between them
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        after = 73 + stringWidth('Date of Service:', 'Helvetica', 11)
+        self.assertTrue(self.held('Date of Service: 09/14/2026', b.draw([[(72, 'Date of Service:'), (after, '09/14/2026')]])))
+
+    def kept_as_a_form(self, *objects) -> bytes:
+        """A page kept as one Form XObject (a page stamped or imported by another program), whose text only the plain
+        reading sees; ``objects``: what its text objects hold."""
+        words = b'\n'.join(b'BT /F1 10 Tf ' + item + b' ET' for item in objects)
+        return corpus.one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> ' + corpus.HELVETICA + b' >>', objects={
+            5: corpus.stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << ' + corpus.HELVETICA +
+                             b' >>', words)})
+
+    def test_every_move_but_one_straight_ahead_ends_the_words_before_it(self):
+        # R52-6: how the text object is closed after its last words - reportlab's T*, iText's 0 0 Td or a step back to the
+        # margin, a line down, a new matrix, operands that are missing or no numbers (counted as 0, as pypdf counts them)
+        for move in (b'12 TL T*', b'T*', b'0 0 Td', b'-20 0 Td', b'0 -12 Td', b'0 -12 TD', b'5 -12 Td', b'1 0 0 1 0 0 Tm',
+                     b'Td', b'-9 Td', b'/A /B Td', b'(9) (9) Td', b'null null Td', b'[9] << >> Td'):
+            with self.subTest(move=move):
+                data = self.kept_as_a_form(b'1 0 0 1 500 752 Tm (Page 1 of 1) Tj ' + move,
+                                           b'1 0 0 1 72 752 Tm (2/14/2026 Office visit) Tj ' + move)
+                texts = dates.pdf_texts(data)
+                self.assertEqual((texts['ok'], texts['layout'][0].strip()), (True, ''))  # the plain reading alone
+                self.assertTrue(self.held('2/14/2026 Office visit', data))
+                self.assertFalse(self.held('12/14/2026 Office visit', data))
+
+    def test_a_move_straight_ahead_may_go_on_with_the_word(self):
+        # R52-6: a text object that ends by moving to where its words end, and the next one that goes on there: one word,
+        # as pypdf reads it, whichever operator showed its first part
+        for shown in (b'(Cata) Tj', b'[(Ca) (ta)] TJ', b"(Cata) '", b'0 0 (Cata) "'):
+            for move in (b'21.12 0 Td', b'21.12 0 TD', b''):
+                with self.subTest(shown=shown, move=move):
+                    data = self.kept_as_a_form(b'1 0 0 1 72 700 Tm ' + shown + b' ' + move,
+                                               b'1 0 0 1 93.12 700 Tm (ract surgery) Tj')
+                    self.assertTrue(self.held('Cataract surgery', data))
+
+    def test_the_plain_text_is_pypdfs_own_but_for_the_breaks(self):
+        # R52-6: the text is put together from the pieces pypdf hands a visitor; they are what it returns itself
+        from pypdf import PdfReader
+        hebrew = corpus.stream(b'', b'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar '
+                                    b'<41> <05D0> <42> <05D1> endbfchar endcmap')
+        right_to_left = corpus.one_page(
+            b'BT /F1 10 Tf 1 0 0 1 72 700 Tm (AB 09/14/2026 BA) Tj 0 -12 Td (seen AB) Tj T* ET BT 1 0 0 1 72 660 Tm (BAB) Tj ET',
+            b'<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 5 0 R >> >> >>',
+            objects={5: hebrew})
+        self.assertIn('\u05d0', dates.pdf_texts(right_to_left)['plain'][0])
+        for name, data in (('typed', corpus.typed(40)), ('a scan with hidden text', corpus.scan(ocr=40)),
+                           ('a picture beside the text', corpus.letterhead()), ('columns', corpus.lab_columns()),
+                           ('a note', b.note('Date of service: 09/14/2026', 'A 9 mm polyp was removed.', how='object')),
+                           ('a form that cannot be read', corpus.unread_form('cut')),
+                           ('a form among the text', corpus.unread_form('read')),
+                           ('right to left', right_to_left)):
+            with self.subTest(name):
+                for page in PdfReader(io.BytesIO(data)).pages:
+                    self.assertEqual(re.sub(r'\s', '', dates._plain_text(page)), re.sub(r'\s', '', page.extract_text()))
 
     def test_the_web_never_imports_pypdf_or_the_sdk_at_import(self):
         source = open(dates.__file__, encoding='utf-8').read()

@@ -203,6 +203,7 @@ class LegacyVendorTests(unittest.TestCase):
 
 MIB = 2 ** 20
 POSTGRES_ID = 'sha256:' + 'e' * 64
+IMAGE = 'sha256:' + 'c' * 64
 
 
 def started(days):
@@ -214,7 +215,8 @@ def started(days):
 
 def db_container(*, memory=512 * MIB, swap=512 * MIB, cap_drop=('ALL',), core=True, shm=128 * MIB, running=True,
                  uptime_days=30):
-    """The database container as docker inspect shows it - by default exactly as db_args starts it, 30 days ago."""
+    """The database container as docker inspect shows it - by default as db_args of a release before no_swap started it,
+    30 days ago: with the equal numbers, which pass for the database alone, while its cgroup reads 0 (swaps_nothing)."""
     return {'Id': 'db-1', 'Image': POSTGRES_ID,
             'State': {'Running': running, 'StartedAt': started(uptime_days) if uptime_days is not None
                       else '0001-01-01T00:00:00Z'},
@@ -224,6 +226,22 @@ def db_container(*, memory=512 * MIB, swap=512 * MIB, cap_drop=('ALL',), core=Tr
                            'RestartPolicy': {'Name': 'unless-stopped'}, 'Memory': memory, 'MemorySwap': swap,
                            'CapDrop': list(cap_drop), 'ShmSize': shm,
                            'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}] if core else []}}
+
+
+def service_container(role, memory, swap):
+    """The web, the worker or the converter as docker inspect shows it when this installer started it, but for its
+    memory and its memory + swap, which are the numbers given."""
+    converts = role == 'converter'
+    return {'Image': IMAGE,
+            'Config': {'Labels': {install.LABEL: '1', install.ROLE_LABEL: role},
+                       'User': f'{install.CONVERTER_UID if converts else install.APP_UID}:{install.APP_UID}'},
+            'HostConfig': {'ReadonlyRootfs': True, 'CapDrop': ['ALL'], 'SecurityOpt': ['no-new-privileges'],
+                           'Memory': memory, 'MemorySwap': swap, 'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}],
+                           'NetworkMode': 'none' if converts else install.NETWORK, 'Init': converts,
+                           'PortBindings': ({'8000/tcp': [{'HostIp': '127.0.0.1', 'HostPort': str(install.WEB_PORT)}]}
+                                            if role == 'web' else {})},
+            'Mounts': ([{'Type': 'volume', 'Name': install.CONVERT_VOLUME, 'Destination': install.CONVERT_DIR}]
+                       if converts else [])}
 
 
 class DbWorld:
@@ -314,8 +332,9 @@ class NoSwapTests(unittest.TestCase):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 install.no_swap(wrong)
 
-    def test_every_container_the_installer_starts_asks_for_it_and_none_for_the_equal_number(self):
-        limits = (install.WEB_LIMITS, install.WORKER_LIMITS, install.CONVERTER_LIMITS)
+    def test_the_web_worker_converter_one_shots_and_database_ask_for_it_and_none_for_the_equal_number(self):
+        limits = (install.WEB_LIMITS, install.WORKER_LIMITS, install.CONVERTER_LIMITS,
+                  ('768m', 128, '256m'))  # the last: the one-shots' (oneshot)
         for argv in (*(install.hardening(*each) for each in limits), install.db_args()):
             memory, swap = argv[argv.index('--memory') + 1], argv[argv.index('--memory-swap') + 1]
             with self.subTest(memory):
@@ -333,6 +352,23 @@ class NoSwapTests(unittest.TestCase):
             with self.subTest(memory=memory, swap=swap):
                 self.assertIs(install.swaps_nothing({'Memory': memory, 'MemorySwap': swap}), nothing)
         self.assertIs(install.swaps_nothing({}), False)
+
+    def test_a_web_a_worker_or_a_converter_with_the_equal_numbers_is_refused(self):
+        # a daemon-reload on the host lifts the equal numbers, and of these three no cgroup is read, so a container set
+        # back to them by hand must not pass; the database alone may have them (DatabaseMemoryTests)
+        refused = ['its memory limit allows swap, now or after a daemon-reload on the host, or is not set']
+        for role, limits in (('web', install.WEB_LIMITS), ('worker', install.WORKER_LIMITS),
+                             ('converter', install.CONVERTER_LIMITS)):
+            memory = install.docker_bytes(limits[0])
+            for swap, problems in ((memory + 1, []), (memory, refused), (memory + 2, refused), (2 * memory, refused),
+                                   (-1, refused), (0, refused), (None, refused)):
+                with self.subTest(role=role, swap=swap):
+                    container = service_container(role, memory, swap)
+                    self.assertEqual(install.service_problems(container, role, IMAGE), problems)
+            for unset in (0, None):
+                with self.subTest(role=role, memory=unset):
+                    container = service_container(role, unset, 1)
+                    self.assertEqual(install.service_problems(container, role, IMAGE), refused)
 
 
 class DatabaseMemoryTests(TemporaryDirectoryTest):
@@ -362,8 +398,8 @@ class DatabaseMemoryTests(TemporaryDirectoryTest):
                 problems = install.db_container_problems(container, POSTGRES_ID, cgroup)
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(said, problems[0])
-        # one byte beside the memory (no_swap) is as good as the equal numbers of the releases before it: the cgroup
-        # decides
+        # db_container() has the equal numbers of the releases before no_swap, and no_swap's one byte is as good: the
+        # cgroup decides
         self.assertEqual(install.db_container_problems(db_container(swap=512 * MIB + 1), POSTGRES_ID, good), [])
         self.assertEqual(install.db_container_problems(db_container(swap=512 * MIB + 1), POSTGRES_ID,
                                                        {**good, 'memory.swap.max': 'max'}),

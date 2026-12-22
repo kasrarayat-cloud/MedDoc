@@ -188,10 +188,45 @@ def _read_pdf_pages(data: bytes) -> dict:
         except Exception:  # noqa: BLE001 - a page not laid out: its quote is sought in the plain text
             layout.append(None)
         try:
-            plain.append(page.extract_text() or '')
+            plain.append(_plain_text(page))
         except Exception:  # noqa: BLE001 - a quote is then sought in the other pages and in the API's citations
             plain.append('')
     return {'ok': True, 'pages': pages, 'layout': layout, 'plain': plain}
+
+
+_SHOWS = (b'Tj', b'TJ', b"'", b'"')  # the operators of a page's content that show text
+
+
+def _plain_text(page) -> str:
+    """The page's plain text as pypdf reads it, with a line break where the text position was moved after a text object's
+    last words and before the next one: reportlab ends every string so (T* ET), iText a paragraph (0 0 Td ET). pypdf
+    compared each such move itself until its version 7.2.0, which drops a move no text follows and may join what the page
+    draws next with nothing between: 'Page 1 of 1' beside '2/14/2026' read '12/14/2026', a date the note never states,
+    and a label lost the space before its value (release 5.2, R52-6). A move straight ahead on the line is left to pypdf:
+    the next object may go on with the same word. norm folds a break and a space alike: a quote matches over either."""
+    parts, moved = [], False
+
+    def shown(text, *_state):
+        parts.append(text)
+
+    def after(operator, operands, *_matrices):
+        nonlocal moved
+        if operator in _SHOWS:
+            moved = False
+        elif operator in (b'T*', b'Tm') or (operator in (b'Td', b'TD') and not _ahead(operands)):
+            moved = True
+        elif operator == b'BT' and moved:
+            parts.append('\n')
+
+    page.extract_text(visitor_text=shown, visitor_operand_after=after)
+    return ''.join(parts)
+
+
+def _ahead(operands) -> bool:
+    """Whether a Td or TD moves straight ahead on its line. An operand that is missing or no number counts as 0, as pypdf
+    counts it."""
+    x, y = [value if isinstance(value, (int, float)) else 0 for value in (*operands[:2], 0, 0)[:2]]
+    return x > 0 and y == 0
 
 
 def pdf_texts(data: bytes, *, seconds: int = PDF_TEXT_SECONDS, memory_bytes: int = PDF_TEXT_MEMORY_BYTES) -> dict:

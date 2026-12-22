@@ -393,6 +393,9 @@ def _resolved(value):
     return value.get_object() if hasattr(value, 'get_object') else value
 
 
+# A known limit of drawn: with pypdf 7.x a printed line that opens with punctuation, right after a line that ends in a
+# right-to-left word, is joined to that line and its punctuation moves to that word ('/ops/' reads '/ ops/'), so a
+# machine term in that place is not found. The product's own wording never holds a right-to-left word.
 def drawn(page) -> str:
     """A page's text, each text object the page draws on a line of its own. pypdf's plain text puts two of one printed
     line together, since 7.2.0 often with nothing between them ("CPT® coding summaryThe codes"): a word at such a seam

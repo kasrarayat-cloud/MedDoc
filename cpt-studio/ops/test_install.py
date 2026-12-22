@@ -33,10 +33,10 @@ import install  # noqa: E402
 
 DEPLOY = Path(__file__).resolve().parents[1] / 'deploy'
 # What install.hardening() gives every service container's HostConfig (release 1, A3: service_problems holds them): a
-# memory limit with no swap - here the equal numbers of the releases before no_swap - and core dumps off.
+# memory limit with no swap beside it (no_swap: memory + swap one byte more than the memory) and core dumps off.
 # The database container's own cgroup as db_args leaves it (release 1, A3): 512 MiB and no swap.
 DB_CGROUP_OK = {'memory.max': str(512 * 2 ** 20), 'memory.swap.max': '0'}
-HARDENED_LIMITS = {'Memory': 768 * 2 ** 20, 'MemorySwap': 768 * 2 ** 20,
+HARDENED_LIMITS = {'Memory': 768 * 2 ** 20, 'MemorySwap': 768 * 2 ** 20 + 1,
                    'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}]}
 REVISION = 'a' * 40
 OTHER = 'b' * 40

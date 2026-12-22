@@ -47,7 +47,7 @@ def converter_container(**overrides):
                    'Env': ['PATH=/usr/local/bin:/usr/bin', 'CPT_STUDIO_STATE_DIR=/var/lib/cpt-studio',
                            f'CPT_STUDIO_RELEASE_SHA={REVISION}']},
         'HostConfig': {'ReadonlyRootfs': True, 'CapDrop': ['ALL'], 'SecurityOpt': ['no-new-privileges'],
-                       'NetworkMode': 'none', 'Init': True, 'Memory': 1536 * MIB, 'MemorySwap': 1536 * MIB,
+                       'NetworkMode': 'none', 'Init': True, 'Memory': 1536 * MIB, 'MemorySwap': 1536 * MIB + 1,
                        'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}], 'PortBindings': {}},
         'Mounts': [{'Type': 'volume', 'Name': install.CONVERT_VOLUME, 'Destination': install.CONVERT_DIR, 'RW': True}]}
     for path, value in overrides.items():

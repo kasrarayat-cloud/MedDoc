@@ -7,6 +7,7 @@ an inline image, cyclic forms, broken numbers, a scan pasted into a Word file in
 word is invented; no real document is read. Imports nothing of Django, so a calibration run can load it by path."""
 import io
 import math
+import struct
 import zlib
 
 LETTER = (612.0, 792.0)
@@ -412,6 +413,42 @@ def assemble(objects: dict, root: int = 1, info: int = None) -> bytes:
     return out.getvalue()
 
 
+def packed(objects: dict, held, *, damage: str = '') -> bytes:
+    """A PDF whose objects ``held`` lie in an object stream, the way Word, Acrobat and most scanners write a file (release
+    5.2, R52-5). ``damage``: 'type' (one letter of the object stream's /Type is wrong), 'missing' (the file ends without
+    it) or 'nested' (it lies in an object stream itself, which PDF forbids and pypdf read until its version 7.2.0)."""
+    holder, outer, table = (max(objects) + more for more in (1, 2, 3))
+    head = body = b''
+    for number in held:
+        head += b'%d %d ' % (number, len(body))
+        body += objects[number] + b'\n'
+    written = {number: data for number, data in objects.items() if number not in held}
+    if damage != 'missing':
+        kind = b'/Typo' if damage == 'type' else b'/Type'
+        written[holder] = stream(kind + b' /ObjStm /N %d /First %d' % (len(held), len(head)), head + body)
+    if damage == 'nested':
+        head = b'%d 0 ' % holder
+        written[outer] = stream(b'/Type /ObjStm /N 1 /First %d' % len(head), head + written.pop(holder))
+    out, offsets, rows = io.BytesIO(), {}, b''
+    out.write(b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')
+    for number in sorted(written):
+        offsets[number] = out.tell()
+        out.write(b'%d 0 obj\n' % number + written[number] + b'\nendobj\n')
+    offsets[table] = out.tell()
+    for number in range(table + 1):
+        if number in held:
+            rows += struct.pack('>BIH', 2, holder, held.index(number))
+        elif number == holder and damage == 'nested':
+            rows += struct.pack('>BIH', 2, outer, 0)
+        elif number in offsets:
+            rows += struct.pack('>BIH', 1, offsets[number], 0)
+        else:
+            rows += struct.pack('>BIH', 0, 0, 65535)
+    out.write(b'%d 0 obj\n' % table + stream(b'/Type /XRef /Size %d /Root 1 0 R /W [1 4 2]' % (table + 1), rows) +
+              b'\nendobj\nstartxref\n%d\n%%%%EOF\n' % offsets[table])
+    return out.getvalue()
+
+
 def stream(dictionary: bytes, data: bytes) -> bytes:
     return b'<< ' + dictionary + b' /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
 
@@ -612,6 +649,38 @@ def broken_form(kind: str) -> bytes:
                              b'0 0 m 9 9 l S BI /W 4 /H 4 /BPC 8 /CS /G ID \x00\x01')}[kind]
     return one_page(typed_ops(40) + b' q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> ' + HELVETICA + b' >>',
                     objects={5: form})
+
+
+def unread_form(kind: str = 'short', *, placed=(b'',), box: bytes = b'/BBox [0 0 612 792] ', resources: bool = True,
+                inside: bool = False, then: bool = False, lines: int = 5) -> bytes:
+    """A page of ``lines`` typed lines and, after them, a form that holds a scan of the page with a scanner's hidden text
+    over it and cannot be read (release 5.2, R52-5): pypdf leaves the form out and reads the page on. ``kind``: 'short'
+    (its stream's filter by the short name /Fl, which PDF keeps for inline images: pypdf read it until its version 7),
+    'unknown' (a filter there is none of), 'cut' (an inline image cut off after ID), 'font' (its font's map to Unicode
+    writes 65,536 characters one by one, past the limit of pypdf 7), 'dictionary' (a form that is no stream), or 'read'
+    (the control: nothing wrong). ``placed``: what stands before each painting of it (a cm, a clip); ``box``: its /BBox; ``resources``: whether it names its own
+    (else the page's are its); ``inside``: painted by another form, which can be read; ``then``: a form as large as the
+    page, which can be read, is painted after it."""
+    font = b'/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 8 0 R >> >>'
+    both = (b'<< /XObject << /Im1 7 0 R /Fm1 5 0 R /Fm2 6 0 R /Fm3 9 0 R >> ' +
+            (font if kind == 'font' else HELVETICA) + b' >>')
+    content = b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + typed_ops(40, mode=3)
+    if kind == 'cut':
+        content += b' BI /W 4 /H 4 /BPC 8 /CS /G ID \x00\x01'
+    dictionary = b'/Type /XObject /Subtype /Form ' + box + (b'/Resources ' + both if resources else b'')
+    named = {'short': b' /Filter /Fl', 'unknown': b' /Filter /NoSuchDecode'}.get(kind, b' /Filter /FlateDecode')
+    paints = b' '.join(b'q ' + before + (b' /Fm2' if inside else b' /Fm1') + b' Do Q' for before in placed)
+    paints += b' q /Fm3 Do Q' if then else b''
+    codes = b''.join(b'<%04X> <%04X>\r\n' % (code, code) for code in range(65536))
+    return one_page(typed_ops(lines) + b' ' + paints, both.replace(font, HELVETICA), objects={
+        5: (b'<< ' + dictionary + b' >>' if kind == 'dictionary' else
+            stream(dictionary + named, zlib.compress(content))),
+        6: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources ' + both, b'q /Fm1 Do Q'),
+        7: gray_image(1700, 2200),
+        8: stream(b'/Filter /FlateDecode', zlib.compress(
+            b'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 65536 beginbfchar\n' + codes +
+            b'endbfchar endcmap')),
+        9: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources ' + both, b'9 9 m 99 99 l S')})
 
 
 def cyclic_forms() -> bytes:

@@ -2028,20 +2028,39 @@ class PinTests(SimpleTestCase):
                        if line.startswith('pypdf==')] for name in ('cpt-studio', 'rebuild')}
         self.assertEqual(pins, {'cpt-studio': ['pypdf==7.4.2'], 'rebuild': ['pypdf==6.21.4']})
         documents = top / 'rebuild' / 'documents'
-        limits = (documents / 'sandbox.py').read_text(encoding='utf-8')
-        self.assertIn('resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)', limits)
-        self.assertIn('resource.setrlimit(resource.RLIMIT_CPU, (12, 12))', limits)
-        worker = (documents / 'worker.py').read_text(encoding='utf-8')
-        self.assertLess(worker.index('        isolate(workspace)'), worker.index('process(workspace, request)'))
-        readers = []
-        for where, folders, names in os.walk(top / 'rebuild'):
-            folders[:] = [name for name in folders if name not in {'.venv', 'node_modules', '__pycache__', '.runtime'}]
-            readers += [path.relative_to(top / 'rebuild').as_posix() for path in (Path(where) / name for name in names)
-                        if path.suffix == '.py' and 'test' not in path.name
-                        and re.search(r'\bPdfReader\(', path.read_text(encoding='utf-8', errors='replace'))]
-        # the engine's; the two operator tools read PDFs they made themselves
-        self.assertEqual(sorted(readers), ['documents/engine.py', 'documents/qualification.py',
-                                           'ops/rebuild_dependency_stage.py'])
+        # whole lines, indentation and all, and where they stand: the two limits are the first thing isolate() does, so
+        # one commented out, one under a condition and a return before them all fail here
+        sandbox = (documents / 'sandbox.py').read_text(encoding='utf-8').splitlines()
+        first = sandbox.index('def isolate(workspace):') + 1
+        self.assertEqual(sandbox[first:first + 2],
+                         ['    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)',
+                          '    resource.setrlimit(resource.RLIMIT_CPU, (12, 12))'])
+        # isolate() is the first thing the child does, under no condition; when it fails the child ends (the line left
+        # out prints why), and the one process() of the file comes after it
+        worker = (documents / 'worker.py').read_text(encoding='utf-8').splitlines()
+        first = worker.index('def main():') + 1
+        self.assertEqual(worker[first:first + 4] + worker[first + 5:first + 6],
+                         ['    workspace = Path(sys.argv[1]).resolve()', '    try:', '        isolate(workspace)',
+                          '    except Exception:', '        return'])
+        runs = [number for number, line in enumerate(worker) if 'process(' in line]
+        self.assertEqual([worker[number] for number in runs], ['        result = process(workspace, request)'])
+        self.assertGreater(runs[0], first + 5)
+        # whatever opens a PDF: pypdf's reader and writer, the engine's own two functions, and the engine's process()
+        opens = re.compile(r'\b(?:PdfReader|PdfWriter|pdf_inspect|pdf_check)\b|\bengine(?:\.| import\b.*\b)process\b')
+        named = []
+        for where, folders, names in os.walk(top / 'rebuild'):  # but the tests: the folders tests/ and the test_*.py
+            folders[:] = [name for name in folders
+                          if name not in {'.venv', 'node_modules', '__pycache__', '.runtime', 'tests'}]
+            named += [path.relative_to(top / 'rebuild').as_posix() for path in (Path(where) / name for name in names)
+                      if path.suffix == '.py' and not path.name.startswith('test_')
+                      and opens.search(path.read_text(encoding='utf-8', errors='replace'))]
+        self.assertEqual(sorted(named), [
+            'documents/engine.py',  # the one reader of an uploaded PDF
+            'documents/pdf_raw.py',  # the engine's scan of the raw bytes: names pdf_inspect in a comment
+            'documents/qualification.py',  # an operator's tool: reads the PDFs it made itself
+            'documents/tests.py',  # tests
+            'documents/worker.py',  # the bounded child: runs the engine's process() after isolate()
+            'ops/rebuild_dependency_stage.py'])  # an operator's tool: reads one blank page it wrote itself
 
 
 class PageCheckTests(SimpleTestCase):

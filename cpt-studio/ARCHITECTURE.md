@@ -439,8 +439,12 @@ covering picture's sharpest opaque image or stencil mask under 150 dpi), `sidewa
 upright; `/Rotate` alone never warns, nor does turned text in a band), `form_fields` (widgets), and the document's
 `xfa`. Every ambiguity resolves to a warning (D983): the visitor follows clipping paths as their bounding boxes (a
 picture covers and hides within that box - more than it shows under a turned or curved clip, never dropped), see-through
-images (they cover, never hide) and forms pypdf never reads (it walks them itself, skipping one it cannot decode and,
-past pypdf's own 5,000, any further one, as pypdf does). A record another release made reads as not checked. It is
+images (they cover, never hide) and forms pypdf never reads (it walks them itself; past pypdf's own 5,000 it skips any
+further one, as pypdf does). A form that cannot be read is left out, as pypdf leaves one out with a line in its log
+alone, while the boxes such forms may paint in come to under a quarter of the page together (a logo, a stamp); from
+there on the page is unread. So is a page that names an object of a damaged object stream, or whose contents are no
+stream: from its version 7.2.0 pypdf reads such a page as an empty one, without an error (release 5.2, R52-5). An unread
+page is said to be one, never "checked". A record another release made reads as not checked. It is
 computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
 child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
 the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most `turn_wait_seconds()`: one child's 50 s turn
@@ -1109,7 +1113,9 @@ D568, after the second independent refutation found the text reads blind to what
 or date forms reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage
 (`bulk.stage_date`): read A (`dates.DATE_READER`) - the PDF with citations, asked for this encounter's date and the
 note's words that state it; its guard (`dates.verify`): a real date from 2000 to tomorrow UTC, its quote really the
-document's text (the PDF's own text, read by pypdf in a bounded child of the worker, or a passage the API cited), never
+document's text (the PDF's own text, read by pypdf in a bounded child of the worker - with a line break where the
+position moved after a text object's last words, for from its version 7.2.0 pypdf may join them to what the page draws
+next and make a date the note never states: release 5.2, R52-6 - or a passage the API cited), never
 starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
 (no citations: the API renders each page, so Form XObject headers and footers, rotated and scanned pages and filled form
 fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
