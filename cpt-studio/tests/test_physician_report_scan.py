@@ -26,7 +26,7 @@ QUOTE = 'Dr. Claude Example removed the polyp with a cold snare'  # the document
 
 def flat(data: bytes) -> str:
     """The PDF's text, every page, white space squeezed."""
-    return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+    return r.pdf_words(data)
 
 
 @override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))  # C5: layout cases, not limits

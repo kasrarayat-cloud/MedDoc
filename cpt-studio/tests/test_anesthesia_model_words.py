@@ -34,7 +34,6 @@ from datetime import date
 from pathlib import Path
 
 from django.test import Client, override_settings
-from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from studio import customer, jobs, models, record_bundle
@@ -90,10 +89,9 @@ def text_of(name, data: bytes) -> str:
     synthetic upload (tests/support/coding.PDF_BYTES, no PDF a reader opens) as its bytes say."""
     if name.endswith('.pdf'):
         try:
-            pages = PdfReader(io.BytesIO(data)).pages
+            return r.pdf_words(data)
         except PdfReadError:
             return data.decode('utf-8', errors='replace')
-        return ' '.join(' '.join(page.extract_text() or '' for page in pages).split())
     if name.endswith('.xlsx'):
         with zipfile.ZipFile(io.BytesIO(data)) as book:
             return ' '.join(book.read(part).decode('utf-8') for part in book.namelist() if part.endswith('.xml'))

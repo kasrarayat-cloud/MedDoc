@@ -393,12 +393,23 @@ def _resolved(value):
     return value.get_object() if hasattr(value, 'get_object') else value
 
 
+def drawn(page) -> str:
+    """A page's text, each text object the page draws on a line of its own. pypdf's plain text puts two of one printed
+    line together, since 7.2.0 often with nothing between them ("CPT® coding summaryThe codes"): a word at such a seam
+    is no whole word any more, and a pattern that asks for one passes over it. The suite reads our PDFs through this
+    too (tests/support/rounds.py pdf_pages)."""
+    parts = []
+    page.extract_text(visitor_text=lambda text, *_: parts.append(text),
+                      visitor_operand_after=lambda operator, *_: parts.append('\n') if operator == b'BT' else None)
+    return '\n'.join(line for line in (part.strip(' ') for part in ''.join(parts).split('\n')) if line)
+
+
 def read_pdf(body: bytes) -> PdfReading:
     """The text of each page of a PDF and its document information values, read by pypdf in its strict mode (a file it
     would have to repair is not read). Unreadable when pypdf is missing, when it cannot read the body, when the PDF has
     no page or a page gives no visible text (visible), or when it holds what this scan does not read
     (UNREAD_IN_CATALOG - page labels among them -, UNREAD_ON_PAGE, an image or form object). The pages are returned as
-    pypdf extracted them; scan_pdf reads them as a reader sees them."""
+    pypdf extracted them, a line for each text object (drawn); scan_pdf reads them as a reader sees them."""
     try:
         from pypdf import PdfReader  # imported only here: the rest of this tool is stdlib only
     except ImportError:
@@ -420,7 +431,7 @@ def read_pdf(body: bytes) -> PdfReading:
                 unread.append(f'an image or form object on page {number}')
             unread += [f'the resource {key} of page {number}'
                        for key in sorted(set(resources) - READ_IN_RESOURCES - {'/XObject'})]
-            pages.append(page.extract_text() or '')
+            pages.append(drawn(page))
         info = reader.metadata or {}
         metadata = {str(key).lstrip('/'): str(info[key]) for key in info}
     except Exception as exc:  # noqa: BLE001 - whatever pypdf raises, the file was not read

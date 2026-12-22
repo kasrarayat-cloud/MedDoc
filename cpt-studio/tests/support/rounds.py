@@ -47,6 +47,19 @@ def scan_customer():
     return sys.modules[name]
 
 
+def pdf_pages(data: bytes) -> list:
+    """Each page's text of a PDF we made, as the shipped scan reads one (ops/scan_customer.py drawn): each text object on
+    a line of its own, so a test names a row's words however pypdf's plain text puts the row's objects together (since
+    7.2.0 "01 45385CPT® suggestion")."""
+    from pypdf import PdfReader  # a dev requirement, as for every test that reads a PDF
+    return [scan_customer().drawn(page) for page in PdfReader(io.BytesIO(data)).pages]
+
+
+def pdf_words(data: bytes) -> str:
+    """pdf_pages as one line: every page, joined, white space squeezed to single spaces."""
+    return ' '.join(' '.join(pdf_pages(data)).split())
+
+
 def denylist():
     return json.loads((ROOT / 'ops' / 'verification' / 'customer-denylist.json').read_text(encoding='utf-8'))
 
@@ -325,16 +338,15 @@ class CustomerCase:
 
     def report_text(self, encounter, kind, user=None):
         """Make the PDF report through the API, naming the round the page shows (FIX-SPEC-2 section 5), download it and
-        return its text as pypdf reads it: every page, joined, white space squeezed to single spaces. The PDF is the only
+        return its text (pdf_words): every page, joined, white space squeezed to single spaces. The PDF is the only
         report made since 2026-11-21 (the TXT and CSV exports it replaced were plain text)."""
-        from pypdf import PdfReader  # a dev requirement, as for every test that reads a PDF
         client = self.client_for(user or self.reviewer)
         shown = client.get(f'/api/encounters/{encounter.pk}').json().get('round') or {}
         made = client.post(f'/api/encounters/{encounter.pk}/reports', data=json.dumps(
             {'kind': kind, 'fmt': 'pdf', 'round': shown.get('number')}), content_type='application/json')
         assert made.status_code == 201, made.content
         data = client.get(made.json()['download_url']).content
-        return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+        return pdf_words(data)
 
     def encounter(self, *, user=None, title='Synthetic colonoscopy note', service_date='2026-11-02',
                   insurance='medicare', pdf=True):

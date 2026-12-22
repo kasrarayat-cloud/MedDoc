@@ -649,10 +649,12 @@ class ContainmentTests(SimpleTestCase):
         self.assertEqual(len(logs.output), 1)
 
     def test_pypdf_is_pinned_at_the_version_the_visitor_was_written_against(self):
-        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.in').read_text().splitlines())
-        self.assertIn('pypdf==6.21.4', (ROOT / 'requirements.txt').read_text())
+        # written on 6.21.4; 7.4.2 (release 5.2, CVE-2026-150312) gave the same facts on 615 of 616 PDFs that are not built
+        # to break a reader, and on the 616th (a 48-bit key) says encrypted where 6.21.4 could not read it
+        self.assertIn('pypdf==7.4.2', (ROOT / 'requirements.in').read_text().splitlines())
+        self.assertIn('pypdf==7.4.2', (ROOT / 'requirements.txt').read_text())
         import pypdf
-        self.assertEqual(pypdf.__version__, '6.21.4')
+        self.assertEqual(pypdf.__version__, '7.4.2')
 
 
 def telling(data, soft_seconds):

@@ -37,7 +37,6 @@ from pathlib import Path
 from unittest import mock
 
 from django.test import TestCase, override_settings
-from pypdf import PdfReader
 
 from studio import customer, decisions, jobs, models, record_bundle, state
 from studio.fable import client as fable_client
@@ -81,7 +80,7 @@ STEP_WORDS = ('found in the document', 'typed or chosen', 'between passages', 'd
 
 def text_of(data: bytes) -> str:
     """A PDF's text, every page, white space squeezed (as tests/test_physician_report_r3.py reads it)."""
-    return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+    return r.pdf_words(data)
 
 
 def step_words(text: str) -> list:

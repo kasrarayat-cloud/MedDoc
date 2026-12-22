@@ -31,7 +31,6 @@ from django.db import DatabaseError, connection, transaction
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
-from pypdf import PdfReader
 
 from studio import customer, decisions, exports, jobs, models, operator, record_bundle, state
 from studio.fable import client as fable_client
@@ -1194,7 +1193,7 @@ class HcpcsShapedLineTests(TestCase):
         self.assertIn(made.status_code, (200, 201), made.content[:300])
         got = client.get(made.json()['download_url'])
         self.assertEqual(got.status_code, 200)
-        return flat(' '.join((page.extract_text() or '') for page in PdfReader(io.BytesIO(got.content)).pages))
+        return flat(' '.join(r.pdf_pages(got.content)))
 
     def test_a_hcpcs_line_that_also_reads_as_an_icd10cm_code_is_never_said_to_be_no_hcpcs_code(self):
         import zipfile
@@ -1322,7 +1321,7 @@ class MemberViewTests(TestCase):
         made = self.post(enc, user, 'reports', {'kind': kind, 'fmt': 'pdf', 'round': state.latest_round(enc).number})
         self.assertEqual(made.status_code, 201, made.content[:300])
         data = self.client_of(user).get(made.json()['download_url']).content
-        return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+        return r.pdf_words(data)
 
     def record(self, enc, user):
         membership = models.Membership.objects.select_related('workspace', 'workspace__category').get(

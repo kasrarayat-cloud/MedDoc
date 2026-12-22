@@ -1992,14 +1992,15 @@ class PinTests(SimpleTestCase):
     def test_the_one_advisory_the_audits_set_aside_is_in_a_part_of_pillow_nothing_imports(self):
         # D1266: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, published 2026-12-22 during release 4.9's own CI run): the integer
         # divide and modulo of ImageMath crash in every Pillow before 13.1.0, which is not released. Both dependency audits
-        # set that one advisory aside while Pillow is pinned at 13.0.0 and no source reaches ImageMath: a newer pin, a
-        # second exception or a use of it fails here
+        # set that advisory aside while Pillow is pinned at 13.0.0 and no source reaches ImageMath: a newer pin, another
+        # exception or a use of it fails here (the rebuild's audit has one more, pypdf's: the next test)
         top = Path(settings.BASE_DIR).parent
         libraries = [Path(found.origin).parent for found in map(importlib.util.find_spec, ('PIL', 'pillow_heif', 'reportlab')) if found]
-        for name in ('scripts/ci/verify-cpt-studio.sh', '.github/workflows/test.yml'):
+        for name, aside in (('scripts/ci/verify-cpt-studio.sh', ['CVE-2026-137940']),
+                            ('.github/workflows/test.yml', ['CVE-2026-137940', 'CVE-2026-150312'])):
             audits = [line for line in (top / name).read_text(encoding='utf-8').splitlines() if '-m pip_audit' in line]
             self.assertEqual(len(audits), 1, name)
-            self.assertEqual(re.findall(r'--ignore-vuln[ =](\S+)', audits[0]), ['CVE-2026-137940'], name)
+            self.assertEqual(re.findall(r'--ignore-vuln[ =](\S+)', audits[0]), aside, name)
         for name in ('cpt-studio/requirements.txt', 'rebuild/requirements.txt'):
             pins = [line for line in (top / name).read_text(encoding='utf-8').splitlines() if line.startswith('pillow==')]
             self.assertEqual(pins, ['pillow==13.0.0'], name)
@@ -2016,6 +2017,31 @@ class PinTests(SimpleTestCase):
                             reach.append(path)
         self.assertGreater(read, 300)
         self.assertEqual(reach, [Path(__file__).resolve(), libraries[0] / 'ImageMath.py'])
+
+    def test_the_pypdf_advisory_the_rebuilds_audit_sets_aside_meets_a_bounded_child(self):
+        # CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, published 2026-12-22 during release 5.2's own CI run): a crafted PDF makes
+        # pypdf before 7.2.0 take much memory. CPT Studio pins a later one. The rebuild stays at 6.21.4, whose reading
+        # documents/engine.py was proved on, and reads an uploaded PDF there alone, which documents/worker.py runs after
+        # isolate(): the exception goes with that pin, and a wider limit or another reader of PDFs fails here
+        top = Path(settings.BASE_DIR).parent
+        pins = {name: [line for line in (top / name / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+                       if line.startswith('pypdf==')] for name in ('cpt-studio', 'rebuild')}
+        self.assertEqual(pins, {'cpt-studio': ['pypdf==7.4.2'], 'rebuild': ['pypdf==6.21.4']})
+        documents = top / 'rebuild' / 'documents'
+        limits = (documents / 'sandbox.py').read_text(encoding='utf-8')
+        self.assertIn('resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)', limits)
+        self.assertIn('resource.setrlimit(resource.RLIMIT_CPU, (12, 12))', limits)
+        worker = (documents / 'worker.py').read_text(encoding='utf-8')
+        self.assertLess(worker.index('        isolate(workspace)'), worker.index('process(workspace, request)'))
+        readers = []
+        for where, folders, names in os.walk(top / 'rebuild'):
+            folders[:] = [name for name in folders if name not in {'.venv', 'node_modules', '__pycache__', '.runtime'}]
+            readers += [path.relative_to(top / 'rebuild').as_posix() for path in (Path(where) / name for name in names)
+                        if path.suffix == '.py' and 'test' not in path.name
+                        and re.search(r'\bPdfReader\(', path.read_text(encoding='utf-8', errors='replace'))]
+        # the engine's; the two operator tools read PDFs they made themselves
+        self.assertEqual(sorted(readers), ['documents/engine.py', 'documents/qualification.py',
+                                           'ops/rebuild_dependency_stage.py'])
 
 
 class PageCheckTests(SimpleTestCase):
