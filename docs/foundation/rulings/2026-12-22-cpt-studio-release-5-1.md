@@ -1,7 +1,7 @@
 # CPT Studio - release 5.1: the right words shown, checked and marked on scanned pages - 2026-12-22
 
 Recorded by the receiving session (6407a8c0) per AGENTS.md. The working record is the lead's decision log (D1277, D1278,
-D1281, D1289). Every document named here is synthetic; the live finding was made from page numbers, kinds, counts and
+D1281, D1289 to D1291). Every document named here is synthetic; the live finding was made from page numbers, kinds, counts and
 lengths, with no document's words opened.
 
 ## The owner's messages, verbatim (2026-12-22)
@@ -71,3 +71,15 @@ its narrow boxes, R51-6's second look at a partly read file and its note's words
 - A page the reader passes over without an error counts as looked at.
 - A scan whose coding stopped at its second reading before the install is asked once more after it.
 - A PDF report stored before the install is made again when it is next asked for on its own, not inside a record bundle.
+
+## What the paid check showed, before the merge
+
+D1281's rule was written before anything was sent; the check ran on 2026-12-22 at 12:05Z for $0.19. Four made-up documents (a
+fax-like scan, words drawn as shapes, a tilted and noisy scan with a table, one page turned and one scanned sideways), ten
+quotes each, one send a document on `claude-opus-5-6`, by the request the app itself builds:
+
+- all 40 answers were right: the 32 quotes that stand on their page were found, and the eight with one fact changed were not;
+- all 32 places lay on their quote's own lines, the farthest about a tenth of a line off; the boxes were also looked at, drawn
+  on the pages.
+
+One run each. Handwriting, crowded tables, very small print and photographs were not tried.
