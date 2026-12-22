@@ -30,7 +30,10 @@ const fixture = '<!doctype html><iframe name="pending-save" title="Offline trans
       form.addEventListener('submit', event => event.preventDefault(), {once:true});
     });
     await page.locator('button[type=submit]').click();
-    await page.waitForTimeout(20);
+    // The guard lets go in a zero-delay task of its own. Wait for that task, not for a fixed 20 ms: a busy machine
+    // serves it later, and the check then failed on a page that was right (CI run 50956563072, 2026-12-22).
+    const released = () => page.waitForFunction(() => !document.querySelector('form').hasAttribute('data-submitting'), null, {timeout:5000});
+    await released();
     assert.equal(await page.locator('form').getAttribute('data-submitting'), null);
     assert.equal(await page.locator('button[type=submit]').textContent(), 'Save');
     assert.equal(posts, 0);
@@ -40,7 +43,7 @@ const fixture = '<!doctype html><iframe name="pending-save" title="Offline trans
       event.preventDefault(); document.querySelector('button[type=submit]').textContent = 'Other transport';
     }, {once:true}));
     await page.locator('button[type=submit]').click();
-    await page.waitForTimeout(20);
+    await released();
     assert.equal(await page.locator('button[type=submit]').textContent(), 'Other transport');
     await page.evaluate(() => {
       document.querySelector('button[type=submit]').textContent = 'Save';
