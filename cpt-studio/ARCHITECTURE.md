@@ -473,7 +473,8 @@ for this code were not matched to the file word for word. Compare them with the 
 known and no more, the lead's D995: no code searches the file for a quote, and the
 quotes' pages are the coding review's own). A scan with no text layer carries no citation, so a line quoted only from
 such a page a rule missed is noted all the same; a line with at least one citation never takes the note, whatever its
-pages. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
+pages (since release 5.1 a citation on a page the check calls a picture or drawn text is none: below). Where the check
+flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
 no page of the file may come from, the one note says both, "matched to the file word for word" once. A cited line is
 noted only where every
 citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
@@ -510,6 +511,23 @@ rewrote shows no reading on any surface, and the PDF report prints none after a 
 printed (`physician_report.said`): the words shown are not the words read (the lead's D1095, R47B-CLIN-1). Since the
 owner's rule of 2026-12-19 (section 5.10) a quote that is the document's own text, verbatim, is never rewritten, so it
 keeps its reading; a line with a quote still rewritten shows none, as before.
+
+Release 5.1 (quotes and marks on scanned pages; R51-1 to R51-3). A scan whose file also holds one line of text - a fax
+header - gave every code that line as its quote: the coder reads the page images, but the API can cite only what the
+file holds. So `customer.citations_index`, the one reader of a round's citations for every surface and for the quote
+check, leaves a citation on a page the round's page check calls a picture or drawn text (`pagecheck.no_text_pages`)
+out of its line: a line with no other citation is uncited - its own quotes shown, its pages read again - and one also
+cited on another page keeps that citation and stays cited (a known limit). Such a citation is filed under `_document`,
+as one no line's section holds is: no line's quote, but still words the file holds, so a quote of them is verbatim as
+before (section 5.10). The stored `citations` never change, and nothing is left out with no page check, one that did
+not run, or a citation with no page. A PDF's state marks a round with one left out (`customer.LEFT_OUT_MARK`), so a PDF
+stored before is made again once. The quote check also asks where each quote is: "box", whole thousandths of the page
+as it is shown, read by `studio.fable.quotecheck.place` - at most half the page tall, else no place - and kept as
+`page_reading.places` beside the answers (`'v'` stays 1; an earlier record has none), served as `page_note.places` for
+the viewer to mark. A place decides nothing: it is read apart from the answers and after the hold, and no status,
+sentence, report, report's mark or audit row changes with one; the console counts places and prints none. The
+instruction's new words make the check another request, so a reading paid for before is not reused: a later pass of its
+round sends it once more.
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line

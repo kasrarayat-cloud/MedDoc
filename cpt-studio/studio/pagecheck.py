@@ -111,6 +111,12 @@ Release 4.7 (the owner's D1071; R47-3, R47-6): "never by a model" stays true of 
 the warnings. The quote check (studio.quotecheck) is a separate, named result: a second reading of the page image, by
 Fable, of the quotes of a line reads_again names, kept in the line's stored row and never in page_facts. Its words are
 built here too (READ_WORDS and the notes below reads_again), and none calls it a match with the file.
+
+Release 5.1 (the lead's R51-1): "a scan carries no citation" (D967) holds only for a scan with no text at all. A fax
+line at a scan's edge, or a stamp on it, is text the file holds, so the API can cite it - and nothing else there: on a
+3-page scan with one such line, every citation of every code was that line. So a citation on a page with no
+machine-readable text is not the document's words for a line: studio.customer.citations_index leaves it out of its
+line (no_text_pages), and a line with no other citation is an uncited one everywhere above.
 """
 from __future__ import annotations
 
@@ -757,6 +763,16 @@ def report_mark(stored, lines=None) -> Optional[str]:
 
 # --- release 4.7: the lines read again from the page images (the owner's D1071; R47-3) ---------------------------------
 
+def no_text_pages(stored) -> frozenset:
+    """The pages a check that ran calls a page with no machine-readable text (NO_TEXT_KINDS: a picture, sure or maybe,
+    or drawn text); none with no check, or one that did not run. The one reading of that fact: reads_again reads it,
+    and studio.customer.citations_index (release 5.1, R51-1)."""
+    found = readable(stored)
+    if found is None or not found['ok']:
+        return frozenset()
+    return frozenset(n for n, facts in found['page'].items() if set(facts['kinds']) & set(NO_TEXT_KINDS))
+
+
 def reads_again(stored, quotes, cited: bool) -> bool:
     """Release 4.7 (R47-3): whether a line's quotes are read again from the page images (studio.quotecheck) - the one
     predicate the quote check's step (studio.quotecheck.in_check) and every surface (studio.customer.page_note) read.
@@ -768,13 +784,8 @@ def reads_again(stored, quotes, cited: bool) -> bool:
     nor a line one of whose quotes names no page of the file (NOTE_POSSIBLE's)."""
     if cited or not isinstance(quotes, (list, tuple)) or not quotes:
         return False
-    found = readable(stored)
-    if found is None or not found['ok']:
-        return False
-    numbers = [item.get('page') if isinstance(item, dict) else None for item in quotes]
-    if not all(_page_number(n) is not None and n <= found['pages'] for n in numbers):
-        return False
-    return all(n in found['page'] and bool(set(found['page'][n]['kinds']) & set(NO_TEXT_KINDS)) for n in numbers)
+    blank = no_text_pages(stored)  # pages of the file, each
+    return all(_page_number(item.get('page') if isinstance(item, dict) else None) in blank for item in quotes)
 
 # --- release 4.7: the second reading of the page image (the owner's D1071; R47-3, R47-6) -------------------------------
 # A line whose quotes come from pages with no machine-readable text only (reads_again) is read again, by Fable, from

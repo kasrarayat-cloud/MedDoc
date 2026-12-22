@@ -13,7 +13,9 @@ Which lines (R47-3): a code line, or with ICD-10 on a diagnosis, whose status a 
 needs_review: studio.decisions.DECIDABLE) and whose quotes studio.pagecheck.reads_again reads again - uncited, the page
 check ran, every quote names a page of the file and every such page is a picture or drawn text. One predicate: the step
 reads it here (in_check) and every surface reads it through studio.customer.page_note, over the same quotes and the same
-citations. A needs_answer line is checked in the round that makes it decidable; a not_supported one never is.
+citations - since release 5.1 (R51-1) without those on such a page (studio.customer.citations_index), so a scan whose one
+fax line the API cited is read again as a scan with no text is. A needs_answer line is checked in the round that makes it
+decidable; a not_supported one never is.
 
 The send: one request a pass (studio.fable.quotecheck.request), sent by studio.jobs._send - the member's Stop, the holds,
 the free count audited first, the document's ceiling at its own send (R47-5: its purpose, 'quote_check', is in no
@@ -32,6 +34,11 @@ to needs_review - a refused, failed, unknown, unread or capped reading holds it 
 not its code, units, modifiers, evidence, reason, question, second check, listing or reference, and no studio_reason is
 written. The round is never failed, cancelled or queued again because of the check: a refusal (QuoteCheckSkipped), a
 Stop (StageCancelled), no free slot (Requeue) and any other exception (logged by its class alone) only end the step.
+
+The place (release 5.1: R51-2, R51-3): the same reading says where it found each quote, and page_reading then also has
+'places' - one box or None per item of its evidence (studio.fable.quotecheck.place) - only when at least one is a place;
+'v' stays 1 and every reader takes a record without the key. It decides nothing: not an answer, a hold, a status or a
+word of any note, report or audit row. The viewer marks it (studio.customer.page_note's 'places').
 
 The audit (R47-5): _send's provider events with purpose 'quote_check', and one step event, quotes.checked - ids, counts
 and fixed words only ("Events carry ids and counts, never note text"). The switch is settings.QUOTE_CHECK, off by
@@ -120,39 +127,41 @@ def _run_why(run) -> str:
 
 
 def _reading(job, round_, document, coder, sent) -> tuple:
-    """({id: answer word}, why) of the one request about ``sent``: a kept run of it reused, a kept run that may have
-    been billed never sent again, else - unless the worker is stopping - one send through studio.jobs._send."""
+    """({id: answer word}, why, {id: place}) of the one request about ``sent``: a kept run of it reused, a kept run that
+    may have been billed never sent again, else - unless the worker is stopping - one send through studio.jobs._send."""
     request = fable_quotecheck.request(document, sent=sent, effort=settings.QUOTE_CHECK_EFFORT,
                                        model=jobs.round_model(round_, 'MODEL_QUOTE_CHECK'))
     kept = jobs.kept_check(round_, PURPOSE, request)
     if kept is not None and kept.state == Run.SUCCEEDED:
         run = kept
     elif kept is not None and jobs.never_again(kept):
-        return {}, _run_why(kept)
+        return {}, _run_why(kept), {}
     else:
         if jobs.worker_stopping():  # D-X-57: a parked worker never starts the check's send
-            return {}, STOPPING
+            return {}, STOPPING, {}
         try:
             run = jobs._send(job, round_, PURPOSE, request, coder, refused=_refused)
         except QuoteCheckSkipped as exc:
-            return {}, exc.kind
+            return {}, exc.kind, {}
         except jobs.StageCancelled:
-            return {}, STOPPED
+            return {}, STOPPED, {}
         except jobs.Requeue:  # no free slot: the round's coding is finished, never queued again for the check (D-F-49)
-            return {}, BUSY
+            return {}, BUSY, {}
     if run.state != Run.SUCCEEDED:
-        return {}, _run_why(run)
+        return {}, _run_why(run), {}
     try:
         message = jobs.stored_message(run)
     except ValueError:
-        return {}, UNREADABLE
-    return fable_quotecheck.read_reply(message, [item['id'] for item in sent])
+        return {}, UNREADABLE, {}
+    answers, why = fable_quotecheck.read_reply(message, [item['id'] for item in sent])
+    return answers, why, fable_quotecheck.read_places(message, answers)
 
 
-def _attached(row, answers: dict, why: str) -> dict:
+def _attached(row, answers: dict, why: str, places: dict) -> dict:
     """``row`` with its reading: one answer word per evidence item (None for a blank quote; not_read for every quote when
     the reading was not made), and - a ready line whose quotes were not every one read on its page - needs_review, held.
-    Nothing else of the row changes."""
+    Release 5.1: with 'places', one box or None per evidence item, when a quote of the line has one in ``places`` -
+    read after the hold, which never sees them (R51-3). Nothing else of the row changes."""
     evidence = row.get('evidence') if isinstance(row.get('evidence'), list) else []
     per_item = [None] * len(evidence)
     for position, text, page in _quotes(row):
@@ -164,6 +173,9 @@ def _attached(row, answers: dict, why: str) -> dict:
     out = {**row, KEY: {'v': VERSION, 'quotes': per_item, 'why': why, 'held': held}}
     if held:
         out['status'] = NEEDS_REVIEW
+    found = {position: places.get(fable_quotecheck.key(text, page)) for position, text, page in _quotes(row)}
+    if any(found.values()):
+        out[KEY]['places'] = [found.get(position) for position in range(len(evidence))]
     return out
 
 
@@ -180,7 +192,7 @@ def step(job, round_, document, coder, combined: dict, found: dict, citations) -
         readable = pagecheck.readable(page_facts)
         if readable is None or not readable['ok']:
             return combined, found  # a text file, a paste, no page check, or one that did not run: release 4.6's notes
-        index = customer.citations_index(citations)
+        index = customer.citations_index(citations, page_facts)  # R51-1: none on a page with no text of its own
         codes = list(combined.get('codes') or [])
         diagnoses = list(found.get('diagnoses') or []) if isinstance(found, dict) else []
         chosen = [(name, position) for name, rows in (('codes', codes), ('diagnoses', diagnoses))
@@ -193,18 +205,19 @@ def step(job, round_, document, coder, combined: dict, found: dict, citations) -
     rows = {'codes': codes, 'diagnoses': diagnoses}
     quotes = [(text, page) for name, position in chosen for _at, text, page in _quotes(rows[name][position])]
     sent, ids = fable_quotecheck.items(quotes)
-    answers, why = {}, UNSENT
+    answers, why, places = {}, UNSENT, {}
     if sent:
         try:
-            given, why = _reading(job, round_, document, coder, sent)
+            given, why, boxes = _reading(job, round_, document, coder, sent)
         except Exception as exc:  # noqa: BLE001 - logged; every line in the check not read, the ready ones held
             log.error('the quote check failed unexpectedly for round %s (%s)', round_.pk, type(exc).__name__)
-            given, why = {}, ERROR
-        if not why:  # {quote's key: its answer}; a key not sent reads not_read
+            given, why, boxes = {}, ERROR, {}
+        if not why:  # {quote's key: its answer}; a key not sent reads not_read, and has no place
             answers = {quote: given.get(ident, fable_quotecheck.NOT_READ) if ident else fable_quotecheck.NOT_READ
                        for quote, ident in ids.items()}
+            places = {quote: boxes[ident] for quote, ident in ids.items() if ident in boxes}
     for name, position in chosen:
-        rows[name][position] = _attached(rows[name][position], answers, why)
+        rows[name][position] = _attached(rows[name][position], answers, why, places)
     _audit(job, round_, chosen, rows, ids, answers, why)
     return ({**combined, 'codes': rows['codes']},
             {**found, 'diagnoses': rows['diagnoses']} if isinstance(found, dict) and 'diagnoses' in found else found)
@@ -227,7 +240,8 @@ def _audit(job, round_, chosen, rows, ids, answers, why):
 # --- what a surface reads back -----------------------------------------------------------------------------------------
 
 def reading_of(row):
-    """The stored reading of ``row`` ({v, quotes, why, held}), or None for a row that carries none."""
+    """The stored reading of ``row`` ({v, quotes, why, held}, and places when it has one), or None for a row that
+    carries none."""
     reading = row.get(KEY) if isinstance(row, dict) else None
     return reading if isinstance(reading, dict) else None
 
@@ -243,8 +257,9 @@ def runs_of(encounter) -> list:
 def card(round_, *, content: bool):
     """The round card's "Quote check" (ops_encounter.html), from the round's own stored rows - no statement: with the
     content closed, fixed words and counts only (how many lines were read and held, how many of their quotes took each
-    answer, why the reading was not made); with it open (``content``), each line's reading - its line, status and each
-    quote's answer word - never a quote's words. None when no line of the round carries a reading."""
+    answer and, release 5.1, have a place, why the reading was not made); with it open (``content``), each line's
+    reading - its line, status, each quote's answer word and how many have a place - never a quote's words nor a box.
+    None when no line of the round carries a reading."""
     lines = []
     for name in ('codes', 'diagnoses'):
         stored = getattr(round_, name, None)
@@ -252,16 +267,19 @@ def card(round_, *, content: bool):
             reading = reading_of(row)
             if reading is not None:
                 quotes = reading.get('quotes') if isinstance(reading.get('quotes'), list) else []
+                boxes = reading.get('places') if isinstance(reading.get('places'), list) else []
                 lines.append({'line': row.get('line') if isinstance(row.get('line'), str) else '',
                               'status': row.get('status') if isinstance(row.get('status'), str) else '',
                               'held': reading.get('held') is True,
                               'why': reading.get('why') if isinstance(reading.get('why'), str) else '',
                               'answers': [answer if answer in fable_quotecheck.READINGS else fable_quotecheck.NOT_READ
-                                          for answer in quotes if answer is not None]})
+                                          for answer in quotes if answer is not None],
+                              'places': sum(1 for box in boxes if fable_quotecheck.place(box) is not None)})
     if not lines:
         return None
     every = [answer for line in lines for answer in line['answers']]
     whys = sorted({line['why'] for line in lines if line['why']})
     return {'lines': len(lines), 'held': sum(1 for line in lines if line['held']),
             'counts': [(answer, every.count(answer)) for answer in fable_quotecheck.READINGS],
-            'why': ', '.join(whys), 'readings': lines if content else []}
+            'places': sum(line['places'] for line in lines), 'why': ', '.join(whys),
+            'readings': lines if content else []}

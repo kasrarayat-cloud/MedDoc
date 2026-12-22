@@ -22,10 +22,11 @@ Only the latest round is shown: while it is queued or running, failed or stopped
 line of its own (FIX-SPEC 1: L1.. the reader's, M1.. the second check's additions), and its decision, quotes and
 allowed actions are that line's - two lines with one code are decided apart. Quotes are the round's citations - the
 passages the API itself verified against the document (fable.result.citations), filed under each line by the line's
-marker section - and only for a line with none, the quotes the answer's JSON gave as its evidence. A question names the
-lines it affects, and the codes it shows are those lines' codes. An encounter with no coding round (a record of the
-earlier system) reads as an earlier review, with nothing of the earlier tables shown: Review again (POST retry) codes it
-with the current version.
+marker section - and only for a line with none, the quotes the answer's JSON gave as its evidence. Release 5.1 (R51-1):
+a passage on a page with no machine-readable text - a fax line on a scan - is no line's (citations_index). A question
+names the lines it affects, and the codes it shows are those lines' codes. An encounter with no coding round (a record of
+the earlier system) reads as an earlier review, with nothing of the earlier tables shown: Review again (POST retry) codes
+it with the current version.
 
 The second check as the customer reads it (FIX-SPEC-2 section 3): its verdict and reason as written; "The second check
 did not give a clear verdict." where its verdict is neither exactly agree nor exactly disagree (never "disagrees"); CPT
@@ -1196,21 +1197,35 @@ def retry_now(encounter, round_, running: bool, withdrawn: bool) -> bool:
 
 
 def citation_index(round_) -> dict:
-    """{line: [(text, page)]} of the round's citations, each line's reader citations then its checker's."""
-    return citations_index(round_.citations)
+    """{line: [(text, page)]} of the round's citations, each line's reader citations then its checker's - but for those
+    on a page its page check says has no text, which are no line's (citations_index). The round's own loaded columns: no
+    statement."""
+    return citations_index(round_.citations, getattr(round_, 'page_facts', None))
 
 
-def citations_index(citations) -> dict:
+def citations_index(citations, page_facts=None) -> dict:
     """citation_index's reading of a round's ``citations`` as stored - or, release 4.7, as the coding stage is about
-    to store them (studio.quotecheck reads its lines' quotes before the done write, by this one rule)."""
+    to store them (studio.quotecheck reads its lines' quotes before the done write, by this one rule).
+
+    Release 5.1 (R51-1): a citation on a page the round's page check (``page_facts``) calls a picture or drawn text
+    (pagecheck.no_text_pages) is left out of its line. The page's words are in its image, so the API can only have cited
+    what the file holds beside them, such as a fax line at its edge: not the document's words for a line. A line with no
+    other citation is therefore uncited (cited): it shows the coding review's own quotes and its pages are read again.
+    The citation is filed under DOCUMENT_KEY, as one no line's section holds is: no surface shows it, but it is still
+    words the file holds, so a quote of them stays as the document has it (verbatim; the owner's rule of 2026-12-19).
+    The stored citations never change. Nothing is left out with no page check, or one that did not run, nor a citation
+    with no page. A known limit: a line that also has a citation on another page keeps that one alone and stays cited,
+    so its quotes from the scanned page are neither shown nor read again."""
     index: dict = {}
     citations = citations if isinstance(citations, dict) else {}
+    blank = pagecheck.no_text_pages(page_facts)
     for key, items in citations.items():
         if not isinstance(key, str) or not isinstance(items, list):
             continue
         for item in items:
             if isinstance(item, dict) and isinstance(item.get('text'), str) and item['text'].strip():
-                index.setdefault(key, []).append((item['text'], item.get('page')))
+                holder = fable_result.DOCUMENT_KEY if _page(item.get('page')) in blank else key
+                index.setdefault(holder, []).append((item['text'], item.get('page')))
     return index
 
 
@@ -1285,6 +1300,7 @@ def verbatim(text, page, index) -> bool:
 
 
 VERBATIM_MARK = 'verbatim@1'  # quote_mark's part for a round whose PDF prints a verbatim quote as stored (the rule above)
+LEFT_OUT_MARK = 'left-out@1'  # its part for a round one of whose lines has a citation left out (release 5.1, R51-1)
 
 
 def _shown_quote(text: str, page, index) -> tuple:
@@ -1341,10 +1357,26 @@ def _reading_answers(row) -> Optional[dict]:
             else fable_quotecheck.NOT_READ for position in range(len(evidence))}
 
 
+def _reading_places(row, answers) -> dict:
+    """{evidence position: place} of the line's stored reading (release 5.1, R51-2): where on its page the reading found
+    each quote it answered as_written or other_words - a box studio.fable.quotecheck.place reads, else left out. {} for
+    a record with no 'places' (every one before release 5.1) or one that does not match the evidence. ``answers``:
+    _reading_answers' words, which no place changes (R51-3)."""
+    reading = row.get(KEY_READING) if isinstance(row, dict) else None
+    places = reading.get('places') if isinstance(reading, dict) else None
+    if not answers or not isinstance(places, list) or len(places) != len(answers):
+        return {}
+    found = {position: fable_quotecheck.place(box) for position, box in enumerate(places)}
+    return {position: box for position, box in found.items()
+            if box is not None and answers[position] in fable_quotecheck.ON_THE_PAGE}
+
+
 def _quoted(row, index) -> tuple:
-    """(quotes(), quote_reads(), quote_verbatim()) of one line, in one loop: each shown quote once, beside it the worst
-    answer of the evidence quotes merged into it (none for a cited line or a line with no reading) and whether it is
-    shown as stored by the owner's rule (the decision of the first quote merged into it, whose words are the ones shown).
+    """(quotes(), quote_reads(), quote_verbatim(), places) of one line, in one loop: each shown quote once, beside it
+    the worst answer of the evidence quotes merged into it (none for a cited line or a line with no reading), whether it
+    is shown as stored by the owner's rule (the decision of the first quote merged into it, whose words are the ones
+    shown) and, release 5.1 (R51-2), the first place among those quotes (_reading_places; None for none, and no list
+    where there are no answers).
     R47B-CLIN-1 (the lead's D1095): no answers either for a line one of whose quotes the vendor-name filter (shown)
     rewrote - "organ of Corti" is shown "organ of the system" - for the reading read the stored words, never the shown
     ones: such a line's quotes carry no reading and its note is the one a line with no reading has
@@ -1354,6 +1386,7 @@ def _quoted(row, index) -> tuple:
     the line's reading away."""
     is_cited = cited(row, index)
     answers = None if is_cited else _reading_answers(row)
+    where = _reading_places(row, answers)
     found = [(text, page, None, False) for text, page in index[row['line']]] if is_cited else []
     for position, item in enumerate(() if is_cited else row.get('evidence') or ()):
         if isinstance(item, dict) and isinstance(item.get('quote'), str) and item['quote'].strip():
@@ -1361,7 +1394,7 @@ def _quoted(row, index) -> tuple:
             found.append((text, item.get('page'), position, as_written))
     if answers is not None and any(text != row['evidence'][position]['quote'] for text, _page, position, _w in found):
         answers = None  # R47B-CLIN-1: a quote shown() rewrote - the line shows no reading
-    out, reads, written, seen = [], [], [], {}
+    out, reads, written, places, seen = [], [], [], [], {}
     for text, page, position, as_written in found:
         key = (' '.join(text.split()), _page(page))
         answer = answers.get(position, fable_quotecheck.NOT_READ) if answers is not None else None
@@ -1370,9 +1403,11 @@ def _quoted(row, index) -> tuple:
             out.append({'text': text, 'page': _page(page)})
             reads.append(answer)
             written.append(as_written)
+            places.append(where.get(position))
         elif answers is not None:
             reads[seen[key]] = fable_quotecheck.worst(reads[seen[key]], answer)
-    return out, (reads if answers is not None else None), written
+            places[seen[key]] = places[seen[key]] or where.get(position)
+    return out, (reads if answers is not None else None), written, (places if answers is not None else None)
 
 
 # Release 4.5 (the lead's D988): a row builder's page_facts when its caller gives none - release 2's exports module's
@@ -1382,23 +1417,30 @@ UNASKED = object()
 KEY_READING = 'page_reading'  # release 4.7: a stored row's reading by the quote check (studio.quotecheck.KEY)
 
 
-def page_note(row, index, page_facts, noun: str = 'code', shown_quotes=None, shown_reads=UNASKED) -> Optional[dict]:
+def page_note(row, index, page_facts, noun: str = 'code', shown_quotes=None, shown_reads=UNASKED,
+              shown_places=None) -> Optional[dict]:
     """Release 4.5: a code's or diagnosis's note on its quotes (studio.pagecheck.line_note over its quotes as the page
     shows them and whether they are citations), or None. ``page_facts``: the round's page check - None when it has
     none (a paste, a text file, a round coded by release 4.4), whose uncited lines are noted all the same: the lead's
     D988, a line whose quotes include none the API located (cited) is noted whatever the check - or UNASKED (a caller
-    that shows no note): None. ``shown_quotes`` and ``shown_reads``: quotes(row, index) and quote_reads(row, index),
-    when the caller has them (_quoted). Release 4.7 (R47-3, R47-6): studio.pagecheck.note - line_note's note with
-    'reads': None, or, for a line the quote check read whose quotes reads_again reads again (the one predicate the
-    check's step read), the second reading's note with each quote's answer in 'reads'."""
+    that shows no note): None. ``shown_quotes``, ``shown_reads`` and ``shown_places``: quotes(row, index),
+    quote_reads(row, index) and _quoted's places, when the caller has them (_quoted). Release 4.7 (R47-3, R47-6):
+    studio.pagecheck.note - line_note's note with 'reads': None, or, for a line the quote check read whose quotes
+    reads_again reads again (the one predicate the check's step read), the second reading's note with each quote's
+    answer in 'reads'. Release 5.1 (R51-2, R51-3): beside those answers alone, 'places' - for each shown quote the box
+    where the reading found it, or None - only when it found one, so every other note is as before. The viewer's alone:
+    no report prints a place and no report's mark counts one."""
     if page_facts is UNASKED:
         return None
     if shown_quotes is None or shown_reads is UNASKED:
-        shown_quotes, shown_reads, _written = _quoted(row, index)
+        shown_quotes, shown_reads, _written, shown_places = _quoted(row, index)
     reading = row.get(KEY_READING) if isinstance(row.get(KEY_READING), dict) else {}
     why = reading.get('why') if isinstance(reading.get('why'), str) else 'unread'
-    return pagecheck.note(page_facts, shown_quotes, cited(row, index), noun, shown_reads, why=why,
+    note = pagecheck.note(page_facts, shown_quotes, cited(row, index), noun, shown_reads, why=why,
                           held=reading.get('held') is True)
+    if note is None or note['reads'] is None or not any(shown_places or ()):
+        return note
+    return {**note, 'places': shown_places}
 
 
 def stored_code(encounter, round_number, line, code) -> Optional[str]:
@@ -1530,7 +1572,7 @@ def code_json(row, index, decision, can_review: bool, *, user=None, round_=None,
     if anesthesia is None:  # not told: the round's own mark, or - with no round - the row's (anesthesia_row)
         anesthesia = anesthesia_round(round_) if round_ is not None else anesthesia_row(row)
     status = row.get('status')
-    shown_quotes, shown_reads, _written = _quoted(row, index)
+    shown_quotes, shown_reads, _written, shown_places = _quoted(row, index)
     code = row.get('code')
     return {'line': row.get('line'), 'code': code,
             'units': row.get('units') if type(row.get('units')) is int and row['units'] >= 0 else None,
@@ -1538,7 +1580,7 @@ def code_json(row, index, decision, can_review: bool, *, user=None, round_=None,
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
             'reason': code_reason(row, anesthesia), 'second_check': check_json(row),
             'question': _shown_question(row.get('question')), 'quotes': shown_quotes,
-            'page_note': page_note(row, index, page_facts, 'code', shown_quotes, shown_reads),
+            'page_note': page_note(row, index, page_facts, 'code', shown_quotes, shown_reads, shown_places),
             'decision': decision_json(decision),
             'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
                                                          withdrawn=withdrawn),
@@ -2208,17 +2250,25 @@ def quote_mark(round_) -> Optional[str]:
     would change it), the only quote whose printed words differ from those a PDF stored before the rule printed, through
     the filter - so such a PDF is made again once on its next request. Release 4.7's repair (R47DQ-CLIN-1, the lead's
     D1154): never for a verbatim quote the filter leaves as it is, whose PDF printed the same words before ("cortical",
-    "fabled"): every other round's mark is as before, byte for byte."""
+    "fabled"): every other round's mark is as before, byte for byte. Release 5.1 (R51-1): LEFT_OUT_MARK follows them
+    when a citation of one of the round's lines is left out (citations_index: a fax line on a scan), and the round is
+    then marked whatever else it holds - a PDF stored before printed that citation as the line's quote, and nothing
+    else here tells it from one printed now when the line has no quote of its own, or keeps another citation."""
     if round_ is None:
         return None
     index = citation_index(round_)
-    uncited = [_quoted(row, index) for row in [*line_rows(round_), *diagnosis_rows(round_)] if not cited(row, index)]
-    if not any(found for found, _reads, _written in uncited):
+    rows = [*line_rows(round_), *diagnosis_rows(round_)]
+    stored = citations_index(round_.citations)  # every citation, those left out too
+    left_out = any(len(stored.get(row['line'], ())) != len(index.get(row['line'], ())) for row in rows)
+    uncited = [_quoted(row, index) for row in rows if not cited(row, index)]
+    if not left_out and not any(shown for shown, *_rest in uncited):
         return None
     from . import physician_report  # here, not at the top: studio.physician_report reads this module
     printed = list(physician_report.quote_words())
-    if any(True in written for _found, _reads, written in uncited):
+    if any(True in written for _shown, _reads, written, _places in uncited):
         printed.append(VERBATIM_MARK)
+    if left_out:
+        printed.append(LEFT_OUT_MARK)
     words = json.dumps(printed, ensure_ascii=False, separators=(',', ':'))
     return 'quotes-' + hashlib.sha256(words.encode('utf-8')).hexdigest()[:32]
 
@@ -2444,13 +2494,13 @@ def diagnosis_json(row, index, decision, can_review: bool, letter, reference, ti
     status = row.get('status')
     reason = ' '.join(part for part in (_shown_or(fable_result.reason_shown_first(row), ''),
                                         _shown_or(row.get('reason'), '')) if part)
-    shown_quotes, shown_reads, _written = _quoted(row, index)
+    shown_quotes, shown_reads, _written, shown_places = _quoted(row, index)
     code = shown_code(row['code'])
     served = {'line': row['line'], 'letter': letter, 'code': code, 'title': title,
               'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
               'reason': reason, 'second_check': check_json(_reached_row(row, reach)),
               'question': _shown_question(row.get('question')), 'quotes': shown_quotes, 'reference': reference,
-              'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes, shown_reads),
+              'page_note': page_note(row, index, page_facts, 'diagnosis', shown_quotes, shown_reads, shown_places),
               'decision': decision_json(decision),
               'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
                                                            withdrawn=withdrawn)}

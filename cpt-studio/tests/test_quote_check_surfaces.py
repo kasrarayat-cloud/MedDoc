@@ -227,8 +227,10 @@ class ApiTests(SurfaceCase):
                  row('45380', 'ready', [('Made-up c.', 4)], read('other_words')),  # L2 read, on the page
                  row('45378', 'ready', [('Typed words.', 1)]),  # L3 uncited on a typed page: no reading
                  row('45390', 'ready', [('Made-up d.', 2)]),  # L4 in the trigger, no reading (the check off)
-                 row('45391', 'ready', [('Cited words.', 2)], read('as_written'))]  # L5 cited: never shown
-        citations = {'L5': [{'text': 'Cited words.', 'page': 2, 'source': 'reader'}]}
+                 row('45391', 'ready', [('Made-up e.', 2)], read('as_written')),  # L5 cited on a typed page: never shown
+                 row('45392', 'ready', [('Made-up f.', 2)], read('as_written'))]  # L6 cited on page 2 alone, drawn text
+        citations = {'L5': [{'text': 'Cited words.', 'page': 1, 'source': 'reader'}],
+                     'L6': [{'text': 'A fax line.', 'page': 2, 'source': 'reader'}]}
         payload = self.detail(self.written(codes, citations=citations))
         notes = {code['line']: code['page_note'] for code in payload['codes']}
         self.assertEqual(notes['L1']['reads'], ['as_written', 'not_on_page'])
@@ -243,9 +245,12 @@ class ApiTests(SurfaceCase):
         self.assertIsNone(notes['L4']['reads'])
         self.assertTrue(notes['L4']['text'].startswith('The quotes for this code come from page 2'))
         self.assertIsNone(notes['L5'])
+        self.assertEqual(notes['L6']['reads'], ['as_written'])  # release 5.1 (R51-1): that citation is no line's
         statuses = {code['line']: code['status_label'] for code in payload['codes']}
         self.assertEqual(statuses['L1'], 'Needs your review')
         quotes = {code['line']: code['quotes'] for code in payload['codes']}
+        self.assertEqual((quotes['L5'], quotes['L6']), ([{'text': 'Cited words.', 'page': 1}],
+                                                        [{'text': 'Made-up f.', 'page': 2}]))
         self.assertEqual(len(quotes['L1']), len(notes['L1']['reads']))  # one word per quote, in the quotes' order
 
     def test_a_diagnosis_reads_as_a_code_does(self):
@@ -348,7 +353,7 @@ class ConsoleTests(SurfaceCase):
         round_ = Round.objects.get(encounter=enc)
         closed = quotecheck.card(round_, content=False)
         self.assertEqual({key: value for key, value in closed.items() if key != 'counts'},
-                         {'lines': 2, 'held': 1, 'why': '', 'readings': []})
+                         {'lines': 2, 'held': 1, 'places': 0, 'why': '', 'readings': []})
         self.assertEqual(dict(closed['counts']), {'as_written': 1, 'other_words': 0, 'not_on_page': 1, 'unreadable': 0,
                                                   'not_read': 0})
         opened = quotecheck.card(round_, content=True)

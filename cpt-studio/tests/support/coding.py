@@ -465,9 +465,12 @@ def specialty_message(verdict, *, practice=None, other=None, quote=None, page=No
 # --- release 4.7: the quote check's answers ------------------------------------------------------------------------------
 
 def quote_check_result(answers):
-    """A reading's final JSON: ``answers`` {id: answer word} in their order (a list of objects is used as written)."""
-    items = answers if isinstance(answers, list) else [{'id': ident, 'answer': word} for ident, word in answers.items()]
-    return {'quotations': items}
+    """A reading's final JSON: ``answers`` {id: answer word} in their order - or, release 5.1's, {id: (answer word, its
+    "box")} - (a list of objects is used as written)."""
+    if isinstance(answers, list):
+        return {'quotations': answers}
+    given = {ident: word if isinstance(word, tuple) else (word,) for ident, word in answers.items()}
+    return {'quotations': [{'id': ident, **dict(zip(('answer', 'box'), item))} for ident, item in given.items()]}
 
 
 def quote_check_message(answers, *, reasoning='I looked at each page.', result=None, after='', used=None,
@@ -481,7 +484,8 @@ def quote_check_message(answers, *, reasoning='I looked at each page.', result=N
 
 def quote_check_answering(word='as_written', by_quote=None):
     """A FakeCoder answer for the quote check that reads the request it is sent and answers every quotation it asks
-    about with ``word`` - or, for a quotation whose words are a key of ``by_quote``, that key's word."""
+    about with ``word`` - or, for a quotation whose words are a key of ``by_quote``, that key's word. A word may be
+    (word, box), release 5.1's (quote_check_result)."""
     by_quote = by_quote or {}
 
     def answer(request):
