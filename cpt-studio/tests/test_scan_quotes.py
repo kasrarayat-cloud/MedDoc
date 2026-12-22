@@ -15,7 +15,6 @@
 Made-up documents only (tests/support/pdf_corpus.py); no real AI call."""
 import ast
 import copy
-import io
 import json
 import random
 import time
@@ -26,7 +25,6 @@ from unittest import mock
 from django.conf import settings
 from django.db import DatabaseError
 from django.test import SimpleTestCase, override_settings
-from pypdf import PdfReader
 
 from studio import customer, exports, jobs, models, pagecheck, physician_report, quotecheck, record_bundle, state
 from studio.fable import client as fable_client
@@ -76,7 +74,7 @@ def answer(result, cites, *, checker=False):
 
 
 def pdf_text(data: bytes) -> str:
-    return ' '.join(' '.join(one.extract_text() or '' for one in PdfReader(io.BytesIO(data)).pages).split())
+    return r.pdf_words(data)
 
 
 def now_and_before() -> dict:

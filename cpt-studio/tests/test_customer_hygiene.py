@@ -3,11 +3,9 @@ evidence quotes the coding review wrote pass the vendor-name filter like its oth
 of its lines, the PDF report (the only export since the owner's direction of 2026-11-21) prints no control or
 direction character, the draft report's questions and notes are filtered, a decided encounter (with its PDF reports
 listed) is held to the contract, and a platform operator's act reads as CPT Studio's. Synthetic data only."""
-import io
 import json
 
 from django.test import TestCase
-from pypdf import PdfReader
 
 from studio import models
 from tests.support import operator as ops
@@ -65,7 +63,7 @@ class ControlCharacterTests(r.CustomerCase, TestCase):
             {'kind': kind, 'fmt': 'pdf', 'round': 1}), content_type='application/json')
         self.assertEqual(made.status_code, 201, made.content)
         data = client.get(made.json()['download_url']).content
-        return '\n'.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages)
+        return '\n'.join(r.pdf_pages(data))
 
     def test_control_and_direction_characters_never_reach_the_pdf_report(self):
         """A control or direction character the coding review wrote is never printed: each becomes a space or goes, so

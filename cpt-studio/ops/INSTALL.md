@@ -13,8 +13,8 @@ run the next. Nothing here was executed by the session that wrote it.
 | object | value |
 |---|---|
 | image | `cpt-studio:<sha12>`, built from `git archive <revision> cpt-studio/`, label `org.opencontainers.image.revision=<revision>` |
-| database | container `cpt-studio-db` (postgres 17.11, pinned by digest), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory and memory + swap equal, its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
-| web | container `cpt-studio-web`, gunicorn: four sync processes forked from one master that has loaded and warmed the application, in 1 GiB of memory without swap (memory and memory + swap equal), each keeping its own database connection (release 2, R2-5 to R2-7; **Known limits**); read-only root, uid 10150, `127.0.0.1:9150` or `127.0.0.1:9151` → 8000: a fresh host starts on 9150, and each install after it starts the incoming web `cpt-studio-web-next` on the other port and switches to it (blue/green, **app**), so the port alternates |
+| database | container `cpt-studio-db` (postgres 17.11, pinned by digest), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory + swap one byte more than the memory: `no_swap`; its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
+| web | container `cpt-studio-web`, gunicorn: four sync processes forked from one master that has loaded and warmed the application, in 1 GiB of memory without swap (`no_swap`), each keeping its own database connection (release 2, R2-5 to R2-7; **Known limits**); read-only root, uid 10150, `127.0.0.1:9150` or `127.0.0.1:9151` → 8000: a fresh host starts on 9150, and each install after it starts the incoming web `cpt-studio-web-next` on the other port and switches to it (blue/green, **app**), so the port alternates |
 | worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 70 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; release 3's document search adds two more sends to that stage, which a worker asked to stop never starts (it reads its stopping flag before each, ruling D-X-57), so the bound is what a parked worker can still run, and the stale sweep's threshold for a running coding job, `studio.jobs.CODE_STALE_SECONDS`, is never below it (release 3 raises it for a round's four sends, D-F-20); a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
 | network | `cpt-studio-net` (bridge). Web and worker reach the database as `cpt-studio-db:5432` |
 | files | volume `cpt-studio-files` at `/var/lib/cpt-studio` (originals, reference copies) |
@@ -84,7 +84,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 1 | `preflight` | — | nothing (one ACME probe file written and removed) |
 | 2 | `secrets` | — | creates `/etc/cpt-studio/` and its two files, once; copies the coder's Anthropic credentials source when the owner placed it, once, then (release 4.2) Dictation's speech key in a run of its own; an earlier `gemini.env` is reported, never touched |
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
-| 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory and swap set to 512m/512m in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
+| 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory set to 512m with no swap in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
 | 4b | `cms-facts` | `--cms-facts-dir <abs>`: the folder of the nine pinned files of `CMS_FACTS_FILES`, each in it or in one folder of its own inside it, and their download receipts, `RECEIPTS.jsonl` | the CMS reference facts' sources (release 4.1, D-R41-5), before `app` on a served site - on a fresh host, its database empty, after `app`, which migrates it (the phase refuses before then, saying so): every file held to its pins and its receipt before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`) and imported (`ReferenceSource`, `ReferenceCodeFact`), one transaction a file; a file the store holds already is answered "already loaded" (**Release 4.1's reference facts**, below) |
 | 4c | `icd10cm-tables` | `--icd10cm-tables-dir <abs>`: the folder of the three pinned ICD-10-CM Table-and-Index archives of `ICD10CM_TABLES_FILES`, each in it or in one folder of its own inside it, found by its pinned size and sha256 whatever its file name | the official text a round coded with `ICD10` `checker` gives its checker (release 4.1, the lead's D569), after `db` (its files volume: the phase refuses until it is there) and before `app`: every archive found by its pinned size and sha256 before anything is copied, then each copied into the files volume (`reference/<sha256>.zip`); nothing imported, no table changed (**Release 4.1's official ICD-10-CM text**, below) |
@@ -314,8 +314,22 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   image, loopback-only, `unless-stopped`, with every capability dropped, core
   dumps off and a 128 MiB `/dev/shm` - anything else refuses before anything
   changes (recreating the container would interrupt the site: the owner's
-  call). Release 1 (A3): its memory and memory + swap must be 512m each and its
-  own cgroup (read inside it) must allow no swap. When they differ, the
+  call). Release 1 (A3): its memory must be 512m, its memory + swap no more than
+  one byte above that, and its own cgroup (read inside it) must allow no swap.
+  The web, the worker, the converter, the one-shots and the database ask for that
+  one byte (`no_swap`): asked for as the same
+  number, the limit is written into the cgroup but not into the container's
+  systemd unit, and the next daemon-reload on the host - the installer of any
+  other program runs one - lifts it (`memory.swap.max` reads `max`); one byte is
+  in the unit and comes back after a reload, and the kernel counts swap in whole
+  pages, so it reads 0. The database alone, whose cgroup is read, passes with the
+  equal numbers of the releases before that, while the cgroup reads 0; a web, a
+  worker or a converter with them is refused. This phase leaves such a database as
+  it is until the cgroup allows swap. To move it to the number that holds:
+  `docker update --memory 512m --memory-swap 536870913 cpt-studio-db`, without a
+  restart, as was done on the live server on 2026-12-22 by a ruled act
+  (`docs/foundation/mutations/20261222-cpt-studio-db-no-swap-one-byte.md`). When the
+  limits or the cgroup differ from this, the
   cgroup's `memory.peak`, `memory.swap.current` and `memory.swap.peak` are read
   first, and `memory.peak` plus the swap's high-water mark (`memory.swap.peak`,
   never less than what sits in swap now) - swap the database used, even if it
@@ -324,7 +338,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   `memory.swap.peak` cannot be read skips the change (its limits left as they
   are, the receipt saying why). The limits are then set on the running
   container (`docker update
-  --memory 512m --memory-swap 512m`: no restart, no connection dropped) and the
+  --memory 512m --memory-swap 536870913`: no restart, no connection dropped) and the
   receipt records them before and after; otherwise it refuses and prints the
   numbers, so the owner can choose a larger limit. `memory.peak` counts only
   since the container last started, so the change is made only once it has run
@@ -1897,6 +1911,13 @@ interrupted (DECISIONS D247, F4); a `rollback-app` whose database refused
 before its close started says the close was not started, and that nothing was
 closed or set back. The availability record runs from B2 to the end.
 To come back to this revision, run `app` again.
+
+Releases 1 to 5.1 want a container's memory + swap equal to its memory, not one
+byte above it (**db**, `no_swap`). So release 5.1's own `verify` refuses a pair
+that this installer started and a database that has the byte, although nothing is
+wrong with either; and its own `db` phase puts the equal numbers back on a
+database that has run 7 days and whose peak use is below 80% of 512 MiB, which
+the host's next daemon-reload lifts.
 
 Since release 2 of the admin move the previous pair is judged on
 admin.quillmd.com too when its revision serves the admin host (release 1 and

@@ -497,6 +497,22 @@ class PdfReaderTests(unittest.TestCase):
                             'n.pdf')
         self.assertEqual([(hit['id'], hit['where']) for hit in named], [('provider_name', 'n.pdf metadata Author')])
 
+    def test_a_word_where_two_text_objects_meet_is_read_as_a_word(self):
+        # a heading with a line set close under it: pypdf's plain text reads both as one line since 7.2.0, with nothing
+        # between them ("Approved codestokens read: 4,120")
+        from reportlab.pdfgen import canvas
+        buffer = io.BytesIO()
+        drawing = canvas.Canvas(buffer, invariant=1)
+        for size, height, text in ((26, 700, 'Approved codes'), (11, 682, 'tokens read: 4,120')):
+            drawing.setFont('Helvetica', size)
+            drawing.drawString(72, height, text)
+        drawing.showPage()
+        drawing.save()
+        reading = sc.read_pdf(buffer.getvalue())
+        self.assertEqual(reading.pages, ['Approved codes\ntokens read: 4,120'])
+        self.assertEqual([(hit['id'], hit['where']) for hit in sc.scan_pdf(reading, sc.scan_context(), 'x.pdf')],
+                         [('token', 'x.pdf page 1 line 2')])
+
     def test_a_phrase_the_layout_broke_over_two_lines_is_found_once(self):
         reading = sc.read_pdf(pdf_bytes(['Reason: its own tool', 'calls retrieved 4 passages.', 'Read by Claude',
                                          'Fable checked it.']))

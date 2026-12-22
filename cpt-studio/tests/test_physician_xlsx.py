@@ -26,7 +26,6 @@ from zoneinfo import ZoneInfo
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
-from pypdf import PdfReader
 from reportlab.platypus import Paragraph
 from reportlab.platypus.paragraph import split as rl_split, strip as rl_strip
 
@@ -1544,7 +1543,7 @@ class AgreementTests(XlsxCase):
     def pdf_text(self, data: bytes) -> str:
         """Every page's text as pypdf extracts it, with its white space normalised the way the PDF prints it (ReportLab's
         strip and split): on the PDF's side only, where extraction adds its own."""
-        return words(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages))
+        return words(' '.join(r.pdf_pages(data)))
 
     def test_the_pdf_and_the_excel_file_are_drawn_from_one_report_object(self):
         self.standard()
@@ -1808,7 +1807,7 @@ class EvidenceSentenceTests(XlsxCase):
         return {row['A'][1]: row.get('B', (None, None))[1] for row in rows}
 
     def text_of(self, data: bytes) -> str:
-        return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+        return r.pdf_words(data)
 
     def table(self, book) -> list:
         """The codes table's rows as Sort and Filter take them - row 4's headers over one row per code - each
@@ -2163,8 +2162,7 @@ class Release3ThroughTheApiTests(XlsxCase):
         # the control: the approved PDF of the same saved state prints the pointer and the diagnosis
         pdf_made = post('pdf')
         self.assertEqual(pdf_made.status_code, 201, pdf_made.content)
-        text = ' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(bytes(
-            models.ExportArtifact.objects.get(pk=pdf_made.json()['id']).content))).pages)
+        text = ' '.join(r.pdf_pages(bytes(models.ExportArtifact.objects.get(pk=pdf_made.json()['id']).content)))
         self.assertIn('Diagnoses: A K63.5', words(text))
         self.assertIn('K63.5', words(text))
 
@@ -2190,8 +2188,7 @@ class Release3ThroughTheApiTests(XlsxCase):
                          len(round_.codes) + len(round_.diagnoses))  # no decision between the two files
         content = bytes(models.ExportArtifact.objects.get(pk=made['xlsx'].json()['id']).content)
         data = bytes(models.ExportArtifact.objects.get(pk=made['pdf'].json()['id']).content)
-        pages = PdfReader(io.BytesIO(data)).pages
-        return content, ' '.join(' '.join(page.extract_text() or '' for page in pages).split())
+        return content, r.pdf_words(data)
 
     def test_each_diagnosis_is_numbered_as_the_approved_pdf_numbers_its_row_and_its_evidence(self):
         """Refutation of the second writer, truth-0: three approved codes and two approved diagnoses. The approved PDF
@@ -2272,8 +2269,7 @@ class PointerNameFilterTests(r.CustomerCase, TestCase):
              'acknowledgement': r.ACKNOWLEDGEMENTS['human']}), content_type='application/json')
         self.assertEqual(approve.status_code, 201, approve.content)  # L1 approved, D1 left undecided
         approved, content = self.made(client, enc, 'approved', 'pdf'), self.made(client, enc, 'approved', 'xlsx')
-        texts = {name: ' '.join(' '.join(page_.extract_text() or '' for page_ in PdfReader(io.BytesIO(data)).pages)
-                                .split()) for name, data in (('draft', draft), ('approved', approved))}
+        texts = {name: r.pdf_words(data) for name, data in (('draft', draft), ('approved', approved))}
         self.assertEqual(xlsx.problems(content), ())
         with self.subTest(surface='page'):
             self.assertEqual((page['codes'][0]['diagnoses'], page['codes'][0]['second_check_diagnoses']),
@@ -2435,6 +2431,6 @@ class PrintsNothingThroughTheApiTests(r.CustomerCase, TestCase):
                          {'A': ('number', '2', 3), 'B': ('text', 'A', 2), 'C': ('text', 'Not recorded', 2),
                           'E': ('text', 'D1', 2)})
         data = bytes(models.ExportArtifact.objects.get(pk=made['pdf'].json()['id']).content)
-        text = ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+        text = r.pdf_words(data)
         self.assertRegex(text, r'(?<!\S)02 A ICD-10-CM diagnosis')  # the PDF prints the letter and no code
         self.assertNotIn('Not recorded', text)  # nor the not-recorded words: the specialty prints nothing

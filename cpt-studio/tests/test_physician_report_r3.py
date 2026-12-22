@@ -208,7 +208,7 @@ def round_double(codes, *, diagnoses=None, cpt_lines=None, questions=(), problem
 
 def flat(data: bytes) -> str:
     """The PDF's text, every page, white space squeezed."""
-    return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+    return r.pdf_words(data)
 
 
 def uncited_lines(round_) -> set:

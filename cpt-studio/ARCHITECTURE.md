@@ -137,7 +137,8 @@ for Word files), run as three long-running roles - web, worker and converter - a
   1,000 (`max_requests`, `max_requests_jitter`); its replacement is a fork of the warmed master, so no request waits for
   the application to load. A web whose application cannot load writes one fixed line to stderr, never the error's text,
   and does not start: `CPT Studio web: the application could not be loaded.` The container has 1 GiB of memory and no
-  swap (memory and memory + swap equal), 128 pids and a 256 MiB `/tmp` (`ops/install.py` `WEB_LIMITS`, `hardening`).
+  swap (`no_swap`: one byte beside the memory, which the kernel counts as none), 128 pids and a 256 MiB `/tmp`
+  (`ops/install.py` `WEB_LIMITS`, `hardening`).
 - **No AI library in the web** (R2-4): `studio.jobs` imports the coder's sender (`studio.fable.client`, and the
   Anthropic SDK with it) only inside the three functions a worker's send runs (`_live_gate`, `_code`, `_send`); the
   worker's command imports it at its start (`studio/management/commands/run_worker.py`), and the installer's image phase
@@ -438,8 +439,12 @@ covering picture's sharpest opaque image or stencil mask under 150 dpi), `sidewa
 upright; `/Rotate` alone never warns, nor does turned text in a band), `form_fields` (widgets), and the document's
 `xfa`. Every ambiguity resolves to a warning (D983): the visitor follows clipping paths as their bounding boxes (a
 picture covers and hides within that box - more than it shows under a turned or curved clip, never dropped), see-through
-images (they cover, never hide) and forms pypdf never reads (it walks them itself, skipping one it cannot decode and,
-past pypdf's own 5,000, any further one, as pypdf does). A record another release made reads as not checked. It is
+images (they cover, never hide) and forms pypdf never reads (it walks them itself; past pypdf's own 5,000 it skips any
+further one, as pypdf does). A form that cannot be read is left out, as pypdf leaves one out with a line in its log
+alone, while the boxes such forms may paint in come to under a quarter of the page together (a logo, a stamp); from
+there on the page is unread. So is a page that names an object of a damaged object stream, or whose contents are no
+stream: from its version 7.2.0 pypdf reads such a page as an empty one, without an error (release 5.2, R52-5). An unread
+page is said to be one, never "checked". A record another release made reads as not checked. It is
 computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
 child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
 the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most `turn_wait_seconds()`: one child's 50 s turn
@@ -1108,8 +1113,10 @@ D568, after the second independent refutation found the text reads blind to what
 or date forms reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage
 (`bulk.stage_date`): read A (`dates.DATE_READER`) - the PDF with citations, asked for this encounter's date and the
 note's words that state it; its guard (`dates.verify`): a real date from 2000 to tomorrow UTC, its quote really the
-document's text (the PDF's own text, read by pypdf in a bounded child of the worker, or a passage the API cited), never
-starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
+document's text (the PDF's own text, read by pypdf in a bounded child of the worker - with every move of the text
+position compared with the last one at once, and a space of 200 thousandths in a font that gives none, both as pypdf 6
+read, for pypdf 7 may join two pieces the page draws apart and make a date the note never states: release 5.2, R52-6 -
+or a passage the API cited), never starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
 (no citations: the API renders each page, so Form XObject headers and footers, rotated and scanned pages and filled form
 fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
 whether it is this encounter's; its guard (`dates.check_view`): a real date, its words in the document's text or the page

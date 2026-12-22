@@ -1138,6 +1138,7 @@ def _read(data: bytes, deadline: float) -> dict:
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data), strict=False)
+    lost = _lost(reader)
     if reader.is_encrypted:
         try:
             opened = reader.decrypt('')
@@ -1146,6 +1147,8 @@ def _read(data: bytes, deadline: float) -> dict:
         if not opened:
             return {'ok': False, 'error': ENCRYPTED}
     total = len(reader.pages)
+    if lost:  # the page tree needed one of them: a page of the file may be missing from it
+        return {'ok': False, 'error': UNREADABLE, 'kind': 'LostObject'}
     fields, xfa = _form(reader)
     found, late = [], False
     for index in range(min(total, MAX_PAGES)):
@@ -1154,8 +1157,10 @@ def _read(data: bytes, deadline: float) -> dict:
             late = True
             found.append({'n': number_, 'read': False})
             continue
+        lost.clear()
         try:
-            found.append(_page(reader.pages[index], number_, deadline))
+            facts_ = _page(reader.pages[index], number_, deadline)
+            found.append(facts_ if not lost else {'n': number_, 'read': False})
         except _Deadline:
             late = True
             found.append({'n': number_, 'read': False})
@@ -1164,6 +1169,29 @@ def _read(data: bytes, deadline: float) -> dict:
         except Exception:  # noqa: BLE001 - this page is unread; the others are still read
             found.append({'n': number_, 'read': False})
     return {'ok': True, 'pages': int(total), 'fields': fields, 'xfa': xfa, 'page': found, 'late': late}
+
+
+def _lost(reader) -> set:
+    """The numbers of the objects asked of ``reader`` from here on that lie, by its cross-references, in an object stream
+    that is missing, is none (one damaged byte is enough) or lies in another. From its version 7.2.0 pypdf answers such
+    an object with a null and a line in its log: a page that names one reads as an empty page, and one the page tree
+    names leaves the file a page short. 6.21.4 raised, so the page or the file was unread. Other readers mend the file
+    and show the page: it is never "checked" (release 5.2, R52-5)."""
+    from pypdf.generic import IndirectObject, NullObject, StreamObject
+
+    lost, read = set(), reader.get_object
+
+    def get_object(reference):
+        value = read(reference)
+        inside = reader.xref_objStm.get(getattr(reference, 'idnum', reference)) if isinstance(value, NullObject) else None
+        if inside is not None:
+            holder = None if inside[0] in reader.xref_objStm else read(IndirectObject(inside[0], 0, reader))
+            if not isinstance(holder, StreamObject) or holder.get('/Type') != '/ObjStm':  # pypdf's own test
+                lost.add(getattr(reference, 'idnum', reference))
+        return value
+
+    reader.get_object = get_object
+    return lost
 
 
 def _resolve(value):
@@ -1280,9 +1308,18 @@ def _widgets(page) -> int:
 
 
 def _page(page, number_: int, deadline: float) -> dict:
-    """One page's facts: its text counted by plain extract_text (non-space characters), and what the visitor saw."""
+    """One page's facts: its text counted by plain extract_text (non-space characters), and what the visitor saw. A page
+    whose /Contents, or a part of it, is there but is no stream (one damaged in its dictionary) is unread: from its
+    version 7.2.0 pypdf reads it as an empty page, where other readers still show it (R52-5)."""
+    from pypdf.generic import StreamObject
+
+    contents = _resolve(page.get('/Contents'))
+    parts = [_resolve(part) for part in contents] if isinstance(contents, list) else [contents]
+    if any(part is not None and not isinstance(part, StreamObject) for part in parts):
+        return {'n': number_, 'read': False}
     resources = page.get_inherited('/Resources', None) if hasattr(page, 'get_inherited') else page.get('/Resources')
     visitor = _Visitor(_box(page), _rotation(page), _user_unit(page), deadline, _resolve(resources))
+    page.extract_xform_text = visitor.watched(page.extract_xform_text)  # pypdf reads each form through it
     text = page.extract_text(visitor_operand_before=visitor.before, visitor_operand_after=visitor.after)
     if not visitor.calls:
         visitor.walk(page)  # pypdf reads nothing of a page with no resources: its images and paths are still seen
@@ -1313,9 +1350,9 @@ class _Visitor:
     page's top level; anything else it cannot follow makes the page unread (``broken``)."""
 
     def __init__(self, box, rotate, unit, deadline, resources):
-        from pypdf.generic import NameObject, TextStringObject
+        from pypdf.generic import NameObject, StreamObject, TextStringObject
 
-        self.names, self.texts = NameObject, TextStringObject
+        self.names, self.texts, self.streams = NameObject, TextStringObject, StreamObject
         self.box, self.rotate, self.unit, self.deadline = box, rotate, unit, deadline
         self.resources = resources if isinstance(resources, dict) else {}
         self.state = _State()
@@ -1331,6 +1368,9 @@ class _Visitor:
         # forms pypdf never reads (no resources, or empty ones), walked by the visitor itself: the one to walk next,
         # the ids of those being walked (innermost last: a cycle is not walked again) and how many were walked
         self.pending, self.walking, self.walked = None, [], 0
+        # a form whose content could not be read (watched, _walk_form, _do): whether the one open now is one, and the
+        # area such forms may have painted, together (_unread)
+        self.missed, self.blind = False, 0.0
 
     # -- the two callbacks ---------------------------------------------------------------------------------------------
 
@@ -1354,11 +1394,26 @@ class _Visitor:
 
     def after(self, operator, operands, cm=None, tm=None):
         if operator == b'Do' and self.dos:
+            missed, self.missed = self.missed, False
             if self.dos.pop() and not self.broken:
-                self._guarded(self._close_form)
+                self._guarded(self._close_form, missed)
         if not self.dos and self._late():
             self.broken = True
             raise _Deadline()
+
+    def watched(self, read):
+        """``read`` (the page's extract_xform_text, through which pypdf reads every form, one inside another too), noting
+        a form it could not read. pypdf leaves such a form out with a line in its log alone and reads the page on, so
+        nothing else says that what the form paints was never seen (release 5.2, R52-5)."""
+        def reading(*args, **kwargs):
+            try:
+                return read(*args, **kwargs)
+            except MemoryError:
+                raise
+            except Exception:  # noqa: BLE001 - pypdf's to swallow: after() closes the form as one not read
+                self.missed = True
+                raise
+        return reading
 
     def walk(self, page):
         """The page's own operations, for a page pypdf's extraction never reads (no resources)."""
@@ -1380,8 +1435,8 @@ class _Visitor:
                 operations = ContentStream(form, pdf).operations
             except MemoryError:
                 raise
-            except Exception:  # noqa: BLE001 - a form whose own content cannot be read is skipped, as pypdf skips one,
-                operations = ()  # and the page is still read (D983); a failure of the walk's own is the page's
+            except Exception:  # noqa: BLE001 - a form whose own content cannot be read is left out, as pypdf leaves
+                operations, self.missed = (), True  # one out (_unread); a failure of the walk's own is the page's
             for operands, operator in operations:
                 self.before(operator, operands, None, list(IDENTITY))
                 self.after(operator, operands, None, list(IDENTITY))
@@ -1599,8 +1654,6 @@ class _Visitor:
             if id(target) not in self.walking:
                 self.walked += 1
                 self.pending = target
-        self.frames.append((self.resources, self.state, len(self.saved)))
-        self.resources = resources if isinstance(resources, dict) else self.resources
         matrix = _mult(own, self.state.matrix) or self.state.matrix
         clip = self.state.clip
         bbox = _rect(target.get('/BBox'))  # a form's content is clipped to its box, through its matrix
@@ -1608,12 +1661,31 @@ class _Visitor:
                         matrix) if bbox is not None else None
         if shape is not None:  # the box's bounding box once turned (the safe side), as for any clip
             clip = _clipped(clip, shape)
+        self.frames.append((self.resources, self.state, len(self.saved), clip))
+        self.missed = not isinstance(target, self.streams)  # a form that is no stream: pypdf reads it as an empty one
+        self.resources = resources if isinstance(resources, dict) else self.resources
         self.state = self.state._replace(matrix=matrix, clip=clip)
         return True
 
-    def _close_form(self):
-        self.resources, self.state, depth = self.frames.pop()
+    def _close_form(self, missed: bool = False):
+        self.resources, self.state, depth, place = self.frames.pop()
         del self.saved[depth:]
+        if missed:
+            self._unread(place)
+
+    def _unread(self, place):
+        """A form whose content could not be read, or not to its end: what it paints - a scan, a scan with hidden text -
+        was not seen, so ``place``, the box it may paint in (None: no box bounds it), was not looked at. Where such
+        places come to BARE_AREA of the page together, each counted whole, the page is unread: never "checked" over a
+        scan nobody saw (D983's principle; release 5.2, R52-5). Under it - a logo, a stamp, a chart's marker - the form
+        is left out as pypdf leaves it out, and the page is read (D983)."""
+        if self.box is None:
+            self.broken = True
+            return
+        left, bottom, right, top = self.box if place is None else _clipped(self.box, place)
+        self.blind += max(right - left, 0.0) * max(top - bottom, 0.0)
+        if self.blind >= BARE_AREA * (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]):
+            self.broken = True
 
     def _image(self, width, height, *, stencil, soft, keyed):
         """An image painted through the current matrix (the unit square): every one that shows is kept, with its lower

@@ -21,11 +21,12 @@ pillow-heif==1.9.0
 # passkeys; its runtime dependencies (cbor2, pyOpenSSL, pyasn1, pyasn1_modules) are pinned in requirements.txt.
 webauthn==3.0.1
 # The bulk upload's date of service (studio/dates.py): pypdf reads an uploaded PDF's text, in a bounded child of the
-# worker, for the strict labelled reader - the acc2 runner's, which read the owner's 120 PDFs with this version; the
-# rebuild's and the dev pins' version (pure Python, no dependencies). Release 4.5's page check (studio/pagecheck.py)
-# reads the PDF a round sends in the same kind of child, through visitors that depend on this version's internals
-# (tests/test_pagecheck_facts.py pins it).
-pypdf==6.21.4
+# worker, for read A's guard (pure Python, no dependencies). Release 4.5's page check (studio/pagecheck.py) reads the PDF
+# a round sends in the same kind of child, through visitors that depend on this version's internals
+# (tests/test_pagecheck_facts.py pins it). 7.4.2 (release 5.2): 6.21.4 carries CVE-2026-150312, fixed in 7.2.0. From
+# 7.2.0 the plain text breaks its lines and words at other places; both readers fold or skip white space. The rebuild
+# stays at 6.21.4 (.github/workflows/test.yml says why).
+pypdf==7.4.2
 # Encryption of stored files and report PDFs (release 1, F1: studio/file_crypto.py, AES-256-GCM), which webauthn
 # also needs: the same pin the rebuild service carries (rebuild/requirements.txt).
 cryptography==50.0.1

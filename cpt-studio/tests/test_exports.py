@@ -29,7 +29,6 @@ from django.conf import settings
 from django.db.models import Sum
 from django.test import TestCase, override_settings
 from django.utils import timezone
-from pypdf import PdfReader
 
 from studio import ama, api, audit, customer, decisions, exports, models, physician_report, physician_xlsx, rate, state
 from tests.support import rounds as r
@@ -46,7 +45,7 @@ ENTRIES_END = ('DOCUMENTATION NOTES', 'REVIEW SCOPE')
 
 def pdf_text(data: bytes) -> str:
     """A stored PDF's text as CustomerCase.report_text reads it: every page, joined, white space squeezed."""
-    return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+    return r.pdf_words(data)
 
 
 def own_part(text: str, code: str, start, ends) -> str:
@@ -122,8 +121,7 @@ class DraftTests(ExportCase):
         self.assertEqual(download['Content-Type'], 'application/pdf')
         self.assertEqual(download['Content-Disposition'], f'attachment; filename="{row["filename"]}"')
         text = pdf_text(download.content)
-        pages = [' '.join((page.extract_text() or '').split())
-                 for page in PdfReader(io.BytesIO(download.content)).pages]
+        pages = [' '.join(page.split()) for page in r.pdf_pages(download.content)]
         for number, page in enumerate(pages, start=1):  # the synthetic notice frames every page, as the banners did
             with self.subTest(page=number):
                 self.assertIn('Synthetic data · Not for billing or claims', page)

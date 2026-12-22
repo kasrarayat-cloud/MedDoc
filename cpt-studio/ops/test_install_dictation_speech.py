@@ -184,7 +184,7 @@ class EnvironmentAndBindTests(FiguresPatched):
             return {'Image': IMAGE, 'Config': {'Labels': {install.LABEL: '1', install.ROLE_LABEL: role},
                                                'User': f'{install.APP_UID}:{install.APP_UID}'},
                     'HostConfig': {'ReadonlyRootfs': True, 'CapDrop': ['ALL'], 'SecurityOpt': ['no-new-privileges'],
-                                   'Memory': 1, 'MemorySwap': 1, 'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}],
+                                   'Memory': 1, 'MemorySwap': 2, 'Ulimits': [{'Name': 'core', 'Soft': 0, 'Hard': 0}],
                                    'PortBindings': ({'8000/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '9150'}]}
                                                     if role == 'web' else {})},
                     'Mounts': [{'Type': 'bind', 'Source': source, 'Destination': destination, 'RW': writable}]}

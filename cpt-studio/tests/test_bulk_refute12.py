@@ -37,7 +37,6 @@ from django.conf import settings
 from django.db import connections
 from django.db.models import F
 from django.test import TestCase, TransactionTestCase, override_settings
-from pypdf import PdfReader
 
 from studio import bulk, jobs, maintenance, models, physician_report, session_store, state
 from studio.fable import client as fable_client
@@ -436,7 +435,7 @@ class CorrectedReportTests(Case):
         return self.client.get(made.json()['download_url']).content
 
     def pdf_text(self, data):
-        return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+        return r.pdf_words(data)
 
     def first_date(self, text):
         """What the corrected date's sentence names the first date by: '<how>: <day>'."""
