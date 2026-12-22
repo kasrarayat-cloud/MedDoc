@@ -246,42 +246,42 @@ Studio's admin site, the page of one document counts the quotes with a place and
   **The act has its own condition beside it, before app: one free token count naming claude-opus-5-6, made with the
   installed key and answered**, as release 5.0's act made it (RUNBOOK-r51.md item 11.3). No model moves here; the count shows,
   minutes before the switch, that the installed key still answers and has credit. Refused or not made, app does not run)
-- CODED_BEFORE_SCANS: 3 documents, in 5 rounds, 53 codes and diagnoses, by the lead's read-only count on live at 2026-12-22T15:27:04Z (ids, page numbers and statuses alone, by the revision's own bare_pages; /home/claude/cpt-opus56-20261221/r51-live-read/RESULT-20261222T152704Z.txt, sha256 352841fa752184b8): 6b6a6eac round 1 and 2, af449a42 round 1 and 2, f312283b round 1. Each of them loses its citations and shows the coding review's own quotes; every one has at least one. Stored reports of these documents: 0. Of 28 rounds with a page check record, in 9 documents, the others show what they show now; no status, answer, decision or count moves. Second readings on live: 1 made, 1 answered; rounds not finished with one already made: 0 (the documents coded before the install that show other quotes after it, read on live
+- CODED_BEFORE_SCANS: 4 documents, in 6 rounds, 65 codes and diagnoses, by the lead's read-only count on live at 2026-12-22T17:34:29Z (ids, page numbers and statuses alone, by the revision's own bare_pages; /home/claude/cpt-opus56-20261221/r51-live-read/RESULT-20261222T173429Z.txt, sha256 643fb69ebe0c51df): 6b6a6eac round 1 and 2, af449a42 round 1 and 2, de7204a5 round 1, f312283b round 1. Each of them loses its citations and shows the coding review's own quotes; every one has at least one. Stored reports of these documents: 0. Of 30 rounds with a page check record, in 11 documents, the others show what they show now; no status, answer, decision or count moves. Second readings on live: 2 made, 2 answered; rounds not finished with one already made: 0 (the documents coded before the install that show other quotes after it, read on live
   by ids and numbers alone, no document's words opened: the count of 12:12:52Z on 2026-12-22, said above, taken again)
 - HELD_CHECK_RESULT: held_check_r51.sh b3d1b21b71e4e55db1c7a614e09a14a6e685d77e e39a44bbe97e633dd1a12aa2467c91084ba92ea0, the lead's run (HELD_TREE /opt/meddoc-pro/.worktrees/cpt-opus56-followup-20261222, as lead/after_merge.sh reads gives it; held_check_r51.sh 5d7543a34796a303; its output /home/claude/cpt-r51-act-20261222/release/act/held-check-e39a44bbe97e-20261222T152310Z.txt, sha256 dca943f8b4eea51e, 38 lines, its stderr empty), its last line `possibly held: 0`: first-parent merges #1600 #1599; 12 runtime files (12 under cpt-studio/: the same count as git diff --no-renames --name-only with the script's own filter at this fill); the positive control deploy-prod.sh named by 80 files; 33 declarations and reports naming a runtime file of the range - 5 report(s) (not held by kind) and 28 declarations, each with every named revision an ancestor of the running revision, and no READ IT line: the four judged by name for releases 4.3 to 5.0 (20261129-quillmd-front-page.md, 20261130-cpt-studio-db-swap-restore.md, 20261202-cpt-studio-db-swap-restore.md, 20261205-cpt-studio-db-swap-restore.md) name the installer and none of the files that move, each read at the revision at this fill - the installer does not move in this range (git diff -- cpt-studio/ops/install.py is empty); no POSSIBLY HELD line
-- MAIN_DIFF (reading 1): main_diff_r51.sh /opt/meddoc-pro/.worktrees/cpt-opus56-followup-20261222 e39a44bbe97e633dd1a12aa2467c91084ba92ea0 origin/main --fetch at 2026-12-22T16:20:13Z: fetch rc 0, origin/main e39a44bbe97e633dd1a12aa2467c91084ba92ea0, the line after `diff rc` 0 (console /home/claude/cpt-r51-act-20261222/release/act/main-diff-r51-20261222T162013Z.console, sha256 28db0d981559d062)
+- MAIN_DIFF (reading 1): main_diff_r51.sh /opt/meddoc-pro/.worktrees/cpt-opus56-followup-20261222 e39a44bbe97e633dd1a12aa2467c91084ba92ea0 origin/main --fetch at 2026-12-22T17:34:52Z: fetch rc 0, origin/main e39a44bbe97e633dd1a12aa2467c91084ba92ea0, the line after `diff rc` 0 (console /home/claude/cpt-r51-act-20261222/release/act/main-diff-r51-20261222T173452Z.console, sha256 f2862ee8139427df)
 - OWNER_TOLD: 2026-12-22T15:30:13Z (line 36465 of the session's transcript, the last message of its turn, 3684 characters, sha256 ec5debe32b48a02566e163b87903fc0ef837f4e40a4486e8e0ac88e2f801aa57, its text kept at /home/claude/cpt-r51-act-20261222/lead/told/told-1.md)
-- OWNER_REPLY: none - no message from the owner after the told message (line 36465, 2026-12-22T15:30:13Z) in the transcript read through line 37377 at this fill (the reader positive-controlled: from line 1 it reads the owner's 3 messages of the session)
+- OWNER_REPLY: none - no message from the owner after the told message (line 36465, 2026-12-22T15:30:13Z) in the transcript read through line 37890 at this fill (the reader positive-controlled: from line 1 it reads the owner's 3 messages of the session)
 
-## Baseline (read-only, `2026-12-22T16:20:11Z`; re-read immediately before the commit that lands this declaration; this act's preflight receipt and pre_app_r51.sh are binding)
+## Baseline (read-only, `2026-12-22T17:34:50Z`; re-read immediately before the commit that lands this declaration; this act's preflight receipt and pre_app_r51.sh are binding)
 
 baseline_r51.sh's reading, pasted whole between `read_at` and the co-tenants line (pre_app_r51.sh, baseline_diff_r51.sh and
 post_check_r51.sh hold the declared baseline file to this block byte for byte). Its chain, release 5.0's baseline_r50.sh at
 its pin and the chain under it, and baseline_r51.sh itself judged the swap limit in this reading (db_cgroup memory.swap.max
 0 and memory.max 536870912, exit 0: release 4.5's act report):
 
-    read_at 2026-12-22T16:20:11Z
+    read_at 2026-12-22T17:34:50Z
     transaction_read_only on
-    encounters 243
-    revisions 244
-    source_files 237
+    encounters 245
+    revisions 246
+    source_files 239
     contexts 106
     routing_runs 116
-    provider_runs 678
-    provider_runs_sent 642
+    provider_runs 693
+    provider_runs_sent 657
     assessments 186
     proposals 2549
     clarifications 348
     decisions 63
     decision_invalidations 2
-    audit_events 3276
+    audit_events 3338
     reports 209
-    jobs 848
+    jobs 852
     jobs_active 0
     users 23
     memberships 21
     workspaces 10
-    login_attempts 269
+    login_attempts 270
     reference_sources 10
     reference_facts 81792
     studio_migrations 32
@@ -306,15 +306,16 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     member_answers_by_value cannot_confirm 17
     member_answers_by_value not_documented 12
     run_participant anthropic appraisal succeeded 4
-    run_participant anthropic coding_checker succeeded 176
-    run_participant anthropic coding_reader succeeded 176
-    run_participant anthropic date_reader succeeded 1
-    run_participant anthropic date_viewer succeeded 1
+    run_participant anthropic coding_checker succeeded 178
+    run_participant anthropic coding_reader succeeded 178
+    run_participant anthropic date_reader succeeded 3
+    run_participant anthropic date_referee succeeded 2
+    run_participant anthropic date_viewer succeeded 3
     run_participant anthropic interpretation succeeded 3
-    run_participant anthropic quote_check succeeded 1
-    run_participant anthropic specialty_pages succeeded 16
+    run_participant anthropic quote_check succeeded 2
+    run_participant anthropic specialty_pages succeeded 18
     run_participant anthropic specialty_ref succeeded 4
-    run_participant anthropic specialty_text succeeded 16
+    run_participant anthropic specialty_text succeeded 18
     run_participant astra independent failed 2
     run_participant astra independent not_sent 1
     run_participant astra independent succeeded 44
@@ -327,25 +328,26 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     usage_keys astra input_tokens,input_tokens_details,output_tokens,output_tokens_details,total_tokens
     usage_keys corti creditsConsumed
     usage_keys fable cache_creation,cache_creation_input_tokens,cache_read_input_tokens,inference_geo,input_tokens,output_tokens,output_tokens_details,service_tier,speed
-    encounter_state awaiting_answer 12
+    encounter_state awaiting_answer 13
     encounter_state extraction_failed 1
     encounter_state needs_clarification 47
     encounter_state needs_review 10
     encounter_state no_codes 4
     encounter_state other_specialty 2
-    encounter_state ready 124
+    encounter_state ready 125
     encounter_state ready_for_review 8
     encounter_state reviewed 35
     run anthropic appraisal succeeded t f 4
-    run anthropic coding_checker succeeded t f 176
-    run anthropic coding_reader succeeded t f 176
-    run anthropic date_reader succeeded t f 1
-    run anthropic date_viewer succeeded t f 1
+    run anthropic coding_checker succeeded t f 178
+    run anthropic coding_reader succeeded t f 178
+    run anthropic date_reader succeeded t f 3
+    run anthropic date_referee succeeded t f 2
+    run anthropic date_viewer succeeded t f 3
     run anthropic interpretation succeeded t f 3
-    run anthropic quote_check succeeded t f 1
-    run anthropic specialty_pages succeeded t f 16
+    run anthropic quote_check succeeded t f 2
+    run anthropic specialty_pages succeeded t f 18
     run anthropic specialty_ref succeeded t f 4
-    run anthropic specialty_text succeeded t f 16
+    run anthropic specialty_text succeeded t f 18
     run astra independent failed t f 2
     run astra independent not_sent f f 1
     run astra independent succeeded f t 7
@@ -368,8 +370,8 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     job astra succeeded 45
     job astra_peer succeeded 46
     job code failed 18
-    job code succeeded 176
-    job date succeeded 1
+    job code succeeded 178
+    job date succeeded 3
     job extract succeeded 90
     job fable cancelled 4
     job fable succeeded 45
@@ -381,7 +383,7 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     job review2 succeeded 2
     runs_unreconciled_unknown 0
     runs_reserved_or_sending 0
-    last_audit coding.round_done 2026-12-22T07:34:14Z 31556
+    last_audit coding.round_done 2026-12-22T17:06:13Z 1717
     account amir human t owner t
     account ara human t reviewer t
     account brose human t reviewer t
@@ -436,7 +438,7 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     current_context_by_version gi-context@3 7
     current_context_by_version gi-context@4 31
     current_context_by_version gi-context@5 11
-    current_context_by_version none 155
+    current_context_by_version none 157
     routing_by_version gemini-routing@2 3
     routing_by_version gi-routing@10 11
     routing_by_version gi-routing@11 8
@@ -468,14 +470,14 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     decisions_on_current_assessments reinstate 1 1
     decisions_on_current_assessments reject 6 6
     decisions_on_current_assessments revoke 2 1
-    studio_codinground 194
+    studio_codinground 196
     studio_codinganswer 30
     studio_codedecision 40
     studio_exportartifact 22
     jobs_code failed 18
-    jobs_code succeeded 176
-    runs_coding coding_checker succeeded 176
-    runs_coding coding_reader succeeded 176
+    jobs_code succeeded 178
+    runs_coding coding_checker succeeded 178
+    runs_coding coding_reader succeeded 178
     interpreter_holds_standing 0
     categories 7
     category anesthesia fable-coding@1 present
@@ -524,19 +526,19 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     audit_event assessment.created 186
     audit_event assessment.recompute_queued 12
     audit_event assessment.refreshed 20
-    audit_event bulk.date_queued 1
-    audit_event bulk.file_sent 1
-    audit_event coding.round_done 176
+    audit_event bulk.date_queued 3
+    audit_event bulk.file_sent 5
+    audit_event coding.round_done 178
     audit_event coding.round_failed 18
-    audit_event coding.round_queued 194
+    audit_event coding.round_queued 196
     audit_event context.changed 17
     audit_event decision.recorded 103
     audit_event detail.answered 32
     audit_event detail.revoked 6
-    audit_event encounter.created 243
+    audit_event encounter.created 245
     audit_event encounter.service_date_corrected 2
     audit_event encounter.service_date_needed 1
-    audit_event encounter.service_date_read 1
+    audit_event encounter.service_date_read 3
     audit_event export.created 22
     audit_event export.reused 2
     audit_event member.password_changed 7
@@ -548,25 +550,25 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     audit_event pipeline.resumed 8
     audit_event pipeline.stopped 8
     audit_event provider.count_failed 12
-    audit_event provider.counting 379
-    audit_event provider.finished 642
+    audit_event provider.counting 394
+    audit_event provider.finished 657
     audit_event provider.reused 31
     audit_event provider.second_review_requested 2
-    audit_event provider.sending 642
-    audit_event quotes.checked 1
+    audit_event provider.sending 657
+    audit_event quotes.checked 2
     audit_event report.generated 209
     audit_event revision.addendum 1
     audit_event revision.extracted 90
-    audit_event specialty.checked 16
+    audit_event specialty.checked 18
     audit_event specialty.code_it 4
     sessions 0
     setting log_error_verbosity terse
     setting log_min_error_statement panic
-    r1_table studio_accessrecord 1287
-    r1_table studio_accessrecordrepeat 86
-    r1_table studio_securityevent 43018
+    r1_table studio_accessrecord 1304
+    r1_table studio_accessrecordrepeat 92
+    r1_table studio_securityevent 43167
     r1_table studio_disposalevent 0
-    r1_table studio_ratewindow 25
+    r1_table studio_ratewindow 29
     r1_table studio_onetimetoken 3
     r1_table studio_secondfactorcredential 1
     r1_table studio_secondfactorrecoverycode 10
@@ -575,16 +577,16 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     db_cgroup memory.max 536870912
     db_cgroup memory.swap.max 0
     db_hostconfig memory 536870912 memory_swap 536870912 shm 134217728
-    encounters_coded 154
+    encounters_coded 156
     encounters_round_state_outside_eight 2
     jobs_code_active 0
-    table_rows studio_encounter 243
-    table_rows studio_providerrun 678
-    table_rows studio_codinground 194
-    table_rows studio_accessrecord 1287
+    table_rows studio_encounter 245
+    table_rows studio_providerrun 693
+    table_rows studio_codinground 196
+    table_rows studio_accessrecord 1304
     table_bytes studio_encounter 311296
-    table_bytes studio_providerrun 19726336
-    table_bytes studio_codinground 2310144
+    table_bytes studio_providerrun 20054016
+    table_bytes studio_codinground 2318336
     table_bytes studio_accessrecord 1630208
     index studio_enc_ws_queue valid:studio_encounter
     index studio_enc_ws_time valid:studio_encounter
@@ -594,7 +596,7 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     last_maintenance_daily 2026-12-21T19:17:06Z
     last_maintenance_weekly 2026-12-16T19:06:08Z
     web_db_connections 4
-    web_db_connection_ages 3262,3110,3080,2867
+    web_db_connection_ages 317,286,256,43
     table_rows studio_codinganswer 30
     table_rows studio_user 23
     table_bytes studio_codinganswer 147456
@@ -630,7 +632,7 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     r41_column studio_workspace.added_specialties present
     r41_column studio_codinground.specialty_check present
     r41_column_set studio_workspace.added_specialties 2
-    r41_column_set studio_codinground.specialty_check 20
+    r41_column_set studio_codinground.specialty_check 22
     r41_password_others fedb47faa417f6e44820ff5ceeed0a46dbb7f62c23be07fa05277151b581e9df
     r41_password_set owner-vein usable
     r41_password_set review-agent-vein usable
@@ -679,17 +681,17 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     r42_access orthopedic-surgery none
     r42_access orthopedic-surgery on
     r42_access vascular-surgery-vein on
-    r42_security_events dictation.sweep 42939
+    r42_security_events dictation.sweep 43088
     r42_security_events dictation.access_set 5
     r42_app_role_super cptstudio t
     r42_indexes dictation 61
     r42_indexes_invalid dictation 0
-    r43_jobs_date 1
-    r43_runs_date 2
-    r43_bulk_documents 1
+    r43_jobs_date 3
+    r43_runs_date 8
+    r43_bulk_documents 3
     r43_bulk_states 0
-    r43_bulk_events 4
-    r43_bulk_rate 0
+    r43_bulk_events 12
+    r43_bulk_rate 1
     r44_column dictation_dictation.choose_mode varchar(10)/not-null/'doctor'::character_varying
     r44_choose_mode_not_doctor 0
     r44_state choosing 0
@@ -715,7 +717,7 @@ its pin and the chain under it, and baseline_r51.sh itself judged the swap limit
     r44_claimed edits 0
     r44_template_dictations vein.duplex@3 0
     r45_column studio_codinground.page_facts jsonb/null/none
-    r45_column_set studio_codinground.page_facts 28
+    r45_column_set studio_codinground.page_facts 30
     r45_drafts_checked 0
     r46_access 10b11fd4-3bd7-4db3-aeeb-2a9f177c2bde none
     r46_access 187a392d-29a7-4852-850d-16b61a2eba13 on
