@@ -2,12 +2,13 @@
 
 ops/install.py holds the model of each coding send (CODING_MODELS), and runtime_env writes them, as CODING_MODELS_ENV
 names them (nine variables), into every container it gives the coder's effort: the web and the worker of an app phase,
-the incoming web of a blue/green install, a switch-back's earlier pair, and every one-shot of the app image; never the
-converter, which runs no coder. Each app and switch-back receipt records them as 'coding_models', from the same mapping
-(install.coding_models_env).
+the incoming web of a blue/green install, and every one-shot of the app image; never the converter, which runs no coder.
+Each app receipt records them as 'coding_models', from the same mapping (install.coding_models_env). A switch-back's
+earlier pair is given its own revision's nine, read from that revision's installer (install.revision_coding_models,
+D1273), and the switch-back's receipt records those.
 The rule the values follow: a send is moved off Claude Fable 5.2 only where a paid test has shown the new model there.
-TESTED names those three - the reader, the checker and the quote check of a document's own round - and every other line
-is Claude Fable 5.2. These are declared values: each moves only by a reviewed change of its line, on its own paid test,
+TESTED names those six - the reader, the checker and the quote check of a document's own round, the specialty check, the
+anesthesia rounds and the answered rounds - and every other line is Claude Fable 5.2. These are declared values: each moves only by a reviewed change of its line, on its own paid test,
 and an app phase, so a change to any of them fails here until this test changes with it, in that same commit. The names
 are the variables cptstudio/settings.py reads, each once, each value one the settings accept, and every setting's own
 default stays Claude Fable 5.2 (D-X-41) - all read from settings.py's source; nothing is imported from it. What the
@@ -36,10 +37,11 @@ IMAGE, EARLIER_IMAGE = 'sha256:' + 'c' * 64, 'sha256:' + 'd' * 64
 RULING = 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
 FABLE, OPUS = 'claude-fable-5-2', 'claude-opus-5-6'
 DECLARED = {'CPT_STUDIO_CODER_MODEL': FABLE, 'CPT_STUDIO_MODEL_READER': OPUS, 'CPT_STUDIO_MODEL_CHECKER': OPUS,
-            'CPT_STUDIO_MODEL_QUOTE_CHECK': OPUS, 'CPT_STUDIO_MODEL_SPECIALTY': FABLE,
-            'CPT_STUDIO_MODEL_ANSWER': FABLE, 'CPT_STUDIO_MODEL_DATE': FABLE, 'CPT_STUDIO_MODEL_ANESTHESIA': FABLE,
-            'CPT_STUDIO_MODEL_ANSWERED': FABLE}
-TESTED = {'CPT_STUDIO_MODEL_READER', 'CPT_STUDIO_MODEL_CHECKER', 'CPT_STUDIO_MODEL_QUOTE_CHECK'}
+            'CPT_STUDIO_MODEL_QUOTE_CHECK': OPUS, 'CPT_STUDIO_MODEL_SPECIALTY': OPUS,
+            'CPT_STUDIO_MODEL_ANSWER': FABLE, 'CPT_STUDIO_MODEL_DATE': FABLE, 'CPT_STUDIO_MODEL_ANESTHESIA': OPUS,
+            'CPT_STUDIO_MODEL_ANSWERED': OPUS}
+TESTED = {'CPT_STUDIO_MODEL_READER', 'CPT_STUDIO_MODEL_CHECKER', 'CPT_STUDIO_MODEL_QUOTE_CHECK',
+          'CPT_STUDIO_MODEL_SPECIALTY', 'CPT_STUDIO_MODEL_ANESTHESIA', 'CPT_STUDIO_MODEL_ANSWERED'}
 # A reviewed change that moves every one of the nine off its declared value
 CHANGED = {send: FABLE if model == OPUS else OPUS for send, model in install.CODING_MODELS.items()}
 CHANGED_ENV = {name: FABLE if model == OPUS else OPUS for name, model in DECLARED.items()}
@@ -161,12 +163,19 @@ class EveryContainerTests(unittest.TestCase):
                     self.assert_carries_them(argv)
 
     def test_a_switch_backs_earlier_pair(self):
-        # it is given them as it is given the coder's effort; release 4.8's settings read none, so it codes on Fable
+        # its own revision's nine, each named once (D1273); this installer's when that revision's names none (release
+        # 4.8 and earlier, whose settings read none, so they code on Fable whatever they are given)
         for role in ('web', 'worker'):
             with self.subTest(role=role):
                 argv = install.service_args(role, EARLIER_IMAGE, EARLIER, 'disabled', RULING, None, coding='live')
                 self.assertEqual(argv[-2:], [EARLIER_IMAGE, role])
                 self.assert_carries_them(argv)
+                argv = install.service_args(role, EARLIER_IMAGE, EARLIER, 'disabled', RULING, None, coding='live',
+                                            models=CHANGED_ENV)
+                self.assertEqual(argv[-2:], [EARLIER_IMAGE, role])
+                names = [name for name, _ in entries(argv)]
+                self.assertEqual({name: names.count(name) for name in DECLARED}, dict.fromkeys(DECLARED, 1))
+                self.assertEqual(models_of(argv), CHANGED_ENV)
 
     def test_no_other_setting_that_shapes_a_request_is_given(self):
         # with one of these a moved request would no longer be release 4.8's with the model's name alone changed
@@ -271,7 +280,8 @@ class SwitchReceiptTests(ReceiptCase):
 
 class SwitchBackReceiptTests(ReceiptCase):
     """The REAL phase_switch_back on test_install_bluegreen's fake host: what it gave the earlier pair, in the receipt of
-    a success and of a failure from B2 on; none in a refusal before it."""
+    a success and of a failure from B2 on; none in a refusal before it. The fake host's git shows an empty file, an
+    installer that names no models, so revision_coding_models is stood in for where the earlier revision has its own."""
 
     def switch_back(self, world):
         return bluegreen.run_holding_the_key(world, install.phase_switch_back, bluegreen.switch_back_args(self.tmp))
@@ -290,6 +300,38 @@ class SwitchBackReceiptTests(ReceiptCase):
                 self.assertEqual(got.get('coding_models'), DECLARED)
                 self.assertEqual(self.started(world, 'web', bluegreen.OLD_IMAGE), DECLARED)
 
+    def test_the_earlier_pair_is_given_its_own_revisions_models(self):
+        """D1273: the way back from a release that moved a send takes the send back: B2's web and B8's worker are started
+        with the earlier revision's own nine, and the receipt says so, on a success and on a failure from B2 on. They
+        are read once, of the earlier revision; this revision's own pair keeps this installer's."""
+        for step in (None, *release3.SwitchBackReceiptTests.STEPS):
+            self.clear()
+            with self.subTest(failed_at=step):
+                world = release3.SwitchBackReceiptTests.world(self)
+                if step is not None:
+                    world = release3.SwitchBackReceiptTests.fail_at(world, step)
+                with mock.patch.object(install, 'revision_coding_models', return_value=CHANGED_ENV) as read:
+                    details, error = self.switch_back(world)
+                read.assert_called_once_with(bluegreen.OLD)
+                self.assertEqual((error is None, details is None), (step is None, step is not None))
+                got = details if step is None else (error.details or {})
+                self.assertEqual(got.get('failed_at'), step)
+                self.assertEqual(got.get('coding_models'), CHANGED_ENV)
+                self.assertEqual(self.started(world, 'web', bluegreen.OLD_IMAGE), CHANGED_ENV)
+                if step is None:
+                    self.assertEqual(self.started(world, 'worker', bluegreen.OLD_IMAGE), CHANGED_ENV)
+        self.assertEqual(install.coding_models_env(), DECLARED)
+
+    def test_models_that_cannot_be_read_are_refused_before_anything_starts(self):
+        world = release3.SwitchBackReceiptTests.world(self)
+        refusal = install.InstallError('synthetic: the earlier installer cannot be read')
+        with mock.patch.object(install, 'revision_coding_models', side_effect=refusal):
+            details, error = self.switch_back(world)
+        self.assertIsNone(details, 'the switch-back passed')
+        self.assertIs(error, refusal)
+        self.assertEqual(world.acts('run', 'stop', 'rename', 'rm', 'start'), [])  # nothing started or stopped
+        self.assertNotIn('coding_models', error.details or {})
+
     def test_a_refusal_before_b2_records_none(self):
         world = release3.SwitchBackReceiptTests.world(self)
         world.hazards_answer = {'e1': ['unknown']}  # a record the earlier revision would act on wrongly (D51)
@@ -297,6 +339,65 @@ class SwitchBackReceiptTests(ReceiptCase):
         self.assertIsNone(details, 'the switch-back passed')
         self.assertEqual(world.acts('run'), [])  # nothing was started
         self.assertNotIn('coding_models', error.details or {})
+
+
+class EarlierRevisionTests(unittest.TestCase):
+    """install.revision_coding_models (D1273): an earlier revision's own nine, from its ops/install.py in git."""
+
+    RELEASE_49, RELEASE_48 = '0ed1c68c16aa7a5b584e90d43ae96cdb94dc5643', '2bd81d4e443f'
+
+    def read(self, text, code=0):
+        shown = SimpleNamespace(returncode=code, stdout=text if isinstance(text, bytes) else text.encode('utf-8'),
+                                stderr=b'')
+        with mock.patch.object(install, 'run', return_value=shown) as ran:
+            answer = install.revision_coding_models(EARLIER)
+        self.assertEqual(ran.call_args.args[0], ['git', '-C', str(install.ROOT), 'show',
+                                                 f'{EARLIER}:cpt-studio/ops/install.py'])
+        return answer
+
+    def test_this_installers_own_text_reads_as_its_own_mapping(self):
+        text = Path(install.__file__).read_text(encoding='utf-8')
+        self.assertEqual(self.read(text), DECLARED)
+        moved = text.replace("'specialty_check': 'claude-opus-5-6'", "'specialty_check': 'claude-fable-5-2'")
+        self.assertNotEqual(moved, text)
+        self.assertEqual(self.read(moved), {**DECLARED, 'CPT_STUDIO_MODEL_SPECIALTY': FABLE})
+
+    def test_an_installer_that_names_none(self):
+        self.assertIsNone(self.read("CODING_EFFORT = 'high'\n"))
+
+    def test_what_cannot_be_read_is_refused(self):
+        names = "CODING_MODELS_ENV = {'reader': 'CPT_STUDIO_MODEL_READER', 'checker': 'CPT_STUDIO_MODEL_CHECKER'}\n"
+        models = "CODING_MODELS = {'reader': 'claude-opus-5-6', 'checker': 'claude-opus-5-6'}\n"
+        self.assertEqual(self.read(names + models), {'CPT_STUDIO_MODEL_READER': OPUS, 'CPT_STUDIO_MODEL_CHECKER': OPUS})
+        one_each = 'does not name one model for each coding send'
+        for label, text, code, said in (
+                ('a tree it cannot read', b'', 128, 'this checkout cannot read its ops/install.py'),
+                ('a file that does not parse', names + 'CODING_MODELS = {\n', 0, 'does not parse (SyntaxError)'),
+                ('bytes that are not UTF-8', b'\xff\xfe', 0, 'does not parse (UnicodeDecodeError)'),
+                ('models that are not written out', names + 'CODING_MODELS = dict(reader=MODEL)\n', 0,
+                 'does not parse (ValueError)'),
+                ('models with no names', models, 0, one_each), ('names with no models', names, 0, one_each),
+                ('a send with no model', names + "CODING_MODELS = {'reader': 'claude-opus-5-6'}\n", 0, one_each),
+                ('an empty model', names + "CODING_MODELS = {'reader': '', 'checker': 'claude-opus-5-6'}\n", 0, one_each),
+                ('two sends of one name', names.replace('MODEL_CHECKER', 'MODEL_READER') + models, 0, one_each)):
+            with self.subTest(label), self.assertRaises(install.InstallError) as caught:
+                self.read(text, code)
+            self.assertIn(said, str(caught.exception))
+            self.assertIn(EARLIER[:12], str(caught.exception))
+            self.assertTrue(str(caught.exception).endswith('Nothing was started or stopped.'), str(caught.exception))
+        with mock.patch.object(install, 'run', side_effect=AssertionError('asked')), \
+                self.assertRaises(install.InstallError):
+            install.revision_coding_models('HEAD')  # not a 40-character revision: nothing is read
+
+    def test_release_4_9_and_release_4_8_as_committed(self):
+        for revision in (self.RELEASE_49, self.RELEASE_48):
+            if install.run(['git', '-C', str(install.ROOT), 'cat-file', '-e', f'{revision}^{{commit}}'], check=False,
+                           quiet=True).returncode:
+                self.skipTest(f'{revision[:12]} is not in this checkout')
+        on_opus = {'CPT_STUDIO_MODEL_READER', 'CPT_STUDIO_MODEL_CHECKER', 'CPT_STUDIO_MODEL_QUOTE_CHECK'}
+        self.assertEqual(install.revision_coding_models(self.RELEASE_49),
+                         {name: OPUS if name in on_opus else FABLE for name in DECLARED})
+        self.assertIsNone(install.revision_coding_models(install.git('rev-parse', self.RELEASE_48)))
 
 
 if __name__ == '__main__':

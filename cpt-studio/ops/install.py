@@ -337,17 +337,18 @@ QUOTE_CHECK = 'on'
 # one written out and given, as CODING_MODELS_ENV names them, to every container the seven above are given (runtime_env,
 # through coding_models_env) and recorded in each receipt as 'coding_models'. The rule: a send is moved only where a
 # paid test has shown the model there. Tested, so on Claude Opus 5.6: the reader, the checker and the quote check of a
-# document's own round. Not tested, so on Claude Fable 5.2, today's requests byte for byte: the specialty check (no
-# document of another specialty was tried), the reader, the checker and the quote check of an anesthesia round, the
-# reader and the checker of a round made after the practice answered a question, the bulk upload's date reads, and the
-# document search, which is off. 'coder' is what a send with no line of its own would take: it stays Claude Fable 5.2.
+# document's own round, the specialty check (D1268, D1269: 10 of 10 documents of another specialty stopped, 21 of 21 of
+# the practice's own let through), and (D1270) the reader, the checker and the quote check of an anesthesia round and the
+# reader and the checker of a round made after the practice answered a question. Not tested, so on Claude Fable 5.2,
+# release 4.8's requests byte for byte: the bulk upload's date reads, and the document search, which is off. 'coder' is
+# what a send with no line of its own would take: it stays Claude Fable 5.2.
 # cptstudio/settings.py's defaults stay Claude Fable 5.2 whatever these say (D-X-41). A line is moved only by a
-# reviewed change here, on its own paid test, and an app phase; ops/test_install_coding_models.py pins every one. An
-# earlier release's settings read none of the nine, so a switch-back's pair codes on Claude Fable 5.2.
+# reviewed change here, on its own paid test, and an app phase; ops/test_install_coding_models.py pins every one. A
+# switch-back's earlier pair is given its own revision's nine, never these (revision_coding_models, D1273).
 CODING_MODELS = {'coder': 'claude-fable-5-2', 'reader': 'claude-opus-5-6', 'checker': 'claude-opus-5-6',
-                 'quote_check': 'claude-opus-5-6', 'specialty_check': 'claude-fable-5-2',
+                 'quote_check': 'claude-opus-5-6', 'specialty_check': 'claude-opus-5-6',
                  'document_search': 'claude-fable-5-2', 'date_reads': 'claude-fable-5-2',
-                 'anesthesia_rounds': 'claude-fable-5-2', 'answered_rounds': 'claude-fable-5-2'}
+                 'anesthesia_rounds': 'claude-opus-5-6', 'answered_rounds': 'claude-opus-5-6'}
 # Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
 # 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
 # record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
@@ -3646,8 +3647,9 @@ def feature_settings_env() -> dict[str, str]:
 
 def coding_models_env() -> dict[str, str]:
     """{'CPT_STUDIO_<name>': model} of the nine coding models (CODING_MODELS, as CODING_MODELS_ENV names them; D1259): the
-    one mapping runtime_env writes into every container it gives the coder's effort, and an app phase and a switch-back
-    record in their receipts as 'coding_models'."""
+    one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in its
+    receipt as 'coding_models'. A switch-back's earlier pair is given its own revision's (revision_coding_models), and
+    that is what the switch-back's receipt records."""
     return {CODING_MODELS_ENV[send]: model for send, model in CODING_MODELS.items()}
 
 
@@ -3662,7 +3664,7 @@ def dictation_settings_env() -> dict[str, str]:
 
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
                 interpreter_file=False, coding=None, coding_file=False, billing=None, price=None, dictation=None,
-                speech_file=False):
+                speech_file=False, models=None):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
     disabled, as in every one-shot - and a live one (or one in ``files``) with its credentials path. The interpreter is
     named with its mode (``interpreter``; disabled when not given, as in every one-shot), its credentials path when it
@@ -3674,7 +3676,8 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     (FEATURE_SETTINGS_ENV names them; FEATURE_SPECIALTIES comma-separated) and the two owner
     figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
     (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env:
-    this revision's, or ``price``, an earlier revision's own, which only a switch-back gives)."""
+    this revision's, or ``price``, an earlier revision's own, which only a switch-back gives). The coding models are
+    this revision's, or ``models``, an earlier revision's own, which only a switch-back gives too (D1273)."""
     values = {'CPT_STUDIO_DB_HOST': DB_CONTAINER, 'CPT_STUDIO_DB_PORT': '5432', 'CPT_STUDIO_DB_NAME': DB_NAME,
               'CPT_STUDIO_DB_USER': DB_USER, 'CPT_STUDIO_HTTPS': '1', 'CPT_STUDIO_TRUST_PROXY': '1',
               'CPT_STUDIO_PROVIDER_MODE': provider_mode, 'CPT_STUDIO_AUTHORIZATION_REF': authorization_ref}
@@ -3700,7 +3703,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     values[CODER['effort_env']] = CODING_EFFORT
     values.update(feature_settings_env())  # the seven feature settings, wherever the effort is (R3-1, D-R41-5, D572,
     # R47-7)
-    values.update(coding_models_env())  # the model of each coding send, wherever the effort is (D1259)
+    values.update(models or coding_models_env())  # the model of each coding send, wherever the effort is (D1259)
     values.update(dictation_settings_env())  # Dictation Studio's three, given wherever the effort is (DS-4)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
@@ -3733,7 +3736,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
 
 
 def service_args(role, image_id, revision, provider_mode, authorization_ref, participants=None, *, name=None,
-                 port=WEB_PORT, interpreter=None, coding=None, billing=None, price=None, dictation=None):
+                 port=WEB_PORT, interpreter=None, coding=None, billing=None, price=None, dictation=None, models=None):
     """docker run arguments for a long-running role; secrets arrive on stdin as an env-file. ``participants`` maps each
     harness participant to its mode (disabled when not given), ``interpreter`` is the interpreter's and ``coding`` the
     Fable coder's (each disabled when not given). A web is named ``name`` (the incoming web of a blue/green install:
@@ -3752,7 +3755,8 @@ def service_args(role, image_id, revision, provider_mode, authorization_ref, par
               '--mount', f'type=volume,src={FILES_VOLUME},dst={STATE_DIR}', '--env-file', '/dev/stdin']
     environment = runtime_env(provider_mode, authorization_ref, credentials=live, participants=modes,
                               interpreter=interpreting, coding=coder, billing=billing, price=price,
-                              **({'dictation': dictation} if dictation else {}))
+                              **({'dictation': dictation} if dictation else {}),
+                              **({'models': models} if models else {}))
     if role == 'web':
         # The path, never the file (service_problems refuses a bind in a web). runtime_env gives every container the
         # same flags, and this revision's web reads none of these paths: only the worker sends, and the web never even
@@ -6657,6 +6661,45 @@ def revision_billing_figures(revision) -> dict[str, str]:
                            'stopped.') from None
 
 
+# D1273: the installer a revision's coding models are read from, in its own tree
+INSTALLER_PATH = f'{APP}/ops/install.py'
+
+
+def revision_coding_models(revision) -> dict[str, str] | None:
+    """The coding models ``revision``'s own installer gives its pair (its coding_models_env): its ops/install.py's
+    CODING_MODELS under the names of its CODING_MODELS_ENV, read from git with ast, nothing imported or run. A
+    switch-back starts the earlier pair with them, as that revision's own app phase did - never with this revision's,
+    which the earlier settings would read: the way back from a release that moved a send to another model would leave
+    the send moved (D1273). None for a revision whose installer names neither (release 4.8 and earlier, whose settings
+    read none): its pair is given this installer's, as it was before. InstallError, before anything starts, when the
+    revision is not a 40-character one, its file cannot be read or parsed, or it does not name one model a send."""
+    if not SHA_RE.fullmatch(str(revision)):
+        raise InstallError(f'Cannot read the coding models of {str(revision)[:40]!r}: it is not a 40-character '
+                           'revision. Nothing was started or stopped.')
+    shown = run(['git', '-C', str(ROOT), 'show', f'{revision}:{INSTALLER_PATH}'], check=False, quiet=True)
+    if shown.returncode:
+        raise InstallError(f'Cannot read the coding models of {revision[:12]}: this checkout cannot read its '
+                           'ops/install.py. Nothing was started or stopped.')
+    found = {}
+    try:
+        for node in ast.parse(shown.stdout.decode('utf-8')).body:
+            name = getattr(node.targets[0], 'id', None) if isinstance(node, ast.Assign) else None
+            if name in ('CODING_MODELS', 'CODING_MODELS_ENV'):
+                found[name] = ast.literal_eval(node.value)
+    except (UnicodeDecodeError, SyntaxError, ValueError, TypeError) as error:
+        raise InstallError(f'Cannot read the coding models of {revision[:12]}: its ops/install.py does not parse '
+                           f'({type(error).__name__}). Nothing was started or stopped.') from None
+    if not found:
+        return None
+    models, names = found.get('CODING_MODELS'), found.get('CODING_MODELS_ENV')
+    if not (isinstance(models, dict) and isinstance(names, dict) and models and set(models) == set(names)
+            and all(isinstance(value, str) and value for value in (*models.values(), *names.values()))
+            and len(set(names.values())) == len(names)):
+        raise InstallError(f'Cannot read the coding models of {revision[:12]}: its ops/install.py does not name one '
+                           'model for each coding send. Nothing was started or stopped.')
+    return {names[send]: model for send, model in models.items()}
+
+
 def disposal_counts(image_id, env_bytes) -> dict:
     """DISPOSAL_COUNTS in ``image_id`` (this revision's): {'closed': practices, 'destroyed': documents}. An answer it
     cannot judge raises, never read as none."""
@@ -8964,6 +9007,9 @@ def phase_switch_back(ctx) -> dict:
     # anything starts (refused when it cannot be read) - never this revision's, which its settings would read before
     # their own default. A mode other than off needs a revision with billing (refused above); off reads no price.
     price = revision_billing_figures(prev_revision) if billed != 'off' else None
+    # D1273: and on its own revision's coding models, read the same way (None: its installer names none, and its
+    # settings read none), so the way back from a release that moved a send to another model takes the send back too
+    models = revision_coding_models(prev_revision)
     if reference and run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{prev_revision}:{reference}'],
                          check=False).returncode:
         raise InstallError('--authorization-ref is not a file tracked at the previous revision.')
@@ -9009,7 +9055,8 @@ def phase_switch_back(ctx) -> dict:
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
                                     preflight=preflight, plan=plan, interpreter=interpreter, reads=reads,
                                     touched_since=since, **({'coding': coding} if coding != 'disabled' else {}),
-                                    **({'billing': billed, 'price': price} if billed != 'off' else {}))
+                                    **({'billing': billed, 'price': price} if billed != 'off' else {}),
+                                    **({'models': models} if models else {}))
     availability = services.get('availability') or {}
     note = (services.get('not_carried_back') or {}).get('note')
     # named as the coder is, only when it is not off (release 4), so a switch-back to release 3 reads as before
@@ -9141,7 +9188,7 @@ def replaced_since(ctx, entry) -> dt.datetime:
 
 def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, provider_mode, authorization_ref,
                          participants, *, preflight, plan, interpreter=None, reads=None, touched_since=None,
-                         coding=None, billing=None, price=None) -> dict:
+                         coding=None, billing=None, price=None, models=None) -> dict:
     """The switch in reverse, never stopping the serving web first:
 
       B2  start the previous revision's web, INCOMING_WEB, on the idle port; health_ok for ITS revision; smoke_web
@@ -9195,7 +9242,9 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none
     record['features'] = feature_settings_env()
-    record['coding_models'] = coding_models_env()  # D1259: given to the earlier pair too, whose settings may read none
+    # D1259, D1273: the coding models it starts the earlier pair with: ``models``, that revision's own, or this
+    # installer's when that revision's names none (release 4.8 and earlier, whose settings read none)
+    record['coding_models'] = dict(models or coding_models_env())
     # Release 4 (round 1 of lane RL, RL-r1-0-7): the billing mode B2's web and B8's worker are started with (``billing``,
     # the previous pair's as --billing gave it; off when not given), recorded as an app receipt records its own pair's -
     # beside 'features', in the receipt of a success and of a failure from B2 on. Round 3 of lane RL (RL-r3-0-2): with
@@ -9231,7 +9280,8 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
         docker('run', '-d', *service_args('web', prev_image, prev_revision, provider_mode, authorization_ref,
                                           participants, name=INCOMING_WEB, port=idle, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
-                                          **({'billing': billing, 'price': price} if billing else {})),
+                                          **({'billing': billing, 'price': price} if billing else {}),
+                                          **({'models': models} if models else {})),
                input=env_bytes, quiet=True)
         started['web'] = wait_service('web', prev_revision, prev_image, name=INCOMING_WEB, port=idle)
         record['smoke'] = smoke_web(idle, admin=serves_admin_host(prev_revision))
@@ -9289,8 +9339,8 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
         docker('run', '-d', *service_args('worker', prev_image, prev_revision, provider_mode, authorization_ref,
                                           participants, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
-                                          **({'billing': billing, 'price': price} if billing else {})), input=env_bytes,
-               quiet=True)
+                                          **({'billing': billing, 'price': price} if billing else {}),
+                                          **({'models': models} if models else {})), input=env_bytes, quiet=True)
         started['worker'] = wait_service('worker', prev_revision, prev_image)
         step('B9')
         try:

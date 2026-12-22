@@ -11,7 +11,7 @@ them is read as not added - and cleared by its REMOVE, the column then written a
 The check runs in the code job, before the coder's first request (gate(), called by studio.jobs._code right after the
 document is prepared): every path to a coded and charged document passes there - an upload's first round, a bulk
 file's, a dictated note's, Review again, Retry, the answers and the automatic rounds - and it runs before a document's
-first coding only (the specification's D14). Three Fable reads (studio.fable.specialty: A the text with citations, B
+first coding only (the specification's D14). Three reads (studio.fable.specialty: A the text with citations, B
 the pages as printed, C a referee told only their verdicts), each sent by studio.jobs._send - the member's Stop, the
 holds, the free count audited first, the ceiling, a provider slot, the run reserved before any network I/O - and kept
 out of studio.jobs.PURPOSES, so they never count against the coding ceiling and never hold back a Resume, a Retry or a
@@ -349,24 +349,6 @@ def _refused(round_, kind, **_unused):
     jobs._fail(round_, kind)
 
 
-def _kept(round_, purpose, request):
-    """The newest run of ``purpose`` on the round's revision made for exactly this request (its sha256): one statement,
-    on the revision's foreign-key index. A Resume, a requeue and a Retry of the same revision with the same practice
-    set reuse it; a set changed meanwhile builds another request and reads afresh."""
-    return (Run.objects.filter(revision_id=round_.revision_id, purpose=purpose, request_sha256=request.sha256)
-            .order_by('-created_at', '-pk').first())
-
-
-def _never_again(run) -> bool:
-    """Whether ``run`` may have been billed with no usable answer, so it is never sent again: an unknown outcome no
-    operator reconciled, one still marked sending, or a failure that answered with usage (declined, too long)."""
-    if run.state == Run.UNKNOWN:
-        return run.reconciled_at is None
-    if run.state == Run.SENDING:
-        return True
-    return run.state == Run.FAILED and bool(run.sent) and bool(run.usage)
-
-
 def _missing_why(run) -> str:
     """Why a run that is never sent again counts as no answer: an outcome never known (unknown, or still marked
     sending), or a send that ended paid and unusable (declined, too long) - the same reason on the pass that sent it and
@@ -378,10 +360,10 @@ def _read(job, round_, purpose, request, document, coder, slugs) -> Read:
     """One read: a paid one reused, an unknown one never sent again, else sent through jobs._send (after the worker's
     stopping is read: F1). A read whose send was refused before it answered fails the round with that run's own kind
     (jobs._settled), never charged; a Retry sends it again."""
-    kept = _kept(round_, purpose, request)
+    kept = jobs.kept_check(round_, purpose, request)
     if kept is not None and kept.state == Run.SUCCEEDED:
         run = kept
-    elif kept is not None and _never_again(kept):
+    elif kept is not None and jobs.never_again(kept):
         return Read.missing(kept, _missing_why(kept))
     else:
         if jobs.worker_stopping():
@@ -396,7 +378,7 @@ def _read(job, round_, purpose, request, document, coder, slugs) -> Read:
         except ValueError:
             return Read.missing(run, fable_specialty.UNREADABLE)
         return fable_specialty.read_answer(message, purpose=purpose, practice_slugs=slugs, document=document, run=run)
-    if _never_again(run):
+    if jobs.never_again(run):
         return Read.missing(run, _missing_why(run))
     jobs._settled(round_, run, document)  # fails the round with the run's own kind
     raise jobs.StageFailure(jobs.failure_text(jobs.FAILED))  # never reached: _settled fails a run that did not succeed

@@ -1273,7 +1273,7 @@ class DictatedNoteTests(CheckCase):
 
 
 class LookupPlanTests(TestCase):
-    """The gate's reuse lookup (studio.specialty._kept) at 20,000 runs: the revision's foreign-key index, never a
+    """The gate's reuse lookup (studio.jobs.kept_check) at 20,000 runs: the revision's foreign-key index, never a
     sequential scan of studio_providerrun."""
 
     @classmethod
@@ -1300,9 +1300,9 @@ class LookupPlanTests(TestCase):
     def test_the_gate_lookup_uses_an_index(self):
         self.assertEqual(Run.objects.count(), 20_000)
         round_ = types.SimpleNamespace(revision_id=self.revision.pk)
-        made = types.SimpleNamespace(sha256='0' * 64)
+        made = types.SimpleNamespace(stored={'model': settings.MODEL_SPECIALTY})
         with CaptureQueriesContext(connection) as seen:
-            specialty._kept(round_, fs.TEXT, made)
+            jobs.kept_check(round_, fs.TEXT, made)
         [sql] = [item['sql'] for item in seen.captured_queries]
         with connection.cursor() as cursor:
             cursor.execute('EXPLAIN ' + sql)

@@ -500,7 +500,7 @@ def round_model(round_, setting: str) -> str:
     corrected (the three things prompts.practice_context adds; D1260) -, whose reader and checker go to MODEL_ANSWERED.
     Read from the round's own context, never the live workspace, so every pass of a round is sent alike under one set of
     settings. Such a round's quote check keeps MODEL_QUOTE_CHECK: it is told none of the three, only quotes and pages,
-    and a paid reading of the same ones is reused whichever model made it (studio.quotecheck._kept)."""
+    and a paid reading of the same ones is reused whichever model made it (kept_check)."""
     if round_anesthesia(round_):
         return settings.MODEL_ANESTHESIA
     context = round_.context if isinstance(round_.context, dict) else {}
@@ -521,13 +521,22 @@ def _pair(icd10, anesthesia) -> tuple:
     return prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM
 
 
+def _system_text(body):
+    """The system text of a stored request's ``body``: the same words whether it was sent as they are or marked for the
+    prompt cache (studio.fable.client.build_request: one text block)."""
+    system = body.get('system') if isinstance(body, dict) else None
+    if isinstance(system, list) and len(system) == 1 and isinstance(system[0], dict):
+        return system[0].get('text')
+    return system
+
+
 def _same_mode(run, reader_system: str, anesthesia) -> None:
     """Ruling R1 (the anesthesia build's S2; D-X-54's mixed pair): a paid reader ``run`` a pass reuses was sent the
     reader text of the round's own mode, wherever an anesthesia text is concerned - in an anesthesia round, its mode's;
     in any other, none of the anesthesia ones. ValueError otherwise: the coding stage's unexpected error fails the round
     before its checker is sent, so no checker of one mode is ever sent beside a reader answer of another (a Retry codes a
     new round). Any other round's reused reader is not read here, so its passes are as before."""
-    sent = run.request_body.get('system') if isinstance(run.request_body, dict) else None
+    sent = _system_text(run.request_body)
     texts = {reader for reader, _checker in ANESTHESIA_PAIRS.values()}
     if sent != reader_system and (anesthesia or sent in texts):
         raise ValueError("the paid reader of this round was sent another mode's reader text than the round's")
@@ -1244,7 +1253,7 @@ def _code(job, round_):
     citations = fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10),
                                        form_read=not anesthesia or sections_read,
                                        taken=fable_result.gap_lines(reader, checker) if anesthesia else None)
-    # release 4.7 (R47-1 to R47-4): the quote check - one Fable second reading of the quotes that come from pages with
+    # release 4.7 (R47-1 to R47-4): the quote check - one second reading of the quotes that come from pages with
     # no text layer - after the combination and the official list's holds and before the answer step's rules and both
     # done writes: it may only move a ready line to needs_review, and nothing it meets ends the round (studio.quotecheck;
     # with the switch off it returns the very rows it was given, so the done write is release 4.6's). The answer step is
@@ -2271,6 +2280,43 @@ def _reused(round_, purpose):
     """This round's succeeded run of ``purpose``, if it has one (a read already paid for is never sent again)."""
     return (Run.objects.filter(purpose=purpose, scope__round=str(round_.pk), state=Run.SUCCEEDED)
             .order_by('created_at').first())
+
+
+def request_identity(request, model: str) -> str:
+    """The sha256 ``request`` has when it is sent to ``model``: the output limit and the fallback parameters are the
+    model's own (studio.fable.client.build_request; claude-haiku-5-5 has no fallbacks), everything else is as it is."""
+    from .fable import catalog, client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
+    own = {'model', 'max_tokens', *fable_client.fallback_params(request.stored['model'])}
+    body = {**{key: value for key, value in request.stored.items() if key not in own}, 'model': model,
+            'max_tokens': min(fable_client.MAX_TOKENS, catalog.current(model).max_output),
+            **fable_client.fallback_params(model)}
+    return hashlib.sha256(fable_client.canonical(body)).hexdigest()
+
+
+def never_again(run) -> bool:
+    """Whether ``run``, one of a check's, may have been billed with no usable answer, so it is never sent again: an
+    unknown outcome no operator reconciled, one still marked sending, or a failure that answered with usage (declined,
+    too long)."""
+    if run.state == Run.UNKNOWN:
+        return run.reconciled_at is None
+    if run.state == Run.SENDING:
+        return True
+    return run.state == Run.FAILED and bool(run.sent) and bool(run.usage)
+
+
+def kept_check(round_, purpose, request):
+    """The run a check's step goes by instead of sending ``request`` (the specialty check's reads and the quote check;
+    the reader's and the checker's is _reused): of the revision's runs of ``purpose`` made for exactly this request,
+    whichever model each was sent to (request_identity under every model a send may name), the newest that answered,
+    else the newest that may have been billed (never_again), else the newest; None when there is none. A Resume, a
+    requeue, a Retry and a later round asking the same reuse it, and an install - or a switch-back - between two passes
+    that moves the check to another model buys no second reading and sends none again that may have been billed (D1260,
+    D1265, D1269): neither is hidden by a later free failure of the same request. One statement, on the revision's
+    foreign-key index."""
+    same = [request_identity(request, model) for model in settings.CODER_MODELS]
+    runs = Run.objects.filter(revision_id=round_.revision_id, purpose=purpose, request_sha256__in=same)
+    return min(runs.order_by('-created_at', '-pk'), default=None,  # min: the first, so the newest, of the least
+               key=lambda run: 0 if run.state == Run.SUCCEEDED else 1 if never_again(run) else 2)
 
 
 def _settled(round_, run, document) -> dict:
