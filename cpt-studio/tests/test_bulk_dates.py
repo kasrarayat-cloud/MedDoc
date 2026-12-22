@@ -107,26 +107,47 @@ class TextReadTests(SimpleTestCase):
         after = 73 + stringWidth('Date of Service:', 'Helvetica', 11)
         self.assertTrue(self.held('Date of Service: 09/14/2026', b.draw([[(72, 'Date of Service:'), (after, '09/14/2026')]])))
 
-    def kept_as_a_form(self, *objects) -> bytes:
+    def kept_as_a_form(self, *objects, font=b'/F1 10 Tf ') -> bytes:
         """A page kept as one Form XObject (a page stamped or imported by another program), whose text only the plain
-        reading sees; ``objects``: what its text objects hold."""
-        words = b'\n'.join(b'BT /F1 10 Tf ' + item + b' ET' for item in objects)
+        reading sees; ``objects``: what its text objects hold after ``font``."""
+        words = b'\n'.join(b'BT ' + font + item + b' ET' for item in objects)
         return corpus.one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> ' + corpus.HELVETICA + b' >>', objects={
             5: corpus.stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << ' + corpus.HELVETICA +
                              b' >>', words)})
 
-    def test_every_move_but_one_straight_ahead_ends_the_words_before_it(self):
-        # R52-6: how the text object is closed after its last words - reportlab's T*, iText's 0 0 Td or a step back to the
-        # margin, a line down, a new matrix, operands that are missing or no numbers (counted as 0, as pypdf counts them)
-        for move in (b'12 TL T*', b'T*', b'0 0 Td', b'-20 0 Td', b'0 -12 Td', b'0 -12 TD', b'5 -12 Td', b'1 0 0 1 0 0 Tm',
-                     b'Td', b'-9 Td', b'/A /B Td', b'(9) (9) Td', b'null null Td', b'[9] << >> Td'):
-            with self.subTest(move=move):
-                data = self.kept_as_a_form(b'1 0 0 1 500 752 Tm (Page 1 of 1) Tj ' + move,
-                                           b'1 0 0 1 72 752 Tm (2/14/2026 Office visit) Tj ' + move)
+    def test_every_move_counts_not_the_last_before_the_words_alone(self):
+        # R52-6: how programs place a piece of text at x, y and end its text object, a page number at the right drawn
+        # before the visit's line at the left. pypdf 6.21.4 compared every move at once and read each pair apart, as here;
+        # pypdf 7 compares the last move before the words alone, and read every one of them as 12/14/2026
+        def at(x, y):
+            return b'1 0 0 1 %d %d Tm' % (x, y)
+        writers = (
+            ('reportlab, a string', at, b'12 TL T*'),
+            ('reportlab, a text object from the corner', lambda x, y: at(0, 0) + b' ' + at(x, y), b''),
+            ('iText, from the top margin', lambda x, y: b'36 806 Td %d %d Td' % (x - 36, y - 806), b'0 0 Td'),
+            ('Google Docs, the line and then the place on it', lambda x, y: at(0, y + 13) + b' %d -13 Td' % x, b''),
+            ('wkhtmltopdf, one step from the corner', lambda x, y: at(0, 0) + b' %d %d Td' % (x, y), b''),
+            ('the line above, then T*', lambda x, y: b'12 TL ' + at(x, y + 12) + b' T*', b''),
+            ('a line down at the end', at, b'0 -12 Td'), ('a line down and its leading', at, b'0 -12 TD'),
+            ('back to the corner at the end', at, at(0, 0)), ('on past its words at the end', at, b'60 0 Td'))
+        for name, place, end in writers:
+            with self.subTest(name):
+                data = self.kept_as_a_form(place(500, 752) + b' (Page 1 of 1) Tj ' + end,
+                                           place(72, 752) + b' (2/14/2026 Office visit) Tj ' + end)
                 texts = dates.pdf_texts(data)
                 self.assertEqual((texts['ok'], texts['layout'][0].strip()), (True, ''))  # the plain reading alone
+                self.assertEqual(texts['plain'][0].split(), ['Page', '1', 'of', '1', '2/14/2026', 'Office', 'visit'])
                 self.assertTrue(self.held('2/14/2026 Office visit', data))
                 self.assertFalse(self.held('12/14/2026 Office visit', data))
+
+    def test_a_large_title_and_the_small_line_under_it_are_two_lines(self):
+        # R52-6: reportlab's text object moves to the corner in the title's type, then sets its own and moves to its
+        # place. pypdf 7 measured both moves by the title's 18 points, in which 14 points down is the same line
+        corner = b'1 0 0 1 0 0 Tm '
+        data = self.kept_as_a_form(corner + b'/F1 18 Tf 1 0 0 1 72 752 Tm (Made-up Eye Clinic, Suite 1) Tj',
+                                   corner + b'/F1 9 Tf 1 0 0 1 72 738 Tm (2/14/2026 Office visit) Tj', font=b'')
+        self.assertTrue(self.held('2/14/2026 Office visit', data))
+        self.assertFalse(self.held('12/14/2026 Office visit', data))
 
     def test_a_move_straight_ahead_may_go_on_with_the_word(self):
         # R52-6: a text object that ends by moving to where its words end, and the next one that goes on there: one word,
@@ -138,8 +159,17 @@ class TextReadTests(SimpleTestCase):
                                                b'1 0 0 1 93.12 700 Tm (ract surgery) Tj')
                     self.assertTrue(self.held('Cataract surgery', data))
 
+    def test_two_steps_ahead_are_each_measured_from_the_last(self):
+        # R52-6: a step to where the label ends and another of three points: the value stands apart from it, as drawn
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        ends = b'%.2f 0 Td' % stringWidth('Date of Service:', 'Helvetica', 10)
+        for steps, apart in ((ends + b' 3 0 Td', True), (ends + b' 0 0 Td', False)):
+            with self.subTest(steps=steps):
+                data = self.kept_as_a_form(b'1 0 0 1 72 700 Tm (Date of Service:) Tj ' + steps + b' (09/14/2026) Tj')
+                self.assertEqual(self.held('Date of Service: 09/14/2026', data), apart)
+
     def test_the_plain_text_is_pypdfs_own_but_for_the_breaks(self):
-        # R52-6: the text is put together from the pieces pypdf hands a visitor; they are what it returns itself
+        # R52-6: comparing every move changes where the words part, never a letter or its place in the text
         from pypdf import PdfReader
         hebrew = corpus.stream(b'', b'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar '
                                     b'<41> <05D0> <42> <05D1> endbfchar endcmap')
@@ -157,6 +187,22 @@ class TextReadTests(SimpleTestCase):
             with self.subTest(name):
                 for page in PdfReader(io.BytesIO(data)).pages:
                     self.assertEqual(re.sub(r'\s', '', dates._plain_text(page)), re.sub(r'\s', '', page.extract_text()))
+
+    def test_pypdf_reads_so_for_the_date_stages_page_alone(self):
+        # R52-6: what reads every move is put in pypdf's place for one page's read, and taken out again whatever happens
+        from pypdf import PageObject, PdfReader, _page
+        own, page = _page.TextExtraction, PdfReader(io.BytesIO(b.note('DOS: 09/14/2026'))).pages[0]
+        seen = []
+
+        def read(_page_object):
+            seen.append(_page.TextExtraction)
+            raise ValueError('synthetic')
+        self.assertIn('DOS: 09/14/2026', dates._plain_text(page))
+        self.assertIs(_page.TextExtraction, own)
+        with mock.patch.object(PageObject, 'extract_text', read), self.assertRaises(ValueError):
+            dates._plain_text(page)
+        self.assertTrue(len(seen) == 1 and seen[0] is not own and issubclass(seen[0], own))
+        self.assertIs(_page.TextExtraction, own)
 
     def test_the_web_never_imports_pypdf_or_the_sdk_at_import(self):
         source = open(dates.__file__, encoding='utf-8').read()

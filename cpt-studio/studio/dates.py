@@ -194,39 +194,31 @@ def _read_pdf_pages(data: bytes) -> dict:
     return {'ok': True, 'pages': pages, 'layout': layout, 'plain': plain}
 
 
-_SHOWS = (b'Tj', b'TJ', b"'", b'"')  # the operators of a page's content that show text
+_MOVES = (b'Td', b'Tm', b'T*')  # the operators of a page's content that move the text position (TD and ' run them)
 
 
 def _plain_text(page) -> str:
-    """The page's plain text as pypdf reads it, with a line break where the text position was moved after a text object's
-    last words and before the next one: reportlab ends every string so (T* ET), iText a paragraph (0 0 Td ET). pypdf
-    compared each such move itself until its version 7.2.0, which drops a move no text follows and may join what the page
-    draws next with nothing between: 'Page 1 of 1' beside '2/14/2026' read '12/14/2026', a date the note never states,
-    and a label lost the space before its value (release 5.2, R52-6). A move straight ahead on the line is left to pypdf:
-    the next object may go on with the same word. norm folds a break and a space alike: a quote matches over either."""
-    parts, moved = [], False
+    """The page's plain text as pypdf reads it, with every move of the text position compared with the last one at once.
+    pypdf did so until its version 7.2.0, which holds a move back until text follows and forgets all but the last: two
+    pieces of text the page draws apart may then be joined with nothing between. 'Page 1 of 1' beside '2/14/2026' read
+    '12/14/2026', a date the note never states, and a label lost the space before its value (release 5.2, R52-6):
+    reportlab and iText move after a text object's last words, wkhtmltopdf and Google Docs twice before its first."""
+    from pypdf import _page
 
-    def shown(text, *_state):
-        parts.append(text)
+    held = _page.TextExtraction
 
-    def after(operator, operands, *_matrices):
-        nonlocal moved
-        if operator in _SHOWS:
-            moved = False
-        elif operator in (b'T*', b'Tm') or (operator in (b'Td', b'TD') and not _ahead(operands)):
-            moved = True
-        elif operator == b'BT' and moved:
-            parts.append('\n')
+    class EveryMove(held):
+        def process_operation(self, operator, operands):
+            super().process_operation(operator, operands)
+            if operator in _MOVES:
+                move, self._pending_move = self._pending_move, None
+                self._post_process_text_operation(move.str_widths, move.font_state)
 
-    page.extract_text(visitor_text=shown, visitor_operand_after=after)
-    return ''.join(parts)
-
-
-def _ahead(operands) -> bool:
-    """Whether a Td or TD moves straight ahead on its line. An operand that is missing or no number counts as 0, as pypdf
-    counts it."""
-    x, y = [value if isinstance(value, (int, float)) else 0 for value in (*operands[:2], 0, 0)[:2]]
-    return x > 0 and y == 0
+    _page.TextExtraction = EveryMove  # what page.extract_text makes; the bounded child reads one file, in one thread
+    try:
+        return page.extract_text() or ''
+    finally:
+        _page.TextExtraction = held
 
 
 def pdf_texts(data: bytes, *, seconds: int = PDF_TEXT_SECONDS, memory_bytes: int = PDF_TEXT_MEMORY_BYTES) -> dict:
