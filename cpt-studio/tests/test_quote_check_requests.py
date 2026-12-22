@@ -6,7 +6,9 @@ Its system text and instruction are composed of fixed parts, checked here (each 
 in the system text and once in the answer's form, no code's shape, no list of words or codes, a first paragraph no
 other send's) and pinned (measured twice at build), as is a request's identity over a synthetic drawn-text PDF; its
 blob is pinned in this file's own one-row table (never RELEASE_3_BLOBS). Every arm of the reply's reading gives
-not_read for the quotes it touches and never raises. Synthetic data only; no real AI call."""
+not_read for the quotes it touches and never raises. Release 5.1 (R51-2, R51-3): the same request also asks where each
+quote found on its page is, and a box is read apart from the answers (place, read_places): one that is no place changes
+nothing. Synthetic data only; no real AI call."""
 import ast
 import hashlib
 import json
@@ -31,18 +33,36 @@ MODULE = ROOT / 'studio' / 'fable' / 'quotecheck.py'
 # the module's git blob, pinned here alone; it moves only in the commit that changes the module
 # (the bench patch, 2026-12-20: request() takes the caller's model, settings.MODEL_QUOTE_CHECK - the coder's by
 # default, so no request's bytes move; it was 4bb5582a)
-BLOBS = {'studio/fable/quotecheck.py': 'cd78daaa1f5dc5cb4b9d3da1ccd60ab3f2d7e009'}
+# (release 5.1, 2026-12-22, R51-2 and R51-3: the instruction asks for each found quote's place - _PLACE and the form's
+# "box" - and place and read_places read it; it was cd78daaa)
+BLOBS = {'studio/fable/quotecheck.py': '29d9354e88546cba5a7b07647ed4280e63c5cc17'}
 # the quotes every pin below is measured over: two on page 2 (one with a line break and a soft hyphen as the coding
 # review wrote it), one on page 3 with typographic marks and an accent, and one repeated with other spacing, sent once
 FIXED = (('Polyp removed by cold\nsnare from the sig-­moid colon.', 2),
          ('No bleeding at the end of the procedure.', 2),
          ('Impression: “one 6 mm polyp”; café au lait spot noted.', 3),
          ('No   bleeding at the end of the procedure.', 2))
-# sha256 of the system text, and of the instruction for FIXED
+# sha256 of the system text, and of the instruction for FIXED. Release 5.1 (R51-2) moved the instruction alone, by the
+# place it asks for (it was 86b795b0): the system text, with the four answers and their definitions, is release 4.7's
 TEXT_PINS = {'SYSTEM': 'a3c37ec6c024956a8d298866c012398b06105006f880db51b18d811450b8b49f',
-             ('instruction', 'fixed'): '86b795b0585f1e3a30616dac5a50b9fb0f5c86f675ca6b23c6a1ef00103d2637'}
-# the request's identity (its sha256) over the drawn-text PDF (DRAWN, below) and FIXED, at the effort 'high'
-IDENTITY_PINS = {('drawn', 'fixed', 'high'): 'e3918a49bbcf65e0bbd270156e29abd148d31f8b374294f09fac5d3edc337313'}
+             ('instruction', 'fixed'): '8f2c5ae5d4fbd1a3a6def9a3ce36d028da04d2b1749bcd91ca180d944f3eac62'}
+# the request's identity (its sha256) over the drawn-text PDF (DRAWN, below) and FIXED, at the effort 'high'; release
+# 5.1's instruction moved it (it was e3918a49), so a reading an earlier release paid for is of another request
+IDENTITY_PINS = {('drawn', 'fixed', 'high'): 'e3bb1d9af09d9a8b237cf6e95ef5f0aa7230f2e59b9ff983cbad7dceb276b5b3'}
+
+
+# release 5.1 (R51-3): every box that is no place, by what is wrong with it
+NO_PLACES = {
+    'missing': None, 'a word': '62 101 938 124', 'an object': {'left': 62, 'top': 101, 'right': 938, 'bottom': 124},
+    'a number': 62, 'empty': [], 'three numbers': [62, 101, 938], 'five numbers': [62, 101, 938, 124, 5],
+    'a fraction': [62.5, 101, 938, 124], 'a whole float': [62.0, 101, 938, 124], 'a number as text': ['62', 101, 938, 124],
+    'a null edge': [62, 101, None, 124], 'a bool': [False, 101, True, 124], 'a nested list': [[62], 101, 938, 124],
+    'below 0': [-1, 101, 938, 124], 'beyond the right edge': [62, 101, 1001, 124],
+    'beyond the bottom': [62, 990, 938, 1001], 'far beyond': [62, 101, 10 ** 30, 124],
+    'left is right': [500, 101, 500, 124], 'left after right': [938, 101, 62, 124],
+    'top is bottom': [62, 124, 938, 124], 'top below bottom': [62, 124, 938, 101],
+    'taller than half the page': [0, 0, 1000, 501], 'the whole page': [0, 0, 1000, 1000],
+    'tall, and wider than a line': [300, 91, 401, 675]}
 
 
 def sha(text) -> str:
@@ -156,7 +176,7 @@ class PinnedTests(SimpleTestCase):
 class CompositionTests(SimpleTestCase):
     """The build plan's 3.2: the texts are constants, so a failure here breaks the build, never a live round."""
 
-    PARTS = {'SYSTEM': ('_ROLE', '_ANSWERS', '_DATA'), 'instruction': ('_LISTED', '_FORM')}
+    PARTS = {'SYSTEM': ('_ROLE', '_ANSWERS', '_DATA'), 'instruction': ('_LISTED', '_PLACE', '_FORM')}
 
     def test_each_part_occurs_exactly_once_in_its_text(self):
         made = fq.instruction(fixed_items()[0])
@@ -174,12 +194,21 @@ class CompositionTests(SimpleTestCase):
                 self.assertEqual(fq._ANSWERS.count(f'"{word}"'), 1)
                 self.assertEqual(fq._FORM.count(f'"{word}"'), 1)
                 self.assertEqual(fq.SYSTEM.count(f'"{word}"'), 1)  # its plain word may name it in prose too
-        self.assertNotIn(fq.NOT_READ, fq.SYSTEM + fq._FORM)  # not_read is no answer Fable gives: code's own word
+                self.assertNotIn(f'"{word}"', fq._PLACE)
+        self.assertNotIn(fq.NOT_READ, fq.SYSTEM + fq._PLACE + fq._FORM)  # no answer Fable gives: code's own word
+
+    def test_the_place_is_asked_for_in_the_instruction_alone_by_the_rule_code_reads_it_by(self):
+        # release 5.1 (R51-2): the words name the box, its four edges in the order place() reads them and its scale
+        edges = '[left, top, right, bottom]'
+        self.assertEqual((fq._PLACE.count(edges), fq._FORM.count(f'"box": {edges} | null')), (1, 1))
+        self.assertIn(f'whole numbers from 0 to {fq.PLACE_SCALE}', fq._PLACE)
+        self.assertNotIn('box', fq.SYSTEM + fq._LISTED + fq._READ)
+        self.assertIn(f'\n\n{fq._PLACE}\n\n{fq._FORM}', fq.instruction(fixed_items()[0]))
 
     def test_no_code_shape_in_any_fixed_text(self):
         shape = re.compile(fable_result._CODE_SHAPE)
         dx = re.compile(r'\b[A-Z][0-9]{2}(?:\.[0-9A-Z]{1,4})?\b')  # an ICD-10-CM code's shape
-        for name in ('_ROLE', '_ANSWERS', '_DATA', '_LISTED', '_READ', '_FORM'):
+        for name in ('_ROLE', '_ANSWERS', '_DATA', '_LISTED', '_READ', '_PLACE', '_FORM'):
             text = getattr(fq, name)
             with self.subTest(part=name):
                 self.assertIsNone(shape.search(text))
@@ -305,6 +334,60 @@ class ReadReplyTests(SimpleTestCase):
         message = reply({'quotations': [{'id': ident, 'answer': 'as_written'} for ident in self.IDS]}, before=prose)
         self.assertEqual(self.read(message), ({ident: 'as_written' for ident in self.IDS}, ''))
         self.assertAllUnread(self.read(f.message([f.text_block(prose)])))
+
+    def test_a_reply_with_boxes_gives_the_same_answers_and_its_places(self):
+        # release 5.1 (R51-2): one box for each quote found on its page, null for the others; the answers are read as a
+        # reply with no box is read
+        message = reply({'quotations': [{'id': 'Q1', 'answer': 'as_written', 'box': [62, 101, 938, 124]},
+                                        {'id': 'Q2', 'answer': 'other_words', 'box': [0, 0, 1000, 500]},
+                                        {'id': 'Q3', 'answer': 'not_on_page', 'box': None}]})
+        answers, why = self.read(message)
+        self.assertEqual((answers, why), ({'Q1': 'as_written', 'Q2': 'other_words', 'Q3': 'not_on_page'}, ''))
+        self.assertEqual(fq.read_places(message, answers), {'Q1': [62, 101, 938, 124], 'Q2': [0, 0, 1000, 500]})
+        # a reply in the earlier form gives no place; nor does one that cannot be read
+        self.assertEqual(fq.read_places(reply({'quotations': [{'id': 'Q1', 'answer': 'as_written'}]}), answers), {})
+        for name, unread in (('no fence', f.message([f.text_block('Q1 is on the page.')])), ('no message', None),
+                             ('a string', 'a string'), ('no content', {'content': None}),
+                             ('another shape', reply({'answers': []}))):
+            with self.subTest(reply=name):
+                self.assertEqual(fq.read_places(unread, answers), {})
+
+    def test_only_a_quote_found_on_its_page_has_a_place(self):
+        box = [62, 101, 938, 124]
+        for word in (*fq.ANSWERS, 'maybe'):
+            message = reply({'quotations': [{'id': 'Q1', 'answer': word, 'box': box}, {'id': 'Q9', 'answer': word,
+                                                                                       'box': box}]})
+            answers, _why = self.read(message)
+            with self.subTest(answer=word):
+                self.assertEqual(fq.read_places(message, answers), {'Q1': box} if word in fq.ON_THE_PAGE else {})
+        # answered twice: not read, so no place either - not the first box, nor the second
+        twice = reply({'quotations': [{'id': 'Q1', 'answer': 'as_written', 'box': box}] * 2})
+        answers, _why = self.read(twice)
+        self.assertEqual((answers['Q1'], fq.read_places(twice, answers)), (fq.NOT_READ, {}))
+
+    def test_a_box_that_is_no_place_is_left_out_and_changes_no_answer(self):
+        # R51-3: each malformed or absurd box, beside a good one: the answers are the same, the good place stays, and
+        # nothing raises
+        good = [62, 101, 938, 124]
+        plain, _why = self.read(reply({'quotations': [{'id': ident, 'answer': 'as_written'} for ident in self.IDS]}))
+        for name, box in NO_PLACES.items():
+            message = reply({'quotations': [{'id': 'Q1', 'answer': 'as_written', 'box': box},
+                                            {'id': 'Q2', 'answer': 'as_written', 'box': good},
+                                            {'id': 'Q3', 'answer': 'as_written'}]})
+            with self.subTest(box=name):
+                self.assertIsNone(fq.place(box))
+                answers, why = self.read(message)
+                self.assertEqual((answers, why), (plain, ''))
+                self.assertEqual(fq.read_places(message, answers), {'Q2': good})
+
+    def test_a_place_is_four_whole_numbers_of_thousandths_in_order_half_the_page_tall_or_a_line_down_it(self):
+        # a line of 100 characters at 10 points runs down 0.58 of a Letter page scanned sideways: [300, 91, 316, 675]
+        for box in ([0, 0, 1000, 500], [0, 500, 1000, 1000], [499, 0, 500, 1], [62, 101, 938, 124], [300, 91, 316, 675],
+                    [900, 0, 1000, 1000]):
+            with self.subTest(box=box):
+                self.assertEqual(fq.place(box), box)
+                self.assertIsNot(fq.place(box), box)  # its own list: the message read stays as it is
+        self.assertEqual((fq.PLACE_SCALE, fq.PLACE_TALLEST, fq.PLACE_NARROW), (1000, 500, 100))
 
     def test_the_worst_answer_first(self):
         self.assertEqual(fq.WORST_FIRST, ('not_on_page', 'unreadable', 'not_read', 'other_words', 'as_written'))

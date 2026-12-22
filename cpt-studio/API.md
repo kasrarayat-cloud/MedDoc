@@ -542,14 +542,14 @@ before anything is read.
           question | null, quotes: [{text, page}],
           decision: {id, action, by, at, note} | null, allowed_actions[],
           diagnoses: [{letter | null, line, code | null}], second_check_diagnoses: [...] | null,
-          reference: {text} | null, page_note: {kinds[], pages[], text} | null,
+          reference: {text} | null, page_note: {kinds[], pages[], text, reads[] | null, places[] (or absent)} | null,
           anesthesia: {kind, role, add_on_to | null, date | null, segments: [{start, stop}], minutes | null,
                        physical_status | null, mode, procedure: {quote, page | null} | null} | null,
           second_check_anesthesia: {...} | null, base_units | null}],
  diagnoses: [{line, letter | null, code, title | null, status, status_label, reason,
               second_check: {agrees, reason}, question | null, quotes: [{text, page}],
               reference: {state, text, checked_on_read}, decision | null, allowed_actions[],
-              page_note: {kinds[], pages[], text} | null}],
+              page_note: {kinds[], pages[], text, reads[] | null, places[] (or absent)} | null}],
  questions: [{id, text, codes[], lines[],
               found: {id, state, reading | null, quotes: [{text, page}], options: [{text, page, choice}]} | null}],
  answers: [{question, answer, by, at, kind, id, quotes: [{text, page}], reading | null, withdrawn | null, can_change}],
@@ -644,7 +644,8 @@ every key as before:
   beside a typed index block of 200 or more characters; a scan inside an annotation's appearance or a tiling pattern.
   The per-line rule below covers them for a line with no citation at all: a scan with no text layer carries no
   citation, so a line quoted only from such a page is noted all the same. A line with one citation never takes that
-  note, whatever its pages.
+  note, whatever its pages. (Since release 5.1 a citation on a page the check calls a picture or drawn text is no
+  line's: below.)
 - UNCOVERED, a known limit no rule of this release notes (the lead's D995): the coding service cites a page's hidden
   text layer (a scanner's text behind its picture) as it cites the words a page shows, and a cited line is noted only
   where every citation page is `hidden_text`. A layer that rule misses - under 50 hidden characters, or fewer than the
@@ -718,6 +719,28 @@ off (nothing else: no code, line, status, reason, practice, member, date or insu
   for word inside a passage the API cited from the document in the same round, on its page - is never rewritten: the
   page, the API, record.json and the PDF report show it as stored, so its line keeps its reading (ARCHITECTURE.md
   5.10). `quotes` keeps its shape: `{text, page}`.
+
+Release 5.1 (quotes and marks on scanned pages). What a scan's file holds beside its picture - a fax line at its edge -
+is not the document's words for a line, though the coding service can cite nothing else there: a passage it cited on a
+page this round's page check calls a picture or drawn text, with fewer than 20 typed characters outside its edges, is in
+no line's `quotes` (R51-1; a typed page over a letterhead picture keeps its passages, and a page of photos captioned in a
+word or two does not, a known limit). A line with no other
+citation is then an uncited one everywhere above: it shows the coding review's own quotes, takes their note, and is
+read again. A line also cited on another page keeps that citation alone and stays cited (a known limit). A PDF stored
+before that printed such a passage is listed earlier and made again on its next request, once.
+- `page_note` may add `places`, beside a list of `reads` only and only where the second reading found at least one of
+  the line's quotes: one entry per quote, in their order - null (always, beside an answer that did not find it), or
+  `[left, top, right, bottom]`, the box where that
+  reading found the quote on its page, in whole numbers from 0 to 1000: thousandths of the page's width and height from
+  the top left corner of the page as it is shown. It is that reading's place, never a match with the file, and it
+  decides nothing: `reads`, `text`, the statuses and the reports are the same with or without it (R51-2, R51-3).
+- A ready line with no citation, one of whose quotes comes from a page the page check never looked at (no check that ran, a
+  page it could not read or did not reach, or no page named while one was left out), is shown `needs_review`, `reads` null
+  and its note's `text` followed by "CPT Studio could not look at every page of this file, so this code waits for your
+  review." (R51-6); the note's `kinds` and `pages` stand. A text file or a paste, which has no pages, is as before.
+- A ready line with no quote to show, whose passages all lie on such scanned pages, is shown `needs_review`, its `quotes`
+  empty and its note `kinds` [], `pages` [], `reads` null and `text` "CPT Studio shows no quote for this code, so it waits
+  for your review: find it in the document before approving." (R51-7).
 
 Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
 finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the

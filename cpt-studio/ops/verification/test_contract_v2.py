@@ -29,6 +29,7 @@ def load(name, path):
 sc = load('cpt_contract_v2_scan', OPS / 'scan_customer.py')
 CONTRACT = json.loads((HERE / 'customer-contract.json').read_text(encoding='utf-8'))
 ENCOUNTER = CONTRACT['encounter']['keys']
+PLACES = {'places': {'items': {'items': 'integer', 'nullable': True}}}  # release 5.1's: a page note's optional key
 
 
 def literal(path, name):
@@ -290,7 +291,7 @@ class ContractTests(unittest.TestCase):
                 for value in node:
                     yield from optional(value)
         self.assertEqual(list(optional({key: value for key, value in CONTRACT.items() if key != 'about'})),
-                         [{'decidable': 'boolean'}])
+                         [{'decidable': 'boolean'}, PLACES])  # and release 5.1's, its own test below
         item = {'line': 'D1', 'letter': 'A', 'code': 'The system', 'title': None, 'status': 'ready',
                 'status_label': 'Ready for approval', 'reason': 'Stated.',
                 'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None, 'quotes': [],
@@ -318,6 +319,25 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn('decidable', denylist['forbidden_keys'])
         self.assertIn('a diagnosis whose code the vendor-name filter rewrote', CONTRACT['about'])
         self.assertIn('"optional"', CONTRACT['about'])
+
+    def test_release_five_one_makes_places_the_page_notes_one_optional_key(self):
+        # release 5.1 (R51-2, R51-3): served beside a list of reads when a quote has a place, on no other note - a box
+        # of whole numbers or null for each quote; a name the denylist does not forbid
+        types = CONTRACT['types']
+        self.assertEqual(types['page_note']['optional'], PLACES)
+        self.assertNotIn('places', types['page_note']['keys'])
+        note = {'kinds': ['picture'], 'pages': [2], 'text': 'Checked by a second reading of the page image.',
+                'reads': ['as_written', 'not_on_page']}
+        for places in ([[62, 101, 938, 124], None], [None, [62, 101, 938, 124]]):
+            self.assertEqual(sc.shape_problems({**note, 'places': places}, {'ref': 'page_note'}), [], places)
+        for places in (None, [[62.5, 101, 938, 124]], [True], ['62 101 938 124'], [[None, 101, 938, 124]]):
+            with self.subTest(places=places):
+                self.assertTrue(sc.shape_problems({**note, 'places': places}, {'ref': 'page_note'}))
+        quote = {'text': 'Made-up words.', 'page': 2}
+        self.assertTrue(sc.shape_problems({**quote, 'place': [62, 101, 938, 124]}, {'ref': 'quote'}))  # no quote's key
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        self.assertNotIn('places', denylist['forbidden_keys'])
+        self.assertIn('page_note may add places', CONTRACT['about'])
 
 
 if __name__ == '__main__':

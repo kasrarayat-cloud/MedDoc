@@ -1031,6 +1031,74 @@ test('B4: the viewer\'s page count, each drawn page\'s text layer and its overpr
   assert.match(inCopy.problems.join(), /an overprint copy is marked/);
 });
 
+const PLACED = page => `Marked on page ${page}, where the second reading of the page image found this quote. The mark is that reading's, not a match to the file.`;
+
+test('release 5.1 (R51-4): a quote the walk does not find is held to the place served with it - one box there, seen, and its note - and a box no place asks for is refused', () => {
+  const scan = documentOf(items(at('Fax 12/01/2026 14:32 from a made-up clinic', 8, 56, 770, 160)), items());
+  const place = [100, 200, 600, 230];
+  const quote = { code: '43239', line: 'L1', text: 'Cold forceps biopsies were taken', page: 1, place };
+  // the box as readPdfPage reads it on a page of 612 x 792 CSS px: 4 thousandths wider on each side
+  const over = ([left, top, right, bottom], { pad = 4, down = 0, seen = true } = {}) => ({ seen,
+    box: [(left - pad) * 0.612, (top - pad + down) * 0.792, (right - left + 2 * pad) * 0.612, (bottom - top + 2 * pad) * 0.792] });
+  const blankPaper = { ...DRAWN, ink: 0, low: 255, markPixels: 0, markContent: 0 };
+  const judge = (boxes, fields = {}, { asked = quote, second = [], marks = [] } = {}) => walk.judgeQuote(asked, pdfReading(scan,
+    [{ ...drawn(1, layerOf(scan), marks), places: boxes }, { ...drawn(2, [], [], blankPaper), places: second }],
+    { status: 'placed', pages: [1], count: 1, note: PLACED(1), boxes: boxes.length + second.length, ...fields }));
+  const right = judge([over(place)]);
+  assert.deepEqual([right.outcome, right.problems, right.misaligned], ['placed', [], 0]);
+  // each way the mark can be wrong fails, and says why
+  const n1 = 'These exact words are not in the searchable words of page 1, so nothing is marked. Page 1 is shown.';
+  for (const [name, judged, why] of [
+    ['no box', judge([]), /0 box\(es\) drawn for its place, not one/],
+    ['two boxes', judge([over(place), over(place)]), /2 box\(es\) drawn for its place, not one/],
+    ['a box the pages read do not hold', judge([over(place)], { boxes: 2 }), /2 box\(es\) drawn for its place, not one/],
+    ['a line lower', judge([over(place, { down: 30 })]), /its box lies 23\.8 px from its place/],
+    ['no wider than the place', judge([over(place, { pad: 0 })]), /its box lies 3\.2 px from its place/],
+    ['not seen', judge([over(place, { seen: false })]), /its box cannot be seen/],
+    ['on another page', judge([], {}, { second: [over(place)] }), /its box is on page 2/],
+    ['nothing marked, though a place is served', judge([], { status: 'not_found', pages: [], count: 0, note: n1 }), /the viewer says not_found, and a place is served for this quote/],
+    ['said to be found', judge([over(place)], { status: 'marked' }), /the viewer says marked, the walk's own search finds none/],
+    ['the note of a match', judge([over(place)], { note: 'Marked on page 1.' }), /the note does not say what was done, as written/],
+    ['no count', judge([over(place)], { count: 0 }), /the viewer counts 0, the walk's own search 1/],
+    ['no page named', judge([over(place)], { pages: [] }), /the viewer names page\(s\) \[\], the walk's own search \[1\]/],
+    ['a quote with no place', judge([over(place)], {}, { asked: { ...quote, place: undefined } }), /the viewer says placed, and no place asks for a mark/],
+    ['a stray box', judge([over(place)], { status: 'not_found', pages: [], count: 0, note: n1 }, { asked: { ...quote, place: undefined } }), /1 box\(es\) drawn, and no place asks for one/],
+  ]) {
+    assert.equal(judged.outcome, 'unresolved', name);
+    assert.match(judged.problems.join(), why, name);
+  }
+  // words the walk finds keep their marks, whatever place came with them, and a box beside them is refused
+  const found = { ...quote, text: 'from a made-up clinic' };
+  const marks = marked(layerOf(scan), [0, found.text, 0]);
+  const words = { status: 'marked', note: 'Marked on page 1.' };
+  assert.deepEqual([judge([], words, { asked: found, marks }).outcome, judge([over(place)], words, { asked: found, marks }).outcome], ['once', 'unresolved']);
+  // a page the document does not have: no place there
+  const beyond = judge([], { status: 'missing_page', pages: [], count: 0, note: 'This passage names page 3, but the document has 2 pages. Nothing is marked.' }, { asked: { ...quote, page: 3 } });
+  assert.deepEqual([beyond.outcome, beyond.problems], ['not_found', []]);
+  // the check: a scan whose every quote has its place passes, counted apart
+  const made = walk.quoteMarkChecks([{ quote, reading: pdfReading(scan, [{ ...drawn(1, layerOf(scan)), places: [over(place)] }, drawn(2, [], [], blankPaper)],
+    { status: 'placed', note: PLACED(1), boxes: 1 }) }]);
+  assert.deepEqual([made.status, made.data.placed, made.data.not_found, made.data.unresolved], ['pass', 1, 0, 0], made.reason);
+  assert.match(made.reason, /, 1 marked where the second reading found them, 0 not found /);
+});
+
+test('release 5.1 (R51-3): the walk reads a place from the served note itself: four whole thousandths beside a reading that found the quote', () => {
+  const note = (places, reads = ['as_written']) => ({ kinds: ['picture'], pages: [1], text: 'Made-up words.', reads, places });
+  const good = [0, 0, 1000, 500];
+  for (const box of [good, [300, 91, 316, 675], [900, 0, 1000, 1000]]) assert.deepEqual(walk.servedPlace(note([box]), 0), box, 'half the page tall, or a line down a page scanned sideways');
+  assert.deepEqual(walk.servedPlace(note([null, good], ['not_on_page', 'other_words']), 1), good);
+  for (const box of [null, undefined, 'x', {}, [], [1, 2, 3], [1, 2, 3, 4, 5], [1.5, 2, 3, 4], ['1', 2, 3, 4], [true, 2, 3, 4], [-1, 0, 10, 10], [0, -1, 10, 10], [10, 0, 10, 10],
+    [0, 10, 10, 10], [0, 0, 1001, 10], [0, 990, 10, 1001], [0, 0, 101, 501], [NaN, 0, 10, 10]]) {
+    assert.equal(walk.servedPlace(note([box]), 0), null, JSON.stringify(box));
+  }
+  for (const read of ['not_on_page', 'unreadable', 'not_read', 'maybe', null, undefined, 7]) assert.equal(walk.servedPlace(note([good], [read]), 0), null, String(read));
+  for (const other of [null, undefined, {}, { places: good }, { reads: ['as_written'] }, { reads: 'as_written', places: [good] }]) assert.equal(walk.servedPlace(other, 0), null, JSON.stringify(other));
+  // each quote takes its own, counted before a quote with no words is dropped; a quote with none has no such key
+  const quotes = [{ text: ' ', page: 1 }, { text: 'one', page: 1 }, { text: 'two', page: 2 }];
+  const enc = { codes: [{ code: '43239', line: 'L1', quotes, page_note: note([[1, 1, 2, 2], good, null], ['as_written', 'as_written', 'as_written']) }] };
+  assert.deepEqual(walk.servedQuotes(enc), [{ code: '43239', line: 'L1', text: 'one', page: 1, place: good }, { code: '43239', line: 'L1', text: 'two', page: 2 }]);
+});
+
 test('B4: every marked span lies where its item is drawn: shifted 8 pt or 22 px down, a line up or scaled 6% larger, it fails', () => {
   const lines = ['Indication: surveillance of a fictional polyp.', 'Cold forceps biopsies were taken from the antrum.', 'Impression: two small polyps were removed.'];
   const document = documentOf(items(...lines.map((text, k) => at(text, 11, 56, 500 - k * 14, text.length * 5.6, { hasEOL: true }))));
@@ -1207,9 +1275,9 @@ test('every quote chosen is counted, the last one marked judged again after each
   const absent = { quote: { ...quote, text: 'absent words' }, reading: pdfReading(document, [drawn(1, tokens)], { status: 'not_found', pages: [], count: 0, note: n1 }) };
   const made = walk.quoteMarkChecks([good, good, absent]);
   assert.equal(made.status, 'pass', made.reason);
-  assert.deepEqual(made.data, { quotes: 3, marked_once: 2, marked_multi: 0, not_found: 1, no_text: 0, unavailable: 0, unresolved: 0, off_page: 0,
+  assert.deepEqual(made.data, { quotes: 3, marked_once: 2, marked_multi: 0, placed: 0, not_found: 1, no_text: 0, unavailable: 0, unresolved: 0, off_page: 0,
     mismatched: 0, missed: 0, cut: 0, blank: 0, flags: 0, pages: 0, layers: 0, misaligned: 0, unseen: 0, redraws: 0, redraw_failed: 0 });
-  assert.equal(made.reason, '3 quote(s) chosen: 2 marked once, 0 marked more than once, 1 not found (the walk\'s own search agrees; 0 on a page with no '
+  assert.equal(made.reason, '3 quote(s) chosen: 2 marked once, 0 marked more than once, 0 marked where the second reading found them, 1 not found (the walk\'s own search agrees; 0 on a page with no '
     + 'searchable text), 0 mark(s) off the quote\'s page, 0 marked other than the walk\'s own, 0 found by the walk and not marked, 0 beginning or '
     + 'ending inside a character, 0 required page(s) not drawn, 0 not seen as drawn, 0 marked span(s) out of place, 0 overprint flag(s) other than '
     + 'the walk\'s copies, 0 text layer(s) not the document\'s, the page count the document\'s, 0 of 0 redraw(s) judged as before');
@@ -1678,9 +1746,10 @@ async function browserKit(t) {
     await page.waitForFunction(count => document.querySelectorAll('ol#codesList > li.code-row').length === count, enc.codes.length, { timeout: 15000 });
     return { page, context, violations };
   };
-  const crafted = async (quotes, pdf = null, setup = null) => {
+  const crafted = async (quotes, pdf = null, setup = null, note = null) => {
     const enc = await served(READY_ID);
     enc.codes[0].quotes = quotes;
+    if (note) enc.codes[0].page_note = note;
     for (const code of enc.codes.slice(1)) code.quotes = [];
     const opened = await open(READY_ID, enc, async item => {
       await item.route(`**/api/encounters/${READY_ID}`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(enc) }));
@@ -1886,6 +1955,45 @@ test('every quote is chosen and judged by the walk\'s own reading through the pa
     assert.equal(chosen[0].reading.note, 'Marked on page 1.');
     assert.equal(chosen[1].reading.note, 'Page 2 has no words that can be searched, so nothing is marked. Page 2 is shown.');
     assert.ok([...chosen[0].reading.pagesRead.get(1).tokens].some(token => token.copy), 'the viewer flags the copy');
+    assert.deepEqual(violations, []);
+    await context.close();
+  });
+  await t.test('release 5.1 (R51-4): quotes of a scan served with their places: one box there, as the page is shown, judged again after each redraw', async () => {
+    const drawing = '0 0 0 rg 56 600 200 12 re f 56 560 300 12 re f';
+    const pdf = pdfOf([[line(56, 700, 'Fax 12/01/2026 14:32 from a made-up clinic'), drawing].join('\n'), { stream: drawing, rotate: 90 },
+      { stream: drawing, crop: [50, 60, 562, 752] }]);
+    const quotes = [{ text: 'Cold forceps biopsies were taken.', page: 1 }, { text: 'made-up clinic', page: 1 }, { text: 'Two polyps were removed.', page: 2 },
+      { text: 'Words read otherwise.', page: 3 }, { text: 'Words not on the page.', page: 3 }];
+    const note = { kinds: ['picture'], pages: [1, 2, 3], text: 'Made-up words of the server.', reads: ['as_written', 'as_written', 'other_words', 'as_written', 'not_on_page'],
+      places: [[91, 227, 420, 243], [91, 100, 420, 120], [600, 50, 900, 80], [0, 240, 1000, 500], null] }; // the last a quarter of its page tall, over what is drawn
+    const { enc, page, context, violations } = await crafted(quotes, pdf, null, note);
+    const chosen = await walk.chooseQuotes(page, enc, { bytes: pdf });
+    const made = walk.quoteMarkChecks(chosen);
+    assert.equal(made.status, 'pass', made.reason);
+    assert.deepEqual([made.data.placed, made.data.marked_once, made.data.not_found, made.data.unresolved], [3, 1, 1, 0]);
+    assert.deepEqual(chosen.map(item => item.reading.note), [PLACED(1), 'Marked on page 1.', PLACED(2), PLACED(3), 'Page 3 has no words that can be searched, so nothing is marked. Page 3 is shown.']);
+    assert.deepEqual([made.data.redraws, made.data.redraw_failed, chosen.redraws[0].page], [2, 0, 3], 'the last quote marked, by its place, is judged again');
+    // the walk's own eye: the same page with its box moved, hidden or drawn twice is refused
+    await page.locator('#quotesPanel .quote').nth(0).click();
+    await page.waitForFunction(() => document.querySelector('#documentViewer').dataset.markStatus === 'placed' && document.querySelector('.pdf-place')?.closest('.pdf-page').dataset.page === '1');
+    const again = async (change, given) => {
+      await page.evaluate(change, given);
+      const reading = await page.evaluate(walk.readViewer);
+      reading.document = chosen[0].reading.document;
+      reading.pageCheck = chosen[0].reading.pageCheck;
+      reading.pagesRead = new Map([[1, await page.evaluate(walk.readPdfPage, { number: 1, ink: walk.INK_RULE })], ...[...chosen[0].reading.pagesRead].filter(([number]) => number !== 1)
+        .map(([number, read]) => [number, { ...read, places: [] }])]);
+      reading.seen = chosen[0].reading.seen;
+      return walk.judgeQuote(chosen[0].quote, reading);
+    };
+    assert.equal((await again(() => null)).outcome, 'placed', 'control');
+    assert.match((await again(() => { document.querySelector('.pdf-place').style.transform = 'translateY(12px)'; })).problems.join(), /its box lies 12 px from its place/);
+    const shown = { transform: '', outline: '', display: '', visibility: '', opacity: '' };
+    for (const hidden of [{ outline: 'none' }, { display: 'none' }, { visibility: 'hidden' }, { opacity: '0' }]) {
+      const judged = await again(style => { Object.assign(document.querySelector('.pdf-place').style, style); }, { ...shown, ...hidden });
+      assert.match(judged.problems.join(), /its box cannot be seen/, JSON.stringify(hidden));
+    }
+    assert.match((await again(style => { const box = document.querySelector('.pdf-place'); Object.assign(box.style, style); box.after(box.cloneNode()); }, shown)).problems.join(), /2 box\(es\) drawn for its place, not one/);
     assert.deepEqual(violations, []);
     await context.close();
   });

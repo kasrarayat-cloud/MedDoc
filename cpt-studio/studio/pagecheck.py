@@ -111,6 +111,16 @@ Release 4.7 (the owner's D1071; R47-3, R47-6): "never by a model" stays true of 
 the warnings. The quote check (studio.quotecheck) is a separate, named result: a second reading of the page image, by
 Fable, of the quotes of a line reads_again names, kept in the line's stored row and never in page_facts. Its words are
 built here too (READ_WORDS and the notes below reads_again), and none calls it a match with the file.
+
+Release 5.1 (the lead's R51-1): "a scan carries no citation" (D967) holds only for a scan with no text at all. A fax
+line at a scan's edge, or a scrap stamped on it, is text the file holds, so the API can cite it - and nothing else there:
+on a 3-page scan with one such line, every citation of every code was that line. So a citation on a page with no
+machine-readable text outside its edge bands (bare_pages) is not the document's words for a line:
+studio.customer.citations_index leaves it out of its line, and a line with no other citation is an uncited one everywhere
+above. A picture page with DRAWN_CHARS characters or more in its body keeps its citations: the facts cannot tell a typed
+note printed over a letterhead picture, or a photo page's typed captions, whose words the API rightly cites, from a scan
+with a line typed on it (an e-signature) - so on such a scan a line cited from that line stays a cited one, a known limit;
+the page's own warning stands.
 """
 from __future__ import annotations
 
@@ -128,7 +138,9 @@ from . import dates  # Django-free at import: its limits and its PDF turn (the d
 log = logging.getLogger(__name__)
 
 VERSION = 'cptstudio-page-check@3'  # @2: the repair of D976's refutation; @3: of its second refutation (D983) - what
-# the facts measure changed both times
+# the facts measure changed both times. A new VERSION reads every record of this one as not checked (readable), so a scan
+# coded since release 5.1 would show its fax line as its quote again, with no note (R51-1): bare_pages must go on reading
+# this version's records
 VERSION_PREFIX = 'cptstudio-page-check@'
 
 # --- the thresholds: calibrated on the synthetic corpus (tests/test_pagecheck_facts.py) and frozen
@@ -497,7 +509,7 @@ def record(raw, pdf_sha256) -> dict:
         kept.append({**entry({'n': missing, 'read': False}), 'kinds': []})
     kept.sort(key=lambda item: item['n'])
     checked = len(seen) - sum(1 for item in kept if not item['read'])
-    if pages and not checked:  # not one page could be read: the file was not checked, in time or at all
+    if not checked:  # not one page could be read, or none was found: the file was not checked, in time or at all
         return {**base, 'ok': False, 'error': TIME if raw.get('late') is True else UNREADABLE, 'pages': pages,
                 'checked': 0, 'form': {'fields': 0, 'xfa': False}, 'warnings': [], 'page': []}
     form = {'fields': count(raw.get('fields')), 'xfa': raw.get('xfa') is True}
@@ -510,9 +522,39 @@ def record(raw, pdf_sha256) -> dict:
 
 def current(stored, pdf_sha256) -> bool:
     """Whether ``stored`` (a round's page_facts) was made by this VERSION for the PDF of ``pdf_sha256`` and can stand -
-    a check that ran, or one whose error is the file's own (LASTING_ERRORS): the coding stage checks no page again."""
-    return (isinstance(stored, dict) and stored.get('version') == VERSION and stored.get('pdf_sha256') == pdf_sha256
-            and isinstance(pdf_sha256, str) and (stored.get('ok') is True or stored.get('error') in LASTING_ERRORS))
+    a check that ran, or one whose error is the file's own (LASTING_ERRORS): the coding stage checks no page again.
+    Release 5.1 (R51-6): a check that left out a page it could have read - unread, or not reached in time - stands no
+    longer, for a line may wait because of it: the next pass looks again (bounded, and the look sends nothing; pages it
+    adds are read again with the others, though a pass that stopped had already asked about those)."""
+    if not (isinstance(stored, dict) and stored.get('version') == VERSION and isinstance(pdf_sha256, str)
+            and stored.get('pdf_sha256') == pdf_sha256):
+        return False
+    if stored.get('ok') is not True:
+        return stored.get('error') in LASTING_ERRORS
+    return ran(stored, pdf_sha256) is not None and count(stored['checked']) >= min(count(stored['pages']), MAX_PAGES)
+
+
+def _looked(stored) -> bool:
+    """Whether a record's counts are those of a check that ran: a page read at least, and no more than the file has.
+    Release 5.0 wrote a check of no page for a file in which it found none, and called it one that ran."""
+    return 0 < count(stored.get('checked')) <= count(stored.get('pages'))
+
+
+def ran(stored, pdf_sha256) -> Optional[dict]:
+    """``stored`` when it is this VERSION's record of a check that ran on the PDF of ``pdf_sha256`` and read a page of it
+    at least, every page or not; else None."""
+    same = isinstance(stored, dict) and stored.get('version') == VERSION and stored.get('pdf_sha256') == pdf_sha256
+    if not same or stored.get('ok') is not True:
+        return None
+    return stored if _looked(stored) else None
+
+
+def fuller(found, kept) -> Optional[dict]:
+    """Of two records of one PDF by this VERSION, ``kept`` (ran's, or None) where it read more pages than ``found``, else
+    ``found`` (``kept`` where that is None): a second look that a busy moment cut short never undoes the first."""
+    if found is None or kept is None:
+        return kept if found is None else found
+    return kept if count(kept.get('checked')) > count(found.get('checked')) else found
 
 
 # --- reading a stored record (every surface reads through these) -----------------------------------------------------
@@ -522,13 +564,14 @@ def readable(stored) -> Optional[dict]:
     record this module made): {ok, error, pages, checked, form, warnings: {kind: [pages]}, page: {n: entry with its
     kinds}, unread: [pages], beyond: (first, last) or None}. A kind it does not know is left out. A record of another
     VERSION reads as not checked (OTHER_RELEASE): the coding stage never reuses one (current), and no surface shows its
-    kinds - an earlier release's rules called an inset scan "checked, no warnings" (D983)."""
+    kinds - an earlier release's rules called an inset scan "checked, no warnings" (D983). So does a check of no page
+    (_looked), as one that failed."""
     if not isinstance(stored, dict) or not isinstance(stored.get('version'), str):
         return None
     if not stored['version'].startswith(VERSION_PREFIX) or not isinstance(stored.get('ok'), bool):
         return None
     pages = count(stored.get('pages')) if stored.get('pages') is not None else None
-    if not stored['ok'] or stored['version'] != VERSION:
+    if not stored['ok'] or stored['version'] != VERSION or not _looked(stored):
         error = OTHER_RELEASE if stored['version'] != VERSION else (
             stored.get('error') if stored.get('error') in ERRORS else FAILED)
         return {'ok': False, 'error': error, 'pages': pages, 'checked': 0, 'form': {'fields': 0, 'xfa': False},
@@ -757,6 +800,43 @@ def report_mark(stored, lines=None) -> Optional[str]:
 
 # --- release 4.7: the lines read again from the page images (the owner's D1071; R47-3) ---------------------------------
 
+def no_text_pages(stored) -> frozenset:
+    """The pages a check that ran calls a page with no machine-readable text (NO_TEXT_KINDS: a picture, sure or maybe,
+    or drawn text); none with no check, or one that did not run. The one reading of that fact: reads_again reads it,
+    and bare_pages."""
+    found = readable(stored)
+    if found is None or not found['ok']:
+        return frozenset()
+    return frozenset(n for n, facts in found['page'].items() if set(facts['kinds']) & set(NO_TEXT_KINDS))
+
+
+def bare_pages(stored) -> frozenset:
+    """Release 5.1 (R51-1): the pages of no_text_pages with no typed words outside their edge bands either (bare) - a
+    scan, with at most a fax line at its edge or a scrap stamped on it - where nothing the API cites is taken for the
+    document's words for a line (studio.customer.citations_index). Never a typed page over a letterhead picture, nor a
+    photo page whose captions come to DRAWN_CHARS characters outside the edges, whose words the API rightly cites. Fewer
+    - two photos named in a word each, a chart with its title at the foot - cannot be told from a stamp or a fax line,
+    and are left out as one is (a known limit)."""
+    blank = no_text_pages(stored)
+    pages = readable(stored)['page'] if blank else {}
+    return frozenset(n for n in blank if bare(pages[n]))
+
+
+def looked_at(stored, quotes) -> bool:
+    """Release 5.1 (R51-6): whether the page check looked at every page these quotes come from: False with no check, or
+    one that did not run; and where it left pages out (unread, or past the last it reached), False for a quote on one of
+    them and for a quote that names no page of the file, which may come from one."""
+    found = readable(stored)
+    if found is None or not found['ok']:
+        return False
+    if not found['unread'] and found['beyond'] is None:
+        return True
+    first, last = found['beyond'] or (1, 0)
+    pages = [_page_number(item.get('page') if isinstance(item, dict) else None) for item in quotes]
+    return all(n is not None and n <= found['pages'] and n not in found['unread'] and not first <= n <= last
+               for n in pages)
+
+
 def reads_again(stored, quotes, cited: bool) -> bool:
     """Release 4.7 (R47-3): whether a line's quotes are read again from the page images (studio.quotecheck) - the one
     predicate the quote check's step (studio.quotecheck.in_check) and every surface (studio.customer.page_note) read.
@@ -768,13 +848,8 @@ def reads_again(stored, quotes, cited: bool) -> bool:
     nor a line one of whose quotes names no page of the file (NOTE_POSSIBLE's)."""
     if cited or not isinstance(quotes, (list, tuple)) or not quotes:
         return False
-    found = readable(stored)
-    if found is None or not found['ok']:
-        return False
-    numbers = [item.get('page') if isinstance(item, dict) else None for item in quotes]
-    if not all(_page_number(n) is not None and n <= found['pages'] for n in numbers):
-        return False
-    return all(n in found['page'] and bool(set(found['page'][n]['kinds']) & set(NO_TEXT_KINDS)) for n in numbers)
+    blank = no_text_pages(stored)  # pages of the file, each
+    return all(_page_number(item.get('page') if isinstance(item, dict) else None) in blank for item in quotes)
 
 # --- release 4.7: the second reading of the page image (the owner's D1071; R47-3, R47-6) -------------------------------
 # A line whose quotes come from pages with no machine-readable text only (reads_again) is read again, by Fable, from
@@ -807,6 +882,14 @@ READ_NONE = ('CPT Studio could not make its second reading of the page image thi
              'are not checked.')
 READ_HELD = ' This {noun} waits for your review: compare {what} with {pages} before approving.'
 READ_COMPARE = ' Compare {what} with {pages} before approving.'
+# release 5.1 (R51-6, R51-7): why a line waits though nothing was read again (its stored reading's why: studio.quotecheck),
+# each with the sentence that says so - after line_note's, which keeps naming the pages it names, or, for a line with no
+# quote to show, alone
+UNLOOKED = 'unlooked'  # the page check never looked at a page its quotes may come from (looked_at)
+NO_QUOTE = 'no_quote'  # it was cited on scanned pages alone (bare_pages) and has no quote of its own: none is shown
+WAITING = {UNLOOKED: 'CPT Studio could not look at every page of this file, so this {noun} waits for your review.',
+           NO_QUOTE: ('CPT Studio shows no quote for this {noun}, so it waits for your review: find it in the document '
+                      'before approving.')}
 READ_ON_PAGE = ('as_written', 'other_words')  # studio.fable.quotecheck.ON_THE_PAGE: "in other words" counts as on it
 
 
@@ -815,10 +898,15 @@ def note(stored, quotes, cited: bool, noun: str = 'code', reads=None, why: str =
     'reads': None; or, for a line with a reading (``reads``: one answer word per shown quote, studio.customer.quote_reads)
     whose quotes reads_again reads again, the second reading's note (reading_note) with 'reads'. None for a line with no
     note. ``why``: why the reading was not made ('' when it was); ``held``: whether the reading moved the line to
-    needs_review."""
+    needs_review. Release 5.1 (R51-6, R51-7): an uncited line held for a WAITING reason says why it waits, after
+    line_note's words, whose kinds and pages stand - or alone, where it has no quote to note."""
     if reads is not None and reads_again(stored, quotes, cited) and len(reads) == len(quotes):
         return reading_note(stored, quotes, noun, reads, why=why, held=held)
     found = line_note(stored, quotes, cited, noun)
+    if held and why in WAITING and not cited:
+        waits = WAITING[why].format(noun=noun if noun in NOUNS else NOUNS[0])
+        found = {**found, 'text': f"{found['text']} {waits}"} if found is not None else {'kinds': [], 'pages': [],
+                                                                                         'text': waits}
     return None if found is None else {**found, 'reads': None}
 
 

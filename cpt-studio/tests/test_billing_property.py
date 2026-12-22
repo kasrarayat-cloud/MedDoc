@@ -121,6 +121,14 @@ def reopened_pause(period, reversed_at):
     return max(own, reversed_at.astimezone(UTC).date() + timedelta(days=settings.BILL_PAUSE_DAYS))
 
 
+def by_document(charges, documents):
+    """``charges`` in the order their documents were made. A query with no order gives rows by their place in the table, and
+    the database gives a removed row's place to a new one at moments of its own: that never decides which charge a seed
+    takes, so a seed is the same history every time."""
+    order = {enc.pk: number for number, enc in enumerate(documents)}
+    return sorted(charges, key=lambda row: order[row.encounter_id])
+
+
 class _Rolled(Exception):
     pass
 
@@ -574,7 +582,7 @@ class PropertyTests(TestCase):
                 moved[lot[0]] += cents
         return moved, below
 
-    def split(self, account):
+    def split(self, account, documents):
         """Round 1 (INT-r1-0-0, INT-r1-1-1, INT-r1-1-3): a payment that leaves a bill owing less than the price of one of
         its charges - or nothing at all - then, one time in two, that charge's refund - split, its bill's part off the
         bill and the rest into the balance; or, the bill paid, all of it into the balance - then the payment's reversal,
@@ -584,8 +592,8 @@ class PropertyTests(TestCase):
         rows = list(Ledger.objects.filter(account_id=account.pk))
         refunded = {row.refund_of_id for row in rows if row.kind == 'refund'}
         owed = self.owed_by_rows(account)
-        charges = [row for row in rows if row.kind == 'document_charge' and row.on_bill and row.pk not in refunded
-                   and owed[row.bill_period] < -100]
+        charges = by_document([row for row in rows if row.kind == 'document_charge' and row.on_bill
+                               and row.pk not in refunded and owed[row.bill_period] < -100], documents)
         if not charges:
             return
         charge = self.rng.choice(charges)
@@ -636,7 +644,7 @@ class PropertyTests(TestCase):
             account = billing.account_for(self.ws)
             return self.reverse(account) if account is not None else None
         if act == 'split':
-            return self.split(billing.account_for(self.ws))
+            return self.split(billing.account_for(self.ws), documents)
         if act == 'method' and self.stay_monthly:
             self.seen['stayed monthly'] += 1
             return
@@ -695,7 +703,8 @@ class PropertyTests(TestCase):
             self.cents['bonus'] += amount
         elif act == 'refund':
             refunded = set(Ledger.objects.filter(kind='refund').values_list('refund_of_id', flat=True))
-            charges = [row for row in Ledger.objects.filter(kind='document_charge') if row.pk not in refunded]
+            charges = by_document([row for row in Ledger.objects.filter(kind='document_charge') if row.pk not in refunded],
+                                  documents)
             if charges:
                 charge = rng.choice(charges)
                 refund = lambda: billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())

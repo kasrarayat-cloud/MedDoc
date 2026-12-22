@@ -12622,6 +12622,18 @@ test('R4.5 (D995): the review dialog of a line whose note names no page shows th
   });
 });
 
+test('R51-7: a line with no quote to show says so, then why it waits, each once; with no note, the first alone', () => {
+  // the second review: the note could leave the row of a line with no quote and no test would say so
+  const empty = 'No passage of the document is quoted for this code.';
+  const waits = 'CPT Studio shows no quote for this code, so it waits for your review: find it in the document before approving.';
+  for (const [note, expected] of [[{ kinds: [], pages: [], text: waits, reads: null }, [empty, waits]], [null, [empty]]]) {
+    const doc = clone(fixture('encounter-needs-review.json'));
+    Object.assign(doc.codes[0], { quotes: [], page_note: note });
+    const said = dom(app.codeRow(doc.codes[0], doc, 0)).all('p').filter(item => /code-quotes|page-note/.test(item.attr('class')));
+    assert.deepEqual(said.map(item => item.text.trim()), expected);  // in the row's own order
+  }
+});
+
 // --- the anesthesia build's S6 (ruling R1; the plan's section 7; S2's R3-CLIN-5) -------------------------------------
 // A line's anesthesia details as served (code.anesthesia), the second check's where they differ
 // (code.second_check_anesthesia) and CMS's base units on a Medicare claim (code.base_units): drawn after the line's
@@ -12687,4 +12699,195 @@ test('S6: every word is the server\'s value named, a value outside the words is 
   assert.equal(app.anesthesiaLines({ anesthesia: null, second_check_anesthesia: null, base_units: null }), '');
   assert.equal(app.anesthesiaLines({ base_units: 6 }), '<p class="code-hint">CMS base units (Medicare): 6</p>');
   assert.equal(app.anesthesiaLines({ base_units: '6' }), '', 'a base unit that is no whole number is not drawn');
+});
+
+// --- release 5.1: a quote marked where the second reading of the page image found it (R51-3, R51-4) ------------------
+// page_note.places as the server serves it, fed by hand: one box or null per shown quote, beside page_note.reads (the
+// contract). Made-up places; the box as painted is measured in Chromium (tests/test_place_browser.py).
+
+const placedNote = page => `Marked on page ${page}, where the second reading of the page image found this quote. The mark is that reading's, not a match to the file.`;
+
+test('R51-3: a quote\'s place is four whole thousandths of the page in order, at most half of it tall or a tenth of it wide, beside its reading; anything else is no place and nothing else changes', () => {
+  const quote = { text: 'Signed: R. Madeup, MD', page: 2 };
+  const place = [100, 200, 300, 240];
+  const of = (places, reads = ['as_written']) => app.quotesOf({ quotes: [quote], page_note: { kinds: ['picture'], pages: [2], text: 'x', reads, places } });
+  const read = { ...quote, read: 'as_written' };
+  for (const good of [place, [0, 0, 1000, 500], [0, 500, 1000, 1000], [999, 999, 1000, 1000], [300, 91, 316, 675], [900, 0, 1000, 1000]]) {
+    assert.deepEqual(of([good]), [{ ...read, place: good }], JSON.stringify(good));
+  }
+  // not a list of four; not whole numbers (a bool is none); outside the page; no width or height; taller than half the page and
+  // wider than a line that runs down a page scanned sideways
+  for (const bad of [undefined, null, {}, '100,200,300,240', 7, true, [], [100, 200, 300], [100, 200, 300, 240, 5], [place],
+    ['100', 200, 300, 240], [100.5, 200, 300, 240], [NaN, 200, 300, 240], [100, 200, Infinity, 240], [null, 200, 300, 240], [false, 200, 300, 240], [0, 0, 300, true],
+    [-1, 200, 300, 240], [100, -1, 300, 240], [100, 200, 1001, 240], [100, 600, 300, 1001],
+    [300, 200, 300, 240], [301, 200, 300, 240], [100, 240, 300, 240], [100, 241, 300, 240], [100, 200, 300, 701], [100, 200, 201, 701]]) {
+    assert.deepEqual(of([bad]), [read], String(JSON.stringify(bad)));
+  }
+  for (const odd of [undefined, null, {}, 'places', 7, []]) assert.deepEqual(of(odd), [read], String(JSON.stringify(odd)));
+  // no second reading beside it, or a word the page does not know: no place either
+  for (const reads of [undefined, null, [], [null], ['found']]) {
+    assert.deepEqual(app.quotesOf({ quotes: [quote], page_note: { reads, places: [place] } }), [quote], String(JSON.stringify(reads)));
+  }
+  // beside an answer that did not find the quote there is no place (the server sends none), so "not on the page" never
+  // stands beside a mark
+  for (const answer of Object.keys(app.READ_WORDS)) {
+    assert.deepEqual(of([place], [answer]), [{ ...quote, read: answer, ...(['as_written', 'other_words'].includes(answer) ? { place } : {}) }], answer);
+  }
+  // aligned with the served quotes: one the page does not show keeps its turn
+  assert.deepEqual(app.quotesOf({ quotes: [{ text: ' ', page: 1 }, quote, quote], page_note: { reads: ['as_written', 'other_words', 'not_on_page'], places: [[1, 2, 3, 4], [5, 6, 7, 8], null] } }),
+    [{ ...quote, read: 'other_words', place: [5, 6, 7, 8] }, { ...quote, read: 'not_on_page' }]);
+});
+
+test('R51-4: words that are found keep today\'s mark; else the place is marked and said to be the reading\'s, never a match; else today\'s words', () => {
+  const texts = [['Typed words of page one that run'], ['on to a page with a fax line only.'], []];
+  const place = [100, 200, 300, 240];
+  const choose = quote => {
+    const located = app.locateQuote(quote, texts);
+    return { located, chosen: app.placeQuote(located, quote) };
+  };
+  // found in the page's own text, on its page or running on to the next: the very result, whatever place came with it
+  for (const [text, note] of [['Typed words', 'Marked on page 1.'], ['that run on to a page', 'Marked on page 1, continuing onto page 2.']]) {
+    const { located, chosen } = choose({ text, page: 1, read: 'as_written', place });
+    assert.equal(chosen, located);
+    assert.deepEqual([chosen.status, app.markNote(chosen)], ['marked', note]);
+  }
+  // not found, on a page with other words or with none: one mark, on the quote's page, and no word marked
+  const drawn = { warnings: [{ kind: 'drawn_text', pages: [2, 3] }, { kind: 'picture', pages: [2, 3] }] };
+  for (const page of [2, 3]) {
+    const { located, chosen } = choose({ text: 'Signed: R. Madeup, MD', page, read: 'other_words', place });
+    assert.deepEqual([located.status, located.textless], ['not_found', page === 3]);
+    assert.deepEqual(chosen, { ...located, status: 'placed', count: 1, pages: [page], place, marks: {} });
+    assert.deepEqual([app.markNote(chosen), app.markNote(chosen, drawn)], [placedNote(page), placedNote(page)], 'whatever the page check says of the page');
+  }
+  // neither: the very result and today's words - no place, a place with no page, a page the document does not have
+  for (const [quote, note] of [
+    [{ text: 'Signed: R. Madeup, MD', page: 2, read: 'not_on_page' }, 'These exact words are not in the searchable words of page 2, so nothing is marked. Page 2 is shown.'],
+    [{ text: 'Signed: R. Madeup, MD', page: 3, read: 'not_read' }, 'Page 3 has no words that can be searched, so nothing is marked. Page 3 is shown.'],
+    [{ text: 'Signed: R. Madeup, MD', page: null, read: 'as_written', place }, 'These exact words are not in the searchable words of this document, so nothing is marked.'],
+    [{ text: 'Signed: R. Madeup, MD', page: 4, read: 'as_written', place }, 'This passage names page 4, but the document has 3 pages. Nothing is marked.']]) {
+    const { located, chosen } = choose(quote);
+    assert.equal(chosen, located, note);
+    assert.equal(app.markNote(chosen), note);
+  }
+});
+
+test('R51-4: in the viewer the place is a box on the quote\'s page alone, painted on a page drawn before the choice or after it, scrolled to as a word mark is, and gone with the next choice', async () => {
+  // a node as the page's own code uses one: children, text, attributes, a style, remove(), and the classes looked for
+  const node = tag => ({ tag, up: null, children: [], dataset: {}, attributes: {}, style: {}, className: '',
+    set textContent(value) { this.children = value === '' ? [] : [value]; },
+    get textContent() { return this.children.map(child => child.textContent ?? child).join(''); },
+    append(...items) { for (const item of items) if (item.tag) item.up = this; this.children.push(...items); },
+    replaceChildren(...items) { this.children = []; this.append(...items); },
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    remove() { if (this.up) this.up.children = this.up.children.filter(child => child !== this); this.up = null; },
+    querySelector(selector) {
+      const wanted = selector.split(',').map(part => part.trim().slice(1));
+      for (const child of this.children.filter(item => item.tag)) {
+        const found = wanted.includes(child.className) ? child : child.querySelector(selector);
+        if (found) return found;
+      }
+      return null;
+    },
+    getBoundingClientRect() { return { top: this.className === 'pdf-place' ? 300 : 0, left: 0, width: 80, height: 14 }; } });
+  const word = clone(fixture('encounter-word.json'));
+  const quotes = [{ text: 'Typed words', page: 1 }, { text: 'Signed: R. Madeup, MD', page: 2 }, { text: 'Second line of page two', page: 2 }, { text: 'Inked blue.', page: 3 }, { text: 'Not on it', page: 2 }];
+  const places = [[10, 20, 30, 40], [100, 200, 300, 240], [0, 0, 1000, 500], [500, 600, 700, 1000], null];
+  Object.assign(word.codes[0], { quotes, page_note: { kinds: ['picture'], pages: [2, 3], text: 'x', reads: ['as_written', 'as_written', 'other_words', 'as_written', 'not_on_page'], places } });
+  // each box 4 thousandths wider on each side than its place and a pixel inside the page at least: top, right, bottom, left
+  const inset = ['', 'max(1px, 19.6%) max(1px, 69.6%) max(1px, 75.6%) max(1px, 9.6%)', 'max(1px, -0.4%) max(1px, -0.4%) max(1px, 49.6%) max(1px, -0.4%)',
+    'max(1px, 59.6%) max(1px, 29.6%) max(1px, -0.4%) max(1px, 49.6%)'];
+  const element = viewerElement({ dataset: { viewUrl: word.document.view_url }, clientHeight: 600 });
+  const saved = { viewer: app.state.viewer };
+  try {
+    await withPage({ elements: { documentViewer: element } }, async ({ element: find }) => {
+      global.document.createElement = node;
+      Object.assign(app.state, { doc: word, route: null });
+      const viewer = pdfViewer(word, element, [['Typed words of page one.'], ['a fax line only'], []], [], { ratio: 1, library: { AnnotationMode: { ENABLE: 2 },
+        TextLayer: class {
+          constructor({ textContentSource, container }) {
+            this.textContentItemsStr = textContentSource.items.map(item => item.str);
+            this.textDivs = this.textContentItemsStr.map(value => { const span = node('span'); span.textContent = value; container.append(span); return span; });
+          }
+
+          render() { return Promise.resolve(); }
+
+          cancel() {}
+        } } });
+      for (const page of viewer.pages) {
+        page.viewport = { width: 612, height: 792, scale: 1 };
+        page.element = Object.assign(node('div'), { offsetTop: 400 * (page.number - 1), offsetLeft: 12 });
+        page.proxy.render = () => ({ promise: Promise.resolve(), cancel() {} });
+      }
+      app.state.viewer = viewer;
+      const [first, second, third] = viewer.pages;
+      const draw = async (page, scale = 1) => {
+        page.viewport = { width: 612 * scale, height: 792 * scale, scale };
+        app.drawPage(viewer, page);
+        await settleTasks(() => page.drawn === `${scale} 1`);
+        assert.equal(page.drawn, `${scale} 1`);
+      };
+      const boxes = () => viewer.pages.map(page => page.element.children.filter(child => child.className === 'pdf-place').map(box => box.style.inset));
+      const words = () => viewer.pages.map(page => page.layer?.textDivs.flatMap(div => div.children.filter(child => child.tag === 'mark').map(mark => mark.textContent)) ?? []);
+      const said = () => [element.dataset.marked, element.dataset.markStatus, element.dataset.markPages, element.dataset.markCount, find('#viewerMark').textContent, find('#viewerMark').classList.contains('is-missing')];
+      await draw(first);
+      await draw(second);
+      assert.deepEqual(boxes(), [[], [], []], 'no quote chosen: nothing marked');
+      // placed on a page drawn already: its box after the drawing and the text layer (styles.css paints it under the
+      // drawing), hidden from a screen reader; the note says whose the mark is, in the note's own "look at this" colours,
+      // and the reading's line stands under it as before
+      await app.showQuote('L1#1');
+      assert.deepEqual(boxes(), [[], [inset[1]], []]);
+      assert.deepEqual(second.element.children.map(child => child.className), ['', 'pdf-text', 'pdf-place']);
+      assert.deepEqual([second.box.attributes, second.box.textContent], [{ 'aria-hidden': 'true' }, '']);
+      assert.deepEqual(said(), ['L1#1', 'placed', '2', '1', placedNote(2), true]);
+      assert.equal(find('#viewerRead').textContent, 'Second reading of the page image: on the page.');
+      assert.deepEqual([element.scrolled.top, viewer.reveal], [400 + 300 - 600 / 3, 0], 'scrolled to the box, not to the page\'s top');
+      // another place on the same page: that box alone, inside the page where the place runs to its edges
+      await app.showQuote('L1#2');
+      assert.deepEqual(boxes(), [[], [inset[2]], []]);
+      // placed on a page not drawn yet: the box before it is gone, the page's top is shown, and the box is painted and
+      // scrolled to when the page is drawn
+      await app.showQuote('L1#3');
+      assert.deepEqual([boxes(), element.scrolled.top, viewer.reveal], [[[], [], []], 800 - app.PDF_VIEW.gap, 3]);
+      assert.deepEqual(said(), ['L1#3', 'placed', '3', '1', placedNote(3), true]);
+      await draw(third);
+      assert.deepEqual([boxes(), element.scrolled.top, viewer.reveal], [[[], [], [inset[3]]], 800 + 300 - 600 / 3, 0]);
+      // drawn again at another zoom, let go and drawn once more: one box, where it was
+      await draw(third, 2);
+      assert.deepEqual(boxes(), [[], [], [inset[3]]]);
+      app.releasePage(third);
+      assert.deepEqual(boxes(), [[], [], []]);
+      await draw(third);
+      assert.deepEqual(boxes(), [[], [], [inset[3]]]);
+      // words that are found, though a place was served with them: today's mark and note, and no box
+      await app.showQuote('L1#0');
+      assert.deepEqual([boxes(), words()], [[[], [], []], [['Typed words'], [], []]]);
+      assert.deepEqual(said(), ['L1#0', 'marked', '1', '1', 'Marked on page 1.', false]);
+      // back to a place: the word mark goes, and with a quote that has none the box goes, in today's words
+      await app.showQuote('L1#1');
+      assert.deepEqual([boxes(), words()], [[[], [inset[1]], []], [[], [], []]]);
+      await app.showQuote('L1#4');
+      assert.deepEqual(boxes(), [[], [], []]);
+      assert.deepEqual(said(), ['L1#4', 'not_found', '', '0', 'These exact words are not in the searchable words of page 2, so nothing is marked. Page 2 is shown.', true]);
+      // a newer coding review clears the box with the note and the mark state
+      await app.showQuote('L1#1');
+      app.clearViewerMark();
+      assert.deepEqual([boxes(), said().slice(0, 5)], [[[], [], []], ['', '', '', '', '']]);
+      // where the browser's own viewer is framed nothing is painted, and the note is today's
+      app.fallbackViewer(viewer, 'browser');
+      app.showQuote('L1#1');
+      assert.equal(find('#viewerMark').textContent, 'Marking needs a newer browser. The quote is on page 2.');
+      app.closeViewer();
+    });
+  } finally {
+    Object.assign(app.state, saved);
+  }
+});
+
+test('R51-4: the box lies in the page, under its drawing as the word marks are, outlined in a colour of its own, and takes no pointer', () => {
+  // what Chromium measures at the pixel (tests/test_place_browser.py) held as text, where no browser runs
+  const css = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
+  const rule = (/\n\.pdf-place\{([^}]*)\}\n/.exec(css)?.[1] ?? '').split(';');
+  for (const part of ['position:absolute', 'z-index:0', 'outline:2px solid #297a70', 'outline-offset:-1px', 'pointer-events:none']) assert.ok(rule.includes(part), part);
+  assert.ok(/\n\.pdf-page>canvas\{[^}]*;z-index:1;[^}]*mix-blend-mode:multiply/.test(css), 'the drawing over it');
 });

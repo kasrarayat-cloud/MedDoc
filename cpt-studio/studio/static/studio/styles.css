@@ -240,6 +240,7 @@ iframe.viewer-frame{color-scheme:light}
 .pdf-text ::selection{background:color-mix(in srgb,#17524a 30%,transparent);color:transparent}
 .pdf-text .pdf-mark{position:static;background:var(--hl);box-shadow:inset 0 -2px 0 #17524a;border-radius:2px}
 .pdf-text mark.pdf-mark{color:transparent}
+.pdf-place{position:absolute;z-index:0;background:color-mix(in srgb,var(--hl) 55%,transparent);outline:2px solid #297a70;outline-offset:-1px;border-radius:2px;pointer-events:none}
 .viewer-fallback{display:block;width:100%;height:100%;border:0;background:#fff}
 .viewer-page{font-size:.8125rem;color:var(--info-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
 .viewer-page:empty{display:none}

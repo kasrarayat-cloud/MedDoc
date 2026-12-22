@@ -189,7 +189,8 @@ EVENT_LABELS = {
     'specialty.not_coded': 'Not coded after a specialty stop',
     'specialty.template': 'Specialty from the dictation template',
     # release 4.7 (R47-5, R47-6): the quote check - a second reading of the page images, never a match with the file
-    'quotes.checked': 'Quotes read again from the page images',
+    # - or, release 5.1 (R51-6, R51-7), lines held for a person with nothing read again
+    'quotes.checked': 'Quotes read again from the page images, or lines held for a person',
     'operator.signin_cleared': 'Sign-in delay cleared',
     # release 1: the practice's own acts (C4) and a report asked for again (C5)
     'member.access_off': 'Access turned off by an owner',

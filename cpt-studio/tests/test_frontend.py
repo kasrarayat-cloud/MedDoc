@@ -936,12 +936,14 @@ def own_missing(made, corpus, selector):
 # the two hooks of lane RL's walk the billing script brings at run time (lane CU's NEEDS, round 1, item 3): the Billing
 # menu entry the registry draws when billing.js registers its view (registerView: link.href = `#${name}`), and the
 # ledger row's document link billing.js's ledgerRow draws inside that view's place (CONTRACT D; lane RL's NEEDS 16).
+# Release 5.1 adds the box the viewer paints over a quote's place on a scan (placeBox's .pdf-place), as the walk reads it.
 # A hook newly drawn nowhere, or one of these drawn after all, changes the set and fails.
 RUN_TIME_SELECTORS = {
     '#documentViewer .pdf-page[data-page="${number}"]', '#documentViewer .pdf-page[data-page="${wanted}"]',
     '#documentViewer .pdf-page[data-page="${wanted}"] .pdf-text', '#documentViewer[data-mode="frame"] iframe', '.pdf-page',
     '.pdf-page[data-page]', '.pdf-text', '.pdf-text .pdf-mark, .pdf-text mark', 'mark.pdf-mark[data-occurrence]',
     'span[data-overprint="1"]', 'canvas', '[data-mode=frame]', '.pdf-mark, mark',
+    '.pdf-place', '.pdf-text .pdf-mark, .pdf-text mark, .pdf-place',
     '#exportDialog[open]', '#reviewDialog[open]', '#uploadDialog[open]', 'dialog[open]',
     '#searchEmpty', '.selected', 'mark[data-quote-mark]',
     'a[href="#billing"]', '#main #billing a[href="#doc/${id}"]',

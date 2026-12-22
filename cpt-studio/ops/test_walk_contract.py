@@ -105,6 +105,13 @@ def encounter_with_diagnoses():
         diagnosis('D3', 'C', 'K63.5')]))
 
 
+def encounter_with_places():
+    """encounter() whose first code's page note has release 5.1's optional key: places, beside its list of reads."""
+    return mutated(encounter, lambda e: e['codes'][0].update(page_note={
+        'kinds': ['picture'], 'pages': [1], 'text': 'Checked by a second reading of the page image.',
+        'reads': ['as_written', 'not_on_page'], 'places': [[62, 101, 938, 124], None]}))
+
+
 def code_row(code, status, line, **extra):
     row = {'code': code, 'units': 1, 'modifiers': [], 'status': status, 'status_label': 'Ready for approval',
            'reason': f'{code} is documented.', 'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None,
@@ -210,6 +217,7 @@ def conforming():
             ['encounter', mutated(encounter, lambda e: e.update(round=None, codes=[], reports=[]))],
             # the model-words repair (the lead's D1212 (b)): diagnoses with the one optional key, and one without it
             ['encounter', encounter_with_diagnoses()],
+            ['encounter', encounter_with_places()],  # release 5.1: a page note with its optional key
             # release 4: the session with billing on, and each billing answer
             ['session', mutated(session, lambda s: s.update(billing=billing_session()))],
             ['session', mutated(session, lambda s: s.update(billing={
@@ -299,6 +307,12 @@ def cases():
             ['encounter', mutated(encounter_with_diagnoses, lambda e: e['diagnoses'][1].update(decidable=None))],
             ['encounter', mutated(encounter_with_diagnoses, lambda e: e['codes'][0].update(decidable=True))],
             ['encounter', mutated(encounter_with_diagnoses, lambda e: e['diagnoses'][2].update(stored_code='x'))]]
+    # release 5.1: a page note's optional places - null, a box that is no list, an edge that is no whole number or null -
+    # and the box on a quote, whose type names no such key
+    noted = [lambda e, places=places: e['codes'][0]['page_note'].update(places=places)
+             for places in (None, ['62 101 938 124'], [[62.5, 101, 938, 124]], [[None, 101, 938, 124]])]
+    noted.append(lambda e: e['codes'][0]['quotes'][0].update(place=[62, 101, 938, 124]))
+    out += [['encounter', mutated(encounter_with_places, change)] for change in noted]
     return out
 
 

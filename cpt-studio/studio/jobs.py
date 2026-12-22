@@ -2250,30 +2250,44 @@ def _page_check(round_, document):
     it was made for these bytes by this version and can stand (pagecheck.current: a resumed or requeued pass parses
     nothing); else an earlier round's of the same revision, bytes and version is reused; else the PDF is parsed in a
     bounded child (pagecheck.facts: dates' limits, the date stage's turn - at most pagecheck.turn_wait_seconds() of
-    waiting, then not checked 'busy'). A Word file's conversion is the round's own, so its facts are this round's. The
-    write goes through _update_round inside a savepoint; whatever fails - the parse, the database - is logged by its
-    class name alone and the round goes on: the check never fails, stops or holds a round past its own limits."""
+    waiting, then not checked 'busy'). Release 5.1 (R51-6): a check that left pages out does not stand, so a later pass
+    looks again, and the look that read more pages is kept (pagecheck.fuller: a busy moment never undoes one). A Word
+    file's conversion is the round's own, so its facts are this round's. The write goes through _update_round inside a
+    savepoint; whatever fails - the parse, the database - is logged by its class name alone and the round goes on, with
+    the look it had, if one ran: the check never fails, stops or holds a round past its own limits."""
     if document.kind not in PAGE_CHECKED_KINDS:
         return
     try:
         if pagecheck.current(round_.page_facts, document.sha256):
             return
         found = _reused_page_facts(round_, document.sha256)
-        if found is None:
-            found = pagecheck.record(pagecheck.facts(document.data), document.sha256)
+        if not pagecheck.current(found, document.sha256):
+            found = pagecheck.fuller(pagecheck.record(pagecheck.facts(document.data), document.sha256), found)
         with transaction.atomic():
             _update_round(round_, page_facts=found)
     except Exception as exc:  # noqa: BLE001 - never the round's failure: its class only (a message can quote a row)
         log.error('round %s: its pages were not checked (%s)', round_.pk, type(exc).__name__)
+        try:  # release 5.1 (R51-6): said, so the page never reads as a round coded before there was a check
+            with transaction.atomic():  # an earlier look that ran stands: this pass's failure undoes nothing
+                _update_round(round_, page_facts=pagecheck.ran(round_.page_facts, document.sha256)
+                              or pagecheck.record({'ok': False, 'error': pagecheck.FAILED}, document.sha256))
+        except Exception as again:  # noqa: BLE001 - the same rule
+            log.error('round %s: nor could that be recorded (%s)', round_.pk, type(again).__name__)
 
 
 def _reused_page_facts(round_, sha256):
     """The newest page check another round of ``round_``'s revision made of the PDF of ``sha256`` with this version,
-    which can stand (pagecheck.current), or None - one statement."""
+    which can stand (pagecheck.current); else, release 5.1, the fullest of those that left pages out, this round's own
+    among them (pagecheck.fuller); or None - one statement."""
     stored = (Round.objects.filter(revision_id=round_.revision_id, page_facts__version=pagecheck.VERSION,
                                    page_facts__pdf_sha256=sha256)
               .exclude(pk=round_.pk).order_by('-number').values_list('page_facts', flat=True)[:PAGE_REUSE_LIMIT])
-    return next((item for item in stored if pagecheck.current(item, sha256)), None)
+    best = pagecheck.ran(round_.page_facts, sha256)
+    for item in stored:
+        if pagecheck.current(item, sha256):
+            return item
+        best = pagecheck.fuller(best, pagecheck.ran(item, sha256))
+    return best
 
 
 def _reused(round_, purpose):

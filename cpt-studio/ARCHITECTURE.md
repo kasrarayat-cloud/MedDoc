@@ -457,7 +457,8 @@ the check (such a report is release 4.4's, so none goes stale at the install). T
 `pagecheck.page_check` (the API's `document.page_check`) and `pagecheck.line_note` (each code's and diagnosis's
 `page_note`); the page, the PDF report (the check's sentences, and a noted quote's short words) and the console print
 them as given. A failure of the check is logged by its class name and never fails, stops or holds the round past its own
-limits. Release 4.6 (R46-6; the owner's D1070) words every sentence plainly - "a scan or photo of a page" for a picture
+limits (since release 5.1 it is also stored as not checked, and a line may wait for a person because of it: R51-6,
+below). Release 4.6 (R46-6; the owner's D1070) words every sentence plainly - "a scan or photo of a page" for a picture
 page, "its words are an image" for drawn text, "matched to the file" said only of what the API cited (a hidden text
 layer) or could not cite - with every action and placeholder kept; the document viewer's note on a page with no text
 to search reads the same check (`document.page_check`'s warnings: their kinds and pages) instead of guessing.
@@ -473,7 +474,8 @@ for this code were not matched to the file word for word. Compare them with the 
 known and no more, the lead's D995: no code searches the file for a quote, and the
 quotes' pages are the coding review's own). A scan with no text layer carries no citation, so a line quoted only from
 such a page a rule missed is noted all the same; a line with at least one citation never takes the note, whatever its
-pages. Where the check flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
+pages (since release 5.1 a citation on a page the check calls a picture or drawn text is none: below). Where the check
+flagged an uncited line's quote pages too, or names the pages with no text as where quotes naming
 no page of the file may come from, the one note says both, "matched to the file word for word" once. A cited line is
 noted only where every
 citation page has hidden text. No line note's sentence reaches the PDF report (D983): a noted line prints as its quotes'
@@ -510,6 +512,51 @@ rewrote shows no reading on any surface, and the PDF report prints none after a 
 printed (`physician_report.said`): the words shown are not the words read (the lead's D1095, R47B-CLIN-1). Since the
 owner's rule of 2026-12-19 (section 5.10) a quote that is the document's own text, verbatim, is never rewritten, so it
 keeps its reading; a line with a quote still rewritten shows none, as before.
+
+Release 5.1 (quotes and marks on scanned pages; R51-1 to R51-7). A scan whose file also holds one line of text - a fax
+header - gave every code that line as its quote: the coder reads the page images, but the API can cite only what the
+file holds. So `customer.citations_index`, the one reader of a round's citations for every surface and for the quote
+check, leaves a citation on a page the round's page check calls a picture or drawn text, with fewer than `DRAWN_CHARS`
+characters outside its edge bands (`pagecheck.bare_pages`), out of its line: a line with no other citation is uncited -
+its own quotes shown, its pages read again - and one also cited on another page keeps that citation and stays cited (a
+known limit). A picture page with more words than that in its body keeps its citations: they are typed there, as on a
+note printed over a letterhead picture or a photo page with typed captions, and the API cites them rightly. The facts
+cannot tell such a page from a scan with one line typed on it (an e-signature), where a line cited from that line stays
+cited, as before (a known limit; the page's own warning stands). Nor can they tell a picture page with fewer - two
+photos captioned in a word each, a chart whose title stands in an edge band - from a scan with a stamp or a fax line, so
+its citations are left out as theirs are: a line cited there alone shows its own quotes - read again where each of them
+names such a page, else noted to be compared with the document - and waits when it has none (a known limit). A citation
+left out is filed under `_document`, as one no line's section holds is: no line's quote, but still words the file holds,
+so a quote of them is verbatim as before (section 5.10). The stored `citations` never change, and nothing is left out
+with no page check, one that did not run, or a citation with no page. A PDF's state marks a round with one left out
+(`customer.LEFT_OUT_MARK`), so a PDF stored before is made again once. The quote check also asks where each quote is:
+"box", whole thousandths of the page as it is shown, read by `studio.fable.quotecheck.place` - at most half the page
+tall, or a tenth of it wide (a line down a page scanned sideways), else no place; where a badly written box spoils a
+reply's JSON block, that block, found in the reply as it was written, is read once more with null for each box that is
+nothing but numbers, commas and brackets (`_unboxed`), so its answers stand and it gives no place, and a block spoiled
+by anything else is unread as before, its lines held - and kept as `page_reading.places` beside the answers (`'v'` stays
+1; an earlier record has none), served as `page_note.places` for the viewer to mark (a passage merged from several
+quotes has one only where the worst of their answers found it). A place decides nothing: it is read apart from the
+answers and after the hold, and no status, sentence, report, report's mark or audit row changes with one; the console
+counts places and prints none. The instruction's new words make the check another request, so a reading paid for before
+is not reused: a later pass of its round sends it once more.
+R51-6: a page the page check never looked at may be a scan, and then nothing has read its quotes again. So a ready line
+with no citation, one of whose quotes comes from such a page (`pagecheck.looked_at`: no check, one that did not run, a
+page unread or past the last one reached, or no page named while one was left out), moves to needs_review with
+`page_reading`'s why `unlooked`: nothing is sent for it, `quotes.checked` records it with that reason, and its note says
+so after its own words, whose kinds and pages stand (`pagecheck.WAITING`). A text file or a paste has no pages and is as
+before. A check that left out a page it could have read does not stand for a later pass (`pagecheck.current`): that pass
+looks again, and of two checks of one file the one that read more pages is kept (`pagecheck.fuller`), so a busy moment
+never holds a line for good; where a look reads pages an earlier, stopped pass had not, that pass's quotes are asked
+about once more with theirs (a known limit). A check that could not be made or stored is stored as not checked
+('failed'), so the page never reads as a round coded before there was a check - unless an earlier pass's look ran, which
+stands; when even that cannot be stored, a line waits unless an earlier look had read its page. A file in which no page
+was found is not checked either, and release 5.0's record of one, which said it was, reads as a check that failed. A
+line with a citation is not held, though on a scan nobody looked at the citation may be a fax line: the document's own
+"not checked" sentence stands over every code (a known limit).
+R51-7: a ready line with no quote of its own, cited on scanned pages alone, has nothing left to show, so it moves to
+needs_review with why `no_quote` and a note that says so; nothing is sent for it. A line with neither a quote nor a
+citation is as before. Both holds are the quote check's (`QUOTE_CHECK`): switched off, no line is moved.
 
 UNCOVERED, a known limit no rule of this release notes (the lead's D995, from the final refutation): the API cites a
 page's hidden text layer - a scanner's text behind its picture - as it cites the words a page shows, and a cited line

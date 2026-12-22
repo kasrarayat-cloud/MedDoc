@@ -154,13 +154,16 @@ class SwitchTests(QuoteCheckCase):
         self.assertEqual(quotecheck.DECIDABLE, decisions.DECIDABLE)
 
     def test_with_no_line_in_the_check_every_request_and_done_write_is_as_before(self):
-        # the differential: the switch off, and on over a round with no line in the check (cited lines on drawn pages,
-        # and uncited lines on a typed page): the coder's requests and counts, and the done write, are the same
+        # the differential: the switch off, and on over a round with no line in the check (lines cited on typed pages;
+        # lines cited on page 1, typed, and on page 2, drawn - a citation release 5.1 leaves out; and uncited lines on a
+        # typed page): the coder's requests and counts, and the done write, are the same
         made = {}
-        for name, data, cited, page in (('cited', None, True, 1), ('typed page', 'mixed', False, 1)):
+        typed = corpus.joined(corpus.typed(), corpus.typed())
+        for name, data, cited, page in (('cited', typed, True, 1), ('cited, a page left out', self.mixed, True, 1),
+                                        ('typed page', self.mixed, False, 1)):
             for switch in ('off', 'on'):
                 with self.subTest(case=name, switch=switch), override_settings(QUOTE_CHECK=switch):
-                    self.document(self.mixed if data == 'mixed' else None)
+                    self.document(data)
                     fake = self.fake([line('45385', 'ready', quote(Q1, page)), line('45380', 'ready', quote(Q2, page))],
                                      cited=cited)
                     round_ = self.code(fake)
@@ -508,9 +511,9 @@ class DiagnosisTests(SimpleTestCase):
                      {'line': 'D2', 'code': 'K57.30', 'status': 'ready', 'evidence': [quote(Q3, 2)]}]
         round_ = SimpleNamespace(pk='r', revision_id='v', page_facts=facts)
         with override_settings(QUOTE_CHECK='on'), \
-                mock.patch.object(quotecheck, '_reading', return_value=({'Q1': 'not_on_page'}, '')) as reading, \
+                mock.patch.object(quotecheck, '_reading', return_value=({'Q1': 'not_on_page'}, '', {})) as reading, \
                 mock.patch.object(quotecheck, '_audit'):
-            combined, found = quotecheck.step(None, round_, None, None, {'codes': codes, 'questions': []},
+            combined, found = quotecheck.step(None, round_, SimpleNamespace(kind='pdf'), None, {'codes': codes, 'questions': []},
                                               {'diagnoses': diagnoses, 'diagnosis_reference': {}}, {})
         sent = reading.call_args.args[4]
         self.assertEqual(sent, [{'id': 'Q1', 'page': 1, 'quotation': Q2}])
@@ -581,11 +584,13 @@ class TriggerTests(SimpleTestCase):
         rows = [{'line': f'L{index}', 'code': '45385', 'status': status, 'evidence': [quote(Q1, n) for n in numbers]}
                 for index, (numbers, status) in enumerate(
                     (((2,), 'ready'), ((3,), 'needs_review'), ((2,), 'needs_answer'), ((2,), 'not_supported'),
-                     ((1,), 'ready'), ((2, 1), 'ready'), ((4,), 'ready'), ((2,), 'ready')), start=1)]
-        citations = {'L8': [{'text': 'Cited words.', 'page': 2, 'source': 'reader'}]}
-        index = customer.citations_index(citations)
+                     ((1,), 'ready'), ((2, 1), 'ready'), ((4,), 'ready'), ((2,), 'ready'), ((2,), 'ready')), start=1)]
+        # L8 is cited on page 1, typed; L9 on page 2 alone, a scan: no citation of its own (release 5.1, R51-1)
+        citations = {'L8': [{'text': 'Cited words.', 'page': 1, 'source': 'reader'}],
+                     'L9': [{'text': 'A fax line.', 'page': 2, 'source': 'reader'}]}
+        index = customer.citations_index(citations, stored)
         chosen = [row['line'] for row in rows if quotecheck.in_check(row, index, stored)]
-        self.assertEqual(chosen, ['L1', 'L2'])
+        self.assertEqual(chosen, ['L1', 'L2', 'L9'])
         for row in rows:
             with self.subTest(line=row['line']):
                 self.assertEqual(quotecheck.in_check(row, index, stored),

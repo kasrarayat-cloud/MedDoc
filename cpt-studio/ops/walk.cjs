@@ -1147,14 +1147,31 @@ function quoteKey(code, page) {
 // with ink on a page that has text and drawn ink under the marks; and the last quote marked is judged again after Zoom
 // in and after Fit width. The document's text is read into the walk's memory to be searched and is never written to the
 // evidence: the evidence keeps counts, page numbers and reasons that name a quote by its line and page, never its words.
+// Release 5.1 (R51-4): a quote whose words the walk does not find, served with the place where the second reading of the page
+// image found it, is held to that place instead: one box, there and nowhere else, and the note that says whose mark it is.
 
-// The quotes the page lists, in its order: {code, line, text, page} of every quote of every code that has words.
+// Release 5.1 (R51-3): the place served beside a quote (page_note.places), as the walk reads the note itself: [left, top,
+// right, bottom], whole thousandths of the page as shown, at most half the page tall or a tenth of it wide, beside a reading that found the quote
+// (as_written, other_words). null for anything else.
+const PLACE_READS = ['as_written', 'other_words'];
+function servedPlace(note, index) {
+  const of = name => (Array.isArray(note?.[name]) ? note[name][index] : null);
+  const box = of('places');
+  if (!PLACE_READS.includes(of('reads')) || !Array.isArray(box) || box.length !== 4 || !box.every(Number.isInteger)) return null;
+  const [left, top, right, bottom] = box;
+  return left >= 0 && left < right && right <= 1000 && top >= 0 && top < bottom && bottom <= 1000 && (bottom - top <= 500 || right - left <= 100) ? box : null;
+}
+
+// The quotes the page lists, in its order: {code, line, text, page} of every quote of every code that has words, with its
+// place where one is served.
 function servedQuotes(enc) {
   // release 3 (R3-16): the panel lists the diagnoses' quotes after the codes', each diagnosis as a row of its own
   const rows = [...(Array.isArray(enc?.codes) ? enc.codes : []), ...diagnosesOf(enc).filter(item => collapse(item.code))];
   return rows.flatMap(code => (Array.isArray(code?.quotes) ? code.quotes : [])
-    .filter(quote => typeof quote?.text === 'string' && quote.text.trim())
-    .map(quote => ({ code: code.code, line: code.line ?? null, text: quote.text.trim(), page: Number.isInteger(quote.page) && quote.page > 0 ? quote.page : null })));
+    .map((quote, index) => [quote, servedPlace(code.page_note, index)])
+    .filter(([quote]) => typeof quote?.text === 'string' && quote.text.trim())
+    .map(([quote, place]) => ({ code: code.code, line: code.line ?? null, text: quote.text.trim(), page: Number.isInteger(quote.page) && quote.page > 0 ? quote.page : null,
+      ...(place ? { place } : {}) })));
 }
 
 // Text as the marks are compared with their quote: NFKC, white space ignored entirely.
@@ -1585,6 +1602,7 @@ function joinWords(items) {
 function pdfQuoteNote(result, check) {
   const { page, status, scope, count, pages, pageCount, empty } = result;
   const named = list => (list.length === 1 ? `page ${list[0]}` : `pages ${joinWords(list.map(String))}`);
+  if (status === 'placed') return `Marked on page ${page}, where the second reading of the page image found this quote. The mark is that reading's, not a match to the file.`;
   if (status === 'marked') {
     if (scope === 'continued') {
       return count === 1 ? `Marked on page ${page}, continuing onto page ${page + 1}.`
@@ -1912,7 +1930,9 @@ function textNote(count) {
 // One chosen quote judged against what the viewer showed (chooseQuotes' reading), by the walk's own reading and search:
 // {outcome, off_page, mismatched, missed, cut, blank, flags, no_text, pages, layers, misaligned, unseen, problems}.
 // outcome: 'once' or 'multi' (the viewer marked exactly the walk's own occurrences - their count, places and case - and
-// said so), 'not_found' (the walk's own search finds nothing either, and the note says so exactly: N1, N2 when the page
+// said so), 'placed' (release 5.1: the walk's own search finds nothing, a place is served with the quote, and the viewer
+// drew one box there and said whose it is), 'not_found' (the walk's own search finds nothing either, no place is served,
+// and the note says so exactly: N1, N2 when the page
 // has no searchable text, the missing page or the empty passage), 'unavailable' (the browser's own viewer is shown, or
 // a text's frame does not hold the document: no marking; the problem says why, as the viewer keeps it in
 // data-fallback) or 'unresolved'. off_page counts marks on a page
@@ -1921,8 +1941,8 @@ function textNote(count) {
 // begin or end inside a character (S5); blank the required pages whose canvas is not drawn, shows no ink though the page
 // has text, or has nothing drawn under its marks (S3, B5, B6); flags the overprint flags that differ from the walk's own
 // copies, both ways (R1); pages 1 where the viewer's page count is not the document's; layers the drawn pages whose text
-// layer is not the document's text; misaligned the marked spans that do not lie where their items are drawn (B4); unseen
-// the required pages the member does not see as drawn (B5).
+// layer is not the document's text; misaligned the marked spans that do not lie where their items are drawn (B4), and a box
+// that is not the one its place asks for (placeProblem); unseen the required pages the member does not see as drawn (B5).
 function judgeQuote(quote, reading) {
   const out = { outcome: 'unresolved', off_page: 0, mismatched: 0, missed: 0, cut: 0, blank: 0, flags: 0, no_text: false, pages: 0,
     layers: 0, misaligned: 0, unseen: 0, problems: [] };
@@ -2041,11 +2061,20 @@ function judgeQuote(quote, reading) {
   if (out.mismatched) problem(`${out.mismatched} marked occurrence(s) are not the walk's own (other words, another case or another place)`);
   if (out.missed) problem(`${out.missed} occurrence(s) the walk found are not marked`);
   const marked = result.status === 'marked';
+  // release 5.1 (R51-4): words the walk does not find on a page the document has, and a place served with them
+  const place = quote.place && ['not_found', 'empty'].includes(result.status) && page ? quote.place : null;
+  const wanted = place ? { ...result, status: 'placed', count: 1, pages: [page] } : result;
   if (marked !== (reading.status === 'marked')) problem(`the viewer says ${reading.status || 'nothing'}, the walk's own search ${marked ? `finds ${result.count}` : 'finds none'}`);
-  if (Number(reading.count || 0) !== result.count) problem(`the viewer counts ${Number(reading.count || 0)}, the walk's own search ${result.count}`);
+  if (Boolean(place) !== (reading.status === 'placed')) problem(`the viewer says ${reading.status || 'nothing'}, and ${place ? 'a place is served for this quote' : 'no place asks for a mark'}`);
+  if (Number(reading.count || 0) !== wanted.count) problem(`the viewer counts ${Number(reading.count || 0)}, the walk's own search ${wanted.count}`);
   const claimed = (Array.isArray(reading.pages) ? reading.pages : []).join(' ');
-  if (claimed !== result.pages.join(' ')) problem(`the viewer names page(s) [${claimed}], the walk's own search [${result.pages.join(' ')}]`);
-  if (note !== pdfQuoteNote(result, reading.pageCheck)) problem('the note does not say what was done, as written');
+  if (claimed !== wanted.pages.join(' ')) problem(`the viewer names page(s) [${claimed}], the walk's own search [${wanted.pages.join(' ')}]`);
+  if (note !== pdfQuoteNote(wanted, reading.pageCheck)) problem('the note does not say what was done, as written');
+  const boxed = placeProblem(place, page, reading);
+  if (boxed) {
+    out.misaligned += 1;
+    problem(boxed);
+  }
   // alignment (B4): every marked span lies where its item is drawn
   for (const [number, marks] of shown.spans) {
     const aligned = alignmentCheck(models.get(number), pagesRead.get(number), pageInfo.get(number), marks);
@@ -2070,11 +2099,33 @@ function judgeQuote(quote, reading) {
     }
   }
   out.no_text = !marked && result.empty;
-  if (!out.problems.length) out.outcome = marked ? (result.count === 1 ? 'once' : 'multi') : 'not_found';
+  if (!out.problems.length) out.outcome = marked ? (result.count === 1 ? 'once' : 'multi') : place ? 'placed' : 'not_found';
   return out;
 }
 
-// The check over every quote chosen ({quote, reading}), counted: how many were marked once, more than once, not found
+// Release 5.1 (R51-4): why the boxes drawn (readPdfPage's places, readViewer's boxes) are not what the quote's place asks for,
+// '' when they are: with a place, one box in the whole viewer, seen, on the quote's page, over that place 4 thousandths
+// wider on each side and a pixel inside the page at least, to within PLACE_SLACK CSS px; without one, none.
+const PLACE_PAD = 4;
+const PLACE_SLACK = 1.5;
+function placeProblem(place, page, reading) {
+  const drawn = [...(reading.pagesRead instanceof Map ? reading.pagesRead : [])]
+    .flatMap(([number, read]) => (Array.isArray(read?.places) ? read.places : []).map(item => ({ ...item, number, size: read.size })));
+  const count = Math.max(drawn.length, Number(reading.boxes) || 0);
+  if (!place) return count ? `${count} box(es) drawn, and no place asks for one` : '';
+  if (count !== 1 || drawn.length !== 1) return `${count} box(es) drawn for its place, not one`;
+  const [{ number, size, box, seen }] = drawn;
+  if (number !== page) return `its box is on page ${number}`;
+  if (!seen) return 'its box cannot be seen';
+  const edge = (at, side) => Math.min(Math.max(1, (at * size[side]) / 1000), size[side] - 1);
+  const want = [edge(place[0] - PLACE_PAD, 0), edge(place[1] - PLACE_PAD, 1), edge(place[2] + PLACE_PAD, 0), edge(place[3] + PLACE_PAD, 1)];
+  const got = [box[0], box[1], box[0] + box[2], box[1] + box[3]];
+  const off = Math.max(...want.map((value, k) => Math.abs(value - got[k])));
+  return off <= PLACE_SLACK ? '' : `its box lies ${Math.round(off * 10) / 10} px from its place`;
+}
+
+// The check over every quote chosen ({quote, reading}), counted: how many were marked once, more than once, marked by their
+// place (release 5.1), not found
 // (the walk's own search agreeing; and of them, on a page with no searchable text), unavailable, marked off their page,
 // marked as other than the walk's occurrences, not marked where the walk found them, cut inside a character, marked on a
 // page not drawn, with overprint flags other than the walk's copies, on a viewer whose page count or text layer is not the
@@ -2084,7 +2135,7 @@ function judgeQuote(quote, reading) {
 // of its quotes was marked: a quote not found is allowed, but a viewer that marks nothing at all does not pass on the
 // walk's own documents, whose quotes are their own words.
 function quoteMarkChecks(chosen) {
-  const data = { quotes: chosen.length, marked_once: 0, marked_multi: 0, not_found: 0, no_text: 0, unavailable: 0, unresolved: 0,
+  const data = { quotes: chosen.length, marked_once: 0, marked_multi: 0, placed: 0, not_found: 0, no_text: 0, unavailable: 0, unresolved: 0,
     off_page: 0, mismatched: 0, missed: 0, cut: 0, blank: 0, flags: 0, pages: 0, layers: 0, misaligned: 0, unseen: 0, redraws: 0, redraw_failed: 0 };
   const counted = ['off_page', 'mismatched', 'missed', 'cut', 'blank', 'flags', 'pages', 'layers', 'misaligned', 'unseen'];
   const problems = [];
@@ -2092,13 +2143,13 @@ function quoteMarkChecks(chosen) {
   const inText = { chosen: 0, marked: 0 };
   for (const { quote, reading } of chosen) {
     const judged = judgeQuote(quote, reading);
-    data[{ once: 'marked_once', multi: 'marked_multi', not_found: 'not_found', unavailable: 'unavailable' }[judged.outcome] || 'unresolved'] += 1;
+    data[{ once: 'marked_once', multi: 'marked_multi', placed: 'placed', not_found: 'not_found', unavailable: 'unavailable' }[judged.outcome] || 'unresolved'] += 1;
     if (judged.outcome === 'not_found' && judged.no_text) data.no_text += 1;
     for (const key of counted) data[key] += judged[key];
     problems.push(...judged.problems);
     if (reading?.mode === 'pdf') {
       inPdf.chosen += 1;
-      if (judged.outcome === 'once' || judged.outcome === 'multi') inPdf.marked += 1;
+      if (['once', 'multi', 'placed'].includes(judged.outcome)) inPdf.marked += 1;
     }
     if (reading?.mode === 'text') {
       inText.chosen += 1;
@@ -2127,7 +2178,7 @@ function quoteMarkChecks(chosen) {
   // (its frame holding something else, say) fails, whatever its own frame says
   if (inText.chosen && !inText.marked) problems.unshift(`${inText.chosen} quote(s) chosen in the text viewer and not one marked`);
   const summary = `${data.quotes} quote(s) chosen: ${data.marked_once} marked once, ${data.marked_multi} marked more than once, `
-    + `${data.not_found} not found (the walk's own search agrees; ${data.no_text} on a page with no searchable text), `
+    + `${data.placed} marked where the second reading found them, ${data.not_found} not found (the walk's own search agrees; ${data.no_text} on a page with no searchable text), `
     + `${data.off_page} mark(s) off the quote's page, ${data.mismatched} marked other than the walk's own, `
     + `${data.missed} found by the walk and not marked, ${data.cut} beginning or ending inside a character, `
     + `${data.blank} required page(s) not drawn, ${data.unseen} not seen as drawn, ${data.misaligned} marked span(s) out of place, `
@@ -2138,8 +2189,8 @@ function quoteMarkChecks(chosen) {
 }
 
 // Runs in the page: what the viewer shows of the quote chosen last - its mode, why it framed the browser's own viewer,
-// what it says it marked (the data-mark-* state it keeps on #documentViewer), the note, how many pages it has and which
-// are drawn.
+// what it says it marked (the data-mark-* state it keeps on #documentViewer), the note, how many pages it has, which
+// are drawn and how many boxes over a quote's place (.pdf-place) it holds.
 function readViewer() {
   const viewer = document.querySelector('#documentViewer');
   if (!viewer) return null;
@@ -2149,7 +2200,7 @@ function readViewer() {
     marked: viewer.getAttribute('data-marked') || '', status: viewer.getAttribute('data-mark-status') || '',
     pages: (viewer.getAttribute('data-mark-pages') || '').split(' ').filter(Boolean).map(Number),
     count: Number(viewer.getAttribute('data-mark-count') || 0), note: note ? note.textContent : '',
-    pageCount: viewer.querySelectorAll('.pdf-page').length,
+    pageCount: viewer.querySelectorAll('.pdf-page').length, boxes: viewer.querySelectorAll('.pdf-place').length,
     drawn: Array.from(viewer.querySelectorAll('.pdf-page')).filter(item => item.querySelector('.pdf-text')).map(item => Number(item.getAttribute('data-page'))) };
 }
 
@@ -2160,7 +2211,9 @@ function readViewer() {
 // its baseline for each family (as the library's text layer measures it: the font's bounding box at 30 px), and the
 // canvas measured where it is drawn: whether it is shown (displayed, visible, its box the page's), the share of its pixels
 // painted, its paper (most common luminance), its INK_RULE.percentile luminance and the ink threshold they give (B6),
-// how many of its pixels are ink, and how many of the pixels under the marks. Pixels never leave the page.
+// how many of its pixels are ink, and how many of the pixels under the marks. Pixels never leave the page. And every box over a
+// quote's place (.pdf-place, release 5.1): its box from the page's corner, and whether it can be seen (displayed, visible,
+// with an outline).
 function readPdfPage(request) {
   const { number, ink: rule } = typeof request === 'object' && request !== null ? request : { number: request };
   const step = rule && Number.isFinite(rule.step) ? rule.step : 8;
@@ -2274,7 +2327,14 @@ function readPdfPage(request) {
       measured.error = String(error && error.name || error);
     }
   }
-  return { number, drawn: true, size: [origin.width, origin.height], tokens, marks, ascent, canvas: measured };
+  const places = Array.from(item.querySelectorAll('.pdf-place')).map(mark => {
+    const area = mark.getBoundingClientRect();
+    const style = getComputedStyle(mark);
+    return { box: [area.left - origin.left, area.top - origin.top, area.width, area.height],
+      seen: style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0
+        && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 1 };
+  });
+  return { number, drawn: true, size: [origin.width, origin.height], tokens, marks, places, ascent, canvas: measured };
 }
 
 // Runs in the page: the mean luminance of a drawn page's canvas over each block x block CSS px block of a clip of the
@@ -2315,7 +2375,7 @@ function canvasBlocks(request) {
   }
   const means = Array.from(sums, (sum, index) => (counts[index] ? Math.round((sum / counts[index]) * 10) / 10 : -1));
   const masked = new Array(cols * rows).fill(0);
-  for (const mark of item.querySelectorAll('.pdf-text .pdf-mark, .pdf-text mark')) {
+  for (const mark of item.querySelectorAll('.pdf-text .pdf-mark, .pdf-text mark, .pdf-place')) {
     const area = mark.getBoundingClientRect();
     const c0 = Math.max(0, Math.floor((area.left - 2 - clip.x) / block));
     const c1 = Math.min(cols - 1, Math.floor((area.right + 2 - clip.x) / block));
@@ -2629,15 +2689,15 @@ async function redrawnPage(page, number, before) {
   return ok;
 }
 
-// B7: the last quote the walk judged marked, judged again on its page drawn again - after Zoom in, then after Fit width
+// B7: the last quote the walk judged marked, by its words or by its place, judged again on its page drawn again - after Zoom in, then after Fit width
 // (the viewer's toolbar, #viewerZoom [data-zoom]) - [{step, quote, key, page, redrawn, reading}], or [{step, error}] where
 // it cannot be done. Nothing when no quote was marked.
 async function redrawChecks(page, chosen) {
   const last = [...chosen].reverse().find(item => item.reading?.mode === 'pdf'
-    && ['once', 'multi'].includes(judgeQuote(item.quote, item.reading).outcome));
+    && ['once', 'multi', 'placed'].includes(judgeQuote(item.quote, item.reading).outcome));
   if (!last) return [];
   const doc = last.reading.document;
-  const target = ownSearch(last.quote, documentModels(doc), doc.pageCount).pages[0];
+  const target = ownSearch(last.quote, documentModels(doc), doc.pageCount).pages[0] ?? last.quote.page;
   const steps = [];
   const marked = await page.evaluate(() => document.querySelector('#documentViewer')?.getAttribute('data-marked') || '');
   if (marked !== last.key) {
@@ -6030,7 +6090,7 @@ module.exports = {
   contractFor, etagHits, API_ETAG, scanContext, addQuotes, ownWording, NEVER_QUOTED, scanText, scanJson, scanFile, scanHeaders, checkScan,
   expectedActions,
   jsonChecks, showsToken, unitsProblem, modifiersProblem, domChecks, readEncounterDom, collectDomStrings, approve,
-  servedQuotes, foldMarked, FALLBACK_WHY, FRAME_REASONS, PDF_LIBRARY, OVERPRINT_HEIGHT_SHARE, OVERPRINT_REACH_MIN,
+  servedQuotes, servedPlace, placeProblem, foldMarked, FALLBACK_WHY, FRAME_REASONS, PDF_LIBRARY, OVERPRINT_HEIGHT_SHARE, OVERPRINT_REACH_MIN,
   OVERPRINT_REACH_SHARE, SEAM_HEIGHT_SHARE, SEAM_ALONG_SHARE, SEAM_ACROSS_SHARE, NUMBER_SEPARATORS, ALIGN_ALONG, ALIGN_ACROSS,
   SEEN_BLOCK, SEEN_PAPER_MAX, SEEN_INK_SHARE, SEEN_INK_BLOCKS, INK_RULE, INK_SHARE_MIN, CANVAS_OPAQUE_MIN, CANVAS_MARK_CONTENT_MIN,
   FULL_READ_PAGES, cutCharacters, overprintCopies, continues, pageModel, foldQuote, searchPages, ownSearch, pdfQuoteNote, pageCheckOf,
