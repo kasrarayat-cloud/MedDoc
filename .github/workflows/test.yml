@@ -95,8 +95,8 @@ jobs:
       # opens an uploaded PDF only in documents/worker.py, under Landlock and seccomp with 512 MiB of address space and 12 s
       # of CPU (documents/sandbox.py), so such a file can take no more than that: it may be accepted as a template, and
       # filling it is then refused. pypdf 7 reads PDFs differently, and documents/engine.py was proved on 6.21.x
-      # (docs/rebuild/pypdf-6.21.4.md): the exception goes when the rebuild takes 7.2.0 or later in a change of its own.
-      # CPT Studio has 7.4.2.
+      # (docs/rebuild/pypdf-6.21.4.md): the exception goes when the rebuild takes 7.2.0 or later in a change of its own
+      # (its reason is held by rebuild/core/tests/test_pdf_reader_exception.py). CPT Studio has 7.4.2.
       - name: Python dependency audit
         run: python -m pip_audit --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-150312 -r rebuild/requirements.txt
 

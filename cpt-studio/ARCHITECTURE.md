@@ -443,8 +443,16 @@ images (they cover, never hide) and forms pypdf never reads (it walks them itsel
 further one, as pypdf does). A form that cannot be read is left out, as pypdf leaves one out with a line in its log
 alone, while the boxes such forms may paint in come to under a quarter of the page together (a logo, a stamp); from
 there on the page is unread. So is a page that names an object of a damaged object stream, or whose contents are no
-stream: from its version 7.2.0 pypdf reads such a page as an empty one, without an error (release 5.2, R52-5). An unread
-page is said to be one, never "checked". A record another release made reads as not checked. It is
+stream: from its version 7.2.0 pypdf reads such a page as an empty one, without an error (release 5.2, R52-5). Release
+5.3 (R53-1) adds what a reviewer's hand-made files still hid. What pypdf tells its log alone is heard (`_Heard` stands in
+for its `logger_warning`, keeps two facts and writes nothing): a part of the cross-references it passed over makes the
+whole file unread, for an update of the file, which other readers show, may be in it; and where it took a number it could
+not read for 0, an unreadable form counts as the whole page and a picture that comes out nowhere makes the page unread. So
+is a page that names resources that are not there, whose content gives an operator more operands than it takes (viewers
+read the last ones, pypdf the first), or that has an inline image whose data holds its own end and the start of another
+(pypdf took what the page paints between them for the first one's data). A kind, a matrix or a box is read through the
+references it is written with, and a form whose matrix is no matrix has no bounded place. An unread page is said to be one,
+never "checked". A record another release made reads as not checked. It is
 computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
 child of the worker (dates' limits: 45 s, 768 MiB, the first 200 pages, a soft deadline of 38 s) that takes turns with
 the date stage's own PDF reads (`dates._TEXT_TURN`, waited for at most `turn_wait_seconds()`: one child's 50 s turn
@@ -1113,10 +1121,11 @@ D568, after the second independent refutation found the text reads blind to what
 or date forms reads, settles, holds or flags a date - the strict labelled reader of D555 is gone). The worker's date stage
 (`bulk.stage_date`): read A (`dates.DATE_READER`) - the PDF with citations, asked for this encounter's date and the
 note's words that state it; its guard (`dates.verify`): a real date from 2000 to tomorrow UTC, its quote really the
-document's text (the PDF's own text, read by pypdf in a bounded child of the worker - with every move of the text
-position compared with the last one at once, and a space of 200 thousandths in a font that gives none, both as pypdf 6
-read, for pypdf 7 may join two pieces the page draws apart and make a date the note never states: release 5.2, R52-6 -
-or a passage the API cited), never starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
+document's text (the PDF's own text, plain and laid out, read by pypdf in a bounded child of the worker - with every move
+of the text position compared with the last one at once, and a space of 200 thousandths in a font that gives none, both as
+pypdf 6 read, for pypdf 7 may join two pieces the page draws apart and make a date the note never states: release 5.2,
+R52-6; and the laid-out text with the narrower of the two widths pypdf 6 and pypdf 7 work out for such a font's space:
+release 5.3, R53-2 - or a passage the API cited), never starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
 (no citations: the API renders each page, so Form XObject headers and footers, rotated and scanned pages and filled form
 fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
 whether it is this encounter's; its guard (`dates.check_view`): a real date, its words in the document's text or the page

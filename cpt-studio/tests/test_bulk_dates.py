@@ -176,6 +176,37 @@ class TextReadTests(SimpleTestCase):
         self.assertEqual(dates.pdf_texts(cells(47, digits, 33, 80))['plain'][0].split(), ['12/14/2026', 'Office', 'visit'])
         self.assertEqual(dates.pdf_texts(cells(32, [600] * 26, 33, 200))['plain'][0].split(), ['12/14/2026', 'Office', 'visit'])
 
+    def test_the_laid_out_text_parts_the_cells_of_a_row_drawn_as_one(self):
+        # release 5.3 (R53-2): a row drawn as one text object, its font giving no width for a space but one for every sign
+        # it does not name, as Ghostscript writes them. pypdf 6 took the space from that width, pypdf 7 from the average
+        # of the signs', so a gap between them read as none and the row's number ran into the date: 12/14/2026
+        from pypdf import PdfReader
+        def row(gap, missing, flags, widths=b' '.join([b'600'] * 11), first=47):
+            font = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /AAAAAA+Courier /FirstChar %d '
+                    b'/LastChar 57 /Widths [%s] /Encoding /WinAnsiEncoding /FontDescriptor << /Type /FontDescriptor '
+                    b'/FontName /AAAAAA+Courier /Flags %d /FontBBox [0 -200 600 800] /MissingWidth %d >> >> >> >>'
+                    % (first, widths, flags, missing))
+            return corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm (1) Tj 1 0 0 1 %.2f 700 Tm (2/14/2026) Tj ET'
+                                   % (78 + gap / 100), font)
+        def laid(data):
+            return dates.pdf_texts(data)['layout'][0].split()
+        apart, one = ['1', '2/14/2026'], ['12/14/2026']
+        for gap, missing, flags, words in (  # flags 33: all signs have one width, a space too; else it has half of it
+                (280, 342, 33, apart), (280, 500, 33, apart), (120, 342, 32, apart), (120, 200, 32, apart),
+                (120, 342, 33, one), (120, 600, 33, one), (120, 600, 32, one),  # as pypdf 6 read them
+                (160, 1000, 32, apart)):  # the font's figure the wider one: the average counts
+            with self.subTest(gap=gap, missing=missing, flags=flags):
+                data = row(gap, missing, flags)
+                self.assertEqual(laid(data), words)
+                self.assertEqual(self.held('12/14/2026', data), words == one)
+                self.assertTrue(self.held('2/14/2026', data) or words == one)
+        # a font that gives its space's width is read by it, and one that gives no other width as pypdf reads it
+        self.assertEqual(laid(row(200, 100, 33, b' '.join([b'600'] * 26), 32)), one)
+        for data in (row(200, 0, 32), corpus.typed(40), corpus.lab_columns(), corpus.letterhead()):
+            page = PdfReader(io.BytesIO(data)).pages[0]
+            self.assertEqual(dates._layout_text(page),
+                             page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False))
+
     def test_a_move_straight_ahead_may_go_on_with_the_word(self):
         # R52-6: a text object that ends by moving to where its words end, and the next one that goes on there: one word,
         # as pypdf reads it, whichever operator showed its first part
@@ -216,7 +247,8 @@ class TextReadTests(SimpleTestCase):
                     self.assertEqual(re.sub(r'\s', '', dates._plain_text(page)), re.sub(r'\s', '', page.extract_text()))
 
     def test_pypdf_reads_so_for_the_date_stages_page_alone(self):
-        # R52-6: the date stage's reader is put in pypdf's place for one page's read, and taken out again whatever happens
+        # R52-6: the date stage's reader is put in pypdf's place for one page's read, and taken out again whatever happens;
+        # so is what it reads a font's space with (R53-2)
         from pypdf import PageObject, PdfReader, _page
         own, page = _page.TextExtraction, PdfReader(io.BytesIO(b.note('DOS: 09/14/2026'))).pages[0]
         seen = []
@@ -230,6 +262,17 @@ class TextReadTests(SimpleTestCase):
             dates._plain_text(page)
         self.assertTrue(len(seen) == 1 and seen[0] is not own and issubclass(seen[0], own))
         self.assertIs(_page.TextExtraction, own)
+        fonts, seen = _page._create_fonts, []
+
+        def lay_out(_page_object, **_mode):
+            seen.append(_page._create_fonts)
+            raise ValueError('synthetic')
+        self.assertIn('DOS: 09/14/2026', dates._layout_text(page))
+        self.assertIs(_page._create_fonts, fonts)
+        with mock.patch.object(PageObject, 'extract_text', lay_out), self.assertRaises(ValueError):
+            dates._layout_text(page)
+        self.assertTrue(len(seen) == 1 and seen[0] is not fonts)
+        self.assertIs(_page._create_fonts, fonts)
 
     def test_the_web_never_imports_pypdf_or_the_sdk_at_import(self):
         source = open(dates.__file__, encoding='utf-8').read()

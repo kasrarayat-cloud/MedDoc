@@ -1993,14 +1993,15 @@ class PinTests(SimpleTestCase):
         # D1266: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, published 2026-12-22 during release 4.9's own CI run): the integer
         # divide and modulo of ImageMath crash in every Pillow before 13.1.0, which is not released. Both dependency audits
         # set that advisory aside while Pillow is pinned at 13.0.0 and no source reaches ImageMath: a newer pin, another
-        # exception or a use of it fails here (the rebuild's audit has one more, pypdf's: the next test)
+        # exception or a use of it fails here (the rebuild's audit has one more, pypdf's: the next test names its guard)
         top = Path(settings.BASE_DIR).parent
         libraries = [Path(found.origin).parent for found in map(importlib.util.find_spec, ('PIL', 'pillow_heif', 'reportlab')) if found]
         for name, aside in (('scripts/ci/verify-cpt-studio.sh', ['CVE-2026-137940']),
                             ('.github/workflows/test.yml', ['CVE-2026-137940', 'CVE-2026-150312'])):
-            audits = [line for line in (top / name).read_text(encoding='utf-8').splitlines() if '-m pip_audit' in line]
-            self.assertEqual(len(audits), 1, name)
-            self.assertEqual(re.findall(r'--ignore-vuln[ =](\S+)', audits[0]), aside, name)
+            said = '\n'.join(line for line in (top / name).read_text(encoding='utf-8').splitlines()
+                             if not line.lstrip().startswith('#'))  # an exception on a line of its own counts too
+            self.assertEqual(said.count('-m pip_audit'), 1, name)
+            self.assertEqual(re.findall(r'--ignore-vuln[\s\\=]+(\S+)', said), aside, name)
         for name in ('cpt-studio/requirements.txt', 'rebuild/requirements.txt'):
             pins = [line for line in (top / name).read_text(encoding='utf-8').splitlines() if line.startswith('pillow==')]
             self.assertEqual(pins, ['pillow==13.0.0'], name)
@@ -2018,49 +2019,14 @@ class PinTests(SimpleTestCase):
         self.assertGreater(read, 300)
         self.assertEqual(reach, [Path(__file__).resolve(), libraries[0] / 'ImageMath.py'])
 
-    def test_the_pypdf_advisory_the_rebuilds_audit_sets_aside_meets_a_bounded_child(self):
+    def test_pypdf_is_pinned_at_a_version_with_the_fix_its_audit_would_ask_for(self):
         # CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, published 2026-12-22 during release 5.2's own CI run): a crafted PDF makes
-        # pypdf before 7.2.0 take much memory. CPT Studio pins a later one. The rebuild stays at 6.21.4, whose reading
-        # documents/engine.py was proved on, and reads an uploaded PDF there alone, which documents/worker.py runs after
-        # isolate(): the exception goes with that pin, and a wider limit or another reader of PDFs fails here
-        top = Path(settings.BASE_DIR).parent
-        pins = {name: [line for line in (top / name / 'requirements.txt').read_text(encoding='utf-8').splitlines()
-                       if line.startswith('pypdf==')] for name in ('cpt-studio', 'rebuild')}
-        self.assertEqual(pins, {'cpt-studio': ['pypdf==7.4.2'], 'rebuild': ['pypdf==6.21.4']})
-        documents = top / 'rebuild' / 'documents'
-        # whole lines, indentation and all, and where they stand: the two limits are the first thing isolate() does, so
-        # one commented out, one under a condition and a return before them all fail here
-        sandbox = (documents / 'sandbox.py').read_text(encoding='utf-8').splitlines()
-        first = sandbox.index('def isolate(workspace):') + 1
-        self.assertEqual(sandbox[first:first + 2],
-                         ['    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)',
-                          '    resource.setrlimit(resource.RLIMIT_CPU, (12, 12))'])
-        # isolate() is the first thing the child does, under no condition; when it fails the child ends (the line left
-        # out prints why), and the one process() of the file comes after it
-        worker = (documents / 'worker.py').read_text(encoding='utf-8').splitlines()
-        first = worker.index('def main():') + 1
-        self.assertEqual(worker[first:first + 4] + worker[first + 5:first + 6],
-                         ['    workspace = Path(sys.argv[1]).resolve()', '    try:', '        isolate(workspace)',
-                          '    except Exception:', '        return'])
-        runs = [number for number, line in enumerate(worker) if 'process(' in line]
-        self.assertEqual([worker[number] for number in runs], ['        result = process(workspace, request)'])
-        self.assertGreater(runs[0], first + 5)
-        # whatever opens a PDF: pypdf's reader and writer, the engine's own two functions, and the engine's process()
-        opens = re.compile(r'\b(?:PdfReader|PdfWriter|pdf_inspect|pdf_check)\b|\bengine(?:\.| import\b.*\b)process\b')
-        named = []
-        for where, folders, names in os.walk(top / 'rebuild'):  # but the tests: the folders tests/ and the test_*.py
-            folders[:] = [name for name in folders
-                          if name not in {'.venv', 'node_modules', '__pycache__', '.runtime', 'tests'}]
-            named += [path.relative_to(top / 'rebuild').as_posix() for path in (Path(where) / name for name in names)
-                      if path.suffix == '.py' and not path.name.startswith('test_')
-                      and opens.search(path.read_text(encoding='utf-8', errors='replace'))]
-        self.assertEqual(sorted(named), [
-            'documents/engine.py',  # the one reader of an uploaded PDF
-            'documents/pdf_raw.py',  # the engine's scan of the raw bytes: names pdf_inspect in a comment
-            'documents/qualification.py',  # an operator's tool: reads the PDFs it made itself
-            'documents/tests.py',  # tests
-            'documents/worker.py',  # the bounded child: runs the engine's process() after isolate()
-            'ops/rebuild_dependency_stage.py'])  # an operator's tool: reads one blank page it wrote itself
+        # pypdf before 7.2.0 take much memory. CPT Studio pins a later one, and its audit sets no such advisory aside. The
+        # rebuild stays at 6.21.4 by a named exception, which its own rebuild/core/tests/test_pdf_reader_exception.py
+        # holds: it runs on every pull request, this module only on those that touch CPT Studio
+        pins = [line for line in (Path(settings.BASE_DIR) / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+                if line.startswith('pypdf==')]
+        self.assertEqual(pins, ['pypdf==7.4.2'])
 
 
 class PageCheckTests(SimpleTestCase):

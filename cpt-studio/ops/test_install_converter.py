@@ -266,6 +266,17 @@ class ConverterPhaseTests(TemporaryDirectoryTest):
         self.assertEqual(details['state'], 'present')
         self.assertEqual([call for call in calls if call[0] in ('run', 'stop', 'rm')], [])
 
+    def test_a_healthy_converter_whose_swap_limit_the_hosts_next_reload_lifts_is_replaced(self):
+        # release 5.2 (R52-3): one of this revision, sealed but for the equal numbers an earlier release gave: Docker
+        # writes no limit into the unit for those, and a daemon-reload on the host puts "no limit" back
+        old = converter_container(**{'HostConfig.MemorySwap': 1536 * MIB})
+        details, error, calls, helper, kept = self.run_phase(old)
+        self.assertIsNone(error, error and str(error))
+        self.assertEqual(details['state'], 'replaced')
+        self.assertEqual([call[0] for call in calls], ['stop', 'rm', 'run'])
+        self.assertEqual(flags(calls[-1], '--memory-swap'), [str(1536 * MIB + 1)])
+        kept.assert_called_once()
+
     def test_another_revisions_converter_is_stopped_with_its_grace_its_log_kept_then_replaced(self):
         old = converter_container(Image=OLD_IMAGE, **{'Config.Labels': {
             install.LABEL: '1', install.ROLE_LABEL: 'converter', install.REVISION_LABEL: OLD}})

@@ -449,6 +449,32 @@ def packed(objects: dict, held, *, damage: str = '') -> bytes:
     return out.getvalue()
 
 
+def updated(how: str = '', *, page: bool = True) -> bytes:
+    """A typed page and, written after it as programs save a changed file, an update that puts in its place a scan of a
+    page with a scanner's hidden text over it: a new ``page``, whose first writing lies in an object stream, or new
+    contents of the same page. ``how``: '' (the control), or what the update's own cross-references hold that pypdf passes
+    over with a line in its log alone, other readers showing the scan (release 5.3, R53-1): 'entry' (two spaces between
+    an object's place and its generation), 'header' (a first object's number written 3.0) or 'before' (the place of the
+    cross-references before it given by a reference)."""
+    kept = b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>'
+    old = {1: b'<< /Type /Catalog /Pages 2 0 R >>', 2: b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+           3: b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources ' + kept + b' /Contents 4 0 R >>',
+           4: stream(b'', typed_ops(40)), 5: gray_image(1700, 2200)}
+    first = packed(old, (3,)) if page else assemble(old)
+    before = int(first.rsplit(b'startxref\n', 1)[1].split()[0])
+    scan = stream(b'', b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + typed_ops(40, mode=3))
+    new = {3: old[3].replace(b'4 0 R', b'10 0 R'), 10: scan} if page else {4: scan}
+    new[11] = b'%d' % before
+    out, rows = first, b''
+    for number, data in new.items():
+        rows += b'%s 1\n' % (b'%d.0' % number if how == 'header' else b'%d' % number)
+        rows += (b'%010d  00000 n\n' if how == 'entry' else b'%010d 00000 n \n') % len(out)
+        out += b'%d 0 obj\n' % number + data + b'\nendobj\n'
+    named = b'11 0 R' if how == 'before' else b'%d' % before
+    return out + b'xref\n' + rows + b'trailer\n<< /Size 12 /Root 1 0 R /Prev ' + named + \
+        b' >>\nstartxref\n%d\n%%%%EOF\n' % len(out)
+
+
 def stream(dictionary: bytes, data: bytes) -> bytes:
     return b'<< ' + dictionary + b' /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
 
@@ -652,7 +678,7 @@ def broken_form(kind: str) -> bytes:
 
 
 def unread_form(kind: str = 'short', *, placed=(b'',), box: bytes = b'/BBox [0 0 612 792] ', resources: bool = True,
-                inside: bool = False, then: bool = False, lines: int = 5) -> bytes:
+                inside: bool = False, then: bool = False, lines: int = 5, called: bytes = b'/Form', **page) -> bytes:
     """A page of ``lines`` typed lines and, after them, a form that holds a scan of the page with a scanner's hidden text
     over it and cannot be read (release 5.2, R52-5): pypdf leaves the form out and reads the page on. ``kind``: 'short'
     (its stream's filter by the short name /Fl, which PDF keeps for inline images: pypdf read it until its version 7),
@@ -660,14 +686,15 @@ def unread_form(kind: str = 'short', *, placed=(b'',), box: bytes = b'/BBox [0 0
     writes 65,536 characters one by one, past the limit of pypdf 7), 'dictionary' (a form that is no stream), or 'read'
     (the control: nothing wrong). ``placed``: what stands before each painting of it (a cm, a clip); ``box``: its /BBox;
     ``resources``: whether it names its own (else the page's are its); ``inside``: painted by another form, which can be
-    read; ``then``: a form as large as the page, which can be read, is painted after it."""
+    read; ``then``: a form as large as the page, which can be read, is painted after it; ``called``: its /Subtype (object
+    10 is /Form, object 11 is 792); ``page``: more of one_page."""
     font = b'/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 8 0 R >> >>'
     both = (b'<< /XObject << /Im1 7 0 R /Fm1 5 0 R /Fm2 6 0 R /Fm3 9 0 R >> ' +
             (font if kind == 'font' else HELVETICA) + b' >>')
     content = b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + typed_ops(40, mode=3)
     if kind == 'cut':
         content += b' BI /W 4 /H 4 /BPC 8 /CS /G ID \x00\x01'
-    dictionary = b'/Type /XObject /Subtype /Form ' + box + (b'/Resources ' + both if resources else b'')
+    dictionary = b'/Type /XObject /Subtype ' + called + b' ' + box + (b'/Resources ' + both if resources else b'')
     named = {'short': b' /Filter /Fl', 'unknown': b' /Filter /NoSuchDecode'}.get(kind, b' /Filter /FlateDecode')
     paints = b' '.join(b'q ' + before + (b' /Fm2' if inside else b' /Fm1') + b' Do Q' for before in placed)
     paints += b' q /Fm3 Do Q' if then else b''
@@ -680,7 +707,8 @@ def unread_form(kind: str = 'short', *, placed=(b'',), box: bytes = b'/BBox [0 0
         8: stream(b'/Filter /FlateDecode', zlib.compress(
             b'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 65536 beginbfchar\n' + codes +
             b'endbfchar endcmap')),
-        9: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources ' + both, b'9 9 m 99 99 l S')})
+        9: stream(b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources ' + both, b'9 9 m 99 99 l S'),
+        10: b'/Form', 11: b'792'}, **page)
 
 
 def cyclic_forms() -> bytes:

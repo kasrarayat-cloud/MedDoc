@@ -184,7 +184,7 @@ def _read_pdf_pages(data: bytes) -> dict:
     layout, plain = [], []
     for page in reader.pages:
         try:
-            layout.append(page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False) or '')
+            layout.append(_layout_text(page))
         except Exception:  # noqa: BLE001 - a page not laid out: its quote is sought in the plain text
             layout.append(None)
         try:
@@ -196,6 +196,31 @@ def _read_pdf_pages(data: bytes) -> dict:
 
 _MOVES = (b'Td', b'Tm', b'T*')  # the operators of a page's content that move the text position (TD and ' run them)
 _SPACE = 200  # the width of a space, in thousandths of the type's size, in a font that gives none
+
+
+def _layout_text(page) -> str:
+    """The page's laid-out text as pypdf reads it, two pieces of one text object parted where pypdf 6 parted them
+    (release 5.3, R53-2). A font that gives no width for a space has one worked out: pypdf 6 took it from the width the
+    font gives to every sign it does not name (/DW, /MissingWidth), pypdf 7 takes the average of the signs' widths, and
+    reads the font's own figure after that. Where the font's figure is the smaller one - Ghostscript writes such fonts -
+    a row's number 1 a tenth of the type's size before '2/14/2026' read '12/14/2026'. The narrower of the two counts."""
+    from pypdf import _page
+
+    held = _page._create_fonts
+
+    def created(resources):
+        fonts = held(resources)
+        for font in fonts.values():  # made for this one read
+            if not font.character_widths.get(font.space_char):
+                given = font.character_widths['default']
+                font.space_width = min(font.space_width, given if font.font_descriptor.flags & 1 else given // 2)
+        return fonts
+
+    _page._create_fonts = created  # the bounded child reads one file, in one thread
+    try:
+        return page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False) or ''
+    finally:
+        _page._create_fonts = held
 
 
 def _plain_text(page) -> str:

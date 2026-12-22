@@ -35,6 +35,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
+import test_install  # noqa: E402
 from test_install import DB_CGROUP_OK  # noqa: E402
 from test_install import (TemporaryDirectoryTest, guard_host, release_host, rendered,  # noqa: E402
                           HOST_GUARD_ATTEMPTS, pre_switch_answer, pre_admin, coupled)
@@ -1239,7 +1240,7 @@ class VerifyAndVhostPhaseTests(TemporaryDirectoryTest):
                 'link_target': install.VHOST_LINK_TARGET}
 
     def verify(self, vhost_text, web_port=9151, quillmd_now=install.QUILLMD_VHOST_AFTER,
-               quillmd_baseline=install.QUILLMD_VHOST_AFTER):
+               quillmd_baseline=install.QUILLMD_VHOST_AFTER, converter=None):
         # this revision's stage names admin.quillmd.com (D396 release 2): the quillmd vhost it couples is the after state
         files = {'available': {'quillmd': quillmd_baseline, install.VHOST_NAME: '1' * 64},
                  'enabled': {'quillmd': 'quillmd', install.VHOST_NAME: install.VHOST_LINK_TARGET},
@@ -1250,9 +1251,10 @@ class VerifyAndVhostPhaseTests(TemporaryDirectoryTest):
         current = {**files, 'available': {**files['available'], 'quillmd': quillmd_now,
                                           install.VHOST_NAME: sha(vhost_text)}}
         running = {WEB: container_on(web_port), WORKER: container_on(None, role='worker'),
-                   install.DB_CONTAINER: {'State': {'Running': True}, 'Id': 'db'}}
-        problems = {}
+                   install.DB_CONTAINER: {'State': {'Running': True}, 'Id': 'db'}, install.CONVERTER: converter}
+        problems, real = {}, install.service_problems  # the converter given is judged by the real one
         with self.renderings(), \
+                mock.patch.object(test_install, 'CONVERTER_REVISIONS', {REVISION} if converter else set()), \
                 mock.patch.object(install, 'installed_image', return_value=IMAGE), \
                 mock.patch.object(install, 'nginx_file_state', return_value=current), \
                 mock.patch.object(install, 'live_vhost_bytes', return_value=vhost_text.encode()), \
@@ -1267,6 +1269,7 @@ class VerifyAndVhostPhaseTests(TemporaryDirectoryTest):
                 mock.patch.object(install, 'db_cgroup', return_value=DB_CGROUP_OK), \
                 mock.patch.object(install, 'db_settings_shown', return_value=dict(install.DB_LOG_SETTINGS)), \
                 mock.patch.object(install, 'service_problems', side_effect=lambda c, role, image, port=None:
+                                  real(c, role, image) if role == 'converter' else
                                   (problems.setdefault(role, port), [])[1]), \
                 mock.patch.object(install, 'https_checks', return_value=([], {})), \
                 mock.patch.object(install, 'acme_probe', side_effect=lambda ctx, label, host=install.DOMAIN: {
@@ -1286,6 +1289,15 @@ class VerifyAndVhostPhaseTests(TemporaryDirectoryTest):
             self.verify(rendered(9151)['https'] + '# edited\n')
         with self.assertRaisesRegex(install.InstallError, 'which the running cpt-studio-web does not publish'):
             self.verify(rendered(9151)['https'], web_port=9150)
+
+    def test_verify_refuses_a_healthy_converter_whose_swap_limit_the_hosts_next_reload_lifts(self):
+        # release 5.2 (R52-3): the equal numbers an earlier release gave are no lasting limit (install.no_swap)
+        from test_install_converter import converter_container  # here: that module imports this one
+        details, checked = self.verify(rendered(9151)['https'], converter=converter_container())
+        self.assertIn('verified', details['summary'])
+        with self.assertRaisesRegex(install.InstallError, 'cpt-studio-converter: its memory limit allows swap'):
+            self.verify(rendered(9151)['https'], converter=converter_container(
+                **{'HostConfig.MemorySwap': 1536 * 2 ** 20}))
 
     def test_cert_accepts_either_rendering_and_refuses_a_third(self):
         self.receipt('http-vhost')

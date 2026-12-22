@@ -1055,6 +1055,17 @@ SHOW_TEXT = (b'Tj', b"'", b'"', b'TJ')
 PAINTS = (b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*')
 PATH_ENDS = PAINTS + (b'n',)  # what ends a path - and sets the clip a W or W* asked for
 PATH_NUMBERS = {b'm': 2, b'l': 2, b'c': 6, b'v': 4, b'y': 4, b're': 4}  # numbers each path construction operator takes
+OPERANDS = {**PATH_NUMBERS, b'cm': 6, b'Tr': 1, b'Tf': 2, b'gs': 1, b'Do': 1}  # what the followed operators take: one
+# given more is read by viewers from its last operands and by pypdf from its first, so the page is unread (R53-1)
+# an inline image's end, and the two marks of the next one after it: all three inside one's data and pypdf passed over
+# its end - where nothing, or no white space, stands before it - and took what the page paints after it for its data
+SWALLOWED = tuple(re.compile(mark + rb'[\x00\t\n\x0c\r ' + more + rb']') for mark, more in
+                  ((rb'EI', rb''), (rb'BI', rb'/'), (rb'ID', rb'')))
+# What pypdf says in its log and nowhere else (_Heard), as its pinned version words it - a test reads the words in its
+# source: that it passed over a part of the file's cross-references it could not read, and so may take an older state of
+# the file for the whole; and that it took a number it could not read for 0
+PASSED_OVER = ('in Xref table invalid', 'Invalid xref subsection header', 'in the trailer is not an integer')
+MISREAD = ('invalid; use 0 instead', 'invalid; use 0.0 instead')
 HIDDEN_MODES = (3, 7)  # text render modes that paint nothing
 COORDINATE_LIMIT = 1e7  # a page box coordinate beyond this is not a page
 # A clip is followed as its bounding box in default user space - the box of its points through the matrix (a rectangle's
@@ -1117,7 +1128,8 @@ def facts(data, *, seconds=SECONDS, memory_bytes=MEMORY_BYTES, wait_seconds=None
 
 def _check(data: bytes, soft_seconds: float) -> dict:
     """In the bounded child: the check's answer (facts), pypdf's log and warnings silenced - its child loggers too
-    (dates._read_pdf's REFUTE-2) - and every error but MemoryError answered by its class name alone."""
+    (dates._read_pdf's REFUTE-2), two of its modules heard first (_Heard) - and every error but MemoryError answered by
+    its class name alone."""
     import warnings
 
     warnings.simplefilter('ignore')
@@ -1126,17 +1138,39 @@ def _check(data: bytes, soft_seconds: float) -> dict:
     for name in list(logging.root.manager.loggerDict):
         if name.startswith('pypdf.'):
             logging.getLogger(name).disabled = True
+    from pypdf import _reader
+    from pypdf.generic import _base
+
+    heard, held = _Heard(), _reader.logger_warning
+    _reader.logger_warning = _base.logger_warning = heard  # the bounded child reads one file, in one thread
     try:
-        return _read(data, time.monotonic() + soft_seconds)
+        return _read(data, time.monotonic() + soft_seconds, heard)
     except MemoryError:
         raise
     except Exception as exc:  # noqa: BLE001 - its class only: the file is not read here, never guessed
         return {'ok': False, 'error': UNREADABLE, 'kind': type(exc).__name__}
+    finally:
+        _reader.logger_warning = _base.logger_warning = held
 
 
-def _read(data: bytes, deadline: float) -> dict:
+class _Heard:
+    """What pypdf tells its log alone, kept as two facts: ``passed_over``, a part of the cross-references it could not
+    read and left out, and ``misread``, a number it took for 0 (PASSED_OVER, MISREAD; release 5.3, R53-1). It stands in
+    for pypdf's logger_warning, so nothing is written. Only the fixed words of a message are looked at, never what they
+    are filled with: that can quote the file."""
+
+    def __init__(self):
+        self.passed_over = self.misread = False
+
+    def __call__(self, message, **_filled):
+        self.passed_over = self.passed_over or any(words in message for words in PASSED_OVER)
+        self.misread = self.misread or any(words in message for words in MISREAD)
+
+
+def _read(data: bytes, deadline: float, heard: Optional[_Heard] = None) -> dict:
     from pypdf import PdfReader
 
+    heard = heard or _Heard()
     reader = PdfReader(io.BytesIO(data), strict=False)
     lost = _lost(reader)
     if reader.is_encrypted:
@@ -1149,6 +1183,8 @@ def _read(data: bytes, deadline: float) -> dict:
     total = len(reader.pages)
     if lost:  # the page tree needed one of them: a page of the file may be missing from it
         return {'ok': False, 'error': UNREADABLE, 'kind': 'LostObject'}
+    if heard.passed_over:  # an update of the file may be in what was left out: other readers show it (R53-1)
+        return {'ok': False, 'error': UNREADABLE, 'kind': 'PassedOver'}
     fields, xfa = _form(reader)
     found, late = [], False
     for index in range(min(total, MAX_PAGES)):
@@ -1159,7 +1195,7 @@ def _read(data: bytes, deadline: float) -> dict:
             continue
         lost.clear()
         try:
-            facts_ = _page(reader.pages[index], number_, deadline)
+            facts_ = _page(reader.pages[index], number_, deadline, heard)
             found.append(facts_ if not lost else {'n': number_, 'read': False})
         except _Deadline:
             late = True
@@ -1255,7 +1291,7 @@ def _form(reader) -> tuple:
 
 
 def _rect(value) -> Optional[tuple]:
-    numbers = [_real(item) for item in _resolve(value)] if isinstance(_resolve(value), list) else []
+    numbers = [_real(_resolve(item)) for item in _resolve(value)] if isinstance(_resolve(value), list) else []
     if len(numbers) != 4 or None in numbers or any(abs(item) > COORDINATE_LIMIT for item in numbers):
         return None
     x0, y0, x1, y1 = numbers
@@ -1294,7 +1330,7 @@ def _widgets(page) -> int:
     for item in annots[:ANNOTS] if isinstance(annots, list) else ():
         try:
             annot = _resolve(item)
-            if not isinstance(annot, dict) or annot.get('/Subtype') != '/Widget':
+            if not isinstance(annot, dict) or _resolve(annot.get('/Subtype')) != '/Widget':
                 continue
             flags = _real(_resolve(annot.get('/F'))) or 0
             if int(flags) & (2 | 32) or _rect(annot.get('/Rect')) is None:
@@ -1307,18 +1343,22 @@ def _widgets(page) -> int:
     return found
 
 
-def _page(page, number_: int, deadline: float) -> dict:
+def _page(page, number_: int, deadline: float, heard: _Heard) -> dict:
     """One page's facts: its text counted by plain extract_text (non-space characters), and what the visitor saw. A page
     whose /Contents, or a part of it, is there but is no stream (one damaged in its dictionary) is unread: from its
-    version 7.2.0 pypdf reads it as an empty page, where other readers still show it (R52-5)."""
+    version 7.2.0 pypdf reads it as an empty page, where other readers still show it (R52-5). So is one whose resources
+    are named and are not found: pypdf reads no text of it (R53-1)."""
     from pypdf.generic import StreamObject
 
     contents = _resolve(page.get('/Contents'))
     parts = [_resolve(part) for part in contents] if isinstance(contents, list) else [contents]
     if any(part is not None and not isinstance(part, StreamObject) for part in parts):
         return {'n': number_, 'read': False}
-    resources = page.get_inherited('/Resources', None) if hasattr(page, 'get_inherited') else page.get('/Resources')
-    visitor = _Visitor(_box(page), _rotation(page), _user_unit(page), deadline, _resolve(resources))
+    named = page.get('/Resources')
+    if named is not None and not isinstance(_resolve(named), dict):
+        return {'n': number_, 'read': False}
+    resources = page.get_inherited('/Resources', None) if hasattr(page, 'get_inherited') else named
+    visitor = _Visitor(_box(page), _rotation(page), _user_unit(page), deadline, _resolve(resources), heard)
     page.extract_xform_text = visitor.watched(page.extract_xform_text)  # pypdf reads each form through it
     text = page.extract_text(visitor_operand_before=visitor.before, visitor_operand_after=visitor.after)
     if not visitor.calls:
@@ -1349,7 +1389,7 @@ class _Visitor:
     nothing. It never raises but _Deadline at the
     page's top level; anything else it cannot follow makes the page unread (``broken``)."""
 
-    def __init__(self, box, rotate, unit, deadline, resources):
+    def __init__(self, box, rotate, unit, deadline, resources, heard=None):
         from pypdf.generic import NameObject, StreamObject, TextStringObject
 
         self.names, self.texts, self.streams = NameObject, TextStringObject, StreamObject
@@ -1371,6 +1411,7 @@ class _Visitor:
         # a form whose content could not be read (watched, _walk_form, _do): whether the one open now is one, and the
         # area such forms may have painted, together (_unread)
         self.missed, self.blind = False, 0.0
+        self.heard = heard or _Heard()  # whether pypdf took a number for 0: a place may hang on it (_unread, _image)
 
     # -- the two callbacks ---------------------------------------------------------------------------------------------
 
@@ -1395,8 +1436,11 @@ class _Visitor:
     def after(self, operator, operands, cm=None, tm=None):
         if operator == b'Do' and self.dos:
             missed, self.missed = self.missed, False
-            if self.dos.pop() and not self.broken:
+            framed = self.dos.pop()
+            if framed and not self.broken:
                 self._guarded(self._close_form, missed)
+            elif missed and not self.broken:  # pypdf took it for a form and could not read it: it may paint anywhere
+                self._guarded(self._unread, None)
         if not self.dos and self._late():
             self.broken = True
             raise _Deadline()
@@ -1462,7 +1506,9 @@ class _Visitor:
     # -- the operations ----------------------------------------------------------------------------------------------
 
     def _operation(self, operator, operands, tm):
-        if operator == b'q':
+        if operator in OPERANDS and isinstance(operands, list) and len(operands) > OPERANDS[operator]:
+            self.broken = True
+        elif operator == b'q':
             if len(self.saved) >= STACK_DEPTH:
                 self.broken = True
             else:
@@ -1498,7 +1544,10 @@ class _Visitor:
             self.clipping = True
         elif operator == b'INLINE IMAGE':
             settings = operands.get('settings') if isinstance(operands, dict) else None
-            if isinstance(settings, dict):
+            data = operands.get('data') if isinstance(operands, dict) else None
+            if isinstance(data, bytes) and _swallowed(data):  # a scan or text may be in it, unseen (R53-1)
+                self.broken = True
+            elif isinstance(settings, dict):
                 self._image(_count_value(settings.get('/W', settings.get('/Width'))),
                             _count_value(settings.get('/H', settings.get('/Height'))),
                             stencil=_resolve(settings.get('/IM', settings.get('/ImageMask'))) is True,
@@ -1514,7 +1563,7 @@ class _Visitor:
     def _code_width(self, operands) -> int:
         """Bytes per character code of the font Tf selects: 2 for a composite (Type0) font, else 1."""
         font = self._named('/Font', operands)
-        return 2 if isinstance(font, dict) and font.get('/Subtype') == '/Type0' else 1
+        return 2 if isinstance(font, dict) and _resolve(font.get('/Subtype')) == '/Type0' else 1
 
     def _graphics_state(self, operands):
         found = self._named('/ExtGState', operands)
@@ -1631,10 +1680,13 @@ class _Visitor:
         before() to walk once the frame is open - a cycle is not walked again, and past WALKED_FORMS no further one is
         walked (pypdf's own limit, past which it skips a form and reads the page on; the second refutation, D983: a
         chart of 6,000 marker forms made its page unread)."""
+        if isinstance(operands, list) and len(operands) > OPERANDS[b'Do']:
+            self.broken = True
+            return False
         target = self._named('/XObject', operands)
         if not isinstance(target, dict):
             return False
-        subtype = target.get('/Subtype')
+        subtype = _resolve(target.get('/Subtype'))
         if subtype == '/Image':
             soft = _resolve(target.get('/SMask')) is not None or bool(_real(_resolve(target.get('/SMaskInData'))))
             self._image(_count_value(target.get('/Width')), _count_value(target.get('/Height')),
@@ -1646,7 +1698,8 @@ class _Visitor:
         if len(self.frames) >= FORM_DEPTH:
             self.broken = True
             return False
-        own = _matrix(_resolve(target.get('/Matrix'))) or IDENTITY
+        given = _resolve(target.get('/Matrix'))
+        own = _matrix([_resolve(item) for item in given] if isinstance(given, list) else given)
         resources = _resolve(target.get('/Resources'))
         if self.walking or not (isinstance(resources, dict) and resources):  # pypdf reads none of it: walked here
             if self.walked >= WALKED_FORMS:
@@ -1654,14 +1707,15 @@ class _Visitor:
             if id(target) not in self.walking:
                 self.walked += 1
                 self.pending = target
-        matrix = _mult(own, self.state.matrix) or self.state.matrix
+        matrix = _mult(own or IDENTITY, self.state.matrix) or self.state.matrix
         clip = self.state.clip
         bbox = _rect(target.get('/BBox'))  # a form's content is clipped to its box, through its matrix
         shape = _bounds(((bbox[0], bbox[1]), (bbox[2], bbox[1]), (bbox[0], bbox[3]), (bbox[2], bbox[3])),
                         matrix) if bbox is not None else None
         if shape is not None:  # the box's bounding box once turned (the safe side), as for any clip
             clip = _clipped(clip, shape)
-        self.frames.append((self.resources, self.state, len(self.saved), clip))
+        # its place, for a form that is not read: none where its matrix is given and is no matrix
+        self.frames.append((self.resources, self.state, len(self.saved), clip if given is None or own else None))
         self.missed = not isinstance(target, self.streams)  # a form that is no stream: pypdf reads it as an empty one
         self.resources = resources if isinstance(resources, dict) else self.resources
         self.state = self.state._replace(matrix=matrix, clip=clip)
@@ -1675,14 +1729,15 @@ class _Visitor:
 
     def _unread(self, place):
         """A form whose content could not be read, or not to its end: what it paints - a scan, a scan with hidden text -
-        was not seen, so ``place``, the box it may paint in (None: no box bounds it), was not looked at. Where such
+        was not seen, so ``place``, the box it may paint in (None: no box bounds it, as where pypdf took a number of the
+        file for 0, which other readers read, and the place may hang on it: R53-1), was not looked at. Where such
         places come to BARE_AREA of the page together, each counted whole, the page is unread: never "checked" over a
         scan nobody saw (D983's principle; release 5.2, R52-5). Under it - a logo, a stamp, a chart's marker - the form
         is left out as pypdf leaves it out, and the page is read (D983)."""
         if self.box is None:
             self.broken = True
             return
-        left, bottom, right, top = self.box if place is None else _clipped(self.box, place)
+        left, bottom, right, top = self.box if place is None or self.heard.misread else _clipped(self.box, place)
         self.blind += max(right - left, 0.0) * max(top - bottom, 0.0)
         if self.blind >= BARE_AREA * (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]):
             self.broken = True
@@ -1699,7 +1754,7 @@ class _Visitor:
         written at its full size and clipped to its crop) - more than it shows under a clip that is not an upright
         rectangle, which is the safe side: it may cover and hide where it does not show, never the other way."""
         clip = self.state.clip
-        if self.box is None or self.state.fill <= 0:
+        if self.box is None:
             return
         a, b, c, d, e, f = self.state.matrix
         xs, ys = (e, e + a, e + c, e + a + c), (f, f + b, f + d, f + b + d)
@@ -1708,7 +1763,8 @@ class _Visitor:
         if clip is not None:
             left, bottom, right, top = max(left, clip[0]), max(bottom, clip[1]), min(right, clip[2]), min(top, clip[3])
         page_width, page_height = self.box[2] - self.box[0], self.box[3] - self.box[1]
-        if right <= left or top <= bottom:
+        if self.state.fill <= 0 or right <= left or top <= bottom:  # nowhere - as far as every number of it was read
+            self.broken = self.broken or self.heard.misread
             return
         across, down = math.hypot(a, b) * self.unit / 72, math.hypot(c, d) * self.unit / 72
         figures = [pixels / inches for pixels, inches in ((width, across), (height, down)) if pixels and inches > 0]
@@ -1791,6 +1847,17 @@ def _bounds(points, matrix):
     if not all(math.isfinite(value) for value in xs + ys):
         return None
     return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _swallowed(data: bytes) -> bool:
+    """Whether an inline image's data holds its own end and the start of another (SWALLOWED, in that order)."""
+    at = 0
+    for mark in SWALLOWED:
+        found = mark.search(data, at)
+        if found is None:
+            return False
+        at = found.end() - 1
+    return True
 
 
 def _count_value(value) -> Optional[int]:
