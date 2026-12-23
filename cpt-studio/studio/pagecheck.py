@@ -1556,8 +1556,8 @@ class _Visitor:
                 self.state = self.state._replace(matrix=product)
         elif operator == b'Tr':
             given = _real(operands[0]) if isinstance(operands, list) and operands else None
-            if given is not None and 0 <= given <= 7:
-                self.state = self.state._replace(mode=int(given))
+            if given is not None and 0 <= given <= 7 and (isinstance(operands[0], int) or int(given) in HIDDEN_MODES):
+                self.state = self.state._replace(mode=int(given))  # one with a point hides alone: readers differ on it
         elif operator == b'Tf':
             self.state = self.state._replace(width=self._code_width(operands))
         elif operator == b'gs':

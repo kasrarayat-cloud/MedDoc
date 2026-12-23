@@ -238,7 +238,11 @@ def _layout_text(page) -> str:
 
     Letter spacing parts nothing. Many programs show letter-spaced text one sign at a time (jsPDF each in an object of
     its own), and the room between two signs is then a gap like any other: '12/14/2026' read '1 2/14/2026'. Among
-    single signs of a line a gap parts only where it is more than twice as wide as a gap beside it.
+    single signs of a line a gap is letter spacing where it is no wider than one beside it, or by a fifth of a space at
+    most: a wider one parts as it does everywhere, as between two cells. A move back, or on by more than the type's
+    size, goes to another part of the line and is none: 'Visit 1' on the left, a name on the right and '2/14/2026',
+    drawn last, between them read 'Visit 12/14/2026'. Nor is there any where a longer piece follows close behind a
+    sign: where a font draws two signs closer a browser shows '11/14/2026' as '1' and '1/14/2026'.
 
     And Q gives back what q saved. pypdf gives back the matrix and the font alone, so a heading's letter spacing stayed
     on for all that came after it, and moved the end of every piece there."""
@@ -293,13 +297,22 @@ def _layout_text(page) -> str:
             return shown
 
         def spaced(self, shown, last, space, own, before):  # a gap is judged by those beside it: the next one too
-            single = last and len(last.text) == len(shown.text) == 1 and last.ty == shown.ty
-            gap = shown.tx - last.displaced_tx if single else math.inf
+            size, gap = abs(shown.font_size * shown.transform[0]), math.inf
+            if last and last.ty == shown.ty and -size / 2 < shown.tx - last.displaced_tx < size:
+                gap = shown.tx - last.displaced_tx
+                if len(shown.text) > 1 and gap < size / 10:  # a longer piece close behind it
+                    before = -math.inf
+                if not len(last.text) == len(shown.text) == 1:
+                    gap = math.inf
             self.seen = shown, shown.space_tx, gap, own
             if last:
-                last.space_tx = _TOGETHER if own <= 2 * min(before, gap) < math.inf else space
-            if gap <= 2 * own < math.inf:  # what is known of the last sign of a line
+                last.space_tx = _TOGETHER if self.even(last, space, own, min(before, gap)) else space
+            if self.even(shown, shown.space_tx, gap, own):  # what is known of the last sign of a line
                 shown.space_tx = _TOGETHER
+
+        @staticmethod
+        def even(shown, space, gap, beside):  # letter spacing: a gap like the one beside it
+            return beside < math.inf and gap - beside <= .2 * space * abs(shown.transform[0])
 
         def add_trm(self, operands):  # a number of a TJ array: pypdf's own move, the string before it counted
             self.way = None
@@ -610,6 +623,12 @@ def norm(text: str) -> str:
     return re.sub(r'\s+', ' ', folded.casefold()).strip()
 
 
+def _close(folded: str) -> str:
+    """``folded`` with no blank beside a slash or a dash between two digits: a page that gives each number of a date a
+    little room reads '12 / 14 / 2026' (release 5.3, R53-2)."""
+    return re.sub(r'(?<=\d) ?([/-]) ?(?=\d)', r'\1', folded)
+
+
 def _whole(folded: str, at: int, end: int) -> bool:
     """Whether the span [at, end) of ``folded`` starts and ends on a word's edge: never inside a word or a number
     (REFUTE-1's F7: "09/14/20" taken out of "09/14/2026" ends inside a number, so it is no quote of the note)."""
@@ -630,16 +649,17 @@ def _pages(texts: dict) -> list:
 
 def _found(wanted: str, places) -> tuple:
     """(the page of the first whole occurrence of ``wanted`` (folded) in ``places`` [(page, text)], or None, whether
-    an occurrence was found only cut)."""
+    an occurrence was found only cut): as it is written, or with both closed up (_close)."""
     cut = False
     for page, text in places:
-        folded = norm(text)
-        at = folded.find(wanted)
-        while at >= 0:
-            if _whole(folded, at, at + len(wanted)):
-                return page, False
-            cut = True
-            at = folded.find(wanted, at + 1)
+        written = norm(text)
+        for sought, folded in ((wanted, written), (_close(wanted), _close(written))):
+            at = folded.find(sought)
+            while at >= 0:
+                if _whole(folded, at, at + len(sought)):
+                    return page, False
+                cut = True
+                at = folded.find(sought, at + 1)
     return None, cut
 
 

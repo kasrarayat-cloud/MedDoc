@@ -634,6 +634,14 @@ class KindTests(SimpleTestCase):
                 b'<< /XObject << /Im1 5 0 R >> ' + corpus.HELVETICA + b' >>', objects={5: corpus.gray_image(1700, 2200)}))
             self.assertEqual((first(raw)['hidden'], warned), (1836, {'hidden_text': [1]}), mode)
 
+    def test_a_mode_written_with_a_point_never_shows_hidden_text(self):
+        # R53-1: poppler passes over 0.0, and the words stay hidden behind the scan; pdf.js shows them
+        for mode, hidden in ((b'3 Tr', 1836), (b'3 Tr 0.0 Tr', 1836), (b'3 Tr 2. Tr', 1836), (b'3 Tr 0 Tr', 0)):
+            raw, _made, warned = checked(corpus.one_page(
+                b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + corpus.typed_ops(40, mode=3).replace(b'3 Tr', mode),
+                b'<< /XObject << /Im1 5 0 R >> ' + corpus.HELVETICA + b' >>', objects={5: corpus.gray_image(1700, 2200)}))
+            self.assertEqual((first(raw)['hidden'], 'hidden_text' in warned), (hidden, hidden > 0), mode)
+
     def test_an_inline_image_never_swallows_the_page(self):
         # R53-1: where nothing, or no white space, stands before an inline image's end and its size does not tell where
         # it is, pypdf looked for it further on and took what lies between, a scan with hidden text, for its data:

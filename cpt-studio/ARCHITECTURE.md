@@ -455,7 +455,7 @@ unread, and so is a page with a picture on it whose box cannot be read, one that
 whose content gives an operator more operands than it takes (viewers read the last ones, pypdf the first) or has a NUL in
 one, and one with an inline image whose data holds its own end and the start of another (pypdf took what the page paints
 between them for the first one's data). A kind, a matrix or a box is read through the references it is written with, a text
-mode written with a point is that mode, and a form whose matrix is no matrix has no bounded place. An unread page is said to
+mode written with a point hides text as that mode does and never shows it again, and a form whose matrix is no matrix has no bounded place. An unread page is said to
 be one, never "checked". A record of another version of the check reads as not checked; the version did not move with release
 5.3 (R51-1's notes are read from its records), so a record made before it stands. It is
 computed by code, never by a model, on exactly the bytes sent (`Document.data`; nothing sent changes), in a bounded
@@ -1133,7 +1133,9 @@ that gives no width for its space, both as pypdf 6 read (release 5.2, R52-6). Re
 such a font of two-byte codes draws counts as wide as it is drawn, and no font's space counts for more than Arial's in the
 gap that parts; and in the laid-out text: the narrower of the two widths pypdf 6 and pypdf 7 work out for that space parts
 two pieces, the place moves on behind every string shown, more than half a space parts two text objects of a line, letter
-spacing parts nothing, and Q gives back the spacing q saved - or a passage the API cited), never starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
+spacing parts nothing, and Q gives back the spacing q saved. Words not found as they are written are sought with no blank
+beside a slash or a dash between two digits, in them or in the text: '12 / 14 / 2026' - or a passage the API cited), never
+starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
 (no citations: the API renders each page, so Form XObject headers and footers, rotated and scanned pages and filled form
 fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
 whether it is this encounter's; its guard (`dates.check_view`): a real date, its words in the document's text or the page
