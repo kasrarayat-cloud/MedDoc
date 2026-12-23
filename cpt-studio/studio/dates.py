@@ -51,6 +51,7 @@ import datetime as dt
 import io
 import json
 import logging
+import math
 import re
 import threading
 import unicodedata
@@ -198,29 +199,100 @@ _MOVES = (b'Td', b'Tm', b'T*')  # the operators of a page's content that move th
 _SPACE = 200  # the width of a space, in thousandths of the type's size, in a font that gives none
 
 
-def _layout_text(page) -> str:
-    """The page's laid-out text as pypdf reads it, two pieces of one text object parted where pypdf 6 parted them
-    (release 5.3, R53-2). A font that gives no width for a space has one worked out: pypdf 6 took it from the width the
-    font gives to every sign it does not name (/DW, /MissingWidth), pypdf 7 takes the average of the signs' widths, and
-    reads the font's own figure after that. Where the font's figure is the smaller one - Ghostscript writes such fonts -
-    a row's number 1 a tenth of the type's size before '2/14/2026' read '12/14/2026'. The narrower of the two counts."""
-    from pypdf import _page
+def _spaceless(fonts):
+    """A page's fonts that give no width for a space. pypdf works one figure out for such a font and uses it twice: for
+    the gap that parts two pieces of text, which the two readers below set, and for a space the page draws. In a font of
+    two-byte codes a space is drawn as wide as every sign the font does not name (/DW), so to pypdf no code is the space
+    there, and each counts as it is drawn (release 5.3, R53-2). Taken for less, 'DOS: 12/14/2026' in bold that the
+    browser made itself read 'DOS: 1 2/14/2026': the right date refused, and a wrong one found whole."""
+    for font in fonts.values():  # made for this one read
+        if not font.character_widths.get(font.space_char):
+            if font.sub_type == 'Type0':
+                font.space_char = ''
+            yield font
 
-    held = _page._create_fonts
+
+def _layout_text(page) -> str:
+    """The page's laid-out text as pypdf reads it, with three things set right (release 5.3, R53-2).
+
+    Two pieces of one text object are parted where pypdf 6 parted them. A font that gives no width for a space has one
+    worked out: pypdf 6 took it from the width the font gives to every sign it does not name (/DW, /MissingWidth), pypdf
+    7 takes the average of the signs' widths, and reads the font's own figure after that. Where the font's figure is the
+    smaller one - Ghostscript writes such fonts - a row's number 1 a tenth of the type's size before '2/14/2026' read
+    '12/14/2026'. The narrower of the two counts, the font's never for less than the plain text's 200 thousandths: a
+    font may name any figure there, 1 too, and a space of no width parts nothing.
+
+    The place moves on behind every string shown. pypdf moves it at a number of a TJ array alone: a string shown right
+    behind another, with no move between, stood in the other's place, and a gap the page does not have came after it. A
+    browser shows so what follows a space in bold that it makes itself: 'DOS 12/14/2026' read 'DOS 1 2/14/2026'.
+
+    And a gap of more than half a space parts two text objects of a line as it parts two pieces of one. pypdf puts each
+    object in the column that the page's mean width of a sign gives it, and a row's number and the date beside it, each
+    an object of its own in a browser's table, met in neighbouring columns: '1' and '2/14/2026' read '12/14/2026'. What
+    its columns part stays parted, and a page they part everywhere reads as pypdf reads it."""
+    from pypdf import _page
+    from pypdf._text_extraction import mult
+    from pypdf._text_extraction._layout_mode import _fixed_width_page as lines
+
+    held = _page._create_fonts, lines.TextStateManager, lines.bt_group, _page._layout_mode.fixed_width_page
+    fonts_of, manager, group_of, lay = held
 
     def created(resources):
-        fonts = held(resources)
-        for font in fonts.values():  # made for this one read
-            if not font.character_widths.get(font.space_char):
-                given = font.character_widths['default']
-                font.space_width = min(font.space_width, given if font.font_descriptor.flags & 1 else given // 2)
+        fonts = fonts_of(resources)
+        for font in _spaceless(fonts):
+            given = font.character_widths['default']
+            given = given if font.font_descriptor.flags & 1 else given // 2
+            font.space_width = min(font.space_width, max(given, _SPACE))
         return fonts
 
-    _page._create_fonts = created  # the bounded child reads one file, in one thread
+    class Moving(manager):
+        way = None  # from the start of the last string shown to its end, while the place still stands at its start
+
+        def text_state_params(self, value=''):
+            if self.way is not None:
+                way, self.way, top = self.way, None, self.transform_stack.maps[0]
+                if top['is_render']:  # one level however many strings follow each other
+                    self.transform_stack.maps[0] = self.new_transform(*mult(way, top), is_text=True, is_render=True)
+                else:
+                    super().add_trm(way)
+            shown = super().text_state_params(value)
+            self.way = shown.displacement_matrix()
+            return shown
+
+        def add_trm(self, operands):  # a number of a TJ array: pypdf's own move, the string before it counted
+            self.way = None
+            return super().add_trm(operands)
+
+        def reset_trm(self):  # a move of the page's own, from the start of the line
+            self.way = None
+            return super().reset_trm()
+
+        def reset_tm(self):
+            self.way = None
+            return super().reset_tm()
+
+    def group(first, *rest):
+        return {**group_of(first, *rest), 'space': first.space_tx * abs(first.transform[0])}
+
+    def apart(rows, width, *rest):
+        for row in rows.values():
+            signs = end = 0  # of the line so far, as pypdf counts them: a blank that is put here is none of them
+            for piece in row:
+                left, text = piece['tx'], piece['text']
+                blanks = int(left // width) - signs if width and math.ceil(end) < int(left) else 0
+                blanks = min(max(blanks, 0), lines.WHITESPACE_LIMIT)
+                piece['text'] = ' ' * (blanks or (signs > 0 and left - end > piece['space'] / 2 > 0)) + text
+                signs, end = signs + blanks + len(text), piece['displaced_tx']
+        return lay(rows, 0, *rest)  # each piece brings its blanks: no width, no more of them
+
+    def put(*tools):  # the bounded child reads one file, in one thread
+        _page._create_fonts, lines.TextStateManager, lines.bt_group, _page._layout_mode.fixed_width_page = tools
+
+    put(created, Moving, group, apart)
     try:
         return page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False) or ''
     finally:
-        _page._create_fonts = held
+        put(*held)
 
 
 def _plain_text(page) -> str:
@@ -238,9 +310,8 @@ def _plain_text(page) -> str:
     class Apart(held):
         def initialize_extraction(self, *args):
             super().initialize_extraction(*args)
-            for font in self.fonts.values():  # made for this one read
-                if not font.character_widths.get(font.space_char):
-                    font.space_width = _SPACE
+            for font in _spaceless(self.fonts):
+                font.space_width = _SPACE
 
         def process_operation(self, operator, operands):
             super().process_operation(operator, operands)
