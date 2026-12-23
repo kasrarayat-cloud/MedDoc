@@ -237,12 +237,15 @@ def _layout_text(page) -> str:
     its columns part stays parted, and a page they part everywhere reads as pypdf reads it.
 
     Letter spacing parts nothing. Many programs show letter-spaced text one sign at a time (jsPDF each in an object of
-    its own), and the room between two signs is then a gap like any other: '12/14/2026' read '1 2/14/2026'. Among
-    single signs of a line a gap is letter spacing where it is no wider than one beside it, or by a fifth of a space at
-    most: a wider one parts as it does everywhere, as between two cells. A move back, or on by more than the type's
-    size, goes to another part of the line and is none: 'Visit 1' on the left, a name on the right and '2/14/2026',
-    drawn last, between them read 'Visit 12/14/2026'. Nor is there any where a longer piece follows close behind a
-    sign: where a font draws two signs closer a browser shows '11/14/2026' as '1' and '1/14/2026'.
+    its own), and the room between two signs is then a gap like any other: '12/14/2026' read '1 2/14/2026'. What tells
+    it from the room between two cells is how many gaps of a row of single signs are alike, never the one beside it
+    alone: a side, a row's number and a day, each in a cell of its own, read '12 Feb 2026'. A gap beside a digit is
+    letter spacing where it is no wider, or by a fifth of a space at most, than the least that three such gaps of the
+    row, and a third of them, share (a font may draw the two signs of an '11' closer), and only in a row of six signs or
+    more: no date has fewer. Of the gaps between two other signs two within half a space are enough: no date hangs on
+    them. A longer piece ends the row. And a gap of half the type's size, or a move back, leads to another part of the
+    line and is none: 'Visit 1' on the left, a name on the right and '2/14/2026', drawn last, between them read 'Visit
+    12/14/2026'.
 
     And Q gives back what q saved. pypdf gives back the matrix and the font alone, so a heading's letter spacing stayed
     on for all that came after it, and moved the end of every piece there."""
@@ -268,7 +271,7 @@ def _layout_text(page) -> str:
 
     class Moving(manager):
         way = None  # from the start of the last string shown to its end, while the place still stands at its start
-        seen = None, 0, math.inf, math.inf  # the last string shown, its space, the gap before it, the one before that
+        row = ()  # single signs of a line that follow each other: (sign, its space, the gap before it, beside a digit)
 
         def __init__(self):
             super().__init__()
@@ -293,26 +296,24 @@ def _layout_text(page) -> str:
             self.way = None if any(shown.font is font for font in unmeasured) else shown.displacement_matrix()
             shown.space_tx = min(shown.space_tx, _WIDEST * abs(shown.font_size * shown.Tz) / 1e5)
             if value:
-                self.spaced(shown, *self.seen)
+                self.spaced(shown)
             return shown
 
-        def spaced(self, shown, last, space, own, before):  # a gap is judged by those beside it: the next one too
-            size, gap = abs(shown.font_size * shown.transform[0]), math.inf
-            if last and last.ty == shown.ty and -size / 2 < shown.tx - last.displaced_tx < size:
-                gap = shown.tx - last.displaced_tx
-                if len(shown.text) > 1 and gap < size / 10:  # a longer piece close behind it
-                    before = -math.inf
-                if not len(last.text) == len(shown.text) == 1:
-                    gap = math.inf
-            self.seen = shown, shown.space_tx, gap, own
-            if last:
-                last.space_tx = _TOGETHER if self.even(last, space, own, min(before, gap)) else space
-            if self.even(shown, shown.space_tx, gap, own):  # what is known of the last sign of a line
-                shown.space_tx = _TOGETHER
-
-        @staticmethod
-        def even(shown, space, gap, beside):  # letter spacing: a gap like the one beside it
-            return beside < math.inf and gap - beside <= .2 * space * abs(shown.transform[0])
+        def spaced(self, shown):  # letter spacing: the least gap that enough of a row's gaps are like
+            last, size = self.row[-1][0] if self.row else None, abs(shown.font_size * shown.transform[0])
+            if not last or last.ty != shown.ty or not len(last.text) == len(shown.text) == 1:
+                self.row = [(shown, shown.space_tx, math.inf, False)]
+                return
+            gap, digit = shown.tx - last.displaced_tx, last.text.isdigit() or shown.text.isdigit()
+            self.row = [*self.row[-99:], (shown, shown.space_tx, gap if abs(gap) < size / 2 else math.inf, digit)]
+            space, near = shown.space_tx * abs(shown.transform[0]), sum(gap < math.inf for _, _, gap, _ in self.row)
+            for kind, enough, like in (True, 3 if near >= 5 else 100, .2 * space), (False, 2, .5 * space):
+                gaps = sorted(gap for _, _, gap, digit in self.row if digit == kind and gap < math.inf)
+                enough = max(enough, math.ceil(len(gaps) / 3))
+                most = next((low + like for low, high in zip(gaps, gaps[enough - 1:]) if high - low <= like), -math.inf)
+                for sign, own, gap, digit in self.row:  # judged anew with every sign: the last ones tell of the first
+                    if digit == kind:
+                        sign.space_tx = _TOGETHER if gap <= most else own
 
         def add_trm(self, operands):  # a number of a TJ array: pypdf's own move, the string before it counted
             self.way = None
@@ -624,9 +625,17 @@ def norm(text: str) -> str:
 
 
 def _close(folded: str) -> str:
-    """``folded`` with no blank beside a slash or a dash between two digits: a page that gives each number of a date a
-    little room reads '12 / 14 / 2026' (release 5.3, R53-2)."""
-    return re.sub(r'(?<=\d) ?([/-]) ?(?=\d)', r'\1', folded)
+    """``folded`` with no blank before a colon, a semicolon, a comma or a closing bracket: many a form sets the colon a
+    little off its label ('Date of service : 12/14/2026') (release 5.3, R53-2)."""
+    return re.sub(r' (?=[:;,)])', '', folded)
+
+
+def _ways(wanted: str) -> tuple:
+    """``wanted`` as it is written, with no blank beside a slash, a dash or a point between two digits, and with one on
+    each side of it: a page that gives each number of a date a little room reads '12 / 14 / 2026', whether or not the
+    quote does (release 5.3, R53-2)."""
+    signs = r'(?<=\d) ?([/.-]) ?(?=\d)'
+    return wanted, re.sub(signs, r'\1', wanted), re.sub(signs, r' \1 ', wanted)
 
 
 def _whole(folded: str, at: int, end: int) -> bool:
@@ -648,17 +657,22 @@ def _pages(texts: dict) -> list:
 
 
 def _found(wanted: str, places) -> tuple:
-    """(the page of the first whole occurrence of ``wanted`` (folded) in ``places`` [(page, text)], or None, whether
-    an occurrence was found only cut): as it is written, or with both closed up (_close)."""
-    cut = False
-    for page, text in places:
-        written = norm(text)
-        for sought, folded in ((wanted, written), (_close(wanted), _close(written))):
+    """(the page of the first whole occurrence of ``wanted`` (folded) in ``places`` [(page, text)], or None, whether the
+    words as they are written were found only cut). Every page is searched for them as they are written first, then for
+    the two other ways (_ways). For the second a blank on ONE side of a slash or a dash between two digits goes out of
+    the text too: signs placed by another font's widths read '12/ 14/ 2026'. One on both sides stays, since it may part
+    a count from a date: 'Injection 2 - 12-2026' states no 2-12-2026. And neither way takes a part of a longer date."""
+    cut, places = False, [(page, _close(norm(text))) for page, text in places]
+    for way, sought in enumerate(_ways(_close(wanted))):
+        for page, folded in places:
+            if way == 1:
+                folded = re.sub(r'(?<=\d)(?: ([/-])|([/-]) )(?=\d)', r'\1\2', folded)
             at = folded.find(sought)
             while at >= 0:
-                if _whole(folded, at, at + len(sought)):
+                end = at + len(sought)
+                if _whole(folded, at, end) and not (way and re.match(r'[/.-]\d', folded[end:end + 2])):
                     return page, False
-                cut = True
+                cut = cut or not way
                 at = folded.find(sought, at + 1)
     return None, cut
 

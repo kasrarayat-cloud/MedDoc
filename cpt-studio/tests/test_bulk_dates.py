@@ -319,7 +319,7 @@ class TextReadTests(SimpleTestCase):
                  b'/Encoding /WinAnsiEncoding >> >> >>' % b' '.join([b'600'] * 59))
         def signs(words, start, room):  # each 6 wide, and ``room`` before the next
             return [(start + (6 + room) * at, sign) for at, sign in enumerate(words)]
-        for room in (1.6, 3, 5):  # half a space is 1.4
+        for room in (1.6, 3, 4.9):  # half a space is 1.4, half the type's size 5
             for before, after, words in (((), '12/14/2026', ['12/14/2026']), (((72, '1'),), '2/14/2026', ['1', '2/14/2026']),
                                          (((72, 'DOS:'),), '12/14/2026', ['DOS:', '12/14/2026']),
                                          (signs('DOS', 50, room), '12/14/2026', ['DOS', '12/14/2026'])):
@@ -335,12 +335,6 @@ class TextReadTests(SimpleTestCase):
         lines = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g %d Tm (%s) Tj ET ' % (x, y, sign.encode()) for y, start, words in (
             (714, 110, 'DOS'), (700, 72, '12/14/2026')) for x, sign in signs(words, start, 3))
         self.assertEqual(dates.pdf_texts(corpus.one_page(lines, fonts))['layout'][0].split(), ['DOS', '12/14/2026'])
-        # cells of one sign each, as far apart as cells are: a gap wider than the one beside it parts, and one with none
-        # beside it: 14 is more than the type's size, another part of the line
-        for third, fourth, words in ((94, 105, ['12', '34']), (100, 108, ['1', '2', '3', '4'])):
-            cells = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % cell for cell in (
-                (72, b'1'), (80, b'2'), (third, b'3'), (fourth, b'4')))
-            self.assertEqual(dates.pdf_texts(corpus.one_page(cells, fonts))['layout'][0].split(), words, third)
 
     def shown_in_turn(self, words, *parts):
         """The laid-out text of a page that shows ``parts`` in this turn, each a row of (x, text) or (x, text, y), holds
@@ -361,6 +355,55 @@ class TextReadTests(SimpleTestCase):
     def signs(words, start, room):  # one at a time, each 6 wide and ``room`` before the next; a blank is not drawn
         return [(start + (6 + room) * at, sign) for at, sign in enumerate(words) if sign != ' ']
 
+    def test_cells_of_one_sign_each_are_no_letter_spacing(self):
+        # R53-2: a side, a row's number and a day in cells of their own, 1 to 4 points apart: gaps like the one beside them,
+        # and '12 Feb 2026' and '12/14/2026' where the page says 2 Feb and 2/14
+        for room in (1.6, 2, 3, 4):
+            step = 6 + room
+            for before in ('', 'L', 'L3', 'L30'):
+                cells = [(72 + step * at, sign) for at, sign in enumerate(before + '12')]
+                end = 72 + step * len(cells)
+                self.shown_in_turn([*before, '1', '2', 'Feb', '2026'], [*cells, (end, 'Feb 2026')])
+                self.shown_in_turn([*before, '1', '2/14/2026'], [*cells, (end - room, '/14/2026')])  # a day in bold
+            self.shown_in_turn(['L', '1', '2', '/', '14', '/', '2026'], [(72, 'L'), (72 + step, '1'), (72 + 2 * step, '2')], [
+                (72 + 3 * step, '/'), (72 + 4 * step, '14'), (78 + 5 * step, '/'), (78 + 6 * step, '2026')])
+        # a longer piece ends the row, and so does the line: six cells of one sign, no more than three of them on end
+        self.shown_in_turn(['1', '2', '3', 'Knee', '4', '5', '2/14/2026'], [
+            (72, '1'), (80, '2'), (88, '3'), (96, 'Knee'), (122, '4'), (130, '5'), (138, '2/14/2026')])
+        self.shown_in_turn(['1', '2', '3', '4', '5', '6', 'Feb'], [(72, '1'), (80, '2'), (88, '3')], [
+            (72, '4', 688), (80, '5', 688), (88, '6', 688), (96, 'Feb', 688)])
+        self.shown_in_turn(['Visit', '1', '2', '3', '4', '5'], [(72, 'Visit'), *self.signs('12345', 104, 2)])
+        # and two cells of one letter each are two: a side and a mark
+        self.shown_in_turn(['L', 'R', '2/14/2026'], [(72, 'L'), (80, 'R'), (88, '2/14/2026')])
+        # six signs of which no three beside a digit are alike, or no five near each other, share nothing
+        self.shown_in_turn(['ABCD', '1', '2', 'Feb', '2026'], [*self.signs('ABCD12', 72, 2), (120, 'Feb 2026')])
+        self.shown_in_turn([*'1234AB'], [*self.signs('1234', 72, 2), (130, 'A'), (160, 'B')])
+        at, cells = 72, []
+        for sign, room in zip('1234567', (1.6, 2.2, 2.8, 3.4, 4, 4.6, 0)):
+            cells.append((at, sign))
+            at += 6 + room
+        self.shown_in_turn([*'1234567'], cells)
+
+    def test_spaced_letters_are_told_by_what_a_row_shares(self):
+        # R53-2: with every sign shown alone nothing but the gaps tells the room between two letters from that between two
+        # words, a blank being a gap too where a program does not draw it
+        for room in (1.6, 3):
+            for words in ('Visit 1 2 Feb 2026', 'L 1 12 Feb 2026 Dr. A', '1 2/14/26', '1/2/26'):
+                self.shown_in_turn(words.split(), self.signs(words, 72, room))
+            # cells of one sign before a date whose letters are spaced: the date's gaps are the least the row shares
+            for cell in (1, 2, 4):
+                start = 84 + 2 * (room + cell)
+                self.shown_in_turn(['L', '1', '2/14/2026'], [(72, 'L'), (78 + room + cell, '1')], self.signs('2/14/2026', start, room))
+        # six such cells looked like spaced letters until the date came, whose gaps are narrower
+        self.shown_in_turn([*'123456', '2/14/2026'], [*self.signs('123456', 72, 3), *self.signs('2/14/2026', 126, 1.6)])
+        # a font draws the two signs of an '11' closer: three times in a line, and they are a third of its gaps no more
+        for words in ('110111 11/14/2026', '4111 DOS 11/12/2026 2:11', '11/11/2026'):
+            place, shown = 72, []
+            for sign, after in zip(words, words[1:] + ' '):
+                shown += [(place, sign)] if sign != ' ' else []
+                place += 8 - (.74 if sign + after == '11' else 0)
+            self.shown_in_turn(words.split(), shown)
+
     def test_a_part_of_the_line_drawn_out_of_turn_stays_where_it_stands(self):
         # R53-2: a browser draws a header's left and right parts first and what stands between them last, sign by sign
         # where the letters are spaced, if by a hair (wkhtmltopdf always). The move back is no letter spacing: taken for
@@ -370,13 +413,15 @@ class TextReadTests(SimpleTestCase):
             middle = self.signs('2/14/2026', 230, room)
             for turn in ((left, right, middle), (left, middle, right), (middle, right, left)):
                 self.shown_in_turn(['Visit', '1', '2/14/2026', 'Dr.'], *turn)
-        # nor is a move on by more than the type's size, however alike: a row of cells of one sign each
-        self.shown_in_turn(['1', '2', '3', '4'], self.signs('1234', 72, 11))
+        # nor is a move on by half the type's size, however alike: a scale's numbers, a date's digits in boxes
+        for room in (5, 6, 11):
+            self.shown_in_turn([*'12345678'], self.signs('12345678', 72, room))
+        self.shown_in_turn(['12345678'], self.signs('12345678', 72, 4.9))
 
     def test_a_cell_a_line_apart_is_apart_where_the_letters_are_spaced(self):
         # R53-2: a table's cells stand 1 or 2 further apart than its spaced letters: a row's number 1 before 2/14/2026
         # read 12/14/2026, which release 5.2 never found whole there. A fifth of a space is .56 here
-        for room in (1.6, 3, 5):
+        for room in (1.6, 3, 4.4):
             date = self.signs('2/14/2026', 78 + room, room)
             for cell, words in ((0.5, ['12/14/2026']), (1, ['1', '2/14/2026']), (2, ['1', '2/14/2026'])):
                 self.shown_in_turn(words, [(72, '1')], [(x + cell, sign) for x, sign in date])
@@ -392,9 +437,9 @@ class TextReadTests(SimpleTestCase):
         # R53-2: where a font draws two signs closer a browser shows them apart, '11/14/2026' as '1' and '1/14/2026'. In a
         # row of cells of one sign each before it, their even gaps looked like letter spacing: 'L111/14/2026'
         for behind in (94, 93.5, 94.9):
-            self.shown_in_turn(['L1', '11/14/2026'], [(72, 'L')], [(80, '1')], [(88, '1'), (behind, '1/14/2026')])
-        # one that stands as far on as they do shows nothing of the kind
-        self.shown_in_turn(['L11', '4/2026'], [(72, 'L')], [(80, '1')], [(88, '1')], [(96, '4/2026')])
+            self.shown_in_turn(['L', '1', '11/14/2026'], [(72, 'L')], [(80, '1')], [(88, '1'), (behind, '1/14/2026')])
+        # nor does one that stands as far on as they do
+        self.shown_in_turn(['L', '1', '1', '4/2026'], [(72, 'L')], [(80, '1')], [(88, '1')], [(96, '4/2026')])
         # and the room behind a longer piece is none between letters: a date, a count and a side, each in a cell of its own
         self.shown_in_turn(['11/14/2026', '1', 'L'], [(72, '11/14/2026')], [(134, '1')], [(142, 'L')])
 
@@ -404,9 +449,14 @@ class TextReadTests(SimpleTestCase):
         fonts = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /Made /FirstChar 32 /LastChar 122 /Widths [%s] '
                  b'/Encoding /WinAnsiEncoding >> >> >>' % b' '.join([b'600'] * 91))
         print_ = b'BT /F1 4 Tf 1 0 0 1 72 500 Tm (%s) Tj ET ' % (b'Small print of the made up page. ' * 6)
-        large = b''.join(b'BT /F1 40 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % (72 + 26 * at, sign.encode())
-                         for at, sign in enumerate('12/14/2026'))
-        self.assertEqual(dates.pdf_texts(corpus.one_page(print_ + large, fonts))['layout'][0].split()[0], '12/14/2026')
+        # the second line's blanks, not drawn, are as narrow as Arial's: of its gaps beside a digit three are no blank
+        for words in ('12/14/2026', 'Visit 1 2 Feb 2026 Dr. A'):
+            place, large = 72, b''
+            for sign in words:
+                large += b'BT /F1 40 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % (place, sign.encode()) if sign != ' ' else b''
+                place += 26 if sign != ' ' else 13.2
+            laid = dates.pdf_texts(corpus.one_page(print_ + large, fonts))['layout'][0].split('\n')[0]
+            self.assertEqual(laid.split(), words.split())
 
     def test_what_q_saves_Q_gives_back(self):
         # R53-2: a heading spaced out between q and Q, as reportlab's saveState writes it. pypdf gave back the matrix and
@@ -629,26 +679,49 @@ class VerifyTests(SimpleTestCase):
         self.assertEqual(checked({'date': '2026-12-04', 'quote': 'performed on 12/04/2026'},
                                  'Procedure performed on 12/04/2026.')['checked'], True)  # tomorrow UTC: a day ahead
 
-    def test_a_blank_beside_the_slashes_of_a_date_says_nothing(self):
+    def test_a_blank_beside_the_signs_of_a_date_says_nothing(self):
         # release 5.3 (R53-2): a page that gives the day, the month and the year a little room each
         for form in ('11/14/2026', '11 / 14 / 2026', '11/ 14/ 2026', '11 /14 /2026', '11-14-2026', '11 - 14 - 2026',
-                     '2026 - 11 - 14', '2026-11-14'):
-            sign, close = '/' if '/' in form else '-', form.replace(' ', '')
+                     '2026 - 11 - 14', '2026-11-14', '11.14.2026', '11 . 14 . 2026'):
+            sign, close = next(sign for sign in '/.-' if sign in form), form.replace(' ', '')
             for quote in {form, close, close.replace(sign, f' {sign} '), close.replace(sign, f'{sign} ')}:
                 with self.subTest(form=form, quote=quote):
                     got = checked({'date': '2026-11-14', 'quote': f'DOS: {quote}'}, f'Visit 3 - 5\nDOS: {form} Clinic')
                     self.assertEqual((got['checked'], got['date']), (True, '2026-11-14'))
-        for quote in ('- 11/14/2026', '11/14/2026 -', '3 - 11/14/2026 - 5', '3-11/14/2026', 'Room 3 - 11 / 14 / 2026'):
+                    # a point behind a word, or before one, is none of the date's
+                    got = checked({'date': '2026-11-14', 'quote': f'Dr. A. {quote}. Knee'}, f'Seen by Dr. A. {form}. Knee pain')
+                    self.assertTrue(got['checked'], got)
+        for quote in ('- 11/14/2026', '11/14/2026 -', '3 - 11/14/2026 - 5'):
             with self.subTest(quote=quote):  # the words as they are written count first: a dash at a quote's end or start
                 self.assertTrue(checked({'date': '2026-11-14', 'quote': quote}, 'Room 3 - 11/14/2026 - 5 pm')['checked'])
-        for quote, text in (('DOS: 11/14/20', 'DOS: 11 / 14 / 2026'), ('1/14/2026', 'DOS: 11 / 14 / 2026')):  # part of a date is no quote
-            self.assertEqual(checked({'date': '2026-11-14', 'quote': quote}, text)['reason'], 'quote_cut', quote)
-        # a blank between two digits still parts them, and one beside a dash that a word stands before or behind counts
-        for quote, text in (('11/14/2026', '1 1/14/2026'), ('11/14/2026', '11 / 1 4 / 2026'), ('11/14/2026', '11 . 14 . 2026'),
-                            ('visit -11/14/2026', 'visit - 11/14/2026'), ('11/14/2026- seen', '11/14/2026 - seen')):
+        for quote, text in (  # each states a date the text does not, or holds a part of one: no quote of it
+                ('DOS: 11/14/20', 'DOS: 11 / 14 / 2026'), ('1/14/2026', 'DOS: 11 / 14 / 2026'), ('11/14/20', '11/ 14/ 2026'),
+                ('10-4-09', '10- 4- 09/26/2011'), ('10-4-09', '10 - 4 - 09/26/2011'), ('10.4.09', '10 . 4 . 09.26.2011'),
+                ('2-12-26', 'Post-op check 2 - 12-26-2026'), ('2-12-26', 'Post-op check 2- 12-26-2026'),
+                ('2-12-2026', 'Injection 2 - 12-2026'), ('3-11/14/2026', 'Room 3 - 11/14/2026'), ('2.12.2026', 'Item 2. 12.2026'),
+                # a blank between two digits still parts them, and one beside a dash that a word stands before or behind counts
+                ('11/14/2026', '1 1/14/2026'), ('11/14/2026', '11 / 1 4 / 2026'), ('11/14/2026', '11 . 14 . 2026'),
+                ('visit -11/14/2026', 'visit - 11/14/2026'), ('11/14/2026- seen', '11/14/2026 - seen')):
             with self.subTest(quote=quote, text=text):
                 got = checked({'date': '2026-11-14', 'quote': quote}, text)
                 self.assertEqual((got['checked'], got['reason']), (False, 'quote_not_found'))
+        # only words found cut as they are written are cut: of these the API's own passage of the document may still tell
+        got = checked({'date': '2026-11-14', 'quote': '1/14/2026 seen'}, '11 / 14 / 2026 seen', cite='Visit 1/14/2026 seen')
+        self.assertEqual((got['checked'], got['where']), (True, 'citation'))
+        # and no page's text is read in another way before every page's is read as it is written
+        got = checked({'date': '2026-11-14', 'quote': '11/14/2026'}, texts=texts_of('Printed 11 / 14 / 2026', 'Seen 11/14/2026'))
+        self.assertEqual((got['checked'], got['page']), (True, 2))
+
+    def test_a_blank_before_a_colon_or_a_comma_says_nothing(self):
+        # R53-2: a form sets the colon of a label a little off it, and the quote may write it as the page or as a person does
+        for shown, quotes in (('Date of service : 11/14/2026', ('Date of service: 11/14/2026', 'service : 11/14/2026', ': 11/14/2026')),
+                              ('Seen (on 11/14/2026 ) , knee', ('(on 11/14/2026), knee', '11/14/2026 ) , knee', 'on 11/14/2026)')),
+                              ('Date of service: 11/14/2026; knee', ('Date of service : 11/14/2026 ; knee',))):
+            for quote in quotes:
+                with self.subTest(shown=shown, quote=quote):
+                    self.assertTrue(checked({'date': '2026-11-14', 'quote': quote}, shown)['checked'])
+        for quote, text in (('service 11/14/2026', 'service : 11/14/2026'), ('11/14/2026.', '11/14/2026 .')):
+            self.assertEqual(checked({'date': '2026-11-14', 'quote': quote}, text)['reason'], 'quote_not_found', quote)
 
     def test_a_citation_never_makes_whole_what_the_note_s_own_text_shows_cut(self):
         page = 'Seen in clinic 09/14/2026 for knee pain.'

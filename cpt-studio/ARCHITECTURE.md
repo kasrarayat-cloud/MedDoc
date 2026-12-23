@@ -446,11 +446,12 @@ there on the page is unread. So is a page that names an object of a damaged obje
 stream: from its version 7.2.0 pypdf reads such a page as an empty one, without an error (release 5.2, R52-5). Release
 5.3 (R53-1) adds what reviewers' hand-made files still hid. What pypdf tells its log alone is heard (`_Heard` stands in
 for the `logger_warning` of three of its modules, keeps four facts and writes nothing). A part of the cross-references it
-passed over makes the whole file unread where the file has more than one section of them, for an update of the file, which
-other readers show, may be in it; so does an object that lies alone and in an object stream where pypdf worked them out by
-itself (`_older`). A dictionary it gave up part of the way makes the page that needs it unread, with every page after it, or
-the whole file where the page tree needs it. Where it took a number it could not read for 0, an unreadable form counts as
-the whole page and a picture that comes out nowhere makes the page unread. A file that counts more pages than are found is
+passed over, or an object found elsewhere than they say, makes the whole file unread where the file has more than one section
+of them, for an update of the file, which other readers show, may be in it; so does an object that lies alone and in an object
+stream where pypdf worked them out by itself (`_older`). A dictionary it gave up part of the way makes the page that needs it
+unread, with every page after it, or the whole file where the page tree or the file's form needs it, and any such dictionary
+where pypdf works the cross-references out by itself. Where it took a number it could not read for 0, an unreadable form
+counts as the whole page and a picture that comes out nowhere makes the page unread. A file that counts more pages than are found is
 unread, and so is a page with a picture on it whose box cannot be read, one that names resources that are not there, one
 whose content gives an operator more operands than it takes (viewers read the last ones, pypdf the first) or has a NUL in
 one, and one with an inline image whose data holds its own end and the start of another (pypdf took what the page paints
@@ -1133,11 +1134,12 @@ that gives no width for its space, both as pypdf 6 read (release 5.2, R52-6). Re
 such a font of two-byte codes draws counts as wide as it is drawn, and no font's space counts for more than Arial's in the
 gap that parts; and in the laid-out text: the narrower of the two widths pypdf 6 and pypdf 7 work out for that space parts
 two pieces, the place moves on behind every string shown, more than half a space parts two text objects of a line, letter
-spacing parts nothing, and Q gives back the spacing q saved. Words not found as they are written are sought with no blank
-beside a slash or a dash between two digits, in them or in the text: '12 / 14 / 2026' - or a passage the API cited), never
-starting or ending inside a word or a number. Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed
-(no citations: the API renders each page, so Form XObject headers and footers, rotated and scanned pages and filled form
-fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
+spacing, told by what a whole row of single signs shares, parts nothing, and Q gives back the spacing q saved. A blank before
+a colon, a semicolon, a comma or a closing bracket says nothing, and words that no page holds as they are written are sought
+in two more ways (`_ways`): with no blank beside a slash, a dash or a point between two digits, and with one on each side of
+it, '12 / 14 / 2026' - or a passage the API cited), never starting or ending inside a word or a number.
+Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed (no citations: the API renders each page, so Form
+XObject headers and footers, rotated and scanned pages and filled form fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
 whether it is this encounter's; its guard (`dates.check_view`): a real date, its words in the document's text or the page
 it names and where on it. Every guard and the window count from the upload's day, never the day the read runs (REFUTE-3's
 R3-DATE-4). The date settles with no person when A and B give the same date, B names it this encounter's, and it is
