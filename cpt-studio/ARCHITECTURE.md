@@ -1130,19 +1130,14 @@ note's words that state it; its guard (`dates.verify`): a real date from 2000 to
 document's text (the PDF's own text, plain and laid out, read by pypdf in a bounded child of the worker - its pieces kept
 apart, and together, as the page draws them, for pypdf 7 alone may make of them a date the note never states: every move of
 the text position is compared with the last one at once, and 200 thousandths of the type's size part two pieces in a font
-that gives no width for its space, both as pypdf 6 read (release 5.2, R52-6). Release 5.3 (R53-2) adds, in both: a space that
-such a font of two-byte codes draws counts as wide as it is drawn, and no font's space counts for more than Arial's in the
-gap that parts (in the plain text only for the page's own upright text, and only where the laid-out text holds the page's
-spaced letters whole); in the plain text a number that a line's end breaks behind its dash or its slash is one, but not where
-a number of three parts follows; and in the laid-out text: the narrower of the two widths pypdf 6 and pypdf 7 work out for
-that space parts two pieces, the place moves on behind every string shown, more than half a space parts two text objects of a
-line, two numbers that meet stay apart, and Q gives back the spacing q saved. What may be letter spacing is parted there as
-pypdf parts it and no finer (`_letter_spacing`: a gap beside a digit may be letter spacing only in a run of single signs,
-where three such gaps of the line are alike and it is no wider than they are), and nothing is joined for it that release 5.2
-parts: no rule tells every spaced date from a row of cells. A blank beside a colon, or before a semicolon, a comma or a
-closing bracket, says nothing, and words that no page holds as they are written are sought in two more ways (`_ways`): with no
-blank beside a slash, a dash or a point between two digits, and with one on each side of it, '12 / 14 / 2026'. Those go over no
-line's end and no gap of three blanks beside such a sign, and find nothing that is a part of a longer number (`_longer`) - or
+that gives no width for its space, both as pypdf 6 read (release 5.2, R52-6). Release 5.3 (R53-2) adds: in both, two numbers
+that meet on a line stay two, one blank between them, where they stand more than .07 of the type's size apart or are drawn
+over each other (`_numbers_meet`), but letter spacing stays as pypdf reads it - told by a text object that shows single
+signs alone, or by the page's other gaps between letters, or the line's beside digits - and so does what follows a string in
+a font whose widths pypdf cannot tell; and a space drawn in a font of two-byte codes that gives no width for it counts as
+wide as it is drawn. In the laid-out text the place moves on behind every string shown, and Q gives back the spacing q
+saved. Finer partings, joins and looser ways of looking for the words were tried and given up: each read an ordinary page
+wrong. A blank beside a colon, or before a semicolon, a comma or a closing bracket, says nothing - or
 a passage the API cited), never starting or ending inside a word or a number.
 Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed (no citations: the API renders each page, so Form
 XObject headers and footers, rotated and scanned pages and filled form fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and

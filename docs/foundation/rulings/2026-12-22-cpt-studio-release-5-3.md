@@ -50,76 +50,48 @@ The check's version label does not move: a new one would read every stored check
 would lose its note (R51-1). So a check release 5.2 stored for a file of these shapes stands, for a new round of the same
 document too.
 
-**R53-2 - the date stage's two texts part, and join, pieces of text as the page draws them, where release 5.2 did not.** The
-two texts, plain and laid out, are the guard on the first date read: the words it quotes must stand in one of them.
+**R53-2 - in the date stage's two texts two numbers that meet on a line stay two, and a piece of text stands where the page
+draws it, where release 5.2 did not.** The two texts, plain and laid out, are the guard on the first date read: the words it
+quotes must stand in one of them. They are release 5.2's, as pypdf reads them, but for this:
 
+- *Two numbers that meet stay two* (both texts). pypdf parts two pieces of text by half of the font's space, and two text
+  objects by the columns it counts for the page's mean sign. Both are wider than the room between the cells of a tight
+  table: a row's number 1 and "2/14/2026" beside it read "12/14/2026", a date the page never states, and the right one was
+  refused. Two digits that stand more than .07 of the type's size apart on a line, or are drawn over each other, belong to
+  two numbers now, with one blank between them. Letter spacing aside, programs set the digits of one number less than .03
+  apart, and in the 1,814 ordinary files below, 30 pages of each at most, no two stand between that and .27.
+- *Letter spacing stays as pypdf reads it* (both texts). Many programs space out the letters of a heading, a label or a date
+  and show each sign by itself, and the room between two digits of a spaced date is as wide as that between two cells. So
+  between two signs shown one by one nothing is put where one text object shows them and nothing but single signs, as a
+  browser does; nor where the gap is as wide as two between letters anywhere on the page, or as three beside digits on the
+  same line (within .03, or up to .1 narrower, for a font draws the two signs of an 11 closer). Only gaps inside a text
+  object tell of it, or between objects of one string each, as jsPDF writes them: the cells of a row stand evenly too. And
+  a number right beside signs spaced so, as far off as they are from each other (within .02), goes on with them. A line is
+  judged when the whole page is read, from left to right, whatever the turn its parts are drawn in.
 - *A space that is drawn counts as wide as it is drawn*, in a font of two-byte codes that gives no width for it (both
   texts). pypdf works one figure out for such a font and uses it twice: for the gap that parts two pieces, and for a drawn
-  space. Release 5.2 set that figure to 200 thousandths of the type's size for the gap (R52-6), and so shortened the drawn
-  spaces: in bold that Chrome makes itself, a line "DOS: 12/14/2026" could read "DOS: 1 2/14/2026", the right date not
-  found and a wrong one found whole.
+  space. In bold that Chrome makes itself a line "DOS: 12/14/2026" could so read "DOS: 1 2/14/2026", the right date not found
+  and a wrong one found whole.
 - *The place moves on behind every string shown* (laid out). pypdf moves it at a number of a TJ array alone, so a string
   shown right behind another stood in the other's place, and a gap the page does not have came after it. Such bold is
   drawn so. A font of two-byte codes with a code table of its own, as a PDF's built-in Japanese and Korean ones have, is
-  left as pypdf reads it: pypdf finds no widths there and counts every sign as a full one.
-- *Two pieces of one text object are parted at the narrower of the two figures* pypdf 6 and pypdf 7 work out for a font
-  that gives no width for its space (laid out). pypdf 6 took the space from the width the font gives to every sign it does
-  not name, pypdf 7 takes it from the average of the signs' widths; where the font's own figure is the smaller one, as
-  Ghostscript writes such fonts, a row's number 1 a tenth of the type's size before "2/14/2026" read "12/14/2026". The
-  font's own figure counts for no less than the plain text's 200 thousandths: a font may name any, 1 too, and a space of
-  no width would part nothing.
-- *No font's space counts for more than Arial's*, 280 thousandths of the type's size, for the gap that parts (both texts).
-  Half of Courier's is wider than the room between two cells of a tight table. In the plain text only where the laid-out
-  text holds the words too, since a quote is sought in both: not in a form the page shows, nor in turned text, nor on a
-  page that could not be laid out or whose laid-out text parts what may be letter spacing. A date in typewriter type
-  whose signs stand .15 to .28 of its size apart, each an object of its own, reads whole in pypdf's own plain text alone.
-- *A gap of more than half a space parts two text objects of a line*, as it parts two pieces of one (laid out). pypdf puts
-  each object in the column that the page's mean width of a sign gives it, and a row's number and the date beside it, each
-  an object of its own in a browser's table, could meet in neighbouring columns. What its columns part stays parted.
-- *What may be letter spacing is parted where pypdf parts it, and no finer; two numbers that meet stay apart* (laid out).
-  Many programs show letter-spaced text one sign at a time, jsPDF each in a text object of its own, and the room between
-  two signs is then a gap like any other. pypdf reads "12/14/2026" whole all the same where the signs stand less than half
-  its space apart; the finer partings above would read "1 2/14/2026", so they are not for letter spacing. But nothing is
-  joined for it that release 5.2 parts. What tells it from the room between two cells is the line's other gaps, never the
-  one alone. A line is judged when the whole page is read, from left to right, whatever the turn and the text objects its
-  parts are drawn in, and its gaps are measured in the type's size. Beside a digit a gap is letter spacing only in a run
-  of single signs shown one right after the other, all in one text object or each in its own: where three such gaps of the
-  line's runs of that kind are alike within .03, and it is no wider than the least of the run's own that are, or than
-  others that three share up to .1 wider. Where a word or a number goes on in a longer piece that stands as near to the
-  run as its signs to each other, they are cells, and so are two or three signs before a longer piece at any distance.
-  Two numbers that meet where no letter spacing stands between them are one only where the gap is the letter spacing
-  beside them, or, where there is none, .07 at most: programs set the parts of one number less than .03 apart, and in the
-  1,814 ordinary files below, 30 pages of each at most, no two stand between that and .27. Between two other signs of a
-  run two alike within .14 are enough, for no number hangs on them; between two that are no run, such as a cell's last
-  letter and a month's first, it is one only where it is as wide as one of a run's. A gap beside a blank that the page
-  draws tells nothing, and one of .5 or more leads to another part of the line. Four earlier forms of this rule read
-  ordinary pages wrong, and the reviewers found it. The first took a move back for letter spacing: a browser draws a
-  header's left and right parts first and what stands between them last, and "Visit 1", a name and "2/14/2026" read
-  "Visit 12/14/2026". The second judged a gap by the one beside it: a side, a row's number and a day, each in a cell of
-  its own, read "12 Feb 2026". The third judged a whole line by the least gap that three share: a row's number in the
-  cell before a spaced date, as near to it as its signs to each other or nearer, read as its first digit. The fourth
-  still joined spaced letters that pypdf parts: a row's number, a day and a month, each in a cell of its own beside a
-  third even gap, read "12 Feb 2026" in a browser's plainest table. No rule tells every spaced date from a row of cells.
-  So this one joins none, and a date spaced wider than half of pypdf's space stays as unread there as it was.
-- *A blank beside a slash, a dash or a point between two digits says nothing* where the quoted words are looked for. They
-  are sought on every page as they are written first; then with no such blank in them, and with one on both sides of each
-  of those signs, whether or not the quote has them. A page that gives each number of a date a little room reads
-  "12 / 14 / 2026", and one whose signs a program places by another font's widths, as jsPDF does with a page of HTML,
-  "12/ 14/ 2026". For these two ways a blank on ONE side of a slash between two digits goes out of the text too. One on
-  both sides stays, and any beside a dash, for it may part a count from a date: "Injection 2 - 12-2026" states no
-  2-12-2026. A line's end beside such a sign, or three blanks and more, is no such blank: "Start 12-05-2025" beside
-  "Stop 01-06-2026", both broken at their dashes in narrow cells, read 05-06-2025. And what these ways find is no quote
-  where it is a part of a longer number, one that goes on before it or behind it with a slash, a dash or a point right
-  beside it, or with its own sign and a blank on either side of that.
-- *A blank on either side of a colon, and one before a semicolon, a comma or a closing bracket, says nothing* there
-  either: many a form sets the colon a little off its label, "Date of service : 12/14/2026", or the date right behind it.
-- *A number that a line's end breaks behind its dash or its slash is one* (plain). A browser breaks "12-14-2026" so in a
-  narrow cell, with no blank there. Not where a number of three parts follows, which is whole: a muscle's grade "5-" ends
-  one row, and "12-26-2025" begins the next.
+  left as pypdf reads it, and no two numbers are parted behind a string in it, in either text: pypdf finds no widths there
+  and counts every sign as a full one, so where a string ends is not known.
 - *What q saves Q gives back* (laid out). pypdf gives back the matrix and the font alone, so the letter spacing of a
   heading between the two stayed on for all that came after it, and a room's number ran into the date 20 points on.
+- *A blank on either side of a colon, and one before a semicolon, a comma or a closing bracket, says nothing* where the
+  quoted words are looked for: many a form sets the colon a little off its label, "Date of service : 12/14/2026", or the
+  date right behind it.
 
-The first of these and the gap between two text objects were found after release 5.2 had merged, by reading the fonts whose
+Five earlier forms went further: they parted pieces more finely, joined spaced letters and numbers broken at a line's end,
+and looked for the quoted words in looser ways. Each found more dates, and each read an ordinary page wrong that release 5.2
+does not; the reviewers found it, or the lead did on pages put together at random. "Visit 1", a name and "2/14/2026" read
+"Visit 12/14/2026" in a page's header, whose middle a browser draws last; a side, a row's number and a day, each in a cell of
+its own, "12 Feb 2026"; "14 Feb" in spaced letters above "2026" passed for 4 Feb 2026, and a muscle's grade "5-" above "11-25"
+for 5-11-25. No rule tells every spaced date from a row of cells. So this form joins nothing, and where it is not certain that
+two numbers meet it leaves the page as release 5.2 reads it.
+
+The drawn space and the numbers of two text objects were found after release 5.2 had merged, by reading the fonts whose
 words it splits and release 5.1 does not. They did not hold that release back: the fonts are rare, and these texts only
 guard a date that two separate reads must give alike. Its declaration and its act report name them.
 
@@ -143,27 +115,29 @@ release 5.2 gives, and behind it release 5.1 where it was measured.
 
 | what | read by this change |
 |---|---|
-| 1,814 PDFs that are not built to break a reader | the page facts of release 5.2 on 1,808, and the other 6 are files made with a page missing, unread as a whole now; its two texts to the byte on 1,756, the laid-out one alone differs on 51, the plain one alone on 1, both on 6 |
-| the 122 PDFs whose texts moved between versions, against an independent reader's 438,747 passages and 4,486 dates | no date lost to release 5.2 and 36 more found (4,251 against 4,215); laid out alone 373 more (3,519 against 3,146); 388,640 passages found (5.2 382,214, 5.1 378,454), and the 10 lost are formulas of one book |
-| 8,964 pages whose dates are known, in four sets (3,546, 3,854, 832 and 732, below) | right on 7,534 (6,708), wrong on 309 (840); 826 pages are right that were not under release 5.2; none that was right is lost, and 1 is wrong that was not (the known limits) |
-| 3,546 of them, made before the second look | right on 2,931 (2,617, 5.1 2,614), wrong on 30 (148, 120); none is lost, and 1 is wrong that was not |
-| of these 1,162 printed from Chrome | right on 1,013 (1,000, 5.1 998), wrong on 25 (43, 44) |
+| 1,814 PDFs that are not built to break a reader | the page facts of release 5.2 on 1,808, and the other 6 are files made with a page missing, unread as a whole now; its two texts to the byte on 1,750, the laid-out one alone differs on 62, both on 2 |
+| every page of those that can be read, 4,448, and the dates that stand whole on them | in the laid-out text 2,335 (1,687), none gone; in the two texts together none is gone and none new; the plain text is the same but on 3 pages, where two numbers that meet are two now |
+| the 122 PDFs whose texts moved between versions, against an independent reader's 438,747 passages and 4,486 dates | no date lost to release 5.2 and 25 more found (4,240 against 4,215); laid out alone 362 more (3,508 against 3,146); 384,564 passages found (5.2 382,214, 5.1 378,454), and the 11 lost are formulas of one book |
+| 8,964 pages whose dates are known, in four sets (3,546, 3,854, 832 and 732, below) | right on 7,004 (6,708), wrong on 322 (840); 296 pages are right that were not under release 5.2; none that was right is lost, and none is wrong that was not |
+| 3,546 of them, made before the second look | right on 2,670 (2,617, 5.1 2,614), wrong on 28 (148, 120); none is lost, and none is wrong that was not |
+| of these 1,162 printed from Chrome | right on 1,013 (1,000, 5.1 998), wrong on 24 (43, 44) |
 | 168 such pages, a date after a space | right on all (162, 5.1 168), wrong on none (6, 0) |
-| 84 such lines in seven free fonts, in plain type and in the bold, the slant and both that Chrome makes itself | right on all (82, 5.1 84) |
+| 84 such lines in seven free fonts, in plain type and in the bold, the slant and both that Chrome makes itself | right on all (82, 5.1 84), wrong on none (none) |
 | 252 such tables whose cells have 0 to 2 px of padding | right on 168 (136, 5.1 80), wrong on 4 (48, 22) |
-| 1,880 pages of the reviewers' own ten sets | right on 1,498 (1,237, 5.1 1,284), wrong on 1 (51, 54) |
-| 3,854 pages made for the second look and by it: headers of three parts, tight tables, digits in boxes, dates in padded parts, most with spaced letters | right on 3,229 (2,818), wrong on 279 (672); none is lost, and none is wrong that was not |
-| 832 pages made after the third look: cells of one sign before a date in parts, spaced labels before a date and spaced dates before plain words | right on 732 (644), wrong on none (5) |
-| 732 such pages with four to eleven cells of one sign in a row, or digits a font draws closer in a spaced line | right on 642 (629), wrong on none (15) |
-| 574 pages of the third look, each asked for every date of its set | 2,699 quotes of a date the page states are found (2,451), and every one that release 5.2 found; 71 pages accept a date not stated (77), 1 of them new (the known limits) |
-| 9,491 pages of the fourth look and like them: a row's number, a side and a day in cells beside a spaced date, dates in parts of two types, blanks on either side of a slash or a dash | right on 5,281 (4,168), wrong on 173 (392); none is lost, and 1 is wrong that was not (the known limits) |
-| 15,992 pages made after the fourth look: worded dates and cells in every step of letter spacing, spaced dates glued between plain words, a day in bold | right on 8,808 (8,097), wrong on 308 (657); none is lost, and 3 are wrong that were not (the known limits) |
-| 9,696 pages of the fifth look and like them: cells of one sign in a browser's plainest table beside dates with and without spaced letters, sides and labels before worded dates, most of them also printed again by cairo | right on 8,009 (5,915), wrong on 878 (2,839); none is lost, and none is wrong that was not |
-| 1,616 tables put together at random or in steps, in three sets: 2,088 days in cells set to the top, 2,246 in a browser's own way, 1,056 in its plainest table | every day found (1,391), 1,927 (1,492) and 912 (24); no other day accepted (none) |
-| 3,663 of the pages above, each date asked for with the words before it | 4,423 such quotes found (4,198), 3 that release 5.2 found are not (the known limits) |
-| every blank and line's end between two signs in release 5.2's two texts of 51,914 pages, made-up, ordinary and hand-made (line by line on 479 whose laid-out signs come in another order now) | 5,685 of 3,350,439 are gone: 2,864 stood in a number that a line's end breaks behind its dash or slash; at 2,673 of the others an independent reader joins the two signs as well, at 136 it has other signs there, and at 12 it parts them: in a formula, and in 11 files made with negative or doubled widths |
+| 1,880 pages of the reviewers' own ten sets | right on 1,237 (1,237, 5.1 1,284), wrong on none (51, 54) |
+| 3,854 pages made for the second look and by it: headers of three parts, tight tables, digits in boxes, dates in padded parts, most with spaced letters | right on 3,049 (2,818), wrong on 286 (672); none is lost, and none is wrong that was not |
+| 832 pages made after the third look: cells of one sign before a date in parts, spaced labels before a date and spaced dates before plain words | right on 652 (644), wrong on 1 (5) |
+| 732 such pages with four to eleven cells of one sign in a row, or digits a font draws closer in a spaced line | right on 633 (629), wrong on 7 (15) |
+| 574 pages of the third look, each asked for every date of its set | 2,566 quotes of a date the page states are found (2,451), and every one that release 5.2 found; no page accepts a date not stated (77) |
+| 9,491 pages of the fourth look and like them: a row's number, a side and a day in cells beside a spaced date, dates in parts of two types, blanks on either side of a slash or a dash | right on 4,256 (4,168), wrong on 259 (392); none is lost, and none is wrong that was not |
+| 15,992 pages made after the fourth look: worded dates and cells in every step of letter spacing, spaced dates glued between plain words, a day in bold | right on 8,428 (8,097), wrong on 348 (657); none is lost, and none is wrong that was not |
+| 9,696 pages of the fifth look and like them: cells of one sign in a browser's plainest table beside dates with and without spaced letters, sides and labels before worded dates, most of them also printed again by cairo | right on 6,921 (5,915), wrong on 921 (2,839); 24 are lost (the known limits), and none is wrong that was not |
+| 4,473 pages of the sixth look: spaced dates and labels over two lines, dates broken at a line's end, cells of single signs and dashes | right on 3,687 (3,672), wrong on 16 (16); none is lost, and none is wrong that was not |
+| 4,000 pages of running text that Chrome printed, each with three to six dates and labels in styles put together at random | of 12,747 dates and as many labels with no change of style in them, 20 dates and 205 labels are found that were not, no date and 1 label are lost, and none is wrong that was not; of 5,205 with one, see the known limits |
+| 1,616 tables put together at random or in steps, in three sets: 2,088 days in cells set to the top, 2,246 in a browser's own way, 1,056 in its plainest table | 1,391, 1,492 and 24 are found, as under release 5.2; no other day accepted (none) |
+| 3,663 of the pages above, each date asked for with the words before it | 4,250 such quotes found (4,198), and every one that release 5.2 found |
 | 4,048 PDFs the reviewers built against the page check | of the 56 that show a scan and that release 5.2 called checked with nothing said, 49 are unread or noted now; on 2 of the other 7 the text over the scan shows, and the last 5 are known limits. In all 116 are unread now that were checked, 1 is noted, and the other 3,931 are as before |
-| 7,481 PDFs built to break a reader | on 43 of them, made to cost all of the 45 seconds a child is given, the time ran out in at least one of six runs - one of release 5.2, one of this change and four of its earlier forms - and what they give changes from run to run. Of the other 7,438: the page facts of release 5.2 on 6,980; 407 are unread as a whole now (343 for cross-references passed over, 47 that count more pages than are found, 17 for a dictionary given up) and 51 have a page that is; none is read that was not; its two texts to the byte on 7,365, the laid-out one alone differs on 60, the plain one alone on 11, both on 2 |
+| 7,481 PDFs built to break a reader | on 43 of them, made to cost all of the 45 seconds a child is given, the time ran out in at least one of seven runs - one of release 5.2, one of this change and five of its earlier forms - and what they give changes from run to run. Of the other 7,438: the page facts of release 5.2 on 6,980; 407 are unread as a whole now (343 for cross-references passed over, 47 that count more pages than are found, 17 for a dictionary given up) and 51 have a page that is; none is read that was not; its two texts to the byte on 7,377, the laid-out one alone differs on 46, the plain one alone on 11, both on 4 |
 
 ## Known limits
 
@@ -174,38 +148,33 @@ has no text of it.
 Where these texts do not hold a quote, the first read counts as none: the second read and a sure third settle the date, or a
 person gives it.
 
-*In the date stage's texts.* Of the 44,143 pages above that are judged whole, 1,668 still accept a wrong date, and on all
-but 5 of them release 5.2 accepts one too. On 751 the plain text alone holds it, on 497 the laid-out one, on 420 both. Two
-pieces less than about half a space apart are read as one, but for two numbers in the laid-out text. The plain text still
-reads two numbers as one that stand less than about an eighth of the type's size apart, or half the font's own space on a
-page whose spaced letters the laid-out text parts: the cells of a table with no padding, or with 1 px, and a raised number
-right before a date. The laid-out text does where a row's number stands as near to a spaced date as its signs to each other,
-or nearer: nothing there parts the two. A day of two digits of which one alone is in bold reads as two numbers there where
-they stand more than .07 of the type's size apart: "1 2/14/2026" states 2/14/2026.
+*In the date stage's texts.* Of the 44,143 pages above that are judged whole, 1,850 still accept a wrong date, and on all of
+them release 5.2 accepts one too. On those read by hand, up to four of each set, nothing parts the two numbers: they stand
+less than .07 of the type's size apart, as the cells of a table with no padding do, or a raised digit right before a date; or
+a row's number stands as near to a spaced date as its signs to each other, or the row's cells as evenly as spaced letters; or
+the page is in a font whose widths pypdf cannot tell (below).
 
-A date whose signs stand wider apart than half of pypdf's space, so that its numbers fall apart, is not read, as under
-release 5.2. On six pages a wrong date is accepted that release 5.2 refuses, for a quote without a blank finds it in a text
-that is the same there but for one blank: "1  2 /14/2026" of a spaced 12/14/2026 passes for 2/14/2026 on four, "12  / 14  /
-2026" of a row's number and 2/14/2026, every sign drawn by itself, for 12/14/2026 on one, and "Hospital days 3 - 4 - 26" for
-3-4-26. For a quote with those blanks in it release 5.2 accepts such a one too, and both accept a page's number "- 3 -"
-between a line that ends in 12 and one that begins with 2026 for 12 - 3 - 2026. Two more shapes no page above has: a count
-with a dash behind it at a line's end, "5-" above "12-2026", is joined to the month and the year below it; and where a date
-broken behind its slash stands one or two blanks before a month and a year in the next column, "01/  05/2025" passes for
-01/05/2025. On three pages that jsPDF drew of HTML a word before the date is parted now, "pat ient", and a quote that holds
-it is not found; the date is.
+A date of which one part has a style and some room of its own, a first digit in bold with a pixel of padding or a raised one,
+reads as two numbers now. On the 4,000 random pages above, 66 of 5,205 dates with a change of style in them or in their label
+are not found that release 5.2 found, and 17 are that were not; of the same dates with their labels 64 and 108. On 5 the rest
+passes for a date the page does not state, as "2/3/2026" behind a raised 1 of its own, and on 2 it no longer does. On 24 of
+the 9,696 pages, a browser's page that cairo printed again with two blanks between the day and its slash, "2  /14/2026" is not
+found; release 5.2 found the date, for the two blanks fell out of its laid-out text. Nothing wrong is accepted on them.
 
-A label whose letters stand apart by two measures that differ by more than half of Arial's space, "D O S", reads apart, as
-in release 5.2. In a form the page shows and in turned text half a font's own space parts, as in release 5.2: two cells of a
-tight table in Courier are one there. Release 5.1 read 20 of the 3,546 pages better, 19 of them as it did beside release
-5.2: 2 tables in bold that Chrome makes itself accept a wrong date where it accepted none, and the right one is refused on 6
-that cairo wrote in bold at 16 points and on 11 whose letters a browser sets .12 to .16 of the type's size apart. In a PDF's
-built-in Asian fonts every sign counts as a full one, as in release 5.2, so a number that stands within that width of a date
-runs into it. In a font of one-byte codes that gives no width for its space, a drawn one counts as the gap does, as in
-release 5.2; no program is known to draw one there. Two numbers in a row in a TJ array move the laid-out text's place twice.
-A text object that gives no place of its own is parted from the last one in the plain text where that one's place is a
-matrix of the page (`cm`), and joined to it at any distance where it is the text's own (`Tm`), as in release 5.2; no program
-is known to write one. A page that draws every sign by itself takes longer to read: one of 40,000 signs 3.7 seconds where
-release 5.2 took 3.4, and three files made with 450,000 signs on a page 26 where it took 22 to 23.
+A date whose signs stand wider apart than half of pypdf's space, so that its numbers fall apart, is not read, nor is a label
+whose letters do ("D O S"), as under release 5.2. In a form the page shows and in turned text two numbers read as they did
+there. Release 5.1 found the right date on 53 of the 3,546 pages where neither release 5.2 nor this does: 22 tables in bold
+that cairo wrote, whose cells run into each other, and 31 lines whose date falls apart at its slashes. On 2 tables in bold
+that Chrome makes itself both accept a wrong date where it accepted none.
+
+In a font of two-byte codes with a code table of its own, as a PDF's built-in Asian ones have, pypdf cannot tell where a string
+ends, and counts every sign as a full one: no gap behind one is judged, and a page in such a font reads as under release 5.2,
+where a number that stands within that width of a date runs into it. In a font of one-byte codes that gives no width for its
+space, a drawn one counts as the gap does, as in release 5.2; no program is known to draw one there. Two numbers in a row in a
+TJ array move the laid-out text's place twice. A string shown outside a text object, which no program is known to write, puts
+the plain text's count of strings off: behind it the plain text reads as release 5.2's. A page that draws every sign by itself
+takes longer to read: one of 40,000 signs 3.8 seconds where release 5.2 took 3.4, and three files made with 450,000 signs on a
+page 25 where it took 21 to 22.
 
 *In the page check.* An update of a damaged file that pypdf passes over with other words, or with none: an entry of its
 table that points a few bytes beside its object, its end mark gone, a way to the older section that is 0, an entry of a kind
