@@ -453,8 +453,8 @@ unread, with every page after it, or the whole file where the page tree or the f
 where pypdf works the cross-references out by itself. Where it took a number it could not read for 0, an unreadable form
 counts as the whole page and a picture that comes out nowhere makes the page unread. A file that counts more pages than are found is
 unread, and so is a page with a picture on it whose box cannot be read, one that names resources that are not there, one
-whose content gives an operator more operands than it takes (viewers read the last ones, pypdf the first) or has a NUL in
-one, and one with an inline image whose data holds its own end and the start of another (pypdf took what the page paints
+whose content gives an operator more operands than it takes (viewers read the last ones, pypdf the first; `OPERANDS` names
+the operators) or has a NUL in one, and one with an inline image whose data holds its own end and the start of another (pypdf took what the page paints
 between them for the first one's data). A kind, a matrix or a box is read through the references it is written with, a text
 mode written with a point hides text as that mode does and never shows it again, and a form whose matrix is no matrix has no bounded place. An unread page is said to
 be one, never "checked". A record of another version of the check reads as not checked; the version did not move with release
@@ -1129,18 +1129,21 @@ or date forms reads, settles, holds or flags a date - the strict labelled reader
 note's words that state it; its guard (`dates.verify`): a real date from 2000 to tomorrow UTC, its quote really the
 document's text (the PDF's own text, plain and laid out, read by pypdf in a bounded child of the worker - its pieces kept
 apart, and together, as the page draws them, for pypdf 7 alone may make of them a date the note never states: every move of
-the text position is compared with the last one at once, and 200 thousandths of the type's size part two pieces in a font
-that gives no width for its space, both as pypdf 6 read (release 5.2, R52-6). Release 5.3 (R53-2) adds: in both, two numbers
-that meet on a line stay two, one blank between them, where they stand more than .07 of the type's size apart, are drawn
-over each other by half of it or more, or stand at two heights, measured across the line, which may slant (`_numbers_meet`);
-but letter spacing stays as pypdf reads it: before a single sign, behind any string of its own text object, between two
-objects of one sign each, and where the gap is as wide as two between letters on one line, anywhere on the page. So do
-strings turned against each other, as the signs of a round stamp are; nor is a gap judged behind a string in a font whose
-widths pypdf cannot tell. In the plain text two numbers are parted, too, that the page shows one after the other and that do
-not stand so. A space drawn in a font of two-byte codes that gives no width for it counts as wide as it is drawn. In the
-laid-out text the place moves on behind every string shown, and Q gives back the spacing and the text rise q saved. Finer
-partings, joins and looser ways of looking for the words were tried and given up: each read an ordinary page wrong. A blank
-beside a colon, or before a semicolon, a comma or a closing bracket, says nothing - or
+the text position is compared with the last one at once, and a space counts as 200 thousandths of the type's size in a font
+that gives no width for it, both as pypdf 6 read (release 5.2, R52-6). Release 5.3 (R53-2) adds: in both, two numbers that
+meet on a line stay two, one blank between them, where they stand more than .07 of the type's size apart, are drawn over
+each other by half of it or more, or stand at two heights, measured across the line, which may slant (`_numbers_meet`); but
+letter spacing stays as pypdf reads it: before a single sign, behind any string of its own text object, between two objects
+of one sign each, and where the gap is as wide as two between letters on one line, anywhere on the page. So does a date in
+boxes, where each of the two strings shows one digit and a gap beside theirs is as wide, or half or twice as wide; and so do
+strings turned against each other, as the signs of a round stamp are. Beside a string in a font that pypdf cannot measure,
+one of two-byte codes with a code table of its own or a printer's pictures of signs (`_measured`), neither a gap nor a
+height counts, and a space drawn in it keeps pypdf's width; one drawn in another font of two-byte codes that gives no width
+for it counts as wide as it is drawn. In the plain text two numbers are parted, too, that the page shows one after the other
+and of which the second begins left of the first or at another height. In the laid-out text the place moves on behind every
+string shown, and Q gives back the spacing and the text rise q saved. Finer partings, joins and looser ways of looking for
+the words were tried and given up: each read an ordinary page wrong. A blank beside a colon, or before a semicolon, a comma
+or a closing round bracket, says nothing - or
 a passage the API cited), never starting or ending inside a word or a number.
 Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed (no citations: the API renders each page, so Form
 XObject headers and footers, rotated and scanned pages and filled form fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and

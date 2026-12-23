@@ -16,6 +16,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
+from pypdf.generic import NameObject
 
 from studio import bounded, dates
 from studio.fable import client as fable_client
@@ -278,29 +279,69 @@ class TextReadTests(SimpleTestCase):
         # every sign as wide as a full one. Moved on so far, the room's number stood where the date does: 12/14/2026
         def codes(words):
             return b'<' + words.encode('utf-16-be').hex().encode() + b'>'
-        def line(encoding, date, *parts, room=b'%s Tj %s Tj' % (codes('Room '), codes('1'))):
+        def line(encoding, date, *parts, room=b'%s Tj %s Tj' % (codes('Room '), codes('1')), font=b'/F1 10 Tf ', show=codes):
             at = [date + 5 * sum(map(len, parts[:n])) for n in range(len(parts))]  # each half as wide as it counts
-            font = (b'<< /Font << ' + self.even[12:-6].replace(b'/F1', b'/F2') +
+            fonts = (b'<< /Font << ' + self.even[12:-6].replace(b'/F1', b'/F2') +
                     b' /F1 << /Type /Font /Subtype /Type0 /BaseFont /Made ' + encoding + b' /ToUnicode 5 0 R '
                     b'/DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Made /CIDSystemInfo << /Registry (Adobe) '
                     b'/Ordering (Japan1) /Supplement 2 >> /DW 1000 /W [231 632 500] >>] >> >> >>')
             names = b'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0020> <007E> <0020> endbfrange endcmap'
-            return corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm ' + room + b' ET BT /F1 10 Tf '
-                                   + b''.join(b'1 0 0 1 %d 700 Tm ' % x + codes(part) + b' Tj ' for x, part in zip(at, parts)) + b'ET', font,
+            return corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm ' + room + b' ET BT ' + font
+                                   + b''.join(b'1 0 0 1 %d 700 Tm ' % x + show(part) + b' Tj ' for x, part in zip(at, parts)) + b'ET', fonts,
                                    objects={5: corpus.stream(b'', names), 6: b'/UniJIS-UCS2-H', 7: b'/Identity-H'})
         for encoding in (b'/Encoding /UniJIS-UCS2-H', b'/Encoding 6 0 R'):  # half as wide: the 1 ends at 102, not at 132
             with self.subTest(encoding):
                 self.assertEqual(dates.pdf_texts(line(encoding, 132, '2/14/2026'))['layout'][0].split(), ['Room', '1', '2/14/2026'])
-                # nor is a gap behind it judged: a date in two parts, the second in another colour, is one
+                # nor is a gap beside it judged: a date in two parts, the second in another colour, is one
                 self.assertTrue(self.held('12/14/2026', line(encoding, 152, '12/14/2', '026')))
                 self.assertTrue(self.held('12/14/2026', line(encoding, 152, *'12/14/2026')))
-                room = line(encoding, 110, '2/14/2026', room=b'/F2 10 Tf (Room 1) Tj')  # 36 wide: this gap is known
-                self.assertEqual([self.held(date, room) for date in ('2/14/2026', '12/14/2026')], [True, False])
+                # and its blank, told of no width of its own, counts as in release 5.2: as wide as a full sign the label
+                # would run into what stands to its right
+                visit = line(encoding, 175, '2/14/2026', room=codes('Visit no. 1') + b' Tj')
+                self.assertEqual(self.words_of(visit), [['Visit', 'no.', '1', '2/14/2026']] * 2)
+                known = {'font': b'/F2 10 Tf ', 'show': lambda part: b'(%s)' % part.encode()}
+                for data in (line(encoding, 110, '2/14/2026', room=b'/F2 10 Tf (Room 1) Tj'),  # nor before it, nor a height
+                             line(encoding, 110, '2/14/2026', room=b'/F2 10 Tf (Room 1) Tj 1 0 0 1 60 1.5 cm'),
+                             line(encoding, 110, '2/14/2026', room=codes('Room 1') + b' Tj', **known),  # nor behind it
+                             line(encoding, 98, '2/14/2026')):  # nor where a string with no move before it ends
+                    self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
         for encoding in (b'/Encoding /Identity-H', b'/Encoding 7 0 R', b'/Encoding /Identity-V'):  # the codes its widths go by
             for date, words in ((132, ['Room', '12/14/2026']), (142, ['Room', '1', '2/14/2026'])):
                 with self.subTest(encoding, date=date):
                     self.assertEqual(dates.pdf_texts(line(encoding, date, '2/14/2026'))['layout'][0].split(), words)
-        self.assertIn('/14/', dates.pdf_texts(line(b'', 142, '2/14/2026'))['layout'][0].replace('\0', ''))  # named none: read all the same
+        for data in (line(b'', 142, '2/14/2026'), line(b'', 152, '12/14/2', '026'),  # named none: as pypdf reads it
+                     line(b'', 188, '2/14/2026', room=codes('Room 1') + b' Tj')):
+            self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+            self.assertIn('/14/', ''.join(self.words_of(data)[0]).replace('\0', ''))
+
+    def test_a_printers_pictures_of_signs_are_left_as_pypdf_reads_them(self):
+        # R53-2: Windows' PostScript driver sends small type as pictures of its signs, and Ghostscript makes a Type 3 font
+        # of them, whose size is a pixel's: every sign is 60 of that wide. Set right by a pixel, a date was cut in two
+        def page(shown, scale=1, size=.12, first=32, wide=60):  # 60 pixels at .12 points, or the same signs in type of 12
+            font = (b'<< /Font << ' + self.even[12:-6].replace(b'/F1', b'/F2') + b' /F1 << /Type /Font /Subtype /Type3 '
+                    b'/FontBBox [0 0 60 80] /FontMatrix [%g 0 0 %g 0 0] /FirstChar %d /LastChar %d /Widths [%s] /ToUnicode 5 0 R '
+                    b'/CharProcs << >> >> >> >>' % (scale, scale, first, first + 90, b' '.join([b'%d' % wide] * 91)))
+            names = (b'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <%02X> <%02X> <0020> endbfrange '
+                     b'endcmap' % (first, first + 90))
+            shown = re.sub(rb'\((.*?)\)', lambda words: b'<%s>' % bytes(sign - 32 + first for sign in words[1]).hex().encode(), shown)
+            return corpus.one_page(b'BT /F2 10 Tf /F1 %g Tf 1 0 0 1 72 700 Tm ' % size + shown + b' ET', font,
+                                   objects={5: corpus.stream(b'', names)})
+        for shown in (b'[(DOS: 12/14/20) -1000 (26)] TJ', b'[(DOS: 12/14/20) 1000 (26)] TJ', b'[(DOS: 1) -2000 (2/14/2026)] TJ',
+                      b'(DOS: 12/14/20) Tj 93.6 .12 Td (26) Tj',  # a pixel up, or behind type whose size is known
+                      b'/F2 12 Tf (DOS: 12/14/20) Tj /F1 .12 Tf 93.72 0 Td (26) Tj'):
+            with self.subTest(shown):
+                for first in (32, 1, 58)[:1 + 2 * (b'/F2' not in shown)]:  # such a font may number its signs from 1 on
+                    data = page(shown, first=first)
+                    self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+                    self.assertTrue(self.held('12/14/2026', data))
+        coarse = page(b'[(DOS: 12/14/20) -1000 (26)] TJ', size=2, wide=3)  # 36 pixels to the inch
+        self.assertEqual(self.words_of(coarse), self.as_pypdf_reads(coarse))
+        self.assertTrue(self.held('12/14/2026', coarse))
+        # the same signs in a font of the type's own size, as a browser and cairo write one: two numbers are two
+        for first in (32, 1):
+            data = page(b'[(1) -125 (2/14/2026)] TJ', .01, 12, first)
+            self.assertEqual(self.as_pypdf_reads(data), [['12/14/2026']] * 2)
+            self.assertEqual(self.words_of(data), [['1', '2/14/2026']] * 2)
 
     def test_a_piece_that_ends_beyond_every_number_leaves_its_line_laid_out(self):
         # R53-2: where its end is asked for only when a column wants blanks there, as pypdf asks for it
@@ -379,6 +420,49 @@ class TextReadTests(SimpleTestCase):
                         data = self.page_of(*objects)
                         self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
                         self.assertTrue(way == 'jsPDF' or room > 3 or self.held(words.replace('Seen ', ''), data))
+        # a font draws the two signs of an 11 closer: by as much as the letters are spaced, and they are one string then
+        for words in ('11/14/2011', '2011-11-12', '20261114', '12.11.2011', 'Nov 11, 2011'):
+            signs, x = [], 110
+            for sign in re.findall('1+|[^1]', words):
+                signs.append((x, sign))
+                x += 6 * len(sign) + .8
+            with self.subTest('an 11 in one string', words=words):
+                data = self.page_of([(66, 'DOS:'), *signs])
+                self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+                self.assertTrue(self.held(words, data))
+        # but an 11, or another cell of two digits, beside a date or a two-figure year in one string is a cell, in the same
+        # text object or in one of its own; and so is an 11 that stands further off than the signs before it
+        for objects in ([[(110, '2/14/2026')], [(165, '11')], [(178, '4')]], [[(110, '11')], [(123, '2/14/2026')]],
+                        *([[(110, '2/14/20'), (153, cell), (166, '99213')]] for cell in ('11', '22', '26')),
+                        [[(110, '99213')], [(141.2, '1')], [(148.4, '4 February')], [(214.4, '2026')]],
+                        [[(110, '1'), (116.8, '/'), (123.6, '14'), (136.4, '/'), (143.2, '2'), (150, '0'), (157.1, '11')]]):
+            with self.subTest('two cells', objects=objects):
+                data = self.page_of(*objects)
+                words = [''.join(sign for _, sign in shown[:-1]) if len(shown) == 7 else ' '.join(sign for _, sign in shown)
+                         for shown in objects] + [shown[-1][1] for shown in objects if len(shown) == 7]
+                self.assertEqual(self.words_of(data), [' '.join(words).split()] * 2)
+        # an 11 alone counts as one digit there: a 22 is two, though each part of its date has a box as far from the next
+        data = self.page_of(*([(x, part)] for x, part in ((110, '1'), (116.8, '22'), (129.6, '/'), (136.4, '2'), (143.2, '/'),
+                                                          (150, '2026'))))
+        self.assertEqual(self.words_of(data), [['1', '22/2/2026']] * 2)
+        # behind an object that has no line of its own, on its side or empty, each sign still is in one by itself
+        for before in (b'0 1 -1 0 40 300 Tm (CLINIC COPY)', b'1 0 0 1 72 760 Tm ()'):
+            data = corpus.one_page(b'BT /F1 10 Tf ' + before + b' Tj ET ' + b''.join(
+                b'BT /F1 10 Tf 1 0 0 1 %g %g Tm (%s) Tj ET ' % (x, y, sign.encode()) for x, sign, y in self.signs('12/14/2026', 110, 1.2)),
+                self.even)
+            self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+            self.assertTrue(self.held('12/14/2026', data))
+        # cairo ends a text object at each line it draws: of a date with a line under each sign the last one is shown with
+        # the words that follow, and the first of a day, or its second, with the blank behind it
+        for words, rest in (('12/14/2026', 'seen'), ('14 Feb 2026', 'seen')):
+            for room in (.8, 1.2):
+                signs = [[(x, sign + ' '), (x + 12 + 2 * room, '')] if words[at + 1:at + 2] == ' ' else [(x, sign)]
+                         for at, (x, sign) in enumerate((110 + (6 + room) * at, sign) for at, sign in enumerate(words)) if sign != ' ']
+                signs[-1].append((signs[-1][0][0] + 12 + room, rest))
+                with self.subTest('cairo, a line under each sign', words=words, room=room):
+                    data = self.page_of([(66, 'DOS:')], *signs)
+                    self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+                    self.assertTrue(self.held(words, data))
         # a browser breaks a line between two of its letters: the day alone in an object, its signs as far apart
         for day in ('12', '19'):
             data = self.page_of([(66, 'Seen on')], self.signs(day, 130, 2), self.signs('February 2026', 66, 2, 688))
@@ -425,7 +509,9 @@ class TextReadTests(SimpleTestCase):
         self.assertEqual(laid(self.signs('See', 72, 2.9, 760), self.signs('See', 72, 1, 640), *cells(2.9))[1:4], one)
         self.assertEqual(laid(self.signs('See', 300, 2, 640), [(66, ' 1'), (72, 'Knee', 600)], [(80, '2 '), (120, 'Feb 2026')])[:3], one)
         self.assertEqual(laid(self.signs('4/7/25', 300, 2, 640), *cells(2))[:4], two)  # nor do gaps beside digits
-        self.assertEqual(laid([(300, 'Knee', 640), (326, 'L', 640), (350, 'Hip', 640), (370, 'R', 640)], *cells(2))[:4], two)  # nor behind words
+        for row in ([(300, 'Knee', 640), (326, 'L', 640), (350, 'Hip', 640), (370, 'R', 640)],  # nor behind words, nor before them
+                    [(300, 'L', 640), (308, 'Knee', 640), (350, 'R', 640), (358, 'Hip', 640)]):
+            self.assertEqual(laid(row, *cells(2))[:4], two)
         for row in ([(300, '4 ', 640), (314, 'L', 640), (330, '4 ', 640), (344, 'R', 640)],  # nor where a blank goes with the digit
                     [(300, 'L', 640), (308, ' 4', 640), (330, 'R', 640), (338, ' 4', 640)]):
             self.assertEqual(laid(row, *cells(2))[:4], two)
@@ -465,6 +551,15 @@ class TextReadTests(SimpleTestCase):
             signs = b''.join(b'(%c) Tj ' % sign for sign in b'12/14/2026')  # letter spacing or not
             data = corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm %s/F1 %g Tf %g Ts (1) Tj ET' % (signs, small, up), self.even)
             self.assertEqual([self.held(words, data) for words in ('12/14/2026', '12/14/20261')], [True, False])
+        # a tenth of the second one's size: a small 1 so little off the line belongs to no date before it, and is left to
+        # pypdf before one. No gap is measured in type of no size
+        for first, second, up, words in (((10, 72, '12/14/2026'), (6, 132, '1'), .8, ['12/14/2026', '1']),
+                                         ((6, 72, '1'), (10, 75.6, '2/14/2026'), .8, ['12/14/2026']),
+                                         ((10, 72, '12/14/2026'), (0, 132, '1'), 0, ['12/14/20261'])):
+            data = corpus.one_page(b''.join(b'BT /F1 %g Tf 1 0 0 1 %g %g Tm (%s) Tj ET ' % (size, x, y, text.encode())
+                                            for (size, x, text), y in ((first, 700), (second, 700 + up))), self.even)
+            with self.subTest(words):
+                self.assertEqual(self.words_of(data)[0], words)
         # no more than a tenth of the type's size, however the page measures it, upside down too: one line, one number
         for size, scale in ((10, b'1 0 0 1'), (1, b'10 0 0 10'), (1, b'10 0 0 -10'), (20, b'1 0 0 1'), (2, b'10 0 0 10')):
             for up, whole in ((0, True), (.09, True), (-.09, True), (.11, False), (-.11, False)):
@@ -552,22 +647,85 @@ class TextReadTests(SimpleTestCase):
         self.assertEqual(self.words_of(data)[1], ['Page', '1', '12/14/2026'])
 
     def test_what_stands_beside_a_spaced_date(self):
-        # R53-2: as near to it as its signs to each other, it reads as pypdf reads it; else it is a cell
-        for number, x in (('1', 72), ('Room 31', 72)):
+        # R53-2: as near to it as its signs to each other, one digit reads as pypdf reads it; else it is a cell, and so are two
+        for number, x in (('1', 72), ('Room 1', 72), ('Room 31', 72)):
             end = x + 6 * len(number)
-            for gap, words in ((1.6, None if number == '1' else [number, '2/14/2026']), (2, [number + '2/14/2026']),
-                               (2.15, [number + '2/14/2026']), (2.4, [number, '2/14/2026'])):
-                if words is None:
+            for gap in (1.6, 2, 2.15, 2.4):
+                if (number, gap) == ('1', 1.6):
                     continue  # a sign itself, and up to a tenth narrower: as one of the date's
+                words = [number + '2/14/2026'] if number != 'Room 31' and 2 <= gap < 2.2 else [number, '2/14/2026']
                 with self.subTest(number=number, gap=gap):
                     data = self.page_of([(x, number)], self.signs('2/14/2026', end + gap, 2))
                     self.assertEqual(self.words_of(data)[0], ' '.join(words).split())
         for gap, words in ((2, ['2/14/2026', 'seen']), (2.4, ['2/14/202', '6', 'seen'])):
             data = self.page_of([*self.signs('2/14/202', 72, 2), (134 + gap, '6 seen')])
             self.assertEqual(self.words_of(data)[0], words)
-        # a date each of whose signs is an object of its own: what stands beside it there is one string, a cell
-        data = self.page_of([(72, 'Room 3')], *([sign] for sign in self.signs('12/14/2026', 110, 2)))
-        self.assertEqual(self.words_of(data)[1], ['Room', '3', '12/14/2026'])
+        # a date each of whose signs is an object of its own: as far off as they are from each other, what stands beside it
+        # there may be its first sign (cairo joins that to the words before it); else it is a cell
+        data = self.page_of(*([sign, (sign[0] + 6, '')] for sign in [(110, '1')] + self.signs('2/14/2026', 117.5, 1)))  # an empty string is no sign
+        self.assertEqual(self.words_of(data), [['12/14/2026']] * 2)
+        for gap, words in ((2, ['Room', '312/14/2026']), (2.6, ['Room', '3', '12/14/2026'])):
+            data = self.page_of([(72, 'Room 3')], *([sign] for sign in self.signs('12/14/2026', 108 + gap, 2)))
+            self.assertEqual(self.words_of(data)[1], words)
+
+    def test_signs_set_apart_by_a_box_or_a_line_are_one_number(self):
+        # R53-2: a form's digits with a box, a tile or a line for each. The program ends its text object at each of them,
+        # and joins what has no room of its own to the sign before it or behind it (cairo, so Firefox)
+        def drawn(*parts):  # (the room before a string, the string), each an object of its own
+            objects, x = [], 72
+            for room, text in parts:
+                objects.append([(x + room, text)])
+                x += room + 6 * len(text)
+            return self.page_of(*objects)
+        for parts, date in (
+                (((0, 'DOS 1'), (1, '4'), (1, '/1'), (1, '1'), (1, '/2'), (1, '0'), (1, '2'), (1, '6'), (1, ' seen')), '14/11/2026'),  # room behind each digit
+                (((0, 'DOS '), (1, '1'), (1, '2/'), (1, '1'), (1, '1/'), (1, '2'), (1, '0'), (1, '2'), (1, '6 seen')), '12/11/2026'),  # before each
+                (((0, 'DOS '), (1, '1'), (2, '2'), (1, '/'), (1, '1'), (2, '1'), (1, '/'), (1, '2'), (2, '0'), (2, '2'), (2, '6'),
+                  (1, ' seen')), '12/11/2026'),  # both
+                (((0, 'DOS:'), (1, '1'), (1, '2 Feb '), (1, '2'), (1, '0'), (1, '2'), (1, '6 seen')), '12 Feb 2026'),
+                (((0, 'On 1'), (1, '2'), (1, ' Feb 2'), (1, '0'), (1, '2'), (1, '6'), (1, '.')), '12 Feb 2026'),
+                (((0, '1'), (1, '2 Feb '), (1, '2'), (1, '0'), (1, '2'), (1, '6')), '12 Feb 2026'),
+                (((0, 'On 1'), (1, '2'), (1, '-Feb-2'), (1, '0'), (1, '2'), (1, '6')), '12-Feb-2026'),
+                (((0, 'DOS 1'), (1, '2/1'), (1, '/2026 seen')), '12/1/2026'),
+                (((0, 'DOS:'), (1, '1'), (1, '2 Feb '), (1, '2'), (1, '0'), (1, '2'), (1, '6 seen again since 2019')), '12 Feb 2026')):
+            with self.subTest(parts=[text for _, text in parts]):
+                data = drawn(*parts)
+                self.assertEqual([self.held(words, data) for words in (date, date[1:])], [True, False])
+                self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+        # and so are two digits whose gap is like the one beside it, on either side: as wide, half as wide or twice; else not
+        for before, gap, after, one in ((1, 1, 1, True), (.2, 1.6, 1.6, True), (1.6, 1.6, .2, True), (2, 1, .2, True), (.2, 1, 2, True),
+                                        (1, 2, .2, True), (.2, 2, 1, True), (1.4, 1, 1.4, False), (.4, 1.5, .4, False), (0, .9, 0, False)):
+            with self.subTest(before=before, gap=gap, after=after):
+                data = drawn((0, 'DOS:'), (before, '1'), (gap, '2/'), (after, '14/2026'))
+                self.assertEqual(self.words_of(data) == self.as_pypdf_reads(data), one)
+                self.assertTrue(one or [self.held(words, data) for words in ('2/14/2026', '12/14/2026')] == [True, False])
+
+    def test_the_cells_of_a_tight_row_are_no_boxes(self):
+        # R53-2: however evenly they stand: a string that shows a whole date is a cell, and so is one that shows two digits of
+        # its number. A digit behind a date in the same text object may still be a spaced sign of it: left to pypdf
+        def row(cells, room):
+            parts, x = [], 72
+            for cell in cells.split('|'):
+                parts.append((x, cell))
+                x += 6 * len(cell) + room
+            return parts
+        for cells, two in (('1|2/14/2026|$40', '1 2/14/2026'), ('1|2/14/2026|-', '1 2/14/2026'), ('3|1|2/14/2026', '1 2/14/2026'),
+                           ('No.|1|2/14/2026|99213', '1 2/14/2026 9'), ('4|3|1|2/14/2026|99213', '1 2/14/2026 9'),
+                           ('-|1|4 Feb 2026|99213', '1 4 Feb 2026 9'), ('-|1|2 September 2026|-', '1 2 September 2026'),
+                           ('-|1|2/4/26|-', '1 2/4/26'), ('-|1|2/14|-', '1 2/14'), ('-|1|20|-', '1 20'), ('1|4|2/14/2026|Knee', '4 2/14/2026'),
+                           ('Lee|31|2/14/2026|$40', '31 2/14/2026'), ('Room 1|4|2/14/2026|x', '4 2/14/2026')):
+            for room in (.8, 1, 2, 4):
+                parts = row(cells, room)
+                for way, data in (('an object each', self.page_of(*([part] for part in parts))), ('one object', self.page_of(parts))):
+                    with self.subTest(way, cells=cells, room=room):
+                        self.assertEqual([two in ' '.join(text) for text in self.words_of(data)], [True, True])
+        for cells, two in (('1|2/14/2026|3|Knee', '2026 3'), ('-|12|3|-', '12 3'), ('Room 1|4|2/14/2026|x', 'Room 1 4 2/')):
+            with self.subTest('an object each', cells=cells):
+                data = self.page_of(*([part] for part in row(cells, 1)))
+                self.assertEqual([two in ' '.join(text) for text in self.words_of(data)], [True, True])
+        # and what one text object sets apart says nothing of a gap that lies between two
+        data = self.page_of([(72, 'L'), (79, '1')], [(86, '2 Feb')])
+        self.assertEqual(['1 2 Feb' in ' '.join(text) for text in self.words_of(data)], [True, True])
 
     def test_no_more_of_a_line_is_gone_through_than_stands_beside_two_digits(self):
         # R53-2: one of 100,000 digits took 42 seconds of the 45 that a whole file has, when the rest of it was copied for each
@@ -632,7 +790,8 @@ class TextReadTests(SimpleTestCase):
                 b'1 0 0 1 %g %g Tm (%s) Tj ' % (x, *(y or [700]), text.encode()) for x, text, *y in shown) + b'ET ' for shown in objects), self.even))).pages[0]
             return dates._layout_text(page), page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False)
         for name, objects, scale in (
-                ('a word in two', [[(72, 'A')], [(75.5, 'D', 690)], [(72, 'CATA', 680), (72, ' ', 640), (72, 'Hip', 600)], [(96, 'RACT', 680)], [(72, 'B', 660)], [(60000, 'C', 660)]], b''),
+                ('a word in two', [[(72, 'A')], [(75.5, 'D', 690)], [(72, 'CATA', 680), (72, ' ', 640), (72, 'Hip', 600)],
+                                   [(96, 'RACT', 680)], [(72, 'B', 660)], [(60000, 'C', 660)]], b''),
                 ('no width', [[(72, 'POL')], [(90, 'YP')]], b'0 Tz '), ('spaced words', [self.signs('Knee pain', 72, 2)], b''),
                 ('a letter before a date', [[(72, 'L')], [(80, '2/14/2026')]], b''), ('and beside it', [[(72, 'L'), (80, '2/14/2026')]], b'')):
             with self.subTest(name):
@@ -648,14 +807,15 @@ class TextReadTests(SimpleTestCase):
         for x in (72.1, 72.3, 74.9, 108.8):
             (read, meets), own = lines([(x, '1'), (x + 7, '2/'), (x + 22, '14'), (x + 40, 'seen'), (x + 90000, 'far')])
             self.assertEqual((read.replace('1 2/14', '12/14'), list(meets)), (own, [1]), x)
-        data = corpus.one_page(b'BT /F1 1 Tf 10 0 0 10 72 700 Tm [(1) -100 (2/) -200 (14/2026) -900 (seen)] TJ 0 Tz (no) Tj 20 0 Td (more) Tj ET', self.even)
+        data = corpus.one_page(b'BT /F1 1 Tf 10 0 0 10 72 700 Tm [(1) -100 (2/) -300 (14/2026) -900 (seen)] TJ 0 Tz (no) Tj 20 0 Td (more) Tj ET', self.even)
         self.assertEqual(dates._layout_text(PdfReader(io.BytesIO(data)).pages[0])[0].split()[:2], ['1', '2/14/2026'])
 
     def test_a_font_of_one_byte_codes_keeps_its_space(self):
         # R53-2: only in a font of two-byte codes is a space known to be as wide as every sign the font does not name
         fonts = {name: SimpleNamespace(sub_type=kind, space_char=' ', character_widths=widths) for name, kind, widths in (
             ('a', 'Type0', {}), ('b', 'TrueType', {'1': 500}), ('c', 'Type0', {' ': 250}))}
-        self.assertEqual(dates._spaceless(fonts), [fonts['a'], fonts['b']])
+        named = dict.fromkeys(fonts, {'/Encoding': NameObject('/Identity-H')})
+        self.assertEqual(dates._spaceless(fonts, named), [fonts['a'], fonts['b']])
         self.assertEqual([font.space_char for font in fonts.values()], ['', ' ', ' '])
 
     def test_a_move_straight_ahead_may_go_on_with_the_word(self):

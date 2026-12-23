@@ -205,25 +205,38 @@ _MARKED = {ord('0') + n: chr(0xFDD0 + n) for n in range(10)}  # a digit and a bl
 _PARTED = {0xFDD0 + n: f' {n}' for n in range(10)}  # and back
 
 
-def _spaceless(fonts) -> list:
+def _measured(font, made) -> bool:
+    """Whether pypdf can tell how wide a font's signs are and how large its type is (release 5.3, R53-2; ``made``: what the
+    page says of the font). Not in one of two-byte codes that names a code table of its own, as a PDF's built-in Japanese
+    and Korean ones do: pypdf looks the widths up by the code, finds none, and counts every sign as wide as a full one.
+    Nor in one that holds a printer's pictures of signs, as Ghostscript makes them of small type that Windows' PostScript
+    driver sends: its size is a pixel's, and each sign many times as wide."""
+    if font.sub_type == 'Type3':
+        return not any(width > 1000 for code, width in font.character_widths.items()
+                       if ''.join(font.get_unicode_characters(code)).isdigit())
+    table = made.get('/Encoding')
+    return font.sub_type != 'Type0' or table is not None and table.get_object() in ('/Identity-H', '/Identity-V')
+
+
+def _spaceless(fonts, resources) -> list:
     """A page's fonts that give no width for a space (a browser embeds only the signs a page uses). In one of two-byte
     codes a space is drawn as wide as every sign the font does not name (/DW), and pypdf counts it as wide as the font's
     other signs are on average. Told of no code for the space, it counts each as it is drawn (release 5.3, R53-2). Taken
     for less, 'DOS: 12/14/2026' in bold that the browser made itself read 'DOS: 1 2/14/2026': the right date refused,
     and a wrong one found whole."""
-    found = [font for font in fonts.values() if not font.character_widths.get(font.space_char)]
-    for font in found:  # made for this one read
-        if font.sub_type == 'Type0':
+    found = {name: font for name, font in fonts.items() if not font.character_widths.get(font.space_char)}
+    for name, font in found.items():  # made for this one read
+        if font.sub_type == 'Type0' and _measured(font, resources[name]):
             font.space_char = ''
-    return found
+    return list(found.values())
 
 
 def _numbers_meet(strings, rows) -> tuple:
     """Two of {a string's place among all that the page shows: its codes} (release 5.3, R53-2): of each that begins a
     number of its own right behind another on its line; and of each that begins one and is shown right after another
     which it does not stand behind. ``strings``: all of them, in the turn they are shown; ``rows``: those of each line,
-    from left to right. Each knows the text object that shows it (``thing``), its place (``turn``) and whether the
-    widths of its font are known (``known``): where not, nobody can tell where it ends, and no gap behind it is judged.
+    from left to right. Each knows the text object that shows it (``thing``), its place (``turn``) and whether pypdf can
+    measure its font (``known``, _measured).
 
     pypdf parts two pieces of text by half of the font's space, and two text objects by the columns it counts for the
     page's mean sign. Both are wider than the room between the cells of a tight table, and a row's number 1 beside
@@ -238,20 +251,30 @@ def _numbers_meet(strings, rows) -> tuple:
     sign of a spaced day to the words before it) and between two objects of one sign each, as jsPDF writes them. So it
     does between single signs of other objects, where the gap is as wide as two between letters on one line, anywhere on
     the page: within _LIKE, or up to a tenth of the type's size narrower, as a font draws the two signs of an 11 closer.
-    And a number right beside signs spaced so, as far off as they are from each other, goes on with them. How two strings
-    stand that are turned against each other, as the signs of a round stamp are, nobody can tell: left to pypdf too."""
+    And it stands where the two digits are each in a box, a tile or on a line of their own, as a form has them for a
+    date: where each string shows one digit of its number, and the gap beside this one, before the one or behind the
+    other, is as wide, or half or twice as wide, for two boxes stand twice as far apart as a box and a sign with none.
+    cairo ends its text object at each box, so such a gap counts beside a sign that is neither a letter nor a digit (a
+    blank, a slash) and between two digits that are each a string. An 11 in one string is one digit here: a font may draw
+    its two signs closer by as much as the letters are spaced, and cairo then shows a spaced 2011 as '2', '0' and '11'.
+    '2/14/2026' in one string is a cell, however evenly its row stands: so is what shows three digits within 16 signs,
+    '2 September 2026' the longest. How two strings stand that are turned against each other, as the signs of a round
+    stamp are, or of which one is in a font that pypdf cannot measure, nobody can tell: left to pypdf too."""
     def turned(last, shown) -> bool:
         (along, up), (was, rose) = shown.transform[:2], last.transform[:2]
         return abs(along * rose - up * was) > .02 * math.hypot(along, up) * math.hypot(was, rose)
 
+    def told(last, shown) -> bool:  # how they stand to each other
+        return last.known and shown.known and not turned(last, shown)
+
     def room(last, shown) -> float:  # from the end of one to the start of the next, in the type's size
         size = shown.font_size * shown.Tz * shown.transform[0] / 100
-        return (shown.tx - last.displaced_tx) / size if size and last.known and not turned(last, shown) else 0
+        return (shown.tx - last.displaced_tx) / size if size and told(last, shown) else 0
 
     def raised(last, shown) -> bool:  # or lowered, by more than a tenth of the type's size, across a line that may slant
         along, up = shown.transform[:2]
         off = along * (shown.ty - last.ty) - up * (shown.tx - last.tx)
-        return abs(off) > .1 * shown.font_height * math.hypot(along, up) and not turned(last, shown)
+        return abs(off) > .1 * shown.font_height * math.hypot(along, up) and told(last, shown)
 
     def digits(last, shown) -> int:
         return last.text.strip()[-1:].isdigit() + shown.text.strip()[:1].isdigit()
@@ -264,7 +287,20 @@ def _numbers_meet(strings, rows) -> tuple:
         gap = room(last, shown)
         return bisect.bisect_left(words, gap - _LIKE) < bisect.bisect_right(words, gap + .1)
 
-    many = collections.Counter(shown.thing for shown in strings)
+    def boxed(row, at) -> bool:  # a digit in each of a form's boxes: the gap beside this one is as wide, half or twice so
+        def cut(last, shown) -> bool:  # one text goes on from the one to the other, whichever objects show them
+            return not last.text[-1].isalnum() or not shown.text[0].isalnum() or (
+                digits(last, shown) == 2 and len(last.text) == len(shown.text) == 1)
+        before, behind = row[at - 1].text.rstrip(), row[at].text.lstrip()
+        if set(behind) == {'1'}:
+            behind = '1'  # the signs of an 11 that its font draws closer
+        if before[-2:-1].isdigit() or behind[1:2].isdigit() or sum(map(str.isdigit, behind[:16])) > 2:
+            return False  # more than one digit, or a whole date, in one string: a cell
+        gap = room(row[at - 1], row[at])
+        return any(abs(gap - room(*two) * by) <= .02 for two in (row[max(at - 2, 0):at], row[at:at + 2])
+                   if len(two) == 2 and cut(*two) for by in (.5, 1, 2))
+
+    many = collections.Counter(shown.thing for row in rows for shown in row)
     words = []  # the gaps between letters that two on a line share
     for row in rows:
         gaps = sorted(room(last, shown) for last, shown in zip(row, row[1:]) if not digits(last, shown) and (
@@ -278,10 +314,7 @@ def _numbers_meet(strings, rows) -> tuple:
             last, shown = row[at - 1:at + 1]
             if digits(last, shown) == 2:
                 gap = room(last, shown)
-                near = [room(*two) for two in zip(row[max(at - 2, 0):at + 1], row[max(at - 1, 1):at + 2])
-                        if two[0].thing == two[1].thing and spaced(*two)]
-                if raised(last, shown) or not spaced(last, shown) and (
-                        gap <= -.5 or gap > .07 and all(abs(gap - beside) > .02 for beside in near)):
+                if raised(last, shown) or not spaced(last, shown) and (gap <= -.5 or gap > .07 and not boxed(row, at)):
                     meets[shown.turn] = shown.value
                 elif shown.turn < last.turn and gap <= .07:
                     late.add(last.turn)
@@ -299,8 +332,7 @@ def _layout_text(page) -> tuple:
     The place moves on behind every string shown. pypdf moves it at a number of a TJ array alone: a string shown right
     behind another, with no move between, stood in the other's place, and a gap the page does not have came after it. A
     browser shows so what follows a space in bold that it makes itself: 'DOS 12/14/2026' read 'DOS 1 2/14/2026'. Not in
-    a font of two-byte codes that names a code table of its own (a PDF's built-in Japanese and Korean ones): pypdf looks
-    the widths up by the code, finds none, and counts every sign as wide as a full one.
+    a font that pypdf cannot measure (_measured).
 
     And Q gives back what q saved. pypdf gives back the matrix and the font alone, so a heading's letter spacing stayed
     on for all that came after it, and moved the end of every piece there; and the rise of a raised sign that ends a
@@ -315,17 +347,14 @@ def _layout_text(page) -> tuple:
 
     held = _page._create_fonts, lines.TextStateManager, lines.bt_group, _page._layout_mode.fixed_width_page
     fonts_of, manager, group_of, lay = held
-    unmeasured = []  # the page's fonts whose signs pypdf cannot tell the width of
+    unmeasured = []  # the page's fonts that pypdf cannot measure
     strings, ended = [], [0]  # every string the page shows, and how many pieces of text are read to their end
     meets = {}  # _numbers_meet's answer: what the plain text keeps apart
 
     def created(resources):
         fonts = fonts_of(resources)
-        _spaceless(fonts)
-        for name, font in fonts.items():  # a two-byte code is the sign's number in the font only where it says so
-            table = resources[name].get('/Encoding')
-            if font.sub_type == 'Type0' and (table is None or table.get_object() not in ('/Identity-H', '/Identity-V')):
-                unmeasured.append(font)
+        _spaceless(fonts, resources)
+        unmeasured.extend(font for name, font in fonts.items() if not _measured(font, resources[name]))
         return fonts
 
     class Moving(manager):
@@ -428,7 +457,7 @@ def _plain_text(page, meets: dict) -> str:
         def initialize_extraction(self, *args):
             super().initialize_extraction(*args)
             made.append(self)
-            for font in _spaceless(self.fonts):
+            for font in _spaceless(self.fonts, self.font_resources):
                 font.space_width = _SPACE
 
         def _handle_tj_operation(self, operands):
@@ -708,8 +737,8 @@ def _pages(texts: dict) -> list:
 
 
 def _close(folded: str) -> str:
-    """``folded`` with no blank on either side of a colon, nor before a semicolon, a comma or a closing bracket: many a
-    form sets the colon a little off its label ('Date of service : 12/14/2026') (release 5.3, R53-2)."""
+    """``folded`` with no blank on either side of a colon, nor before a semicolon, a comma or a closing round bracket:
+    many a form sets the colon a little off its label ('Date of service : 12/14/2026') (release 5.3, R53-2)."""
     return re.sub(r' (?=[:;,)])|(?<=:) ', '', folded)
 
 
