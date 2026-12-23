@@ -10,6 +10,7 @@ import datetime as dt
 import io
 import itertools
 import re
+import time
 from unittest import mock
 
 from django.conf import settings
@@ -278,7 +279,7 @@ class TextReadTests(SimpleTestCase):
                 page = PdfReader(io.BytesIO(corpus.one_page(drawn, fonts))).pages[0]
                 own = page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False)
                 self.assertEqual((own.split(), own.split('\n')[-1].count(' ')), (words, blanks))
-                self.assertEqual(dates._layout_text(page), own)
+                self.assertEqual(dates._layout_text(page), (own, True))
 
     def test_the_laid_out_text_parts_the_cells_of_a_row_drawn_as_one(self):
         # release 5.3 (R53-2): a row drawn as one text object, its font giving no width for a space but one for every sign
@@ -313,16 +314,18 @@ class TextReadTests(SimpleTestCase):
         for data in (row(200, 0, 32), corpus.typed(40), corpus.lab_columns(), corpus.letterhead()):
             page = PdfReader(io.BytesIO(data)).pages[0]
             self.assertEqual(dates._layout_text(page),
-                             page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False))
+                             (page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False), True))
 
     def test_a_letter_spaced_date_is_whole_and_what_stands_apart_from_it_is_apart(self):
-        # release 5.3 (R53-2): many programs show letter-spaced text one sign at a time (jsPDF each in a text object of its
-        # own), and the room between two signs is then a gap like any other: past half a space, '1 2/14/2026'
+        # release 5.3 (R53-2): many programs show letter-spaced text one sign at a time, and the room between two signs is
+        # then a gap like any other: past half a space, '1 2/14/2026'. Not past half Arial's: past half the font's own, as
+        # pypdf reads it. Each in a text object of its own (jsPDF), its columns part them, and the plain text alone holds
+        # the date, where the signs stand less than .285 of the type's size apart: as they did in release 5.2
         fonts = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /Made /FirstChar 32 /LastChar 90 /Widths [%s] '
                  b'/Encoding /WinAnsiEncoding >> >> >>' % b' '.join([b'600'] * 59))
         def signs(words, start, room):  # each 6 wide, and ``room`` before the next
             return [(start + (6 + room) * at, sign) for at, sign in enumerate(words)]
-        for room in (1.6, 3, 4.9):  # half a space is 1.4, half the type's size 5
+        for room in (1.6, 3, 4.9):  # half Arial's space is 1.4, half this font's 3
             for before, after, words in (((), '12/14/2026', ['12/14/2026']), (((72, '1'),), '2/14/2026', ['1', '2/14/2026']),
                                          (((72, 'DOS:'),), '12/14/2026', ['DOS:', '12/14/2026']),
                                          (signs('DOS', 50, room), '12/14/2026', ['DOS', '12/14/2026'])):
@@ -330,19 +333,24 @@ class TextReadTests(SimpleTestCase):
                 objects = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % (x, sign.encode()) for x, sign in shown)
                 for name, content in (('each its own object', objects), ('one object', b'BT ' + objects.replace(b'BT ', b'').replace(b'ET ', b'') + b'ET')):
                     with self.subTest(name, room=room, words=words):
-                        data = corpus.one_page(content, fonts)
-                        self.assertEqual(dates.pdf_texts(data)['layout'][0].split(), words)
+                        data, whole = corpus.one_page(content, fonts), name == 'one object' and room <= 3
+                        self.assertEqual(dates.pdf_texts(data)['layout'][0].split() == words, whole)
                         self.assertEqual([self.held(date, data) for date in ('12/14/2026', '2/14/2026')],
-                                         [words[-1] == '12/14/2026', words[-1] == '2/14/2026'])
+                                         [(whole or room < 2.85) and words[-1] == date for date in ('12/14/2026', '2/14/2026')])
         # and each line by itself: the first sign of one is not measured from the last of the line above it
-        lines = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g %d Tm (%s) Tj ET ' % (x, y, sign.encode()) for y, start, words in (
+        lines = b''.join(b'1 0 0 1 %g %d Tm (%s) Tj ' % (x, y, sign.encode()) for y, start, words in (
             (714, 110, 'DOS'), (700, 72, '12/14/2026')) for x, sign in signs(words, start, 3))
-        self.assertEqual(dates.pdf_texts(corpus.one_page(lines, fonts))['layout'][0].split(), ['DOS', '12/14/2026'])
+        self.assertEqual(dates.pdf_texts(corpus.one_page(b'BT /F1 10 Tf ' + lines + b'ET', fonts))['layout'][0].split(), ['DOS', '12/14/2026'])
+
+    @staticmethod
+    def parted(text):  # its signs, and how many of them stand before each blank or line's end between two
+        return ''.join(text.split()), {len(''.join(text[:at.start()].split())) for at in re.finditer(r'(?<=\S)\s+(?=\S)', text)}
 
     def shown_in_turn(self, words, *parts, alone=True):
-        """The laid-out text of a page that shows ``parts`` in this turn, each a row of (x, text) or (x, text, y), holds
-        ``words``: with every text an object of its own (unless ``alone`` is False), every part one, and every part one in
-        type of size 1 that the matrix makes 10."""
+        """The laid-out text of a page that shows ``parts`` in this turn, each a row of (x, text) or (x, text, y), parts
+        its signs into ``words``, and further only where pypdf itself parts them: with every text an object of its own
+        (unless ``alone`` is False), every part one, and every part one in type of size 1 that the matrix makes 10."""
+        from pypdf import PdfReader
         for way, start, piece, end in (
                 ('each text', b'', b'BT /F1 10 Tf 1 0 0 1 %g %g Tm (%s) Tj ET ', b''),
                 ('each part', b'BT /F1 10 Tf ', b'1 0 0 1 %g %g Tm (%s) Tj ', b'ET '),
@@ -350,7 +358,10 @@ class TextReadTests(SimpleTestCase):
             with self.subTest(way, parts=parts):
                 data = corpus.one_page(b''.join(start + b''.join(
                     piece % (x, *(y or [700]), re.sub(r'([()])', r'\\\1', text).encode()) for x, text, *y in part) + end for part in parts), self.even)
-                self.assertEqual(dates.pdf_texts(data)['layout'][0].split(), words)
+                page = PdfReader(io.BytesIO(data)).pages[0]
+                (signs, own), wanted = self.parted(page.extract_text(extraction_mode='layout')), self.parted(' '.join(words))
+                self.assertEqual(signs, wanted[0])
+                self.assertEqual(self.parted(dates.pdf_texts(data)['layout'][0]), (signs, own | wanted[1]))
 
     @staticmethod
     def signs(words, start, room):  # one at a time, each 6 wide and ``room`` before the next; a blank is not drawn
@@ -539,7 +550,7 @@ class TextReadTests(SimpleTestCase):
         lines = b''.join(b'BT /F1 10 Tf 1 0 0 1 72 %d Tm (Left) Tj 1 0 0 1 %.4f %d Tm (knee 11/14/2026) Tj ET ' % (y, 72 + 16.68 + gap, y)
                          for y, gap in zip(range(740, 300, -20), (0, .5, 1, 1.38, 1.39, 1.3904, 1.3906, 1.4, 2, 2.78, 4.17, 4.18, 6.95, 20)))
         page = PdfReader(io.BytesIO(corpus.one_page(lines, b'<< ' + corpus.HELVETICA + b' >>'))).pages[0]
-        self.assertEqual(dates._layout_text(page).split(), page.extract_text(extraction_mode='layout').split())
+        self.assertEqual(dates._layout_text(page)[0].split(), page.extract_text(extraction_mode='layout').split())
         # and turned text, and text of a font the page does not have, in the text object of a number are no part of its line
         for left_out in (b'0 1 -1 0 78 700 Tm (2/14/2026) Tj', b'/F9 10 Tf 1 0 0 1 78 700 Tm (2/14/2026) Tj'):
             with self.subTest(left_out):
@@ -557,18 +568,93 @@ class TextReadTests(SimpleTestCase):
         # and the room behind a longer piece is none between letters: a date, a count and a side, each in a cell of its own
         self.shown_in_turn(['11/14/2026', '1', 'L'], [(72, '11/14/2026')], [(134, '1')], [(142, 'L')])
 
-    def test_letters_spaced_by_a_hair_stay_together_whatever_the_columns_ask(self):
+    def test_letters_that_pypdf_s_columns_part_stay_parted(self):
         # R53-2: pypdf's columns are as wide as the page's mean sign, so beside a page of small print each sign of a large
-        # line begins some columns behind the last. A browser's units are small too: a gap of 2 is a twentieth of the type
+        # line begins some columns behind the last. No rule tells every such line from a row of cells: it reads as before
+        from pypdf import PdfReader
         print_ = b'BT /F1 4 Tf 1 0 0 1 72 500 Tm (%s) Tj ET ' % (b'Small print of the made up page. ' * 6)
-        # the second line's blanks, not drawn, are as narrow as Arial's: of its gaps beside a digit three are no blank
-        for words in ('12/14/2026', 'Visit 1 2 Feb 2026 Dr. A'):
-            place, large = 72, b''
-            for sign in words:
-                large += b'BT /F1 40 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % (place, sign.encode()) if sign != ' ' else b''
-                place += 26 if sign != ' ' else 13.2
-            laid = dates.pdf_texts(corpus.one_page(print_ + large, self.even))['layout'][0].split('\n')[0]
-            self.assertEqual(laid.split(), words.split())
+        large = b''.join(b'BT /F1 40 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % (72 + 26 * at, sign.encode()) for at, sign in enumerate('12/14/2026'))
+        page = PdfReader(io.BytesIO(corpus.one_page(print_ + large, self.even))).pages[0]
+        laid, whole = dates._layout_text(page)
+        self.assertEqual((laid.split('\n')[0].split(), whole), ([*'12/14/2026'], False))
+        self.assertEqual(self.parted(laid), self.parted(page.extract_text(extraction_mode='layout')))
+
+    def under_a_heading(self, *objects, size=10):
+        """A page of one line under a heading whose signs are half as wide again: pypdf's columns are wider than the
+        line's signs then, and part next to nothing of it. ``objects``: the (x, text) that each text object shows."""
+        return corpus.one_page(b'BT /F1 14 Tf 1 0 0 1 72 720 Tm (Made up eye clinic, a page of notes) Tj ET ' + b''.join(
+            b'BT /F1 10 Tf ' + b''.join(b'1 0 0 1 %g 700 Tm (%s) Tj ' % (x, text.encode()) for x, text in shown) + b'ET ' for shown in objects), self.even)
+
+    def test_a_side_and_the_date_in_the_next_cell_are_apart(self):
+        # R53-2: two text objects, each showing its signs one at a time. The room between a side and a month is none
+        # between letters where the letters stand closer; release 5.2 read 'Knee LFeb 12, 2026' in both texts
+        for room in (0, .5, 1):
+            for cell in (1.5, 1.7, 2.2):
+                with self.subTest(room=room, cell=cell):
+                    data = self.under_a_heading(self.signs('Knee L', 72, room), self.signs('Feb 12, 2026', 72 + 6 * (6 + room) - room + cell, room))
+                    self.assertEqual(dates.pdf_texts(data)['layout'][0].split('\n')[-1].split(), ['Knee', 'L', 'Feb', '12,', '2026'])
+                    self.assertTrue(self.held('Feb 12, 2026', data))
+        # one word that two objects show is one, where they stand as far apart as its letters
+        for room in (1.6, 2, 2.8):
+            self.shown_in_turn(['Knee'], self.signs('Kn', 72, room), self.signs('ee', 84 + 2 * room, room), alone=False)
+
+    def test_cells_shown_alone_before_a_text_object_of_many_signs_are_cells(self):
+        # R53-2: a line's scores, then a grade, a visit's number and a day, each a text object of one sign, and the month
+        # and the year in one that shows its signs one at a time: '12 Feb 2026' is nowhere on it
+        for month in (8, 30):
+            with self.subTest(month=month):
+                data = self.under_a_heading(*([sign] for sign in (*self.signs('5453', 72, 2), (150, '3'), (158, '1'), (166, '2'))),
+                                            self.signs('Feb 2026', 172 + month, 2))
+                self.assertEqual(dates.pdf_texts(data)['layout'][0].split('\n')[-1].split(), ['5453', '3', '1', '2', 'Feb', '2026'])
+                self.assertFalse(self.held('12 Feb 2026', data))
+
+    def test_what_may_be_letter_spacing_is_parted_by_pypdf_s_own_space(self):
+        # R53-2: half of the space that pypdf counts there parts it, as under release 5.2, and not half of the narrower one
+        # that counts for all else: a font gives no width for its space, or word spacing makes that wider
+        from pypdf import PdfReader
+        none = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /AAAAAA+Made /FirstChar 47 /LastChar 57 /Widths [%s] '
+                b'/Encoding /WinAnsiEncoding /FontDescriptor << /Type /FontDescriptor /FontName /AAAAAA+Made /Flags 32 '
+                b'/FontBBox [0 -200 600 800] /MissingWidth 250 >> >> >> >>' % b' '.join([b'600'] * 11))
+        for fonts, set_, room, whole in ((none, b'', 1.2, True), (none, b'', 1.6, False), (self.even, b'2 Tw ', 3.5, True),
+                                         (self.even, b'', 3.5, False), (self.even, b'2 Tw ', 4.5, False)):
+            with self.subTest(set=set_, room=room):
+                data = corpus.one_page(b'BT /F1 10 Tf ' + set_ + b''.join(b'1 0 0 1 %g 700 Tm (%s) Tj ' % (x, sign.encode())
+                                                                          for x, sign in self.signs('12/14/2026', 72, room)) + b'ET', fonts)
+                laid = dates.pdf_texts(data)['layout'][0]
+                self.assertEqual(self.parted(laid), self.parted(PdfReader(io.BytesIO(data)).pages[0].extract_text(extraction_mode='layout')))
+                self.assertEqual([laid.split() == ['12/14/2026'], self.held('12/14/2026', data)], [whole] * 2)
+
+    def test_a_cell_of_one_letter_beside_a_word_shown_sign_by_sign_is_apart(self):
+        # R53-2: two gaps between letters are alike within .14 of the type's size. A side, .2 of it and more behind a word
+        # that is not spaced, is a cell, though half of this font's space, .3, is more
+        for room in (2, 2.5, 2.9):
+            for spaced in (0, .3):
+                word = self.signs('Knee', 72, spaced)
+                self.shown_in_turn(['Knee', 'L', 'R', 'x'], [
+                    *word, *((78 + 3 * (6 + spaced) + room + (6 + room) * at, sign) for at, sign in enumerate('LRx'))])
+
+    def test_cells_that_share_a_line_with_spaced_letters_or_with_others(self):
+        # R53-2, the fifth look: a browser's default table. A visit's number and a day, each a sign in a cell of its own, and
+        # the month farther off, since the day of another row has two digits; and three even gaps between the row's scores
+        for month in (8, 11.7, 30):
+            for beside in ('5453', 'L342'):
+                self.shown_in_turn([beside, '1', '2', 'Feb', '2026'], [
+                    *self.signs(beside, 72, 2), (150, '1'), (158, '2'), (164 + month, 'Feb 2026')])
+                self.shown_in_turn([beside, '1', '2', 'February', '2,', '2026'], [
+                    *self.signs(beside, 72, 2), (150, '1'), (158, '2')], [(164 + month, 'February 2, 2026')], alone=False)
+                # so are three signs before it; four are a number, its signs as far apart as the others of the line
+                for before, words in (('312', '312'), ('4312', ['4312'])):
+                    self.shown_in_turn([beside, *words, 'Feb', '2026'], [
+                        *self.signs(beside, 72, 2), *self.signs(before, 166 - 8 * len(before), 2), (164 + month, 'Feb 2026')])
+        # each sign an object of its own, and the date behind them another of many
+        for month in (8, 30):
+            self.each_alone(['5453', '1', '2/14/26'], self.signs('2/14/26', 164 + month, 2),
+                            [*self.signs('5453', 72, 2), (150, '1')])
+        # a label's last letter and a month's first are two cells', whose room is not one of the spaced letters'
+        for room in (.5, 1.2, 1.6):
+            for cell in (.5, 1, 1.4):
+                label, start = self.signs('Date of service', 72, room), 72 + 15 * (6 + room) + cell
+                self.shown_in_turn(['Date', 'of', 'service', 'Feb', '2,', '2026'], label, self.signs('Feb 2, 2026', start, room), alone=False)
 
     def test_what_q_saves_Q_gives_back(self):
         # R53-2: a heading spaced out between q and Q, as reportlab's saveState writes it. pypdf gave back the matrix and
@@ -624,14 +710,30 @@ class TextReadTests(SimpleTestCase):
                     self.assertTrue(self.held('Cataract surgery', data))
 
     def test_a_number_broken_behind_its_dash_at_a_line_s_end_is_one(self):
-        # release 5.3 (R53-2): a browser breaks 12-14-2026 behind a dash in a narrow cell, with no blank there. The plain
-        # text joins it again; the laid-out text, whose lines hold other columns too, stays as it is
+        # release 5.3 (R53-2): a browser breaks 12-14-2026 behind a dash in a narrow cell, or behind a slash, with no blank
+        # there. The plain text joins it again; the laid-out text, whose lines hold other columns too, stays as it is
         def two_lines(first, second):
             return self.kept_as_a_form(b'1 0 0 1 72 700 Tm (%s) Tj' % first, b'1 0 0 1 72 688 Tm (%s) Tj' % second)
         for first, second, quote in ((b'DOS 12-', b'14-2026 Knee', '12-14-2026'), (b'DOS 12-14-', b'2026 Knee', 'DOS 12-14-2026 Knee'),
-                                     (b'DOS 12/', b'14/2026', '12/14/2026')):  # a slash's blank says nothing (below)
+                                     (b'DOS 12/', b'14/2026', '12/14/2026'), (b'DOS 12/14/', b'2026', '12/14/2026'),
+                                     (b'DOS 2026-', b'12-14 Knee', '2026-12-14'), (b'DOS 12-', b'14- 2026 Knee', '12-14- 2026')):
             with self.subTest(first=first):
                 self.assertTrue(self.held(quote, two_lines(first, second)))
+        # a date of three parts is whole: what ends in a dash before it is a muscle's grade in the row above
+        for first, second, right, wrong in ((b'Hip 4+ 5-', b'12-26-2025 5 4+', '12-26-2025', '5-12-26'), (b'Hip 5-', b'12/26/2025', '12/26/2025', '5-12/26'),
+                                            (b'Hip 5-', b'2025-12-26', '2025-12-26', '5-2025'), (b'Left 1/', b'2/14/2026', '2/14/2026', '1/2/14')):
+            with self.subTest(first=first, second=second):
+                data = two_lines(first, second)
+                self.assertEqual([self.held(date, data) for date in (right, wrong)], [True, False])
+        # and one that is broken itself is whole as well
+        data = self.kept_as_a_form(*(b'1 0 0 1 72 %d Tm (%s) Tj' % (700 - 12 * at, line) for at, line in enumerate((b'Hip 5-', b'12-26-', b'2025 4+'))))
+        self.assertEqual([self.held(date, data) for date in ('12-26-2025 4+', '5-12-26')], [True, False])
+        # a month and a year alone: a number with no sign behind it ends its line, and so does a word with a dash
+        for first, second, right, wrong in ((b'Room 1', b'12-2026 Knee', 'Room 1 12-2026 Knee', '112-2026'),
+                                            (b'Knee-', b'12-2026 Hip', 'Knee- 12-2026 Hip', 'Knee-12-2026')):
+            with self.subTest(first=first, second=second):
+                data = two_lines(first, second)
+                self.assertEqual([self.held(words, data) for words in (right, wrong)], [True, False])
         for first in (b'Room 1', b'Page 1 -', b'Visits 1,', b'Knee-', b'Hip /', b'Seen'):
             with self.subTest(first=first):
                 data = two_lines(first, b'2/14/2026')
@@ -640,6 +742,11 @@ class TextReadTests(SimpleTestCase):
         page = corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm (Visits 12-) Tj 1 0 0 1 72 688 Tm (14-2026) Tj ET', b'<< ' + corpus.HELVETICA + b' >>')
         texts = dates.pdf_texts(page)
         self.assertEqual((texts['plain'][0].split(), texts['layout'][0].split()), (['Visits', '12-14-2026'], ['Visits', '12-', '14-2026']))
+        # and however many lines of blanks follow a dash, they are read once: a hundredth of a second, not ten seconds
+        blanks, started = '3-' + ' \n' * 20_000, time.process_time()
+        for behind, read in (('Knee', blanks + 'Knee'), ('4-2026', '3-4-2026')):
+            self.assertEqual(dates._plain_text(mock.Mock(extract_text=lambda: blanks + behind), True), read)
+        self.assertLess(time.process_time() - started, 2)
 
     def test_the_plain_text_s_gap_counts_for_arial_s_only_where_the_laid_out_text_holds_the_words(self):
         # release 5.3 (R53-2): half of Courier's space is wider than the room between two cells of a tight table. Not in a
@@ -654,6 +761,39 @@ class TextReadTests(SimpleTestCase):
         in_form = dates.pdf_texts(corpus.one_page(b'q /Fm1 Do Q', b'<< /XObject << /Fm1 5 0 R >> ' + courier[3:], objects={5: corpus.stream(
             b'/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources ' + courier, b'BT /F1 10 Tf 1 0 0 1 72 700 Tm ' + date + b' ET')}))
         self.assertEqual((in_form['plain'][0].split(), in_form['layout'][0].split()), (['12/14/2026'], []))
+
+    def test_the_plain_text_is_pypdf_s_where_the_laid_out_text_parts_spaced_letters(self):
+        # release 5.3 (R53-2): in typewriter type a space is .6 of the type's size, so pypdf's plain text parts nothing
+        # that stands less than .285 of it apart, and its laid-out text parts what is an object of its own by columns: a
+        # letter-spaced date reads whole in the plain text alone. With Arial's space counting there it read whole in none
+        courier = b'<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >> >> >>'
+        def shown(*signs, whole=False):
+            shown = b''.join((b'1 0 0 1 %g %g Tm (%s) Tj ' if whole else b'BT /F1 10 Tf 1 0 0 1 %g %g Tm (%s) Tj ET ') % (
+                x, *(y or [700]), sign.encode()) for x, sign, *y in signs)
+            return corpus.one_page(b'BT /F1 10 Tf ' + shown + b'ET' if whole else shown, courier)
+        for room in (1.5, 2, 2.8):
+            for words, date in (('12/14/2026', '12/14/2026'), ('DOS 12 FEB 2026', '12 FEB 2026')):
+                with self.subTest(room=room, words=words):
+                    data = shown(*self.signs(words, 72, room))
+                    texts = dates.pdf_texts(data)
+                    self.assertNotIn(date, dates.norm(texts['layout'][0]))  # the columns part it
+                    self.assertTrue(self.held(date, data))
+        # so there, and only there, the room between a number's cell and a date in one line counts as pypdf counts it
+        cells = [(72, '1', 600), (80, '2/14/2026', 600)]
+        self.assertEqual([self.held(date, shown(*cells)) for date in ('12/14/2026', '2/14/2026')], [False, True])
+        self.assertEqual([self.held(date, shown(*self.signs('Seen', 72, 2), *cells)) for date in ('12/14/2026', '2/14/2026')], [True, True])
+        # not where every sign is shown in one text object: the laid-out text holds the spaced letters whole
+        self.assertEqual([self.held(date, shown(*self.signs('Seen', 72, 2), *cells, whole=True)) for date in ('12/14/2026', '2/14/2026')], [False, True])
+        # type drawn half as wide has a space half as wide in the laid-out text, which parts such a date in one text object
+        # too; in the plain text its space is as wide as ever
+        squeezed = corpus.one_page(b'BT /F1 10 Tf 50 Tz ' + b''.join(b'1 0 0 1 %g 700 Tm (%s) Tj ' % (72 + 5 * at, sign.encode())
+                                                                      for at, sign in enumerate('12/14/2026')) + b'ET', courier)
+        texts = dates.pdf_texts(squeezed)
+        self.assertEqual((texts['layout'][0].split(), texts['plain'][0].split()), ([*'12/14/2026'], ['12/14/2026']))
+        # and a page that cannot be laid out has the plain text alone
+        with mock.patch.object(dates, '_layout_text', side_effect=ValueError('synthetic')):
+            texts = dates._read_pdf(shown(*cells))
+        self.assertEqual((texts['layout'], texts['plain'][0].split()), ([None], ['12/14/2026']))
 
     def test_two_steps_ahead_are_each_measured_from_the_last(self):
         # R52-6: a step to where the label ends and another of three points: the value stands apart from it, as drawn
@@ -682,7 +822,8 @@ class TextReadTests(SimpleTestCase):
                            ('right to left', right_to_left)):
             with self.subTest(name):
                 for page in PdfReader(io.BytesIO(data)).pages:
-                    self.assertEqual(re.sub(r'\s', '', dates._plain_text(page)), re.sub(r'\s', '', page.extract_text()))
+                    for narrow in (True, False):
+                        self.assertEqual(re.sub(r'\s', '', dates._plain_text(page, narrow)), re.sub(r'\s', '', page.extract_text()))
 
     def test_pypdf_reads_so_for_the_date_stages_page_alone(self):
         # R52-6: the date stage's reader is put in pypdf's place for one page's read, and taken out again whatever happens;
@@ -695,10 +836,10 @@ class TextReadTests(SimpleTestCase):
         def read(_page_object):
             seen.append(_page.TextExtraction)
             raise ValueError('synthetic')
-        self.assertIn('DOS: 09/14/2026', dates._plain_text(page))
+        self.assertIn('DOS: 09/14/2026', dates._plain_text(page, True))
         self.assertIs(_page.TextExtraction, own)
         with mock.patch.object(PageObject, 'extract_text', read), self.assertRaises(ValueError):
-            dates._plain_text(page)
+            dates._plain_text(page, True)
         self.assertTrue(len(seen) == 1 and seen[0] is not own and issubclass(seen[0], own))
         self.assertIs(_page.TextExtraction, own)
         tools = lambda: (_page._create_fonts, _fixed_width_page.TextStateManager, _fixed_width_page.bt_group, _page._layout_mode.fixed_width_page)
@@ -707,7 +848,7 @@ class TextReadTests(SimpleTestCase):
         def lay_out(_page_object, **_mode):
             seen.append(tools())
             raise ValueError('synthetic')
-        self.assertIn('DOS: 09/14/2026', dates._layout_text(page))
+        self.assertIn('DOS: 09/14/2026', dates._layout_text(page)[0])
         self.assertEqual(tools(), own)
         with mock.patch.object(PageObject, 'extract_text', lay_out), self.assertRaises(ValueError):
             dates._layout_text(page)
@@ -824,7 +965,7 @@ class VerifyTests(SimpleTestCase):
     def test_a_blank_beside_the_signs_of_a_date_says_nothing(self):
         # release 5.3 (R53-2): a page that gives the day, the month and the year a little room each
         for form in ('11/14/2026', '11 / 14 / 2026', '11/ 14/ 2026', '11 /14 /2026', '11-14-2026', '11 - 14 - 2026',
-                     '11- 14- 2026', '11 -14 -2026', '2026 - 11 - 14', '2026-11-14', '11.14.2026', '11 . 14 . 2026', '11. 14. 2026'):
+                     '2026 - 11 - 14', '2026-11-14', '11.14.2026', '11 . 14 . 2026'):
             sign, close = next(sign for sign in '/.-' if sign in form), form.replace(' ', '')
             for quote in {form, close, close.replace(sign, f' {sign} '), close.replace(sign, f'{sign} ')}:
                 with self.subTest(form=form, quote=quote):
@@ -833,6 +974,11 @@ class VerifyTests(SimpleTestCase):
                     # a point behind a word, or before one, is none of the date's
                     got = checked({'date': '2026-11-14', 'quote': f'Dr. A. {quote}. Knee'}, f'Seen by Dr. A. {form}. Knee pain')
                     self.assertTrue(got['checked'], got)
+        # on one side of a dash or a point it may part a count from a date: found as it is written, and no other way
+        for form in ('11- 14- 2026', '11 -14 -2026', '11. 14. 2026', '11 .14 .2026', '2026- 11- 14'):
+            for quote in {form, form.replace(' ', '')}:
+                with self.subTest(form=form, quote=quote):
+                    self.assertEqual(checked({'date': '2026-11-14', 'quote': quote}, f'DOS: {form} Clinic')['checked'], quote == form)
         # each slash by itself, and none that a word stands beside
         for form, quote in (('11/14 /2026', '11/14/2026'), ('11/ 14/2026', '11/14/2026'), ('11 /14/ 2026', '11/14/2026'),
                             ('hip/ 11/ 14/ 2026', 'hip/ 11/14/2026'), ('11/ 14/ 2026 /Dr. A', '11/14/2026 /Dr. A')):
@@ -854,6 +1000,34 @@ class VerifyTests(SimpleTestCase):
             with self.subTest(quote=quote, text=text):
                 got = checked({'date': '2026-11-14', 'quote': quote}, text)
                 self.assertEqual((got['checked'], got['reason']), (False, 'quote_not_found'))
+        # the parts of two dates, or of a date and a number, that stand side by side: a browser breaks a date behind its
+        # dashes in a narrow column, or behind its slashes, and the laid-out text holds each line of the row by itself
+        for wrong, right, text in (
+                ('05-06-2025', '12-05-2025', '12-      01-\n05-      06-\n2025     2026'), ('12-05-25', '', '12-\n05-      25\n2026'),
+                ('09-08-26', '', '09-      08-      26-year-old\n20-      15-\n2025     2026'), ('2.3.26', '', '1.\n2.\n3.\n26-year-old'),
+                ('01/06/2025', '', '12/05/   01/06/\n2025     2026'), ('01/06/2025', '', '12/05/ 01/06/\n2025 2026'),
+                ('12/05/26', '', '12/05/   26\n2025'), ('5/12/2026', '', '5   /   12   /   2026'), ('5-12-2026', '', '5   -   12   -   2026'),
+                ('5/12/2026', '', '5\n/ 12 / 2026'), ('5-12-2026', '', '5 - 12 -\n2026')):
+            for quote in {wrong, re.sub('([/.-])', r' \1 ', wrong), re.sub('([/.-])', r'\1 ', wrong)} - {dates.norm(text)}:
+                with self.subTest(quote=quote, text=text):  # but for the words as the text itself holds them
+                    as_written = dates.norm(quote) in dates.norm(text)
+                    self.assertEqual(checked({'date': '2026-11-14', 'quote': quote}, text)['checked'], as_written)
+        # and what is a part of a longer number with a blank beside its signs is none
+        for quote, text in (('2-12-26', 'Injection 2 - 12 - 26 - 2026'), ('12-26-2026', 'Injection 2 - 12 - 26 - 2026'), ('11/14/2026', '3 / 11 / 14 / 2026'),
+                            ('11/14/20', '11 / 14 / 20/26'), ('11/14/20', '11 / 14 / 20-26'), ('11.14.20', '11 . 14 . 20.26'), ('11.14.20', '11 . 14 . 20. 26'),
+                            ('11-14-2026', '3- 11 - 14 - 2026'), ('11-14-2026', '3 -11 - 14 - 2026'), ('11/14/2026', '3-11 / 14 / 2026'), ('10-4-09', '10 - 4 - 09/26/2011')):
+            with self.subTest(quote=quote, text=text):
+                self.assertEqual(checked({'date': '2026-11-14', 'quote': quote}, text)['reason'], 'quote_not_found')
+        # two blanks beside its signs are the date's own room still: letters spaced far apart, as jsPDF sets them
+        for text in ('DOS: 11  / 14  / 2026', '11/  14/  2026', '11  -  14  -  2026'):
+            with self.subTest(text=text):
+                self.assertTrue(checked({'date': '2026-11-14', 'quote': re.sub(r'.*?(11.*)', r'\1', text).replace(' ', '')}, text)['checked'])
+        # but another sign with a blank beside it leads to another number, and words are no part of one
+        for quote, text in (('11/14/2026', 'Room 3 - 11 / 14 / 2026 - 5 pm'), ('11/14/2026', '1. 11/ 14/ 2026. 3 refills'), ('11/14/2026', 'Page 1 / Seen 11 / 14 / 2026'),
+                            ('11-14-2026', 'Seen - 11 - 14 - 2026'), ('11/14/2026', 'Seen -11 / 14 / 2026'),
+                            ('11-14-2026', 'Visit 3 / 11 - 14 - 2026 / 2'), ('DOS 11/14/2026 Knee', '3 / DOS 11 / 14 / 2026 Knee / 5'), ('11/14/2026', '11 / 14 / 2026/')):
+            with self.subTest(quote=quote, text=text):
+                self.assertTrue(checked({'date': '2026-11-14', 'quote': quote}, text)['checked'])
         # only words found cut as they are written are cut: of these the API's own passage of the document may still tell
         got = checked({'date': '2026-11-14', 'quote': '1/14/2026 seen'}, '11 / 14 / 2026 seen', cite='Visit 1/14/2026 seen')
         self.assertEqual((got['checked'], got['where']), (True, 'citation'))
@@ -866,7 +1040,9 @@ class VerifyTests(SimpleTestCase):
         for shown, quotes in (('Date of service : 11/14/2026', ('Date of service: 11/14/2026', 'service : 11/14/2026', ': 11/14/2026')),
                               ('Seen (on 11/14/2026 ) , knee', ('(on 11/14/2026), knee', '11/14/2026 ) , knee', 'on 11/14/2026)')),
                               ('Date of service: 11/14/2026; knee', ('Date of service : 11/14/2026 ; knee',)),
-                              ('Date of service:11/14/2026', ('Date of service: 11/14/2026', 'Date of service : 11/14/2026'))):
+                              ('Date of service:11/14/2026', ('Date of service: 11/14/2026', 'Date of service : 11/14/2026')),
+                              # as it is written but for that blank, though the number goes on behind it
+                              ('DOS : 11-14-2026 - 3 refills', ('DOS: 11-14-2026', 'DOS : 11-14-2026'))):
             for quote in quotes:
                 with self.subTest(shown=shown, quote=quote):
                     self.assertTrue(checked({'date': '2026-11-14', 'quote': quote}, shown)['checked'])
