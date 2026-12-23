@@ -1132,12 +1132,15 @@ apart, and together, as the page draws them, for pypdf 7 alone may make of them 
 the text position is compared with the last one at once, and 200 thousandths of the type's size part two pieces in a font
 that gives no width for its space, both as pypdf 6 read (release 5.2, R52-6). Release 5.3 (R53-2) adds, in both: a space that
 such a font of two-byte codes draws counts as wide as it is drawn, and no font's space counts for more than Arial's in the
-gap that parts; and in the laid-out text: the narrower of the two widths pypdf 6 and pypdf 7 work out for that space parts
-two pieces, the place moves on behind every string shown, more than half a space parts two text objects of a line, letter
-spacing, told by what a whole row of single signs shares, parts nothing, and Q gives back the spacing q saved. A blank before
-a colon, a semicolon, a comma or a closing bracket says nothing, and words that no page holds as they are written are sought
-in two more ways (`_ways`): with no blank beside a slash, a dash or a point between two digits, and with one on each side of
-it, '12 / 14 / 2026' - or a passage the API cited), never starting or ending inside a word or a number.
+gap that parts (in the plain text for the page's own upright text alone); in the plain text a number that a line's end breaks
+behind its dash is one; and in the laid-out text: the narrower of the two widths pypdf 6 and pypdf 7 work out for that space
+parts two pieces, the place moves on behind every string shown, more than half a space parts two text objects of a line,
+letter spacing parts nothing and two numbers that meet stay apart (`_letter_spacing`: a gap beside a digit is letter spacing
+only in a run of single signs, where three such gaps of the line are alike and it is no wider than they are), and Q gives back
+the spacing q saved. A blank beside a colon, or before a semicolon, a comma or a closing bracket, says nothing, and words that
+no page holds as they are written are sought in four more ways (`_ways`): with no blank beside a slash, a dash or a point
+between two digits, with one behind it, one before it, and one on each side of it, '12 / 14 / 2026' - or a passage the API
+cited), never starting or ending inside a word or a number.
 Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed (no citations: the API renders each page, so Form
 XObject headers and footers, rotated and scanned pages and filled form fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
 whether it is this encounter's; its guard (`dates.check_view`): a real date, its words in the document's text or the page
