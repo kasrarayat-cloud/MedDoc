@@ -233,50 +233,62 @@ def _numbers_meet(strings, rows) -> tuple:
     turn they are shown, and a browser shows what floats to the right before the line's own text: 'Page 1' at the right
     and '2/14/2026' at the left read 'Page 12/14/2026' there.
 
-    But programs space out the letters of a heading, a label or a date, and show each sign by itself. Between two signs
-    that one text object shows so, or two objects of one string each, as jsPDF writes them, pypdf's own reading stands.
-    So it does before a sign shown by itself, where the one before it is another, or a longer string of the same text
-    object (cairo joins the first sign of a spaced date to the words before it), and the gap is as wide as two between
-    letters on one line, anywhere on the page: within _LIKE, or up to a tenth of the type's size narrower, as a font
-    draws the two signs of an 11 closer. And a number right beside signs spaced so, as far off as they are from each
-    other, goes on with them."""
+    But programs space out the letters of a heading, a label or a date, and show each sign by itself: pypdf's own
+    reading stands before such a sign, whatever the gap, behind any string of its own text object (cairo joins the first
+    sign of a spaced day to the words before it) and between two objects of one sign each, as jsPDF writes them. So it
+    does between single signs of other objects, where the gap is as wide as two between letters on one line, anywhere on
+    the page: within _LIKE, or up to a tenth of the type's size narrower, as a font draws the two signs of an 11 closer.
+    And a number right beside signs spaced so, as far off as they are from each other, goes on with them. How two strings
+    stand that are turned against each other, as the signs of a round stamp are, nobody can tell: left to pypdf too."""
+    def turned(last, shown) -> bool:
+        (along, up), (was, rose) = shown.transform[:2], last.transform[:2]
+        return abs(along * rose - up * was) > .02 * math.hypot(along, up) * math.hypot(was, rose)
+
     def room(last, shown) -> float:  # from the end of one to the start of the next, in the type's size
         size = shown.font_size * shown.Tz * shown.transform[0] / 100
-        return (shown.tx - last.displaced_tx) / size if size and last.known else 0
+        return (shown.tx - last.displaced_tx) / size if size and last.known and not turned(last, shown) else 0
 
     def raised(last, shown) -> bool:  # or lowered, by more than a tenth of the type's size, across a line that may slant
         along, up = shown.transform[:2]
         off = along * (shown.ty - last.ty) - up * (shown.tx - last.tx)
-        return abs(off) > .1 * shown.font_height * math.hypot(along, up)
+        return abs(off) > .1 * shown.font_height * math.hypot(along, up) and not turned(last, shown)
+
+    def digits(last, shown) -> int:
+        return last.text.strip()[-1:].isdigit() + shown.text.strip()[:1].isdigit()
+
+    def spaced(last, shown) -> bool:  # as programs space out letters
+        if len(shown.text.strip()) > 1 or shown.thing != last.thing and len(last.text.strip()) > 1:
+            return False
+        if shown.thing == last.thing or many[last.thing] == many[shown.thing] == 1:
+            return True
+        gap = room(last, shown)
+        return bisect.bisect_left(words, gap - _LIKE) < bisect.bisect_right(words, gap + .1)
 
     many = collections.Counter(shown.thing for shown in strings)
     words = []  # the gaps between letters that two on a line share
     for row in rows:
-        for last, shown in zip(row, row[1:]):
-            before, behind = last.text.strip(), shown.text.strip()
-            shown.gap, shown.one = room(last, shown), last.thing == shown.thing
-            shown.digits = before[-1:].isdigit() + behind[:1].isdigit()
-            shown.run = len(before) == len(behind) == 1 and (shown.one or many[last.thing] == many[shown.thing] == 1)
-            shown.single = len(behind) == 1 and (shown.one or len(before) == 1)
-        gaps = sorted(shown.gap for shown in row[1:] if shown.run and not shown.digits)
+        gaps = sorted(room(last, shown) for last, shown in zip(row, row[1:]) if not digits(last, shown) and (
+            len(last.text.strip()) == len(shown.text.strip()) == 1) and (
+            shown.thing == last.thing or many[last.thing] == many[shown.thing] == 1))
         words += [gap for gap, more in zip(gaps, gaps[1:]) if more - gap <= _LIKE]
     words.sort()
     meets, late = {}, set()  # late: the first digits of a number that the page shows after the rest of it
     for row in rows:
-        for shown in row[1:]:
-            shown.spaced = shown.run or shown.single and (
-                bisect.bisect_left(words, shown.gap - _LIKE) < bisect.bisect_right(words, shown.gap + .1))
-        for at, shown in enumerate(row):
-            if at and shown.digits == 2:
-                last, near = row[at - 1], [by.gap for by in row[max(at - 1, 1):at + 2] if by.spaced and by.one]
-                if raised(last, shown) or not shown.spaced and (
-                        shown.gap <= -.5 or shown.gap > .07 and all(abs(shown.gap - gap) > .02 for gap in near)):
-                    meets[shown.turn] = shown.raw
-                elif shown.turn < last.turn:
+        for at in range(1, len(row)):
+            last, shown = row[at - 1:at + 1]
+            if digits(last, shown) == 2:
+                gap = room(last, shown)
+                near = [room(*two) for two in zip(row[max(at - 2, 0):at + 1], row[max(at - 1, 1):at + 2])
+                        if two[0].thing == two[1].thing and spaced(*two)]
+                if raised(last, shown) or not spaced(last, shown) and (
+                        gap <= -.5 or gap > .07 and all(abs(gap - beside) > .02 for beside in near)):
+                    meets[shown.turn] = shown.value
+                elif shown.turn < last.turn and gap <= .07:
                     late.add(last.turn)
     level = [shown for shown in strings if shown.text and not shown.rotated]
-    return meets, {shown.turn: shown.raw for last, shown in zip(level, level[1:]) if shown.turn not in late and (
-        last.text[-1].isdigit() and shown.text[0].isdigit() and (shown.tx < last.tx or raised(last, shown)))}
+    return meets, {shown.turn: shown.value for last, shown in zip(level, level[1:]) if shown.turn not in late and (
+        last.text[-1].isdigit() and shown.text[0].isdigit() and (shown.tx < last.tx or raised(last, shown)) and
+        not turned(last, shown))}
 
 
 def _layout_text(page) -> tuple:
@@ -291,7 +303,8 @@ def _layout_text(page) -> tuple:
     the widths up by the code, finds none, and counts every sign as wide as a full one.
 
     And Q gives back what q saved. pypdf gives back the matrix and the font alone, so a heading's letter spacing stayed
-    on for all that came after it, and moved the end of every piece there.
+    on for all that came after it, and moved the end of every piece there; and the rise of a raised sign that ends a
+    paragraph, as ReportLab writes it.
 
     Which numbers meet is judged when the whole page is read, line by line: a program may show a line's parts in any
     turn. pypdf then lays the lines out by the count of their signs. A digit with a blank before it stands there as one
@@ -323,11 +336,11 @@ def _layout_text(page) -> tuple:
             self.kept = []  # what q saves beside the matrix and the font, of each one that is open
 
         def add_q(self):
-            self.kept.append((self.Tc, self.Tw, self.Tz, self.TL))
+            self.kept.append((self.Tc, self.Tw, self.Tz, self.TL, self.Ts))
             return super().add_q()
 
         def remove_q(self):
-            self.Tc, self.Tw, self.Tz, self.TL = self.kept.pop()
+            self.Tc, self.Tw, self.Tz, self.TL, self.Ts = self.kept.pop()
             return super().remove_q()
 
         def text_state_params(self, value=''):
@@ -341,7 +354,7 @@ def _layout_text(page) -> tuple:
             shown.known = all(shown.font is not font for font in unmeasured)
             self.way = shown.displacement_matrix() if shown.known else None
             if value != '':  # pypdf asks once with no string before each array
-                shown.thing, shown.turn, shown.raw = ended[0], len(strings), value  # as _numbers_meet asks for them
+                shown.thing, shown.turn = ended[0], len(strings)  # as _numbers_meet asks for them
                 strings.append(shown)
             return shown
 

@@ -242,6 +242,13 @@ class TextReadTests(SimpleTestCase):
         self.assertEqual(said(b'(DO) Tj ET q 1 0 0 1 84 700 cm BT /F1 10 Tf (S 12/14/2026) Tj ET Q BT')[0]['layout'][0].split(), ['DOS', '12/14/2026'])
         # one level of the library's stack however many strings follow each other: each level is gone through for every string
         self.assertTrue(said(b'(1) Tj ' * 12000, seconds=20)[0]['ok'])
+        # and no more than thirty facts of each: past those Python keeps their names for every string anew, and a page of
+        # 450,000 single signs ran out of the child's memory, its laid-out text with it
+        from pypdf import PdfReader
+        kept, meet = [], dates._numbers_meet
+        with mock.patch.object(dates, '_numbers_meet', lambda strings, rows: (meet(strings, rows), kept.extend(strings))[0]):
+            dates._layout_text(PdfReader(io.BytesIO(said(b'(12) Tj 14 0 Td (1) Tj 9 0 Td (2) Tj')[1])).pages[0])
+        self.assertEqual((len(kept), max(len(vars(string)) for string in kept) <= 30), (3, True))
 
     def test_what_q_saves_Q_gives_back(self):
         # R53-2: a heading spaced out between q and Q, as reportlab's saveState writes it. pypdf gave back the matrix and
@@ -255,6 +262,16 @@ class TextReadTests(SimpleTestCase):
                 self.assertEqual([line.split() for line in dates.pdf_texts(data)['layout'][0].split('\n')],
                                  [['Clinic'], ['Exam', 'room', room, '2/14/2026'], ['Seen', 'by', 'a', 'doctor']])
                 self.assertEqual([self.held(date, data) for date in (room + '2/14/2026', '2/14/2026')], [False, True])
+        # and the rise: ReportLab ends a paragraph on a raised sign with it on, and a later date's own mark, raised as
+        # much in smaller type, stood as high as its date
+        data = corpus.one_page(
+            b'q BT /F1 10 Tf 1 0 0 1 72 740 Tm (27 kg/m) Tj /F1 8 Tf 5 Ts (2) Tj ET Q q BT /F1 9 Tf 1 0 0 1 72 700 Tm '
+            b'(Seen 12/14/2026) Tj /F1 7 Tf 4.5 Ts (1) Tj ET Q', self.even)
+        self.assertEqual([self.held(date, data) for date in ('12/14/2026', '12/14/20261')], [True, False])
+        data = corpus.one_page(  # one set before q is on again behind Q
+            b'BT /F1 9 Tf 1 0 0 1 72 700 Tm (Seen 12/14/2026) Tj 4.5 Ts ET q BT 0 Ts /F1 9 Tf 1 0 0 1 72 640 Tm (Knee) Tj ET Q '
+            b'BT /F1 7 Tf 1 0 0 1 153 700 Tm (1) Tj ET', self.even)
+        self.assertEqual([self.held(date, data) for date in ('12/14/2026', '12/14/20261')], [True, False])
 
     def test_a_font_with_a_code_table_of_its_own_is_not_measured(self):
         # R53-2: a PDF's built-in Japanese font: its codes are not the numbers its widths are listed by, so pypdf counts
@@ -408,6 +425,10 @@ class TextReadTests(SimpleTestCase):
         self.assertEqual(laid(self.signs('See', 72, 2.9, 760), self.signs('See', 72, 1, 640), *cells(2.9))[1:4], one)
         self.assertEqual(laid(self.signs('See', 300, 2, 640), [(66, ' 1'), (72, 'Knee', 600)], [(80, '2 '), (120, 'Feb 2026')])[:3], one)
         self.assertEqual(laid(self.signs('4/7/25', 300, 2, 640), *cells(2))[:4], two)  # nor do gaps beside digits
+        self.assertEqual(laid([(300, 'Knee', 640), (326, 'L', 640), (350, 'Hip', 640), (370, 'R', 640)], *cells(2))[:4], two)  # nor behind words
+        for row in ([(300, '4 ', 640), (314, 'L', 640), (330, '4 ', 640), (344, 'R', 640)],  # nor where a blank goes with the digit
+                    [(300, 'L', 640), (308, ' 4', 640), (330, 'R', 640), (338, ' 4', 640)]):
+            self.assertEqual(laid(row, *cells(2))[:4], two)
         # and letters each in an object that shows others too tell nothing: cells
         cell = lambda x, sign, *more: [(x, sign, 640), *more]
         self.assertEqual(laid(cell(300, 'L', (300, 'Knee', 600)), cell(308, 'R'), cell(316, 'L'), *cells(2))[:4], two)
@@ -416,13 +437,14 @@ class TextReadTests(SimpleTestCase):
         # they tell of two single signs in any two text objects: a digit in bold among spaced letters
         data = self.page_of(self.signs('Seen 5/17/202', 72, 2), [(175.6, '6'), (300, 'Knee')])
         self.assertEqual(self.words_of(data)[1], ['Seen', '5/17/2026', 'Knee'])
-        # and of a single sign behind a longer string of its own object: cairo puts a spaced day's first digit there
-        for rest in (self.signs('9 October 2026', 122, 2), [(122, '9'), *self.signs('October 2026', 66, 2, 688)]):
+        # a single sign behind a longer string of its own object too: cairo puts a spaced day's first digit there, and
+        # nothing else on the page may be spaced
+        for rest in (self.signs('9 October 2026', 122, 1), [(121, '9'), *self.signs('October 2026', 66, 2, 688)], [(121, '9'), (133, 'October 2026')]):
             data = self.page_of([(66, 'Seen on 1'), *rest])
             self.assertEqual([self.held(words, data) for words in ('19 October 2026', '9 October 2026')], [True, False])
         visit = [(72, 'Visit 3'), (116, '4'), (150, 'Knee')]
-        self.assertEqual(laid(visit)[:3], ['Visit', '3', '4'])  # but not where the page spaces no letters so
-        data = self.page_of(self.signs('See', 300, 2, 640), visit[:1], visit[1:])  # nor behind one of another object
+        self.assertEqual(self.words_of(self.page_of(visit)), self.as_pypdf_reads(self.page_of(visit)))
+        data = self.page_of(self.signs('See', 300, 2, 640), visit[:1], visit[1:])  # but not behind one of another object
         self.assertEqual([self.held(words, data) for words in ('Visit 3 4', 'Visit 34')], [True, False])
         # of no longer string at all
         self.assertEqual(laid(self.signs('See', 300, 2, 640), [(72, '1'), (80, '2/14/2026')])[:2], ['1', '2/14/2026'])
@@ -465,6 +487,38 @@ class TextReadTests(SimpleTestCase):
                 with self.subTest(degrees=degrees, shown=shown):
                     self.assertEqual([self.held(each, line(*shown)) for each in (words, wrong)], [True, False])
 
+    def test_a_date_on_a_curve_reads_as_pypdf_reads_it(self):
+        # R53-2: each sign of a round stamp is turned against the one before it, and how the two stand nobody can tell
+        def ring(words, start, size, each):  # clockwise on a circle of 40, from ``start`` degrees on, 6 to a sign
+            for at in range(0, len(words), size):
+                turn = math.radians(start) + at * 6 / 40
+                yield b'BT /F1 10 Tf ' * (each or not at) + b'%.4f %.4f %.4f %.4f %.3f %.3f Tm (%s) Tj ' % (
+                    math.cos(turn), -math.sin(turn), math.sin(turn), math.cos(turn), 200 + 40 * math.sin(turn),
+                    600 + 40 * math.cos(turn), words[at:at + size].encode()) + b'ET ' * (each or at + size >= len(words))
+        for start, size, each in itertools.product((-80, -30, 20, 100, 190), (1, 2), (True, False)):
+            for words, date in (('RECEIVED 14 Feb 2026', '14 Feb 2026'), ('SEEN 12/14/2026 DR HALE', '12/14/2026')):
+                with self.subTest(start=start, size=size, each=each, words=words):
+                    data = corpus.one_page(b''.join(ring(words, start, size, each)), self.even)
+                    self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+                    self.assertTrue((start, size) != (-30, 1) or self.held(date, data))
+        # all around: the date crosses the left end, and what stands level before it is a number at the right end
+        data = corpus.one_page(b''.join(ring('1SEEN BY DR HALE FOR 14 Feb 2026', 84, 1, False)), self.even)
+        self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+
+    def test_two_strings_turned_by_more_than_a_degree_are_left_as_pypdf_reads_them(self):
+        # R53-2: a scan's words lie a little unlike each other, and a sign on a curve more; however large the type is drawn
+        def two(turn, scale):
+            along, up = math.cos(math.radians(turn)) * scale, math.sin(math.radians(turn)) * scale
+            return corpus.one_page(b'BT /F1 %g Tf %g 0 0 %g 72 700 Tm (1) Tj %.6f %.6f %.6f %.6f 80 700 Tm (2/14/2026) Tj ET' % (
+                10 / scale, scale, scale, along, up, -up, along), self.even)
+        for turn, scale in itertools.product((-.8, -.4, .4, .8), (.1, 1, 10)):
+            with self.subTest(turn=turn, scale=scale):
+                self.assertEqual([self.held(date, two(turn, scale)) for date in ('2/14/2026', '12/14/2026')], [True, False])
+        for turn, scale in itertools.product((-5, -2, 2, 5), (.1, 1, 10)):
+            with self.subTest(turn=turn, scale=scale):
+                self.assertEqual(self.words_of(two(turn, scale)), self.as_pypdf_reads(two(turn, scale)))
+                self.assertEqual(self.words_of(two(turn, scale))[1], ['12/14/2026'])
+
     def test_a_number_shown_first_that_does_not_stand_first(self):
         # R53-2: a browser shows what floats to the right before the line's own text, and a title before the small line
         # close under it: the plain text joined the last digit of the one to the first of the other
@@ -474,7 +528,7 @@ class TextReadTests(SimpleTestCase):
                 with self.subTest(objects):
                     data = self.page_of(*objects)
                     self.assertEqual([self.held(words, data) for words in ('2/14/2026', '12/14/2026')], [True, False])
-        data = self.page_of([(72, 'Visit 1', 705)], [(114, '2/14/2026')], [(72, 'Date')])  # two lines, laid out
+        data = self.page_of([(72, 'Date')], [(72, 'Visit 1', 705)], [(114, '2/14/2026')])  # two lines, laid out
         self.assertEqual([self.held(words, data) for words in ('2/14/2026', '12/14/2026')], [True, False])
         # the plain text alone: laid out, a year shown after them stands behind its own day
         data = self.page_of([(72, '12/14/')], [(400, 'Page 1')], [(108, '2026'), (134, '3 cm')])
@@ -486,8 +540,13 @@ class TextReadTests(SimpleTestCase):
         data = corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 300 700 Tm (Seen) Tj 0 1 -1 0 72 400 Tm (12/1) Tj 0 1 -1 0 72 424 Tm (4/2026) Tj ET', self.even)
         self.assertTrue(self.held('12/14/2026', data))
         # but a date's own first digit that is shown last, at its place, is a part of it
-        data = self.page_of([(72, 'Seen')], [(108, '2/14/2026')], [(102, '1')])
-        self.assertEqual([self.held(words, data) for words in ('12/14/2026', '2/14/2026')], [True, False])
+        for gap in (0, .5):
+            data = self.page_of([(72, 'Seen')], [(108, '2/14/2026')], [(102 - gap, '1')])
+            self.assertEqual([self.held(words, data) for words in ('12/14/2026', '2/14/2026')], [True, False])
+        # but not one that stands behind the date, shown first in the same text object
+        for gap in (1, 4, 30):
+            data = self.page_of([(126 + gap, '1'), (72, '2/14/2026')])
+            self.assertEqual([self.held(words, data) for words in ('2/14/2026', '12/14/2026')], [True, False])
         # and one that is shown first and goes on in the next string is none of those
         data = self.page_of([(400, 'Page 1')], [(72, '1'), (78, '2/14/2026')])
         self.assertEqual(self.words_of(data)[1], ['Page', '1', '12/14/2026'])
@@ -509,6 +568,20 @@ class TextReadTests(SimpleTestCase):
         # a date each of whose signs is an object of its own: what stands beside it there is one string, a cell
         data = self.page_of([(72, 'Room 3')], *([sign] for sign in self.signs('12/14/2026', 110, 2)))
         self.assertEqual(self.words_of(data)[1], ['Room', '3', '12/14/2026'])
+
+    def test_no_more_of_a_line_is_gone_through_than_stands_beside_two_digits(self):
+        # R53-2: one of 100,000 digits took 42 seconds of the 45 that a whole file has, when the rest of it was copied for each
+        from pypdf import PdfReader
+        taken, meet = [], dates._numbers_meet
+
+        class Line(list):
+            def __getitem__(self, key):
+                part = super().__getitem__(key)
+                taken.append(len(part) if isinstance(key, slice) else 1)
+                return part
+        with mock.patch.object(dates, '_numbers_meet', lambda strings, rows: meet(strings, [Line(row) for row in rows])):
+            dates._layout_text(PdfReader(io.BytesIO(self.page_of(self.signs('12' * 400, 72, 1)))).pages[0])
+        self.assertTrue(800 < sum(taken) < 20 * 800, sum(taken))
 
     def test_a_line_is_judged_from_left_to_right_and_the_plain_text_by_what_is_shown(self):
         # R53-2: a program shows a line's parts in any turn, a browser a header's left and right part first

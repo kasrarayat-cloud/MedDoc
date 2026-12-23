@@ -1131,13 +1131,16 @@ document's text (the PDF's own text, plain and laid out, read by pypdf in a boun
 apart, and together, as the page draws them, for pypdf 7 alone may make of them a date the note never states: every move of
 the text position is compared with the last one at once, and 200 thousandths of the type's size part two pieces in a font
 that gives no width for its space, both as pypdf 6 read (release 5.2, R52-6). Release 5.3 (R53-2) adds: in both, two numbers
-that meet on a line stay two, one blank between them, where they stand more than .07 of the type's size apart or are drawn
-over each other (`_numbers_meet`), but letter spacing stays as pypdf reads it - told by a text object that shows single
-signs alone, or by the page's other gaps between letters, or the line's beside digits - and so does what follows a string in
-a font whose widths pypdf cannot tell; and a space drawn in a font of two-byte codes that gives no width for it counts as
-wide as it is drawn. In the laid-out text the place moves on behind every string shown, and Q gives back the spacing q
-saved. Finer partings, joins and looser ways of looking for the words were tried and given up: each read an ordinary page
-wrong. A blank beside a colon, or before a semicolon, a comma or a closing bracket, says nothing - or
+that meet on a line stay two, one blank between them, where they stand more than .07 of the type's size apart, are drawn
+over each other by half of it or more, or stand at two heights, measured across the line, which may slant (`_numbers_meet`);
+but letter spacing stays as pypdf reads it: before a single sign, behind any string of its own text object, between two
+objects of one sign each, and where the gap is as wide as two between letters on one line, anywhere on the page. So do
+strings turned against each other, as the signs of a round stamp are; nor is a gap judged behind a string in a font whose
+widths pypdf cannot tell. In the plain text two numbers are parted, too, that the page shows one after the other and that do
+not stand so. A space drawn in a font of two-byte codes that gives no width for it counts as wide as it is drawn. In the
+laid-out text the place moves on behind every string shown, and Q gives back the spacing and the text rise q saved. Finer
+partings, joins and looser ways of looking for the words were tried and given up: each read an ordinary page wrong. A blank
+beside a colon, or before a semicolon, a comma or a closing bracket, says nothing - or
 a passage the API cited), never starting or ending inside a word or a number.
 Read B (`dates.DATE_VIEWER`) - the same PDF as a person sees it printed (no citations: the API renders each page, so Form
 XObject headers and footers, rotated and scanned pages and filled form fields are seen), asked for the date, the words beside it, which page and where on it, the event the date belongs to and
