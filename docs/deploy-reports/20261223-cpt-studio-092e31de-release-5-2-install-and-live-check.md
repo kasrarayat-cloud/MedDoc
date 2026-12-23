@@ -140,8 +140,8 @@ no 5xx from the new web in its first hour, from S3, to any request but /health/ 
   line are put in columns by the page's mean width of a sign, so a row's number and the date beside it can still meet. They did not hold
   the release back: the fonts are uncommon, two separate AI reads must give a bulk date alike, release 5.1 reads the same pages no
   better (44 wrong dates accepted on 1,162 printed pages, 43 now), and two published faults would have stayed on live meanwhile. Where such
-  a text makes the check refuse a right date, a third AI read settles it. The change that was to cure them (release 5.3, pull request #1606)
-  is withdrawn by the owner's decision of 2026-12-23: the agents take care of the date of service, and no more rules are written for it
+  a text makes the check refuse a right date, a third AI read is asked, and settles it when it is sure. The change that was to cure them
+  (release 5.3, pull request #1606) is withdrawn by the owner's decision of 2026-12-23: the agents take care of the date of service, and no more rules are written for it
   (docs/foundation/rulings/2026-12-23-cpt-studio-date-of-service-by-agents.md).
 - **A disk at 92% when the window opened,** which the health check of this host blocks. The lead's own finished test copies, 7.0 GB of
   made-up documents, went through the approved shredder first, their logs kept; 90% at 01:48:14Z, before the image. The comparison and the

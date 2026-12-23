@@ -11,8 +11,9 @@ the words an agent quotes stand in the PDF, or it named their page and place.
 
 **DOS-2. A right quote that this check refuses is not a fault to repair with rules.** It happens where a PDF's text runs two cells of a
 table into one, "1" and "2/14/2026" into "12/14/2026", or cuts a date in two. The third read is asked then, and a sure answer that sides with one
-of the first two settles the date with no person. The cost is one more AI read. A wrong date still needs both of the first reads to
-make the same mistake. If such a fault ever matters, an agent's read or a better instruction cures it.
+of the first two settles the date with no person. The cost is one more AI read. A wrong date still needs two of the
+reads to make the same mistake: the first two, or the third and one of them. If such a fault ever matters, an agent's read or a better
+instruction cures it.
 
 **DOS-3. Release 5.3 is withdrawn.** Pull request #1606 was closed unmerged on 2026-12-23 at 15:20:34 UTC. Nothing of it was installed and nothing is
 declared: live stays release 5.2, `092e31de84f3`. Its branch, `fix/cpt-pdf-holes-20261222` at `e3921e8156ee`, stays on GitHub as the record
