@@ -1055,17 +1055,22 @@ SHOW_TEXT = (b'Tj', b"'", b'"', b'TJ')
 PAINTS = (b'S', b's', b'f', b'F', b'f*', b'B', b'B*', b'b', b'b*')
 PATH_ENDS = PAINTS + (b'n',)  # what ends a path - and sets the clip a W or W* asked for
 PATH_NUMBERS = {b'm': 2, b'l': 2, b'c': 6, b'v': 4, b'y': 4, b're': 4}  # numbers each path construction operator takes
-OPERANDS = {**PATH_NUMBERS, b'cm': 6, b'Tr': 1, b'Tf': 2, b'gs': 1, b'Do': 1}  # what the followed operators take: one
+OPERANDS = {**PATH_NUMBERS, b'cm': 6, b'gs': 1, b'Do': 1, b'Tr': 1, b'Tf': 2, b'Td': 2, b'TD': 2, b'Tm': 6, b'Tj': 1,
+            b'TJ': 1, b"'": 1, b'"': 3}  # what the followed operators take, and those that place and show text: one
 # given more is read by viewers from its last operands and by pypdf from its first, so the page is unread (R53-1)
 # an inline image's end, and the two marks of the next one after it: all three inside one's data and pypdf passed over
 # its end - where nothing, or no white space, stands before it - and took what the page paints after it for its data
 SWALLOWED = tuple(re.compile(mark + rb'[\x00\t\n\x0c\r ' + more + rb']') for mark, more in
-                  ((rb'EI', rb''), (rb'BI', rb'/'), (rb'ID', rb'')))
+                  ((rb'EI', rb'/\[(<%'), (rb'BI', rb'/'), (rb'ID', rb'')))
 # What pypdf says in its log and nowhere else (_Heard), as its pinned version words it - a test reads the words in its
-# source: that it passed over a part of the file's cross-references it could not read, and so may take an older state of
-# the file for the whole; and that it took a number it could not read for 0
-PASSED_OVER = ('in Xref table invalid', 'Invalid xref subsection header', 'in the trailer is not an integer')
+# source: that it passed over a part of the file's cross-references it could not read, or found another object where they
+# say one lies, and took the first of its states in the file, the oldest; that it left out the rest of a dictionary; that
+# it took a number it could not read for 0; and that it went through the whole file for its objects by itself
+PASSED_OVER = ('in Xref table invalid', 'in the trailer is not an integer', 'Previous trailer cannot be read',
+               'some object may be missing', 'ref repaired')
+CUT_SHORT = '%(exception)s'
 MISREAD = ('invalid; use 0 instead', 'invalid; use 0.0 instead')
+REBUILT = 'parsing for Object Streams'
 HIDDEN_MODES = (3, 7)  # text render modes that paint nothing
 COORDINATE_LIMIT = 1e7  # a page box coordinate beyond this is not a page
 # A clip is followed as its bounding box in default user space - the box of its points through the matrix (a rectangle's
@@ -1128,8 +1133,8 @@ def facts(data, *, seconds=SECONDS, memory_bytes=MEMORY_BYTES, wait_seconds=None
 
 def _check(data: bytes, soft_seconds: float) -> dict:
     """In the bounded child: the check's answer (facts), pypdf's log and warnings silenced - its child loggers too
-    (dates._read_pdf's REFUTE-2), two of its modules heard first (_Heard) - and every error but MemoryError answered by
-    its class name alone."""
+    (dates._read_pdf's REFUTE-2), three of its modules heard first (_Heard) - and every error but MemoryError answered
+    by its class name alone."""
     import warnings
 
     warnings.simplefilter('ignore')
@@ -1139,10 +1144,10 @@ def _check(data: bytes, soft_seconds: float) -> dict:
         if name.startswith('pypdf.'):
             logging.getLogger(name).disabled = True
     from pypdf import _reader
-    from pypdf.generic import _base
+    from pypdf.generic import _base, _data_structures as _parts
 
     heard, held = _Heard(), _reader.logger_warning
-    _reader.logger_warning = _base.logger_warning = heard  # the bounded child reads one file, in one thread
+    _reader.logger_warning = _base.logger_warning = _parts.logger_warning = heard  # one file, in one thread
     try:
         return _read(data, time.monotonic() + soft_seconds, heard)
     except MemoryError:
@@ -1150,21 +1155,26 @@ def _check(data: bytes, soft_seconds: float) -> dict:
     except Exception as exc:  # noqa: BLE001 - its class only: the file is not read here, never guessed
         return {'ok': False, 'error': UNREADABLE, 'kind': type(exc).__name__}
     finally:
-        _reader.logger_warning = _base.logger_warning = held
+        _reader.logger_warning = _base.logger_warning = _parts.logger_warning = held
 
 
 class _Heard:
-    """What pypdf tells its log alone, kept as two facts: ``passed_over``, a part of the cross-references it could not
-    read and left out, and ``misread``, a number it took for 0 (PASSED_OVER, MISREAD; release 5.3, R53-1). It stands in
-    for pypdf's logger_warning, so nothing is written. Only the fixed words of a message are looked at, never what they
-    are filled with: that can quote the file."""
+    """What pypdf tells its log alone, kept as four facts: ``passed_over``, a part of the cross-references it could not
+    read and left out, or an object that lies elsewhere; ``cut_short``, a dictionary it gave up part of the way;
+    ``misread``, a number it took for 0; and ``rebuilt``, cross-references it worked out by itself (PASSED_OVER, CUT_SHORT,
+    MISREAD, REBUILT; release 5.3, R53-1). It stands in for pypdf's logger_warning, so nothing is written. Only the fixed
+    words of a message are looked at, never what they are filled with, which can quote the file - but for whether a
+    misread number holds a digit at all: a lone '.' or '-' is 0 to other readers too."""
 
     def __init__(self):
-        self.passed_over = self.misread = False
+        self.passed_over = self.cut_short = self.misread = self.rebuilt = False
 
-    def __call__(self, message, **_filled):
+    def __call__(self, message, **filled):
         self.passed_over = self.passed_over or any(words in message for words in PASSED_OVER)
-        self.misread = self.misread or any(words in message for words in MISREAD)
+        self.cut_short = self.cut_short or message == CUT_SHORT
+        self.rebuilt = self.rebuilt or message == REBUILT
+        if any(words in message for words in MISREAD):
+            self.misread = self.misread or any(map(str.isdigit, str(filled.get('value'))))
 
 
 def _read(data: bytes, deadline: float, heard: Optional[_Heard] = None) -> dict:
@@ -1181,11 +1191,13 @@ def _read(data: bytes, deadline: float, heard: Optional[_Heard] = None) -> dict:
         if not opened:
             return {'ok': False, 'error': ENCRYPTED}
     total = len(reader.pages)
-    if lost:  # the page tree needed one of them: a page of the file may be missing from it
-        return {'ok': False, 'error': UNREADABLE, 'kind': 'LostObject'}
-    if heard.passed_over:  # an update of the file may be in what was left out: other readers show it (R53-1)
-        return {'ok': False, 'error': UNREADABLE, 'kind': 'PassedOver'}
+    tree = _resolve(reader.root_object.get('/Pages'))
+    counted = _real(_resolve(tree.get('/Count'))) if isinstance(tree, dict) else None
+    if lost or (counted or 0) > total:  # the page tree needed one of them, or counts pages that were not found (R53-1):
+        return {'ok': False, 'error': UNREADABLE, 'kind': 'LostObject'}  # a page of the file may be missing from it
     fields, xfa = _form(reader)
+    if heard.cut_short:  # a page, or what one of them shows, may be in what was left out (R53-1)
+        return {'ok': False, 'error': UNREADABLE, 'kind': 'CutShort'}
     found, late = [], False
     for index in range(min(total, MAX_PAGES)):
         number_ = index + 1
@@ -1204,7 +1216,19 @@ def _read(data: bytes, deadline: float, heard: Optional[_Heard] = None) -> dict:
             raise
         except Exception:  # noqa: BLE001 - this page is unread; the others are still read
             found.append({'n': number_, 'read': False})
+    if _older(reader, data, heard):  # asked last: an object is searched for as a page asks for it
+        return {'ok': False, 'error': UNREADABLE, 'kind': 'PassedOver'}
     return {'ok': True, 'pages': int(total), 'fields': fields, 'xfa': xfa, 'page': found, 'late': late}
+
+
+def _older(reader, data: bytes, heard: _Heard) -> bool:
+    """Whether what was read may be an older state of the file than other readers show (release 5.3, R53-1): an update, a
+    scan over a typed page, may lie in the cross-references pypdf passed over - in a file with one section of them there
+    is no other state -; and where pypdf had to work the cross-references out by itself, an object in an object stream
+    comes before a newer one of its number that stands alone."""
+    if heard.passed_over and (data.count(b'startxref') > 1 or b'/XRefStm' in data):
+        return True
+    return heard.rebuilt and not reader.xref.get(0, {}).keys().isdisjoint(reader.xref_objStm)
 
 
 def _lost(reader) -> set:
@@ -1347,7 +1371,9 @@ def _page(page, number_: int, deadline: float, heard: _Heard) -> dict:
     """One page's facts: its text counted by plain extract_text (non-space characters), and what the visitor saw. A page
     whose /Contents, or a part of it, is there but is no stream (one damaged in its dictionary) is unread: from its
     version 7.2.0 pypdf reads it as an empty page, where other readers still show it (R52-5). So is one whose resources
-    are named and are not found: pypdf reads no text of it (R53-1)."""
+    are named and are not found: pypdf reads no text of it. And so is one for which pypdf gave a dictionary up part of the
+    way, and every page after it: pypdf reads an object once. An annotation's own does not count: it holds no page
+    (R53-1)."""
     from pypdf.generic import StreamObject
 
     contents = _resolve(page.get('/Contents'))
@@ -1363,8 +1389,12 @@ def _page(page, number_: int, deadline: float, heard: _Heard) -> dict:
     text = page.extract_text(visitor_operand_before=visitor.before, visitor_operand_after=visitor.after)
     if not visitor.calls:
         visitor.walk(page)  # pypdf reads nothing of a page with no resources: its images and paths are still seen
+    if heard.cut_short:
+        return {'n': number_, 'read': False}
     chars = sum(1 for character in text if not character.isspace()) if isinstance(text, str) else 0
-    return visitor.facts(number_, chars, _widgets(page))
+    widgets = _widgets(page)
+    heard.cut_short = False
+    return visitor.facts(number_, chars, widgets)
 
 
 class _State(NamedTuple):
@@ -1508,6 +1538,8 @@ class _Visitor:
     def _operation(self, operator, operands, tm):
         if operator in OPERANDS and isinstance(operands, list) and len(operands) > OPERANDS[operator]:
             self.broken = True
+        elif b'\x00' in operator:  # white space to other readers, a part of the operator to pypdf (R53-1)
+            self.broken = True
         elif operator == b'q':
             if len(self.saved) >= STACK_DEPTH:
                 self.broken = True
@@ -1523,8 +1555,8 @@ class _Visitor:
             if product is not None:  # one that cannot be followed is left out (pypdf's own extractor resets instead)
                 self.state = self.state._replace(matrix=product)
         elif operator == b'Tr':
-            given = operands[0] if isinstance(operands, list) and operands else None
-            if type(given) is not bool and isinstance(given, int) and 0 <= given <= 7:
+            given = _real(operands[0]) if isinstance(operands, list) and operands else None
+            if given is not None and 0 <= given <= 7:
                 self.state = self.state._replace(mode=int(given))
         elif operator == b'Tf':
             self.state = self.state._replace(width=self._code_width(operands))
@@ -1754,7 +1786,8 @@ class _Visitor:
         written at its full size and clipped to its crop) - more than it shows under a clip that is not an upright
         rectangle, which is the safe side: it may cover and hide where it does not show, never the other way."""
         clip = self.state.clip
-        if self.box is None:
+        if self.box is None:  # a picture on a page of no known size: it may fill it (R53-1)
+            self.broken = True
             return
         a, b, c, d, e, f = self.state.matrix
         xs, ys = (e, e + a, e + c, e + a + c), (f, f + b, f + d, f + b + d)

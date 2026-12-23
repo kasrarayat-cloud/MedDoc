@@ -197,6 +197,8 @@ def _read_pdf_pages(data: bytes) -> dict:
 
 _MOVES = (b'Td', b'Tm', b'T*')  # the operators of a page's content that move the text position (TD and ' run them)
 _SPACE = 200  # the width of a space, in thousandths of the type's size, in a font that gives none
+_WIDEST = 280  # thousandths too: the most a space counts for (Arial's; Courier's is as wide as its letters, 600)
+_TOGETHER = 1e6  # the space of a sign that letter spacing alone sets apart from the one before it: no gap is a blank
 
 
 def _spaceless(fonts):
@@ -213,29 +215,40 @@ def _spaceless(fonts):
 
 
 def _layout_text(page) -> str:
-    """The page's laid-out text as pypdf reads it, with three things set right (release 5.3, R53-2).
+    """The page's laid-out text as pypdf reads it, with five things set right (release 5.3, R53-2).
 
     Two pieces of one text object are parted where pypdf 6 parted them. A font that gives no width for a space has one
     worked out: pypdf 6 took it from the width the font gives to every sign it does not name (/DW, /MissingWidth), pypdf
     7 takes the average of the signs' widths, and reads the font's own figure after that. Where the font's figure is the
     smaller one - Ghostscript writes such fonts - a row's number 1 a tenth of the type's size before '2/14/2026' read
     '12/14/2026'. The narrower of the two counts, the font's never for less than the plain text's 200 thousandths: a
-    font may name any figure there, 1 too, and a space of no width parts nothing.
+    font may name any figure there, 1 too, and a space of no width parts nothing. And no font's space counts for more
+    than Arial's: half of Courier's is wider than the room between two cells of a tight table.
 
     The place moves on behind every string shown. pypdf moves it at a number of a TJ array alone: a string shown right
     behind another, with no move between, stood in the other's place, and a gap the page does not have came after it. A
-    browser shows so what follows a space in bold that it makes itself: 'DOS 12/14/2026' read 'DOS 1 2/14/2026'.
+    browser shows so what follows a space in bold that it makes itself: 'DOS 12/14/2026' read 'DOS 1 2/14/2026'. Not in
+    a font of two-byte codes that names a code table of its own (a PDF's built-in Japanese and Korean ones): pypdf looks
+    the widths up by the code, finds none, and counts every sign as wide as a full one.
 
     And a gap of more than half a space parts two text objects of a line as it parts two pieces of one. pypdf puts each
     object in the column that the page's mean width of a sign gives it, and a row's number and the date beside it, each
     an object of its own in a browser's table, met in neighbouring columns: '1' and '2/14/2026' read '12/14/2026'. What
-    its columns part stays parted, and a page they part everywhere reads as pypdf reads it."""
+    its columns part stays parted, and a page they part everywhere reads as pypdf reads it.
+
+    Letter spacing parts nothing. Many programs show letter-spaced text one sign at a time (jsPDF each in an object of
+    its own), and the room between two signs is then a gap like any other: '12/14/2026' read '1 2/14/2026'. Among
+    single signs of a line a gap parts only where it is more than twice as wide as a gap beside it.
+
+    And Q gives back what q saved. pypdf gives back the matrix and the font alone, so a heading's letter spacing stayed
+    on for all that came after it, and moved the end of every piece there."""
     from pypdf import _page
     from pypdf._text_extraction import mult
     from pypdf._text_extraction._layout_mode import _fixed_width_page as lines
 
     held = _page._create_fonts, lines.TextStateManager, lines.bt_group, _page._layout_mode.fixed_width_page
     fonts_of, manager, group_of, lay = held
+    unmeasured = []  # the page's fonts whose signs pypdf cannot tell the width of
 
     def created(resources):
         fonts = fonts_of(resources)
@@ -243,10 +256,27 @@ def _layout_text(page) -> str:
             given = font.character_widths['default']
             given = given if font.font_descriptor.flags & 1 else given // 2
             font.space_width = min(font.space_width, max(given, _SPACE))
+        for name, font in fonts.items():  # a two-byte code is the sign's number in the font only where it says so
+            table = resources[name].get('/Encoding')
+            if font.sub_type == 'Type0' and (table is None or table.get_object() not in ('/Identity-H', '/Identity-V')):
+                unmeasured.append(font)
         return fonts
 
     class Moving(manager):
         way = None  # from the start of the last string shown to its end, while the place still stands at its start
+        seen = None, 0, math.inf, math.inf  # the last string shown, its space, the gap before it, the one before that
+
+        def __init__(self):
+            super().__init__()
+            self.kept = []  # what q saves beside the matrix and the font, of each one that is open
+
+        def add_q(self):
+            self.kept.append((self.Tc, self.Tw, self.Tz, self.TL))
+            return super().add_q()
+
+        def remove_q(self):
+            self.Tc, self.Tw, self.Tz, self.TL = self.kept.pop()
+            return super().remove_q()
 
         def text_state_params(self, value=''):
             if self.way is not None:
@@ -256,8 +286,20 @@ def _layout_text(page) -> str:
                 else:
                     super().add_trm(way)
             shown = super().text_state_params(value)
-            self.way = shown.displacement_matrix()
+            self.way = None if any(shown.font is font for font in unmeasured) else shown.displacement_matrix()
+            shown.space_tx = min(shown.space_tx, _WIDEST * abs(shown.font_size * shown.Tz) / 1e5)
+            if value:
+                self.spaced(shown, *self.seen)
             return shown
+
+        def spaced(self, shown, last, space, own, before):  # a gap is judged by those beside it: the next one too
+            single = last and len(last.text) == len(shown.text) == 1 and last.ty == shown.ty
+            gap = shown.tx - last.displaced_tx if single else math.inf
+            self.seen = shown, shown.space_tx, gap, own
+            if last:
+                last.space_tx = _TOGETHER if own <= 2 * min(before, gap) < math.inf else space
+            if gap <= 2 * own < math.inf:  # what is known of the last sign of a line
+                shown.space_tx = _TOGETHER
 
         def add_trm(self, operands):  # a number of a TJ array: pypdf's own move, the string before it counted
             self.way = None
@@ -272,16 +314,17 @@ def _layout_text(page) -> str:
             return super().reset_tm()
 
     def group(first, *rest):
-        return {**group_of(first, *rest), 'space': first.space_tx * abs(first.transform[0])}
+        return {**group_of(first, *rest), 'first': first}
 
     def apart(rows, width, *rest):
         for row in rows.values():
             signs = end = 0  # of the line so far, as pypdf counts them: a blank that is put here is none of them
             for piece in row:
-                left, text = piece['tx'], piece['text']
-                blanks = int(left // width) - signs if width and math.ceil(end) < int(left) else 0
-                blanks = min(max(blanks, 0), lines.WHITESPACE_LIMIT)
-                piece['text'] = ' ' * (blanks or (signs > 0 and left - end > piece['space'] / 2 > 0)) + text
+                left, text, first = piece['tx'], piece['text'], piece['first']
+                blanks = int(left // width) - signs if width and first.space_tx < _TOGETHER else 0
+                blanks = min(blanks, lines.WHITESPACE_LIMIT) if blanks > 0 and math.ceil(end) < int(left) else 0
+                half = first.space_tx * abs(first.transform[0]) / 2
+                piece['text'] = ' ' * (blanks or (signs > 0 and left - end > half > 0)) + text
                 signs, end = signs + blanks + len(text), piece['displaced_tx']
         return lay(rows, 0, *rest)  # each piece brings its blanks: no width, no more of them
 
@@ -302,7 +345,8 @@ def _plain_text(page) -> str:
     to have one half as wide as its other signs, or as wide as they are. Two pieces of text may then be joined with
     nothing between. 'Page 1 of 1' beside '2/14/2026', or a row's number 1 in the cell before it, read '12/14/2026', a
     date the note never states, and a label lost the space before its value: reportlab and iText move after a text
-    object's last words, wkhtmltopdf and Google Docs twice before its first."""
+    object's last words, wkhtmltopdf and Google Docs twice before its first. And for the gap that parts, no font's
+    space counts for more than Arial's, as in the laid-out text (release 5.3, R53-2): a quote is sought in both."""
     from pypdf import _page
 
     held = _page.TextExtraction
@@ -315,6 +359,8 @@ def _plain_text(page) -> str:
 
         def process_operation(self, operator, operands):
             super().process_operation(operator, operands)
+            if operator == b'Tf':  # .475 of the font's space, set here: the gap that parts
+                self._synthetic_space_threshold = min(self._synthetic_space_threshold, .475 * _WIDEST)
             if operator in _MOVES:
                 move, self._pending_move = self._pending_move, None
                 self._post_process_text_operation(move.str_widths, move.font_state)

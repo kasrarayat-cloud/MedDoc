@@ -172,9 +172,15 @@ class TextReadTests(SimpleTestCase):
                         self.assertTrue(self.held('2/14/2026 Office visit', data))
                         self.assertFalse(self.held('12/14/2026 Office visit', data))
                         self.assertFalse(self.held('12/14/2026', data))
-        # what stands closer than that goes on with the word, and a font that gives its space's width is read by it
-        self.assertEqual(dates.pdf_texts(cells(47, digits, 33, 80))['plain'][0].split(), ['12/14/2026', 'Office', 'visit'])
-        self.assertEqual(dates.pdf_texts(cells(32, [600] * 26, 33, 200))['plain'][0].split(), ['12/14/2026', 'Office', 'visit'])
+        # what stands closer than that goes on with the word, and a font that gives its space's width is read by it, up to
+        # Arial's (release 5.3, R53-2): Courier's own is as wide as a digit, and half of it wider than the room of a cell
+        for first, widths, gap, words in ((47, digits, 80, ['12/14/2026']), (32, [600] * 26, 120, ['12/14/2026']),
+                                          (32, [600] * 26, 145, ['1', '2/14/2026']), (32, [200] + [600] * 25, 110, ['1', '2/14/2026']),
+                                          (32, [200] + [600] * 25, 90, ['12/14/2026'])):
+            with self.subTest(first=first, widths=widths[:1], gap=gap):
+                data = cells(first, widths, 33, gap)
+                self.assertEqual(dates.pdf_texts(data)['plain'][0].split(), words + ['Office', 'visit'])
+                self.assertEqual(self.held('12/14/2026', data), len(words) == 1)
 
     def test_a_space_counts_as_wide_as_a_font_of_two_byte_codes_draws_it(self):
         # release 5.3 (R53-2): bold that a browser makes itself, the font having no bold face, is drawn letter by letter
@@ -204,7 +210,8 @@ class TextReadTests(SimpleTestCase):
         # one of one-byte codes, which draws a sign it does not name with no width, still counts its space as 200
         date = b'<0032002F00310034002F0032003000320036> Tj'
         for content, given, words in ((b'/F2 10 Tf <0031> Tj 7.1 0 Td ' + date, b'/DW 600', '1 2/14/2026'),
-                                      (b'/F2 10 Tf <0031> Tj 7.5 0 Td ' + date, b'/DW 600 /W [3 [500]]', '12/14/2026'),
+                                      (b'/F2 10 Tf <0031> Tj 7.2 0 Td ' + date, b'/DW 600 /W [3 [500]]', '12/14/2026'),
+                                      (b'/F2 10 Tf <0031> Tj 7.5 0 Td ' + date, b'/DW 600 /W [3 [500]]', '1 2/14/2026'),
                                       (b'(DOS: 1) Tj 36.5 0 Td (2/14/2026) Tj', b'/DW 600', 'DOS: 1 2/14/2026')):
             with self.subTest(content=content, given=given):
                 self.assertEqual(dates.pdf_texts(line(content, given))['plain'][0].split(), words.split())
@@ -240,17 +247,22 @@ class TextReadTests(SimpleTestCase):
         # a row's number and the date beside it, each an object of its own in a browser's table, met in neighbouring columns
         fonts = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /Made /FirstChar 32 /LastChar 90 /Widths [%s] '
                  b'/Encoding /WinAnsiEncoding >> >> >>' % b' '.join([b'600'] * 59))
-        for gap, parted in ((3.5, True), (2.5, False)):  # a space is 6 wide
+        for gap, parted in ((1.6, True), (1.2, False)):  # a space is 6 wide, and counts for Arial's 2.8
             for scale in (1, 2):
                 with self.subTest(gap=gap, scale=scale):
                     page = corpus.one_page(b'q %g 0 0 %g 0 0 cm BT /F1 %d Tf 1 0 0 1 %g %g Tm (1) Tj ET BT /F1 %d Tf 1 0 0 1 %g %g Tm (2/14/2026) Tj ET Q' % (
                         1 / scale, 1 / scale, 10 * scale, 72 * scale, 700 * scale, 10 * scale, (78 + gap) * scale, 700 * scale), fonts)
                     self.assertEqual(dates.pdf_texts(page)['layout'][0].split(), ['1', '2/14/2026'] if parted else ['12/14/2026'])
                     self.assertEqual([self.held(date, page) for date in ('12/14/2026', '2/14/2026')], [not parted, parted])
-        # what pypdf's columns part stays parted: a gap of a third of a space, the one column between them pypdf's own,
-        # behind two objects that only their gap parts
-        row = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % cell for cell in ((72, b'7'), (81.5, b'1'), (89.5, b'2/14/2026')))
-        self.assertEqual(dates.pdf_texts(corpus.one_page(row, fonts))['layout'][0].split(), ['7', '1', '2/14/2026'])
+        # what pypdf's columns part stays parted: a gap of a point, the one column between them pypdf's own, behind two
+        # objects that only their gap parts
+        def row(*cells, scale=100):
+            shown = b''.join(b'BT /F1 10 Tf %d Tz 1 0 0 1 %g 700 Tm (%s) Tj ET ' % (scale, *cell) for cell in cells)
+            return dates.pdf_texts(corpus.one_page(shown, fonts))['layout'][0].split()
+        self.assertEqual(row((72, b'7'), (79.9, b'1'), (87.05, b'2/14/2026')), ['7', '1', '2/14/2026'])
+        # in type drawn half as wide a space is half as wide too
+        for gap, words in ((1, ['1', '2/14/2026']), (.6, ['12/14/2026'])):
+            self.assertEqual(row((72, b'1'), (75 + gap, b'2/14/2026'), scale=50), words, gap)
         # and its text is pypdf's own where they need no help: a line that begins a little in, a word drawn as two objects,
         # and a piece so far to the right that pypdf stops at 10,000 blanks; and type of no width, which has no columns
         from pypdf import PdfReader
@@ -276,7 +288,7 @@ class TextReadTests(SimpleTestCase):
                     b'/FontName /AAAAAA+Courier /Flags %d /FontBBox [0 -200 600 800] /MissingWidth %d >> >> >> >>'
                     % (first, widths, flags, missing))
             return corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm (1) Tj 1 0 0 1 %.2f 700 Tm (2/14/2026) Tj ET'
-                                   % (78 + gap / 100), font)
+                                   % (72 + (int(widths.split()[-1]) + gap) / 100), font)
         def laid(data):
             return dates.pdf_texts(data)['layout'][0].split()
         apart, one = ['1', '2/14/2026'], ['12/14/2026']
@@ -290,12 +302,89 @@ class TextReadTests(SimpleTestCase):
                 self.assertEqual(laid(data), words)
                 self.assertEqual(self.held('12/14/2026', data), words == one)
                 self.assertTrue(self.held('2/14/2026', data) or words == one)
-        # a font that gives its space's width is read by it, and one that gives no other width as pypdf reads it
-        self.assertEqual(laid(row(200, 100, 33, b' '.join([b'600'] * 26), 32)), one)
+        # a font that gives its space's width is read by it, up to Arial's; one that gives no other width as pypdf reads it
+        for gap, wide, words in ((120, b'600', one), (200, b'600', apart), (120, b'200', apart), (80, b'200', one)):
+            self.assertEqual(laid(row(gap, 100, 33, b' '.join([wide] + [b'600'] * 25), 32)), words, (gap, wide))
+        for gap, words in ((120, apart), (80, one)):  # narrow signs: half their average is narrower than Arial's space
+            self.assertEqual(laid(row(gap, 1000, 32, b' '.join([b'400'] * 11))), words, gap)
         for data in (row(200, 0, 32), corpus.typed(40), corpus.lab_columns(), corpus.letterhead()):
             page = PdfReader(io.BytesIO(data)).pages[0]
             self.assertEqual(dates._layout_text(page),
                              page.extract_text(extraction_mode='layout', layout_mode_space_vertically=False))
+
+    def test_a_letter_spaced_date_is_whole_and_what_stands_apart_from_it_is_apart(self):
+        # release 5.3 (R53-2): many programs show letter-spaced text one sign at a time (jsPDF each in a text object of its
+        # own), and the room between two signs is then a gap like any other: past half a space, '1 2/14/2026'
+        fonts = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /Made /FirstChar 32 /LastChar 90 /Widths [%s] '
+                 b'/Encoding /WinAnsiEncoding >> >> >>' % b' '.join([b'600'] * 59))
+        def signs(words, start, room):  # each 6 wide, and ``room`` before the next
+            return [(start + (6 + room) * at, sign) for at, sign in enumerate(words)]
+        for room in (1.6, 3, 5):  # half a space is 1.4
+            for before, after, words in (((), '12/14/2026', ['12/14/2026']), (((72, '1'),), '2/14/2026', ['1', '2/14/2026']),
+                                         (((72, 'DOS:'),), '12/14/2026', ['DOS:', '12/14/2026']),
+                                         (signs('DOS', 50, room), '12/14/2026', ['DOS', '12/14/2026'])):
+                shown = [*before, *signs(after, 110, room)]
+                objects = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % (x, sign.encode()) for x, sign in shown)
+                for name, content in (('each its own object', objects), ('one object', b'BT ' + objects.replace(b'BT ', b'').replace(b'ET ', b'') + b'ET')):
+                    with self.subTest(name, room=room, words=words):
+                        data = corpus.one_page(content, fonts)
+                        self.assertEqual(dates.pdf_texts(data)['layout'][0].split(), words)
+                        self.assertEqual([self.held(date, data) for date in ('12/14/2026', '2/14/2026')],
+                                         [words[-1] == '12/14/2026', words[-1] == '2/14/2026'])
+        # and each line by itself: the first sign of one is not measured from the last of the line above it
+        lines = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g %d Tm (%s) Tj ET ' % (x, y, sign.encode()) for y, start, words in (
+            (714, 110, 'DOS'), (700, 72, '12/14/2026')) for x, sign in signs(words, start, 3))
+        self.assertEqual(dates.pdf_texts(corpus.one_page(lines, fonts))['layout'][0].split(), ['DOS', '12/14/2026'])
+        # cells of one sign each, far apart as cells are: a gap more than twice as wide as one beside it parts
+        for third, fourth in ((100, 108), (94, 105)):
+            cells = b''.join(b'BT /F1 10 Tf 1 0 0 1 %g 700 Tm (%s) Tj ET ' % cell for cell in (
+                (72, b'1'), (80, b'2'), (third, b'3'), (fourth, b'4')))
+            self.assertEqual(dates.pdf_texts(corpus.one_page(cells, fonts))['layout'][0].split(), ['12', '34'], third)
+
+    def test_what_q_saves_Q_gives_back(self):
+        # R53-2: a heading spaced out between q and Q, as reportlab's saveState writes it. pypdf gave back the matrix and
+        # the font alone: all that came after it kept its spacing, and the room's number ran into the date 20 points on
+        fonts = (b'<< /Font << /F1 << /Type /Font /Subtype /TrueType /BaseFont /Made /FirstChar 32 /LastChar 122 /Widths [%s] '
+                 b'/Encoding /WinAnsiEncoding >> >> >>' % b' '.join([b'600'] * 91))
+        for set_ in (b'', b'2 Tc', b'20 Tw', b'150 Tz', b'30 TL', b'7 Ts'):
+            with self.subTest(set_):
+                data = corpus.one_page(
+                    b'12 TL BT /F1 10 Tf 1 0 0 1 72 700 Tm (Exam) Tj ET q BT ' + set_ + b' /F1 10 Tf 1 0 0 1 72 740 Tm (Clinic) Tj ET Q '
+                    b'BT /F1 10 Tf 1 0 0 1 102 700 Tm (room ) Tj (1) Tj T* (Seen by) Tj ET BT /F1 10 Tf 1 0 0 1 150 700 Tm (2/14/2026) Tj ET '
+                    b'BT /F1 10 Tf 1 0 0 1 200 688 Tm (a doctor) Tj ET', fonts)
+                self.assertEqual([line.split() for line in dates.pdf_texts(data)['layout'][0].split('\n')],
+                                 [['Clinic'], ['Exam', 'room', '1', '2/14/2026'], ['Seen', 'by', 'a', 'doctor']])
+                self.assertEqual([self.held(date, data) for date in ('12/14/2026', '2/14/2026')], [False, True])
+
+    def test_a_font_with_a_code_table_of_its_own_is_not_measured(self):
+        # R53-2: a PDF's built-in Japanese font: its codes are not the numbers its widths are listed by, so pypdf counts
+        # every sign as wide as a full one. Moved on so far, the room's number stood where the date does: 12/14/2026
+        def codes(words):
+            return b'<' + words.encode('utf-16-be').hex().encode() + b'>'
+        def line(encoding, date):
+            font = (b'<< /Font << /F1 << /Type /Font /Subtype /Type0 /BaseFont /Made ' + encoding + b' /ToUnicode 5 0 R '
+                    b'/DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Made /CIDSystemInfo << /Registry (Adobe) '
+                    b'/Ordering (Japan1) /Supplement 2 >> /DW 1000 /W [231 632 500] >>] >> >> >>')
+            names = b'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0020> <007E> <0020> endbfrange endcmap'
+            return corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm ' + codes('Room ') + b' Tj ' + codes('1') + b' Tj ET BT /F1 10 Tf '
+                                   b'1 0 0 1 %d 700 Tm ' % date + codes('2/14/2026') + b' Tj ET', font,
+                                   objects={5: corpus.stream(b'', names), 6: b'/UniJIS-UCS2-H', 7: b'/Identity-H'})
+        for encoding in (b'/Encoding /UniJIS-UCS2-H', b'/Encoding 6 0 R'):  # half as wide: the 1 ends at 102, not at 132
+            with self.subTest(encoding):
+                self.assertEqual(dates.pdf_texts(line(encoding, 132))['layout'][0].split(), ['Room', '1', '2/14/2026'])
+        for encoding in (b'/Encoding /Identity-H', b'/Encoding 7 0 R', b'/Encoding /Identity-V'):  # the codes its widths go by
+            for date, words in ((132, ['Room', '12/14/2026']), (142, ['Room', '1', '2/14/2026'])):
+                with self.subTest(encoding, date=date):
+                    self.assertEqual(dates.pdf_texts(line(encoding, date))['layout'][0].split(), words)
+        self.assertIn('/14/', dates.pdf_texts(line(b'', 142))['layout'][0].replace('\0', ''))  # named none: read all the same
+
+    def test_a_piece_that_ends_beyond_every_number_leaves_its_line_laid_out(self):
+        # R53-2: where its end is asked for only when a column wants blanks there, as pypdf asks for it
+        far = b'1' + b'0' * 45
+        data = corpus.one_page(
+            b'q 1 0 0 1 72 700 cm ' + (far + b' 0 0 1 0 0 cm ') * 4 + b'BT /F1 ' + far + b' Tf ' + far + b' Tz ' + far +
+            b' 0 0 1 0 0 Tm (Visit) Tj ET Q BT /F1 10 Tf 100 Tz 1 0 0 1 72 700 Tm (DOS 2/14/2026) Tj ET', b'<< ' + corpus.HELVETICA + b' >>')
+        self.assertEqual(dates.pdf_texts(data)['layout'], ['VisitDOS 2/14/2026'])
 
     def test_a_move_straight_ahead_may_go_on_with_the_word(self):
         # R52-6: a text object that ends by moving to where its words end, and the next one that goes on there: one word,

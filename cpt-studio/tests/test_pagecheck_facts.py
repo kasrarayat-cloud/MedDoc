@@ -594,9 +594,15 @@ class KindTests(SimpleTestCase):
                 raw, _made, _warned = checked(page(content, more=more))
                 self.assertEqual((raw['ok'], first(raw)['read']), (True, False))
         for content, more in ((whole.replace(b'792', b'0'), b''), (b'/G1 gs ' + whole, clear % b'0'),
-                              (whole.replace(b'792 0 0', b'792 --5 0'), b'')):  # nowhere, as written; or where it is
+                              (whole.replace(b'792 0 0', b'792 --5 0'), b''),  # nowhere, as written; or where it is
+                              (whole.replace(b'792', b'.'), b''), (whole.replace(b'792', b'-'), b''),
+                              (b'/G1 gs ' + whole, clear % b'-.')):  # with no digit it is 0 to other readers too
             with self.subTest(content=content, more=more):
                 self.assertTrue(first(checked(page(content, more=more))[0])['read'])
+        # a page whose own size is lost to such a number: how much of it a picture covers is not known
+        for media, read in ((b'[0 0 612 792-]', False), (b'[0 0 612 792]', True)):
+            raw, _made, warned = checked(corpus.one_page(whole, b'<< /XObject << /Im1 5 0 R >> >>', objects={5: image}, media=media))
+            self.assertEqual((first(raw)['read'], warned), (read, {'picture': [1]} if read else {}), media)
 
     def test_an_operator_with_more_operands_than_it_takes_leaves_the_page_unread(self):
         # R53-1: other readers take the last ones, pypdf the first: text drawn in mode 3 read as shown, and the other way
@@ -604,12 +610,29 @@ class KindTests(SimpleTestCase):
         more = b'/ExtGState << /G0 << /ca 0 >> /G1 << /ca 1 >> >> /XObject << /Im1 5 0 R >>'
         for content in (b'BT 0 3 Tr /F1 10 Tf 54 700 Td (hidden) Tj ET', b'/G1 /G0 gs', b'BT /F1 /F1 10 Tf ET',
                         b'9 1 0 0 1 0 0 cm', b'q 612 0 0 792 0 0 cm /Im0 /Im1 Do Q', b'9 0 0 612 792 re f', b'9 9 9 m',
-                        b'9 9 m 9 9 9 l', b'9 9 m 1 2 3 4 5 6 7 c', b'9 9 m 1 2 3 4 5 v', b'9 9 m 1 2 3 4 5 y'):
+                        b'9 9 m 9 9 9 l', b'9 9 m 1 2 3 4 5 6 7 c', b'9 9 m 1 2 3 4 5 v', b'9 9 m 1 2 3 4 5 y',
+                        # what places and shows text: words under a scan read as words it does not hide
+                        b'BT 9 54 700 Td ET', b'BT 9 54 700 TD ET', b'BT 9 1 0 0 1 54 700 Tm ET',
+                        b'BT /F1 10 Tf (a) (b) Tj ET', b'BT /F1 10 Tf (a) [(b)] TJ ET', b"BT /F1 10 Tf (a) (b) ' ET",
+                        b'BT /F1 10 Tf 9 0 0 (b) " ET',
+                        b'q 612 0 0 792 0 0 cm /Im1 Do\x00Q'):  # white space to other readers, to pypdf one operator
             with self.subTest(content=content):
                 raw, _made, _warned = checked(corpus.one_page(
                     corpus.typed_ops(5) + b' ' + content, b'<< ' + corpus.HELVETICA + more + b' >>',
                     objects={5: corpus.gray_image(1700, 2200)}))
                 self.assertEqual((raw['ok'], first(raw)['read']), (True, False))
+        raw, _made, warned = checked(corpus.one_page(corpus.typed_ops(5) + (
+            b' BT /F1 10 Tf 1 0 0 1 54 600 Tm 0 -12 Td 0 -12 TD 0 Tr (a) Tj [(b)] TJ (c) \' 0 0 (d) " ET q 1 0 0 1 0 0 cm Q'),
+            b'<< ' + corpus.HELVETICA + b' >>'))
+        self.assertEqual((first(raw)['read'], warned), (True, {}))  # the control: each with what it takes
+
+    def test_text_hidden_by_a_mode_written_with_a_point_is_hidden(self):
+        # R53-1: pdf.js reads 3.0 as 3 and hides it; a scan's own text layer read as text the page shows
+        for mode in (b'3 Tr', b'3.0 Tr', b'3. Tr'):
+            raw, _made, warned = checked(corpus.one_page(
+                b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + corpus.typed_ops(40, mode=3).replace(b'3 Tr', mode),
+                b'<< /XObject << /Im1 5 0 R >> ' + corpus.HELVETICA + b' >>', objects={5: corpus.gray_image(1700, 2200)}))
+            self.assertEqual((first(raw)['hidden'], warned), (1836, {'hidden_text': [1]}), mode)
 
     def test_an_inline_image_never_swallows_the_page(self):
         # R53-1: where nothing, or no white space, stands before an inline image's end and its size does not tell where
@@ -633,6 +656,20 @@ class KindTests(SimpleTestCase):
                     objects={5: corpus.gray_image(1700, 2200)}))
                 self.assertEqual((raw['ok'], first(raw)['read'], warned),
                                  (True, read, {'hidden_text': [1]} if read else {}))
+        # whatever stands right behind the first one's end, and however the next one is written
+        gone = b' BI /W 0 /H 0 /BPC 8 /CS /G ID EI'
+        for behind, after in ((b'/P BMC EMC', last), (b'[] 0 d', last), (b'(a) pop', last), (b'<61> pop', last),
+                              (b'% made up\n', last), (b'', last.replace(b'BI /W', b'BI/W')),
+                              (b'\n', last.replace(b'BI ', b'BI\n').replace(b'ID ', b'ID\n')),
+                              (b'\r', last.replace(b'BI ', b'BI\r').replace(b'ID ', b'ID\r')),
+                              (b'\t', last.replace(b'BI ', b'BI\t').replace(b'ID ', b'ID\t')),
+                              (b'\x0c', last.replace(b'BI ', b'BI\x0c').replace(b'ID ', b'ID\x0c')),
+                              (b'\x00', last.replace(b'BI ', b'BI\x00').replace(b'ID ', b'ID\x00'))):
+            with self.subTest(behind=behind, after=after):
+                raw, _made, _warned = checked(corpus.one_page(
+                    corpus.typed_ops(5) + gone + behind + scan + after,
+                    b'<< /XObject << /Im1 5 0 R >> ' + corpus.HELVETICA + b' >>', objects={5: corpus.gray_image(1700, 2200)}))
+                self.assertEqual((raw['ok'], first(raw)['read']), (True, False))
 
     def test_margins_measured_for_the_calibration(self):
         self.assertEqual(checked(corpus.scan(margin=36))[2], {'picture': [1]})
@@ -713,6 +750,27 @@ class FileTests(SimpleTestCase):
         raw, _made, warned = checked(corpus.encrypted(user=''))
         self.assertEqual((raw['ok'], warned), (True, {}))
 
+    def test_a_file_that_counts_more_pages_than_are_found_is_not_read(self):
+        # R53-1, in the live version too: a scan whose page object is gone, or is no dictionary, read "checked" over the
+        # pages beside it, where other readers show one page more
+        def page(contents):
+            return (b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ' + contents + b' /Resources << /XObject '
+                    b'<< /Im1 5 0 R >> ' + corpus.HELVETICA + b' >> >>')
+        def file(count, second=page(b'6 0 R')):
+            found = {1: b'<< /Type /Catalog /Pages 2 0 R >>', 2: b'<< /Type /Pages /Kids [3 0 R 7 0 R] /Count ' + count + b' >>',
+                     3: page(b'4 0 R'), 4: corpus.stream(b'', corpus.typed_ops(40)), 5: corpus.gray_image(1700, 2200),
+                     6: corpus.stream(b'', b'q 612 0 0 792 0 0 cm /Im1 Do Q'), 7: second, 8: b'2', 9: b'3'}
+            return corpus.assemble({number: data for number, data in found.items() if data is not None})
+        for name, data, read in (('the control', file(b'2'), True), ('its object gone', file(b'2', None), False),
+                                 ('its object null', file(b'2', b'null'), False), ('one page more', file(b'3'), False),
+                                 ('the control, by reference', file(b'8 0 R'), True), ('by reference', file(b'9 0 R'), False),
+                                 ('counts too few', file(b'1'), True), ('counts nothing', file(b'/Two'), True)):
+            with self.subTest(name):
+                raw, made, warned = checked(data)
+                self.assertEqual((raw['ok'], raw.get('kind')), (True, None) if read else (False, 'LostObject'))
+                self.assertEqual((pc.page_check(made)['state'], warned),
+                                 ('checked', {'picture': [2]}) if read else ('not_checked', {}))
+
     def test_a_page_a_damaged_object_stream_leaves_empty_is_unread(self):
         # release 5.2 (R52-5), the refutation of pypdf 7: it answers an object whose object stream is damaged with a null
         # and a line in its log alone, so a scan read as a blank page, "checked", which other readers mend and show;
@@ -752,18 +810,69 @@ class FileTests(SimpleTestCase):
         for page in (True, False):
             raw, _made, warned = checked(corpus.updated(page=page))
             self.assertEqual((warned, first(raw)['hidden']), ({'hidden_text': [1]}, 1836))  # the control
-            for how in ('entry', 'header', 'before'):
+            for how in ('entry', 'before', 'chain', 'hybrid', 'place') + (('header', 'count') if page else ()):
                 with self.subTest(page=page, how=how):
                     raw, made, _warned = checked(corpus.updated(how, page=page))
-                    self.assertEqual((raw['ok'], raw['error'], raw['kind']), (False, 'unreadable', 'PassedOver'))
+                    self.assertEqual((raw['ok'], raw.get('error'), raw.get('kind')), (False, 'unreadable', 'PassedOver'))
                     self.assertEqual(pc.page_check(made)['state'], 'not_checked')
+        # a header it cannot read and pypdf goes through the whole file for its objects: the last writing of one counts,
+        # but one in an object stream, the page's first above, before any other
+        for how in ('header', 'count'):
+            raw, _made, warned = checked(corpus.updated(how, page=False))
+            self.assertEqual((first(raw)['hidden'], warned), (1836, {'hidden_text': [1]}), how)
+        # where it did not have to, an object in both places is no doubt: the newest cross-references name the page
+        raw, _made, warned = checked(corpus.updated('packed'))
+        self.assertEqual((first(raw)['hidden'], warned), (1836, {'hidden_text': [1]}))
+        # and where a file holds one section of them, there is no other state of it
+        typed = corpus.one_page(corpus.typed_ops(40), b'<< ' + corpus.HELVETICA + b' >>')
+        for odd in (typed.replace(b' 00000 n \n', b'  00000 n\n'), typed.replace(b'trailer\n<< ', b'trailer\n<< /Prev null ')):
+            self.assertNotEqual(odd, typed)
+            raw, _made, warned = checked(odd)
+            self.assertEqual((raw['ok'], first(raw)['chars'], warned), (True, 1836, {}))
+        # but where it says it holds a part for newer readers alone, and that part is none
+        raw, _made, _warned = checked(typed.replace(b'trailer\n<< ', b'trailer\n<< /XRefStm 9 '))
+        self.assertEqual((raw['ok'], raw.get('kind')), (False, 'PassedOver'))
+
+    def test_a_dictionary_pypdf_gives_up_part_of_the_way_leaves_its_pages_unread(self):
+        # R53-1: a value it cannot read, nan where a number belongs, and pypdf leaves out the rest of the dictionary and of
+        # the one that one stands in, with a line in its log alone: a scan with hidden text read as an empty page, "checked"
+        layer = b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + corpus.typed_ops(40, mode=3)
+        kept = b'<< %s/XObject << %s/Im1 5 0 R >> ' + corpus.HELVETICA + b' >>'
+        image = corpus.gray_image(1700, 2200)
+        for odd, resources, media in ((b'', kept % (b'', b''), b'[0 0 612 792]'),  # the control
+                                      (b'in the page', kept % (b'', b''), b'[0 0 612 792] /UserUnit nan'),
+                                      (b'in its resources', kept % (b'/Made nan ', b''), b'[0 0 612 792]'),
+                                      (b'among its pictures', kept % (b'', b'/Im0 nan '), b'[0 0 612 792]')):
+            with self.subTest(odd):
+                raw, made, warned = checked(corpus.one_page(layer, resources, objects={5: image}, media=media))
+                if odd:
+                    self.assertEqual((raw['ok'], raw.get('error'), raw.get('kind')), (False, 'unreadable', 'CutShort'))
+                    self.assertEqual(pc.page_check(made)['state'], 'not_checked')
+                else:
+                    self.assertEqual(warned, {'hidden_text': [1]})
+        # in an object the second page names: that page, and the third that names it too, which pypdf reads no second time
+        def page(resources, more=b''):
+            return b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources ' + resources + b' /Contents 4 0 R ' + more + b' >>'
+        whole = kept % (b'', b'')
+        pages = {1: b'<< /Type /Catalog /Pages 2 0 R >>', 2: b'<< /Type /Pages /Kids [3 0 R 6 0 R 7 0 R] /Count 3 >>',
+                 3: page(whole), 4: corpus.stream(b'', layer), 5: image, 6: page(b'8 0 R'), 7: page(b'8 0 R')}
+        for shared, unread in ((whole, []), (kept % (b'', b'/Im0 nan '), [2, 3]),
+                               (whole[:-3] + b' /ExtGState << /G1 << /ca nan >> >> >>', [2, 3])):
+            with self.subTest(shared=shared):
+                raw, _made, warned = checked(corpus.assemble({**pages, 8: shared}))
+                self.assertEqual(([item['n'] for item in raw['page'] if not item['read']], warned),
+                                 (unread, {'hidden_text': [n for n in (1, 2, 3) if n not in unread]}))
+        # an annotation's own holds no page: a link's border, on the first of two
+        noted = {**pages, 3: page(whole, b'/Annots [9 0 R]'), 8: whole,
+                 9: b'<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /Border nan >>'}
+        self.assertEqual(checked(corpus.assemble(noted))[2], {'hidden_text': [1, 2, 3]})
 
     def test_what_pypdf_tells_its_log_alone_is_heard_whatever_logging_is_set_to(self):
         # R53-1: the words are read in the pinned version's own source, each in one of its calls; the check hears them
-        # through pypdf's own hook, which it puts back, and nothing of a message is kept but which of the two it was
+        # through pypdf's own hook, which it puts back, and nothing of a message is kept but which of the four it was
         from pypdf import _reader, _utils
-        from pypdf.generic import _base
-        for module, spoken in ((_reader, pc.PASSED_OVER), (_base, pc.MISREAD)):
+        from pypdf.generic import _base, _data_structures
+        for module, spoken in ((_reader, (*pc.PASSED_OVER, pc.REBUILT)), (_data_structures, (pc.CUT_SHORT,)), (_base, pc.MISREAD)):
             calls = [node.args[0].value for node in ast.walk(ast.parse(Path(module.__file__).read_text()))
                      if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == 'logger_warning'
                      and isinstance(node.args[0], ast.Constant)]
@@ -777,13 +886,20 @@ class FileTests(SimpleTestCase):
         logging.disable(level)
         with self.assertNoLogs('pypdf', 'WARNING'):
             self.assertEqual(pc._check(corpus.updated('entry'), 30)['kind'], 'PassedOver')
-        self.assertIs(_reader.logger_warning, _utils.logger_warning)
-        self.assertIs(_base.logger_warning, _utils.logger_warning)
+        for module in (_reader, _base, _data_structures):
+            self.assertIs(module.logger_warning, _utils.logger_warning)
         heard = pc._Heard()
-        heard('Object %(id)s not defined.', source='pypdf._reader', id=corpus.PLANTED)
-        self.assertEqual(vars(heard), {'passed_over': False, 'misread': False})
-        heard('entry %(num)d in Xref table invalid but object found', source='pypdf._reader', num=4)
-        self.assertEqual(vars(heard), {'passed_over': True, 'misread': False})
+        heard('Object %(id)s not defined.', source='pypdf._reader', id=corpus.PLANTED, value='5')
+        heard('%(exception)r', source='pypdf.generic._data_structures', exception=corpus.PLANTED)  # one key: read on
+        heard(pc.MISREAD[0], source='pypdf.generic._base', value='-')  # 0 to other readers too
+        self.assertEqual(vars(heard), dict.fromkeys(('passed_over', 'cut_short', 'misread', 'rebuilt'), False))
+        for told, message, filled in (  # each sets its own and no other
+                ('passed_over', 'entry %(num)d in Xref table invalid but object found', {'num': 4}),
+                ('cut_short', '%(exception)s', {'exception': corpus.PLANTED}),
+                ('misread', pc.MISREAD[1], {'value': '--5.0'}), ('rebuilt', 'parsing for Object Streams', {})):
+            heard = pc._Heard()
+            heard(message, source='pypdf', **filled)
+            self.assertEqual([fact for fact, said in vars(heard).items() if said], [told])
 
     def test_a_page_whose_resources_are_named_and_not_found_is_unread(self):
         # R53-1: pypdf reads no text of such a page; other readers mend the file, or show the text in a font of their own

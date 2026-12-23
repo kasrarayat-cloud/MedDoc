@@ -454,23 +454,37 @@ def updated(how: str = '', *, page: bool = True) -> bytes:
     page with a scanner's hidden text over it: a new ``page``, whose first writing lies in an object stream, or new
     contents of the same page. ``how``: '' (the control), or what the update's own cross-references hold that pypdf passes
     over with a line in its log alone, other readers showing the scan (release 5.3, R53-1): 'entry' (two spaces between
-    an object's place and its generation), 'header' (a first object's number written 3.0) or 'before' (the place of the
-    cross-references before it given by a reference)."""
+    an object's place and its generation), 'header' (a first object's number written 3.0), 'count' (how many objects
+    follow it written 1.0), 'before' (the place of the cross-references before it given by a reference), 'chain' (that
+    place 60 bytes on, where none are), 'hybrid' (a /XRefStm that is none) or 'place' (the new objects' places all the
+    catalog's). And one that pypdf reads as others do: 'packed' (the first writing all plain, the new page in an object
+    stream)."""
     kept = b'<< /XObject << /Im1 5 0 R >> ' + HELVETICA + b' >>'
     old = {1: b'<< /Type /Catalog /Pages 2 0 R >>', 2: b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
            3: b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources ' + kept + b' /Contents 4 0 R >>',
            4: stream(b'', typed_ops(40)), 5: gray_image(1700, 2200)}
-    first = packed(old, (3,)) if page else assemble(old)
+    first = packed(old, (3,)) if page and how != 'packed' else assemble(old)
     before = int(first.rsplit(b'startxref\n', 1)[1].split()[0])
     scan = stream(b'', b'q 612 0 0 792 0 0 cm /Im1 Do Q ' + typed_ops(40, mode=3))
     new = {3: old[3].replace(b'4 0 R', b'10 0 R'), 10: scan} if page else {4: scan}
     new[11] = b'%d' % before
-    out, rows = first, b''
+    if how == 'packed':
+        out, places, head = first, {}, b'3 0 '
+        for number, data in ((10, scan), (11, stream(b'/Type /ObjStm /N 1 /First %d' % len(head), head + new[3])), (12, None)):
+            places[number] = len(out)  # the last one: their places, the page's first
+            out += b'%d 0 obj\n' % number + (data or stream(
+                b'/Type /XRef /Size 13 /W [1 4 1] /Index [3 1 10 3] /Root 1 0 R /Prev %d' % before,
+                struct.pack('>BIB', 2, 11, 0) + b''.join(struct.pack('>BIB', 1, place, 0) for place in places.values())))
+            out += b'\nendobj\n'
+        return out + b'startxref\n%d\n%%%%EOF\n' % places[12]
+    out, rows, catalog = first, b'', first.index(b'1 0 obj')
     for number, data in new.items():
-        rows += b'%s 1\n' % (b'%d.0' % number if how == 'header' else b'%d' % number)
-        rows += (b'%010d  00000 n\n' if how == 'entry' else b'%010d 00000 n \n') % len(out)
+        rows += b'%s %s\n' % (b'%d.0' % number if how == 'header' else b'%d' % number, b'1.0' if how == 'count' else b'1')
+        rows += (b'%010d  00000 n\n' if how == 'entry' else b'%010d 00000 n \n') % (catalog if how == 'place' else len(out))
         out += b'%d 0 obj\n' % number + data + b'\nendobj\n'
-    named = b'11 0 R' if how == 'before' else b'%d' % before
+    named = b'11 0 R' if how == 'before' else b'%d' % (before + 60 if how == 'chain' else before)
+    if how == 'hybrid':
+        named += b' /XRefStm %d' % len(first)
     return out + b'xref\n' + rows + b'trailer\n<< /Size 12 /Root 1 0 R /Prev ' + named + \
         b' >>\nstartxref\n%d\n%%%%EOF\n' % len(out)
 
