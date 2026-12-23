@@ -53,6 +53,7 @@ import datetime as dt
 import io
 import json
 import logging
+import math
 import re
 import threading
 import unicodedata
@@ -217,62 +218,71 @@ def _spaceless(fonts) -> list:
     return found
 
 
-def _numbers_meet(strings, rows) -> dict:
-    """{a string's place among all that the page shows: its codes}, of each that begins a number of its own right behind
-    another on its line (release 5.3, R53-2). ``strings``: all of them, in the turn they are shown; ``rows``: those of
-    each line, from left to right. Each knows the text object that shows it (``thing``), its place (``turn``) and
-    whether the widths of its font are known (``known``): where they are not, nobody can tell where it ends, and no gap
-    behind it is judged.
+def _numbers_meet(strings, rows) -> tuple:
+    """Two of {a string's place among all that the page shows: its codes} (release 5.3, R53-2): of each that begins a
+    number of its own right behind another on its line; and of each that begins one and is shown right after another
+    which it does not stand behind. ``strings``: all of them, in the turn they are shown; ``rows``: those of each line,
+    from left to right. Each knows the text object that shows it (``thing``), its place (``turn``) and whether the
+    widths of its font are known (``known``): where not, nobody can tell where it ends, and no gap behind it is judged.
 
     pypdf parts two pieces of text by half of the font's space, and two text objects by the columns it counts for the
     page's mean sign. Both are wider than the room between the cells of a tight table, and a row's number 1 beside
     '2/14/2026' read '12/14/2026', a date the page never states. Two digits that stand more than .07 of the type's size
-    apart, or are drawn over each other, belong to two numbers: no font sets the digits of one so.
+    apart, are drawn over each other by half of it or more, or stand at two heights belong to two numbers: no font sets
+    the digits of one so, and a small raised 1 behind a date is a footnote's. The plain text takes the strings in the
+    turn they are shown, and a browser shows what floats to the right before the line's own text: 'Page 1' at the right
+    and '2/14/2026' at the left read 'Page 12/14/2026' there.
 
     But programs space out the letters of a heading, a label or a date, and show each sign by itself. Between two signs
-    shown so pypdf's own reading stands: where one text object shows them and nothing but single signs, as a browser's
-    does; and where the gap is as wide as two between letters anywhere on the page, or as three beside digits on the
-    same line (within _LIKE, or up to a tenth of the type's size narrower: a font draws the two signs of an 11 closer).
-    Only gaps within a text object tell of it, or between objects of one string each, as jsPDF writes them: a row's
-    cells stand evenly too. And a number right beside signs spaced so, as far off as they are from each other, goes on
-    with them."""
-    def shared(gaps, by) -> list:  # those that so many share, in order
-        gaps.sort()
-        return [gap for gap, more in zip(gaps, gaps[by - 1:]) if more - gap <= _LIKE]
+    that one text object shows so, or two objects of one string each, as jsPDF writes them, pypdf's own reading stands.
+    So it does before a sign shown by itself, where the one before it is another, or a longer string of the same text
+    object (cairo joins the first sign of a spaced date to the words before it), and the gap is as wide as two between
+    letters on one line, anywhere on the page: within _LIKE, or up to a tenth of the type's size narrower, as a font
+    draws the two signs of an 11 closer. And a number right beside signs spaced so, as far off as they are from each
+    other, goes on with them."""
+    def room(last, shown) -> float:  # from the end of one to the start of the next, in the type's size
+        size = shown.font_size * shown.Tz * shown.transform[0] / 100
+        return (shown.tx - last.displaced_tx) / size if size and last.known else 0
 
-    def like(gaps, gap) -> bool:  # whether one of them is as wide, or up to a tenth wider
-        return bisect.bisect_left(gaps, gap - _LIKE) < bisect.bisect_right(gaps, gap + .1)
+    def raised(last, shown) -> bool:  # or lowered, by more than a tenth of the type's size, across a line that may slant
+        along, up = shown.transform[:2]
+        off = along * (shown.ty - last.ty) - up * (shown.tx - last.tx)
+        return abs(off) > .1 * shown.font_height * math.hypot(along, up)
 
     many = collections.Counter(shown.thing for shown in strings)
-    longer = {shown.thing for shown in strings if len(shown.text.strip()) > 1}
-    meets, words = {}, []
+    words = []  # the gaps between letters that two on a line share
     for row in rows:
         for last, shown in zip(row, row[1:]):
-            size = shown.font_size * shown.Tz * shown.transform[0] / 100
             before, behind = last.text.strip(), shown.text.strip()
-            shown.gap = (shown.tx - last.displaced_tx) / size if size and last.known else 0
+            shown.gap, shown.one = room(last, shown), last.thing == shown.thing
             shown.digits = before[-1:].isdigit() + behind[:1].isdigit()
-            shown.one = last.thing == shown.thing
-            shown.single = shown.gap > 0 and len(before) == len(behind) == 1
-            shown.run = shown.single and (shown.one or many[last.thing] == many[shown.thing] == 1)
-        words += shared([shown.gap for shown in row[1:] if shown.run and not shown.digits], 2)
+            shown.run = len(before) == len(behind) == 1 and (shown.one or many[last.thing] == many[shown.thing] == 1)
+            shown.single = len(behind) == 1 and (shown.one or len(before) == 1)
+        gaps = sorted(shown.gap for shown in row[1:] if shown.run and not shown.digits)
+        words += [gap for gap, more in zip(gaps, gaps[1:]) if more - gap <= _LIKE]
     words.sort()
+    meets, late = {}, set()  # late: the first digits of a number that the page shows after the rest of it
     for row in rows:
-        numbers = shared([shown.gap for shown in row[1:] if shown.run and shown.digits], 3)
         for shown in row[1:]:
-            shown.spaced = shown.single and (shown.one and shown.thing not in longer or like(words, shown.gap)
-                                             or shown.run and like(numbers, shown.gap))
+            shown.spaced = shown.run or shown.single and (
+                bisect.bisect_left(words, shown.gap - _LIKE) < bisect.bisect_right(words, shown.gap + .1))
         for at, shown in enumerate(row):
-            if at and shown.digits == 2 and not shown.spaced:
-                beside = [by.gap for by in row[max(at - 1, 1):at + 2] if by.spaced and by.one]
-                if shown.gap <= -.5 or shown.gap > .07 and all(abs(shown.gap - gap) > .02 for gap in beside):
+            if at and shown.digits == 2:
+                last, near = row[at - 1], [by.gap for by in row[max(at - 1, 1):at + 2] if by.spaced and by.one]
+                if raised(last, shown) or not shown.spaced and (
+                        shown.gap <= -.5 or shown.gap > .07 and all(abs(shown.gap - gap) > .02 for gap in near)):
                     meets[shown.turn] = shown.raw
-    return meets
+                elif shown.turn < last.turn:
+                    late.add(last.turn)
+    level = [shown for shown in strings if shown.text and not shown.rotated]
+    return meets, {shown.turn: shown.raw for last, shown in zip(level, level[1:]) if shown.turn not in late and (
+        last.text[-1].isdigit() and shown.text[0].isdigit() and (shown.tx < last.tx or raised(last, shown)))}
 
 
 def _layout_text(page) -> tuple:
-    """(the page's laid-out text as pypdf reads it, but that two numbers which meet on a line stay two; those numbers,
-    as _numbers_meet gives them) (release 5.3, R53-2). With two things set right that moved the place of a text:
+    """(the page's laid-out text as pypdf reads it, but that two numbers which meet on a line stay two; those that the
+    plain text keeps apart, both of _numbers_meet's kinds) (release 5.3, R53-2). With two things set right that moved
+    the place of a text:
 
     The place moves on behind every string shown. pypdf moves it at a number of a TJ array alone: a string shown right
     behind another, with no move between, stood in the other's place, and a gap the page does not have came after it. A
@@ -294,7 +304,7 @@ def _layout_text(page) -> tuple:
     fonts_of, manager, group_of, lay = held
     unmeasured = []  # the page's fonts whose signs pypdf cannot tell the width of
     strings, ended = [], [0]  # every string the page shows, and how many pieces of text are read to their end
-    meets = {}  # _numbers_meet's answer
+    meets = {}  # _numbers_meet's answer: what the plain text keeps apart
 
     def created(resources):
         fonts = fonts_of(resources)
@@ -357,17 +367,18 @@ def _layout_text(page) -> tuple:
             piece = pieces.get(id(shown), piece)
             if piece and not shown.rotated and shown.font.interpretable:
                 piece['shown'].append(shown)
-        meets.update(_numbers_meet(strings, [[shown for piece in row for shown in piece['shown'] if shown.text.strip()]
-                                             for row in rows.values()]))
+        here, back = _numbers_meet(strings, [[shown for piece in row for shown in piece['shown'] if shown.text.strip()]
+                                             for row in rows.values()])
+        meets.update(back | here)
         for piece in pieces.values():  # one with such a number: its strings put together as pypdf does, that one marked
-            if meets.keys().isdisjoint(shown.turn for shown in piece['shown']):
+            if here.keys().isdisjoint(shown.turn for shown in piece['shown']):
                 continue
             parts, end = [], None
             for shown in piece['shown']:
                 space = shown.space_tx * abs(shown.transform[0])
                 gap = 0 if end is None else round(shown.tx - end, 3)
                 parts.append(' ' * min(round(gap / space) if gap > 0 and space else 0, lines.WHITESPACE_LIMIT))
-                parts += [shown.text[:1].translate(_MARKED), shown.text[1:]] if shown.turn in meets else [shown.text]
+                parts += [shown.text[:1].translate(_MARKED), shown.text[1:]] if shown.turn in here else [shown.text]
                 end = shown.displaced_tx
             piece['text'] = ''.join(parts)
         return lay(rows, *rest).translate(_PARTED)
@@ -391,9 +402,9 @@ def _plain_text(page, meets: dict) -> str:
     date the note never states, and a label lost the space before its value: reportlab and iText move after a text
     object's last words, wkhtmltopdf and Google Docs twice before its first.
 
-    And two numbers that meet on a line stay two here as in the laid-out text, which tells them (``meets``,
-    _layout_text; release 5.3, R53-2), since a quote is sought in both. A form that the page shows is read as pypdf
-    reads it."""
+    And two numbers that meet stay two here as in the laid-out text, which tells them (``meets``, _layout_text; release
+    5.3, R53-2), since a quote is sought in both; here also where the page shows the right one first. A form that the
+    page shows is read as pypdf reads it."""
     from pypdf import _page
 
     held, made = _page.TextExtraction, []  # and the readers made: the page's own first, then one for each form

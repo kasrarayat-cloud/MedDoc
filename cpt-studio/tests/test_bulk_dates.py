@@ -9,6 +9,7 @@ reportlab; nothing is sent."""
 import datetime as dt
 import io
 import itertools
+import math
 import re
 from types import SimpleNamespace
 from unittest import mock
@@ -367,53 +368,129 @@ class TextReadTests(SimpleTestCase):
             self.assertEqual([self.held(words, data) for words in (f'{day} February 2026', f'{day[1:]} February 2026')], [True, False])
 
     def test_what_tells_a_spaced_number_from_two_cells(self):
-        # R53-2: two digits, each a string by itself, in a text object that shows longer ones too
+        # R53-2: two digits, each a string by itself: the signs of one spaced day, or a visit's number and a day
         def laid(*objects):
             return self.words_of(self.page_of(*objects))[0]
 
-        def day(room, after=72):  # a visit's number and a day, each in a cell of its own, or one day of two digits
-            return [(after, '1'), (after + 6 + room, '2'), (after + 48, 'Feb 2026')]
+        def day(room):
+            return [(72, '1'), (78 + room, '2'), (120, 'Feb 2026')]
+
+        def cells(room):  # in two text objects, each of which shows more
+            return [day(room)[0], (72, 'Knee', 600)], day(room)[1:]
         one, two = ['12', 'Feb', '2026'], ['1', '2', 'Feb', '2026']
-        self.assertEqual(laid(day(2)), two)  # nothing tells of a spacing
-        # a text object of its own that shows nothing but single signs: a browser writes each run of text so
-        self.assertEqual(laid(day(2)[:2], day(2)[2:]), one)
-        self.assertEqual(laid([*day(2)[:2], (94, 'No')], day(2)[2:]), ['1', '2', 'No', 'Feb', '2026'])
-        for wide, words in ((b'8 Tw ', ['12']), (b'', ['1', '2'])):  # however far apart, as long as pypdf reads them as one
-            data = corpus.one_page(b'BT /F1 10 Tf ' + wide + b'1 0 0 1 72 700 Tm (1) Tj 1 0 0 1 84 700 Tm (2) Tj ET', self.even)
-            self.assertEqual(self.words_of(data)[0], words)
-        self.assertEqual(laid([(72, '1'), (80, '2 ')], day(2)[2:]), one)  # a blank that is drawn with one is no sign
-        self.assertEqual(laid(day(2)[:1], day(2)[1:2], day(2)[2:]), two)  # one of its own for each: cells
-        # two gaps between letters anywhere on the page, as wide as theirs or up to a tenth of the type's size wider
+        # in one text object, whatever longer strings that shows too (cairo puts all of a page's text in one), or each in
+        # an object of its own (jsPDF): pypdf's own reading stands, however near to each other or far apart
+        for room in (.8, 1.2, 2, 2.9, 3.1, 20):
+            for objects in ([day(room)], [day(room)[:2], day(room)[2:]], [[sign] for sign in day(room)]):
+                with self.subTest(room=room, objects=len(objects)):
+                    data = self.page_of(*objects)
+                    self.assertEqual(self.words_of(data), self.as_pypdf_reads(data))
+                    self.assertTrue(room > 3 or self.held('12 Feb 2026', data))
+        # so too where they are drawn back over each other: a font whose stated widths are too large, put right by moves
+        for back in (-3, -5.2):
+            data = self.page_of([(66, 'Seen')], self.signs('12/14/2026', 100, back))
+            self.assertEqual([self.held(words, data) for words in ('12/14/2026', '2/14/2026')], [True, False])
+        # in two objects one of which shows more: cells
+        for objects in (cells(2), (day(2)[:1], day(2)[1:]), (cells(2)[0], day(2)[1:2], day(2)[2:])):
+            self.assertEqual([word for word in laid(*objects) if word != 'Knee'], two)
+        self.assertEqual(laid([(72, '1'), (72, 'Knee', 600)], [(72.8, '2'), (120, 'Feb 2026')])[:2], ['1', '2'])
+        # but for two gaps between letters on one line, anywhere on the page, as wide as theirs or up to a tenth of the
+        # type's size wider
         for room, words in ((.95, two), (1.05, one), (2, one), (2.25, one), (2.35, two)):
             for y in (700, 640):
                 with self.subTest(room=room, y=y):
-                    self.assertEqual(laid(self.signs('See', 300, 2, y), day(room))[:len(words)], words)
-        self.assertEqual(laid(self.signs('Se', 300, 2, 640), day(2))[:4], two)  # one gap alone tells nothing
-        self.assertEqual(laid([(300, 'S', 640), (308, 'e', 640), (314.5, 'e', 640), (322.5, 'n', 640)], day(2))[:3], one)
-        self.assertEqual(laid([(300, 'S', 640), (309, 'e', 640), (317, 'e', 640)], day(2.9))[:4], two)
-        self.assertEqual(laid(self.signs('See', 72, 2.9, 760), self.signs('See', 72, 1, 640), day(2.9))[1:4], one)
-        self.assertEqual(laid(self.signs('See', 300, 2, 640), [(66, ' 1'), (80, '2 '), (120, 'Feb 2026')])[:3], one)
-        # signs drawn over each other are of no word, whatever object shows them
-        self.assertEqual(laid([(72, '1'), (72.8, '2')], day(2)[2:])[:2], ['1', '2'])
-        # it tells of two single signs in any two text objects: a digit in bold among spaced letters
-        data = self.page_of(self.signs('Seen 5/17/202', 72, 2), [(175.6, '6'), (300, 'Knee')])
-        self.assertEqual(self.words_of(data)[1], ['Seen', '5/17/2026', 'Knee'])
-        # but of no longer string
-        self.assertEqual(laid(self.signs('See', 300, 2, 640), [(72, '1'), (80, '2/14/2026')])[:2], ['1', '2/14/2026'])
-        self.assertEqual(laid(self.signs('See', 300, 2, 640), [(72, 'Visit 3'), (116, '4')])[:3], ['Visit', '3', '4'])
+                    self.assertEqual(laid(self.signs('See', 300, 2, y), *cells(room))[:len(words)], words)
+        self.assertEqual(laid(self.signs('Se', 300, 2, 640), *cells(2))[:4], two)  # one gap alone tells nothing
+        self.assertEqual(laid(self.signs('Se', 300, 2, 640), self.signs('Se', 300, 2, 620), *cells(2))[:4], two)
+        self.assertEqual(laid([(300, 'S', 640), (308, 'e', 640), (314.5, 'e', 640), (322.5, 'n', 640)], *cells(2))[:3], one)
+        for room in (2, 2.9):  # nor do two that are not alike
+            self.assertEqual(laid([(300, 'S', 640), (309, 'e', 640), (317, 'e', 640)], *cells(room))[:4], two)
+        self.assertEqual(laid(self.signs('See', 72, 2.9, 760), self.signs('See', 72, 1, 640), *cells(2.9))[1:4], one)
+        self.assertEqual(laid(self.signs('See', 300, 2, 640), [(66, ' 1'), (72, 'Knee', 600)], [(80, '2 '), (120, 'Feb 2026')])[:3], one)
+        self.assertEqual(laid(self.signs('4/7/25', 300, 2, 640), *cells(2))[:4], two)  # nor do gaps beside digits
         # and letters each in an object that shows others too tell nothing: cells
         cell = lambda x, sign, *more: [(x, sign, 640), *more]
-        self.assertEqual(laid(cell(300, 'L', (300, 'Knee', 600)), cell(308, 'R'), cell(316, 'L'), day(2))[:4], two)
-        self.assertEqual(laid(cell(300, 'L'), cell(308, 'R'), cell(316, 'L', (316, 'Knee', 600)), day(2))[:4], two)
-        self.assertEqual(laid(cell(300, 'L'), cell(308, 'R'), cell(316, 'L'), day(2))[:3], one)
-        # and three gaps beside digits on the line itself, theirs among them: the signs of one number
-        for more, y, words in (('4/7', 700, one), ('4/', 700, two), ('4/7', 640, two)):
-            with self.subTest(more=more, y=y):
-                self.assertEqual(laid([*day(2), *self.signs(more, 300, 2, y)])[:len(words)], words)
-        self.assertEqual(laid([(56, 'L'), (64, 'R'), *day(2)]), ['LR1', '2', 'Feb', '2026'])  # a side, a side, a number, a day
-        self.assertEqual(laid(*([(300 + 8 * at, digit, 700), (300 + 8 * at, 'Knee', 600 - 20 * at)] for at, digit in enumerate('471')), day(2))[:4], two)
-        spaced = self.signs('4/7/25', 300, 2)
-        self.assertEqual(laid(spaced, [(72, '1'), (72, 'Knee', 600)], [(80, '2'), (80, 'Hip', 580)])[:2], two[:2])
+        self.assertEqual(laid(cell(300, 'L', (300, 'Knee', 600)), cell(308, 'R'), cell(316, 'L'), *cells(2))[:4], two)
+        self.assertEqual(laid(cell(300, 'L'), cell(308, 'R'), cell(316, 'L', (316, 'Knee', 600)), *cells(2))[:4], two)
+        self.assertEqual(laid(cell(300, 'L'), cell(308, 'R'), cell(316, 'L'), *cells(2))[:3], one)
+        # they tell of two single signs in any two text objects: a digit in bold among spaced letters
+        data = self.page_of(self.signs('Seen 5/17/202', 72, 2), [(175.6, '6'), (300, 'Knee')])
+        self.assertEqual(self.words_of(data)[1], ['Seen', '5/17/2026', 'Knee'])
+        # and of a single sign behind a longer string of its own object: cairo puts a spaced day's first digit there
+        for rest in (self.signs('9 October 2026', 122, 2), [(122, '9'), *self.signs('October 2026', 66, 2, 688)]):
+            data = self.page_of([(66, 'Seen on 1'), *rest])
+            self.assertEqual([self.held(words, data) for words in ('19 October 2026', '9 October 2026')], [True, False])
+        visit = [(72, 'Visit 3'), (116, '4'), (150, 'Knee')]
+        self.assertEqual(laid(visit)[:3], ['Visit', '3', '4'])  # but not where the page spaces no letters so
+        data = self.page_of(self.signs('See', 300, 2, 640), visit[:1], visit[1:])  # nor behind one of another object
+        self.assertEqual([self.held(words, data) for words in ('Visit 3 4', 'Visit 34')], [True, False])
+        # of no longer string at all
+        self.assertEqual(laid(self.signs('See', 300, 2, 640), [(72, '1'), (80, '2/14/2026')])[:2], ['1', '2/14/2026'])
+
+    def test_two_digits_at_two_heights_are_two_numbers(self):
+        # R53-2: a footnote's number, raised or lowered right behind a date or before one, ran into its year or its month
+        for up, small in ((3.5, 6), (-1.5, 6), (1.1, 10), (-1.1, 10)):
+            rise = b'(12/14/2026) Tj /F1 %g Tf %g Ts (1) Tj 0 Ts /F1 10 Tf ( seen) Tj ET' % (small, up)
+            place = b'(12/14/2026) Tj /F1 %g Tf 1 0 0 1 132 %g Tm (1) Tj ET' % (small, 700 + up)
+            each = b'(12/14/2026) Tj ET BT /F1 %g Tf 1 0 0 1 132 %g Tm (1) Tj ET' % (small, 700 + up)
+            for shown in (rise, place, each):
+                with self.subTest(shown):
+                    data = corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm ' + shown, self.even)
+                    self.assertEqual([self.held(words, data) for words in ('12/14/2026', '12/14/20261')], [True, False])
+            data = corpus.one_page(b'BT /F1 %g Tf 1 0 0 1 %g %g Tm (1) Tj ET BT /F1 10 Tf 1 0 0 1 72 700 Tm (2/14/2026) Tj ET'
+                                   % (small, 72 - .6 * small, 700 + up), self.even)
+            self.assertEqual([self.held(words, data) for words in ('2/14/2026', '12/14/2026')], [True, False])
+            signs = b''.join(b'(%c) Tj ' % sign for sign in b'12/14/2026')  # letter spacing or not
+            data = corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 72 700 Tm %s/F1 %g Tf %g Ts (1) Tj ET' % (signs, small, up), self.even)
+            self.assertEqual([self.held(words, data) for words in ('12/14/2026', '12/14/20261')], [True, False])
+        # no more than a tenth of the type's size, however the page measures it, upside down too: one line, one number
+        for size, scale in ((10, b'1 0 0 1'), (1, b'10 0 0 10'), (1, b'10 0 0 -10'), (20, b'1 0 0 1'), (2, b'10 0 0 10')):
+            for up, whole in ((0, True), (.09, True), (-.09, True), (.11, False), (-.11, False)):
+                with self.subTest(size=size, scale=scale, up=up):
+                    high = size if scale == b'1 0 0 1' else 10 * size  # in points
+                    data = corpus.one_page(b'BT /F1 %g Tf %s 72 700 Tm (12/14/20) Tj %s %g %g Tm (26) Tj ET' % (
+                        size, scale, scale, 72 + 4.8 * high, 700 + up * high), self.even)
+                    self.assertEqual(self.held('12/14/2026', data), whole)
+        # across the line they stand on, which may slant, as a stamp or a scan's hidden words do
+        for degrees in (-6, -2, .5, 3, 8):
+            along, up = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+
+            def line(*shown):  # (how far along it, how far above it, text)
+                return corpus.one_page(b'BT /F1 10 Tf ' + b' '.join(b'%.4f %.4f %.4f %.4f %.3f %.3f Tm (%s) Tj' % (
+                    along, up, -up, along, 72 + at * along - rise * up, 400 + at * up + rise * along, text.encode())
+                    for at, rise, text in shown) + b' ET', self.even)
+            for shown, words, wrong in (([(0, 0, '12/1'), (24, 0, '4/2026')], '12/14/2026', '4/2026'),
+                                        ([(0, 0, '12/14/2026'), (60, 2, '1')], '12/14/2026', '12/14/20261'),
+                                        ([(0, 0, 'Visit 1'), (44, 0, '2/14/2026')], '2/14/2026', '12/14/2026')):
+                with self.subTest(degrees=degrees, shown=shown):
+                    self.assertEqual([self.held(each, line(*shown)) for each in (words, wrong)], [True, False])
+
+    def test_a_number_shown_first_that_does_not_stand_first(self):
+        # R53-2: a browser shows what floats to the right before the line's own text, and a title before the small line
+        # close under it: the plain text joined the last digit of the one to the first of the other
+        for first, second in (((400, 'Page 1'), (72, '2/14/2026')), ((400, 'Page 1', 704), (72, '2/14/2026')),
+                              ((72, 'Visit 1', 705), (114, '2/14/2026'))):
+            for objects in ([[first], [second]], [[first, second]], [[first], [second, (72, 'Date', 690)]]):
+                with self.subTest(objects):
+                    data = self.page_of(*objects)
+                    self.assertEqual([self.held(words, data) for words in ('2/14/2026', '12/14/2026')], [True, False])
+        data = self.page_of([(72, 'Visit 1', 705)], [(114, '2/14/2026')], [(72, 'Date')])  # two lines, laid out
+        self.assertEqual([self.held(words, data) for words in ('2/14/2026', '12/14/2026')], [True, False])
+        # the plain text alone: laid out, a year shown after them stands behind its own day
+        data = self.page_of([(72, '12/14/')], [(400, 'Page 1')], [(108, '2026'), (134, '3 cm')])
+        self.assertEqual(self.words_of(data), [['12/14/2026', '3', 'cm', 'Page', '1'], ['12/14/', 'Page', '1', '2026', '3', 'cm']])
+        # two numbers alone, and no turned text, which the laid-out one does not hold
+        for objects in (([(400, 'Page')], [(72, '2/14/2026')]), ([(400, '1')], [(72, 'Seen')])):
+            data = self.page_of(*objects)
+            self.assertEqual(self.words_of(data)[1], self.as_pypdf_reads(data)[1])
+        data = corpus.one_page(b'BT /F1 10 Tf 1 0 0 1 300 700 Tm (Seen) Tj 0 1 -1 0 72 400 Tm (12/1) Tj 0 1 -1 0 72 424 Tm (4/2026) Tj ET', self.even)
+        self.assertTrue(self.held('12/14/2026', data))
+        # but a date's own first digit that is shown last, at its place, is a part of it
+        data = self.page_of([(72, 'Seen')], [(108, '2/14/2026')], [(102, '1')])
+        self.assertEqual([self.held(words, data) for words in ('12/14/2026', '2/14/2026')], [True, False])
+        # and one that is shown first and goes on in the next string is none of those
+        data = self.page_of([(400, 'Page 1')], [(72, '1'), (78, '2/14/2026')])
+        self.assertEqual(self.words_of(data)[1], ['Page', '1', '12/14/2026'])
 
     def test_what_stands_beside_a_spaced_date(self):
         # R53-2: as near to it as its signs to each other, it reads as pypdf reads it; else it is a cell
@@ -498,7 +575,7 @@ class TextReadTests(SimpleTestCase):
         for x in (72.1, 72.3, 74.9, 108.8):
             (read, meets), own = lines([(x, '1'), (x + 7, '2/'), (x + 22, '14'), (x + 40, 'seen'), (x + 90000, 'far')])
             self.assertEqual((read.replace('1 2/14', '12/14'), list(meets)), (own, [1]), x)
-        data = corpus.one_page(b'BT /F1 1 Tf 10 0 0 10 72 700 Tm [(1) -100 (2) -200 (/14/2026) -900 (seen)] TJ 0 Tz (no) Tj 20 0 Td (more) Tj ET', self.even)
+        data = corpus.one_page(b'BT /F1 1 Tf 10 0 0 10 72 700 Tm [(1) -100 (2/) -200 (14/2026) -900 (seen)] TJ 0 Tz (no) Tj 20 0 Td (more) Tj ET', self.even)
         self.assertEqual(dates._layout_text(PdfReader(io.BytesIO(data)).pages[0])[0].split()[:2], ['1', '2/14/2026'])
 
     def test_a_font_of_one_byte_codes_keeps_its_space(self):
