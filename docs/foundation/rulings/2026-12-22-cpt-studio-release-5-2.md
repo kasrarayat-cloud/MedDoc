@@ -84,3 +84,6 @@ the page is read); a form or a picture whose kind is given by a reference; an em
 files has one, and release 5.1 has holes of the same kinds in other spellings. A small change of its own closes these shapes
 and the last of the small gaps after the install. A page of a damaged file whose compressed content breaks off is read as far
 as it goes, which is what a viewer shows.
+
+**2026-12-23:** the small change named here (release 5.3) is withdrawn by the owner's decision, and these limits stand:
+[`2026-12-23-cpt-studio-date-of-service-by-agents.md`](2026-12-23-cpt-studio-date-of-service-by-agents.md).
