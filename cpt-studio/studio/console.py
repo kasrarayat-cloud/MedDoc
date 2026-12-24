@@ -60,6 +60,8 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from dictation import jobs as dictation_jobs
+
 from . import audit, dates, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
 from .fable import pricing
 from .management.commands import provision
@@ -241,6 +243,7 @@ EVENT_LABELS = {
     'dictation.check_asked': 'Dictated note: another check asked for',
     'dictation.reconciled': 'Dictation send of unknown outcome settled by an operator',
     'dictation.write_again': 'Dictated note written again',
+    'dictation.by_hand': 'Dictated note: the doctor writes it, from their own words',
     'dictation.transcribe_again': 'Dictation sent to be transcribed again',
     'dictation.coding_waits': 'Dictated note signed; its coding waits for uploads to start again',
     # D584: a signed note whose doctor may no longer dictate waits, in a practice with no active owner to request it
@@ -1082,6 +1085,53 @@ def upload_figures(runs) -> dict:
             'left_out': len(unknown), 'documents_left_out': len(unknown_documents & coded)}
 
 
+def _dictation_sends():
+    """(the practice, the dictation's id, dictation.jobs.sent_record) of every send that reached a vendor: from its own
+    row, and once its dictation was discarded, or deleted unsigned at its window, from that act's audit row."""
+    runs = (dictation_jobs.Run.objects.filter(sent=True).select_related('dictation__workspace')
+            .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name').order_by('created_at', 'pk'))
+    read = set()
+    for run in runs.iterator(chunk_size=500):
+        read.add(str(run.dictation_id))
+        yield run.dictation.workspace, str(run.dictation_id), dictation_jobs.sent_record(run)
+    gone = (models.AuditEvent.objects.filter(event__in=('dictation.discarded', 'dictation.expired'))
+            .select_related('workspace').only('data', 'workspace__name').order_by('created_at', 'pk'))
+    for event in gone.iterator(chunk_size=500):
+        if event.data.get('dictation') not in read:  # one that went between the two reads is counted by now
+            for record in event.data.get('sends', ()):
+                yield event.workspace, event.data['dictation'], record
+
+
+def dictation_spending(first_day, range_label) -> dict:
+    """What Dictation's sends have cost, apart from the coding runs' figures: the speech, the agents and both over the
+    range (``first_day``, None for every day), and since the start for each practice; and what one dictation cost over the
+    range, one with a send of unknown cost left out. A send counts on the day it was sent, as a coding run does, and stays
+    when its dictation is deleted (_dictation_sends). No title and no word of a dictation is read."""
+    speech, agents, both, practices, each, unknown = _bucket(), _bucket(), _bucket(), {}, {}, set()
+    of = {id(bucket): set() for bucket in (speech, agents, both)}
+    for workspace, dictation, (what, day, units, known) in _dictation_sends():
+        usd = Decimal(units) / dictation_jobs.UNITS_PER_USD
+        spent = (usd, None) if known else (None, usd)
+        entry = practices.setdefault(workspace.pk, {'workspace': workspace.name, 'seen': set(), **_bucket()})
+        entry['seen'].add(dictation)
+        _add(entry, spent)
+        if first_day is not None and day < first_day.isoformat():
+            continue
+        for bucket in (speech if what == 'speech' else agents, both):
+            _add(bucket, spent)
+            of[id(bucket)].add(dictation)
+        if known:
+            each[dictation] = each.get(dictation, Decimal(0)) + usd
+        else:
+            unknown.add(dictation)
+    rows = [{'label': f'{range_label}: {what}', 'workspace': '', 'dictations': len(of[id(bucket)]), **_shown(bucket)}
+            for what, bucket in (('speech to words', speech), ('the AI agents', agents), ('both', both))]
+    rows += [{**_shown(entry), 'label': 'Since the start', 'dictations': len(entry['seen'])}
+             for entry in sorted(practices.values(), key=lambda item: (-(item['cost'] + item['worst']), item['workspace']))]
+    return {'rows': rows if practices else [], 'left_out': len(unknown),
+            'each': _figure([cost for key, cost in each.items() if key not in unknown])}
+
+
 def spending(now=None, range_=DEFAULT_RANGE) -> dict:
     """Every run of spend.SPENDING_PURPOSES - the coder's sends (jobs.PURPOSES), every bulk upload's date read, and from
     D572 the specialty check's reads - that was sent, is being sent or has an unknown
@@ -1156,6 +1206,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
                         ('Each answers round: after answers or a date correction', figures['answers']),
                         ('A retry', figures['retry']),
                         ('One document: its runs in this range', figures['document'])],
+        'dictation': dictation_spending(first_day, RANGE_LABELS.get(range_, RANGE_LABELS[DEFAULT_RANGE])),
     }
 
 
@@ -1191,7 +1242,8 @@ def csv_cell(value) -> str:
 
 def spending_rows(figures) -> list:
     """The Spending page's figures as CSV rows (SPENDING_CSV_HEADER): the range's total, each day of it with a run, each
-    workspace and each listed document (by reference) since the start - the page's own rows, nothing more."""
+    workspace and each listed document (by reference) since the start, and Dictation's own rows - the page's own rows,
+    nothing more."""
     rows = [('Range ' + figures['range_label'], '', '', '', figures['recent']['runs'], figures['recent']['cost_text'],
              figures['recent']['unpriced'], figures['recent']['worst_text']),
             ('Since the start', '', '', '', figures['total']['runs'], figures['total']['cost_text'],
@@ -1202,6 +1254,8 @@ def spending_rows(figures) -> list:
              for row in figures['workspaces']]
     rows += [('Document', '', row['encounter'].workspace.name, row['reference'], row['runs'], row['cost_text'],
               row['unpriced'], row['worst_text']) for row in figures['documents']]
+    rows += [('Dictation. ' + row['label'], '', row['workspace'], '', row['runs'], row['cost_text'], row['unpriced'],
+              row['worst_text']) for row in figures['dictation']['rows']]
     return rows
 
 

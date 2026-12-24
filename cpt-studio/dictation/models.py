@@ -267,8 +267,9 @@ class TranscriptVersion(ImmutableModel):
 
 
 class NoteDraft(models.Model):
-    """A note an agent wrote or corrected for one confirmed transcript: `answer` is dictation.agents.note's stored form,
-    never changed once made; what happens to it since is NoteEdit's. A newer draft replaces it (`replaced_at`)."""
+    """A note of one confirmed transcript: `answer` is dictation.agents.note's stored form, never changed once made; what
+    happens to it since is NoteEdit's. A newer draft replaces it (`replaced_at`). `run` is the send it was made from: an
+    agent's that wrote or corrected it, or, where the doctor writes it themself (`answer.by_hand`), the transcription."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='drafts')
     run = models.ForeignKey(DictationRun, on_delete=models.PROTECT, related_name='+')
     transcript = models.ForeignKey(TranscriptVersion, on_delete=models.PROTECT, related_name='+')

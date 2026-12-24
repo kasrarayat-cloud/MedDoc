@@ -5,7 +5,7 @@ what still keeps it from being signed, and the two forms it is read in - the com
 A draft is never changed. What happens to it is a row of its own (NoteEdit.op), read in order:
 
     {'op': 'check', 'state': 'done'|'failed'|'carried', 'findings', 'decided'}   CHECK's reading; by nobody
-    {'op': 'title'|'heading'|'columns'|'line'|'remove'|'add', ...}           the doctor's edits (agents.note.edited)
+    {'op': 'title'|'heading'|'columns'|'line'|'remove'|'add'|'part', ...}    the doctor's edits (agents.note.edited)
     {'op': 'finding', 'id', 'as': 'used'|'kept'}                             the doctor's answer to a finding
     {'op': 'compared'}                                                       "I compared it myself": no check was made
     {'op': 'field', 'field', 'value'}                                        the typed header
@@ -15,11 +15,15 @@ No AI library: the web reads this module.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import unicodedata
 from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import date
+
+from django.utils import timezone
 
 from studio import customer, physician_pdf
 from studio import models as house_models
@@ -40,6 +44,7 @@ CLINICIAN = 'Clinician'  # the signer's line: a surgeon's, a therapist's and a d
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 FIELD_CHARS, NAME_CHARS = 200, 120
 TYPE_KEYS = ('id', 'name', 'kind', 'coded')  # what the page is told of the type a note is written as
+PUTS_IN = (notes.ADD, notes.MOVE)  # the corrections that put a line in the note
 _ISO = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
 
@@ -127,6 +132,25 @@ def field_acts(draft) -> list:
             .values_list('op', 'created_by_id') if op.get('op') == 'field']
 
 
+def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decided=()):
+    """``made`` (agents.note.read_note's, with what else is stored beside the note) kept as the live draft of ``dictation``,
+    which the caller holds locked: the older draft is replaced, and the edits of its typed header go along, as do the
+    findings ``found`` of the note ``before`` that wait on and what the doctor ``decided``."""
+    stored = {'schema': notes.SCHEMA, 'type': {key: getattr(kind, key) for key in (*TYPE_KEYS, 'specialty')}, **made}
+    older = dm.NoteDraft.objects.filter(dictation_id=dictation.pk).order_by('-id').first()
+    dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(replaced_at=timezone.now())
+    draft = dm.NoteDraft.objects.create(
+        dictation=dictation, run=run, transcript=transcript, template_id=kind.id, template_version=kind.version,
+        template_sha256=kind.sha256, answer=stored, answer_sha256=hashlib.sha256(json.dumps(
+            stored, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest())
+    acts = field_acts(older) if older is not None else []
+    if found or decided:
+        acts.append(({'op': 'check', 'state': 'carried', 'decided': list(decided),
+                      'findings': notes.carried(found, before.note, made['note'])}, None))
+    dm.NoteEdit.objects.bulk_create([dm.NoteEdit(draft=draft, op=op, created_by_id=by) for op, by in acts])
+    return draft
+
+
 def apply(current, op) -> None:
     """``op`` made on ``current``; agents.note.Refused, nothing changed, when it cannot be."""
     act, number = op.get('op'), current.revision + 1
@@ -140,14 +164,14 @@ def apply(current, op) -> None:
         found = next((one for one in current.findings if one['id'] == op.get('id') and not one['answered']), None)
         if found is None or op.get('as') not in ('used', 'kept'):
             raise notes.Refused('gone')
+        note = notes.corrected(current.note, found, number) if op['as'] == 'used' else current.note
+        if note is None:
+            raise notes.Refused('gone')
         found['answered'] = op['as']
         if op['as'] == 'kept':
             current.decided.append(f"Left as it stands, though it was pointed out: {found['note']}")
         else:
-            note = notes.corrected(current.note, found, number)
-            if note is None:
-                raise notes.Refused('gone')
-            _changed(current, note, found['line'], used=found)
+            _changed(current, note, found['line'])
     elif act == 'compared':
         current.compared = True
     elif act == 'field':
@@ -157,6 +181,8 @@ def apply(current, op) -> None:
         current.fields[op['field']] = value
     elif act == 'ask':
         current.asked = op['text']
+    elif act == 'part':
+        _parted(current, notes.edited(current.note, op, number))
     else:
         note = notes.edited(current.note, op, number)
         if notes.told(note) != notes.told(current.note):  # what is saved as it was answers nothing, and stays whose it was
@@ -170,12 +196,34 @@ def _deleted(section, item) -> str:
     return f"Deleted{f' under {section['title']}' if section['title'] else ''}: {notes.said(section, item)}"
 
 
-def _changed(current, note, line, *, used=None, answers='', columns=False) -> None:
+def _withdrawn(one) -> None:
+    """The finding ``one`` stays open in its own words, without its correction: that was made for the note as the check saw it."""
+    one.update({'earlier': True, 'do': '', 'fix': '', 'after': ''})
+
+
+def _parted(current, note) -> None:
+    """``note`` in place of the present one, the doctor having put a heading in above a line: a decision of theirs. No line
+    changed, so every finding stays, under the heading that its line now stands under; only a correction that puts a line in
+    goes (_changed). A part without a title that got its heading so is the new part."""
+    here = {item['id']: section['id'] for section, item in notes.lines(note)}
+    was, now = ({section['id'] for section in each['sections']} for each in (current.note, note))
+    new = next(section for section in note['sections'] if section['id'] not in was)
+    for one in current.findings:
+        one['section'] = here.get(one['line'] or one['after'], one['section'])
+        one.update({key: new['id'] for key in ('line', 'section') if one[key] in was - now})
+        if one['do'] in PUTS_IN and not one['answered']:
+            _withdrawn(one)
+    current.decided.append(f"The heading: {new['title']} (put in above: {new['lines'][0]['text']})")
+    current.note = note
+
+
+def _changed(current, note, line, *, answers='', columns=False) -> None:
     """``note`` in place of the present one, the doctor having changed what ``line`` names (a line, the section of a heading
     or, with ``columns``, of a table's column titles, or TITLE; '' for a line added). What they took out or named anew is a
     decision of theirs. A finding is answered when they opened it to make this change (``answers``) or when its line has
-    gone. Every other one about it stays open, for they may have changed something else there: it was found before, and has
-    no correction any more but a line's move as it stands, for the correction was made of the words as they were."""
+    gone. Every other one stays open. One about ``line`` has no correction any more, for they may have changed something else
+    there and it was made of the words as they were; nor has any that puts a line in, whatever was changed: which line belongs
+    beside which is not for code to say. The correcting agent reads the note as it stands (the act `ask`), or the doctor does."""
     before, current.note = current.note, note
     left = {item['id'] for _section, item in notes.lines(note)}
     titles = {section['id']: section['title'] for section in note['sections']}
@@ -190,20 +238,16 @@ def _changed(current, note, line, *, used=None, answers='', columns=False) -> No
     current.decided += [f"The columns: {' ; '.join(named[section['id']])} (they were: {' ; '.join(section['columns'])})"
                         for section in before['sections']
                         if named.get(section['id'], section['columns']) != section['columns']]
-    after_used = used is None  # a line of the doctor's own stands before all that is still to be put in at its place
     for one in current.findings:
-        after_used = after_used or one is used
         if one['answered']:
             continue
-        if line and one['line'] == line:
-            if one['id'] == answers or not (line in left or line in titles or line == notes.TITLE):
-                one['answered'] = 'edited'
-            elif not columns or one['do'] != notes.REPLACE:  # a new heading may still replace the one over new columns
-                one.update({'earlier': True, **({} if one['do'] == notes.MOVE and not one['fix'] else {'do': '', 'fix': '', 'after': ''})})
-        if columns and one['section'] == line and isinstance(one['fix'], list):
-            one.update({'do': '', 'fix': '', 'after': ''})  # its cells were made for the titles as they were
-        if one['do'] in (notes.ADD, notes.MOVE):
-            one['after'] = notes.settled(one, before, note, later=after_used)
+        about = bool(line) and one['line'] == line
+        if about and (one['id'] == answers or not (line in left or line in titles or line == notes.TITLE)):
+            one['answered'] = 'edited'
+        elif (one['do'] in PUTS_IN
+              or about and not (columns and one['do'] == notes.REPLACE)  # a new heading may still replace the one over new columns
+              or columns and one['section'] == line and isinstance(one['fix'], list)):  # cells made for the titles as they were
+            _withdrawn(one)
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------
@@ -401,6 +445,7 @@ def review_payload(dictation) -> dict | None:
                     **_heard(current, key)} for key in FIELDS],
         'note': {**current.note, 'sections': [{**section, 'heading': note_document.capitals(section['title'])}
                                               for section in current.note['sections']]},
+        'by_hand': draft.answer.get('by_hand') is True,
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
                   'findings': [_finding(current, one, remark) for one in current.findings]},

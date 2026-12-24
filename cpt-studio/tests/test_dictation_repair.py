@@ -93,7 +93,8 @@ class HeldDiscardTests(DictationCase):
         self.assertEqual((anchor.author_id, anchor.state, anchor.typed), (None, sweeps.HELD_ANCHOR, {}))
         # ACC-4: the act's one audit row, lane A's
         rows = house.AuditEvent.objects.filter(event='dictation.discarded')
-        self.assertEqual([row.data for row in rows], [{'dictation': str(dictation.pk)}])
+        self.assertEqual([row.data for row in rows], [{'dictation': str(dictation.pk), 'sends': []}],
+                         'its send is on the anchor, and is recorded when that goes')
         # the anchor is nobody's: no list shows it, every route answers its id the missing one's 404
         listed = self.client.get('/api/dictations', HTTP_X_CPT_STUDIO_CLIENT=client_contract.VERSION).json()
         self.assertEqual(listed['dictations'], [])

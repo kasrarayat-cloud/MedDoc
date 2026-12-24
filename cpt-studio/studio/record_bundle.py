@@ -212,7 +212,8 @@ def record_json(encounter, membership, *, now=None) -> dict:
 # --- the files of a document --------------------------------------------------------------------------------------------
 
 def document_files(encounter, *, every_report=False) -> list:
-    """[(path in the bundle, bytes)] of ``encounter``'s files: its original (the pasted text for a paste), the converted
+    """[(path in the bundle, bytes)] of ``encounter``'s files: its original (the pasted text for a paste, and a dictated
+    note's signed PDF and Word file), the converted
     PDF of a Word document, and the latest report PDF (with ``every_report``, every stored export as stored). Every stored
     file is read through storage.read_own_original for the document's practice: storage.OriginalCorrupted - before any
     byte is read - for a name that is not one of that practice's own stored files (another practice's, a '..' path, a
@@ -233,6 +234,10 @@ def document_files(encounter, *, every_report=False) -> list:
         pasted = customer.view_content(encounter)  # a paste is viewed as its text: the document itself
         if pasted is not None:
             files.append(('original/pasted-text.txt', pasted[0]))
+        link = customer.signed_note(encounter)
+        for fmt in ('pdf', 'docx') if link is not None else ():  # a dictated note, as it was signed
+            row, data = customer.signed_file(link, fmt)
+            files.append((f'original/{customer.safe_name(row.download_name, f"note.{fmt}")}', data))
     exports = Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
     if not every_report:
         exports = exports.filter(fmt='pdf')[:1]
@@ -434,6 +439,10 @@ def _shown_usage(value):
     return value
 
 
+# What a deleted dictation's sends cost CPT Studio (dictation.sweeps.sent_records) is on the operator's Spending page only.
+COST_KEYS = {'dictation.discarded': ('sends',), 'dictation.expired': ('sends',)}
+
+
 def _audit_trail(workspace) -> list:
     """The practice's audit trail as the app names people: a member of the practice by their label, anyone else (a
     platform operator) as CPT Studio (customer.OPERATOR), as the document's activity does. Release 4: an operator's
@@ -442,7 +451,8 @@ def _audit_trail(workspace) -> list:
     CONTRACT M, R4-19 5 with the owner's D509 10) and, a credit limit's, without its reason, which is written for the
     operator (J2) - round 1 of the integration's refutation, INT-r1-2-0 and INT-r1-5-0. The stored rows keep all of it
     for the operators (D509 8); release 1's operator.* acts keep theirs (C3; lane BS's NEEDS 22). The model-words
-    repair (D1171 L1): without the keys in which CPT Studio wrote an AI model's or vendor's id (VENDOR_ID_KEYS)."""
+    repair (D1171 L1): without the keys in which CPT Studio wrote an AI model's or vendor's id (VENDOR_ID_KEYS). Nor
+    what a deleted dictation's sends cost (COST_KEYS)."""
     members = set(models.Membership.objects.filter(workspace_id=workspace.pk).values_list('user_id', flat=True))
     rows = models.AuditEvent.objects.filter(workspace_id=workspace.pk).select_related('actor').order_by(
         'created_at', 'pk')
@@ -450,7 +460,7 @@ def _audit_trail(workspace) -> list:
     for row in rows:
         data = row.data if isinstance(row.data, dict) else {}
         by = row.actor.label() if row.actor_id in members else customer.OPERATOR
-        named = VENDOR_ID_KEYS.get(row.event, ())
+        named = VENDOR_ID_KEYS.get(row.event, ()) + COST_KEYS.get(row.event, ())
         if any(key in data for key in named):  # the model-words repair (D1171 L1): never an AI model's or vendor's id
             data = {key: value for key, value in data.items() if key not in named}
         if row.event == 'decision.recorded' and isinstance(data.get('code'), str):

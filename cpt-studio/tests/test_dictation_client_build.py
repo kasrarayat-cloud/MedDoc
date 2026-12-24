@@ -18,7 +18,7 @@ class AStalePageOfTheBuildBeforeIsToldToReloadTests(ReviewCase):
         stale = {client_contract.WSGI_KEY: RELEASE_1_BUILD}
         acts = {'note': {'draft': review['draft'], 'revision': review['revision'],
                          'op': {'op': 'line', 'id': 'N1', 'text': 'Typed in a stale tab.'}},
-                'check-again': {'draft': review['draft']}, 'write-again': {'template': a.LETTER},
+                'check-again': {'draft': review['draft']}, 'write-again': {'template': a.LETTER}, 'by-hand': {'template': a.LETTER},
                 'choose-type': {'template': a.LETTER}, 'sign': {'shown_sha256': review['shown_sha256']}}
         answers = {'the list': self.client.get('/api/dictations', **stale),
                    'the detail': self.client.get(f'/api/dictations/{dictation.pk}', **stale),

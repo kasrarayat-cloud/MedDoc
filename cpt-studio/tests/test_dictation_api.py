@@ -195,6 +195,7 @@ class DictationCase(TestCase):
 
     def _discard(self, dictation, by):
         self.discarded.append((dictation.pk, by.pk))
+        return {'sends': [['speech', '2026-12-02', 5, True]]}
 
     def post_json(self, path, body, client=None, **extra):
         return (client or self.client).post(path, json.dumps(body), content_type='application/json', **extra)
@@ -529,7 +530,7 @@ class DiscardTests(DictationCase):
                                                                                  'discarded': True}))
                 self.assertEqual(self.discarded[-1], (dictation.pk, self.user.pk))
                 event = models.AuditEvent.objects.filter(event='dictation.discarded').latest('created_at')
-                self.assertEqual(event.data, {'dictation': str(dictation.pk)})
+                self.assertEqual(event.data, {'dictation': str(dictation.pk), 'sends': [['speech', '2026-12-02', 5, True]]})
 
     def test_lane_f2s_own_refusal_is_answered_the_same_and_a_signed_note_is_never_discarded(self):
         dictation = ds.dictation(self.membership)
@@ -613,6 +614,9 @@ class TranscriptTests(DictationCase):
             (self.confirm('Word\x00word'), 400, 'words_unstorable'),
             (self.confirm('Word \ud800 word'), 400, 'words_unstorable'),
             (self.confirm('x' * (views.TRANSCRIPT_CHARS + 1)), 400, 'words_too_long'),
+            # what was typed and what is kept are both counted: a letter can be three in the canonical form, or half
+            (self.confirm('\ufb2c' * (views.TRANSCRIPT_CHARS // 3 + 1)), 400, 'words_too_long'),
+            (self.confirm('e\u0301' * (views.TRANSCRIPT_CHARS // 2 + 1)), 400, 'words_too_long'),
             (self.confirm(' \n\t '), 400, 'words_required'),
             (self.confirm('Words.', plays=-1), 400, 'plays_unreadable'),
             (self.confirm('Words.', plays=True), 400, 'plays_unreadable'),

@@ -34,7 +34,7 @@ from studio import db_unavailable, read_audit, request_meta
 from studio.models import AccessRecord
 
 from . import printzone
-from .models import Dictation
+from .models import Dictation, DictationRun
 
 LIST, DETAIL = read_audit.DICTATION_LIST, read_audit.DICTATION_DETAIL
 AUDIO, FILE = read_audit.DICTATION_AUDIO, read_audit.DICTATION_FILE
@@ -91,6 +91,12 @@ def scoped(request, dictation_id, *, kind, route=''):
         refused(request, kind, found, **({'route': route} if route else {}))
         raise Http404()
     return found
+
+
+def waits(dictation_id) -> bool:
+    """Whether a send of the dictation, its outcome not known, waits for an operator (DS-D-12): nothing more is sent."""
+    return DictationRun.objects.filter(dictation_id=dictation_id, state=DictationRun.UNKNOWN,
+                                       reconciled_at__isnull=True).exists()
 
 
 def _utc_day_start(moment):

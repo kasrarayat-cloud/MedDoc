@@ -4040,15 +4040,15 @@ test('a correction says what it does and where: the title, a heading, a line mov
     [findingOf('F1', 'changed', 'T2', 'T2', 'n', [], 'replace', 'Polyps removed'), ['The heading would read:', 'Polyps removed'], 'Use the correction', 'heading-T2'],
     [findingOf('F1', 'unclear', 'T2', 'T2', 'n', [], '', ''), [], 'Change it', 'columns-T2'],
     [findingOf('F1', 'missing', 'T3', '', 'n', [], 'add', 'Hold aspirin.', { after: 'N6' }),
-      ['To add under “Plan”, after “Repeat colonoscopy in three years.”:', 'Hold aspirin.'], 'Use the correction', 'section-T3'],
+      ['To add under “Plan”, after “Repeat colonoscopy in three years.”:', 'Hold aspirin.'], 'Use the correction', 'line-N6'],
     [findingOf('F1', 'missing', 'T2', '', 'n', [], 'add', ['Rectum', '4 mm', 'Forceps'], { after: 'N4' }),
-      ['To add under “Polyps”, after “Ascending colon, 16 mm, Cold snare”:', 'Rectum', '4 mm', 'Forceps'], 'Use the correction', 'section-T2'],
+      ['To add under “Polyps”, after “Ascending colon, 16 mm, Cold snare”:', 'Rectum', '4 mm', 'Forceps'], 'Use the correction', 'line-N4'],
     [findingOf('F1', 'missing', 'T3', '', 'n', [], 'add', 'Hold aspirin.', { after: 'T3' }),
-      ['To add under “Plan”, before the first line:', 'Hold aspirin.'], 'Use the correction', 'section-T3'],
+      ['To add under “Plan”, before “Repeat colonoscopy in three years.”:', 'Hold aspirin.'], 'Use the correction', 'section-T3'],
     [findingOf('F1', 'misplaced', 'T3', 'N2', 'n', [], 'move', ''), ['To move under “Plan”, at the end:', 'No symptoms.'], 'Use the correction', 'line-N2'],
     [findingOf('F1', 'misplaced', 'T1', 'N6', 'n', [], 'move', 'Repeat in three years.', { after: 'N1' }),
       ['To move under “Indication”, after “Average-risk screening.”:', 'Repeat in three years.'], 'Use the correction', 'line-N6'],
-    [findingOf('F1', 'misplaced', 'T3', 'N4', 'n', [], 'move', ''), ['To move under “Plan”, at the end:', 'Ascending colon', '16 mm', 'Cold snare'], 'Use the correction', 'line-N4'],
+    [findingOf('F1', 'misplaced', 'T3', 'N4', 'n', [], 'move', ''), ['To move under “Plan”, at the end of the table:', 'Ascending colon', '16 mm', 'Cold snare'], 'Use the correction', 'line-N4'],
     // nothing it names can be changed by hand: it is kept, and shown where it stands
     [findingOf('F1', 'unclear', 'T1', '', 'n', [], '', ''), [], null, 'section-T1'], [findingOf('F1', 'unclear', '', '', 'n', [], '', ''), [], null, undefined],
   ];
@@ -4079,6 +4079,30 @@ test('a correction says what it does and where: the title, a heading, a line mov
   detail.review.note.sections.push(sectionOf('T2', 'Plan', 'text', { lines: [lineOf('N9', 'See her in a year.', ['S3'])] }));
   detail.review.check.findings[0].after = '';
   assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To add after “Thank you for sending her.”:');
+  // a table's last row too, for a line of text under it
+  detail.review.note.sections[0] = sectionOf('T1', '', 'table', { columns: ['Site', 'Size'], rows: [rowOf('N1', ['Cecum', '4 mm'], ['S1']), rowOf('N2', ['Rectum', '6 mm'], ['S1'])] });
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To add after “Rectum, 6 mm”:');
+  // the line that moves names no place, not even the end or the beginning it stands at itself
+  detail.review.note.sections[0] = sectionOf('T1', '', 'text', { lines: [lineOf('N1', 'The gait is normal.', ['S1']), lineOf('N2', 'It has full range.', ['S1'])] });
+  detail.review.check.findings = [findingOf('F1', 'misplaced', 'T1', 'N2', 'n', [], 'move', 'The left knee has full range.')];
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To move after “The gait is normal.”:');
+  detail.review.check.findings = [findingOf('F1', 'misplaced', 'T1', 'N1', 'n', [], 'move', 'Her gait is normal.', { after: 'T1' })];
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To move before “It has full range.”:');
+  // nor does the only line of a part, whose place under a table would be another
+  detail.review.note.sections[0].lines.pop();
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To move at the beginning:');
+  // the last part, with a table and what may stand under it: a row's place is one of the table's, a line's is under it, and the
+  // beginning of either is named by the line that stands there, for the document's own first line is another
+  detail.review.note.sections[0] = sectionOf('T1', '', 'table', { columns: ['Site', 'Size'], rows: [rowOf('N1', ['Cecum', '4 mm'], ['S1']), rowOf('N2', ['Rectum', '6 mm'], ['S1'])] });
+  const under = lines => ({ title: 'Letter', sections: [{ ...detail.review.note.sections[0], lines }] });
+  for (const [lines, fix, after, words] of [
+    [[lineOf('N3', 'Both removed.', ['S1'])], ['Sigmoid', '3 mm'], '', 'at the end of the table'], [[], ['Sigmoid', '3 mm'], 'T1', 'before “Cecum, 4 mm”'],
+    [[lineOf('N3', 'Both removed.', ['S1'])], 'No bleeding.', 'T1', 'before “Both removed.”'], [[], 'No bleeding.', 'T1', 'under the table'],
+    [[lineOf('N3', 'Both removed.', ['S1'])], 'No bleeding.', '', 'at the end']]) {
+    detail.review.note = under(lines);
+    detail.review.check.findings = [findingOf('F1', 'missing', 'T1', '', 'n', [], 'add', fix, { after })];
+    assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, `To add ${words}:`);
+  }
   D.endAll('test');
 });
 
@@ -4090,6 +4114,41 @@ test('findings made before a correction that could not be checked again say so, 
   assert.deepEqual(textsOf(flow.all('.finding-note')), ['Another word was said. Found before the last change', 'Was that said?']);
   assert.deepEqual(textsOf(flow.all('#stillOpen li')), ['2 things to check', 'The check against your words']);
   assert.equal(flow.one('#checkDone'), null);
+  D.endAll('test');
+});
+
+test('what was found before the last change goes to the agent that corrects, with one press under the list: not while a send waits, nor for a doubt', async () => {
+  const correct = doing('correct');
+  const missing = (more = {}) => findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true, ...more });
+  const doubt = (more = {}) => findingOf('F2', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '', more);
+  const drawn = (findings, check = {}, waits = false) => dom(D.reviewView({ ...signable({ can_sign: false, open: { findings: ['F1', 'F2'] },
+    check: { state: 'done', compared: false, findings, ...check } }), processing: { max_seconds: 900, tries: 1, waits } }, SHELL));
+  const all = [missing(), doubt()];
+  assert.match(drawn(all).one('.check-list').text, /Something here was found before the last change\. Have it corrected$/);
+  for (const [name, root] of [['as the check found it', drawn([missing({ earlier: false }), doubt()])], ['a send waits', drawn(all, {}, true)],
+    ['no check was made', drawn(all, { state: 'failed' })], ['compared by hand', drawn(all, { state: 'failed', compared: true })],
+    ['answered', drawn([missing({ answered: 'kept' }), doubt()])], ['only the doctor can settle it', drawn([doubt({ earlier: true })])]]) {
+    assert.equal(root.one(correct), null, name);
+    assert.doesNotMatch(root.text, /Something here was found/, name);
+  }
+  const flow = await opened(signable({ can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false, findings: [missing()] } }));
+  assert.equal(flow.one('.fix'), null, 'it is told in its own words, without a correction');
+  assert.deepEqual(textsOf(flow.all('.choices button')), ['Keep it as it is', 'Show it']);
+  press(flow, '#line-N1');
+  type(flow, 'edit0', 'Being typed.');
+  press(flow, correct);
+  assert.deepEqual([flow.said(), sent()], [D.EDIT_OPEN_TEXT, []], 'what is being typed is saved first');
+  press(flow, doing('cancel-edit'));
+  type(flow, 'askText', 'Move the plan up');
+  flow.answer = () => {
+    flow.detail.review.changed = { asked: D.CORRECT_TEXT, title: false, lines: ['N6'], gone: [], moved: false };
+    return { status: 200, body: { state: 'writing' } };
+  };
+  press(flow, correct);
+  await settle(20);
+  assert.deepEqual(sent(), [['note', { draft: 2, revision: 5, op: { op: 'ask', text: 'Correct what the check found.' } }]]);
+  assert.match(flow.one('#line-N6').text, /Changed/);
+  assert.equal(flow.one('#askText').text, 'Move the plan up', 'another change, typed and not sent, stays in its box');
   D.endAll('test');
 });
 
@@ -4123,6 +4182,7 @@ test('every act on the document sends exactly the keys the server takes, with th
     ['a table row', ['#line-N4'], ['Ascending colon', '6 mm', ''], { op: 'line', id: 'N4', cells: ['Ascending colon', '6 mm', ''] }],
     ['a line after another', ['#line-N6', doing('edit', { what: 'add', id: 'N6' })], ['Hold aspirin.'], { op: 'add', section: 'T3', text: 'Hold aspirin.', after: 'N6' }],
     ['a first or last row', ['#add-T2'], ['Sigmoid colon', '4 mm', 'Forceps'], { op: 'add', section: 'T2', cells: ['Sigmoid colon', '4 mm', 'Forceps'] }],
+    ['a heading above a line', ['#line-N2', doing('edit', { what: 'part', id: 'N2' })], ['History'], { op: 'part', id: 'N2', text: 'History' }],
     ['a row after another', ['#line-N4', doing('edit', { what: 'add', id: 'N4' })], ['Rectum', '', ''],
       { op: 'add', section: 'T2', cells: ['Rectum', '', ''], after: 'N4' }],
     ['a date', ['#field-date_of_birth'], ['1970-01-31'], { op: 'field', field: 'date_of_birth', value: '1970-01-31' }],
@@ -4139,7 +4199,7 @@ test('every act on the document sends exactly the keys the server takes, with th
     if (words) {
       assert.equal(flow.all('[data-edit]').length, words.length, `${name}: one box each`);
       assert.ok(flow.all('[data-edit]').every(box => flow.one(`label[for="${box.attr('id')}"]`)?.text), `${name}: each box has its label`);
-      const most = op.op === 'columns' ? 80 : op.cells ? 400 : { title: 120, heading: 160, line: 2000, add: 2000 }[op.op];
+      const most = op.op === 'columns' ? 80 : op.cells ? 400 : { title: 120, heading: 160, part: 160, line: 2000, add: 2000 }[op.op];
       if (most) assert.ok(flow.all('[data-edit]').every(box => box.attr('maxlength') === String(most)), `${name}: no longer than the server takes`);
       words.forEach((each, index) => type(flow, `edit${index}`, each));
       press(flow, doing('save-edit'));
@@ -4701,6 +4761,9 @@ const LOST_ACTS = [
   ['a line changed', needsYou, flow => { press(flow, '#line-N1'); type(flow, 'edit0', 'Screening  colonoscopy.'); }, 'save-edit',
     ({ review }) => { review.note.sections[0].lines[0].text = 'Screening colonoscopy.'; review.revision += 1; },
     flow => assert.deepEqual([flow.one('.editor'), textsOf([flow.one('#line-N1')])[0]], [null, 'Screening colonoscopy.'])],
+  ['a heading put in', needsYou, flow => { press(flow, '#line-N2'); press(flow, doing('edit', { what: 'part', id: 'N2' })); type(flow, 'edit0', 'Past  history'); }, 'save-edit',
+    ({ review }) => { const [first] = review.note.sections; review.note.sections.splice(1, 0, sectionOf('T46', 'Past history', 'text', { lines: first.lines.splice(1) })); review.revision += 1; },
+    flow => assert.deepEqual([flow.one('.editor'), textsOf(flow.all('.paper h3')).slice(0, 2)], [null, ['INDICATION', 'PAST HISTORY']])],
   ['a line taken out', needsYou, flow => { press(flow, '#line-N1'); type(flow, 'edit0', 'Half a word'); }, 'remove-line',
     ({ review }) => { review.note.sections[0].lines.shift(); review.revision += 1; },
     flow => assert.deepEqual([flow.one('.editor'), flow.one('#line-N1')], [null, null])],
@@ -4947,6 +5010,206 @@ test('Try again writes a failed document as the kind it has, even one the librar
   D.endAll('test');
 });
 
+test('whatever stopped the writer, the doctor can write the document from the words they confirmed', async () => {
+  const failed = (failure_kind, template = { id: 'ortho.arthroscopy', version: 2, name: 'Arthroscopy report' }) => (
+    { ...needsYou(), state: 'failed', failure_kind, review: null, template });
+  for (const [kind, [, again]] of Object.entries(D.NOTE_FAILURES)) {
+    const flow = await opened(failed(kind));
+    assert.match(flow.one('.screen').text, /You can also write it yourself: the words you confirmed become the document, and you go on from there\./, kind);
+    assert.deepEqual(textsOf(flow.all('.actions button')), [...(again ? ['Try again'] : []), 'Write it yourself', 'Discard'], kind);
+    assert.deepEqual(textsOf(flow.all('button.primary')), [again ? 'Try again' : 'Write it yourself'], `${kind}: the first thing to do stands out`);
+    D.endAll('test');
+  }
+  const flow = await opened(failed('ceiling'));
+  flow.answer = () => {
+    Object.assign(flow.detail, { state: 'review', failure_kind: '', review: signable({ by_hand: true, can_sign: false, shown_sha256: '',
+      open: { check: ['none'] }, check: { state: '', compared: false, findings: [] } }).review });
+    return { status: 200, body: { state: 'review' } };
+  };
+  press(flow, doing('by-hand'));
+  await settle(20);
+  assert.deepEqual(sent(), [['by-hand', { template: 'ortho.arthroscopy', draft: null, revision: null }]]);
+  assert.deepEqual(bodyProblems('by_hand', sent()[0][1]), []);
+  assert.equal(flow.one('#docTitle').text, 'Colonoscopy Report', 'the document is there at once: nothing is written for them');
+  assert.match(flow.one('.notice.info').text, /^You are writing this document yourself\. It starts as the words you confirmed\./);
+  assert.match(flow.one('#checkBox').text, /When the document is ready, have it checked against your words, or compare it with them yourself\./);
+  assert.deepEqual(textsOf(flow.all('#checkBox button')), ['Check it', 'I compared it myself']);
+  press(flow, doing('check-again'));
+  await settle(20);
+  assert.deepEqual(sent()[1], ['check-again', { draft: 2 }]);
+  // a check that was asked for and not made is made again, in this document as in any other; a transcription that failed left no words
+  const after = signable({ by_hand: true, can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, findings: [] } });
+  assert.deepEqual(textsOf(dom(D.reviewView(after, SHELL)).all('#checkBox button')), ['Check again', 'I compared it myself']);
+  assert.equal(dom(D.failedView({ ...failed('failed'), transcript: { machine: null, doctor: null } }, SHELL)).one(doing('by-hand')), null);
+  // a kind that was never known is chosen first, on either screen
+  for (const [state, box] of [['failed', 'failedError'], ['choosing', 'chooseError']]) {
+    const none = await opened({ ...failed('unknown', { id: '', version: 0, name: '' }), state });
+    press(none, doing('by-hand'));
+    assert.deepEqual([none.said(box), sent()], [D.PICK_FIRST_TEXT, []], state);
+    type(none, 'newType', 'general.letter');
+    press(none, doing('by-hand'));
+    await settle(20);
+    assert.deepEqual(sent(), [['by-hand', { template: 'general.letter', draft: null, revision: null }]], state);
+  }
+  D.endAll('test');
+});
+
+test('while someone must look at a send first, nothing that would send is offered; once they have, all of it is', async () => {
+  const processing = waits => ({ job: { kind: 'write_note', state: 'unknown' }, speech_run: null, note_run: { state: 'unknown', outcome: 'unknown' }, waits, responding: true });
+  for (const kind of ['unknown', 'reconcile']) {
+    const failed = waits => ({ ...needsYou(), state: 'failed', failure_kind: kind, review: null, processing: processing(waits) });
+    const flow = await opened(failed(true));
+    assert.deepEqual([flow.one('.refusal').text, ...textsOf(flow.all('.actions button'))], [D.NOTE_FAILURES[kind][0], 'Write it yourself', 'Discard']);
+    const after = await opened(failed(false));
+    assert.deepEqual([after.one('.refusal').text, ...textsOf(after.all('.actions button'))], [D.NOTE_FAILURES.settled[0], 'Try again', 'Write it yourself', 'Discard']);
+    press(after, doing('try-again'));
+    await settle(20);
+    assert.deepEqual(sent(), [['write-again', { template: after.detail.template.id, draft: null, revision: null }]]);
+    // over the document there was
+    assert.match(dom(D.reviewView({ ...signable(), failure_kind: kind, processing: processing(false) }, SHELL)).text,
+      /It could not be written again\. Writing the document was interrupted\. That has been looked at since\. Try again\. This is the document you had\./);
+  }
+  for (const [kind, [sentence, again]] of Object.entries(D.NOTE_FAILURES).filter(([each]) => !['unknown', 'reconcile'].includes(each))) {
+    const root = dom(D.failedView({ ...needsYou(), state: 'failed', failure_kind: kind, review: null, processing: processing(false) }, SHELL));
+    assert.deepEqual([root.one('.refusal').text, textsOf(root.all('.actions button')).includes('Try again')], [sentence, again], 'any other failure says its own');
+  }
+  for (const [by_hand, state, words] of [[true, '', 'Check it'], [false, 'failed', 'Check again']]) {
+    const box = waits => dom(D.reviewView({ ...signable({ by_hand, can_sign: false, open: { check: ['none'] }, check: { state, compared: false, findings: [] } }),
+      processing: processing(waits) }, SHELL)).one('#checkBox');
+    assert.deepEqual(textsOf(box(true).all('button')), ['I compared it myself']);
+    assert.match(box(true).text, /CPT Studio is still looking at an earlier step of this dictation, so the document cannot be checked for you yet\. Compare it with your words yourself, or come back later\./);
+    assert.deepEqual(textsOf(box(false).all('button')), [words, 'I compared it myself']);
+    assert.doesNotMatch(box(false).text, /still looking/);
+  }
+  // whatever the failure is called, of the words or of the recording: the interrupted send comes first
+  for (const [rows, doctor] of [[D.NOTE_FAILURES, { text: 'w' }], [D.TRANSCRIPTION_FAILURES, null]]) {
+    const failure = (kind, waits) => {
+      const root = dom(D.failedView({ ...needsYou(), state: 'failed', failure_kind: kind, review: null, transcript: { machine: null, doctor }, processing: processing(waits) }, SHELL));
+      return [root.one('.refusal').text, ...textsOf(root.all('.actions button')).filter(name => name === 'Try again')];
+    };
+    for (const kind of Object.keys(rows)) assert.deepEqual(failure(kind, true), [rows.unknown[0]], kind);
+    for (const kind of ['unknown', 'reconcile']) assert.deepEqual(failure(kind, false), [rows.settled[0], 'Try again'], kind);
+    assert.deepEqual(failure('busy', false), [rows.busy[0], 'Try again']);
+  }
+  assert.match(D.TRANSCRIPTION_FAILURES.settled[0], /That has been looked at since\. Try again\.$/);
+  // over a document, and where the kind is chosen: what the doctor can do themself stays
+  const review = waits => ({ ...signable({ asked: 'Move the plan to the top' }), processing: processing(waits) });
+  const names = flow => textsOf(flow.all('button'));
+  const open = await opened(review(false));
+  for (const name of ['Write it as another kind', 'Ask for it again', 'Make the change', 'Write it again']) assert.ok(names(open).includes(name), name);
+  const kept = await opened(review(true));
+  assert.deepEqual(['Write it as another kind', 'Ask for it again', 'Make the change'].filter(name => names(kept).includes(name)), []);
+  assert.ok(kept.one('.ask').text.endsWith(D.WAITS_TEXT));
+  // what was typed there and not sent is still there to be emptied: Sign waits for that
+  type(kept, 'askText', 'Move the plan to the top');
+  press(kept, '#signButton');
+  assert.equal(kept.said('noteError'), D.ASK_WAITS_TEXT);
+  type(kept, 'askText', '');
+  press(kept, '#signButton');
+  assert.equal(kept.signDialog.open, true);
+  assert.match(kept.one('.notice').text, /The change you asked for could not be made: Move the plan to the top$/);
+  assert.ok(!Object.hasOwn(kept.one('#signButton').attrs, 'disabled'), 'it can be signed all the same');
+  press(kept, '#rewrite-again');
+  assert.deepEqual(textsOf(kept.all('.panel button')), ['Write it yourself', 'Keep this one']);
+  assert.ok(kept.one('.panel').text.includes(D.WAITS_TEXT));
+  const choose = waits => dom(D.chooseView({ ...needsYou(), state: 'choosing', processing: processing(waits) }, SHELL));
+  assert.deepEqual(textsOf(choose(true).all('button')), ['Your dictations', 'Discard', 'Write it yourself']);
+  assert.ok(choose(true).text.includes(D.WAITS_TEXT));
+  assert.deepEqual(textsOf(choose(false).all('button')), ['Your dictations', 'Discard', 'Write it yourself', 'Write it']);
+  D.endAll('test');
+});
+
+test('a dictation to review whose document cannot be read here offers to write it again, never an empty page', async () => {
+  const flow = await opened({ ...needsYou(), failure_kind: '', review: null });
+  assert.equal(flow.detail.state, 'review');
+  assert.deepEqual([flow.one('h1').text, flow.one('.refusal').text], ['Colonoscopy', D.NOTE_FAILURES.failed[0]]);
+  assert.deepEqual(textsOf(flow.all('.actions button')), ['Try again', 'Write it yourself', 'Discard']);
+  assert.equal(flow.status.textContent, 'Needs your action', 'never "Ready to review"');
+  press(flow, doing('try-again'));
+  await settle(20);
+  assert.deepEqual(sent(), [['write-again', { template: flow.detail.template.id, draft: null, revision: null }]]);
+  D.endAll('test');
+});
+
+test('over a document there is, writing it yourself is offered where it is written again, after the same warning', async () => {
+  const flow = await opened(signable());
+  press(flow, '#rewrite-other');
+  assert.equal(flow.one(doing('by-hand')), null, 'as another kind it is the writer that is asked');
+  press(flow, doing('rewrite', { as: '' }));
+  press(flow, '#rewrite-again');
+  assert.match(flow.one('.panel').text, /The changes you made to this one are lost\..*You can also write it yourself/);
+  assert.deepEqual(textsOf(flow.all('.panel button')), ['Write it', 'Write it yourself', 'Keep this one']);
+  press(flow, doing('by-hand'));
+  await settle(20);
+  assert.equal(flow.one('.panel'), null);
+  assert.deepEqual(sent(), [['by-hand', { template: COLONOSCOPY.id, draft: 2, revision: 5 }]]);
+  assert.equal(flow.one('.notice.info'), null, 'a document an agent wrote says nothing of it');
+  D.endAll('test');
+});
+
+test('a heading is put in above any line that has none over it: in its own box, kept while it is typed, and said when its line is gone', async () => {
+  const flow = await opened();
+  const offered = id => { press(flow, `#line-${id}`); const there = Boolean(flow.one(doing('edit', { what: 'part' }))); press(flow, doing('cancel-edit')); return there; };
+  assert.deepEqual(['N1', 'N2', 'N4', 'N5', 'N6'].filter(id => flow.one(`#line-${id}`)).map(id => [id, offered(id)]),
+    [['N1', false], ['N2', true], ['N4', false], ['N5', true], ['N6', false]], 'not over the first line of a part with a heading, nor in a table; under one, yes');
+  press(flow, '#line-N2');
+  press(flow, doing('edit', { what: 'part', id: 'N2' }));
+  assert.deepEqual([flow.one('.editor label').text, flow.focus(), flow.one('#edit0').attr('value') || ''], ['New heading', 'edit0', '']);
+  assert.ok(flow.one('#line-N2'), 'the line it goes above is still there to read');
+  assert.deepEqual(textsOf(flow.all('.editor button')), ['Save', 'Cancel']);
+  press(flow, doing('save-edit'));
+  assert.deepEqual([flow.one('.editor'), sent()], [null, []], 'nothing typed: nothing sent');
+  press(flow, '#line-N2');
+  press(flow, doing('edit', { what: 'part', id: 'N2' }));
+  type(flow, 'edit0', 'Past history');
+  press(flow, doing('keep-line', { id: 'F1' }));
+  await settle(20);
+  assert.equal(flow.one('#edit0').attr('value'), 'Past history', 'kept through a drawing');
+  flow.detail.review.note.sections[0].lines.splice(1, 1);
+  press(flow, doing('keep-line', { id: 'F2' }));
+  await settle(20);
+  assert.equal(flow.one('.editor'), null);
+  assert.ok(flow.said().includes(`${D.EDIT_LOST_TEXT} “Past history”`), flow.said());
+  // once it is taken the doctor goes on at the line it stands above; no row of a table ever takes one
+  const rows = needsYou();
+  const grid = rows.review.note.sections[1].rows;
+  grid.push({ ...structuredClone(grid[0]), id: 'N9' });
+  const saved = await opened(rows);
+  press(saved, '#line-N9');
+  assert.deepEqual([Boolean(saved.one('#edit2')), saved.one(doing('edit', { what: 'part' }))], [true, null]);
+  press(saved, doing('cancel-edit'));
+  press(saved, '#line-N2');
+  press(saved, doing('edit', { what: 'part', id: 'N2' }));
+  type(saved, 'edit0', 'Past history');
+  press(saved, doing('save-edit'));
+  await settle(20);
+  assert.deepEqual([sent().at(-1)[1].op, saved.one('.editor'), saved.focus()], [{ op: 'part', id: 'N2', text: 'Past history' }, null, 'line-N2']);
+  // the box goes, and its words are said, once its line is the first under its part's own heading: nothing would be taken there
+  const first = await opened();
+  press(first, '#line-N2');
+  press(first, doing('edit', { what: 'part', id: 'N2' }));
+  type(first, 'edit0', 'Past history');
+  first.detail.review.note.sections[0].lines.shift();
+  press(first, doing('keep-line', { id: 'F1' }));
+  await settle(20);
+  assert.deepEqual([first.one('.editor'), first.said().includes(`${D.EDIT_LOST_TEXT} “Past history”`)], [null, true]);
+  press(first, '#line-N2');
+  assert.equal(first.one(doing('edit', { what: 'part' })), null);
+  // a document holds forty parts: with the last there is room for, no other is offered
+  const parts = many => signable({ note: { title: 'Report', sections: Array.from({ length: many }, (_, at) => sectionOf(`T${at + 1}`, `Part ${at + 1}`, 'text',
+    { lines: [lineOf(`N${2 * at + 1}`, 'One.', ['S1']), lineOf(`N${2 * at + 2}`, 'Two.', ['S1'])] })) } });
+  for (const [many, there] of [[39, true], [40, false]]) {
+    const flow = await opened(parts(many));
+    press(flow, '#line-N2');
+    assert.equal(Boolean(flow.one(doing('edit', { what: 'part' }))), there, `${many} parts`);
+  }
+  // a letter's text prints without a heading: one can stand above its first line too
+  const plain = await opened(letter());
+  press(plain, `#line-${plain.detail.review.note.sections[0].lines[0].id}`);
+  assert.ok(plain.one(doing('edit', { what: 'part' })));
+  D.endAll('test');
+});
+
 // --- everything drawn -------------------------------------------------------------------------------------------------------
 // Every screen that draws a dictation's words, from one answer: the document with each of its editors open too.
 function everyScreen(detail, shell) {
@@ -4960,13 +5223,14 @@ function everyScreen(detail, shell) {
   };
   const editor = (what, id, section, value, cells = false) => ({ editing: { what, id, section, cells, was: value, value, draft: review.draft } });
   const states = [{}, { rewriting: 'other' }, { rewriting: 'again' }, { typed: { askText: review.title } }, editor('title', '', '', [review.note.title]),
-    editor('heading', 'T1', '', [review.note.title]), editor('line', 'N1', '', [review.note.sections[0].lines[0].text]), editor('add', 'N1', 'T1', ['typed']),
+    editor('heading', 'T1', '', [review.note.title]), editor('part', 'N2', '', [review.note.title]), editor('line', 'N1', '', [review.note.sections[0].lines[0].text]), editor('add', 'N1', 'T1', ['typed']),
     editor('line', 'N4', '', review.note.sections[1].rows[0].cells, true), editor('add', '', 'T2', review.note.sections[1].rows[0].cells, true),
     editor('field', 'patient', '', [review.fields[0].value]), editor('field', 'insurance', '', [''])];
   for (const state of states) draw(state, () => D.reviewView(detail, shell));
   const asked = structuredClone(detail);
   Object.assign(asked.review, { asked: '', check: { ...review.check, state: 'failed' } });
   draw({}, () => D.reviewView(asked, shell));
+  draw({}, () => D.reviewView({ ...asked, review: { ...asked.review, by_hand: true, check: { ...review.check, state: '' } } }, shell));
   draw({}, () => D.chooseView(detail, shell));
   for (const template of [detail.template, {}]) draw({}, () => D.failedView({ ...detail, template, failure_kind: 'failed' }, shell));
   draw({}, () => D.signedView({ ...detail, review: { type: review.type } }));

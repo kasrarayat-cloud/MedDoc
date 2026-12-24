@@ -216,7 +216,8 @@ def _text_source(encounter) -> bool:
 
 def _source_words(encounter, round_) -> str:
     source = customer.original_file(encounter)
-    name = source.original_name if source is not None and source.original_name else 'Pasted text'
+    name = (source.original_name if source is not None and source.original_name
+            else customer.DICTATED if customer.signed_note(encounter) else 'Pasted text')
     revision = getattr(round_, 'revision', None)
     number = getattr(revision, 'number', None)
     return f'{name} · revision {number}' if number else name

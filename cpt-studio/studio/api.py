@@ -781,7 +781,8 @@ def _held(request, tag) -> bool:
 def original(request, encounter_id):
     """The upload as a download (customer.download_content, release 1 C6: a Word document's is the PDF its coding review
     read; the Word file itself only with format=original, which the page asks for after its warning, and the only one
-    a Word document with no PDF yet has), recorded as member.download with the format it served; with view=1, what the
+    a Word document with no PDF yet has; a dictated note's is its signed PDF, with format=original its signed Word
+    file), recorded as member.download with the format it served; with view=1, what the
     in-page viewer shows (customer.view_source: the PDF or text, the pasted text, a Word document's converted PDF),
     inline and framable by CPT Studio's own page only, recorded as member.inline - or, for a PDF view the page holds
     (its ETag in If-None-Match; release 2, R2-15), a 304 recorded as shown from the page's memory. Each row is written

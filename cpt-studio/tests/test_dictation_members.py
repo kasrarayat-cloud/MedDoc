@@ -1,0 +1,90 @@
+"""D452: the PDF and the Word file of a signed, coded note are the practice's: every member downloads them from the coded
+document, recorded like any other read, and they go into its exports. What is not signed, and a letter or a schedule, stays
+the dictating doctor's. Through the real routes. Synthetic data only."""
+from __future__ import annotations
+
+import hashlib
+import io
+import zipfile
+from types import SimpleNamespace
+
+from dictation import audio_store
+from dictation import models as dm
+from studio import customer, physician_report, read_audit
+from studio import models as house
+from tests import dictation_support as ds
+from tests.test_dictation_review import ReviewCase
+
+WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+FORMATS = (('', 'pdf', 'application/pdf'), ('?format=original', 'docx', WORD))
+
+
+class ASignedNoteIsThePracticesTests(ReviewCase):
+    def setUp(self):
+        super().setUp()
+        self.dictation = self.in_review()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.sign(self.dictation).status_code, 200)
+        self.encounter = dm.DictationLink.objects.get().revision.encounter
+        self.base = f'/api/encounters/{self.encounter.pk}/original'
+        self.files = {row.fmt: row for row in dm.NoteFile.objects.all()}
+        self.colleague = ds.doctor_client(ds.viewer(self.practice)[0])
+
+    def reads(self) -> list:
+        return [(row.outcome, row.filters, row.encounter_ids) for row in
+                house.AccessRecord.objects.filter(view=read_audit.MEMBER_DOWNLOAD).order_by('created_at')]
+
+    def test_a_colleague_downloads_what_was_signed_and_each_download_is_recorded(self):
+        block = self.colleague.get(f'/api/encounters/{self.encounter.pk}').json()['document']
+        self.assertEqual((block['name'], block['kind'], block['media_type'], block['original_url'], block['view_url']),
+                         ('Dictated note', 'paste', 'text/plain', self.base, f'{self.base}?view=1'))
+        for query, fmt, media_type in FORMATS:
+            answer = self.colleague.get(self.base + query)
+            self.assertEqual((answer.status_code, answer['Content-Type']), (200, media_type))
+            self.assertEqual(hashlib.sha256(answer.content).hexdigest(), self.files[fmt].sha256)
+            self.assertEqual(answer['Content-Disposition'], f'attachment; filename="{self.files[fmt].download_name}"')
+        self.assertEqual(self.reads(), [(read_audit.SERVED, {'format': f'signed_{fmt}'}, [str(self.encounter.pk)])
+                                        for _, fmt, _ in FORMATS])
+        shown = self.colleague.get(f'{self.base}?view=1')
+        self.assertEqual(shown.content.decode(), dm.NoteSignature.objects.get().text, 'the page shows the text that is coded')
+
+    def test_nobody_else_reads_them(self):
+        elsewhere = ds.doctor_client(ds.owner(ds.practice('Another synthetic practice'))[0])
+        for query, *_ in FORMATS:
+            self.assertEqual(elsewhere.get(self.base + query).status_code, 404)
+        self.assertEqual([outcome for outcome, *_ in self.reads()], [read_audit.REFUSED] * 2)
+        self.assertEqual(self.colleague.get(f'/api/dictations/{self.dictation.pk}/files/pdf').status_code, 404,
+                         "the dictation itself is still its doctor's alone")
+        # the operator's console, which opens a document for a reason, has its text and no file, as of any pasted text
+        self.assertIsNone(customer.download_content(self.encounter, recorded=True))
+
+    def test_a_pasted_text_has_none(self):
+        made = self.client.post('/api/encounters', {'text': 'Synthetic pasted note.', 'insurance': 'unknown',
+                                                    'synthetic_attestation': 'yes'})
+        self.assertEqual(made.status_code, 201, made.content[:300])
+        pasted = f'/api/encounters/{made.json()["id"]}'
+        block = self.client.get(pasted).json()['document']
+        self.assertEqual((block['name'], block['original_url']), (None, None))
+        self.assertEqual(self.client.get(f'{pasted}/original').status_code, 404)
+
+    def test_a_stored_file_that_is_not_the_one_signed_is_never_served(self):
+        stored = {entry.name: entry.path for entry in audio_store.stored_entries(self.practice.pk)}
+        pdf, word = (stored[self.files[fmt].stored_name] for fmt in ('pdf', 'docx'))
+        pdf.write_bytes(pdf.read_bytes() + b' ')
+        word.unlink()
+        for query, *_ in FORMATS:
+            answer = self.colleague.get(self.base + query)
+            self.assertEqual(answer.status_code, 409, answer.content[:300])
+        self.assertEqual(self.reads(), [], 'nothing was served, so nothing is recorded as read')
+        self.assertEqual(self.colleague.get(f'/api/encounters/{self.encounter.pk}/bundle').status_code, 409)
+
+    def test_the_practices_export_and_the_coding_report_hold_it(self):
+        answer = self.colleague.get(f'/api/encounters/{self.encounter.pk}/bundle')
+        self.assertEqual(answer.status_code, 200, answer.content[:300])
+        with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+            held = {name.rsplit('/', 1)[-1]: hashlib.sha256(archive.read(name)).hexdigest()
+                    for name in archive.namelist() if name.startswith('original/')}
+        self.assertEqual(held, {'pasted-text.txt': ds.sha(dm.NoteSignature.objects.get().text),
+                                **{row.download_name: row.sha256 for row in self.files.values()}})
+        round_ = SimpleNamespace(revision=SimpleNamespace(number=1))
+        self.assertEqual(physician_report._source_words(self.encounter, round_), 'Dictated note · revision 1')

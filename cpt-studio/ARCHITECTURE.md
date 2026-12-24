@@ -1167,14 +1167,31 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *The review* (`dictation/compose.py`, `dictation/views_note.py`): a draft never changes. Every act of the doctor's
   and every check is an appended `NoteEdit`, replayed over the draft each time it is read. A finding names a line, a
   heading or the title and what its correction does (another text, a line gone, a line added, a line under another
-  heading); one that does not fit its place offers none and changes nothing. The doctor answers it by the correction,
-  by an edit opened from it or by keeping the line; any other edit of that line leaves it open. What they decided is
-  told to every later check, and a doubt only they can settle goes with each new draft until they answer it. An act, a
+  heading); one that does not fit its place offers none and changes nothing. A correction that puts a line in is
+  offered only until the document changes. Which line belongs beside which is a reading, and four rules that did it in
+  code each put a statement behind the wrong line, so after any change the finding stays open without its correction
+  and the page offers to hand all that is open to the correcting agent, which reads the document as it stands. The
+  doctor answers a finding by the correction, by an edit opened from it or by keeping the line; any other edit of that
+  line leaves it open. What they decided is told to every later check, and a doubt only they can settle goes with each
+  new draft until they answer it. An act, a
   signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of the
   text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
-  stays the document until the new one is kept; only a note that was never written has failed.
+  stays the document until the new one is kept; only a note that was never written has failed. A send whose outcome is
+  not known waits for an operator: until they settle it the page offers nothing that would send (`processing.waits`),
+  and after it what it always does.
+- *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
+  sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
+  is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
+- *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
+  every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
+  exports; the recording, the words, an unsigned document and a document of a kind that is never coded (a letter, a
+  schedule and a few others) stay with the doctor who dictated.
+- *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
+  speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
+  deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).
+  One that a disposal destroys counts no more, as its coding does not.
 
 ## 6. Security
 

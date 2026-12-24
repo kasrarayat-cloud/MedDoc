@@ -880,6 +880,25 @@ test('the viewer follows document.view_media_type, never media_type: a PDF or a 
   assert.equal(earlier.one('#downloadWord').attr('data-word-original'), `${fixture('encounter-earlier.json').document.original_url}?format=original`);
 });
 
+test('a dictated note is shown as the text that is coded, and downloads as the PDF and the Word file it was signed as', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  const original = `/api/encounters/${UUID}/original`;
+  Object.assign(doc.document, { name: 'Dictated note', kind: 'paste', media_type: 'text/plain', view_media_type: 'text/plain', converted: false,
+    size: 2048, original_url: original, view_url: `${original}?view=1`, view_conversion: null });
+  const panel = dom(app.viewerPanel(doc));
+  assert.deepEqual([panel.one('.viewer-name').text, panel.one('#documentViewer').tag], ['Dictated note', 'iframe']);
+  assert.deepEqual(panel.all('.viewer-bottom a').map(link => [link.attr('id'), link.attr('href'), link.attr('download'), link.text]), [
+    ['downloadOriginal', original, '', 'Download PDF'], ['downloadSignedWord', `${original}?format=original`, '', 'Download Word']]);
+  assert.equal(panel.one('#downloadWord'), null, 'CPT Studio made this Word file: no warning before it');
+  assert.equal(panel.one('.viewer-bottom span').text, '2 KB', 'never called a pasted text');
+  // a pasted text has nothing to download, and an address of another place is no link
+  Object.assign(doc.document, { name: null, original_url: null });
+  const pasted = dom(app.viewerPanel(doc));
+  assert.deepEqual([pasted.one('.viewer-name').text, pasted.all('.viewer-bottom a').length, pasted.one('.viewer-bottom span').text], ['Pasted text', 0, 'Pasted text · 2 KB']);
+  Object.assign(doc.document, { name: 'Dictated note', original_url: 'https://evil.test/x' });
+  assert.equal(dom(app.viewerPanel(doc)).all('.viewer-bottom a').length, 0);
+});
+
 test('a Word document is viewed as the PDF the coding review read, with the note saying so under the viewer', () => {
   const doc = fixture('encounter-word.json');
   assert.equal(app.CONVERTED_NOTE, 'Shown as the PDF the coding review read (converted from the Word file).');
@@ -5826,17 +5845,26 @@ test('A saved file is the answer\'s own bytes, under a page address the page let
     assert.deepEqual(calls.filter(call => call.download), [{ download: 'blob:https://cpt.test/0b6f6a2e', filename: 'synthetic-original.pdf' }]);
     assert.ok(app.state.objectUrls.has('blob:https://cpt.test/0b6f6a2e'), 'let go of when the page leaves');
   });
-  // a link of the page - an earlier export, the original - is fetched first; a refusal is said
-  const refused = { match: (method, url) => url === original, status: 404, body: { error: 'This document is not available.' } };
-  await withPage({ answers: [refused] }, async ({ calls, element }) => {
+  // a link of the page - an earlier export, the original, a signed note's Word file - is fetched first; a refusal is said
+  for (const address of [`/api/reports/${UUID}/download`, original, `${original}?format=original`]) {
+    const refused = { match: (method, url) => url === address, status: 404, body: { error: 'This document is not available.' } };
+    await withPage({ answers: [refused] }, async ({ calls, element }) => {
+      let prevented = false;
+      const link = fakeElement({ getAttribute: name => ({ href: address, download: '' }[name] ?? null), closest: () => null });
+      app.onClick({ target: { closest: wanted => (wanted === 'a[download]' ? link : null) }, preventDefault() { prevented = true; } });
+      assert.equal(prevented, true, `${address}: the browser does not download it unread`);
+      await settle(() => element('#toast').textContent !== '');
+      assert.equal(element('#toast').textContent, 'This document is not available.');
+      assert.deepEqual(calls.filter(call => call.download), []);
+    });
+  }
+  // any other address is the browser's own
+  for (const address of ['https://evil.test/x?format=original', `${original}?view=1`, `${original}?format=original&x=1`]) {
     let prevented = false;
-    const link = fakeElement({ getAttribute: name => ({ href: original, download: '' }[name] ?? null), closest: () => null });
+    const link = fakeElement({ getAttribute: name => ({ href: address, download: '' }[name] ?? null), closest: () => null });
     app.onClick({ target: { closest: wanted => (wanted === 'a[download]' ? link : null) }, preventDefault() { prevented = true; } });
-    assert.equal(prevented, true, 'the browser does not download it unread');
-    await settle(() => element('#toast').textContent !== '');
-    assert.equal(element('#toast').textContent, 'This document is not available.');
-    assert.deepEqual(calls.filter(call => call.download), []);
-  });
+    assert.equal(prevented, false, address);
+  }
   assert.equal(app.savedName(response({ headers: { 'Content-Disposition': "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" } })), 'résumé.pdf');
   assert.equal(app.savedName(response({})), 'download');
 });

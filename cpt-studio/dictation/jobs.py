@@ -3,6 +3,7 @@
 
 The agents' steps (dictation.agents.steps) call these too, so one ceiling covers a dictation's speech and note sends.
 - spent_usd(dictation): what the dictation's runs have cost (Decimal US dollars), a run of unknown cost at its reserve;
+- sent_record(run): one send as the operator's Spending page counts it, kept by the audit row of an act that deletes it;
 - reserve_run(dictation, purpose, worst, ...): under the dictation's lock, refused while another run of it is reserved
   or sending (SendInFlight), while an `unknown` run of it waits for an operator (ReconcileFirst), while a hold of the
   purpose's vendor account stands (HoldStands), or when the spend so far plus ``worst`` passes DICTATION_CEILING_USD
@@ -28,6 +29,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import timezone as dt_timezone
 from decimal import ROUND_FLOOR, Decimal
 from typing import Optional
 
@@ -186,15 +188,15 @@ def ceiling_units() -> int:
     return int((Decimal(str(settings.DICTATION_CEILING_USD)) * UNITS_PER_USD).to_integral_value(rounding=ROUND_FLOOR))
 
 
-def held_units(run) -> int:
-    """What ``run`` counts against its dictation's ceiling, in units: nothing for a run that sent nothing (not sent,
+def known_units(run) -> Optional[int]:
+    """What ``run`` cost, in units, or None while that is not known: nothing for a run that sent nothing (not sent,
     cancelled, or settled without a send: the fake, a replay); its priced cost when it has one; nothing for an answered
     failure with no usage - any status of 400 or more, a 5xx overload included, which the vendors do not bill (the
-    coder's own reading, studio/jobs.py `_held_cost`, which SPEC 3.10 names; FAIL-3 of the review repair); otherwise -
-    unknown, still reserved or sending, a success that could not be priced - the worst case it was reserved at, or the
-    whole ceiling when none is known. An error event inside a note's stream (an overload arrives so, its status the
-    stream's 200) is priced from the usage the stream reported before it - nothing when it produced nothing - by the
-    agents' own sender (dictation.agents.steps.Sender), so it holds that cost and not its worst case."""
+    coder's own reading, studio/jobs.py `_held_cost`, which SPEC 3.10 names; FAIL-3 of the review repair). An error
+    event inside a note's stream (an overload arrives so, its status the stream's 200) is priced from the usage the
+    stream reported before it - nothing when it produced nothing - by the agents' own sender
+    (dictation.agents.steps.Sender), so its cost is known. Not known: an unknown outcome, a run still reserved or
+    sending, a success that could not be priced."""
     if run.state in (Run.NOT_SENT, Run.CANCELLED):
         return 0
     if run.state in (Run.SUCCEEDED, Run.FAILED) and not run.sent:
@@ -203,9 +205,30 @@ def held_units(run) -> int:
         return int(run.cost_units)
     if run.state == Run.FAILED and run.http_status is not None and run.http_status >= 400 and not run.usage:
         return 0  # the coder's reading (studio/jobs.py `_held_cost`, SPEC 3.10): an answered failure with no usage, 5xx too
-    if run.worst_case_units is not None:
-        return int(run.worst_case_units)
-    return ceiling_units()
+    return None
+
+
+def held_units(run) -> int:
+    """What ``run`` counts against its dictation's ceiling, in units: its known cost, else the worst case it was reserved
+    at, or the whole ceiling when none is known."""
+    known = known_units(run)
+    if known is not None:
+        return known
+    return int(run.worst_case_units) if run.worst_case_units is not None else ceiling_units()
+
+
+SENT_FIELDS = ('state', 'sent', 'account', 'cost_units', 'worst_case_units', 'http_status', 'usage', 'created_at',
+               'started_at')  # what sent_record reads of a run: never what was sent or answered
+
+
+def sent_record(run) -> list:
+    """The send ``run`` as the operator's Spending page counts it (studio.console.dictation_spending): 'speech' or
+    'agents', the UTC day it was sent (as a coding run's, studio.spend.run_day), its units, and whether they are its cost
+    or, while that is not known, its worst case. The audit row of the act that deletes a dictation holds its sends in this
+    form (dictation.sweeps.sent_records), so what was spent stays on that page."""
+    day = (run.started_at or run.created_at).astimezone(dt_timezone.utc).date()
+    return ['speech' if run.account == Run.ELEVENLABS else 'agents', day.isoformat(), held_units(run),
+            known_units(run) is not None]
 
 
 def spent_units(dictation) -> int:

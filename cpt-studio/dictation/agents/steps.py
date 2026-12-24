@@ -46,7 +46,7 @@ from studio.models import Membership
 
 from .. import access, compose, library
 from .. import jobs as dictation_jobs
-from ..models import Dictation, DictationJob, DictationRun, NoteDraft, NoteEdit, TranscriptVersion
+from ..models import Dictation, DictationJob, DictationRun, NoteEdit, TranscriptVersion
 from . import instructions, note
 
 log = logging.getLogger(__name__)
@@ -384,20 +384,8 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None,
             made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
             if any(made['changed'][part] for part in ('title', 'lines', 'gone', 'moved')):
                 decided = [*decided, f'Asked in writing: {before.asked}']
-    stored = {'schema': note.SCHEMA, 'type': {'id': kind.id, 'name': kind.name, 'kind': kind.kind, 'coded': kind.coded,
-                                              'specialty': kind.specialty}, **made}
     with _ending(job) as locked:
-        older = NoteDraft.objects.filter(dictation_id=locked.pk).order_by('-id').first()
-        NoteDraft.objects.filter(dictation_id=locked.pk, replaced_at__isnull=True).update(replaced_at=timezone.now())
-        draft = NoteDraft.objects.create(
-            dictation=locked, run=run_, transcript=transcript, template_id=kind.id, template_version=kind.version,
-            template_sha256=kind.sha256, answer=stored,
-            answer_sha256=hashlib.sha256(fable_client.canonical(stored)).hexdigest())
-        acts = compose.field_acts(older) if older is not None else []
-        if found or decided:
-            acts.append(({'op': 'check', 'state': 'carried', 'decided': decided,
-                          'findings': note.carried(found, before.note, made['note'])}, None))
-        NoteEdit.objects.bulk_create([NoteEdit(draft=draft, op=op, created_by_id=by) for op, by in acts])
+        draft = compose.keep(locked, made, kind, run=run_, transcript=transcript, before=before, found=found, decided=decided)
         _queue(locked, Job.CHECK_NOTE, job, draft=draft.pk, checks=checks)
         audit.record(locked.workspace, 'dictation.note_drafted', dictation=str(locked.pk), run=str(run_.pk),
                      draft=draft.pk, read=job.kind)
