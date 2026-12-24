@@ -81,10 +81,10 @@ WRITING = 'writing'  # the note being written, checked or corrected (ACC-3: neve
 PICKING = 'picking'  # the kind of document being read from what was said
 DISCARD_REFUSALS = {
     SENDING: 'Transcribing. You can discard it when this ends.',
-    WRITING: 'Writing the note. You can discard it when this ends.',
-    PICKING: 'The note type is being chosen from what you said. You can discard it when this ends.',
+    WRITING: 'Writing the document. You can discard it when this ends.',
+    PICKING: 'The kind of document is being heard from what you said. You can discard it when this ends.',
     HELD: 'This dictation cannot be discarded until the speech service is available again.',
-    SIGNED: 'A signed note cannot be discarded.',
+    SIGNED: 'A signed document cannot be discarded.',
     NOT_AUTHOR: 'Not found.',
     GONE: 'Not found.',
 }

@@ -7,10 +7,11 @@ row), locks it, and answers ids, states, counts and sha256 values only (DS-D-41)
     note         {draft, revision, op}  one act on the note as the page drew it: an edit, the answer to a finding, "I
                                         compared it myself", a field of the header, or a change asked for in words, which
                                         the correcting agent makes. Against another draft or revision: 409, nothing kept
-    write-again  {template}             a new note, as the same type of document or another
+    write-again  {template, draft, revision}  a new note, as the same type of document or another; the one the page
+                                        drew (null, null for none) stays until there is a new one
     check-again  {draft}                the check made once more
-    sign         {shown_sha256}         signs exactly the note the page drew, prints both files and hands the text on to
-                                        coding, all in one transaction or nothing
+    sign         {draft, revision, shown_sha256}  signs exactly the note the page drew, prints both files and hands the
+                                        text on to coding, all in one transaction or nothing
 
 No route here sends anything: an agent's step is a job the dictation loop runs.
 """
@@ -42,27 +43,28 @@ log = logging.getLogger(__name__)
 _SHA256 = re.compile(r'[0-9a-f]{64}')
 
 SHAPE = 'The change could not be read. Reload the page and try again.'
-NOT_NOW = 'This note cannot be changed now.'
-CHANGED = 'The note has changed since this page was drawn. Reload the page.'
-CHANGED_SINCE = 'The note was changed since this page was drawn, so this change was not made. Look at it again.'
+NOT_NOW = 'This document cannot be changed now.'
+CHANGED = 'The document has changed since this page was drawn. Look at it again.'
+CHANGED_SINCE = 'The document was changed since this page was drawn, so this change was not made. Look at it again.'
 REFUSED = {'text': 'This text cannot be kept. Type it again, shorter or without that character.',
-           'gone': 'That line is no longer in the note. Look at it again.',
+           'gone': 'That line is no longer in the document. Look at it again.',
            'unknown': SHAPE}
-OPEN_ITEMS = 'Something in the note still waits for you before you can sign.'
-NAME_TO_PRINT = 'Set the name to print on your notes before you sign.'
+OPEN_ITEMS = 'Something in the document still waits for you before you can sign.'
+NAME_TO_PRINT = 'Set the name to print before you sign.'
 ATTESTATION = 'This dictation has no synthetic-data confirmation of yours, so it cannot be signed.'
-NOT_SIGNED = 'The note could not be printed and sent for coding, so nothing was signed. Try again.'
-WRITING = 'The note is already being written.'
+NOT_SIGNED = 'The document could not be printed and sent for coding, so nothing was signed. Try again.'
+WRITING = 'The document is already being written.'
 OPERATOR = 'A send of this dictation is waiting for CPT Studio to check it, so nothing more can be sent yet.'
-NO_TEMPLATE = 'That note type is not available.'
-NO_TRANSCRIPT = 'Confirm the words before the note is written.'
-IDENTITY_LINE = ('A line of the note reads exactly like its patient or date of birth line, which the text sent for coding '
+NO_TEMPLATE = 'That kind of document is not available.'
+NO_TRANSCRIPT = 'Confirm the words before the document is written.'
+IDENTITY_LINE = ('A line of the document reads exactly like its patient or date of birth line, which the text sent for coding '
                  'may not hold. Change or delete that line, then sign.')
-TOO_LONG = ('This note would print on more than 30 pages, the most one note can print, so nothing was signed. Make it '
-            'shorter, or discard it and dictate it as two notes.')
+TOO_LONG = ('This document would print on more than 30 pages, the most one can print, so nothing was signed. Make it '
+            'shorter, or discard it and dictate it as two.')
 
 # the doctor's acts, each with exactly the keys it may have besides `op` (dictation.compose: a `check` is nobody's)
-ACTS = {'title': ({'text'},), 'heading': ({'section', 'text'},), 'line': ({'id', 'text'}, {'id', 'cells'}),
+ACTS = {'title': ({'text'},), 'heading': ({'section', 'text'},), 'columns': ({'section', 'cells'},),
+        'line': ({'id', 'text'}, {'id', 'cells'}),
         'remove': ({'id'},), 'add': ({'section', 'text'}, {'section', 'text', 'after'}, {'section', 'cells'},
                                      {'section', 'cells', 'after'}),
         'finding': ({'id', 'as'},), 'compared': (set(),), 'field': ({'field', 'value'},), 'ask': ({'text'},)}
@@ -92,9 +94,11 @@ def _own(request, dictation_id):
 
 
 def _payload(request, **kinds):
-    """The request's JSON object holding exactly ``kinds``' keys, each of its type; 400 otherwise."""
+    """The request's JSON object holding exactly ``kinds``' keys, each of its type (or of one of its types); 400
+    otherwise."""
     data = house_api._payload(request)
-    if set(data) != set(kinds) or any(type(data[key]) is not kind for key, kind in kinds.items()):
+    if set(data) != set(kinds) or any(type(data[key]) not in (kind if isinstance(kind, tuple) else (kind,))
+                                      for key, kind in kinds.items()):
         raise house_api.ApiError(400, SHAPE)
     return data
 
@@ -119,14 +123,21 @@ def _act(raw) -> dict:
     return raw
 
 
-def _in_review(dictation, draft_id):
-    """The note of ``dictation`` as it stands, when it waits for the doctor and is the one the page drew."""
+def _drawn(dictation, draft_id, revision=None):
+    """The note of ``dictation`` as it stands, when it is the one the page drew: that draft and, when given, that
+    revision; None where neither has one. 409 otherwise."""
+    draft = compose.live_draft(dictation)
+    if draft_id != (None if draft is None else draft.pk):
+        raise _refused(CHANGED, 'draft')
+    current = None if draft is None else compose.read(dictation, draft)
+    if current is not None and revision is not None and current.revision != revision:
+        raise _refused(CHANGED_SINCE, 'changed')
+    return current
+
+
+def _waits(dictation):
     if dictation.state != dm.Dictation.REVIEW:
         raise _refused(NOT_NOW, 'state')
-    draft = compose.live_draft(dictation)
-    if draft is None or draft.pk != draft_id:
-        raise _refused(CHANGED, 'draft')
-    return compose.read(dictation, draft)
 
 
 def _may_send(dictation):
@@ -159,9 +170,8 @@ def note_edit(request, dictation_id):
     membership = request.dictation_membership
     with transaction.atomic():
         dictation = _own(request, dictation_id)
-        current = _in_review(dictation, data['draft'])
-        if current.revision != data['revision']:
-            raise _refused(CHANGED_SINCE, 'changed')
+        _waits(dictation)
+        current = _drawn(dictation, data['draft'], data['revision'])
         try:
             compose.apply(current, op)
         except notes.Refused as refused:
@@ -171,7 +181,7 @@ def note_edit(request, dictation_id):
             _may_send(dictation)
             job = _start(request, dictation, dm.DictationJob.FIX_NOTE, draft=data['draft'])
         else:
-            dm.Dictation.objects.filter(pk=dictation.pk).update(last_change_at=timezone.now())
+            dm.Dictation.objects.filter(pk=dictation.pk).update(failure_kind='', last_change_at=timezone.now())
         dm.NoteEdit.objects.create(draft=current.draft, op=op, created_by=request.user)
         audit.record(membership.workspace, 'dictation.note_edited', actor=request.user, dictation=str(dictation.pk),
                      draft=current.draft.pk, act=op['op'], edits=current.revision)
@@ -187,7 +197,8 @@ def check_again(request, dictation_id):
     data = _payload(request, draft=int)
     with transaction.atomic():
         dictation = _own(request, dictation_id)
-        current = _in_review(dictation, data['draft'])
+        _waits(dictation)
+        current = _drawn(dictation, data['draft'])
         _may_send(dictation)
         job = _start(request, dictation, dm.DictationJob.CHECK_NOTE, draft=current.draft.pk, checks=1)
         audit.record(request.dictation_membership.workspace, 'dictation.check_asked', actor=request.user,
@@ -198,10 +209,14 @@ def check_again(request, dictation_id):
 
 @require_POST
 def write_again(request, dictation_id):
-    """POST /api/dictations/<id>/write-again {template}: the note written anew from the same words, as the type it has
-    or as another of the library; the typed header's edits go with it."""
+    """POST /api/dictations/<id>/write-again {template, draft, revision}: the note written anew from the same words, as
+    the type it has or as another of the library; the typed header's edits go with it. The note there is stays the
+    dictation's until the new one is written (dictation.agents.steps), whatever becomes of the send."""
     _probed(request, dictation_id, 'write-again')
-    data = _payload(request, template=str)
+    none = type(None)
+    data = _payload(request, template=str, draft=(int, none), revision=(int, none))
+    if (data['draft'] is None) != (data['revision'] is None):
+        raise house_api.ApiError(400, SHAPE)
     with transaction.atomic():
         dictation = _own(request, dictation_id)
         if dictation.state not in (dm.Dictation.REVIEW, dm.Dictation.FAILED):
@@ -209,19 +224,18 @@ def write_again(request, dictation_id):
         if not dm.TranscriptVersion.objects.filter(dictation_id=dictation.pk,
                                                    kind=dm.TranscriptVersion.DOCTOR).exists():
             raise _refused(NO_TRANSCRIPT, 'transcript')
+        _drawn(dictation, data['draft'], data['revision'])
         same = data['template'] == dictation.template_id
         kind = compose.kind_of(dictation) if same and dictation.template_id else library.find(data['template'])
         if kind is None:
             raise _refused(NO_TEMPLATE, 'template')
         _may_send(dictation)
-        replaced = dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(
-            replaced_at=timezone.now())
         dm.Dictation.objects.filter(pk=dictation.pk).update(
             template_id=kind.id, template_version=kind.version, template_sha256=kind.sha256)
         job = _start(request, dictation, dm.DictationJob.WRITE_NOTE)
         audit.record(request.dictation_membership.workspace, 'dictation.write_again', actor=request.user,
                      dictation=str(dictation.pk), job=job.pk, template=kind.id, version=kind.version,
-                     same_template=same, drafts_replaced=replaced)
+                     same_template=same, draft=data['draft'])
     return JsonResponse({'dictation': str(dictation.pk), 'state': dm.Dictation.WRITING, 'job': job.pk})
 
 
@@ -259,11 +273,11 @@ def _discard_files(stored):
 
 @require_POST
 def sign(request, dictation_id):
-    """POST /api/dictations/<id>/sign {shown_sha256}: sign the note the page drew, print both files and hand the signed
-    text to CPT Studio's coding."""
+    """POST /api/dictations/<id>/sign {draft, revision, shown_sha256}: sign the note the page drew, print both files and
+    hand the signed text to CPT Studio's coding."""
     _probed(request, dictation_id, 'sign')
-    shown = _payload(request, shown_sha256=str)['shown_sha256']
-    if not _SHA256.fullmatch(shown):
+    shown = _payload(request, draft=int, revision=int, shown_sha256=str)
+    if not _SHA256.fullmatch(shown['shown_sha256']):
         raise house_api.ApiError(400, SHAPE)
     membership = request.dictation_membership
     # counted against the upload limit, so dictation is no way around it (outside the transaction)
@@ -287,16 +301,14 @@ def sign(request, dictation_id):
     return JsonResponse(answer)
 
 
-def _ready(dictation, membership, user):
-    """(the note as it stands, the PrintName row it is signed under) when nothing keeps it from being signed."""
-    if dictation.state != dm.Dictation.REVIEW:
-        raise _refused(NOT_NOW, 'state')
+def _ready(dictation, membership, user, shown):
+    """(the note the page drew, the PrintName row it is signed under) when nothing keeps it from being signed."""
+    _waits(dictation)
     if dictation.attested_at is None or dictation.attested_by_id != user.pk:
         raise _refused(ATTESTATION, 'attestation')
-    draft = compose.live_draft(dictation)
-    if draft is None:
-        raise _refused(CHANGED, 'draft')
-    current, row = compose.read(dictation, draft), compose.print_name(membership)
+    # the draft and the revision too: what the printed words do not show - the insurance, whether it is coded - signs
+    # as it was drawn
+    current, row = _drawn(dictation, shown['draft'], shown['revision']), compose.print_name(membership)
     still = compose.open_items(current, row.name if row is not None else '', user.get_username())
     if 'name' in still:
         raise _refused(NAME_TO_PRINT, 'name_to_print')
@@ -309,12 +321,13 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     dictation = _own(request, dictation_id)
     if dictation.state == dm.Dictation.SIGNED:
         signature = dm.NoteSignature.objects.get(dictation_id=dictation.pk)
-        if signature.shown_sha256 != shown:  # another tab signed another drawing: never "Signed" over a text not shown
+        # another tab signed another drawing: never "Signed" over a text not shown
+        if (signature.draft_id, signature.shown_sha256) != (shown['draft'], shown['shown_sha256']):
             raise _refused(CHANGED, 'changed')
         return _answer(dictation, signature)
-    current, print_name = _ready(dictation, membership, request.user)
+    current, print_name = _ready(dictation, membership, request.user, shown)
     composed = compose.composition(current, print_name.name)
-    if note_text.shown_digest(composed) != shown:
+    if note_text.shown_digest(composed) != shown['shown_sha256']:
         raise _refused(CHANGED, 'changed')
     identity, body = note_text.shown(composed)
     if set(identity).intersection(body):
@@ -326,7 +339,7 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
         raise _refused(printzone.ZONE_UNAVAILABLE, 'zone') from None
     # not saved yet: its id names the note (the reference both files print), its time is the signature line's
     signature = dm.NoteSignature(id=uuid.uuid4(), dictation=dictation, draft=current.draft, print_name=print_name,
-                                 signed_by=request.user, signed_at=signed_at, shown_sha256=shown)
+                                 signed_by=request.user, signed_at=signed_at, shown_sha256=shown['shown_sha256'])
     document = note_document.build(composed, signature)
     text = note_text.render(document)
     try:
@@ -364,7 +377,7 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     if revision is not None and (revision.pasted_text != text or not dm.DictationLink.objects.filter(
             dictation=dictation, signature=signature, revision=revision, text_sha256=signature.text_sha256).exists()):
         raise _SignFailed('hand_off')
-    dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.SIGNED, signed_at=signed_at,
+    dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.SIGNED, failure_kind='', signed_at=signed_at,
                                                         last_change_at=signed_at)
     names = {'actor': request.user, 'dictation': str(dictation.pk), 'signature': str(signature.pk)}
     audit.record(membership.workspace, 'dictation.signed', files=len(files), **names)

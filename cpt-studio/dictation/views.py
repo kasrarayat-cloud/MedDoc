@@ -42,20 +42,20 @@ from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
 from studio.models import Membership, User
 
-from . import access, audio_store, compose, handoff, library, printzone, reads, sweeps
-from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile,
+from . import audio_store, compose, handoff, library, printzone, reads, sweeps
+from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
 
 # --- the sentences a doctor reads (ops/verification/dictation-contract.json's "sentences": a test holds them equal) ---
 
 SENTENCES = {
     'attestation_required': 'Confirm that the dictation is synthetic and contains no real patient information.',
-    'template_required': 'Choose the note type before you dictate.',
-    'template_unavailable': 'That note type is not available. Choose another.',
+    'template_required': 'Choose the kind of document before you dictate.',
+    'template_unavailable': 'That kind of document is not available. Choose another.',
     # Auto: the start names no type
-    'auto_and_template': 'Choose Auto or one note type, not both. Reload the page and start again.',
-    'type_unreadable': 'The note type could not be read. Reload the page and choose it again.',
-    'type_not_now': 'The note type cannot be chosen now. Reload the page.',
+    'auto_and_template': 'Choose Automatic or one kind of document, not both. Reload the page and start again.',
+    'type_unreadable': 'The kind of document could not be read. Reload the page and choose it again.',
+    'type_not_now': 'The kind of document cannot be chosen now. Reload the page.',
     'client_key_required': 'The dictation key must be a UUID.',
     'client_key_used': 'This dictation key was already used for another dictation. Reload the page and start again.',
     'typed_unreadable': 'The visit details could not be read. Reload the page and try again.',
@@ -67,8 +67,8 @@ SENTENCES = {
                         'again.',
     'mic_unreadable': 'The microphone settings could not be read. Reload the page and try again.',
     'name_unset': 'Set the name to print before your first dictation.',
-    'name_not_printable': 'Your name to print cannot be printed on a note. Change it before you dictate.',
-    'practice_name_not_printable': "This practice's name cannot be printed on a note, so a dictation cannot start. Ask "
+    'name_not_printable': 'Your name to print cannot be printed on a document. Change it before you dictate.',
+    'practice_name_not_printable': "This practice's name cannot be printed, so a dictation cannot start. Ask "
                                    'CPT Studio to correct it.',
     'segment_raw_only': 'Send each piece of the recording as raw audio.',
     'segment_index_required': 'Each piece of the recording must carry its number, 1 to 60.',
@@ -103,12 +103,12 @@ SENTENCES = {
     'words_not_ready': 'There are no words to confirm yet.',
     'words_changed': 'The words changed since this page was loaded. Reload the page.',
     'words_already_confirmed': 'The words were already confirmed.',
-    'file_not_signed': 'This note is not signed yet, so it has no file to download.',
+    'file_not_signed': 'This document is not signed yet, so it has no file to download.',
     'file_unreadable': 'The file could not be read. Try again later.',
-    'signed_not_discarded': 'A signed note cannot be discarded.',
+    'signed_not_discarded': 'A signed document cannot be discarded.',
     'discard_while_sending': 'Transcribing. You can discard it when this ends.',
-    'discard_while_writing': 'Writing the note. You can discard it when this ends.',
-    'discard_while_picking': 'The note type is being chosen from what you said. You can discard it when this ends.',
+    'discard_while_writing': 'Writing the document. You can discard it when this ends.',
+    'discard_while_picking': 'The kind of document is being heard from what you said. You can discard it when this ends.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
     'transcribe_again_not_now': 'This recording cannot be transcribed again now.',
@@ -119,10 +119,10 @@ SENTENCES = {
     'print_name_hidden': 'The name to print contains a character that cannot be seen or typed.',
     'print_name_too_long': 'The name to print can be at most 120 characters.',
     'print_name_letter': 'The name to print needs at least one letter or digit.',
-    'print_name_not_printable': 'The name to print holds a character a note cannot print. Type it without that '
+    'print_name_not_printable': 'The name to print holds a character that cannot be printed. Type it without that '
                                 'character.',
     'print_name_no_ink': 'The name to print would print nothing. Type it as it should print.',
-    'print_name_username': 'The name to print cannot be your sign-in name. Type your name as it should print on a note.',
+    'print_name_username': 'The name to print cannot be your sign-in name. Type your name as it should print.',
     'print_name_person_only': 'Only a person can set a name to print.',
     'zone_unavailable': printzone.ZONE_UNAVAILABLE,
     'not_recorded': read_audit.NOT_RECORDED,
@@ -490,7 +490,6 @@ def _detail_payload(request, dictation) -> dict:
     audio = None
     if dictation.wav_name and dictation.wav_size and dictation.audio_deleted_at is None:
         audio = {'parts': audio_parts(dictation.wav_size), 'bytes': dictation.wav_size, 'ms': dictation.audio_ms}
-    draft = NoteDraft.objects.filter(dictation=dictation, replaced_at__isnull=True).order_by('-id').first()
     job = DictationJob.objects.filter(dictation=dictation).order_by('-created_at', '-id').first()
     machine = _latest_transcript(dictation, TranscriptVersion.MACHINE)
     files = set(NoteFile.objects.filter(signature__dictation=dictation).values_list('fmt', flat=True))
@@ -514,7 +513,7 @@ def _detail_payload(request, dictation) -> dict:
         'transcript': {'machine': _transcript(machine),
                        'doctor': _transcript(_latest_transcript(dictation, TranscriptVersion.DOCTOR)),
                        'machine_sha256': None if machine is None else machine.sha256},
-        'review': compose.review_payload(dictation) if draft is not None else None,
+        'review': compose.review_payload(dictation),
         'processing': {'job': None if job is None else {'kind': job.kind, 'state': job.state},
                        'speech_run': _run(dictation, DictationRun.TRANSCRIBE),
                        'note_run': _run(dictation, *NOTE_STEPS),

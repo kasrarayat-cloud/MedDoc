@@ -320,7 +320,7 @@ class DiscardTests(SweepCase):
                 # each in its own words (ACC-3 of the review repair): a note run in flight is never "Transcribing"
                 writing = purpose == dm.DictationRun.WRITE_NOTE
                 self.assertEqual(refused.exception.reason, sweeps.WRITING if writing else sweeps.SENDING)
-                self.assertEqual(refused.exception.message, 'Writing the note. You can discard it when this ends.'
+                self.assertEqual(refused.exception.message, 'Writing the document. You can discard it when this ends.'
                                  if writing else 'Transcribing. You can discard it when this ends.')
                 self.assert_untouched(dictation, files)
                 self.assertTrue(dm.DictationRun.objects.filter(pk__in=[done.pk, run.pk]).count() == 2)
@@ -420,7 +420,7 @@ class AutoSweepTests(SweepCase):
                 with self.assertRaises(sweeps.DiscardRefused) as refused:
                     self.discard(dictation)
                 self.assertEqual(refused.exception.message,
-                                 'The note type is being chosen from what you said. You can discard it when this ends.')
+                                 'The kind of document is being heard from what you said. You can discard it when this ends.')
                 self.assertEqual(refused.exception.reason, sweeps.PICKING)
                 for other in (sweeps.SENDING, sweeps.WRITING):
                     self.assertNotEqual(refused.exception.message, sweeps.DISCARD_REFUSALS[other])

@@ -1,16 +1,19 @@
 """The doctor's review of a note the agents wrote (dictation.views_note, dictation.compose): every act on it, the check
-and the note asked for again, and Sign - through the real routes behind the gate, the real file store, both renderers and
+and the note asked for again, and Sign - through the real routes behind the gate, the file store, both renderers and
 the real hand-off into coding. Synthetic data only; the agents' answers are given (tests.dictation_agent_support)."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
 import tempfile
 import uuid
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
+from django.db import OperationalError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -66,8 +69,18 @@ class ReviewCase(TestCase):
             self.assertEqual(answer.status_code, 200, answer.content[:300])
         return self.review(dictation)
 
-    def sign(self, dictation, shown=None):
-        return self.post(dictation, 'sign', {'shown_sha256': shown or self.review(dictation)['shown_sha256']})
+    def drawn(self, dictation) -> dict:
+        """What the page returns of the note it drew: its draft and its revision, null and null where there is none."""
+        shown = self.review(dictation) or {'draft': None, 'revision': None}
+        return {'draft': shown['draft'], 'revision': shown['revision']}
+
+    def sign(self, dictation, shown=None, **drawn):
+        """Sign on the page as it is drawn now, or with the digest ``shown`` or another draft or revision."""
+        drawn = drawn if set(drawn) == {'draft', 'revision'} else {**self.drawn(dictation), **drawn}
+        return self.post(dictation, 'sign', {**drawn, 'shown_sha256': shown or self.review(dictation)['shown_sha256']})
+
+    def again(self, dictation, template, **drawn):
+        return self.post(dictation, 'write-again', {'template': template, **self.drawn(dictation), **drawn})
 
     def assert_refused(self, answer, why, status=409):
         self.assertEqual((answer.status_code, answer.json().get('details', {}).get('refusal')), (status, why),
@@ -144,6 +157,7 @@ class TheDoctorsEditsTests(ReviewCase):
         rows = dm.NoteEdit.objects.count()
         for op in ({'op': 'check', 'state': 'done', 'findings': []}, {'op': 'carry'}, {'op': 'line', 'id': 'N1'},
                    {'op': 'add', 'section': 'T1', 'text': 'x', 'from': ['S1']}, {'op': 'title', 'text': 'x', 'by': 'agent'},
+                   {'op': 'move', 'id': 'N1', 'section': 'T2'},
                    {'op': 'line', 'id': 'N1', 'text': 'a\u0000b'}, {'op': 'line', 'id': 'N1', 'text': ['Rectum']},
                    {'op': 'line', 'id': 'N2', 'cells': ['Rectum', 6, '', '']}, {'op': ['line']}, {}):
             with self.subTest(op):
@@ -154,7 +168,12 @@ class TheDoctorsEditsTests(ReviewCase):
             self.assertEqual(self.post(dictation, 'note', body).status_code, 400, body)
         for op in ({'op': 'line', 'id': 'N2', 'cells': ['Rectum']}, {'op': 'line', 'id': 'N2', 'cells': 'Rectum'},
                    {'op': 'line', 'id': 'N1', 'text': 'x' * 2001}, {'op': 'line', 'id': 'N2', 'text': 'Rectum'},
-                   {'op': 'title', 'text': ' '}, {'op': 'heading', 'section': 'T1', 'text': 'x' * 81},
+                   {'op': 'title', 'text': ' '}, {'op': 'heading', 'section': 'T1', 'text': 'x' * 161},
+                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape']},
+                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'size']},
+                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', ' ']},
+                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'x' * 81]},
+                   {'op': 'columns', 'section': 'T1', 'cells': ['Site', 'Size']}, {'op': 'columns', 'section': 'T2', 'cells': 'Site'},
                    {'op': 'add', 'section': 'T1', 'text': ''}, {'op': 'field', 'field': 'place_of_service', 'value': 'x' * 201},
                    {'op': 'field', 'field': 'surgeon', 'value': 'x'}, {'op': 'ask', 'text': ' '}):
             with self.subTest(op):
@@ -172,8 +191,9 @@ class TheDoctorsEditsTests(ReviewCase):
         dictation = self.in_review(a.note(heard=heard), typed={**ds.TYPED, 'date_of_birth': '', 'insurance': 'commercial'})
         shown = {field['name']: field for field in self.review(dictation)['fields']}
         self.assertEqual((shown['date_of_birth']['problem'], shown['date_of_birth']['required']), ('date', True))
-        self.assertEqual({name: field['heard'] for name, field in shown.items() if field['heard']},
-                         {'patient': 'Jane Synthetic', 'date_of_service': '2027-01-15'})
+        self.assertEqual({name: (field['heard'], field['heard_shown']) for name, field in shown.items() if field['heard']},
+                         {'patient': ('Jane Synthetic', 'Jane Synthetic'), 'date_of_service': ('2027-01-15', '15 Jan 2027')})
+        self.assertEqual({field['heard_shown'] for field in shown.values() if not field['heard']}, {''})
         self.assertEqual(self.review(dictation)['open'], {'fields': ['date_of_birth']})
         for value in ('01/01/1970', '1970-1-1', '1970-02-30'):
             after = self.act(dictation, {'op': 'field', 'field': 'date_of_birth', 'value': value})
@@ -190,13 +210,60 @@ class TheDoctorsEditsTests(ReviewCase):
             after = self.act(dictation, {'op': 'field', 'field': name, 'value': value})
             self.assertEqual({field['name']: field['problem'] for field in after['fields']}[name], problem)
             self.assertIn(name, after['open']['fields'])
+        rows = dm.NoteEdit.objects.count()
+        for name in ('date_of_birth', 'insurance', 'patient'):  # never kept, so never drawn back on every open
+            self.assert_refused(self.one(dictation, {'op': 'field', 'field': name, 'value': '1' * 2_000_000}), 'text')
+        self.assertEqual(dm.NoteEdit.objects.count(), rows)
+
+    def test_a_heading_no_file_can_print_is_named_and_never_keeps_the_note_from_opening(self):
+        dictation = self.in_review()
+        for title, shown in (('Indicati\u1c82n', ['CYRILLIC SMALL LETTER NARROW O']), ('Plan \u0261', ['LATIN CAPITAL LETTER SCRIPT G']),
+                             ('Fentanyl 50 \u00b5g', [])):
+            with self.subTest(title):
+                after = self.act(dictation, {'op': 'heading', 'section': 'T1', 'text': title})
+                self.assertEqual([(one['part'], one['section'], one['line'], one['what'])
+                                  for one in after['open'].get('problems', [])], [('heading', 'T1', '', what) for what in shown])
+        self.assertEqual(after['note']['sections'][0]['heading'], 'FENTANYL 50 \u00b5G')
+        self.assertEqual(self.sign(dictation).status_code, 200)
+        self.assertIn('\nFENTANYL 50 \u00b5G\n', dm.NoteSignature.objects.get(dictation=dictation).text)
+
+    def test_a_column_title_no_file_can_print_is_named_and_can_be_changed(self):
+        table = {**a.NOTE['sections'][1], 'columns': ['Location', 'Size \u0663', 'Shape', 'Removal']}
+        made = a.note(sections=[a.NOTE['sections'][0], table])
+        dictation = self.in_review(made, checks=(a.NOTHING_WRONG,) * 2, fixes=(made,))
+        shown = self.review(dictation)
+        self.assertEqual([(one['part'], one['section'], one['line'], one['what']) for one in shown['open']['problems']],
+                         [('columns', 'T2', '', 'ARABIC-INDIC DIGIT THREE')])
+        after = self.act(dictation, {'op': 'columns', 'section': 'T2', 'cells': ['Location', ' Size  3 ', 'Shape', 'Removal']})
+        self.assertEqual((after['note']['sections'][1]['columns'], after['open']),
+                         (['Location', 'Size 3', 'Shape', 'Removal'], {}))
+        self.assertEqual(self.sign(dictation).status_code, 200)
+        self.assertIn('Location: Ascending colon; Size 3: 6 mm;', dm.NoteSignature.objects.get(dictation=dictation).text)
+
+    def test_a_name_the_doctor_typed_is_never_taken_for_a_vendors(self):
+        """Dr. Claude Martin in the header or in a typed line: a finding's sentence about them reads as written."""
+        doubt = {**a.DOUBT, 'note': 'Claude Martin was named; was the referral theirs?'}
+        dictation = self.in_review(checks=({'findings': [doubt]},))
+        self.assertNotIn('Claude', self.review(dictation)['check']['findings'][0]['note'])  # no agent names itself
+        after = self.act(dictation, {'op': 'field', 'field': 'referring_clinician', 'value': 'Dr Claude Martin'})
+        self.assertEqual(after['check']['findings'][0]['note'], doubt['note'])
+        after = self.act(dictation, {'op': 'field', 'field': 'referring_clinician', 'value': ''},
+                         {'op': 'add', 'section': 'T3', 'text': 'Copy to Dr. Claude Martin.'})
+        self.assertEqual(after['check']['findings'][0]['note'], doubt['note'])
 
 
 class TheCheckersFindingsTests(ReviewCase):
-    ADDED = {'line': 'N4', 'section': 'T3', 'kind': 'added', 'said': [], 'note': 'No plan was said.', 'fix': ''}
-    MISSING = {'line': '', 'section': 'T1', 'kind': 'missing', 'said': ['S2'], 'note': 'The risk was said.',
-               'fix': 'Average risk.'}
-    NO_FIX = {'line': 'N1', 'section': 'T1', 'kind': 'changed', 'said': ['S2'], 'note': 'Said otherwise.', 'fix': ''}
+    ADDED = {'kind': 'added', 'line': 'N4', 'said': [], 'note': 'No plan was said.', 'do': 'remove', 'section': '',
+             'after': '', 'fix': ''}
+    MISSING = {'kind': 'missing', 'line': '', 'said': ['S2'], 'note': 'The risk was said.', 'do': 'add', 'section': 'T1',
+               'after': 'N1', 'fix': 'Average risk.'}
+    NO_FIX = {'kind': 'changed', 'line': 'N1', 'said': ['S2'], 'note': 'Said otherwise.', 'do': '', 'section': '', 'after': '',
+              'fix': ''}
+    KNEES = {'title': 'Knee visit', 'sections': [
+        {'title': 'Right knee', 'as': 'text', 'lines': [{'text': 'Full motion.', 'from': ['S1']},
+                                                        {'text': 'A large effusion.', 'from': ['S2']}]},
+        {'title': 'Left knee', 'as': 'text', 'lines': [{'text': 'Aspirate today.', 'from': ['S3']}]}],
+        'not_said': [], 'heard': a.NOTE['heard']}
 
     def found(self, *findings, answer=None):
         """A note in review with ``findings`` still open: the second check's, which no step corrects."""
@@ -214,8 +281,8 @@ class TheCheckersFindingsTests(ReviewCase):
     def test_the_doctor_uses_a_correction_or_keeps_the_line(self):
         dictation = self.found(a.WRONG_SIZE, self.ADDED, self.MISSING, self.NO_FIX)
         shown = self.review(dictation)
-        self.assertEqual([(one['id'], one['usable'], one['answered']) for one in shown['check']['findings']],
-                         [('F1', True, ''), ('F2', True, ''), ('F3', True, ''), ('F4', False, '')])
+        self.assertEqual([(one['id'], one['do'], one['answered']) for one in shown['check']['findings']],
+                         [('F1', 'replace', ''), ('F2', 'remove', ''), ('F3', 'add', ''), ('F4', '', '')])
         self.assertEqual((shown['open'], shown['can_sign']), ({'findings': ['F1', 'F2', 'F3', 'F4']}, False))
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F4', 'as': 'used'}), 'gone')
         after = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'},   # the row corrected
@@ -228,8 +295,68 @@ class TheCheckersFindingsTests(ReviewCase):
             ('N3', ['Sigmoid colon', '4 mm', '', 'Cold forceps'], 'agent')])
         self.assertEqual(([one['answered'] for one in after['check']['findings']], after['open'], after['can_sign']),
                          (['used', 'used', 'used', 'kept'], {}, True))
+        self.assertEqual({one['do'] for one in after['check']['findings']}, {''}, 'an answered one offers nothing')
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F4', 'as': 'kept'}), 'gone')  # answered once
         self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F9', 'as': 'kept'}), 'gone')
+
+    def test_a_line_under_the_wrong_side_moves_when_its_correction_is_used(self):
+        """And one whose correction would change nothing offers none: it is never answered as used over a note that still
+        says the wrong thing."""
+        side = {'kind': 'misplaced', 'line': 'N2', 'said': ['S2'], 'note': 'The effusion was said of the left knee.',
+                'do': 'move', 'section': 'T2', 'after': '', 'fix': ''}
+        stays = {**side, 'section': 'T1'}
+        same = {**side, 'kind': 'changed', 'do': 'replace', 'section': '', 'fix': 'A large effusion.'}
+        dictation = self.found(side, stays, same, answer=self.KNEES)
+        shown = self.review(dictation)
+        self.assertEqual([one['do'] for one in shown['check']['findings']], ['move', '', ''])
+        for one in ('F2', 'F3'):
+            self.assert_refused(self.one(dictation, {'op': 'finding', 'id': one, 'as': 'used'}), 'gone')
+        after = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
+        self.assertEqual([(section['title'], [line['text'] for line in section['lines']])
+                          for section in after['note']['sections']],
+                         [('Right knee', ['Full motion.']), ('Left knee', ['Aspirate today.', 'A large effusion.'])])
+        self.assertEqual(after['open'], {'findings': ['F2', 'F3']})  # the doctor still says what they think of these
+
+    def test_a_correction_that_does_not_fit_its_row_never_takes_the_row_out(self):
+        """A row whose suggested cells do not fit is a finding without a correction, whatever its kind."""
+        for finding in ({**a.WRONG_SIZE, 'kind': 'added', 'fix': 'Ascending colon; 6 mm; ; Cold snare'},
+                        {**a.WRONG_SIZE, 'fix': ['Ascending colon', '6 mm']}):
+            with self.subTest(finding['kind']):
+                dictation = self.found(finding)
+                self.assertEqual(self.review(dictation)['check']['findings'][0]['do'], '')
+                self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'}), 'gone')
+                self.assertEqual(len(said(self.review(dictation))), 4)
+
+    def test_a_second_finding_about_a_corrected_line_is_still_asked(self):
+        """Its own correction, made for the line as it was, would have put the first one's mistake back."""
+        side = {**a.WRONG_SIZE, 'note': 'The site was said to be the cecum.', 'fix': ['Cecum', '16 mm', 'Sessile', 'Cold snare']}
+        dictation = self.found(a.WRONG_SIZE, side)
+        after = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
+        self.assertEqual([(one['do'], one['answered']) for one in after['check']['findings']], [('', 'used'), ('', '')])
+        self.assertEqual((said(after)[1][1][1], after['open']), ('6 mm', {'findings': ['F2']}))
+        after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': ['Cecum', '6 mm', 'Sessile', 'Cold snare']})
+        self.assertEqual(([one['answered'] for one in after['check']['findings']], after['can_sign']), (['used', 'edited'], True))
+
+    def test_a_wrong_heading_title_or_column_is_found_and_corrected_too(self):
+        heading = {**self.NO_FIX, 'line': 'T3', 'note': 'It is the follow-up.', 'do': 'replace', 'fix': 'Follow-up'}
+        title = {**heading, 'line': 'title', 'note': 'An upper endoscopy was said.', 'fix': 'Upper Endoscopy Report'}
+        column = {**heading, 'line': 'T2', 'note': 'A column names the wrong eye.', 'do': '', 'fix': ''}
+        dictation = self.found(heading, title, column)
+        after = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'}, {'op': 'finding', 'id': 'F2', 'as': 'used'},
+                         {'op': 'heading', 'section': 'T2', 'text': 'Polyps removed'})
+        self.assertEqual((after['note']['title'], after['note']['sections'][2]['title']),
+                         ('Upper Endoscopy Report', 'Follow-up'))
+        self.assertEqual(after['open'], {'findings': ['F3']})  # a new heading leaves the column's title as it is
+        after = self.act(dictation, {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'Removal']})
+        self.assertEqual(([one['answered'] for one in after['check']['findings']], after['can_sign']),
+                         (['used', 'used', 'edited'], True))
+
+    def test_new_column_titles_leave_a_heading_that_is_wrong_open(self):
+        dictation = self.found({**self.NO_FIX, 'line': 'T2', 'note': 'They were lesions.', 'do': 'replace', 'fix': 'Lesions'})
+        after = self.act(dictation, {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'Removal']})
+        self.assertEqual(after['open'], {'findings': ['F1']})
+        after = self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
+        self.assertEqual((after['note']['sections'][1]['title'], after['can_sign']), ('Lesions', True))
 
     def test_changing_the_line_a_finding_names_answers_it(self):
         dictation = self.found(a.WRONG_SIZE, self.ADDED)
@@ -238,16 +365,26 @@ class TheCheckersFindingsTests(ReviewCase):
         self.assertEqual(([one['answered'] for one in after['check']['findings']], after['can_sign']),
                          (['edited', 'edited'], True))
 
-    def test_what_the_doctor_kept_is_told_to_the_next_check(self):
+    def test_what_the_doctor_decided_is_told_to_the_next_check(self):
         dictation = self.found(a.WRONG_SIZE)
-        self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'kept'})
+        self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'kept'}, {'op': 'remove', 'id': 'N3'},
+                 {'op': 'title', 'text': 'Colonoscopy'}, {'op': 'heading', 'section': 'T3', 'text': 'Follow-up'},
+                 {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'Removal']})
         with a.answering({a.CHECK: [a.NOTHING_WRONG]}) as sender:
             self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code,
                              200)
             a.loop()
-        self.assertIn(f"THE DOCTOR HAS DECIDED TO LEAVE AS IT IS (do not report it again)\n- {a.WRONG_SIZE['note']}",
+        self.assertIn('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)\n'
+                      f"- Left as it stands, though it was pointed out: {a.WRONG_SIZE['note']}\n"
+                      '- Deleted: Location: Sigmoid colon; Size: 4 mm; Removal: Cold forceps\n'
+                      "- The document's title: Colonoscopy\n- The heading: Follow-up (it was: Plan)\n"
+                      '- The columns: Site ; Size ; Shape ; Removal (they were: Location ; Size ; Shape ; Removal)',
                       sender.read_by(a.CHECK)[0])
         self.assertTrue(self.review(dictation)['can_sign'])
+        with a.answering({a.CHECK: [a.NOTHING_WRONG]}) as sender:  # and to every one after it
+            self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
+            a.loop()
+        self.assertIn('- Deleted: Location: Sigmoid colon', sender.read_by(a.CHECK)[0])
 
     def test_a_note_no_check_was_made_of_waits_for_the_doctors_own_comparison(self):
         dictation = self.in_review(checks=('No.', 'No.'))
@@ -263,7 +400,7 @@ class TheCheckersFindingsTests(ReviewCase):
         dictation = self.in_review()
         self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'High risk screening.'})
         draft = self.review(dictation)['draft']
-        wrong = {**self.NO_FIX, 'fix': 'Average risk screening.'}
+        wrong = {**self.NO_FIX, 'do': 'replace', 'fix': 'Average risk screening.'}
         with a.answering({a.CHECK: [{'findings': [wrong]}]}) as sender:
             asked = self.post(dictation, 'check-again', {'draft': draft})
             self.assertEqual((asked.status_code, asked.json()['state']), (200, 'writing'))
@@ -276,6 +413,18 @@ class TheCheckersFindingsTests(ReviewCase):
         self.assertEqual(house.AuditEvent.objects.filter(event='dictation.check_asked').count(), 1)
         self.assert_refused(self.post(dictation, 'check-again', {'draft': draft + 1}), 'draft')
         self.assertEqual(self.post(dictation, 'check-again', {}).status_code, 400)
+
+    def test_a_check_that_fails_keeps_what_was_found_before(self):
+        """Asked for again and not made: "I compared it myself" answers for the check, never for a finding."""
+        dictation = self.found(a.WRONG_SIZE, self.NO_FIX)
+        self.act(dictation, {'op': 'finding', 'id': 'F2', 'as': 'kept'})
+        with a.answering({a.CHECK: [a.outcome('', stop='refusal')]}):
+            self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
+            a.loop()
+        shown = self.review(dictation)
+        self.assertEqual((shown['check']['state'], shown['open']), ('failed', {'findings': ['F1'], 'check': ['failed']}))
+        self.assertEqual(self.act(dictation, {'op': 'compared'})['open'], {'findings': ['F1']})
+        self.assertTrue(self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})['can_sign'])
 
 
 class AskedForInWordsTests(ReviewCase):
@@ -295,11 +444,15 @@ class AskedForInWordsTests(ReviewCase):
             self.assertEqual(a.loop(), [(a.FIX, Job.SUCCEEDED), (a.CHECK, Job.SUCCEEDED)])
         read = sender.read_by(a.FIX)[0]
         self.assertIn(f'THE DOCTOR ASKS\n{ask}', read)
+        [check] = sender.read_by(a.CHECK)
+        self.assertIn(f'- Asked in writing: {ask}', check)
+        self.assertIn("N2 | Warfarin stopped. | from the doctor's request", check)
         self.assertIn('N1 | Screening, average risk. | typed by the doctor', read)
         self.assertNotIn(a.DOUBT['note'], read)  # only the doctor can settle it
         after = self.review(dictation)
-        self.assertEqual(after['changed'], {'asked': ask, 'lines': ['N2'], 'gone': ['Screening, average risk.']})
-        self.assertEqual(said(after)[1], ('N2', 'Warfarin stopped.', 'doctor'))
+        self.assertEqual(after['changed'], {'asked': ask, 'title': False, 'lines': ['N2'],
+                                            'gone': ['Screening, average risk.']})
+        self.assertEqual(said(after)[1], ('N2', 'Warfarin stopped.', 'agent'))  # an agent wrote it: the page shows it
         self.assertEqual({field['name']: field['value'] for field in after['fields']}['place_of_service'],
                          'Synthetic Other Center')
         self.assertEqual([one['note'] for one in after['check']['findings']], [a.DOUBT['note']], 'still asked')
@@ -323,7 +476,7 @@ class AskedForInWordsTests(ReviewCase):
         draft = self.review(dictation)['draft']
         self.assert_refused(self.one(dictation, {'op': 'ask', 'text': 'Make it shorter.'}), 'unknown_run')
         self.assert_refused(self.post(dictation, 'check-again', {'draft': draft}), 'unknown_run')
-        self.assert_refused(self.post(dictation, 'write-again', {'template': a.LETTER}), 'unknown_run')
+        self.assert_refused(self.again(dictation, a.LETTER), 'unknown_run')
         self.assertFalse(Job.objects.filter(dictation=dictation, state=Job.QUEUED).exists())
         self.assertEqual(self.act(dictation, {'op': 'title', 'text': 'Colonoscopy'})['can_sign'], True)
 
@@ -337,9 +490,9 @@ class WrittenAgainTests(ReviewCase):
         letter = a.note(title='Letter', sections=[{'title': 'Body', 'as': 'text', 'lines': [
             {'text': 'Thank you for referring this patient.', 'from': ['S1']}]}])
         with a.answering({a.WRITE: [letter], a.CHECK: [a.NOTHING_WRONG]}) as sender:
-            answer = self.post(dictation, 'write-again', {'template': a.LETTER})
+            answer = self.again(dictation, a.LETTER)
             self.assertEqual((answer.status_code, answer.json()['state']), (200, 'writing'))
-            self.assert_refused(self.post(dictation, 'write-again', {'template': a.LETTER}), 'state')
+            self.assert_refused(self.again(dictation, a.LETTER), 'state')
             a.loop()
         self.assertIn(f'Document: {library.find(a.LETTER).name}\nKind: letter', sender.read_by(a.WRITE)[0])
         after = self.review(dictation)
@@ -348,7 +501,55 @@ class WrittenAgainTests(ReviewCase):
         self.assertEqual(dm.NoteDraft.objects.filter(dictation=dictation, replaced_at__isnull=True).count(), 1)
         self.assertEqual(dm.NoteDraft.objects.filter(dictation=dictation).count(), 2)
         event = house.AuditEvent.objects.get(event='dictation.write_again').data
-        self.assertEqual((event['template'], event['same_template'], event['drafts_replaced']), (a.LETTER, False, 1))
+        older = dm.NoteDraft.objects.get(dictation=dictation, replaced_at__isnull=False)
+        self.assertEqual((event['template'], event['same_template'], event['draft']), (a.LETTER, False, older.pk))
+
+    def test_the_note_it_had_stays_until_there_is_a_new_one(self):
+        """A send that failed, was cut or was lost: the note, the doctor's own edits and the document it is all stand."""
+        for given, kind in ((a.outcome('', stop='refusal'), 'declined'), (a.outcome('', stop='max_tokens'), 'too_long'),
+                            (RuntimeError('the socket closed'), 'unknown')):
+            with self.subTest(kind):
+                dictation = self.in_review()
+                self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'The doctor spent an hour on this line.'})
+                before = self.review(dictation)
+                with a.answering({a.WRITE: [given]}):
+                    self.assertEqual(self.again(dictation, a.LETTER).status_code, 200)
+                    self.assertEqual(self.review(dictation)['note'], before['note'], 'shown while the new one is written')
+                    a.loop()
+                detail = self.detail(dictation)
+                self.assertEqual((detail['state'], detail['failure_kind'], detail['review']), ('review', kind, before))
+                dictation.refresh_from_db()
+                self.assertEqual((dictation.template_id, dictation.template_sha256),
+                                 (a.COLONOSCOPY, library.find(a.COLONOSCOPY).sha256))
+                self.act(dictation, {'op': 'title', 'text': 'Colonoscopy'})  # the doctor went on with it
+                self.assertEqual(self.detail(dictation)['failure_kind'], '')
+
+    def test_only_over_the_note_the_page_drew(self):
+        """Pressed on an older tab, it never writes over a note that page has not seen."""
+        dictation = self.in_review()
+        older = self.drawn(dictation)
+        self.act(dictation, {'op': 'line', 'id': 'N1', 'text': 'Typed in another tab.'})
+        self.assert_refused(self.again(dictation, a.LETTER, **older), 'changed')
+        self.assert_refused(self.again(dictation, a.LETTER, draft=older['draft'] + 1), 'draft')
+        self.assert_refused(self.again(dictation, a.LETTER, draft=None, revision=None), 'draft')
+        for body in ({'template': a.LETTER}, {'template': a.LETTER, 'draft': older['draft'], 'revision': None},
+                     {'template': a.LETTER, 'draft': None, 'revision': 0}, {'template': a.LETTER, 'draft': True, 'revision': 0}):
+            self.assertEqual(self.post(dictation, 'write-again', body).status_code, 400, body)
+        self.assertFalse(Job.objects.filter(kind=a.WRITE, state=Job.QUEUED).exists())
+
+    def test_a_note_of_an_earlier_release_counts_as_none_and_can_be_written_again(self):
+        """This release reads none of the older notes' answers: the dictation opens, and its words write a new one."""
+        dictation = self.in_review()
+        dm.NoteDraft.objects.filter(dictation=dictation).update(answer={'sections': [], 'template': 'gi.colonoscopy'})
+        detail = self.detail(dictation)
+        self.assertEqual((detail['state'], detail['review']), ('review', None))
+        self.assertEqual(self.client.get('/api/dictations').status_code, 200)
+        self.assert_refused(self.post(dictation, 'check-again', {'draft': 1}), 'draft')
+        with a.answering({a.WRITE: [a.note()], a.CHECK: [a.NOTHING_WRONG]}):
+            self.assertEqual(self.again(dictation, a.COLONOSCOPY).status_code, 200)
+            a.loop()
+        self.assertTrue(self.review(dictation)['can_sign'])
+        self.assertEqual(dm.NoteDraft.objects.filter(dictation=dictation, replaced_at__isnull=True).count(), 1)
 
     def test_a_failed_note_is_tried_again_as_it_was(self):
         dictation = a.confirmed(self.membership)
@@ -357,7 +558,7 @@ class WrittenAgainTests(ReviewCase):
         detail = self.detail(dictation)
         self.assertEqual((detail['state'], detail['failure_kind'], detail['review']), ('failed', 'declined', None))
         with a.answering({a.WRITE: [a.note()], a.CHECK: [a.NOTHING_WRONG]}):
-            self.assertEqual(self.post(dictation, 'write-again', {'template': a.COLONOSCOPY}).status_code, 200)
+            self.assertEqual(self.again(dictation, a.COLONOSCOPY).status_code, 200)
             a.loop()
         self.assertTrue(self.review(dictation)['can_sign'])
 
@@ -366,7 +567,7 @@ class WrittenAgainTests(ReviewCase):
         with a.answering({a.HEAR: [a.heard('other', name='Fitness for duty statement', kind='letter')],
                           a.WRITE: [a.outcome('', stop='refusal'), a.note()], a.CHECK: [a.NOTHING_WRONG]}) as sender:
             a.loop()
-            self.assertEqual(self.post(dictation, 'write-again', {'template': 'other'}).status_code, 200)
+            self.assertEqual(self.again(dictation, 'other').status_code, 200)
             a.loop()
         self.assertIn('Document: Fitness for duty statement\nKind: letter', sender.read_by(a.WRITE)[1])
         self.assertEqual(self.review(dictation)['type'], {'id': 'other', 'name': 'Fitness for duty statement',
@@ -374,13 +575,12 @@ class WrittenAgainTests(ReviewCase):
 
     def test_refused(self):
         dictation = self.in_review()
-        self.assert_refused(self.post(dictation, 'write-again', {'template': 'gi.colonoscopy'}), 'template')
-        self.assert_refused(self.post(dictation, 'write-again', {'template': 'other'}), 'template')  # heard, never chosen
-        self.assertEqual(self.post(dictation, 'write-again', {'template': 1}).status_code, 400)
+        self.assert_refused(self.again(dictation, 'gi.colonoscopy'), 'template')
+        self.assert_refused(self.again(dictation, 'other'), 'template')  # heard, never chosen
+        self.assertEqual(self.again(dictation, 1).status_code, 400)
         unconfirmed = ds.dictation(self.membership, state=Dictation.FAILED)
-        self.assert_refused(self.post(unconfirmed, 'write-again', {'template': a.LETTER}), 'transcript')
-        self.assert_refused(self.post(ds.dictation(self.membership, state=Dictation.TRANSCRIBED), 'write-again',
-                                      {'template': a.LETTER}), 'state')
+        self.assert_refused(self.again(unconfirmed, a.LETTER), 'transcript')
+        self.assert_refused(self.again(ds.dictation(self.membership, state=Dictation.TRANSCRIBED), a.LETTER), 'state')
         self.assertFalse(Job.objects.filter(kind=a.WRITE, state=Job.QUEUED).exists())
 
 
@@ -493,15 +693,41 @@ class SignTests(ReviewCase):
         self.act(dictation, {'op': 'field', 'field': 'patient', 'value': 'ZZPATIENTZZ Other'})
         self.assert_refused(self.sign(dictation, older), 'changed')
         self.assert_refused(self.sign(dictation, ds.sha('something else')), 'changed')
-        for body in ({}, {'shown_sha256': older.upper()}, {'shown_sha256': older, 'text': 'x'}, {'shown_sha256': 1}):
+        drawn = {**self.drawn(dictation), 'shown_sha256': older}
+        for body in ({}, {'shown_sha256': older}, {**drawn, 'shown_sha256': older.upper()}, {**drawn, 'text': 'x'},
+                     {**drawn, 'shown_sha256': 1}, {**drawn, 'revision': None}, {**drawn, 'draft': str(drawn['draft'])}):
             self.assertEqual(self.post(dictation, 'sign', body).status_code, 400, body)
         self.assert_nothing_signed(dictation)
-        drawn = self.review(dictation)['shown_sha256']
-        first, second = self.sign(dictation, drawn), self.sign(dictation, drawn)
+        drawn = {**self.drawn(dictation), 'shown_sha256': self.review(dictation)['shown_sha256']}
+        first, second = self.post(dictation, 'sign', drawn), self.post(dictation, 'sign', drawn)
         self.assertEqual((first.status_code, second.status_code, second.json()), (200, 200, first.json()))
-        self.assert_refused(self.sign(dictation, older), 'changed')
+        self.assert_refused(self.post(dictation, 'sign', {**drawn, 'shown_sha256': older}), 'changed')
+        self.assert_refused(self.post(dictation, 'sign', {**drawn, 'draft': drawn['draft'] + 1}), 'changed')
         self.assertEqual((dm.NoteSignature.objects.count(), dm.NoteFile.objects.count(),
                           house.Encounter.objects.filter(workspace=self.practice).count()), (1, 2, 1))
+
+    def test_what_the_printed_words_do_not_show_is_signed_as_it_was_drawn_too(self):
+        """The insurance, and whether the note is coded, print nowhere: another tab's change of either is refused."""
+        dictation = self.in_review()
+        older = self.drawn(dictation)
+        after = self.act(dictation, {'op': 'field', 'field': 'insurance', 'value': 'medicare'})
+        self.assertEqual(after['shown_sha256'], self.review(dictation)['shown_sha256'])
+        self.assert_refused(self.sign(dictation, **older), 'changed')
+        self.assert_refused(self.sign(dictation, draft=older['draft'] + 1), 'draft')
+        self.assert_nothing_signed(dictation)
+        self.assertEqual(self.sign(dictation).status_code, 200)
+        encounter = dm.DictationLink.objects.get().revision.encounter
+        self.assertEqual(encounter.user_values['insurance'], 'medicare')
+
+    def test_a_signature_counts_against_the_upload_limit(self):
+        """Dictation is no way around it: each signed note is a document to code."""
+        first, second = self.in_review(), self.in_review()
+        with override_settings(UPLOAD_LIMIT_PER_MEMBER=(1, 600)):
+            self.assertEqual(self.sign(first).status_code, 200)
+            answer = self.sign(second)
+        self.assertEqual(answer.status_code, 429, answer.content[:300])
+        self.assertEqual(Dictation.objects.get(pk=second.pk).state, Dictation.REVIEW)
+        self.assertEqual(dm.NoteSignature.objects.count(), 1)
 
     def test_who_and_what_it_is_signed_with(self):
         dictation = self.in_review()
@@ -511,8 +737,9 @@ class SignTests(ReviewCase):
             self.assertIn('name', self.review(dictation)['open'])
             self.assert_refused(self.sign(dictation, shown), 'name_to_print')
         ds.print_name(self.membership, NAME)
+        drawn = self.drawn(dictation)
         with override_settings(DICTATION_PRINT_TIME_ZONE='Nowhere/Synthetic_Zone'):
-            answer = self.sign(dictation, shown)
+            answer = self.sign(dictation, shown, **drawn)
         self.assert_refused(answer, 'zone')
         self.assertEqual(answer.json()['error'], printzone.ZONE_UNAVAILABLE)
         Dictation.objects.filter(pk=dictation.pk).update(attested_by=ds.reviewer(self.practice)[0])
@@ -558,12 +785,33 @@ class SignTests(ReviewCase):
                 self.assert_nothing_signed(dictation)
         self.assertEqual(self.sign(dictation).status_code, 200)
 
+    def test_a_commit_whose_outcome_is_not_known_keeps_both_files(self):
+        """The server may have made it, and then its rows name them; when it did not, the store's orphan sweep takes them."""
+        dictation = self.in_review()
+
+        @contextlib.contextmanager
+        def lost(*given, **more):
+            with transaction.atomic(*given, **more):
+                yield
+            raise OperationalError('synthetic: the connection closed at the commit')
+        drawn = {**self.drawn(dictation), 'shown_sha256': self.review(dictation)['shown_sha256']}
+        with mock.patch.object(views_note, 'transaction', SimpleNamespace(atomic=lost)), \
+                self.assertLogs('dictation.views_note', 'ERROR') as logged:
+            answer = self.post(dictation, 'sign', drawn)
+        self.assertEqual(answer.status_code, 503, answer.content[:300])
+        self.assertEqual(logged.records[0].getMessage(),
+                         "a signature's commit failed (OperationalError); its files are kept for the orphan sweep")
+        for made, magic in zip(dm.NoteFile.objects.order_by('fmt'), (b'PK', b'%PDF'), strict=True):
+            self.assertTrue(audio_store.read_note_file(dictation, made.stored_name, made.sha256).startswith(magic))
+        self.assertEqual(self.post(dictation, 'sign', drawn).status_code, 200)  # pressed again: the signature there is
+
     def test_nobody_else_reads_or_acts_on_it(self):
         dictation = self.in_review()
         colleague, _membership = ds.reviewer(self.practice)
         other = ds.doctor_client(colleague)
         for route, body in (('note', {'draft': 1, 'revision': 0, 'op': {'op': 'compared'}}), ('check-again', {'draft': 1}),
-                            ('write-again', {'template': a.LETTER}), ('sign', {'shown_sha256': '0' * 64})):
+                            ('write-again', {'template': a.LETTER, 'draft': 1, 'revision': 0}),
+                            ('sign', {'draft': 1, 'revision': 0, 'shown_sha256': '0' * 64})):
             with self.subTest(route):
                 answer = other.post(f'/api/dictations/{dictation.pk}/{route}', json.dumps(body),
                                     content_type='application/json')

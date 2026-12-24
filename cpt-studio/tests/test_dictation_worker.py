@@ -1217,6 +1217,23 @@ class TheAgentsStepsInTheLoopTests(WorkerCase):
                     self.assertEqual(compose.read(dictation, compose.live_draft(dictation)).checked, 'failed')
                 self.assertFalse(Copy.objects.filter(run_id=run.pk).exists(), 'never a speech copy to delete')
 
+    def test_a_job_of_another_releases_kind_never_leaves_its_dictation_writing(self):
+        """A pair switched back, or forward over a job its release queued: the doctor is told, and can try again."""
+        dictation = agents.in_review(self.membership)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.WRITING)
+        job = self.queued(dictation, 'check_lines')
+        self.assertEqual(worker.run_job(worker.claim_next(self.now)), Job.FAILED)
+        for row in (dictation, job):
+            row.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind, job.result),
+                         (dm.Dictation.FAILED, jobs.FAILED_KIND, {'failure_kind': jobs.FAILED_KIND}))
+        started = self.now - timedelta(minutes=16)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.WRITING, failure_kind='')
+        Job.objects.filter(pk=job.pk).update(state=Job.RUNNING, started_at=started, finished_at=None)
+        self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 1)  # one its own release's worker died with
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.FAILED, jobs.FAILED_KIND))
+
     def test_a_young_step_and_one_this_process_runs_are_left_alone(self):
         _dictation, job, _run = self.died(Job.WRITE_NOTE, True, minutes=5)
         self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 0)

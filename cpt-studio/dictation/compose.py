@@ -4,8 +4,8 @@ what still keeps it from being signed, and the two forms it is read in - the com
 
 A draft is never changed. What happens to it is a row of its own (NoteEdit.op), read in order:
 
-    {'op': 'check', 'state': 'done'|'failed'|'carried', 'findings', 'settled'}   CHECK's reading; by nobody
-    {'op': 'title'|'heading'|'line'|'remove'|'add', ...}                     the doctor's edits (agents.note.edited)
+    {'op': 'check', 'state': 'done'|'failed'|'carried', 'findings', 'decided'}   CHECK's reading; by nobody
+    {'op': 'title'|'heading'|'columns'|'line'|'remove'|'add', ...}           the doctor's edits (agents.note.edited)
     {'op': 'finding', 'id', 'as': 'used'|'kept'}                             the doctor's answer to a finding
     {'op': 'compared'}                                                       "I compared it myself": no check was made
     {'op': 'field', 'field', 'value'}                                        the typed header
@@ -45,7 +45,8 @@ _ISO = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 @dataclass
 class Current:
     """A draft as it stands now. ``revision`` counts its acts; ``checked`` is '' before a check, else 'done' or
-    'failed'; ``asked`` a change the doctor asked for that made no newer draft."""
+    'failed'; ``asked`` a change the doctor asked for that made no newer draft; ``decided`` what the doctor decided about
+    the note against the dictation or a finding, in the sentences the agents are told."""
     draft: object
     kind: object
     note: dict
@@ -54,7 +55,7 @@ class Current:
     fields: dict
     changed: dict | None = None
     findings: list = field(default_factory=list)
-    settled: list = field(default_factory=list)  # the findings the doctor decided to leave, in words
+    decided: list = field(default_factory=list)
     checked: str = ''
     compared: bool = False
     asked: str = ''
@@ -64,10 +65,18 @@ class Current:
     def coded(self) -> bool:
         return self.draft.answer['type']['coded'] is True
 
+    def waiting(self) -> list:
+        """The findings the doctor has not answered, as another row of checks keeps them."""
+        return [{key: value for key, value in one.items() if key != 'answered'}
+                for one in self.findings if not one['answered']]
+
     def doubts(self) -> list:
-        """The open findings only the doctor can settle, as the next draft carries them (its lines are other lines)."""
-        return [{**{key: value for key, value in one.items() if key != 'answered'}, 'line': '', 'section': ''}
-                for one in self.findings if one['kind'] == notes.UNCLEAR and not one['answered']]
+        """The waiting findings only the doctor can settle."""
+        return [one for one in self.waiting() if one['kind'] == notes.UNCLEAR]
+
+    def wrong(self) -> list:
+        """The waiting findings the correcting agent is given."""
+        return [one for one in self.waiting() if one['kind'] != notes.UNCLEAR]
 
 
 def tidy(value) -> str:
@@ -78,8 +87,10 @@ def tidy(value) -> str:
 # --- reading a draft ----------------------------------------------------------------------------------------------------
 
 def live_draft(dictation):
-    """The draft in force: the newest one not replaced, or None."""
-    return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id').first()
+    """The draft in force: the newest one not replaced, or None. One of an earlier release, which nothing here reads, is
+    none: the note can be written again."""
+    return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True,
+                                       answer__schema=notes.SCHEMA).order_by('-id').first()
 
 
 def heard_type(dictation) -> dict:
@@ -100,8 +111,6 @@ def kind_of(dictation):
 
 def read(dictation, draft) -> Current:
     answer = draft.answer
-    if answer.get('schema') != notes.SCHEMA:
-        raise ValueError('a draft of another schema')
     made, typed = answer['type'], dictation.typed or {}
     current = Current(draft=draft, kind=library.find(made['id']) or library.other(made['name'], made['kind']),
                       note=answer['note'], not_said=answer['not_said'], heard=answer['heard'],
@@ -125,19 +134,19 @@ def apply(current, op) -> None:
     if act == 'check':
         current.checked, current.compared = op['state'] if op['state'] != 'carried' else '', False
         current.findings = [dict(one, answered='') for one in op['findings']]
-        current.settled = list(op.get('settled', []))
+        current.decided = list(op['decided'])
     elif act == 'finding':
         found = next((one for one in current.findings if one['id'] == op.get('id') and not one['answered']), None)
         if found is None or op.get('as') not in ('used', 'kept'):
             raise notes.Refused('gone')
-        if op['as'] == 'used':
-            correct = correction(found)
-            if correct is None:
-                raise notes.Refused('gone')
-            current.note = notes.edited(current.note, correct, number)
-        else:
-            current.settled.append(found['note'])
         found['answered'] = op['as']
+        if op['as'] == 'kept':
+            current.decided.append(f"Left as it stands, though it was pointed out: {found['note']}")
+        else:
+            note = notes.corrected(current.note, found, number)
+            if note is None:
+                raise notes.Refused('gone')
+            _changed(current, note, found['line'], corrected=True)
     elif act == 'compared':
         current.compared = True
     elif act == 'field':
@@ -148,30 +157,45 @@ def apply(current, op) -> None:
     elif act == 'ask':
         current.asked = op['text']
     else:
-        current.note = notes.edited(current.note, op, number)
-        for one in current.findings:
-            if one['line'] and one['line'] == op.get('id') and not one['answered']:
-                one['answered'] = 'edited'
+        _changed(current, notes.edited(current.note, op, number),
+                 {'title': notes.TITLE, 'heading': op.get('section'), 'columns': op.get('section')}.get(act, op.get('id', '')),
+                 columns=act == 'columns')
     current.revision = number
 
 
-def correction(found) -> dict | None:
-    """The edit a finding's own correction makes, or None when it names none. Only what was left out is ever added: a
-    correction of a line that could not be found would stand beside the wrong line."""
-    fix, line = found['fix'], found['line']
-    content = {'cells' if isinstance(fix, list) else 'text': fix}
-    if line and fix:
-        return {'op': 'line', 'id': line, **content}
-    if line:
-        return {'op': 'remove', 'id': line} if found['kind'] == notes.ADDED else None
-    return {'op': 'add', 'section': found['section'], 'from': found['said'], **content} \
-        if fix and found['section'] and found['kind'] == notes.MISSING else None
+def _changed(current, note, line, *, corrected=False, columns=False) -> None:
+    """``note`` in place of the present one, the doctor having changed what ``line`` names (a line, the section of a heading
+    or, with ``columns``, of a table's column titles, or TITLE; '' for a line added). What they took out or named anew is a
+    decision of theirs. The other findings about it are answered by the doctor's own edit; after another finding's
+    correction they stay, each without a correction of its own, which was made for the line as it was."""
+    before, current.note = current.note, note
+    left = {item['id'] for _section, item in notes.lines(note)}
+    titles = {section['id']: section['title'] for section in note['sections']}
+    current.decided += [f'Deleted: {notes.said(section, item)}' for section, item in notes.lines(before)
+                        if item['id'] not in left]
+    if note['title'] != before['title']:
+        current.decided.append(f"The document's title: {note['title']}")
+    current.decided += [f"The heading: {titles[section['id']]} (it was: {section['title']})" for section in before['sections']
+                        if titles.get(section['id'], section['title']) != section['title']]
+    named = {section['id']: section['columns'] for section in note['sections']}
+    current.decided += [f"The columns: {' ; '.join(named[section['id']])} (they were: {' ; '.join(section['columns'])})"
+                        for section in before['sections']
+                        if named.get(section['id'], section['columns']) != section['columns']]
+    for one in current.findings:
+        if one['answered'] or not line or one['line'] != line:
+            continue
+        if corrected and (line in left or line in titles or line == notes.TITLE):
+            one.update({'do': '', 'fix': '', 'after': ''})
+        elif line not in titles or (one['do'] == notes.REPLACE) != columns:  # a heading's own finding, or its columns'
+            one['answered'] = 'edited'
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------
 
 def field_problem(name, value) -> str:
     """'' when the header's field prints and can go to coding, else a fixed code."""
+    if len(value) > FIELD_CHARS:
+        return 'too_long'
     if name in DATES:
         try:
             return '' if _ISO.fullmatch(value) and date.fromisoformat(value) else 'date'
@@ -180,8 +204,6 @@ def field_problem(name, value) -> str:
     if name == 'insurance':
         from studio.jobs import INSURANCE
         return '' if value in INSURANCE else 'insurance'
-    if len(value) > FIELD_CHARS:
-        return 'too_long'
     if not value.strip():
         return 'empty' if name in REQUIRED else ''
     return 'unprintable' if note_document.printable_problem(value) else ''
@@ -218,37 +240,41 @@ def _bad_character(text) -> str:
 
 
 def problems(note) -> list:
-    """What of ``note`` the files cannot print: {'code': 'character'|'too_wide', 'section', 'line', 'what'}, ``line`` ''
-    for a heading, a column title or the note's title."""
+    """What of ``note`` the files cannot print: {'code': 'character'|'too_wide', 'part': 'title'|'heading'|'columns'|'line',
+    'section', 'line', 'what'}, ``line`` '' but for a line or a row."""
     found = []
 
-    def look(text, section='', line=''):
+    def look(text, part, section='', line=''):
         what = _bad_character(text)
         if what:
-            found.append({'code': 'character', 'section': section, 'line': line, 'what': what})
+            found.append({'code': 'character', 'part': part, 'section': section, 'line': line, 'what': what})
         return not what
 
-    look(note['title'])
+    look(note['title'], 'title')
     for section in note['sections']:
-        for text in (section['title'].upper(), *section['columns']):
-            look(text, section['id'])
+        look(note_document.capitals(section['title']), 'heading', section['id'])
+        for text in section['columns'] if section['rows'] else ():
+            look(text, 'columns', section['id'])
         for row in section['rows']:
             for at, cell in enumerate(row['cells']):
-                word = note_pdf.too_wide(cell, len(row['cells']), at) if cell and look(cell, section['id'], row['id']) \
-                    else ''
+                word = note_pdf.too_wide(cell, len(row['cells']), at) \
+                    if cell and look(cell, 'line', section['id'], row['id']) else ''
                 if word:
-                    found.append({'code': 'too_wide', 'section': section['id'], 'line': row['id'], 'what': word})
+                    found.append({'code': 'too_wide', 'part': 'line', 'section': section['id'], 'line': row['id'],
+                                  'what': word})
         for line in section['lines']:
-            look(line['text'], section['id'], line['id'])
+            look(line['text'], 'line', section['id'], line['id'])
     return found
 
 
 def print_findings(note) -> list:
     """problems(note) as FIX reads a finding."""
-    say = {'character': 'The printed page cannot show this character: {}. Write it in plain characters.',
-           'too_wide': 'This word is too long for its column: {}. Use fewer columns or shorter words.'}
-    return [{'line': one['line'], 'section': one['section'], 'kind': notes.CHANGED, 'said': [], 'fix': '',
-             'note': say[one['code']].format(one['what'])} for one in problems(note)]
+    say = {'character': 'The printed page cannot show this character{}: {}. Write it in plain characters.',
+           'too_wide': 'This word is too long for its column{}: {}. Use fewer columns or shorter words.'}
+    return [{'line': one['line'] or one['section'] or notes.TITLE, 'section': one['section'], 'after': '',
+             'kind': notes.CHANGED, 'said': [], 'do': '', 'fix': '',
+             'note': say[one['code']].format(' of a column title' if one['part'] == 'columns' else '', one['what'])}
+            for one in problems(note)]
 
 
 def open_items(current, name, username) -> dict:
@@ -316,20 +342,38 @@ def print_name(membership):
 
 # --- the review page ------------------------------------------------------------------------------------------------------
 
-def _remark(draft):
+def _remark(current):
     """How the page shows what an agent says beside the note (a finding's sentence, what was not said): naming no vendor or
-    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words hold such a
-    name (a Dr. Claude Martin). The note, a finding's correction and the doctor's words are never changed."""
-    said = draft.transcript.text
-    return customer.shown if customer.shown(said) == said else str
+    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words, dictated or
+    typed, hold such a name (a Dr. Claude Martin). The note, a finding's correction and the doctor's words are never
+    changed."""
+    own = '\n'.join((current.draft.transcript.text, current.asked, (current.changed or {}).get('asked', ''),
+                     *current.fields.values(), *(notes.said(section, item) for section, item in notes.lines(current.note)
+                                                 if item['by'] == notes.DOCTOR)))
+    return customer.shown if customer.shown(own) == own else str
+
+
+def _heard(current, name) -> dict:
+    """What the doctor was heard to say of a header's field, and that as it prints, where it is not what the field holds."""
+    heard = current.heard.get(name, '')
+    heard = '' if heard == current.fields[name] else heard
+    return {'heard': heard, 'heard_shown': shown(name, heard)}
+
+
+def _finding(current, one, remark) -> dict:
+    """A finding as the page draws it: its correction only while it can be made and changes the note."""
+    fits = not one['answered'] and notes.corrected(current.note, one) is not None
+    return {**one, 'note': remark(one['note']), 'earlier': one.get('earlier') is True,
+            **({} if fits else {'do': '', 'fix': '', 'after': ''})}
 
 
 def review_payload(dictation) -> dict | None:
     """What the page draws of the note: None before one exists; of a signed one only its signature's id and its type."""
     if dictation.state == dm.Dictation.SIGNED:
         signature = dm.NoteSignature.objects.select_related('draft').get(dictation_id=dictation.pk)
+        made = signature.draft.answer.get('type') or {'id': signature.draft.template_id}  # an earlier release's has none
         return {'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': True, 'signature': str(signature.pk),
-                'type': {key: signature.draft.answer['type'][key] for key in TYPE_KEYS}}
+                'type': {**{key: made.get(key, '') for key in TYPE_KEYS}, 'coded': made.get('coded') is True}}
     draft = live_draft(dictation)
     if draft is None:
         return None
@@ -341,7 +385,7 @@ def review_payload(dictation) -> dict | None:
     still = open_items(current, name, membership.user.get_username() if membership is not None else '')
     kind, heard = draft.answer['type'], heard_type(dictation)
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
-    remark = _remark(draft)
+    remark = _remark(current)
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,
         'revision': current.revision,
@@ -349,12 +393,11 @@ def review_payload(dictation) -> dict | None:
         'print_name': name, 'clinician': CLINICIAN,
         'fields': [{'name': key, 'label': LABELS[key], 'value': current.fields[key], 'required': key in REQUIRED,
                     'shown': shown(key, current.fields[key]), 'problem': field_problem(key, current.fields[key]),
-                    'heard': current.heard.get(key, '')
-                    if current.heard.get(key, '') != current.fields[key] else ''} for key in FIELDS],
-        'note': current.note, 'not_said': [remark(one) for one in current.not_said], 'changed': current.changed,
-        'asked': current.asked,
+                    **_heard(current, key)} for key in FIELDS],
+        'note': {**current.note, 'sections': [{**section, 'heading': note_document.capitals(section['title'])}
+                                              for section in current.note['sections']]},
+        'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
-                  'findings': [dict(one, note=remark(one['note']), usable=correction(one) is not None)
-                               for one in current.findings]},
+                  'findings': [_finding(current, one, remark) for one in current.findings]},
         'open': still, 'can_sign': not still,
         'shown_sha256': '' if still else note_text.shown_digest(composition(current, name))}

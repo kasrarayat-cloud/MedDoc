@@ -261,7 +261,8 @@ def run_job(job, *, now=None):
             result = stage_transcribe(job, now=now)
         elif job.kind in steps.STEPS:
             steps.run(job)
-        else:
+        else:  # another release's kind
+            _abandon(job, jobs.FAILED_KIND)
             raise jobs.StageFailure(jobs.FAILED_KIND, 'This job names no dictation stage.')
     except jobs.Requeue as exc:
         state, result, queued_again = Job.QUEUED, {'requeued': str(exc)}, True
@@ -293,6 +294,9 @@ def _abandon(job, kind):
             state=dm.Dictation.FAILED, failure_kind=kind)
     elif job.kind in steps.STEPS:
         steps.abandon(job, kind)
+    else:
+        dm.Dictation.objects.filter(pk=job.dictation_id, state=dm.Dictation.WRITING).update(
+            state=dm.Dictation.FAILED, failure_kind=kind)
 
 
 # --- the transcription stage ----------------------------------------------------------------------------------------------

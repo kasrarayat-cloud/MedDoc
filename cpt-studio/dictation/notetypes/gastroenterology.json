@@ -914,7 +914,7 @@
    "name": "Biologic infusion and injection schedule",
    "kind": "schedule",
    "coded": false,
-   "when": "Dates and doses of a biologic or iron given in a series are being set out: loading doses, maintenance, tests due before each.",
+   "when": "The dates and doses of a series of a biologic or iron are set out: loading, maintenance, tests due before each. Not the note of a dose given today.",
    "sections": [
     {
      "title": "Diagnosis and treatment",

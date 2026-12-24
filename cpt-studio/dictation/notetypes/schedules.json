@@ -249,7 +249,7 @@
    "name": "Immunization record",
    "kind": "schedule",
    "coded": false,
-   "when": "Vaccines given, with dates and lots, or vaccines still due, are listed.",
+   "when": "The record of the vaccines a patient has had, with dates and lots, or of those still due. Not the note of a vaccine given today.",
    "sections": [
     {
      "title": "Purpose",
@@ -257,34 +257,23 @@
      "holds": "Why the record is made: routine care, school, work, travel or a medical condition."
     },
     {
-     "title": "Vaccines given today",
-     "as": "table",
-     "columns": [
-      "Vaccine",
-      "Dose",
-      "Route",
-      "Site",
-      "Manufacturer",
-      "Lot number",
-      "Expiration date"
-     ],
-     "holds": "Each vaccine given at this visit, one per row."
-    },
-    {
-     "title": "Given by and information sheet",
-     "as": "text",
-     "holds": "Who gave the vaccines, with title and address, the Vaccine Information Statement (VIS) edition and the date it was given, as said."
-    },
-    {
-     "title": "Vaccines given before",
+     "title": "Vaccines given",
      "as": "table",
      "columns": [
       "Vaccine",
       "Date",
       "Dose number",
+      "Site",
+      "Manufacturer",
+      "Lot number",
       "Source of record"
      ],
-     "holds": "Each earlier vaccine, one row per dose."
+     "holds": "Each vaccine the patient has had, one row per dose."
+    },
+    {
+     "title": "Given by and information sheet",
+     "as": "text",
+     "holds": "Who gave the vaccines, with title and address, the Vaccine Information Statement (VIS) edition and the date it was given, as said."
     },
     {
      "title": "Vaccines due",
@@ -547,7 +536,7 @@
    "name": "Infusion or injection schedule",
    "kind": "schedule",
    "coded": false,
-   "when": "A drug, not a vaccine, is given by infusion or injection on set dates or in cycles, with its doses, premedication and checks.",
+   "when": "A drug (not a vaccine) is to be given by infusion or injection on set dates or in cycles: doses, premedication, checks. Not the note of a dose given today.",
    "sections": [
     {
      "title": "Diagnosis and reason",

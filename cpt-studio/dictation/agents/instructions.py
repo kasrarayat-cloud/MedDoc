@@ -6,6 +6,7 @@ library's outline and the doctor's confirmed words; the typed header (the patien
 from __future__ import annotations
 
 from ..library import OTHER, SHARED, ordered
+from .note import BY_REQUEST
 
 HEAR = '''A doctor has dictated something to be made into one medical document. Say which kind of document it is.
 
@@ -21,7 +22,7 @@ Answer with this JSON object and nothing else:
 
 _NOTE_RULES = '''What the document may say
 - Only what the doctor said. Never add a finding, a normal result, a negative, a diagnosis, a reason, a plan, a number, a date, a side or a name that is not in the dictation, however usual it is in such a document.
-- Everything clinical the doctor said, once, in the place where it belongs. Keep every number with its unit, every side, site, name, drug, dose, route, frequency, date, time, negative and degree of certainty ("possible", "probable", "no evidence of") exactly as meant. Never round, convert or calculate.
+- Everything clinical the doctor said, once, in the place where it belongs. Keep every number with its unit, every side, site, name, drug, dose, route, frequency, date, time, negative and degree of certainty ("possible", "probable", "no evidence of") exactly as meant. Never round, convert or calculate, with one exception: where the doctor gives a schedule as a rule that fixes every step ("40 mg a day for a week, then down by 10 mg every week until off"), write out each step the rule gives, one row each, in the doctor's own terms (days, weeks, cycles), and keep the rule itself in a line below. Where the rule leaves a start, an end or a step open, write the rule alone.
 - When the doctor takes something back or corrects it ("no, the left", "scratch that", "make it six"), write only the corrected statement.
 - What the doctor says to you is not part of the document. Follow an instruction about form ("new paragraph", "put these in a table", "leave that out") and do not write it down. Leave out fillers, false starts and repeats.
 - If two statements disagree and the doctor corrected neither, write both as said. Do not choose between them.
@@ -30,11 +31,11 @@ _NOTE_RULES = '''What the document may say
 
 How it is arranged
 - The outline is a guide, not a form to fill. Use the sections something was said for, in the outline's order, and leave the others out entirely. Rename a section, or add one, where the dictation needs it.
-- "text" is for sentences that read as one paragraph; "para": true on a line starts a new paragraph. "list" is for separate short items, such as diagnoses or the steps of a plan. "table" is for several things described by the same details, such as polyps, medications, spinal levels, the measurements of two eyes, results over time, or a schedule of doses or visits: one row each, 2 to 7 columns, with the columns that fit what was said, in this document and any other, whether or not the outline shows a table there. Keep a cell to a few words. Leave a cell "" when nothing was said for it. What a table's row says is not said again in a sentence.
+- "text" is for sentences that read as one paragraph; "para": true on a line starts a new paragraph. "list" is for separate short items, such as diagnoses or the steps of a plan. "table" is for several things described by the same details, such as polyps, medications, spinal levels, the measurements of two eyes, results over time, or a schedule of doses or visits: one row each, 2 to 7 columns, with the columns that fit what was said, in this document and any other, whether or not the outline shows a table there. Every column has a short title of its own, the first one too. Every row has exactly one cell for each column: a few words, or "" when nothing was said for it. What a table's row says is not said again in a sentence.
 - A letter reads as a letter, not as a form: the addressee, the greeting, the paragraphs in the order the doctor dictated them, the closing. Its outline says what to look for, not how to divide it: put the whole letter in one "text" section whose title is "", which prints no heading. Use headings or a table in a letter only where the doctor asks for them, or where such a document is usually a divided form or report (a certification, an order, a narrative report).
 - Plain, complete clinical sentences in the usual style of such a document, with the doctor's own clinical words. One statement to a line. No Markdown, and no bullet or number at the start of a line.
 - Letters, digits and ordinary punctuation only. Write a symbol as a word or in plain characters (mcg, degrees, >=).
-- The page itself prints the patient's name, the date of birth, the dates, the doctor's name and the signature. Leave them out, except a greeting or a name inside a letter, as the doctor dictated it.
+- The page itself prints the patient's name and date of birth, the date of service, the doctor's own name and the signature. Leave those out, except a greeting or a name inside a letter, as the doctor dictated it. Every other date belongs in the document (of admission, discharge, surgery, injury or onset, of a test, of the next visit), and so does everyone named in a role (surgeon, assistant, anesthesia, attending).
 - One dictation is one document. Where it holds two services, give each its own sections, named for the service.
 
 "from" names the dictation lines a line or a row was written from.
@@ -44,9 +45,9 @@ How it is arranged
 _NOTE_FORM = '''Answer with one JSON object in this form and nothing else:
 {"title": "<the document's title, at most 60 characters>",
  "sections": [
-  {"title": "<heading>", "as": "text", "lines": [{"text": "<sentence>", "from": ["S1"]}, {"text": "<sentence>", "from": ["S2", "S3"], "para": true}]},
+  {"title": "<heading, at most 80 characters>", "as": "text", "lines": [{"text": "<sentence>", "from": ["S1"]}, {"text": "<sentence>", "from": ["S2", "S3"], "para": true}]},
   {"title": "<heading>", "as": "list", "lines": [{"text": "<item>", "from": ["S4"]}]},
-  {"title": "<heading>", "as": "table", "columns": ["<column>", "<column>"], "rows": [{"cells": ["<words>", "<words>"], "from": ["S5"]}], "lines": []}],
+  {"title": "<heading>", "as": "table", "columns": ["<column title, at most 40 characters>", "<column title>"], "rows": [{"cells": ["<words>", "<words>"], "from": ["S5"]}], "lines": []}],
  "not_said": ["<what>"],
  "heard": {"patient": "", "date_of_birth": "", "date_of_service": "", "place_of_service": "", "referring_clinician": ""}}'''
 
@@ -58,9 +59,11 @@ WRITE = f'''You write the finished medical document a doctor has just dictated. 
 
 CHECK = '''You check a medical document against the dictation it was written from, before the doctor reads it. Someone else wrote it. The doctor will sign it, and a wrong side, a wrong number, a wrong drug or a lost finding harms a patient, so read every line of both.
 
-1. Take each line and each table cell of the document. Find the words of the dictation it rests on; the lines named after "from" are the writer's claim, not proof. Is every fact there: the same number and unit, side, site, name, drug, dose, date, time, negative and degree of certainty, said of the same thing?
+1. Take the document's title, each heading, each column title, each line and each table cell. Find the words of the dictation it rests on; the lines named after "from" are the writer's claim, not proof. Is every fact there: the same number and unit, side, site, name, drug, dose, date, time, negative and degree of certainty, said of the same thing? Where a table writes out the steps of a rule the doctor gave ("down by 10 mg every week until off"), work out every step yourself and compare: a step the rule gives was said.
 2. Take each line of the dictation. Is every clinical fact in it in the document, where it keeps its meaning?
 3. Look for what the dictation itself leaves in doubt and only the doctor can settle: two statements that disagree, a word that was probably misheard, a number that cannot be right.
+
+The doctor may have worked on the document since, and their word stands above the dictation. A line "typed by the doctor" needs no source. What they decided is listed after the document. Never report either as wrong, nor what they changed or deleted as missing. A line from "the doctor's request" rests on what they asked for in writing, which is in that list: check it against that. Only where the doctor's own word contradicts another line of the document, report that as "unclear".
 
 Report only real differences in what the document says:
 - "added": it states something that was not said.
@@ -68,24 +71,29 @@ Report only real differences in what the document says:
 - "missing": something clinical was said and is not in the document.
 - "misplaced": it is in the document, but where it means something else: the other side, another polyp's row, history written as a finding.
 - "unclear": point 3.
-Do not report wording, style, order, headings or grammar, what the doctor never said, what the doctor took back, or the doctor's instructions about form. The page itself prints the patient's name, the date of birth, the dates and the doctor's name: that they are absent is right. A line marked "typed by the doctor" is the doctor's own and needs no source; report it only where it contradicts another line. A document with nothing wrong has no findings, and that is a usual result. Never invent one.
+Do not report wording, style, order or grammar; how a title or a heading is worded, unless it states something wrong; what the doctor never said, took back, or said only about the document's form; or what already waits for the doctor's answer. The page itself prints the patient's name and date of birth, the date of service and the doctor's own name: that they are absent is right. Every other date that was said belongs in the document. A document with nothing wrong has no findings, and that is a usual result. Never invent one.
 
-Write one finding for a line, whatever is wrong with it. Each finding has:
-- "line": the document's line (N12), or "" when nothing in the document holds it;
-- "section": the section it belongs in (T3);
+Write one finding for a line, whatever is wrong with it, with the one correction that puts all of it right. Each finding has:
 - "kind": one of the five words above;
+- "line": what it is about: the document's line (N12), "title" for its title, the section (T3) for a heading or a column title, or "" when nothing in the document holds it;
 - "said": the dictation lines it rests on;
-- "note": one plain sentence to the doctor that says what is wrong and what was said;
-- "fix": the whole corrected text of that line, or the line to add; for a table's row the list of all its cells; "" when the line should go altogether, and for "unclear".
+- "note": one plain sentence to the doctor that says what is wrong and what was said, without line numbers;
+- "do": what puts it right:
+  "replace": "fix" stands in place of that line, title or heading: its whole corrected text, or for a table's row the list of all its cells, one for each column;
+  "remove": the line goes altogether;
+  "add": "fix" is a new line of the section "section", after its line "after" ("" for the end): a text, or in a table the list of a row's cells;
+  "move": the line goes to the section "section", after its line "after" ("" for the end); "fix" is its text or its cells there, "" when they stay as they are;
+  "": none of these: for "unclear", for a wrong column title, and where the line needs a section the document does not have.
 
 Answer with this JSON object and nothing else:
-{"findings": [{"line": "N12", "section": "T3", "kind": "changed", "said": ["S4"], "note": "<sentence>", "fix": "<text>"}]}'''
+{"findings": [{"kind": "changed", "line": "N12", "said": ["S4"], "note": "<sentence>", "do": "replace", "section": "", "after": "", "fix": "<text>"}]}'''
 
 FIX = f'''You correct a medical document that was written from a doctor's dictation. You get the kind of document and its outline, the dictation the doctor confirmed, in numbered lines (S1, S2, ...), the document as it stands, and what must be corrected.
 
 - A second reader's findings: read each against the dictation yourself. Where it is right, correct the document. Where it is wrong, leave the line as it is.
-- What the doctor asks for: do it, whatever the outline says. A fact the doctor gives in the request goes in as given; its "from" is ["DOCTOR"].
-- Change nothing else. Every other line stays word for word, in its place. A line marked "typed by the doctor" is the doctor's own: keep it unless the doctor's request changes it, with "from": ["DOCTOR"].
+- What the doctor asks for: do it, whatever the outline says. What they tell you in the request goes in as told, with "DOCTOR" in the line's "from".
+- What the doctor has decided stands, also where the dictation says otherwise: what they deleted stays out, what they kept or typed stays as it is, unless their request changes it.
+- Change nothing else. Every other line stays word for word, in its place, with its "from".
 - Return the whole document, not only what changed.
 
 {_NOTE_RULES}
@@ -141,17 +149,37 @@ def printed(note) -> str:
 
 
 def _source(item) -> str:
-    return 'typed by the doctor' if item['by'] == 'doctor' else f"from {', '.join(item['from']) or 'nothing named'}"
+    if item['by'] == 'doctor':
+        return 'typed by the doctor'
+    named = ', '.join(one for one in item['from'] if one != BY_REQUEST)
+    asked = "the doctor's request" if BY_REQUEST in item['from'] else ''
+    return f"from {' and '.join(one for one in (named, asked) if one) or 'nothing named'}"
 
 
 def findings(found) -> str:
     out = []
     for one in found:
-        fix = ' ; '.join(one['fix']) if isinstance(one['fix'], list) else one['fix']
-        out.append(f"- {one['line'] or 'not in the document'} | {one['section'] or 'no section named'} | {one['kind']} | "
+        fix = ' ; '.join(cell or '(empty)' for cell in one['fix']) if isinstance(one['fix'], list) else one['fix']
+        place = f"{one['section']} after {one['after']}" if one['after'] else f"{one['section']}, at its end"
+        suggested = {'replace': f'write: {fix}', 'remove': 'take the line out', 'add': f'add to {place}: {fix}',
+                     'move': f'move to {place}' + (f', as: {fix}' if fix else '')}.get(one['do'])
+        out.append(f"- {one['line'] or 'not in the document'} | {one['kind']} | "
                    f"said in {', '.join(one['said']) or 'no line named'} | {one['note']}"
-                   + (f' | suggested: {fix}' if fix else ''))
+                   + (f' | suggested: {suggested}' if suggested else ''))
     return '\n'.join(out)
+
+
+def _listed(title, sentences) -> str:
+    return '\n'.join((f'\n\n{title}', *(f'- {one}' for one in sentences))) if sentences else ''
+
+
+def _decided(sentences) -> str:
+    return _listed('WHAT THE DOCTOR HAS DECIDED SINCE (it stands)', sentences)
+
+
+def once_more(content, reason) -> str:
+    """``content`` again, for an answer that could not be read (``reason``: agents.note.Unreadable's fixed words)."""
+    return f'{content}\n\nYOUR LAST ANSWER COULD NOT BE READ: {reason}. Answer once more, in exactly the form asked for.'
 
 
 def hear_text(own, texts) -> str:
@@ -162,18 +190,14 @@ def write_text(kind, texts) -> str:
     return f'{outline(kind)}\n\nTHE DICTATION\n{transcript(texts)}'
 
 
-def check_text(kind, texts, note, not_said, settled) -> str:
-    decided = '\n\nTHE DOCTOR HAS DECIDED TO LEAVE AS IT IS (do not report it again)\n' + '\n'.join(
-        f'- {one}' for one in settled) if settled else ''
+def check_text(kind, texts, note, not_said, decided, waiting) -> str:
+    """``waiting``: the doubts the doctor has not answered yet, in words."""
     return (f'Document: {kind.name}\n\nTHE DICTATION\n{transcript(texts)}\n\nTHE DOCUMENT\n{printed(note)}\n\n'
-            f"NAMED AS NOT SAID: {'; '.join(not_said) or 'nothing'}{decided}")
+            f"NAMED AS NOT SAID: {'; '.join(not_said) or 'nothing'}{_decided(decided)}"
+            + _listed("ALREADY WAITING FOR THE DOCTOR'S ANSWER", waiting))
 
 
-def fix_text(kind, texts, note, found, asked) -> str:
-    what = []
-    if found:
-        what.append(f"THE SECOND READER'S FINDINGS\n{findings(found)}")
-    if asked:
-        what.append(f'THE DOCTOR ASKS\n{asked}')
-    return (f'{outline(kind)}\n\nTHE DICTATION\n{transcript(texts)}\n\nTHE DOCUMENT AS IT STANDS\n{printed(note)}\n\n'
-            + '\n\n'.join(what))
+def fix_text(kind, texts, note, found, asked, decided) -> str:
+    return (f'{outline(kind)}\n\nTHE DICTATION\n{transcript(texts)}\n\nTHE DOCUMENT AS IT STANDS\n{printed(note)}'
+            + _decided(decided) + (f"\n\nTHE SECOND READER'S FINDINGS\n{findings(found)}" if found else '')
+            + (f'\n\nTHE DOCTOR ASKS\n{asked}' if asked else ''))

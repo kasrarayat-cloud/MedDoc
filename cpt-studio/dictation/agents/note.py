@@ -1,34 +1,40 @@
-"""The note as data: reading an agent's answer, its line ids, and the doctor's edits (dictation.agents).
+"""The note as data: reading an agent's answer, its line ids, and what changes it (dictation.agents).
 
 A note is {'title', 'sections': [{'id': 'T1', 'title', 'as', 'columns', 'rows', 'lines'}]}. A row is {'id': 'N4',
 'cells', 'from', 'by'}, a line {'id': 'N5', 'text', 'from', 'by', 'para'}: `from` names the dictation's lines it was
-written from, `by` is 'agent' or 'doctor', `para` begins a new paragraph. A table's rows print before its lines. A
-section's title may be '' (a letter's): no heading prints. Ids are given here, in print order.
+written from, and BY_REQUEST where it was written from a change the doctor asked for in words; `by` is 'doctor' for one the
+doctor typed or whose correction they used, else 'agent'; `para` begins a new paragraph. A table's rows print before its
+lines. A section's title may be '' (a letter's): no heading prints. Ids are given here, in print order.
 
-Checks of shape only: an answer whose shape cannot be read is Unreadable and is asked for once more. White space is made
-single spaces, and nothing else in an agent's words is ever changed. The doctor's edits are append-only acts
-(NoteEdit.op), replayed over the draft's note. No AI library here: the web reads this module.
+Checks of shape only: an answer whose shape cannot be read is Unreadable, with the reason, and is asked for once more.
+White space is made single spaces, and nothing else in an agent's words is ever changed. What changes a note is an act
+(NoteEdit.op) replayed over the draft's: the doctor's own, or a finding's correction. No AI library here: the web reads
+this module.
 """
 from __future__ import annotations
 
 import copy
 import re
+from collections import Counter
 from datetime import date
 
 from studio.fable.document import canonical_text
 
+from ..render.note_document import printed_row
+
 SCHEMA = 'dictation-note@1'
-FORMS = ('text', 'list', 'table')
 AGENT, DOCTOR = 'agent', 'doctor'
-BY_DOCTOR = 'DOCTOR'  # in an answer's `from`: the doctor's own typed words, not the dictation's
-TITLE_CHARS, HEADING_CHARS, COLUMN_CHARS = 60, 80, 40
-LINE_CHARS, CELL_CHARS, NOT_SAID_CHARS, FINDING_CHARS = 2000, 400, 160, 600
+BY_REQUEST = 'DOCTOR'  # in `from`: the doctor's request in words, not the dictation
+# the agents are told smaller limits (dictation.agents.instructions): these only keep out what no page could show
+TITLE_CHARS, HEADING_CHARS, COLUMN_CHARS = 120, 160, 80
+LINE_CHARS, CELL_CHARS, NOT_SAID_CHARS, FINDING_CHARS = 2000, 400, 600, 1000
 MAX_SECTIONS, MAX_LINES, MAX_NOT_SAID, MAX_FINDINGS = 40, 500, 12, 60
 MIN_COLUMNS, MAX_COLUMNS = 2, 7
 ADDED, CHANGED, MISSING, MISPLACED, UNCLEAR = 'added', 'changed', 'missing', 'misplaced', 'unclear'
 FINDING_KINDS = (ADDED, CHANGED, MISSING, MISPLACED, UNCLEAR)
+REPLACE, REMOVE, ADD, MOVE = 'replace', 'remove', 'add', 'move'  # what a finding's correction does (its `do`)
+TITLE = 'title'  # the `line` of a finding about the document's title
 HEARD = ('patient', 'date_of_birth', 'date_of_service', 'place_of_service', 'referring_clinician')
-_LABEL = re.compile(r'S[1-9][0-9]*')
 _SPACE = re.compile(r'\s+')
 
 
@@ -70,53 +76,65 @@ def _object(value, what) -> dict:
     return value
 
 
-def _sources(value, said) -> tuple:
-    """(the dictation lines ``value`` names that exist, whether it names the doctor's own typed words)."""
-    named = [item for item in _list(value, 'a "from"') if isinstance(item, str)]
-    return [label for label in dict.fromkeys(named) if label in said], BY_DOCTOR in named
+def _sources(value, known) -> list:
+    """What ``value`` names of ``known``, each once."""
+    return [one for one in dict.fromkeys(item for item in _list(value, 'a "from"') if isinstance(item, str))
+            if one in known]
 
 
-def read_note(value, said) -> dict:
-    """The writer's answer ``value`` as {'note', 'not_said', 'heard'}; ``said``: the dictation's labels. A section or a
-    line of nothing is dropped; a line whose sources do not exist keeps none, which CHECK sees."""
-    value, said = _object(value, 'the answer'), frozenset(said)
+def _columns(value) -> list:
+    titles = [words(item, COLUMN_CHARS, 'a column title', needed=True) for item in _list(value, 'the columns')]
+    if not MIN_COLUMNS <= len(titles) <= MAX_COLUMNS:
+        raise Unreadable(f'a table has fewer than {MIN_COLUMNS} or more than {MAX_COLUMNS} columns')
+    if len({title.lower() for title in titles}) != len(titles):
+        raise Unreadable('two columns of a table have the same title')
+    return titles
+
+
+def read_note(value, known, before=None) -> dict:
+    """The writer's answer ``value`` as {'note', 'not_said', 'heard'}. ``known``: what a line may name as its source, the
+    dictation's labels and, after a request, BY_REQUEST; one that names none keeps none, which CHECK sees. A line of the
+    note ``before`` that the doctor typed and that still reads the same stays theirs. A section or a line of nothing is
+    dropped."""
+    value, known = _object(value, 'the answer'), frozenset(known)
+    typed = {said(section, item): item['from'] for section, item in lines(before) if item['by'] == DOCTOR} \
+        if before else {}
     sections, count = [], 0
+
+    def whose(section, item, raw):
+        theirs = typed.get(said(section, item))
+        return {'from': _sources(raw.get('from'), known) if theirs is None else theirs,
+                'by': AGENT if theirs is None else DOCTOR}
+
     for raw in _list(value.get('sections'), 'the sections'):
         raw = _object(raw, 'a section')
-        form = raw.get('as') if raw.get('as') in FORMS else 'text'
         section = {'id': f'T{len(sections) + 1}', 'title': words(raw.get('title', ''), HEADING_CHARS, 'a heading'),
-                   'as': form, 'columns': [], 'rows': [], 'lines': []}
-        if form == 'table':
-            section['columns'] = [words(item, COLUMN_CHARS, 'a column', needed=True)
-                                  for item in _list(raw.get('columns'), 'the columns')]
-            width = len(section['columns'])
-            if not MIN_COLUMNS <= width <= MAX_COLUMNS or len({item.lower() for item in section['columns']}) != width:
-                raise Unreadable('a table has too few or too many columns, or one twice')
-            for item in _list(raw.get('rows'), 'the rows'):
-                item = _object(item, 'a row')
-                cells = [words(cell, CELL_CHARS, 'a cell') for cell in _list(item.get('cells'), 'the cells')]
-                if len(cells) > width:
-                    raise Unreadable('a row holds more cells than its table has columns')
-                if any(cells):
-                    count += 1
-                    sources, typed = _sources(item.get('from'), said)
-                    section['rows'].append({'id': f'N{count}', 'cells': cells + [''] * (width - len(cells)),
-                                            'from': sources, 'by': DOCTOR if typed else AGENT})
+                   'as': 'list' if raw.get('as') == 'list' else 'text', 'columns': [], 'rows': [], 'lines': []}
+        rows = [(item, [words(cell, CELL_CHARS, 'a cell') for cell in _list(item.get('cells'), 'the cells')])
+                for item in (_object(one, 'a row') for one in _list(raw.get('rows'), 'the rows'))]
+        rows = [(item, cells) for item, cells in rows if any(cells)]
+        if rows:  # a table, whatever its `as` says
+            section.update({'as': 'table', 'columns': _columns(raw.get('columns'))})
+        for item, cells in rows:
+            if len(cells) != len(section['columns']):  # never filled up: a value would stand under another column's title
+                raise Unreadable('a row does not hold exactly one cell for each column')
+            count += 1
+            row = {'id': f'N{count}', 'cells': cells}
+            section['rows'].append({**row, **whose(section, row, item)})
         for item in _list(raw.get('lines'), 'the lines'):
             item = _object(item, 'a line')
             text = words(item.get('text', ''), LINE_CHARS, 'a line')
             if text:
                 count += 1
-                sources, typed = _sources(item.get('from'), said)
-                section['lines'].append({'id': f'N{count}', 'text': text, 'from': sources,
-                                         'by': DOCTOR if typed else AGENT, 'para': item.get('para') is True})
+                line = {'id': f'N{count}', 'text': text}
+                section['lines'].append({**line, **whose(section, line, item), 'para': item.get('para') is True})
         if section['rows'] or section['lines']:
             sections.append(section)
     if not sections:
-        raise Unreadable('the note holds nothing')
+        raise Unreadable('the document holds nothing')
     if len(sections) > MAX_SECTIONS or count > MAX_LINES:
-        raise Unreadable('the note holds too many sections or lines')
-    return {'note': {'title': words(value.get('title', ''), 400, 'the title'), 'sections': sections},
+        raise Unreadable('the document holds too many sections or lines')
+    return {'note': {'title': words(value.get('title', ''), TITLE_CHARS, "the document's title"), 'sections': sections},
             'not_said': [item for item in (words(one, NOT_SAID_CHARS, 'a thing not said')
                                            for one in _list(value.get('not_said'), 'what was not said')) if item]
             [:MAX_NOT_SAID],
@@ -129,8 +147,8 @@ def read_heard(value) -> dict:
     found = {}
     for name in HEARD:
         try:
-            said = words(value.get(name, ''), 200, name)
-            found[name] = date.fromisoformat(said).isoformat() if said and name.startswith('date') else said
+            given = words(value.get(name, ''), 200, name)
+            found[name] = date.fromisoformat(given).isoformat() if given and name.startswith('date') else given
         except ValueError:  # Unreadable among them
             found[name] = ''
     return found
@@ -141,63 +159,143 @@ def lines(note) -> list:
     return [(section, item) for section in note['sections'] for item in (*section['rows'], *section['lines'])]
 
 
-def read_findings(value, note, said) -> list:
-    """The checker's answer ``value`` as findings {'id', 'kind', 'line', 'section', 'said', 'note', 'fix'}: a `line` or
-    `section` the note does not hold is '', and a `fix` that does not fit where it goes is ''. ``fix`` is the full text
-    of a line, or the list of a row's cells."""
-    value, said = _object(value, 'the answer'), frozenset(said)
-    where = {item['id']: (section, item) for section, item in lines(note)}
-    held = {section['id']: section for section in note['sections']}
-    found = []
+def said(section, item) -> str:
+    """A line's words, or a row's, each under its column's title."""
+    return printed_row(section['columns'], item['cells']) if 'cells' in item else item['text']
+
+
+def _told(note) -> list:
+    """Everything ``note`` prints, in print order, without its ids."""
+    return [note['title'], *([section['title'], section['columns'], [row['cells'] for row in section['rows']],
+                              [(line['text'], line['para']) for line in section['lines']]]
+                             for section in note['sections'])]
+
+
+def difference(before, after) -> dict:
+    """What ``after`` says otherwise than ``before``: whether its title does; the ids of its lines and rows that did not
+    stand under their heading and columns in these words; and the words that stand nowhere in it any more."""
+    was = Counter((section['title'], said(section, item)) for section, item in lines(before))
+    now = Counter(said(section, item) for section, item in lines(after))
+    new, gone = [], []
+    for section, item in lines(after):
+        one = section['title'], said(section, item)
+        if was[one]:
+            was[one] -= 1
+        else:
+            new.append(item['id'])
+    for section, item in lines(before):
+        one = said(section, item)
+        if now[one]:
+            now[one] -= 1
+        else:
+            gone.append(one)
+    return {'title': before['title'] != after['title'], 'lines': new, 'gone': gone}
+
+
+# --- the checker's findings ---------------------------------------------------------------------------------------------
+
+def read_findings(value, note, known) -> list:
+    """The checker's answer ``value`` as findings {'id', 'kind', 'line', 'section', 'after', 'said', 'note', 'do', 'fix'}.
+    `line` is what it is about: a line's id, TITLE, a section's id (its heading or its column titles), or ''. `do` is what
+    its correction does there (_aimed), '' for one that names none or whose correction does not fit the note: the finding
+    itself always stays."""
+    value, known = _object(value, 'the answer'), frozenset(known)
     if not isinstance(value.get('findings'), list):
         raise Unreadable('the findings are not a list')
+    found = []
     for raw in value['findings']:
         raw = _object(raw, 'a finding')
         if raw.get('kind') not in FINDING_KINDS:
             raise Unreadable('a finding is of no known kind')
-        line, section = (one if isinstance(one, str) else '' for one in (raw.get('line'), raw.get('section')))
-        line = line if line in where else ''
-        section = where[line][0] if line else held.get(section)
-        found.append({'id': f'F{len(found) + 1}', 'kind': raw['kind'], 'line': line,
-                      'section': section['id'] if section else '', 'said': _sources(raw.get('said'), said)[0],
-                      'note': words(raw.get('note', ''), FINDING_CHARS, 'a finding', needed=True),
-                      'fix': _fix(raw, section, where[line][1] if line else None)})
+        found.append({'id': f'F{len(found) + 1}', 'kind': raw['kind'], 'said': _sources(raw.get('said'), known),
+                      'note': words(raw.get('note', ''), FINDING_CHARS, 'a finding', needed=True), **_aimed(raw, note)})
     if len(found) > MAX_FINDINGS:
         raise Unreadable('there are too many findings')
     return found
 
 
-def _fix(raw, section, item):
-    fix = raw.get('fix')
-    if raw['kind'] == UNCLEAR or section is None or not fix:
-        return ''
-    is_row = 'cells' in item if item else isinstance(fix, list)
+def _aimed(raw, note) -> dict:
+    """Where the finding ``raw`` points in ``note`` and what its correction does there. A correction is taken only whole:
+    one that names no such place, or words that do not fit it, is none, never another act."""
+    line, section, after = (raw[key] if isinstance(raw.get(key), str) else '' for key in ('line', 'section', 'after'))
+    where = {item['id']: (part, item) for part, item in lines(note)}
+    parts = {part['id']: part for part in note['sections']}
+    line = line if line in where or line in parts or line == TITLE else ''
+    home = where[line][0] if line in where else parts.get(line) or parts.get(section)
+    at = {'line': line, 'section': home['id'] if home else '', 'after': '', 'do': '', 'fix': ''}
+    act, fix = raw.get('do'), raw.get('fix')
+    if raw['kind'] == UNCLEAR:
+        return at
+    if act == REMOVE and line in where:
+        return {**at, 'do': act}
+    if act == REPLACE and line:
+        fixed = _fitting(fix, TITLE_CHARS if line == TITLE else HEADING_CHARS if line in parts else LINE_CHARS,
+                         home['columns'] if line in where and 'cells' in where[line][1] else None)
+        return {**at, 'do': act, 'fix': fixed} if fixed else at
+    if act not in (ADD, MOVE) or (act == MOVE and line not in where):
+        return at
+    into = parts.get(section) or (where[after][0] if after in where else home if act == ADD else None)
+    if into is None:
+        return at
+    row = isinstance(fix, list) or (act == MOVE and not fix and 'cells' in where[line][1])
+    fixed = _fitting(fix, LINE_CHARS, into['columns'] if row else None) if fix else ''
+    if not fixed and (fix or act == ADD or (row and len(where[line][1]['cells']) != len(into['columns']))):
+        return at
+    beside = [item['id'] for item in into['rows' if row else 'lines'] if act == ADD or item['id'] != line]
+    # what is added stands beside a line and is never about it: a change to that line does not answer the finding
+    return {'line': line if act == MOVE else '', 'section': into['id'], 'do': act, 'fix': fixed,
+            'after': next((one for one in (after, line) if one in beside), '')}
+
+
+def _fitting(fix, limit, columns=None):
+    """A correction's words, a text or, under ``columns``, a row's cells; '' for any that do not fit."""
     try:
-        if is_row and isinstance(fix, list) and len(fix) == len(section['columns']):
-            cells = [words(cell, CELL_CHARS, 'a cell') for cell in fix]
-            return cells if any(cells) else ''
-        return words(fix, LINE_CHARS, 'a correction') if isinstance(fix, str) and not is_row else ''
+        if columns is None:
+            return words(fix, limit, 'a correction')
+        cells = [words(cell, CELL_CHARS, 'a cell') for cell in fix] if isinstance(fix, list) else []
+        return cells if any(cells) and len(cells) == len(columns) else ''
     except Unreadable:
         return ''
 
 
+def corrected(note, found, number=0):
+    """``note`` with the correction of ``found`` made, or None when it has none that can be made now and changes it."""
+    words_ = {'cells' if isinstance(found['fix'], list) else 'text': found['fix']} if found['fix'] else {}
+    line, place = found['line'], {'section': found['section'], 'after': found['after']}
+    act = {REPLACE: {'op': 'title'} if line == TITLE else {'op': 'line', 'id': line} if not line.startswith('T')
+           else {'op': 'heading', 'section': line},
+           REMOVE: {'op': 'remove', 'id': line}, ADD: {'op': 'add', 'from': found['said'], **place},
+           MOVE: {'op': 'move', 'id': line, **place}}.get(found['do'])
+    if act is None:
+        return None
+    try:
+        after = edited(note, {**act, **words_}, number)
+    except Refused:
+        return None
+    return after if _told(after) != _told(note) else None
+
+
 def with_doubts(found, doubts) -> list:
-    """``found`` with the earlier ``doubts`` it does not raise again, each numbered anew: only the doctor ends one."""
-    raised = {label for one in found if one['kind'] == UNCLEAR for label in one['said']}
+    """``found`` with every earlier one of ``doubts``, but one it raises in the same words, all numbered anew: only the
+    doctor ends a doubt."""
+    raised = {one['note'] for one in found}
     return [dict(one, id=f'F{number}') for number, one in enumerate(
-        (*found, *(one for one in doubts if not raised.intersection(one['said']))), 1)]
+        (*found, *(one for one in doubts if one['note'] not in raised)), 1)]
 
 
-def difference(before, after) -> dict:
-    """What ``after`` says that ``before`` did not (its lines' ids), and what it no longer says (their words)."""
-    def said(item):
-        return '; '.join(cell for cell in item['cells'] if cell) if 'cells' in item else item['text']
-    was, now = ({said(item) for _section, item in lines(one)} for one in (before, after))
-    return {'lines': [item['id'] for _section, item in lines(after) if said(item) not in was],
-            'gone': [said(item) for _section, item in lines(before) if said(item) not in now]}
+def carried(found, before, after) -> list:
+    """The findings ``found`` of the note ``before`` beside the newer note ``after``: each names the line that still reads
+    the same there, if one does, and none carries a correction, which was made for the older note."""
+    words_of = {item['id']: said(section, item) for section, item in lines(before)}
+    there = {said(section, item): (item['id'], section['id']) for section, item in reversed(lines(after))}
+    out = []
+    for one in found:
+        line, section = (TITLE, '') if one['line'] == TITLE else there.get(words_of.get(one['line']), ('', ''))
+        out.append({**one, 'line': line, 'section': section, 'after': '', 'do': '', 'fix': ''})
+    return out
 
 
-# --- the doctor's edits -------------------------------------------------------------------------------------------------
+# --- what changes a note ------------------------------------------------------------------------------------------------
 
 def _typed(value, limit) -> str:
     try:
@@ -234,9 +332,27 @@ def _content(section, group, op) -> dict:
     return {'cells': cells} if any(cells) else {}
 
 
+def _take_out(section, group, index) -> dict:
+    """The line or row taken out of ``section``; the paragraph it began is then begun by the line after it."""
+    item = section[group].pop(index)
+    if item.get('para') and index < len(section[group]):
+        section[group][index]['para'] = True
+    return item
+
+
+def _put_in(section, op, item) -> None:
+    """``item`` put in ``section`` right after the line ``op`` names, else at the end of its rows or lines."""
+    group = 'rows' if 'cells' in item else 'lines'
+    if group == 'lines':
+        item['para'] = False
+    after = [index for index, one in enumerate(section[group]) if one['id'] == op.get('after')]
+    section[group].insert(after[0] + 1 if after else len(section[group]), item)
+
+
 def edited(note, op, number) -> dict:
     """``note`` after the act ``op`` (its ``number`` among the draft's acts names a line it adds); Refused when it cannot
-    be made. A line the doctor changed is the doctor's; the dictation lines it came from stay named."""
+    be made. A line the doctor changed is the doctor's; the dictation lines it came from stay named. A 'move' is a
+    correction's alone (corrected)."""
     note = copy.deepcopy(note)
     act = op.get('op')
     if act == 'title':
@@ -248,27 +364,36 @@ def edited(note, op, number) -> dict:
         section['title'] = _typed(op.get('text'), HEADING_CHARS)
         if not section['title']:
             raise Refused('text')
+    elif act == 'columns':
+        section = _section(note, op.get('section'))
+        try:
+            titles = _columns(op.get('cells'))
+        except Unreadable:
+            raise Refused('text') from None
+        if len(titles) != len(section['columns']):
+            raise Refused('text')
+        section['columns'] = titles
     elif act == 'line':
         section, group, index = _place(note, op.get('id'))
         content = _content(section, group, op)
         if content:
             section[group][index].update(content, by=DOCTOR)
         else:
-            del section[group][index]
+            _take_out(section, group, index)
     elif act == 'remove':
-        section, group, index = _place(note, op.get('id'))
-        del section[group][index]
+        _take_out(*_place(note, op.get('id')))
     elif act == 'add':
         section = _section(note, op.get('section'))
-        group = 'rows' if section['as'] == 'table' and 'cells' in op else 'lines'
-        content = _content(section, group, op)
+        content = _content(section, 'rows' if section['as'] == 'table' and 'cells' in op else 'lines', op)
         if not content or len(lines(note)) >= MAX_LINES:
             raise Refused('text')
-        item = {'id': f'D{number}', **content, 'from': op.get('from', []), 'by': DOCTOR}
-        if group == 'lines':
-            item['para'] = False
-        after = [index for index, one in enumerate(section[group]) if one['id'] == op.get('after')]
-        section[group].insert(after[0] + 1 if after else len(section[group]), item)
+        _put_in(section, op, {'id': f'D{number}', **content, 'from': op.get('from', []), 'by': DOCTOR})
+    elif act == 'move':
+        into, (section, group, index) = _section(note, op.get('section')), _place(note, op.get('id'))
+        words_ = op if 'text' in op or 'cells' in op else section[group][index]
+        content = _content(into, 'rows' if 'cells' in words_ else 'lines', words_)
+        item = _take_out(section, group, index)
+        _put_in(into, op, {'id': item['id'], **content, 'from': item['from'], 'by': DOCTOR})
     else:
         raise Refused('unknown')
     note['sections'] = [section for section in note['sections'] if section['rows'] or section['lines']]

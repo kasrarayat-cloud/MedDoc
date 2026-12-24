@@ -106,7 +106,7 @@ class HeldDiscardTests(DictationCase):
         dm.DictationRun.objects.filter(pk=run.pk).update(purpose=dm.DictationRun.WRITE_NOTE, account='anthropic')
         response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
         self.assertRefusedWith(response, 409, 'discard_while_writing')
-        self.assertEqual(views.SENTENCES['discard_while_writing'], 'Writing the note. You can discard it when this ends.')
+        self.assertEqual(views.SENTENCES['discard_while_writing'], 'Writing the document. You can discard it when this ends.')
         self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
 
     def test_the_unsigned_sweep_deletes_a_held_dictation_at_its_window(self):

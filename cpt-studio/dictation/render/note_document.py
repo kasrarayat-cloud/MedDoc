@@ -140,6 +140,13 @@ def column_widths(total: int, count: int) -> list:
     return [share] * (count - 1) + [total - share * (count - 1)]
 
 
+def capitals(text: str) -> str:
+    """A section's heading as every rendering prints it: each Latin letter that has one capital as that capital, every
+    other character as it is. The micro sign, a Greek letter and a ligature stay: the capital of 50 µg would read 50 MG."""
+    return ''.join(ch.upper() if len(ch.upper()) == 1 and unicodedata.name(ch, '').startswith('LATIN ') else ch
+                   for ch in text)
+
+
 def _xml_allowed(text: str) -> bool:
     """Every character is one XML 1.0 allows in a Word part (tab, line feed and carriage return are refused before)."""
     return all(0x20 <= ord(ch) <= 0xD7FF or 0xE000 <= ord(ch) <= 0xFFFD or 0x10000 <= ord(ch) <= 0x10FFFF
@@ -256,9 +263,11 @@ def _whole(section: Section) -> Section:
 
 def _section(raw) -> Section:
     raw = _mapping(raw, 'a section')
-    title = '' if raw.get('title') == '' else _printable(raw.get('title'), 'a section title')
+    title = raw.get('title')
+    if not isinstance(title, str):
+        raise NotPrintable('a section has no title')
     return _whole(Section(
-        heading=title.upper(), numbered=raw.get('numbered') is True,
+        heading=capitals(title), numbered=raw.get('numbered') is True,
         columns=tuple(_sequence(raw.get('columns'), "a table's columns")),
         rows=tuple(tuple(_sequence(row, "a table's row")) for row in _sequence(raw.get('rows'), "a table's rows")),
         items=tuple(_sequence(raw.get('items'), "a section's paragraphs"))))

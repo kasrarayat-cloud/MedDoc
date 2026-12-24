@@ -12,12 +12,13 @@ live gate, the free token count, the worst case inside the dictation's ceiling, 
 audit row, sent once, settled once.
 
 A step that gets no answer never loses what there is: without HEAR's the doctor chooses the kind; without WRITE's the
-dictation fails with its reason and can be tried again; without CHECK's or FIX's the note is shown as it stands, and
-says that it was not checked. An answer whose shape cannot be read, and a vendor too busy to answer, are tried once more
-by a second job (params `again`); nothing else is ever sent again by itself.
+dictation fails with its reason and can be tried again, or keeps the note it had; without CHECK's or FIX's the note is
+shown as it stands with what was found before, and says that it was not checked. An answer whose shape cannot be read,
+and a vendor too busy to answer, are tried once more by a second job (params `again`: why, which the agent is told);
+nothing else is ever sent again by itself.
 
 A doubt CHECK raised that only the doctor can settle ("unclear") goes with the note into its next draft until it is
-answered, and what the doctor decided is told to every later check.
+answered, and what the doctor decided is told to every later check and correction.
 
 Logs, audit rows and job records hold ids, counts and fixed words, never the dictation's or the note's; the one
 exception is the name HEAR gives a document no type fits, kept on its own job and deleted with the dictation.
@@ -68,9 +69,9 @@ class Agent:
 
 # HEAR reads the whole library and answers one name: the small model hears it as well at a fortieth of the price (D1305)
 AGENTS = {Job.PICK_TYPE: Agent(instructions.HEAR, 'low', 8_000, HAIKU),
-          Job.WRITE_NOTE: Agent(instructions.WRITE, 'high', 32_000),
-          Job.CHECK_NOTE: Agent(instructions.CHECK, 'high', 24_000),
-          Job.FIX_NOTE: Agent(instructions.FIX, 'medium', 32_000)}
+          Job.WRITE_NOTE: Agent(instructions.WRITE, 'high', 24_000),
+          Job.CHECK_NOTE: Agent(instructions.CHECK, 'high', 12_000),
+          Job.FIX_NOTE: Agent(instructions.FIX, 'medium', 24_000)}
 
 # DictationJob.error: fixed words only, one sentence per way a step ends without an answer
 ERRORS = {
@@ -127,14 +128,18 @@ def _move(locked, state, failure_kind=''):
 
 def _without_answer(locked, job, kind):
     """Where a dictation goes when ``job`` gave no answer (the module)."""
-    if job.kind in (Job.CHECK_NOTE, Job.FIX_NOTE):
-        draft = compose.live_draft(locked)
-        if draft is not None:
-            if job.kind == Job.CHECK_NOTE:
-                current = compose.read(locked, draft)
-                NoteEdit.objects.create(draft=draft, op={'op': 'check', 'state': 'failed', 'findings': current.doubts(),
-                                                         'settled': current.settled})
-            return _move(locked, Dictation.REVIEW)
+    draft = compose.live_draft(locked)
+    if draft is not None and job.kind != Job.PICK_TYPE:
+        if job.kind == Job.WRITE_NOTE:  # the note it had stays, as the document it is
+            locked.template_id, locked.template_version = draft.template_id, draft.template_version
+            locked.template_sha256 = draft.template_sha256
+            locked.save(update_fields=['template_id', 'template_version', 'template_sha256'])
+            return _move(locked, Dictation.REVIEW, kind)
+        if job.kind == Job.CHECK_NOTE:
+            current = compose.read(locked, draft)
+            NoteEdit.objects.create(draft=draft, op={'op': 'check', 'state': 'failed', 'findings': current.waiting(),
+                                                     'decided': current.decided})
+        return _move(locked, Dictation.REVIEW)
     if job.kind == Job.PICK_TYPE and kind != UNKNOWN:
         return _move(locked, Dictation.CHOOSING)
     return _move(locked, Dictation.FAILED, kind)
@@ -159,14 +164,14 @@ def run(job):
         except note.Unreadable as unreadable:
             log.info('dictation %s: the answer of %s job %s could not be read (%s)', dictation.pk, job.kind, job.pk,
                      unreadable)
-            kind = UNREADABLE
+            kind, why = UNREADABLE, str(unreadable)
         except Stopped as stopped:
-            kind = stopped.kind
+            kind = why = stopped.kind
         if kind in ASKED_AGAIN and not job.params.get('again'):
             if kind == BUSY:
                 time.sleep(BUSY_SECONDS)
             with _ending(job, state=Job.FAILED, error=ASKED_AGAIN[kind], result={'failure_kind': kind}) as locked:
-                _queue(locked, job.kind, job, **{**job.params, 'again': True})
+                _queue(locked, job.kind, job, **{**job.params, 'again': why})
             return
         with _ending(job, state=Job.UNKNOWN if kind == UNKNOWN else Job.FAILED, error=ERRORS[kind],
                      result={'failure_kind': kind}) as locked:
@@ -269,10 +274,20 @@ def _settled_as(outcome, model) -> dictation_jobs.Outcome:
         latency_ms=outcome.latency_ms, error=outcome.error or '')
 
 
-def _ask(job, dictation, transcript, content):
-    """The answer of ``job``'s agent to ``content``: (its run, the JSON object it ends with). Stopped, Gone or
-    note.Unreadable otherwise."""
+def _room(*texts) -> int:
+    """The tokens the writer or the corrector may use, thinking among them, for as many words as ``texts`` hold: notes
+    took 5 to 11 tokens a word and at most 1,900 of thinking (measured 2026-12-24). A room no larger than the words need
+    keeps a send whose outcome is never known, which counts at its worst case, from using up the dictation's limit."""
+    return max(8_000, 5_000 + 12 * sum(len(text.split()) for text in texts))
+
+
+def _ask(job, dictation, transcript, content, room=None):
+    """The answer of ``job``'s agent to ``content``: (its run, the JSON object it ends with). ``room``: the tokens it may
+    use where it needs fewer than its most. Stopped, Gone or note.Unreadable otherwise."""
     agent, workspace, using = AGENTS[job.kind], dictation.workspace, sender()
+    agent = replace(agent, max_tokens=min(agent.max_tokens, room or agent.max_tokens))
+    if job.params.get('again') not in (None, BUSY):
+        content = instructions.once_more(content, job.params['again'])
     names = {'dictation': str(dictation.pk), 'job': job.pk, 'read': job.kind}
     if using is None or not _allowed(job, dictation, using.mode):
         raise Stopped(UNAVAILABLE)
@@ -360,11 +375,15 @@ def _hear(job, dictation):
 def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None):
     """The note ``made`` (note.read_note) as the dictation's live draft, the older one replaced, and its CHECK queued
     (``checks``: how many it may still have). The typed header's edits go with it and, of the draft it corrects
-    (``before``), the doubts still open and what the doctor settled."""
-    title = made['note']['title']
-    made['note']['title'] = title if 0 < len(title) <= note.TITLE_CHARS else kind.name
-    if before is not None and before.asked:
-        made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
+    (``before``), what the doctor decided, the doubts still open and, until that CHECK is made, what the corrector was
+    told was wrong."""
+    made['note']['title'] = made['note']['title'] or (before.note['title'] if before is not None else kind.name)
+    if before is not None:
+        found, decided = before.doubts() + [dict(one, earlier=True) for one in before.wrong()], before.decided
+        if before.asked:
+            made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
+            if any(made['changed'][part] for part in ('title', 'lines', 'gone')):
+                decided = [*decided, f'Asked in writing: {before.asked}']
     stored = {'schema': note.SCHEMA, 'type': {'id': kind.id, 'name': kind.name, 'kind': kind.kind, 'coded': kind.coded,
                                               'specialty': kind.specialty}, **made}
     with _ending(job) as locked:
@@ -375,9 +394,9 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None)
             template_sha256=kind.sha256, answer=stored,
             answer_sha256=hashlib.sha256(fable_client.canonical(stored)).hexdigest())
         acts = compose.field_acts(older) if older is not None else []
-        if before is not None and (before.settled or before.doubts()):
-            acts.append(({'op': 'check', 'state': 'carried', 'findings': before.doubts(), 'settled': before.settled},
-                         None))
+        if before is not None and (found or decided):
+            acts.append(({'op': 'check', 'state': 'carried', 'decided': decided,
+                          'findings': note.carried(found, before.note, made['note'])}, None))
         NoteEdit.objects.bulk_create([NoteEdit(draft=draft, op=op, created_by_id=by) for op, by in acts])
         _queue(locked, Job.CHECK_NOTE, job, draft=draft.pk, checks=checks)
         audit.record(locked.workspace, 'dictation.note_drafted', dictation=str(locked.pk), run=str(run_.pk),
@@ -387,7 +406,7 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None)
 def _write(job, dictation):
     transcript, texts = _words(dictation)
     kind = compose.kind_of(dictation)
-    run_, answer = _ask(job, dictation, transcript, instructions.write_text(kind, texts))
+    run_, answer = _ask(job, dictation, transcript, instructions.write_text(kind, texts), _room(*texts))
     _store(job, dictation, run_, transcript, kind, note.read_note(answer, _labels(texts)), checks=2)
 
 
@@ -403,13 +422,13 @@ def _check(job, dictation):
     transcript, texts = _words(dictation)
     draft, current = _draft_of(job, dictation)
     _run, answer = _ask(job, dictation, transcript, instructions.check_text(
-        current.kind, texts, current.note, current.not_said, current.settled))
+        current.kind, texts, current.note, current.not_said, current.decided, [one['note'] for one in current.doubts()]))
     found = note.with_doubts(note.read_findings(answer, current.note, _labels(texts)), current.doubts())
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
     correct = job.params.get('checks', 1) > 1 and bool(wrong or compose.problems(current.note))
     with _ending(job) as locked:
         NoteEdit.objects.create(draft=draft, op={'op': 'check', 'state': 'done', 'findings': found,
-                                                 'settled': current.settled})
+                                                 'decided': current.decided})
         if correct:
             _queue(locked, Job.FIX_NOTE, job, draft=draft.pk)
         else:
@@ -421,10 +440,12 @@ def _check(job, dictation):
 def _fix(job, dictation):
     transcript, texts = _words(dictation)
     _draft, current = _draft_of(job, dictation)
-    wrong = [one for one in current.findings if one['kind'] != note.UNCLEAR and not one['answered']]
+    written = [note.said(section, item) for section, item in note.lines(current.note)]
     run_, answer = _ask(job, dictation, transcript, instructions.fix_text(
-        current.kind, texts, current.note, wrong + compose.print_findings(current.note), current.asked))
-    _store(job, dictation, run_, transcript, current.kind, note.read_note(answer, _labels(texts)), checks=1,
+        current.kind, texts, current.note, current.wrong() + compose.print_findings(current.note), current.asked,
+        current.decided), max(_room(*texts), _room(*written, current.asked)))
+    known = [*_labels(texts), *([note.BY_REQUEST] if current.asked else [])]
+    _store(job, dictation, run_, transcript, current.kind, note.read_note(answer, known, current.note), checks=1,
            before=current)
 
 

@@ -513,7 +513,7 @@
    "name": "Procedure note",
    "kind": "procedure",
    "coded": true,
-   "when": "A minor procedure was done at the bedside, in the office or in a procedure room; not an operation in an operating room.",
+   "when": "A minor procedure was done, or an injection, infusion or vaccine was given, at the bedside, in the office or a procedure room; not an operation.",
    "sections": [
     {
      "title": "Procedure",
@@ -539,6 +539,20 @@
      "title": "Consent and time-out",
      "as": "text",
      "holds": "Consent, the risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Medicines and vaccines given",
+     "as": "table",
+     "columns": [
+      "Medicine or vaccine",
+      "Dose",
+      "Route",
+      "Site",
+      "Lot and expiration",
+      "Start and stop time",
+      "Amount discarded"
+     ],
+     "holds": "Each drug injected or infused and each vaccine given, one per row."
     },
     {
      "title": "Anesthesia and sedation",
@@ -607,6 +621,7 @@
     "Imaging guidance used, and whether images were saved",
     "Consent and time-out",
     "Drug, strength and amount injected",
+    "Lot number and expiration of a vaccine, and its information sheet",
     "Who gave sedation, with start and stop times",
     "Specimens sent, or that there were none",
     "Complications, or that there were none"

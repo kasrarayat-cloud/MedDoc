@@ -34,11 +34,11 @@ NOTE = {
     'heard': {'patient': '', 'date_of_birth': '', 'date_of_service': '', 'place_of_service': '',
               'referring_clinician': ''}}
 NOTHING_WRONG = {'findings': []}
-WRONG_SIZE = {'line': 'N2', 'section': 'T2', 'kind': 'changed', 'said': ['S3'],
-              'note': 'The polyp was said to be 6 mm; the row says 16 mm.',
+WRONG_SIZE = {'kind': 'changed', 'line': 'N2', 'said': ['S3'],
+              'note': 'The polyp was said to be 6 mm; the row says 16 mm.', 'do': 'replace', 'section': '', 'after': '',
               'fix': ['Ascending colon', '6 mm', 'Sessile', 'Cold snare']}
-DOUBT = {'line': 'N3', 'section': 'T2', 'kind': 'unclear', 'said': ['S4'],
-         'note': 'The shape of the sigmoid polyp was not said.', 'fix': ''}
+DOUBT = {'kind': 'unclear', 'line': 'N3', 'said': ['S4'], 'note': 'The shape of the sigmoid polyp was not said.',
+         'do': '', 'section': '', 'after': '', 'fix': ''}
 LIVE = {'DICTATION': 'on', 'NOTE_MODE': 'live', 'NOTE_AUTHORIZATION_REF': 'D-SYNTHETIC (a test value)',
         'SYNTHETIC_ONLY': True}
 
@@ -137,10 +137,10 @@ def confirmed(membership, said=SAID, *, kind=COLONOSCOPY, typed=None, queue=True
     return made
 
 
-def in_review(membership, answer=None, *, kind=COLONOSCOPY, said=SAID, checks=(NOTHING_WRONG,), typed=None):
+def in_review(membership, answer=None, *, kind=COLONOSCOPY, said=SAID, checks=(NOTHING_WRONG,), fixes=(), typed=None):
     """A dictation whose note ``answer`` waits for its doctor, written and checked by the loop."""
     made = confirmed(membership, said, kind=kind, typed=typed)
-    with answering({WRITE: [answer or note()], CHECK: list(checks)}):
+    with answering({WRITE: [answer or note()], CHECK: list(checks), FIX: list(fixes)}):
         loop()
     made.refresh_from_db()
     assert made.state == dm.Dictation.REVIEW, made.state
