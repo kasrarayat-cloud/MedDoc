@@ -43,7 +43,19 @@ class KeyTests(StoreCase):
         with self.assertRaises(store.StoreRefused) as refused:
             store.read_wav(self.second, theirs.name, theirs.sha256)
         self.assertEqual(refused.exception.reason, 'not_authentic')
+        with self.assertRaises(file_crypto.NotAuthentic):  # nor is anything sealed with it: it would outlive its own
+            recording_key.seal(self.ws.pk, self.second.pk, PCM, 'a name')
         self.assertEqual(store.read_wav(self.dictation, mine.name, mine.sha256), PCM)
+
+    def test_what_is_sealed_opens_only_whole_and_only_as_what_it_was(self):
+        ids = (self.ws.pk, self.dictation.pk)
+        blob, again = [recording_key.seal(*ids, PCM, 'a name') for _ in range(2)]
+        self.assertEqual(recording_key.open_sealed(*ids, blob, 'a name'), PCM)
+        header = recording_key.HEADER_BYTES
+        self.assertNotEqual(blob[:header], again[:header])  # never the same nonce under one key
+        for data, name in ((blob[:-1] + bytes([blob[-1] ^ 1]), 'a name'), (blob, 'another name')):
+            with self.subTest(name=name), self.assertRaises(file_crypto.NotAuthentic):
+                recording_key.open_sealed(*ids, data, name)
 
     def test_none_is_made_while_nothing_is_sealed(self):
         self.pin('off')

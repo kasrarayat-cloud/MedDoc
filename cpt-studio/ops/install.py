@@ -11040,8 +11040,6 @@ def manage_problem(args) -> str:
             return address_problem(args.address)
     if args.command == 'dictation-access' and getattr(args, 'access', None) not in DICTATION_ACCESS_VALUES:
         return '--access must be on or off.'
-    if args.command == 'legal-hold' and getattr(args, 'hold', None) not in HOLD_VALUES:
-        return '--hold must be on or off.'
     if args.command == 'require-password-change' and bool(args.username) == bool(args.all_human_accounts):
         return '--command require-password-change needs --username or --all-human-accounts (D22), not both.'
     if args.command == 'billing-grant':
