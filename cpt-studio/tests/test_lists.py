@@ -657,8 +657,11 @@ AWKWARD_INSURANCE = ['medicare', 'medicaid', 'commercial', 'unknown', None, 'MED
 
 
 def awkward_practice(ws, by, count, seed=20261126):
-    """``count`` live documents of every awkward shape (and a few tombstones), made one after another."""
-    chance = random.Random(seed)
+    """``count`` live documents of every awkward shape (and a few tombstones), made one after another; one pasted text in
+    two is a note signed in Dictation, with its round and its link, as the hand-over writes them."""
+    from dictation import models as dictation_models
+    from tests import dictation_support
+    chance, pastes = random.Random(seed), 0
     states = list(customer.state.LABELS)
     for index in range(count + count // 20):
         values = {}
@@ -673,8 +676,14 @@ def awkward_practice(ws, by, count, seed=20261126):
         kind = chance.choice(['upload', 'paste', 'addendum', None])
         source = stored_file(enc, by, PDF, 1673) if chance.random() < .4 else None
         rev = revision(enc, by, kind, source if kind == 'upload' else None) if kind else None
-        if rev is not None and chance.random() < .7:
+        pastes += kind == 'paste'
+        dictated = kind == 'paste' and pastes % 2 == 0
+        if rev is not None and (chance.random() < .7 or dictated):
             coding_round(enc, rev, chance.choice(states))
+        if dictated:
+            signed = dictation_support.dictation(membership_of(by), state=dictation_models.Dictation.SIGNED)
+            dictation_models.DictationLink.objects.create(dictation=signed, signature=signed.signature, revision=rev,
+                                                          text_sha256=signed.signature.text_sha256)
         if index % 21 == 20:
             models.Encounter.objects.filter(pk=enc.pk).update(destroyed_at=timezone.now(), state='destroyed')
 
@@ -825,7 +834,11 @@ class SearchPropertyTests(SearchCase):
         self.assertEqual(len(rows), 300)
         chance = random.Random(1450)
         page_texts = node_rows(rows, [])['texts']
-        queries = set()
+        for kind, words in (('dictated', 'Dictated note'), ('paste', 'Pasted text'), ('upload', 'Uploaded file')):
+            of_kind = [text for row, text in zip(rows, page_texts) if row['kind'] == kind]
+            self.assertGreater(len(of_kind), 20, kind)
+            self.assertTrue(all(words in text for text in of_kind), kind)
+        queries = {'dictated', 'Dictated Note', 'notemedicare', 'pasted text'}
         for text in page_texts:
             for _ in range(2):
                 start = chance.randrange(len(text))

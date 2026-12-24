@@ -164,7 +164,7 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 ```json
 {"encounters": [{"id": "...", "title": "...", "state": "ready", "state_label": "Ready for approval",
                  "service_date": "2026-11-02", "insurance": "medicare", "created_at": "2026-11-20T08:00:00Z",
-                 "kind": "upload|paste", "opens_pdf": true}],
+                 "kind": "upload|paste|dictated", "opens_pdf": true}],
  "next": "20261120T075959.123456Z~f5000000-0000-4000-8000-000000000001", "total": 117,
  "workspace": "fa000000-0000-4000-8000-000000000002"}
 ```
@@ -195,6 +195,8 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
   for `recent`). Ask for the next page with `?before=<next>` (and the same `list`); there is no page size to choose.
 - `total` is the list's exact number on a first page: the rows themselves when the whole list is on the page, else
   counted. It is `null` for `recent` and for a later page.
+- `kind` is `dictated` for a document made from a note signed in Dictation Studio ("Dictated note" on the page, and to
+  the search); its own page's `document.kind` stays `paste`, with that name.
 - `opens_pdf` (R2-16) is true when the document's first stored file is a PDF of at most 1 MiB, so the page may ask for
   its view at the click. A Word document's converted view is not hinted.
 - `workspace` is the id of the practice the page was read in: the caller's active practice at that request (for a
