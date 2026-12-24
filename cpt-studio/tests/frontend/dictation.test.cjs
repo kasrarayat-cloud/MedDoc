@@ -1693,7 +1693,7 @@ test('PAGE-5: a Discard made before the start answered discards the dictation th
 
 test('a Discard made before the start answered and refused then says that the recording was not kept', async () => {
   const refusal = 'Your practice must keep all its records for now, so nothing can be discarded.';
-  for (const [status, said] of [[409, `${refusal} ${D.DISCARD_LOST_TEXT}`], [404, '']]) {  // gone already: nothing is lost
+  for (const [status, said] of [[409, `${refusal} ${D.LEFT_NOT_KEPT_TEXT}`], [404, '']]) {  // gone already: nothing is lost
     reset();
     respond = (url, init) => {
       if (url === '/api/dictations' && init.method === 'POST') return { hold: true };
@@ -3545,8 +3545,8 @@ test('ATTACK N4: a Discard refused after he left its screen - the take it let go
   const live = String(screen.els['#status']?.textContent || '');
   void ('LENS-C N4: dictation stays:', model.rows.has(DICTATION_ID), '| pieces stored:', row.segments.size,
     '| screen:', page_screen(), '| shown:', JSON.stringify(shown), '| live region:', JSON.stringify(live));
-  assert.ok(shown.some(line => line.includes('What you recorded since it last reached the server was not kept.')),
-    'the refused Discard says what it let go');
+  assert.ok(shown.some(line => line.includes('What you recorded for the dictation you left since it last reached the server was not kept.')),
+    'the refused Discard says what it let go, and of which dictation');
   D.endAll('test');
 });
 function page_screen() {

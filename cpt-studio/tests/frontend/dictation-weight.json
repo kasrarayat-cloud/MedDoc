@@ -3,14 +3,14 @@
   "files": {
     "dictation.js": {
       "measured": {
-        "raw": 204797,
-        "whitenoise_gzip": 60636,
-        "node_gzip9": 60788
+        "raw": 204988,
+        "whitenoise_gzip": 60663,
+        "node_gzip9": 60815
       },
       "gate": {
-        "raw": 225277,
-        "whitenoise_gzip": 66700,
-        "node_gzip9": 66867
+        "raw": 225487,
+        "whitenoise_gzip": 66730,
+        "node_gzip9": 66897
       }
     },
     "dictation-worklet.js": {

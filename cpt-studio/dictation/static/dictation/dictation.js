@@ -75,6 +75,7 @@ const NOT_KEPT_TEXT = 'What you recorded was not kept.';
 const LEFT_NOT_KEPT_TEXT = 'What you recorded for the dictation you left was not kept.';  // DR2AP-3: said elsewhere
 // R3PG-1: a Discard the server refused, after what was recorded and not yet stored had been let go with it
 const DISCARD_LOST_TEXT = 'What you recorded since it last reached the server was not kept.';
+const LEFT_LOST_TEXT = 'What you recorded for the dictation you left since it last reached the server was not kept.';  // said elsewhere
 // PAGE-8: every Discard asks first; a discard deletes at once and for good
 const DISCARD_TEXT = 'Discard this dictation? Its recording, its words and its document are deleted at once and cannot be brought back.';
 // what the idle warning cancelled as it opened (nothing ever covers an open box that acts)
@@ -2808,7 +2809,7 @@ async function discardLate(form, known) {
         return;
       } catch (error) {
         if (retryable(error)) continue;
-        if (![401, 404].includes(error.status)) tellLoss(`${error.message} ${DISCARD_LOST_TEXT}`);  // it stands, without them
+        if (![401, 404].includes(error.status)) tellLoss(`${error.message} ${LEFT_NOT_KEPT_TEXT}`);  // it stands, without them
         return;
       }
     }
@@ -3090,7 +3091,7 @@ async function discardDictation() {
   const sayIt = () => {
     if (refusal.status === 401) return;
     if (page.nav !== nav) {
-      if (lost) tellLoss(said);  // the attack's C-5: what this Discard let go is said wherever he is now
+      if (lost) tellLoss(`${refusal.message} ${LEFT_LOST_TEXT}`);  // the attack's C-5: what this Discard let go is said wherever they are now
       return;
     }
     announce(said);
@@ -3999,7 +4000,7 @@ if (typeof module === 'object' && module.exports) {
     WAITS_TEXT, ASK_WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
     newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo, somethingToDiscard, discardLate, adoptId,
     transcribeAgain, pauseInFlight, NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn,
-    LEFT_NOT_KEPT_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, finishingOf, openBox, closeActs,
+    LEFT_NOT_KEPT_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, LEFT_LOST_TEXT, finishingOf, openBox, closeActs,
     SIGN_COVERED_TEXT, DISCARD_COVERED_TEXT, justClosed, STATE_LABELS, PAUSED_TEXT,
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
