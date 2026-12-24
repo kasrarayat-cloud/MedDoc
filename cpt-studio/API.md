@@ -974,7 +974,8 @@ returned, not made again, and an `export.reused` audit row records the request (
 that round, kind and format is judged, newest first, and the newest current one is answered, with `current` true, as
 `reports[]` lists it: the answer step can be switched off and back on, which makes an older copy of a draft (or of an
 approved report whose answers were all typed) the current one again (refutation round 3). A stored Excel file is
-answered only while its `export.created` row names the current writer (EXCEL-SPEC D-X-29).
+answered only while its `export.created` row names the current writer (EXCEL-SPEC D-X-29), and any stored copy only
+while it is the file that was made: one that is not (its download answers `409`) stays listed, and is passed over.
 A copy current when the request is first read counts toward no limit; a request answered with the copy another request
 made while it waited for the document's lock (`200`) has been counted, and so has a report that then cannot be made, as
 a refused PDF is (EXCEL-SPEC D-X-28).
@@ -1112,8 +1113,8 @@ The stored export, byte for byte, as an attachment with its format's content typ
 and CSV of earlier releases), `Cache-Control: no-store` and no hash header; `404` outside the caller's workspaces. An
 export is never made again on download: one made from an earlier round, or before a later decision - or before release
 3.1's AMA line, which it then does not carry -, is served exactly as it was made and listed with `current: false`. One
-stored sealed that does not open answers `409`, as a stored file does ([`ARCHITECTURE.md`](ARCHITECTURE.md) 5.1; none is
-sealed today).
+that no longer matches its sha256, or is stored sealed and does not open, answers `409`, as a stored file does
+([`ARCHITECTURE.md`](ARCHITECTURE.md) 5.1; none is sealed today).
 
 ### `GET /api/members` (owners only)
 

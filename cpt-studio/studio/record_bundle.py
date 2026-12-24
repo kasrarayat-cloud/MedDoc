@@ -225,7 +225,7 @@ def document_files(encounter, *, every_report=False) -> list:
     file is read through storage.read_own_original for the document's practice: storage.OriginalCorrupted - before any
     byte is read - for a name that is not one of that practice's own stored files (another practice's, a '..' path, a
     symbolic link), or when the bytes no longer match; OSError when it cannot be read. Every report is read through
-    exports.stored_bytes, as it was made; a sealed one raises the same two."""
+    exports.stored_bytes, as it was made, which raises the same two."""
     files = []
     source = customer.original_file(encounter)
     if source is not None:

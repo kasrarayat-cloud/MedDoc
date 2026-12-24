@@ -662,10 +662,12 @@ the counter is never held under the document's lock; the request has then been c
 report made, the copy another request made meanwhile, a report that cannot be made (EXCEL-SPEC D-X-28) or a refusal
 (409) found under the lock. A refusal found by the first read (409) is never counted.
 
-Once stored files are sealed (5.1; off today) a report's bytes stand sealed in its row, for that report alone.
-`exports.stored_bytes` is their one reader, for the download, the record bundle and a practice's export: each gives the
-file as it was made, whether its row holds it plain or sealed. The row's sha256 is the file's own. A report that cannot
-be sealed is not made (503, nothing stored); one that does not open answers 409, as a stored file does.
+`exports.stored_bytes` is the one reader of a stored report, for the download, the record bundle and a practice's
+export: each gives the file as it was made, compared with the sha256 its row records, as a stored file is. One that is
+not that file any more is refused (its download answers 409), and no request is answered with it: an older whole copy
+is, or the report is made again. Once stored files are sealed (5.1; off today) the bytes stand sealed in the row, for
+that report alone, and the sha256 stays the file's own: one that does not open is refused in the same way, and a report
+that cannot be sealed is not made (503, nothing stored).
 
 The physician PDF is made from the snapshot every customer export has been made from (`exports.snapshot`):
 `studio/physician_report.py` chooses its words from that snapshot (a draft: every line with its status, decision and

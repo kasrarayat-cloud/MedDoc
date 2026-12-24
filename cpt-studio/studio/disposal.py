@@ -668,8 +668,8 @@ def sealing_copies(names) -> set:
         copy = storage.sealing_copy(name)
         try:
             os.lstat(disk_path(copy))
-        except (FileNotFoundError, storage.StoreRefused):
-            continue  # none there; a name outside the practice's folder is refused with the others (scope_files)
+        except (OSError, storage.StoreRefused):
+            continue  # none there, or none to be seen: where that is wrong, its file's own check refuses (scope_files)
         found.add(copy)
     return found
 

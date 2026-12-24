@@ -721,8 +721,8 @@ def create_report(request, encounter_id):
 def download_report(request, report_id):
     """A stored export of the caller's workspace, exactly as it was made (exports.download; no hash header), recorded as
     member.report_download (the report and its document); anything else answers 404 - another practice's report with a
-    refused row. A sealed one that does not open, or whose key cannot be had, answers as a stored file does then: 409,
-    and nothing recorded."""
+    refused row. One that is not the file that was made any more, or whose key cannot be had, answers as a stored file
+    does then: 409, and nothing recorded."""
     try:
         export = models.ExportArtifact.objects.select_related('encounter').get(pk=report_id)
     except (models.ExportArtifact.DoesNotExist, ValueError, ValidationError):

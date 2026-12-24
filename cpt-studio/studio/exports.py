@@ -16,8 +16,8 @@ approved PDF is drawn from, so it carries the same lines and values, and refuses
 export is made only as MADE says (makes); TXT and CSV exports made before 2026-11-21 are records: they stay stored,
 listed and downloadable exactly as made (CONTENT_TYPES still names their types); none is made again. Each export is
 stored once as an immutable ExportArtifact (fmt 'pdf' or 'xlsx') with its sha256 and one export.created audit row - an
-Excel file's names its writer (physician_xlsx.writer, D-X-29: the round's own, the lead's D1152) - and served as the
-stored bytes. ExportArtifact.fmt's declared choices name only txt and csv; they are not a database constraint, and
+Excel file's names its writer (physician_xlsx.writer, D-X-29: the round's own, the lead's D1152) - and served as it
+was made. ExportArtifact.fmt's declared choices name only txt and csv; they are not a database constraint, and
 widening them would be a field migration the installer refuses. A file that cannot be made is refused (NotMade)
 before anything is stored: no empty or partial file is ever saved or served.
 
@@ -34,9 +34,10 @@ Sealing (F1; studio.file_crypto). While FILES_ENCRYPTION is on, create stores th
 key, for the record 'report:<export id>'; while it is off it stores the file itself, as it always did. sha256 is the
 file's as it was made either way. stored_bytes is the column's one reader - for the download here, and for the bundles
 and practice exports of studio.record_bundle -: the bytes decide, never the switch, so a report is served as it was made
-whether it is stored plain or sealed. A sealed report that does not open is storage.OriginalCorrupted, and one whose key
-cannot be had storage.StoreKeyUnavailable, as a stored file's are. seal_in_place seals a report stored before
-(studio.sealing calls it).
+whether it is stored plain or sealed, and only as it was made. One that is not the recorded file, or does not open, is
+storage.OriginalCorrupted, and one whose key cannot be had storage.StoreKeyUnavailable, as a stored file's are; a request
+for a report never answers the first (current_export). seal_in_place seals a report stored before (studio.sealing calls
+it).
 
 Readiness: a draft needs the latest round done; the approved report needs a code of it approved (customer.readiness, the
 rule the page shows). A request names the round the page shows (FIX-SPEC-2 section 5): one that is not the latest is
@@ -502,7 +503,8 @@ def current_export(encounter, round_, kind, fmt):
     """The newest stored export of ``round_`` of this kind and format that is still current (customer.export_current:
     release 3's marks - customer.with_changed_after, the state it was made from and the state now, D-X-84 - read in the
     same statement; the answer step read only when a stored copy's state needs it, from the workspace loaded with the
-    document), or None. Its bytes are not read: the caller lists it.
+    document), or None. Of a current copy the bytes are read too, and one that is not the file made any more is passed
+    over (_whole), so a request never answers a report nobody can download: an older whole copy, or a new report.
 
     Every stored copy of that round, kind and format is judged, newest first - not the newest alone: the answer step is
     the one part of a report's state that can switch back (customer.changed_since: a draft that listed what its round
@@ -532,10 +534,22 @@ def current_export(encounter, round_, kind, fmt):
     step = customer.answer_step(encounter.workspace) if any(customer.wants_step(item) for item in stored) else None
     decided = customer.last_decision_at(round_.pk)
     for item in stored:
-        if customer.export_current(item, round_.pk, decided, step):
+        if customer.export_current(item, round_.pk, decided, step) and _whole(encounter.workspace_id, item):
             item.step_now = step
             return item
     return None
+
+
+def _whole(workspace_id, export) -> bool:
+    """Whether the stored report is still the file that was made (stored_bytes). A key that cannot be had now does not say
+    it is not: the report opens again with the key."""
+    try:
+        stored_bytes(workspace_id, export)
+    except OriginalCorrupted:
+        return False
+    except StoreKeyUnavailable:
+        pass
+    return True
 
 
 def _checked(encounter, kind, round_number):
@@ -636,21 +650,20 @@ def _kept(workspace_id, export_id, content, fmt) -> bytes:
 
 
 def _as_made(workspace_id, export) -> tuple:
-    """(the stored report's bytes as it was made, whether the row holds them sealed: storage.is_sealed). A plain one is given
-    as stored."""
+    """(the stored report's bytes as it was made, whether the row holds them sealed: storage.is_sealed); OriginalCorrupted
+    for any other bytes than the recorded ones, plain or sealed."""
     stored = bytes(export.content)
-    if not is_sealed(stored, export.sha256):
-        return stored, False
-    content = open_record(workspace_id, _record(export.pk), stored)
+    sealed = is_sealed(stored, export.sha256)
+    content = open_record(workspace_id, _record(export.pk), stored) if sealed else stored
     if hashlib.sha256(content).hexdigest() != export.sha256:
         raise OriginalCorrupted(REPORT_CHANGED)
-    return content, True
+    return content, sealed
 
 
 def stored_bytes(workspace_id, export) -> bytes:
     """The bytes of the practice's stored export as it was made: the one reader of ExportArtifact.content (Sealing,
-    above). Of a sealed report, OriginalCorrupted when it does not open or is not the recorded one, and
-    StoreKeyUnavailable, an OSError, when its key cannot be had."""
+    above). OriginalCorrupted when it does not open or is not the recorded one, and StoreKeyUnavailable, an OSError, when
+    a sealed one's key cannot be had."""
     return _as_made(workspace_id, export)[0]
 
 
@@ -663,8 +676,6 @@ def seal_in_place(workspace_id, export, *, write=True) -> bool:
     content, sealed = _as_made(workspace_id, export)
     if sealed:
         return False
-    if hashlib.sha256(content).hexdigest() != export.sha256:
-        raise OriginalCorrupted(REPORT_CHANGED)
     if not write:
         return True
     blob = seal_record(workspace_id, _record(export.pk), content)

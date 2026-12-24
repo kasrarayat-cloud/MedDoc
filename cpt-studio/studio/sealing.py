@@ -29,8 +29,9 @@ key-encryption key, or with one that does not open a key a practice already has:
 key made under it would be one more that the right one does not open.
 
 What the act cannot reach: a file's old bytes in the disk's freed blocks, a report's in the database's freed pages (a
-VACUUM follows a run that sealed one) and its log, and whatever a backup or a snapshot made before still holds. A
-database restored from a backup older than the keys made here does not open what they sealed (ops/INSTALL.md).
+VACUUM follows every finished run that finds one sealed, now or by a run before it: one that was stopped had none) and
+its log, and whatever a backup or a snapshot made before still holds. A database restored from a backup older than the
+keys made here does not open what they sealed (ops/INSTALL.md).
 """
 from __future__ import annotations
 
@@ -215,7 +216,7 @@ def run(*, write=False, workspace_id=None, limit=None, by='') -> Run:
             security_events.record(EVENT, actor_label=by, workspace_id=workspace_id, more=done.more,
                                    **{outcome: done.of(outcome) for outcome in (SEALED, ALREADY, HELD, *PROBLEMS)},
                                    problems=[list(problem) for problem in done.problems[:security_events.DATA_ITEMS]])
-    if done.counts['report', SEALED]:
+    if write and (done.counts['report', SEALED] or done.counts['report', ALREADY]):
         disposal._vacuum([ExportArtifact._meta.db_table])
     return done
 

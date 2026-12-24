@@ -95,12 +95,13 @@ from django.utils.crypto import salted_hmac
 from dictation import audio_store as dictation_store  # a signed note's own files (D452)
 from dictation import models as dictation_models
 
-from . import ama, bulk, decisions, file_crypto, jobs, models, pagecheck, paging, request_meta, specialty, state
+from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state
 from .fable import CONVERT, DOCUMENT
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 from .reference import base_units as anesthesia_base_units
-from .storage import ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, OriginalCorrupted, read_own_original
+from .storage import (ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, OriginalCorrupted, StoreKeyUnavailable,
+                      read_own_original)
 
 Round, Revision, Export = models.CodingRound, models.SourceRevision, models.ExportArtifact
 PDF, DOCX, TEXT = ALLOWED_SUFFIXES['.pdf'], ALLOWED_SUFFIXES['.docx'], ALLOWED_SUFFIXES['.txt']
@@ -924,15 +925,20 @@ def signed_note(encounter):
             .filter(link__revision__encounter_id=encounter.pk).first())
 
 
+# why Dictation's store refuses a file that says nothing against it (dictation.audio_store.REASONS): an OSError, as for an
+# original. Any other reason is a file that is not the one signed
+_NOT_READ_NOW = {'no_key': StoreKeyUnavailable, 'missing': FileNotFoundError, 'unreadable': OSError}
+
+
 def signed_file(signature, fmt) -> tuple:
     """(the NoteFile, its bytes) of what ``signature`` signed, as printed then, 'pdf' or 'docx': the practice's record, for
     each of its members and its exports (D452). storage.OriginalCorrupted when the stored file is not the one signed,
-    OSError when it cannot be read."""
+    OSError when it cannot be read: storage.StoreKeyUnavailable when its key cannot be had."""
     row = dictation_models.NoteFile.objects.get(signature_id=signature.pk, fmt=fmt)
     try:
         return row, dictation_store.read_note_file(signature.dictation, row.stored_name, row.sha256)
-    except (dictation_store.StoreRefused, file_crypto.FileCryptoError):
-        raise OriginalCorrupted('A signed note\'s stored file cannot be read as it was signed.') from None
+    except dictation_store.StoreRefused as refused:
+        raise _NOT_READ_NOW.get(refused.reason, OriginalCorrupted)(f'A signed note: {refused}') from None
 
 
 def _root_revision(encounter):

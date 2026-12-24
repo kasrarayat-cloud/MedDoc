@@ -5,8 +5,9 @@ switched off.
 - On, the database holds a report sealed for its practice and its own id; its sha256 stays the file's as it was made.
 - One reader (exports.stored_bytes) gives the download, the bundle and the practice export the same bytes, sealed or
   plain, whatever the switch says now.
-- A sealed report that does not open, or whose key cannot be had, answers as a stored file does then: 409, and nothing
-  recorded; a practice export is abandoned. Without a key no new report is stored.
+- A report that is not the recorded file or does not open, or whose key cannot be had, answers as a stored file does
+  then: 409, and nothing recorded; a bundle is refused, a practice export abandoned. A damaged one is never answered as
+  the current report. Without a key no new report is stored.
 - A report stored before is sealed in place (exports.seal_in_place), and the file it gives stays the same.
 
 Synthetic data only; every key is made here and lives in the test's environment."""
@@ -32,6 +33,17 @@ from tests.test_exports import Export, ExportCase
 from tests.test_sealed_files import Sealing, kek_text
 
 Access = models.AccessRecord
+
+
+def damaged(blob) -> dict:
+    """{what became of it: ``blob`` changed so that it is no more the bytes that were stored}. The first four take the sealed
+    format from a sealed one: nothing but its recorded sha256 tells what it was."""
+    def flipped(at):
+        return blob[:at] + bytes([blob[at] ^ 1]) + blob[at + 1:]
+    return {'its first byte changed': flipped(0), 'its fifth byte changed': flipped(4), 'cut to 36 bytes': blob[:36],
+            'emptied': b'', 'its last byte changed': flipped(len(blob) - 1), 'its last byte lost': blob[:-1]}
+
+
 OLD_TEXT = b'SYNTHETIC DATA. An export an earlier release stored: 45385, a 9 mm polyp, removed by snare.\n'
 
 
@@ -107,12 +119,16 @@ class SwitchedOffTests(ReportCase):
         key.assert_not_called()
         self.assertFalse(models.FileKey.objects.exists())
 
-    def test_a_plain_report_is_served_as_stored_with_no_new_question_asked(self):
-        """What the column holds is what is served, as before: the reader reads the format, and nothing else is new."""
+    def test_a_plain_report_is_served_with_no_statement_and_a_changed_one_to_nobody(self):
         export = self.stored_earlier()
-        with self.assertNumQueries(0), mock.patch.object(exports.hashlib, 'sha256') as hashed:
+        with self.assertNumQueries(0):
             self.assertEqual(exports.stored_bytes(self.ws.pk, export), OLD_TEXT)
-        hashed.assert_not_called()
+        for label, stored in damaged(OLD_TEXT).items():
+            with self.subTest(label):
+                self.overwrite(export.pk, stored)
+                self.assertRefused(export.pk)
+        self.overwrite(export.pk, OLD_TEXT)
+        self.assertEqual(self.get(export.pk).content, OLD_TEXT)
 
 
 class SealedReportTests(ReportCase):
@@ -157,12 +173,9 @@ class SealedReportTests(ReportCase):
     def test_a_report_that_does_not_open_answers_as_a_changed_file_and_is_not_recorded(self):
         (first, content), (second, _) = self.made(), self.made('approved')
         blob = in_the_database(first['id'])
-        flipped = bytearray(blob)
-        flipped[-1] ^= 1
         elsewhere = file_crypto.seal(self.other_ws.pk, content, f'report:{first["id"]}')
         others_words = file_crypto.seal(self.ws.pk, b'%PDF-1.7 other words', f'report:{first["id"]}')
-        for label, stored in {'a changed byte': bytes(flipped), 'cut short': blob[:-1],
-                              'another report\'s': in_the_database(second['id']),
+        for label, stored in {**damaged(blob), 'another report\'s': in_the_database(second['id']),
                               'another practice\'s': elsewhere, 'not the recorded words': others_words}.items():
             with self.subTest(label):
                 self.overwrite(first['id'], stored)
@@ -171,6 +184,37 @@ class SealedReportTests(ReportCase):
                 self.assertRefused(first['id'])
         self.overwrite(first['id'], blob)
         self.assertEqual(self.get(first['id']).content, content)
+
+    def test_a_request_answers_a_stored_report_only_while_it_is_whole(self):
+        """Else no request could ever make a new one in its place: the same report is asked for again and again."""
+        for switch in ('off', 'on'):
+            with self.subTest(switch=switch):
+                self.turn(switch)
+                Export.objects.all()._raw_delete(Export.objects.db)
+                (first, _), again = self.made(), self.export('draft')
+                self.assertEqual((again.status_code, again.json()['id']), (200, first['id']))  # the control
+                whole = in_the_database(first['id'])
+                self.overwrite(first['id'], damaged(whole)['its last byte changed'])
+                second, content = self.made()  # a new one, 201
+                self.assertEqual(self.get(second['id']).content, content)
+                again = self.export('draft')
+                self.assertEqual((again.status_code, again.json()['id']), (200, second['id']))
+                self.overwrite(first['id'], whole)  # an older one that is whole, and the newest damaged
+                self.overwrite(second['id'], damaged(whole)['emptied'])
+                again = self.export('draft')
+                self.assertEqual((again.status_code, again.json()['id']), (200, first['id']))
+                self.assertEqual(Export.objects.count(), 2)
+
+    def test_a_report_whose_key_cannot_be_had_is_still_the_current_one(self):
+        """It opens again with the key: nothing is made in its place."""
+        right, (row, content) = os.environ[file_crypto.KEK_NAME], self.made()
+        for text in (None, kek_text()):
+            with self.subTest(kek=text and len(text)):
+                self.kek(text)
+                again = self.export('draft')
+                self.assertEqual((again.status_code, again.json()['id']), (200, row['id']))
+        self.kek(right)
+        self.assertEqual((self.get(row['id']).content, Export.objects.count()), (content, 1))
 
     def test_a_missing_or_wrong_key_is_never_told_as_a_changed_report(self):
         right, (row, content) = os.environ[file_crypto.KEK_NAME], self.made()
@@ -312,6 +356,28 @@ class SealedBundleTests(Sealing, BundleCase, TestCase):
                 self.practice_export(Path(scratch))
             self.assertEqual(os.listdir(scratch), ['reason.txt'])
         self.assertFalse(models.DisposalEvent.objects.exists())
+
+    def test_a_damaged_report_goes_into_no_bundle_and_no_practice_export(self):
+        """As a damaged original does not. A bundle holds the newest report: one made again in its place makes it whole; a
+        practice export holds every one, the damaged one too."""
+        for switch in ('off', 'on'):
+            with self.subTest(switch=switch):
+                self.turn(switch)
+                note = self.coded(marker=switch)
+                report = Export.objects.get(encounter=note)
+                with connection.cursor() as cursor:
+                    cursor.execute('UPDATE studio_exportartifact SET content = %s WHERE id = %s',
+                                   [damaged(in_the_database(report.pk))['its first byte changed'], report.pk])
+                refused = self.get_bundle(note)
+                self.assertEqual((refused.status_code, refused.json()['error']), (409, STORAGE_TEXT))
+                again = self.client_for(self.reviewer).post(
+                    f'/api/encounters/{note.pk}/reports', {'kind': 'draft', 'fmt': 'pdf', 'round': 2},
+                    content_type='application/json')
+                self.assertEqual(again.status_code, 201, again.content)
+                files = unzip(self.get_bundle(note).content)
+                self.assertTrue(files[f'reports/{again.json()["filename"]}'].startswith(b'%PDF-'))
+                with tempfile.TemporaryDirectory() as scratch, self.assertRaisesRegex(CommandError, 'abandoned'):
+                    self.practice_export(Path(scratch))
 
 
 class OneReaderTests(TestCase):

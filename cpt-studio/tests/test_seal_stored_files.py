@@ -257,8 +257,10 @@ class SealTests(StoredCase, TestCase):
         self.act('--write')
         before = self.on_disk()
         with mock.patch.object(disposal, '_vacuum') as vacuum:
+            self.assertIn('Still plain: 0 (', self.act())
+            vacuum.assert_not_called()  # a count changes nothing
             self.assertIn('Sealed now: 0 (', self.act('--write'))
-        vacuum.assert_not_called()
+        vacuum.assert_called_once_with(['studio_exportartifact'])  # the run that sealed them may have been stopped
         self.assertEqual(self.on_disk(), before)
         self.assertSealed(made, reads)
         self.assertEqual(maintenance.verify_originals(every_file=True)['ok'], 2)  # the weekly check reads them
@@ -462,8 +464,11 @@ class LeftAloneTests(StoredCase, TestCase):
                 made, real = self.practice(), module._read_back
                 reads = self.reads(made)
                 self.turn('on')
-                with mock.patch.object(module, '_read_back',
-                                       side_effect=lambda *args, real=real: real(*args)[:-1] + b'?'):
+
+                def another(*args, real=real):
+                    blob = real(*args)
+                    return blob[:-1] + bytes([blob[-1] ^ 1])
+                with mock.patch.object(module, '_read_back', side_effect=another):
                     _, refusal = self.refused('--write', '--workspace-id', str(made.ws.pk))
                 self.assertTrue(refusal.startswith(f'{6 - len(spared)} stored file(s) were left as they are.'), refusal)
                 self.assertSealed(made, reads, kinds=spared)
@@ -759,6 +764,26 @@ class KilledTests(StoredCase, TransactionTestCase):
         with mock.patch.object(disposal, '_vacuum', wraps=disposal._vacuum) as vacuum:
             self.act('--write')
         vacuum.assert_called_once_with(['studio_exportartifact'])
+
+    def test_the_run_after_a_stopped_one_vacuums_what_that_one_sealed(self):
+        """The old reports' bytes lie in the table's freed pages until then, and the stopped run had no VACUUM."""
+        made = self.practice()
+        reads = self.reads(made)
+        self.turn('on')
+        real = sealing.Run.add
+
+        def add(run, kind, *args):
+            real(run, kind, *args)
+            if kind == 'report':
+                signal.raise_signal(signal.SIGTERM)
+        with mock.patch.object(disposal, '_vacuum', wraps=disposal._vacuum) as vacuum:
+            with mock.patch.object(sealing.Run, 'add', add):
+                self.assertEqual(self.stopped(), 143)
+            vacuum.assert_not_called()
+            self.assertSealed(made, reads, kinds=KINDS[:3])
+            self.act('--write')
+        vacuum.assert_called_once_with(['studio_exportartifact'])
+        self.assertSealed(made, reads)
 
 
 class LeftCopyTests(StoredCase, TestCase):

@@ -12,10 +12,12 @@
 Synthetic practices only; every key is made here and lives in the test's environment."""
 from __future__ import annotations
 
+import os
 import signal
 from pathlib import Path
 from unittest import mock
 
+from django.core.management import CommandError
 from django.db import OperationalError
 from django.db.models import Model
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -363,6 +365,20 @@ class SealingCopyTests(SealedPracticeCase, TestCase):
         with self.assertRaisesRegex(Exception, 'cannot be read'):
             self.plan_document(self.a_note)
         self.assertTrue(outside.exists())
+
+    def test_a_folder_that_cannot_be_entered_refuses_the_plan_as_before(self):
+        """Whether a copy lies there cannot be seen, nor whether the file does: the plan refuses, and says it of the file."""
+        if os.geteuid() == 0:
+            self.skipTest('root enters a folder of mode 000')
+        self.seed()
+        folder = storage.workspace_folder(self.ws.pk)
+        self.addCleanup(os.chmod, folder, 0o700)
+        os.chmod(folder, 0)
+        for scope in (('--encounter', str(self.a_note.pk)), ('--workspace', str(self.ws.pk))):
+            with self.subTest(scope[0]), self.assertRaisesRegex(CommandError, "outside the practice's own folder"):
+                self.command('--plan', *scope, '--by', 'Synthetic Operator', '--reason-file',
+                             reason_file(self.scratch.name))
+        self.assertFalse(Event.objects.filter(stage=Event.PLANNED).exists())
 
     def test_a_practices_disposal_takes_every_copy_its_dictations_too(self):
         self.seed()
