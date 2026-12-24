@@ -52,7 +52,9 @@ _ISO = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 class Current:
     """A draft as it stands now. ``revision`` counts its acts; ``checked`` is '' before a check, else 'done' or
     'failed'; ``asked`` a change the doctor asked for that made no newer draft; ``decided`` what the doctor decided about
-    the note against the dictation or a finding, in the sentences the agents are told."""
+    the note against the dictation or a finding, in the sentences the agents are told; ``last`` the highest number a
+    finding of this draft has had: a newer check numbers on from it, so an answer to an older finding, from a page that
+    still shows it, is never one to another."""
     draft: object
     kind: object
     note: dict
@@ -65,6 +67,7 @@ class Current:
     checked: str = ''
     compared: bool = False
     asked: str = ''
+    last: int = 0
     revision: int = 0
 
     @property
@@ -170,6 +173,7 @@ def apply(current, op) -> None:
     if act == 'check':
         current.checked, current.compared = op['state'] if op['state'] != 'carried' else '', False
         current.findings = [dict(one, answered='') for one in op['findings']]
+        current.last = max([current.last, *(int(one['id'][1:]) for one in op['findings'])])
         current.decided = list(op['decided'])
     elif act == 'finding':
         found = next((one for one in current.findings if one['id'] == op.get('id') and not one['answered']), None)

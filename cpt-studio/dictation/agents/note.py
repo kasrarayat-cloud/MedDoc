@@ -304,12 +304,12 @@ def corrected(note, found, number=0):
     return after if told(after) != told(note) else None
 
 
-def with_doubts(found, doubts) -> list:
+def with_doubts(found, doubts, first=1) -> list:
     """``found`` with every earlier one of ``doubts``, but one it raises of the same line in the same words, all numbered
-    anew: only the doctor ends a doubt."""
+    anew, from ``first`` on: only the doctor ends a doubt."""
     raised = {(one['line'], one['note']) for one in found}
     return [dict(one, id=f'F{number}') for number, one in enumerate(
-        (*found, *(one for one in doubts if (one['line'], one['note']) not in raised)), 1)]
+        (*found, *(one for one in doubts if (one['line'], one['note']) not in raised)), first)]
 
 
 def carried(found, before, after) -> list:
