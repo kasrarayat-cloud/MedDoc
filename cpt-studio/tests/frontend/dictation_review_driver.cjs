@@ -75,7 +75,7 @@ function letter() {
 function crowded() {
   const detail = needsYou();
   const { review } = detail;
-  detail.failure_kind = 'busy';
+  Object.assign(detail, { failure_kind: 'busy', processing: { job: { kind: 'write_note', state: 'failed' }, responding: true } });
   review.check.findings.push(
     findingOf('F5', 'misplaced', 'T3', 'N1', 'It belongs to the plan.', ['S1'], 'move', '', { after: 'N6', earlier: true }),
     findingOf('F6', 'changed', '', 'title', 'Another title was said.', [], 'replace', 'Endoscopy Report'),

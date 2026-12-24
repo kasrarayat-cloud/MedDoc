@@ -4152,8 +4152,55 @@ test('what was found before the last change goes to the agent that corrects, wit
   D.endAll('test');
 });
 
+test('a check or a change that was not made says why, where that helps, and at its limit nothing is offered that would send again', async () => {
+  const drawn = (kind, step, review, waits = false) => dom(D.reviewView({ ...signable(review), failure_kind: kind,
+    processing: { job: { kind: step, state: 'failed' }, waits, responding: true } }, SHELL));
+  const unchecked = { can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, findings: [] } };
+  const earlier = { can_sign: false, open: { findings: ['F1'] }, asked: D.CORRECT_TEXT, check: { state: 'done', compared: false,
+    findings: [findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true })] } };
+  for (const [kind, why, again] of [['busy', 'The service was busy.', true], ['hold', 'This is paused on this installation.', true],
+    ['unavailable', 'This is not available right now.', true], ['declined', '', true],
+    ['ceiling', 'This dictation has reached its limit, so nothing more can be checked or changed for you.', false]]) {
+    const check = drawn(kind, 'check_note', unchecked);
+    assert.equal(check.one('#checkBox p').text, ['The check of this document against your words was not made.', why,
+      again ? 'Have it checked again, or compare it with your words yourself.' : 'Compare it with your words yourself.'].filter(Boolean).join(' '));
+    assert.deepEqual(textsOf(check.all('#checkBox button')), [...(again ? ['Check again'] : []), 'I compared it myself']);
+    const change = drawn(kind, 'fix_note', earlier);
+    assert.deepEqual(textsOf(change.all('.notice p')), [`The change you asked for could not be made: ${D.CORRECT_TEXT}`, ...(why ? [why] : [])]);
+    assert.deepEqual([doing('goto', { to: 'askText' }), doing('correct')].map(each => Boolean(change.one(each))), [again, again], kind);
+    for (const root of [check, change]) assert.doesNotMatch(root.text, /could not be written again/, 'the document was not to be written anew');
+    // the reason belongs to the step it stopped: a change that failed says nothing of the check, nor the other way round
+    assert.deepEqual([...textsOf(drawn(kind, 'fix_note', unchecked).all('#checkBox p')), ...textsOf(drawn(kind, 'check_note', earlier).all('.notice p'))].filter(each => why && each.includes(why)), []);
+  }
+  assert.deepEqual(textsOf(drawn('', 'fix_note', earlier).all('.notice p')).length, 1, 'no reason once the doctor went on');
+  assert.equal(drawn('busy', 'fix_note', earlier, true).one(doing('goto', { to: 'askText' })), null, 'nor while a send waits');
+  D.endAll('test');
+});
+
+test('a change asked for that could not be made stays in its box when what was found goes to be corrected', async () => {
+  const found = { can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false,
+    findings: [findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true })] } };
+  for (const [asked, typed, left] of [['Make the medicines a table', undefined, 'Make the medicines a table'], [D.CORRECT_TEXT, undefined, ''],
+    ['Make the medicines a table', 'Make the medicines a list', 'Make the medicines a list'], ['', undefined, '']]) {
+    const flow = await opened(signable({ ...found, asked }));
+    if (typed !== undefined) type(flow, 'askText', typed);
+    flow.answer = () => {
+      Object.assign(flow.detail.review, { asked: '', changed: { asked: D.CORRECT_TEXT, title: false, lines: ['N6'], gone: [], moved: false },
+        check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
+      return { status: 200, body: { state: 'writing' } };
+    };
+    press(flow, doing('correct'));
+    await settle(20);
+    assert.deepEqual(sent().map(([, body]) => body.op), [{ op: 'ask', text: D.CORRECT_TEXT }]);
+    assert.equal(flow.one('#askText').text, left);
+    press(flow, '#signButton');
+    assert.equal(flow.said(), left ? D.ASK_OPEN_TEXT : '', 'and Sign waits for it as for any words not sent');
+    D.endAll('test');
+  }
+});
+
 test('a document that could not be written again stands as it was, and why no new one came is said over it', async () => {
-  const flow = await opened({ ...signable(), failure_kind: 'busy' });
+  const flow = await opened({ ...signable(), failure_kind: 'busy', processing: { job: { kind: 'write_note', state: 'failed' }, responding: true } });
   const words = 'It could not be written again. Writing the document is busy. Try again in a few minutes. This is the document you had.';
   assert.equal(flow.one('.notice').text, words);
   assert.equal(flow.status.textContent, words, 'and it is said to a screen reader');

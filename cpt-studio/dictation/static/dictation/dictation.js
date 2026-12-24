@@ -125,6 +125,13 @@ const NOTE_FAILURES = {
   settled: ['Writing the document was interrupted. That has been looked at since. Try again, or discard it.', true],  // an `unknown` one, once it was
   failed: ['The document could not be written from this dictation. Try again, or discard it.', true],
 };
+// Why the document was not checked or not changed, where the doctor can use the reason. At its limit nothing more is offered.
+const STOPPED = {
+  ceiling: 'This dictation has reached its limit, so nothing more can be checked or changed for you.',
+  busy: 'The service was busy.',
+  hold: 'This is paused on this installation.',
+  unavailable: 'This is not available right now.',
+};
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
   writing: 'Writing the document', review: 'Ready to review', signed: 'Signed', failed: 'Needs your action',
@@ -1644,6 +1651,10 @@ function findingView(detail, finding) {
 
 // Whether someone of CPT Studio must look at a send of this dictation before anything more can be sent of it.
 const sendWaits = detail => detail?.processing?.waits === true;
+// Whether this step of the document that stands gave no answer, and why, until the doctor's next act.
+const stoppedAt = (detail, step) => Boolean(text(detail.failure_kind)) && detail.processing?.job?.kind === step;
+const whyStopped = (detail, step) => (stoppedAt(detail, step) && STOPPED[detail.failure_kind]) || '';
+const atLimit = detail => detail.failure_kind === 'ceiling';
 
 // What the check against the doctor's words left for the doctor to decide, or that nothing is left.
 function checkView(detail) {
@@ -1655,11 +1666,12 @@ function checkView(detail) {
   return (made || review.check?.compared ? '' : '<section class="notice" id="checkBox" tabindex="-1" aria-labelledby="checkBoxTitle">'
       + `<h2 id="checkBoxTitle">Not checked against your words</h2><p>${waits ? 'CPT Studio is still looking at an earlier step of this dictation, so the document cannot be checked for you yet. Compare it with your words yourself, or come back later.'
         : first ? 'When the document is ready, have it checked against your words, or compare it with them yourself.'
-        : 'The check of this document against your words was not made. Have it checked again, or compare it with your words yourself.'}</p><div class="actions">`
-      + (waits ? '' : button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' })) + button('compared', 'I compared it myself') + '</div></section>')
+        : ['The check of this document against your words was not made.', whyStopped(detail, 'check_note'),
+          atLimit(detail) ? 'Compare it with your words yourself.' : 'Have it checked again, or compare it with your words yourself.'].filter(Boolean).join(' ')}</p><div class="actions">`
+      + (waits || atLimit(detail) ? '' : button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' })) + button('compared', 'I compared it myself') + '</div></section>')
     + (open.length ? '<section class="check-list" aria-labelledby="checkTitle"><h2 id="checkTitle">Please check</h2>'
         + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol>`
-        + (made && !waits && open.some(finding => finding.earlier && finding.kind !== 'unclear')
+        + (made && !waits && !atLimit(detail) && open.some(finding => finding.earlier && finding.kind !== 'unclear')
           ? `<p>Something here was found before the last change. ${button('correct', 'Have it corrected', { look: 'link' })}</p>` : '') + '</section>'
       : made ? '<p class="quiet" id="checkDone" tabindex="-1">Checked against your words.</p>'
       : review.check?.compared ? '<p class="quiet" id="checkDone" tabindex="-1">You compared it with your words yourself.</p>' : '');
@@ -1684,10 +1696,12 @@ function typeView(shell, type, waits) {
 }
 
 // What came of a change the doctor asked for: made (its lines are marked below, those that went are listed), or not.
-function changeView(review, waits) {
+function changeView(detail) {
+  const { review } = detail;
   if (text(review.asked)) {
-    return `<div class="notice"><p>The change you asked for could not be made: <q>${escapeHtml(review.asked)}</q></p>`
-      + (waits ? '' : button('goto', 'Ask for it again', { look: 'link', data: { to: 'askText' } })) + '</div>';
+    const why = whyStopped(detail, 'fix_note');
+    return `<div class="notice"><p>The change you asked for could not be made: <q>${escapeHtml(review.asked)}</q></p>` + (why ? `<p>${why}</p>` : '')
+      + (sendWaits(detail) || atLimit(detail) ? '' : button('goto', 'Ask for it again', { look: 'link', data: { to: 'askText' } })) + '</div>';
   }
   if (!review.changed) return '';
   const { moved } = review.changed;
@@ -1874,10 +1888,11 @@ function whyFailed(rows, detail) {
 const noteFailure = detail => whyFailed(NOTE_FAILURES, detail) || NOTE_FAILURES.failed;
 
 // The doctor asked for the document to be written again and no new one could be made: why, over the one they had, which
-// is theirs to keep: nothing is said here of discarding it.
+// is theirs to keep: nothing is said here of discarding it. A check or a change that was not made says so in its own place.
 function keptWords(detail) {
   const why = noteFailure(detail)[0].replace(', or discard it.', '.');
-  return text(detail.failure_kind) ? `It could not be written again. ${why} This is the document you had.` : '';
+  return text(detail.failure_kind) && !['check_note', 'fix_note'].some(step => stoppedAt(detail, step))
+    ? `It could not be written again. ${why} This is the document you had.` : '';
 }
 
 function reviewView(detail, shell = page.shell) {
@@ -1888,7 +1903,7 @@ function reviewView(detail, shell = page.shell) {
     + `<div class="screen-head"><h1 id="noteTitle" tabindex="-1">${escapeHtml(text(review.type?.name))}</h1>${button('list', 'Your dictations', { look: 'link' })}</div>`
     + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}, sendWaits(detail))
     + (review.by_hand ? '<div class="notice info"><p>You are writing this document yourself. It starts as the words you confirmed. Change any line, or add a heading above it.</p></div>' : '')
-    + changeView(review, sendWaits(detail))
+    + changeView(detail)
     + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typed.printName ?? page.printName, true)}</div></div>` : '')
     + checkView(detail)
     + `<p class="note">Choose any line below to change it.</p><div class="paper">${fieldsView(detail)}${noteBody(detail)}</div>`
@@ -3425,6 +3440,16 @@ function answer(id, as) {
   act({ op: 'finding', id, as }, { focus: nextFinding });
 }
 
+// All that was found and not answered goes to the correcting agent, which reads the document as it now stands. The words
+// name what was found and nothing else, for a line the doctor typed need not be in what they dictated. A change they asked
+// for that could not be made stays in its box, to be sent again.
+function correct() {
+  if (editorHolds()) return;
+  const asked = text(page.dictation.review.asked);
+  if (asked && asked !== CORRECT_TEXT) page.typed.askText ??= asked;
+  act({ op: 'ask', text: CORRECT_TEXT });
+}
+
 function askChange() {
   const { typed } = page;
   const words = text($('#askText')?.value).trim();
@@ -3527,9 +3552,7 @@ const DOCUMENT_ACTS = {
   },
   compared: () => act({ op: 'compared' }, { focus: nextFinding }),
   'check-again': () => editorHolds() || send('check-again', { draft: page.dictation.review.draft }),
-  // all that was found and not answered goes to the correcting agent, which reads the document as it now stands; the words
-  // name what was found and nothing else, for a line the doctor typed need not be in what they dictated
-  correct: () => editorHolds() || act({ op: 'ask', text: CORRECT_TEXT }),
+  correct,
   ask: askChange,
   rewrite: data => rewrite(data.as),
   'write-as': () => writeAs('write-again'),

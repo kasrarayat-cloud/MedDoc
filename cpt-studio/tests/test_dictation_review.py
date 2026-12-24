@@ -518,8 +518,10 @@ class TheCheckersFindingsTests(ReviewCase):
         with a.answering({a.CHECK: [a.outcome('', stop='refusal')]}):
             self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']})
             a.loop()
-        shown = self.review(dictation)
+        detail = self.detail(dictation)
+        shown = detail['review']
         self.assertEqual((shown['check']['state'], shown['open']), ('failed', {'findings': ['F1'], 'check': ['failed']}))
+        self.assertEqual((detail['state'], detail['failure_kind'], detail['processing']['job']['kind']), ('review', 'declined', a.CHECK))
         self.assertEqual(self.act(dictation, {'op': 'compared'})['open'], {'findings': ['F1']})
         self.assertTrue(self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})['can_sign'])
 
@@ -619,9 +621,10 @@ class AskedForInWordsTests(ReviewCase):
             self.assertEqual(self.one(dictation, {'op': 'ask', 'text': 'Make it shorter.'}).status_code, 200)
             a.loop()
         after = self.review(dictation)
-        self.assertEqual((after['draft'], after['note'], after['asked'], after['can_sign']),
-                         (before['draft'], before['note'], 'Make it shorter.', True))
+        self.assertEqual((after['draft'], after['note'], after['asked'], after['can_sign'], self.detail(dictation)['failure_kind']),
+                         (before['draft'], before['note'], 'Make it shorter.', True, 'unreadable'))
         self.assertEqual(self.act(dictation, {'op': 'title', 'text': 'Colonoscopy'})['asked'], '')  # the doctor went on
+        self.assertEqual(self.detail(dictation)['failure_kind'], '')
 
     def test_nothing_is_asked_for_while_a_send_waits_for_an_operator(self):
         dictation = self.in_review()
