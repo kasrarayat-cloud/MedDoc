@@ -62,7 +62,7 @@ HEADER = 'X-CPT-Studio-Client'
 # each quote's second reading of the page image (page_note.reads) and draws it beside the quote, in the viewer and in
 # the Quoted passages panel, so a page of release 4.5 (the build of 2026-12-16, then the installed one) left open across
 # that install was told to reload and never approved a line without being shown what that reading found.
-# customer-2026-12-19 (the anesthesia build's S6, the owner's D960; rulings R1 to R3): the build that draws a code
+# The build of 2026-12-19 (the anesthesia build's S6, the owner's D960; rulings R1 to R3): the build that draws a code
 # line's anesthesia details - its minutes in the place of units not given on a time line, the second check's details
 # where they differ, CMS's base units on a Medicare claim - and every CPT Studio reason on a code line (S2's R3-CLIN-5).
 # The merge of main's release 4.7 into the anesthesia build keeps it over both, as D795 rules: the release that lands
@@ -70,7 +70,10 @@ HEADER = 'X-CPT-Studio-Client'
 # (the lead's D1180). So a page of release 4.7 left open across this install is told to reload and never approves an
 # anesthesia time line without being shown its minutes; after a switch-back a page of this release meets release
 # 4.7's 409 and reloads into release 4.7's page.
-VERSION = 'customer-2026-12-19'
+# customer-2026-12-24 (Dictation by agents, the owner's D1304; ruling DA-1 to DA-6): Dictation's page draws the document
+# the agents wrote, line by line, and signs that; a Dictation page of releases 4.8 to 5.2 (the build of 2026-12-19) left
+# open across this install draws the older form, so it is told to reload before any act of it is taken.
+VERSION = 'customer-2026-12-24'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 

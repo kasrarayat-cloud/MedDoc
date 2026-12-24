@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-12-19` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-12-24` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-19` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-12-24` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -562,7 +562,7 @@ before anything is read.
 ```
 
 The anesthesia build's S6 (ruling R1 on the owner's D960, `docs/foundation/rulings/2026-12-17-cpt-studio-anesthesia.md`;
-the client build `customer-2026-12-19`). Three keys are on every code row, null where they do not apply - every line of
+the client build of 2026-12-19). Three keys are on every code row, null where they do not apply - every line of
 a round that is no anesthesia round, whatever its stored row carries (the lead's D1152: a round is an anesthesia round
 by its own mark, the `anesthesia@1` mode its context keeps, never by anything its rows hold):
 - `anesthesia`: the line's anesthesia details as the coding review wrote them and CPT Studio read them (a block that did
