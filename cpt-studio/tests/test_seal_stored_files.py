@@ -263,6 +263,24 @@ class SealTests(StoredCase, TestCase):
         self.assertSealed(made, reads)
         self.assertEqual(maintenance.verify_originals(every_file=True)['ok'], 2)  # the weekly check reads them
 
+    def test_the_weekly_check_opens_sealed_files_and_tells_a_missing_key_from_a_change(self):
+        made = self.practice()
+        self.turn('on')
+        self.act('--write')
+        right, path = os.environ[file_crypto.KEK_NAME], made.paths['original']
+
+        def found():
+            counts = maintenance.verify_originals(every_file=True)
+            return {name: count for name, count in counts.items() if count and name != 'checked'}
+        self.assertEqual(found(), {'ok': 2})
+        for text in (None, kek_text()):
+            with self.subTest(kek=text and len(text)):
+                self.kek(text)
+                self.assertEqual(found(), {'unreadable': 2})
+        self.kek(right)
+        path.write_bytes(path.read_bytes()[:-1])
+        self.assertEqual(found(), {'ok': 1, 'mismatch': 1})
+
     def test_one_practice_alone_and_a_few_at_a_time(self):
         made, other = self.practice(), self.practice()
         reads, other_reads = self.reads(made), self.reads(other)

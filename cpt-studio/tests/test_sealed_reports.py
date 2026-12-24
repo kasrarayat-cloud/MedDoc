@@ -203,11 +203,12 @@ class MixedReportTests(ReportCase):
         self.assertTrue(file_crypto.is_sealed(lookalike))  # by its first bytes alone
         for switch in ('on', 'off'):
             self.turn(switch)
-            with self.subTest(switch=switch):
-                self.assertEqual([self.get(pk).content for pk in (old.pk, odd.pk, row['id'])],
-                                 [OLD_TEXT, lookalike, content])
+            for pk, made in ((old.pk, OLD_TEXT), (odd.pk, lookalike), (row['id'], content)):
+                with self.subTest(switch=switch, begins=made[:8]):
+                    self.assertEqual(self.get(pk).content, made)
         self.kek(None)  # a plain report never needs a key
-        self.assertEqual([self.get(pk).content for pk in (old.pk, odd.pk)], [OLD_TEXT, lookalike])
+        for pk, made in ((old.pk, OLD_TEXT), (odd.pk, lookalike)):
+            self.assertEqual(self.get(pk).content, made)
         self.assertRefused(row['id'])
 
 
