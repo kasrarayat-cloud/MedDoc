@@ -12,6 +12,7 @@ recording came in, which go once the one file made of them, sample for sample, i
 
 What deletes takes one lock with every other deletion before it reads the hold (deleting), and setting a hold takes it
 alone (lock_for_setting): a hold is answered once the deletions begun before it have ended, and one begun later reads it.
+A request that the vendor delete its copy is made outside any lock: one already out when a hold is set is not called back.
 """
 from contextlib import contextmanager
 

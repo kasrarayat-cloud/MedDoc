@@ -34,30 +34,33 @@ def hold(workspace, on=True):
                                            reason_sha256='0' * 64)
 
 
-def another_can_set() -> bool:
-    """Whether somebody else, on a connection of their own, could set a hold at this moment."""
+def another_can() -> dict:
+    """What somebody else, on a connection of their own, could do at this moment: set a hold, delete something."""
     other = connection.copy()
     try:
         with other.cursor() as cursor:
+            cursor.execute('SELECT pg_try_advisory_xact_lock_shared(%s)', [legal_hold.LOCK_KEY])
+            delete = cursor.fetchone()[0]
             cursor.execute('SELECT pg_try_advisory_xact_lock(%s)', [legal_hold.LOCK_KEY])
-            return cursor.fetchone()[0]
+            return {'delete': delete, 'set': cursor.fetchone()[0]}
     finally:
         other.close()
 
 
 def no_hold_meanwhile(test, act, reads='is_held'):
-    """``act`` deletes: when it reads the hold (legal_hold.``reads``), nobody can set one until its transaction ends."""
+    """``act`` deletes: when it reads the hold (legal_hold.``reads``), nobody can set one until its transaction ends, and
+    everybody else can go on deleting."""
     seen, real = [], getattr(legal_hold, reads)
 
     def read(*args):
-        seen.append(another_can_set())
+        seen.append(another_can())
         return real(*args)
     with transaction.atomic():
-        test.assertTrue(another_can_set(), 'the control: nothing is being deleted')
+        test.assertEqual(another_can(), {'delete': True, 'set': True}, 'the control: nothing is being deleted')
         with mock.patch.object(legal_hold, reads, read):
             act()
         transaction.set_rollback(True)  # its locks end with it
-    test.assertEqual(seen, [False])
+    test.assertEqual(seen, [{'delete': True, 'set': False}])
 
 
 class MigrationTests(SimpleTestCase):
@@ -159,22 +162,26 @@ class DictationTests(SweepCase):
     def test_the_sweeps_keep_everything_of_a_held_practice_and_go_on_beside_it(self):
         other = ds.practice()
         held, free = self.due(self.ws), self.due(other)
+        bare = [ds.practice(), ds.practice()]  # practices with no dictation left: their own folder goes too
         empty = [self.state / 'dictation' / str(workspace.pk) / str(uuid.uuid4()) for workspace in (self.ws, other)]
+        empty += [self.state / 'dictation' / str(workspace.pk) for workspace in bare]
         for folder in empty:
             folder.mkdir()
         hold(self.ws)
+        hold(bare[0])
         counts = self.sweep()
         self.assertEqual(self.there(held), (3, True, 2, True))
         self.assertEqual(self.there(free), (0, False, 0, False))
-        self.assertEqual([folder.exists() for folder in empty], [True, False])
+        self.assertEqual([folder.exists() for folder in empty], [True, False, True, False])
         self.assertEqual({name: counts[name] for name in ('audio_deleted', 'expired', 'skipped_legal_hold',
                                                           'skipped_locked', 'failed')},
                          {'audio_deleted': 1, 'expired': 1, 'skipped_legal_hold': 2, 'skipped_locked': 0, 'failed': 0})
         self.assertEqual(self.sweep_events()[-1].data['skipped_legal_hold'], 2)
         hold(self.ws, on=False)
+        hold(bare[0], on=False)
         self.sweep()
         self.assertEqual(self.there(held), (0, False, 0, False))  # released: what came due goes
-        self.assertFalse(empty[0].exists())
+        self.assertFalse(empty[0].exists() or empty[2].exists())
 
     def test_what_a_held_practice_has_due_is_not_taken_up_at_every_pass(self):
         """However much came due under a long hold, no other practice's dictation waits for a look at each of it."""
@@ -189,6 +196,15 @@ class DictationTests(SweepCase):
             self.addCleanup(patched.stop)
         self.assertEqual(self.sweep()['skipped_legal_hold'], 2)
         self.assertEqual(taken, [free[0].pk, free[1].pk])
+
+    def test_a_hold_set_since_the_pass_began_keeps_what_is_due_and_is_counted_as_one(self):
+        held = self.due(self.ws)
+        hold(self.ws)
+        began, real = [set()], legal_hold.practices  # what the pass read when it began, then what is so
+        with mock.patch.object(legal_hold, 'practices', lambda: began.pop() if began else real()):
+            counts = self.sweep()
+        self.assertEqual((counts['skipped_legal_hold'], counts['skipped_locked']), (2, 0))
+        self.assertEqual(self.there(held), (3, True, 2, True))
 
     def test_no_hold_is_answered_while_something_is_being_deleted(self):
         signed, unsigned, _ = self.due(self.ws)
@@ -240,7 +256,7 @@ class DictationTests(SweepCase):
                 workspace_id=workspace.pk, dictation_id=uuid.uuid4(), run_id=uuid.uuid4(),
                 origin=dm.VendorCopyDeletion.SWEEP)
         hold(self.ws)
-        self.assertEqual(worker.drain_vendor_copies(sender)['done'], 1)
+        self.assertEqual(worker.drain_vendor_copies(sender, limit=1)['done'], 1)  # it takes no place in the batch either
         done = dm.VendorCopyDeletionDone.objects.values_list('queue__workspace_id', flat=True)
         self.assertEqual(list(done), [other.pk])
         hold(self.ws, on=False)
