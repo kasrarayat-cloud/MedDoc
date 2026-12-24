@@ -168,6 +168,19 @@ class TranscribeAgainTests(TestCase):
         event = house.AuditEvent.objects.get(event='dictation.transcribe_again')
         self.assertEqual(set(event.data), {'dictation', 'job'})
 
+    def test_a_recording_that_could_not_be_read_back_is_tried_again_once_it_can_be(self):
+        dictation, _job = self.recorded()
+        with mock.patch('dictation.worker._the_wav', side_effect=worker.StorageProblem('KeyUnavailable')):
+            nothing = fake.FakeTransport('ok')
+            self.tick(nothing)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, dictation.failure_kind, nothing.sent), (dm.Dictation.FAILED, jobs.STORAGE, []))
+        self.assertEqual(self.again(dictation).status_code, 200)
+        healthy = fake.FakeTransport('ok')
+        self.tick(healthy)
+        dictation.refresh_from_db()
+        self.assertEqual((dictation.state, len(healthy.sent)), (dm.Dictation.TRANSCRIBED, 1))
+
     def test_a_kind_no_new_run_can_cure_an_unknown_run_and_a_standing_hold_are_refused_writing_nothing(self):
         dictation, _job = self.recorded()
         self.tick(fake.FakeTransport('unavailable_503'))

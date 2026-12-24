@@ -110,7 +110,7 @@ const TRANSCRIPTION_FAILURES = {
   settled: ['Transcription was interrupted. That has been looked at since. Try again.', true],  // an `unknown` one, once it was
   failed: ['Transcription did not finish. Try again.', true],
   unavailable: ['Transcription is not available right now.', true],
-  storage: ['The recording could not be read back. Record it again.', false],
+  storage: ['The recording could not be read back. Try again. If it fails again, record it again.', true],
   too_long: ['This dictation is longer than 15 minutes. Record the rest as a new dictation.', false],
 };
 // What a doctor reads of a document that could not be written, by the server's `failure_kind`, and whether Try again is

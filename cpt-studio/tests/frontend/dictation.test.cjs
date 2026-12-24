@@ -1805,6 +1805,8 @@ test('PAGE-7, FAIL-5: a failed dictation says why in its kind\'s own words and o
   assert.match(failed('busy'), /Transcription is busy\. Try again in a few minutes\./);
   assert.match(failed('busy'), /data-action="transcribe-again">Try again</);
   assert.match(failed('failed'), /data-action="transcribe-again"/);
+  // the recording is still there: it may be read the next time
+  assert.match(failed('storage'), /could not be read back\. Try again\. If it fails again, record it again\.[^]*data-action="transcribe-again"/);
   assert.match(failed('hold'), /Transcription is paused on this installation\. Try again later\./);
   assert.doesNotMatch(failed('ceiling'), /transcribe-again/);
   assert.match(failed('ceiling'), /This dictation reached its spending limit\./);

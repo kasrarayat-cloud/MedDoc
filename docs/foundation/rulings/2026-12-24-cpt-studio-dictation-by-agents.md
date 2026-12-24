@@ -85,3 +85,13 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   has, ten at most; the doctor removes none themself, because whoever holds a lost device could too, and CPT Studio's console removes all
   of a person's by a recorded act, while what they signed still names the passkey. It is asked for at a signature alone, not at the sign-in
   (D402 stays open).
+
+**Added 2026-12-24, with the pull request that seals the stored files.**
+
+- *DA-17. Stored files are sealed with a key that only this server and the owner hold* (the owner's D16, release 1's F1). Every original,
+  converted PDF, report, recording and signed file is sealed with its practice's own key, which the database keeps wrapped by one key that is
+  never in it. It is built and sleeps: nothing is sealed until a release switches it on, and that release waits for the owner's safe copy of
+  the key, because without it nothing sealed opens again. The stored bytes say what they are, never the switch, so plain and sealed files
+  stand side by side and both read. What is stored already is sealed by a recorded act, one file at a time, the old file kept until the
+  sealed one was read back and found the same. A practice's disposal destroys its key last. No way leads back to a release that cannot read
+  what is sealed, and no pair starts without the key that opens it.

@@ -1013,9 +1013,10 @@ def discard(request, dictation_id):
 # --- Try again of a transcription (FAIL-5) ----------------------------------------------------------------------------
 
 # A failed transcription a new run may cure (SPEC 3.4: busy "is offered to the doctor as 'Try again', which is a new
-# run"; lane W's sentences say "Try again" for these): never one the vendor refused the audio for, too long, unreadable,
-# at the ceiling, or whose stored audio could not be read back.
-TRANSCRIBE_AGAIN_KINDS = ('busy', 'failed', 'unknown', 'reconcile', 'hold', 'unavailable')
+# run"; lane W's sentences say "Try again" for these), and one whose stored audio could not be read back: it may have
+# been the key or the disk, and nothing was sent. Never one the vendor refused the audio for, too long, unreadable or at
+# the ceiling.
+TRANSCRIBE_AGAIN_KINDS = ('busy', 'failed', 'unknown', 'reconcile', 'hold', 'unavailable', 'storage')
 
 
 def transcribe_again(request, dictation_id):
