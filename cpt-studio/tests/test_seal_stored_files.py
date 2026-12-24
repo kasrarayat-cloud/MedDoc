@@ -169,7 +169,7 @@ class RefusedTests(StoredCase, TestCase):
         """Another key would make every practice that has none a key the right one does not open."""
         made, _ = self.practice(), self.practice()
         self.turn('on')
-        sealing.make_key(made.ws.pk)
+        storage.seal_record(made.ws.pk, 'key', b'')
         self.kek(kek_text())
         for args in ((), ('--write',)):
             refusal = self.assertUntouched(*args)
@@ -180,7 +180,7 @@ class RefusedTests(StoredCase, TestCase):
     def test_a_destroyed_practices_key_stops_nobody(self):
         self.turn('on')
         gone, made = ds.practice(), self.practice()
-        sealing.make_key(gone.pk)
+        storage.seal_record(gone.pk, 'key', b'')
         models.FileKey.objects.filter(workspace_id=gone.pk).update(wrapped_key=bytes(60), destroyed_at=timezone.now())
         self.assertEqual(sealing.unopened_keys(), [])
         self.act()
@@ -286,7 +286,7 @@ class SealTests(StoredCase, TestCase):
         f.upload(encounter, user, data=LOOKALIKE, filename='note.txt', media_type='text/plain')
         file = encounter.files.get()
         self.turn('on')
-        sealing.make_key(encounter.workspace_id)
+        storage.seal_record(encounter.workspace_id, 'key', b'')
         self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': False})
         self.assertIn('Sealed now: 1 (', self.act('--write'))
         self.assertNotIn(SENTENCE, storage.stored_path(file.storage_name).read_bytes())
@@ -299,7 +299,7 @@ class SealTests(StoredCase, TestCase):
         with mock.patch.object(storage, '_read_bytes', side_effect=AssertionError('no file is read')):
             self.assertEqual(sealing.sealed_now(), none)  # no practice ever had a key
         self.turn('on')
-        sealing.make_key(made.ws.pk)
+        storage.seal_record(made.ws.pk, 'key', b'')
         with mock.patch.object(storage, '_read_bytes', wraps=storage._read_bytes) as reads:
             self.assertEqual(sealing.sealed_now(), none)
         self.assertEqual({call.args for call in reads.call_args_list},  # a plain file is known by its first bytes
@@ -324,7 +324,7 @@ class SealTests(StoredCase, TestCase):
             cursor.execute('UPDATE studio_exportartifact SET content = %s, sha256 = %s WHERE id = %s',
                            [LOOKALIKE, hashlib.sha256(LOOKALIKE).hexdigest(), made.pks['report']])
         self.turn('on')
-        sealing.make_key(made.ws.pk)
+        storage.seal_record(made.ws.pk, 'key', b'')
         self.assertEqual(sealing.sealed_now(), {'originals': False, 'reports': False})
         self.act('--write')
         self.assertEqual(sealing.sealed_now(), {'originals': True, 'reports': True})
@@ -475,10 +475,11 @@ class LeftAloneTests(StoredCase, TestCase):
         for kind, pk, lock_id in listed:
             self.assertEqual(sealing._step(kind, made.ws.pk, pk, lock_id, True, set()), sealing.GONE)
         self.assertEqual(self.on_disk(), before)
-        self.assertFalse(dm.RecordingKey.objects.exists())  # no key for a recording that is not there
         for kind in sealing.KINDS:
             self.assertEqual(sealing._step(kind, made.ws.pk, 1 if kind.name == 'segment' else uuid.uuid4(), uuid.uuid4(),
                                            True, set()), sealing.GONE)
+        # no key for a recording, or a practice, that is not there any more
+        self.assertFalse(dm.RecordingKey.objects.exists() or models.FileKey.objects.exists())
 
     def test_a_disposal_planned_before_the_files_were_sealed_is_planned_again(self):
         """A plan names every file as it lies on the disk: what the act changed since makes it stale, and nothing goes."""
@@ -686,7 +687,7 @@ class KilledTests(StoredCase, TransactionTestCase):
         made = self.practice()
         reads = self.reads(made)
         self.turn('on')
-        self.killed(made, self.after(sealing, '_make_keys', lambda kind, *args: kind.recording))
+        self.killed(made, self.after(sealing, 'make_key', lambda kind, *args: kind.recording))
         self.assertTrue(dm.RecordingKey.objects.filter(dictation_id=made.dictation.pk).exists())
         self.assertFinishes(made, reads, sealed=KINDS[:3])
 

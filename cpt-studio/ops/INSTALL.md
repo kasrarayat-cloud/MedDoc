@@ -2656,10 +2656,11 @@ The steps, in this order:
    old bytes stay until the sealed ones were read back, opened and found to be
    the same file, so every file is whole and readable at every moment. A file
    that is missing, that cannot be read now, or whose bytes are not the recorded
-   ones is left as it is, and the act fails naming the id of its row; so is
-   everything of a practice under a legal hold, until a run after its release.
-   Nothing is sealed while the pair that serves could not read a sealed file, or
-   while an install or a switch-back is in progress: the act refuses.
+   ones is left as it is, and the act fails naming the id of its row. Everything
+   of a practice under a legal hold is left too, and counted: a run after its
+   release seals it. Nothing is sealed while the pair that serves could not read a
+   sealed file, or while an install or a switch-back is in progress: the act
+   refuses.
 7. **Back up the database at once**, and the files volume with it. The
    practices' own keys are made in the database when the first of their files
    is sealed: a database restored from a backup older than they are does not

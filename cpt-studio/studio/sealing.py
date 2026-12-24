@@ -11,9 +11,9 @@ originals and converted PDFs, its reports in the database, and its dictations' s
                                                              a key (the installer asks both before it starts a pair)
 
 One file at a time, so a run can be stopped anywhere, or killed, and run again:
-1. the key the file is sealed with is made, and COMMITTED, before anything is sealed with it (make_key; a recording's own
-   key too): a key that went with its transaction after a file had taken its sealed bytes would leave a file that
-   nothing opens;
+1. the key the file is sealed with, the practice's or a recording's own, is made, and COMMITTED, before anything is
+   sealed with it (make_key): a key that went with its transaction after a file had taken its sealed bytes would leave a
+   file that nothing opens;
 2. in a transaction of its own, under the lock every deletion takes (legal_hold.deleting: a file's old bytes are removed)
    and the lock of the row the file belongs to - its document, its dictation, the report itself -, the row that names the
    file is read again: one deleted since is passed over, and nothing of a practice under a legal hold is touched;
@@ -112,23 +112,20 @@ class Run:
         return sum(count for (_, found), count in self.counts.items() if found == outcome)
 
 
-def make_key(workspace_id) -> None:
-    """The practice's file key, made now if it has none, and committed here (see the module: 1); StoreKeyUnavailable when
-    the practice's key does not open."""
+def make_key(kind, practice, pk, lock_id, keyed) -> None:
+    """The key the file is sealed with, made if there is none, and COMMITTED here (see the module: 1): a recording's own,
+    or the practice's, once a run (``keyed``). Only while a row names the file, read under its lock: a practice destroyed
+    since its files were listed, or a recording deleted since, is given no new key."""
+    if practice in keyed and not kind.recording:
+        return
     with transaction.atomic(durable=True):
-        storage.seal_record(workspace_id, 'key', b'')
-
-
-def _make_keys(kind, practice, pk, lock_id, keyed) -> None:
-    """The key the file is sealed with, committed (see the module: 1): the practice's, once a run (``keyed``), and a
-    recording's own - only while the recording stands, for its key's row goes with it."""
-    if practice not in keyed:
-        make_key(practice)
-        keyed.add(practice)
-    if kind.recording:
-        with transaction.atomic(durable=True):
-            if _named_now(kind, practice, pk, lock_id) is not None:
-                recording_key.seal(practice, lock_id, b'', 'key')
+        if _named_now(kind, practice, pk, lock_id) is None:
+            return
+        if kind.recording:
+            recording_key.seal(practice, lock_id, b'', 'key')
+        else:
+            storage.seal_record(practice, 'key', b'')
+    keyed.add(practice)
 
 
 def _named_now(kind, practice, pk, lock_id):
@@ -143,7 +140,7 @@ def _step(kind, practice, pk, lock_id, write, keyed) -> str:
     """One file (see the module): what stands of it, or what the act did."""
     try:
         if write:
-            _make_keys(kind, practice, pk, lock_id, keyed)
+            make_key(kind, practice, pk, lock_id, keyed)
         with legal_hold.deleting():
             row = _named_now(kind, practice, pk, lock_id)
             if row is None:
