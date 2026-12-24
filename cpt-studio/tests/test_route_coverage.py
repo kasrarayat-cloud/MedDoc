@@ -48,6 +48,9 @@ PHI_ROUTES = {
     'dictation.views.audio': read_audit.DICTATION_AUDIO,
     'dictation.views.file_pdf': read_audit.DICTATION_FILE,
     'dictation.views.file_docx': read_audit.DICTATION_FILE,
+    # and what its doctors signed that no coded document holds, for the whole practice (D452): the list and its files
+    'dictation.practice.index': read_audit.DICTATION_LIST,
+    'dictation.practice.signed_file': read_audit.DICTATION_FILE,
 }
 # Views another lane owns that read PHI: (kind, lane, item). Accepted unmarked only while still that lane's R1 stub.
 OTHER_LANES = {

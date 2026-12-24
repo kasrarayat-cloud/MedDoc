@@ -4536,16 +4536,17 @@ test('Sign names the signer, the document and where it goes, and sends the value
 
 test('a letter and a schedule are said not to go to coding, before they are signed and after', () => {
   const words = type => D.signText(signable({ type }).review).split('PDF and Word. ')[1];
-  assert.equal(words(LETTER), 'A letter is not sent to coding.');
-  assert.equal(words({ ...LETTER, kind: 'schedule' }), 'A schedule is not sent to coding.');
-  assert.equal(words({ ...LETTER, kind: 'visit' }), 'This document is not sent to coding.');
+  const opened = ' Your practice opens it in CPT Studio, under Signed documents.';
+  assert.equal(words(LETTER), `A letter is not sent to coding.${opened}`);
+  assert.equal(words({ ...LETTER, kind: 'schedule' }), `A schedule is not sent to coding.${opened}`);
+  assert.equal(words({ ...LETTER, kind: 'visit' }), `This document is not sent to coding.${opened}`);
   assert.equal(words(COLONOSCOPY), 'It then goes to CPT coding.');
   const signed = (type, more = {}) => dom(D.signedView({ id: DICTATION_ID, state: 'signed', review: { signed: true, type },
     times: { signed: 'Signed 14 Jan 2027, 9:30 PM PST', deletion: 'The recording is deleted on 13 Feb 2027' }, coded_document: null, coding_waits: false, ...more }));
   const letter = signed(LETTER, { coding_waits: true });
   assert.equal(letter.one('h1').text, 'Referral or results letter');
   assert.equal(letter.one('.signed-at').text, 'Signed 14 Jan 2027, 9:30 PM PST');
-  assert.match(letter.text, /A letter is not sent to coding\.The recording is deleted on 13 Feb 2027\./);
+  assert.match(letter.text, /A letter is not sent to coding\. Your practice opens it in CPT Studio, under Signed documents\.The recording is deleted on 13 Feb 2027\./);
   assert.doesNotMatch(letter.text, /CPT coding|uploads/);
   assert.deepEqual(letter.all('.downloads a').map(link => [link.text, link.attr('href')]),
     [['Download PDF', `/api/dictations/${DICTATION_ID}/files/pdf`], ['Download Word', `/api/dictations/${DICTATION_ID}/files/docx`]]);

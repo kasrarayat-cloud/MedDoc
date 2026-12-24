@@ -46,7 +46,7 @@ def dictation_filters(dictation_id, **extra) -> dict:
     return {'dictation': str(dictation_id), **extra}
 
 
-def record(request, kind, *, workspace_id, filters, count=None, as_of=None):
+def record(request, kind, *, workspace_id, filters, count=None, as_of=None, encounter_ids=()):
     """The served row of this read, written before the read is served; studio.api.ApiError 503 (the house's
     NOT_RECORDED sentence, no PHI) when it cannot be written - or, when the write met a lost connection, that error, which
     studio.db_unavailable answers as a database that cannot be reached (as studio.api._recorded does)."""
@@ -54,7 +54,7 @@ def record(request, kind, *, workspace_id, filters, count=None, as_of=None):
         raise ValueError(f'Not a Dictation read: {kind!r}.')
     try:
         return read_audit.record(request, view=kind, workspace_id=workspace_id, filters=filters, count=count,
-                                 as_of=as_of)
+                                 as_of=as_of, encounter_ids=encounter_ids)
     except read_audit.NotRecorded as refused:
         db_unavailable.raise_if_lost(refused)
         raise house_api.ApiError(503, read_audit.NOT_RECORDED) from None

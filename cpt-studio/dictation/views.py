@@ -1070,7 +1070,7 @@ def _signed_file(request, dictation_id, fmt):
     return dictation, row, data
 
 
-def _download(row, data):
+def download(row, data):
     response = HttpResponse(data, content_type=FILE_TYPES[row.fmt])
     fallback = f'note.{row.fmt}'
     response['Content-Disposition'] = f'attachment; filename="{house_customer.safe_name(row.download_name, fallback)}"'
@@ -1082,7 +1082,7 @@ def file_pdf(request, dictation_id):
     """GET /api/dictations/<id>/files/pdf: the PDF stored at signing, recorded as dictation.file before any byte."""
     dictation, row, data = _signed_file(request, dictation_id, NoteFile.PDF)
     _recorded(request, reads.FILE, dictation.workspace_id, reads.dictation_filters(dictation.pk, format=NoteFile.PDF))
-    return _download(row, data)
+    return download(row, data)
 
 
 @read_audit.phi_read(read_audit.DICTATION_FILE)
@@ -1090,7 +1090,7 @@ def file_docx(request, dictation_id):
     """GET /api/dictations/<id>/files/docx: the Word file stored at signing, recorded as dictation.file first."""
     dictation, row, data = _signed_file(request, dictation_id, NoteFile.DOCX)
     _recorded(request, reads.FILE, dictation.workspace_id, reads.dictation_filters(dictation.pk, format=NoteFile.DOCX))
-    return _download(row, data)
+    return download(row, data)
 
 
 # --- the name to print (V1-D-3) ---------------------------------------------------------------------------------------

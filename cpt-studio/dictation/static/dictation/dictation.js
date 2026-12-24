@@ -1928,7 +1928,7 @@ function failedView(detail, shell = page.shell) {
 // Whether the signed text goes on to coding, in words: the server says which kinds do.
 function codingWords(type) {
   if (type?.coded) return 'It then goes to CPT coding.';
-  return `${{ letter: 'A letter', schedule: 'A schedule' }[type?.kind] || 'This document'} is not sent to coding.`;
+  return `${{ letter: 'A letter', schedule: 'A schedule' }[type?.kind] || 'This document'} is not sent to coding. Your practice opens it in CPT Studio, under Signed documents.`;
 }
 
 function signText(review) {

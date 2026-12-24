@@ -1,5 +1,6 @@
 from django.urls import include, path
 
+from dictation import practice as dictation_practice
 from studio import api, billing_api, billing_console, bulk_api, bundle_api, console, operator, second_factor_views, views
 
 # integrated refutation round 1, avail-0: a database that cannot be reached answers 503 wherever the request was, the
@@ -48,6 +49,10 @@ urlpatterns = [
     # Dictation Studio (D446, D447; DS-10): its page and its API, every route behind dictation.access's gate, which
     # answers an unknown URL's 404 to anyone it does not admit (dictation/urls.py; lane A)
     path('', include('dictation.urls')),
+    # D452: what the practice's doctors signed there and no coded document holds, for every member - so outside that gate
+    path('signed/', dictation_practice.index),
+    path('signed/<uuid:dictation_id>/pdf', dictation_practice.signed_file, {'fmt': 'pdf'}),
+    path('signed/<uuid:dictation_id>/docx', dictation_practice.signed_file, {'fmt': 'docx'}),
     # The platform-operator console (BUILD-SPEC 9; studio.operator): every URL answers Django's 404 to anyone without an
     # operator grant.
     path('ops/', operator.index),

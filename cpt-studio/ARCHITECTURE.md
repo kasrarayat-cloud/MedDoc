@@ -1186,8 +1186,10 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
-  exports; the recording, the words, an unsigned document and a document of a kind that is never coded (a letter, a
-  schedule and a few others) stay with the doctor who dictated.
+  exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -
+  stands on a page of its own, `/signed/` (`dictation/practice.py`): for every member and outside Dictation's gate, so it
+  opens while the practice's Dictation is off. The recording, the words and an unsigned document stay with the doctor
+  who dictated.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
   deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).

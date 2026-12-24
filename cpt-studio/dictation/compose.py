@@ -121,8 +121,8 @@ def read(dictation, draft) -> Current:
     current = Current(draft=draft, kind=library.find(made['id']) or library.other(made['name'], made['kind']),
                       note=answer['note'], not_said=answer['not_said'], heard=answer['heard'],
                       fields={name: tidy(typed.get(name)) for name in FIELDS}, changed=answer.get('changed'))
-    for op in dm.NoteEdit.objects.filter(draft_id=draft.pk).order_by('id').values_list('op', flat=True):
-        apply(current, op)
+    for edit in draft.edits.all():
+        apply(current, edit.op)
     return current
 
 

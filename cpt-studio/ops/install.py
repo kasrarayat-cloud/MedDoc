@@ -1536,6 +1536,8 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'check-again',
                # the doctor writes the document themself, from the words they confirmed
                'by-hand',
+               # the practice's signed documents that no coded document holds (dictation/practice.py)
+               'signed',
                # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)
                'bulk', 'dates',
                # lane B's B2 (Auto mode, the lead's D777): the doctor's choice of an Auto dictation's note type
