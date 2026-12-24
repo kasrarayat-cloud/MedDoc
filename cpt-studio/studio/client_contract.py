@@ -70,12 +70,16 @@ HEADER = 'X-CPT-Studio-Client'
 # (the lead's D1180). So a page of release 4.7 left open across this install is told to reload and never approves an
 # anesthesia time line without being shown its minutes; after a switch-back a page of this release meets release
 # 4.7's 409 and reloads into release 4.7's page.
-# customer-2026-12-24 (Dictation by agents, the owner's D1304; ruling DA-1 to DA-6): Dictation's page draws the document
+# The build of 2026-12-24 (release 6.0, Dictation by agents, the owner's D1304; ruling DA-1 to DA-6): Dictation's page draws the document
 # the agents wrote, line by line, and signs that; a Dictation page of releases 4.8 to 5.2 (the build of 2026-12-19) left
 # open across this install draws the older form, so it is told to reload before any act of it is taken.
 # Its second part (the doctor writes a document themself, a signed note's files for every member) is installed with it
 # and is of the same build.
-VERSION = 'customer-2026-12-24'
+# customer-2026-12-25 (Dictation's safety features; ruling DA-10 to DA-15): Dictation's page says why a check or a
+# correction was not made, from the failure the server now keeps with a note in review, and offers no Discard while the
+# practice must keep all its records. A page of release 6.0 left open across this install would read that failure as a
+# note that could not be written again, so it is told to reload.
+VERSION = 'customer-2026-12-25'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 
