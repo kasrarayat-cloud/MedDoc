@@ -4795,7 +4795,8 @@ async function atPasskeys(have = [], asked = '') {
   const flow = await opened(signable());
   flow.mine = { passkeys: have, asked };
   const serve = respond;
-  respond = (url, init) => (url === '/api/dictation-passkeys' && init.method === 'GET' ? { status: 200, body: structuredClone(flow.mine) } : serve(url, init));
+  flow.read = () => ({ status: 200, body: structuredClone(flow.mine) });
+  respond = (url, init) => (url === '/api/dictation-passkeys' && init.method === 'GET' ? flow.read() : serve(url, init));
   flow.answer = (url, body) => {
     if (url.endsWith('/options')) return { status: 200, body: flow.mine.passkeys.length && !body.passkey ? { ask: 'get', options: TO_USE } : { ask: 'create', options: TO_MAKE } };
     flow.mine = { passkeys: [...flow.mine.passkeys, PHONE], asked: 'use' };
@@ -4817,6 +4818,11 @@ test('the name being typed is in its box on every screen that has one, until it 
   assert.equal(leaving(), '', 'not saved: the browser asks before the page is closed');
   await at('#new');
   assert.equal(box(flow), 'Dr Synthetic Signer');
+  // a dictation opened that another window has discarded takes nothing of it away
+  const serve = respond;
+  respond = (url, init) => (url === `/api/dictations/${OTHER_ID}` ? { status: 404, body: { error: 'not_found' } } : serve(url, init));
+  await at(`#d/${OTHER_ID}`);
+  assert.deepEqual([flow.one('h1').text, leaving()], ['Dictation removed', '']);
   await at(`#d/${DICTATION_ID}`);
   assert.equal(box(flow), 'Dr Synthetic Signer');
   // saved, and the screen left before the answer came
@@ -4898,18 +4904,19 @@ test('a passkey that was not made is said in words, what was typed stays, and th
   const ways = [['closed by the doctor', flow => flow.browser[0].end('NotAllowedError'), D.NOT_SET_UP_TEXT],
     ['one of this device is there', flow => flow.browser[0].end('InvalidStateError'), D.HAS_ONE_TEXT],
     ['refused by the server', flow => { flow.answer = () => ({ status: 409, body: { error: 'That is not your password.' } }); flow.browser[0].use(); }, 'That is not your password.'],
-    ['the line went', flow => { flow.answer = () => 'offline'; flow.browser[0].use(); }, /connection/]];
+    ['the line went', flow => { flow.answer = () => 'offline'; flow.browser[0].use(); }, D.UNANSWERED_TEXT],
+    ['the line stays away', flow => { flow.answer = flow.read = () => 'offline'; flow.browser[0].use(); }, /connection/]];
   for (const [name, end, words] of ways) {
     const flow = await atPasskeys();
     type(flow, 'passkeyPassword', 'synthetic-pass');
     press(flow, doing('add-passkey'));
     await settle(20);
-    const { answer } = flow;
+    const { answer, read } = flow;
     end(flow);
     await settle(20);
     (words instanceof RegExp ? assert.match : assert.equal)(flow.said('passkeysError'), words, name);
     assert.deepEqual([flow.one('#passkeyPassword').attrs.value, flow.all('.rows li').length], ['synthetic-pass', 0], name);
-    flow.answer = answer;
+    Object.assign(flow, { answer, read });
     press(flow, doing('add-passkey'));
     await settle(20);
     flow.browser[1].use();
@@ -4945,7 +4952,7 @@ test('after a refusal the screen shows the account\'s passkeys as they are now, 
   await settle(20);
   assert.deepEqual([sent().at(-1)[1].label, removed.all('.rows li').length, removed.said('passkeysError')], ['Home "2" <computer>', 1, '']);
   D.endAll('test');
-  // kept, its answer lost: it stands on the screen, and nothing says that it was not made
+  // kept, its answer lost: it stands on the screen, and the words send the doctor to the list
   const lost = await atPasskeys();
   const serve = lost.answer;
   lost.answer = (url, body) => (serve(url, body) && url.endsWith('/options') ? serve(url, body) : 'offline');
@@ -4953,7 +4960,7 @@ test('after a refusal the screen shows the account\'s passkeys as they are now, 
   await settle(20);
   lost.browser[0].use();
   await settle(20);
-  assert.deepEqual([textsOf(lost.all('.rows li')).length, lost.one('#passkeyPassword'), lost.said('passkeysError')], [1, null, '']);
+  assert.deepEqual([textsOf(lost.all('.rows li')).length, lost.one('#passkeyPassword'), lost.said('passkeysError')], [1, null, D.UNANSWERED_TEXT]);
   // a refusal that is one is said over the new drawing too, which another window made one longer
   lost.mine = { passkeys: [PHONE, { ...PHONE, label: 'Another window' }], asked: 'use' };
   lost.answer = () => ({ status: 429, body: { error: 'rate_limited' } });
@@ -4961,11 +4968,11 @@ test('after a refusal the screen shows the account\'s passkeys as they are now, 
   await settle(20);
   assert.deepEqual([lost.all('.rows li').length, /Too many requests/.test(lost.said('passkeysError'))], [2, true]);
   D.endAll('test');
-  // not kept, though the list reads otherwise: the passkey they have was used for it, and that is said
+  // not kept, though the list is longer than it was, for another window set one up meanwhile: the same words
   const unkept = await atPasskeys([PHONE], 'use');
   const ask = unkept.answer;
   unkept.answer = (url, body) => {
-    if (body.passkey) unkept.mine = { passkeys: [{ ...PHONE, used: 'Last used 14 Jan 2027, 11:42 AM PST' }], asked: 'use' };
+    if (body.passkey) unkept.mine = { passkeys: [{ ...PHONE, used: 'Last used 14 Jan 2027, 11:42 AM PST' }, { ...PHONE, label: 'Another window' }], asked: 'use' };
     return url.endsWith('/options') ? ask(url, body) : 'offline';
   };
   press(unkept, doing('add-passkey'));
@@ -4974,14 +4981,17 @@ test('after a refusal the screen shows the account\'s passkeys as they are now, 
   await settle(20);
   unkept.browser[1].use();
   await settle(20);
-  assert.deepEqual([unkept.browser.map(({ act }) => act), unkept.all('.rows li').length], [['get', 'create'], 1]);
+  assert.deepEqual([unkept.browser.map(({ act }) => act), unkept.all('.rows li').length, unkept.said('passkeysError')], [['get', 'create'], 2, D.UNANSWERED_TEXT]);
   assert.match(unkept.one('.rows li').text, /Last used 14 Jan 2027/);
-  assert.match(unkept.said('passkeysError'), /could not be reached/);
   D.endAll('test');
 });
 
 test('the screen left while a passkey is being set up and opened again shows what came of it', async () => {
-  for (const [last, made] of [['/options', 0], ['/dictation-passkeys', 1]]) {  // left before the browser asks; left while it is kept
+  const refusal = { status: 409, body: { error: 'That took too long. Try again.', details: { refusal: 'passkey_expired' } } };
+  for (const [last, made, how, words] of [['/options', 0, null, ''], ['/dictation-passkeys', 1, null, ''],  // left before the browser asks; left while it is kept
+    // refused or never answered once the browser has made one, that is said; before, nothing came of it
+    ['/options', 0, refusal, ''], ['/options', 0, 'offline', ''], ['/dictation-passkeys', 1, refusal, refusal.body.error],
+    ['/dictation-passkeys', 1, 'offline', D.UNANSWERED_TEXT]]) {
     const flow = await atPasskeys();
     const { answer } = flow;
     flow.answer = (url, body) => (url.endsWith(last) ? { hold: true } : answer(url, body));
@@ -4993,11 +5003,48 @@ test('the screen left while a passkey is being set up and opened again shows wha
     await at('#passkeys');
     press(flow, doing('add-passkey'));
     assert.deepEqual([flow.said('passkeysError'), flow.all('.rows li').length], [D.SETTING_UP_TEXT, 0]);
-    heldOut(url => url.endsWith(last)).release(answer(last, sent().at(-1)[1]));
+    heldOut(url => url.endsWith(last)).release(how ?? answer(last, sent().at(-1)[1]));
     await settle(20);
-    assert.deepEqual([flow.said('passkeysError'), flow.all('.rows li').length, flow.browser.length, D.page.out.size], ['', made, made, 0], last);
+    assert.deepEqual([flow.said('passkeysError'), flow.all('.rows li').length, flow.browser.length, D.page.out.size], [words, how ? 0 : made, made, 0], `${last} ${words}`);
     D.endAll('test');
   }
+  // it fails before the screen opened again is drawn: said once it is
+  const flow = await atPasskeys();
+  const { answer, read } = flow;
+  flow.answer = (url, body) => (url.endsWith('/options') ? answer(url, body) : { hold: true });
+  press(flow, doing('add-passkey'));
+  await settle(20);
+  flow.browser[0].use();
+  await settle(20);
+  await at('');
+  flow.read = () => ({ hold: true });
+  hash.value = '#passkeys';
+  D.route();
+  await settle(20);
+  heldOut((url, method) => method === 'POST').release(refusal);
+  await settle(20);
+  assert.equal(flow.one('#passkeysError'), null);
+  heldOut(url => url.endsWith('/dictation-passkeys')).release(read());
+  heldOut(url => url.endsWith('/dictation-passkeys')).release(read());
+  await settle(20);
+  assert.deepEqual([flow.said('passkeysError'), D.page.out.size], [refusal.body.error, 0]);
+  // left for the list before it fails, or while the passkeys are read again: the list says and shows nothing of it
+  for (const late of ['POST', 'GET']) {
+    Object.assign(flow, { answer, read, mine: { passkeys: [], asked: '' } });
+    await at('#passkeys');
+    press(flow, doing('add-passkey'));
+    await settle(20);
+    flow.answer = () => (late === 'POST' ? { hold: true } : refusal);
+    flow.read = () => ({ hold: true });
+    flow.browser.at(-1).use();
+    await settle(20);
+    await at('');
+    flow.mine = { passkeys: [PHONE], asked: 'use' };
+    heldOut((url, method) => method === late && url.endsWith('/dictation-passkeys')).release(late === 'POST' ? refusal : read());
+    await settle(20);
+    assert.deepEqual([D.page.screen, flow.said('listError'), flow.one('#passkeysTitle'), D.page.out.size], ['list', '', null, 0], late);
+  }
+  D.endAll('test');
 });
 
 test('the browser\'s question ends with its screen, and with the sign-out warning; it is never asked over another box', async () => {

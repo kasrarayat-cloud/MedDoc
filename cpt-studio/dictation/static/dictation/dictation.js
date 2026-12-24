@@ -1568,6 +1568,7 @@ const PASSKEY_LOST_TEXT = 'If you lose a device, ask CPT Studio to remove your p
 const PASSKEY_DONE_TEXT = 'Your passkey is set up. Every signature asks for it now.';
 const SETTING_UP_TEXT = 'Your passkey is being set up. Answer your browser\'s question.';
 const NOT_SET_UP_TEXT = 'Your browser did not finish, so no passkey was set up. Try again.';
+const UNANSWERED_TEXT = 'The server did not answer. If your new passkey is in the list, it is set up. If not, set it up again.';
 const NOT_USED_TEXT = 'Your passkey was not used, so nothing was signed. Press Sign to try again. If this computer has none of your passkeys, open “Your passkeys” below.';
 const HAS_ONE_TEXT = 'This device already holds a passkey of yours.';
 const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in desktop Chrome or Edge.';
@@ -2166,7 +2167,8 @@ function dropPlayer() {
 
 // Every end of the wipe list: the take ends at once, nothing more is sent, every buffer is zeroed, the microphone and
 // any playback released, the screen and its typed text cleared. A dictation gone ends its screen with `pauses` false:
-// another dictation's pause still sending is not its to end (PA-4; dictationGone ends that dictation's own).
+// another dictation's pause still sending is not its to end (PA-4; dictationGone ends that dictation's own), nor is the
+// name the doctor is typing, which is no dictation's.
 function endAll(reason, { pauses = true } = {}) {
   stopPolling();
   holdPings(false);
@@ -2176,13 +2178,14 @@ function endAll(reason, { pauses = true } = {}) {
     for (const recorder of page.pauses) recorder.end(reason);
     page.pauses.clear();
     page.aside.clear();
+    page.typedName = undefined;
   }
   page.form = null;
   closeActs();
   dropPlayer();
   page.dictation = null;
   page.words = [];
-  Object.assign(page, { editing: null, rewriting: '', typed: {}, typedName: undefined, said: '' });
+  Object.assign(page, { editing: null, rewriting: '', typed: {}, said: '' });
   clearTyped();
   draw('');
   for (const dialog of $$('dialog')) if (dialog.open) dialog.close();
@@ -3660,18 +3663,7 @@ async function approved(id, drawn, asks) {
 
 function drawPasskeys(mine, options) {
   page.passkeys = JSON.stringify(mine);
-  page.said = '';
   draw(passkeysView(mine, options));
-}
-
-// After a refusal the account's passkeys may not be those on the screen: CPT Studio removed them, another window set one
-// up, or the answer that kept one was lost. Then the screen is drawn as they are now; whether there is one more.
-async function passkeysAgain(nav) {
-  const mine = page.nav === nav ? await api(PASSKEYS_URL).catch(() => null) : null;
-  if (!mine || page.nav !== nav || JSON.stringify(mine) === page.passkeys) return false;
-  const had = items(JSON.parse(page.passkeys).passkeys).length;
-  drawPasskeys(mine, { name: $('#passkeyName')?.value });
-  return items(mine.passkeys).length > had;
 }
 
 async function showPasskeys() {
@@ -3696,6 +3688,7 @@ async function addPasskey() {
   const { nav } = page;
   const label = text($('#passkeyName')?.value);
   const post = (path, json) => api(`${PASSKEYS_URL}${path}`, { method: 'POST', json });
+  let made = null;
   say('');
   announce(SETTING_UP_TEXT);
   page.out.set(PASSKEYS_PATH, SETTING_UP_TEXT);
@@ -3704,21 +3697,32 @@ async function addPasskey() {
     if (next.ask === 'get') {
       next = await post('/options', { password: null, passkey: await askBrowser('get', next.options, nav, NOT_SET_UP_TEXT) });
     }
-    const mine = await post('', { credential: await askBrowser('create', next.options, nav, NOT_SET_UP_TEXT), label });
-    if (page.nav !== nav) return;
+    made = await askBrowser('create', next.options, nav, NOT_SET_UP_TEXT);
+    const mine = await post('', { credential: made, label });
+    if (page.nav !== nav) return await sayPasskeys('');
+    page.said = '';
     drawPasskeys(mine, { done: true });
     announce(PASSKEY_DONE_TEXT);
   } catch (error) {
     if (error.status === 401 || error.status === 404) return;
-    const kept = await passkeysAgain(nav);
-    if (page.nav === nav && !(kept && outcomeUnknown(error))) say(error.message);
+    // the screen left before the browser made one: nothing came of it, and nothing is said
+    const words = page.nav === nav || made ? error.message : '';
+    await sayPasskeys(made && outcomeUnknown(error) ? UNANSWERED_TEXT : words);
   } finally {
     page.out.delete(PASSKEYS_PATH);
-    if (page.nav !== nav && page.screen === 'passkeys') {  // left and opened again meanwhile: it shows what came of this
-      say('');
-      passkeysAgain(page.nav);
-    }
   }
+}
+
+// What came of setting one up, on its screen or the same one opened again since, said over the passkeys as they are now:
+// CPT Studio may have removed those on the screen, another window set one up, or the answer that kept the new one was lost,
+// and then the list alone tells.
+async function sayPasskeys(words) {
+  const { nav } = page;
+  if (page.screen !== 'passkeys') return;
+  const mine = await api(PASSKEYS_URL).catch(() => null);
+  if (page.nav !== nav) return;
+  if (mine && JSON.stringify(mine) !== page.passkeys) drawPasskeys(mine, { name: $('#passkeyName')?.value });
+  say(!mine && words === UNANSWERED_TEXT ? OFFLINE_TEXT : words);
 }
 
 // "Try again" of a transcription that failed (FAIL-5; SPEC 3.4: busy is offered as Try again, a new run): lane A's
@@ -4042,7 +4046,7 @@ if (typeof module === 'object' && module.exports) {
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,
     passkeysView, addPasskey, forBrowser, forServer, PASSKEY_DONE_TEXT, SETTING_UP_TEXT, NOT_SET_UP_TEXT, NOT_USED_TEXT,
-    HAS_ONE_TEXT, NO_PASSKEYS_TEXT,
+    HAS_ONE_TEXT, NO_PASSKEYS_TEXT, UNANSWERED_TEXT,
     CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, CORRECT_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
   };
 }
