@@ -17,6 +17,7 @@ from django.http import JsonResponse
 from studio import api as house_api
 from studio import audit, security_events, sessions
 from studio import second_factor as factor
+from studio.operator import is_operator
 from studio.views import password_refusal
 
 from . import passkeys as rules
@@ -29,6 +30,7 @@ LABEL = 'Passkey'  # when none is typed
 
 SHAPE = 'The request could not be read. Reload the page and try again.'
 PASSWORD = 'Type your password to set up your first passkey.'
+OPERATORS = '.signing'  # an operator's tries here are counted apart (options)
 KNOWN = 'That passkey is already set up.'
 FULL = f'An account can have {MOST} passkeys at most. Ask CPT Studio to remove the ones you have.'
 
@@ -45,9 +47,11 @@ def counted(request):
 
 
 def _payload(request, **kinds):
-    """The request's JSON object holding exactly ``kinds``' keys, each of one of its types; 400 otherwise."""
+    """The request's JSON object holding exactly ``kinds``' keys, each of one of its types and no text that nothing can
+    store or hash; 400 otherwise."""
     data = house_api._payload(request)
-    if set(data) != set(kinds) or any(type(data[key]) not in kind for key, kind in kinds.items()):
+    if (set(data) != set(kinds) or any(type(data[key]) not in kind for key, kind in kinds.items())
+            or any(isinstance(value, str) and house_api.UNSTORABLE.search(value) for value in data.values())):
         raise house_api.ApiError(400, SHAPE)
     return data
 
@@ -113,7 +117,10 @@ def options(request):
         if have >= MOST:
             raise rules.Refused(FULL, 'passkeys_full')
         if not have:
-            refusal = PASSWORD if data['password'] is None else password_refusal(user, data['password'])
+            # an operator changes this password on the console alone (studio.views.account_security), whose own count of
+            # wrong ones nothing typed on the doctors' host may spend
+            refusal = PASSWORD if data['password'] is None else password_refusal(
+                user, data['password'], OPERATORS if is_operator(user) else '')
             if refusal:
                 raise rules.Refused(refusal, 'password')
         elif data['passkey'] is None:

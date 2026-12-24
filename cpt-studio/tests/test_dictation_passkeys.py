@@ -13,11 +13,12 @@ from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from dictation import export, owed, passkeys, printzone, views_passkeys
+from dictation import export, owed, passkeys, printzone, views_note, views_passkeys
 from dictation import models as dm
 from studio import models as house
 from studio import second_factor
-from studio.views import WRONG_CURRENT
+from studio import views as house_views
+from studio.views import TOO_MANY_WRONG, WRONG_CURRENT, password_refusal
 from tests import dictation_agent_support as a
 from tests import dictation_support as ds
 from tests.test_admin_console import AdminCase, page
@@ -125,12 +126,34 @@ class SettingOneUpTests(PasskeyCase):
 
     def test_what_the_page_cannot_have_sent_is_refused(self):
         for body in ({}, {'password': PASSWORD}, {'password': 1, 'passkey': None}, {'password': None, 'passkey': 'x'},
-                     {'password': PASSWORD, 'passkey': None, 'more': 1}):
+                     {'password': PASSWORD, 'passkey': None, 'more': 1}, {'password': '\ud800', 'passkey': None}):
             self.assertEqual(self.send(f'{URL}/options', body).status_code, 400, body)
         for body in ({}, {'credential': 'x', 'label': ''}, {'credential': {}, 'label': None}, {'credential': {}},
-                     {'credential': {}, 'label': 'a\x00b'}):
+                     {'credential': {}, 'label': 'a\x00b'}, {'credential': {}, 'label': 'a\ud800'},
+                     {'credential': {}, 'label': 'a\x07b'}):
             self.assertEqual(self.send(URL, body).status_code, 400, body)
         self.assertFalse(self.rows().exists())
+
+    def test_what_a_device_says_of_how_it_is_reached_is_kept_as_far_as_it_is_known(self):
+        made = device().register(self.options(PASSWORD).json()['options'])
+        made['response']['transports'] = [{}, ['usb'], 'internal', 'by post', 7]
+        self.assertEqual(self.add(made).status_code, 200)
+        self.assertEqual(self.rows().get().transports, ['internal'])
+
+    def test_wrong_passwords_typed_here_are_counted_with_the_account_pages_but_an_operators_apart(self):
+        def wrong_ones():
+            for _ in range(settings.SIGNIN_USER_DELAY_AFTER):
+                self.assertIn(WRONG_CURRENT, self.options('wrong-password-123').json()['error'])
+            answer = self.options(PASSWORD)
+            self.assert_refused(answer, 'password')
+            self.assertIn(TOO_MANY_WRONG[:24], answer.json()['error'])
+        wrong_ones()
+        self.assertIn(TOO_MANY_WRONG[:24], password_refusal(self.user, PASSWORD))
+        house.RateWindow.objects.all().delete()
+        operator.grant(self.user)
+        wrong_ones()
+        with mock.patch.object(house_views, 'ACCOUNT_CHECKS_LIMIT', settings.SIGNIN_USER_DELAY_AFTER):
+            self.assertEqual(password_refusal(self.user, PASSWORD), '', 'the console still takes the right one')
 
     def test_one_asked_for_on_the_password_alone_is_never_the_second(self):
         """Two windows of the same sign-in, or somebody at the open computer who knows the password: the first set up
@@ -346,10 +369,11 @@ class SigningWithOneTests(PasskeyCase):
 
     def test_one_removed_since_signs_nothing(self):
         dictation = self.in_review()
+        shown = self.shown(dictation)
         made = self.phone.assertion(self.challenge(dictation))
         self.rows().update(removed_at=timezone.now())
-        self.assert_refused(self.signs(dictation, made), 'passkey_not_verified')
-        self.assert_refused(self.asks(dictation), 'passkey_gone')
+        self.assert_refused(self.signs(dictation, made, shown), 'passkey_not_verified')
+        self.assert_refused(self.asks(dictation, shown), 'open')
         added(self.user)  # another stands: the removed one's answer is no answer of it
         made = self.phone.assertion(self.challenge(dictation))
         self.assert_refused(self.signs(dictation, made), 'passkey_not_verified')
@@ -357,16 +381,35 @@ class SigningWithOneTests(PasskeyCase):
 
     def test_one_removed_between_its_check_and_the_signature_signs_nothing(self):
         dictation = self.in_review()
-        checked = passkeys.signed_with
+        shown = self.shown(dictation)
+        for module, name, why in ((passkeys, 'signed_with', 'open'), (views_note, '_ready', 'passkey_gone')):
+            with self.subTest(name):
+                self.rows().update(removed_at=None)
+                step = getattr(module, name)
 
-        def then_removed(*given):
-            key = checked(*given)
-            self.rows().update(removed_at=timezone.now())
-            return key
-        made = self.phone.assertion(self.challenge(dictation))
-        with mock.patch.object(passkeys, 'signed_with', then_removed):
-            self.assert_refused(self.signs(dictation, made), 'passkey_gone')
+                def then_removed(*given):
+                    done = step(*given)
+                    self.rows().update(removed_at=timezone.now())
+                    return done
+                made = self.phone.assertion(self.challenge(dictation, shown))
+                with mock.patch.object(module, name, then_removed):
+                    self.assert_refused(self.signs(dictation, made, shown), why)
         self.assert_nothing_signed(dictation)
+
+    def test_who_has_had_one_sets_up_the_next_before_signing(self):
+        """A lost device: CPT Studio removes its passkey, and the session left open beside it still signs nothing."""
+        dictation = self.in_review()
+        shown = self.shown(dictation)
+        self.rows().update(removed_at=timezone.now())
+        self.assertEqual(self.client.get(URL).json(), {'passkeys': [], 'asked': 'set_up'})
+        review = self.review(dictation)
+        self.assertEqual((review['passkey'], review['open'], review['can_sign']), ('set_up', {'passkey': ['set_up']}, False))
+        self.assert_refused(self.signs(dictation, None, shown), 'open')
+        self.assert_nothing_signed(dictation)
+        phone = device()
+        self.assertEqual(self.add(phone.register(self.options(PASSWORD).json()['options'])).json()['asked'], 'use')
+        self.assertEqual(self.signs(dictation, phone.assertion(self.challenge(dictation))).status_code, 200)
+        self.assertEqual(dm.NoteSignature.objects.get().passkey.credential_id, phone.id)
 
     def test_a_key_of_the_console_is_no_passkey_of_the_doctors(self):
         self.rows().delete()
@@ -376,6 +419,7 @@ class SigningWithOneTests(PasskeyCase):
         dictation = self.in_review()
         self.assertEqual((self.client.get(URL).json(), self.review(dictation)['passkey']),
                          ({'passkeys': [], 'asked': ''}, ''))
+        self.assert_refused(self.asks(dictation), 'passkey_gone')
         added(self.user)
         self.assert_refused(self.signs(dictation, console.assertion(self.challenge(dictation), origin=ORIGIN,
                                                                     rp_id='cpt.quillmd.com')), 'passkey_not_verified')
@@ -440,6 +484,7 @@ class RemovedOnTheConsoleTests(AdminCase):
         self.assertEqual([(row.removed_at is not None, row.removed_reason) for row in rows],
                          [(True, 'removed on the console')] * 2)
         self.assertEqual((console.removed_at, colleague.removed_at), (None, None))
+        self.assertEqual((passkeys.asked(self.reviewer), passkeys.asked(self.owner)), ('set_up', 'use'))
         event = house.SecurityEvent.objects.get(event='passkey.removed')
         self.assertEqual((event.subject_id, event.actor_id, event.data), (self.reviewer.pk, self.operator_user.pk, {'keys': 2}))
         [row] = house.AuditEvent.objects.filter(event='operator.passkeys_removed')
@@ -468,3 +513,4 @@ class ResetOnTheServerTests(TestCase):
         added(user)
         second_factor.reset(user, 'Synthetic Admin')
         self.assertFalse(passkeys.keys(user).exists())
+        self.assertEqual(passkeys.asked(user), 'set_up')

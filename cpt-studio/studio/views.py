@@ -279,22 +279,24 @@ def _wrong_passwords(user):
     return rate.count(ACCOUNT_SCOPE, user.pk, since=since)
 
 
-def password_refusal(user, typed) -> str:
+def password_refusal(user, typed, apart='') -> str:
     """Why ``typed`` is not taken as ``user``'s current password, '' when it is. The place among the window's
     SIGNIN_USER_DELAY_AFTER wrong current passwords is taken before any hashing, in one atomic hit (throttle.reserve),
     so guesses sent in parallel from one session never get more checks than that (refutation r2, finding 10); a right
     current password gives its place back. Every one that comes as far as the hasher also takes a place among the
     account's ACCOUNT_CHECKS_LIMIT checks of the window, in the same way, and keeps it whatever comes of it, so once they
     are used up it is refused before any hashing, and one member of any role cannot keep the web workers hashing
-    (refutation of the integrated release, avail-1). One refused before the hasher takes none."""
-    if not throttle.reserve(ACCOUNT_SCOPE, user.pk, settings.SIGNIN_USER_DELAY_AFTER):
+    (refutation of the integrated release, avail-1). One refused before the hasher takes none. ``apart`` names a page
+    whose places are counted by themselves, so what is typed there takes none of the account page's."""
+    wrong, checks = ACCOUNT_SCOPE + apart, ACCOUNT_CHECKS_SCOPE + apart
+    if not throttle.reserve(wrong, user.pk, settings.SIGNIN_USER_DELAY_AFTER):
         return TOO_MANY_WRONG.format(wait=throttle.wait_words(settings.SIGNIN_WINDOW_SECONDS))
-    if not throttle.reserve(ACCOUNT_CHECKS_SCOPE, user.pk, ACCOUNT_CHECKS_LIMIT):
-        throttle.give_back(ACCOUNT_SCOPE, user.pk)  # refused before the hasher: no wrong password to count
+    if not throttle.reserve(checks, user.pk, ACCOUNT_CHECKS_LIMIT):
+        throttle.give_back(wrong, user.pk)  # refused before the hasher: no wrong password to count
         return TOO_MANY_CHECKS.format(wait=throttle.wait_words(settings.SIGNIN_WINDOW_SECONDS))
     if not user.check_password(typed):
         return WRONG_CURRENT  # its place stays: it is this wrong password's count
-    throttle.give_back(ACCOUNT_SCOPE, user.pk)
+    throttle.give_back(wrong, user.pk)
     return ''
 
 

@@ -383,7 +383,8 @@ def _client_data(data):
 
 def _response(request, user, raw, purpose, bound):
     """(the key's response, the challenge it must have signed), the challenge used up whatever the response is: the
-    session's before the response is read, a ``bound`` one as soon as the response has named it."""
+    session's before the response is read, a ``bound`` one as soon as a response made in no other page's frame has named
+    it."""
     challenge = None if bound else _take_challenge(request, user, purpose)
     data = parse_response(raw)
     client = _client_data(data)
@@ -468,7 +469,8 @@ def checked_registration(request, user, raw, label, purpose, party=None, bound='
     if len(credential_id) > SecondFactorCredential._meta.get_field('credential_id').max_length:
         raise Refused(NOT_VERIFIED)
     transports = data['response'].get('transports')
-    transports = [item for item in transports if item in TRANSPORTS][:8] if isinstance(transports, list) else []
+    transports = [item for item in transports if isinstance(item, str) and item in TRANSPORTS][:8] if isinstance(
+        transports, list) else []
     return {'label': label, 'credential_id': credential_id, 'public_key': verified.credential_public_key,
             'sign_count': verified.sign_count, 'transports': transports, 'aaguid': str(verified.aaguid or '')[:36]}
 

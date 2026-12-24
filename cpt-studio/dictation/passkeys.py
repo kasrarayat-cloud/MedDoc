@@ -6,7 +6,8 @@ nothing, and no key of the console signs here. It is kept in studio's one table 
 checks the person too, by a fingerprint, a face or a PIN, so a session or a computer left open signs nothing.
 
 A signature asks for one (asked) once real patients are allowed, always; before that, from the day the doctor has set
-one up. Its challenge is bound to the very drawing it signs, so what a passkey approved signs that note and no other.
+one up, and still when CPT Studio removed it. Its challenge is bound to the very drawing it signs, so what a passkey
+approved signs that note and no other.
 
 The routes are views_passkeys' (setting one up) and views_note's (signing). Nobody removes one here: CPT Studio's console
 removes a person's passkeys when a device is lost (studio.console), and the next is set up with the password.
@@ -54,10 +55,13 @@ def held(users) -> dict:
 
 
 def asked(user) -> str:
-    """What a signature asks of ``user``: to USE a passkey, to SET_UP one first, or '' for neither."""
-    if keys(user).exists():
+    """What a signature asks of ``user``: to USE a passkey, to SET_UP one first, or '' for neither. Who has had one is
+    asked for the next: the removal of a lost device's never lets a session left open sign without any."""
+    removed = list(factor.SecondFactorCredential.objects.filter(user=user, rp_id=party().rp_id)
+                   .values_list('removed_at', flat=True))
+    if None in removed:
         return USE
-    return '' if settings.SYNTHETIC_ONLY else SET_UP
+    return SET_UP if removed or not settings.SYNTHETIC_ONLY else ''
 
 
 @contextmanager
@@ -84,7 +88,8 @@ def to_sign(request, dictation, shown) -> dict:
 
 def signed_with(request, dictation, shown):
     """The doctor's passkey that approved this very drawing, or Refused; None where the page sent none, which the signing
-    transaction judges (still_stands). Outside any transaction: whatever comes of it, the answer has served once."""
+    transaction judges (still_stands). Outside any transaction: an answer refused after its challenge was found has
+    served once all the same."""
     if shown['passkey'] is None:
         return None
     with worded():
