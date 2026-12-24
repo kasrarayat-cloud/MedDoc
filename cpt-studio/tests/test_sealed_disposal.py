@@ -113,6 +113,18 @@ class KeyDestroyedTests(SealedPracticeCase, TestCase):
         self.assertAlive(self.other_ws)
         self.assertTrue(storage.read_own_original(self.other_ws.pk, theirs).startswith(b'%PDF-'))
 
+    def test_nothing_of_a_disposal_needs_the_sites_key(self):
+        """It opens no file, so the installer gives it none; and a site that lost its key can still destroy what is left."""
+        self.seed()
+        self.kek(None)
+        output, error = self.carry_out(self.close_and_plan())
+        self.assertIsNone(error, output)
+        completed = self.last()
+        self.assertEqual((completed.stage, completed.counts['file_key'], completed.files['remaining']),
+                         (Event.COMPLETED, 'destroyed', 0))
+        self.assertEqual(bytes(self.key().wrapped_key), bytes(60))
+        self.assertFalse(storage.workspace_folder(self.ws.pk).exists())
+
     def test_a_documents_disposal_leaves_the_key_to_the_practices_other_files(self):
         self.seed()
         plan = self.plan_document(self.a_note)
