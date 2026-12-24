@@ -38,6 +38,7 @@ urlpatterns = [
     path('api/dictations/<uuid:dictation_id>/choose-type', _api(views.choose_type, 'POST')),
     path('api/dictations/<uuid:dictation_id>/note', _api(views_note.note_edit, 'POST')),
     path('api/dictations/<uuid:dictation_id>/write-again', _api(views_note.write_again, 'POST')),
+    path('api/dictations/<uuid:dictation_id>/by-hand', _api(views_note.by_hand, 'POST')),
     path('api/dictations/<uuid:dictation_id>/check-again', _api(views_note.check_again, 'POST')),
     path('api/dictations/<uuid:dictation_id>/sign', _api(views_note.sign, 'POST')),
     path('api/dictations/<uuid:dictation_id>/files/pdf', _api(views.file_pdf, 'GET', contract=False)),

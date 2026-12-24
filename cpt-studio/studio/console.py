@@ -241,6 +241,7 @@ EVENT_LABELS = {
     'dictation.check_asked': 'Dictated note: another check asked for',
     'dictation.reconciled': 'Dictation send of unknown outcome settled by an operator',
     'dictation.write_again': 'Dictated note written again',
+    'dictation.by_hand': 'Dictated note: the doctor writes it, from their own words',
     'dictation.transcribe_again': 'Dictation sent to be transcribed again',
     'dictation.coding_waits': 'Dictated note signed; its coding waits for uploads to start again',
     # D584: a signed note whose doctor may no longer dictate waits, in a practice with no active owner to request it

@@ -28,6 +28,7 @@ DICTATION_PATHS = ('/dictation/', '/api/dictations', f'/api/dictations/{UUID}', 
                    f'/api/dictations/{UUID}/transcribe-again',
                    f'/api/dictations/{UUID}/note', f'/api/dictations/{UUID}/write-again', f'/api/dictations/{UUID}/sign',
                    f'/api/dictations/{UUID}/check-again',  # the agents' version (D1304)
+                   f'/api/dictations/{UUID}/by-hand',  # the doctor writes it themself
                    f'/api/dictations/{UUID}/choose-type',  # lane B's B2: Auto mode's "Choose the note type"
                    f'/api/dictations/{UUID}/files/pdf', f'/api/dictations/{UUID}/files/docx',
                    f'/api/dictations/{UUID}/discard', '/api/dictation-print-name')
@@ -111,6 +112,7 @@ class RouteWordTests(unittest.TestCase):
                                  'write-again', 'sign', 'files', 'pdf', 'docx', 'discard', 'dictation-print-name',
                                  'transcribe-again',  # the review repair's FAIL-5
                                  'check-again',  # the agents' version (D1304)
+                                 'by-hand',  # the doctor writes it themself
                                  'choose-type'})  # lane B's B2 (D777): Auto mode's "Choose the note type"
         self.assertLessEqual(words, set(install.ROUTE_WORDS))
         self.assertNotIn('dictation-settings', install.ROUTE_WORDS)  # revision 5: no settings route (V1-D-3)

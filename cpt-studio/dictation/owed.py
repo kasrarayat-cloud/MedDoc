@@ -15,7 +15,6 @@ OWED = (
     'dictation_export, the leaving practice\'s export (V1-D-10)',
     'the key per recording, which makes a deletion a cryptographic erase (V1-D-11)',
     'the accuracy harness and its re-run on the pinned model (DS-33)',
-    'the typed note, the fallback when the note writer cannot write the note (V1-D-9)',
     'the practice members\' downloads of signed files (D452, V1-D-15)',
     'Zero Retention Mode, with enable_logging=false on every speech send (SPEC 6.7 item 3)',
     'a fresh second factor at signing (V1-D-11)',

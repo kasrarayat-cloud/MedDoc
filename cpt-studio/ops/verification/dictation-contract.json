@@ -44,7 +44,7 @@
     "note_section": {"keys": {"id": "string", "title": "string", "heading": "string", "as": {"enum": ["text", "list", "table"]}, "columns": {"items": "string"}, "rows": {"items": {"ref": "note_row"}}, "lines": {"items": {"ref": "note_line"}}}},
     "note": {"keys": {"title": "string", "sections": {"items": {"ref": "note_section"}}}},
     "finding": {"keys": {"id": "string", "kind": {"enum": ["changed", "added", "missing", "misplaced", "unclear"]}, "line": "string", "section": "string", "after": "string", "said": {"items": "string"}, "note": "string", "do": {"enum": ["", "replace", "remove", "add", "move"]}, "fix": "any", "answered": {"enum": ["", "used", "kept", "edited"]}, "earlier": "boolean"}},
-    "review": {"keys": {"schema": {"enum": ["dictation-review@1"]}, "dictation": "string", "signed": "boolean", "draft": "integer", "revision": "integer", "type": {"ref": "note_type"}, "print_name": "string", "clinician": "string", "fields": {"items": {"ref": "note_field"}}, "note": {"ref": "note"}, "not_said": {"items": "string"}, "changed": {"nullable": true, "keys": {"asked": "string", "title": "boolean", "lines": {"items": "string"}, "gone": {"items": "string"}, "moved": "boolean"}}, "asked": "string", "check": {"keys": {"state": {"enum": ["", "done", "failed"]}, "compared": "boolean", "findings": {"items": {"ref": "finding"}}}}, "open": {"map": "any"}, "can_sign": "boolean", "shown_sha256": "string"}},
+    "review": {"keys": {"schema": {"enum": ["dictation-review@1"]}, "dictation": "string", "signed": "boolean", "draft": "integer", "revision": "integer", "type": {"ref": "note_type"}, "print_name": "string", "clinician": "string", "fields": {"items": {"ref": "note_field"}}, "note": {"ref": "note"}, "by_hand": "boolean", "not_said": {"items": "string"}, "changed": {"nullable": true, "keys": {"asked": "string", "title": "boolean", "lines": {"items": "string"}, "gone": {"items": "string"}, "moved": "boolean"}}, "asked": "string", "check": {"keys": {"state": {"enum": ["", "done", "failed"]}, "compared": "boolean", "findings": {"items": {"ref": "finding"}}}}, "open": {"map": "any"}, "can_sign": "boolean", "shown_sha256": "string"}},
     "review_signed": {"keys": {"schema": {"enum": ["dictation-review@1"]}, "dictation": "string", "signed": "boolean", "signature": "string", "type": {"keys": {"id": "string", "name": "string", "kind": {"enum": ["visit", "procedure", "report", "letter", "schedule"]}, "coded": "boolean"}}}},
     "note_file": {"keys": {"id": "string", "fmt": {"enum": ["pdf", "docx"]}, "sha256": "string", "size": "integer"}}
   },
@@ -206,6 +206,13 @@
       "writes": "the type stored, one DictationJob write_note (queued), Dictation state writing, AuditEvent dictation.write_again {dictation, job, template, version, same_template, draft}. The draft in force stays until the new one is kept, which replaces it (never deleted); when none could be made the dictation is in review again with it, its type restored and failure_kind set"
     },
     {
+      "name": "by_hand", "method": "POST", "path": "/api/dictations/<id>/by-hand", "view": "dictation.views_note.by_hand", "owner": "N", "contract": true,
+      "request": {"content_type": "application/json", "keys": {"template": "string: the id of the type the doctor writes it as: the one it has, or another of the library", "draft": "integer or null: review.draft of the detail the page drew, null where it has no review", "revision": "integer or null: review.revision, null with a null draft"}},
+      "answer": {"status": [200], "keys": {"dictation": "string", "state": {"ref": "state"}, "draft": "integer"}},
+      "refused": "400 with the shape sentence for any other body; 409 {error, details: {refusal}}, writing nothing: state, transcript, draft, changed, template, writing; never for a limit reached or a send whose outcome is not known, for it sends nothing",
+      "writes": "the type stored, one NoteDraft of the doctor's confirmed words (every one of them, a line for each sentence; review.by_hand true, not checked), the draft in force replaced, a doubt still open about what was said carried along, Dictation state review (from review, failed or choosing), AuditEvent dictation.by_hand {dictation, draft, template, version, same_template, replaced}"
+    },
+    {
       "name": "check_again", "method": "POST", "path": "/api/dictations/<id>/check-again", "view": "dictation.views_note.check_again", "owner": "N", "contract": true,
       "request": {"content_type": "application/json", "keys": {"draft": "integer: review.draft of the detail the page drew"}},
       "answer": {"status": [200], "keys": {"dictation": "string", "draft": "integer", "state": {"ref": "state"}, "job": "integer"}},
@@ -335,7 +342,7 @@
     "dictation.speech_sending": {"writer": "W"}, "dictation.speech_finished": {"writer": "W"},
     "dictation.type_heard": {"writer": "T"}, "dictation.note_counting": {"writer": "T"}, "dictation.note_count_failed": {"writer": "T"},
     "dictation.note_sending": {"writer": "T"}, "dictation.note_finished": {"writer": "T"}, "dictation.note_drafted": {"writer": "T"}, "dictation.note_checked": {"writer": "T"},
-    "dictation.note_edited": {"writer": "N"}, "dictation.check_asked": {"writer": "N"}, "dictation.write_again": {"writer": "N"}, "dictation.signed": {"writer": "N"}, "dictation.handed_off": {"writer": "N"},
+    "dictation.note_edited": {"writer": "N"}, "dictation.check_asked": {"writer": "N"}, "dictation.write_again": {"writer": "N"}, "dictation.by_hand": {"writer": "N"}, "dictation.signed": {"writer": "N"}, "dictation.handed_off": {"writer": "N"},
     "dictation.coding_waits": {"writer": "N"}, "dictation.coding_no_owner": {"writer": "R", "data": ["dictation", "signature"]},
     "dictation.expired": {"writer": "F2"}, "dictation.audio_deleted": {"writer": "F2"}, "dictation.vendor_copy_deleted": {"writer": "W"}
   },

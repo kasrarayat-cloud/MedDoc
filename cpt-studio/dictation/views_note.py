@@ -9,6 +9,8 @@ row), locks it, and answers ids, states, counts and sha256 values only (DS-D-41)
                                         the correcting agent makes. Against another draft or revision: 409, nothing kept
     write-again  {template, draft, revision}  a new note, as the same type of document or another; the one the page
                                         drew (null, null for none) stays until there is a new one
+    by-hand      {template, draft, revision}  the doctor's confirmed words themselves as the document, which they go on
+                                        with: no agent and no send, so nothing that stops the writer stops the doctor
     check-again  {draft}                the check made once more
     sign         {draft, revision, shown_sha256}  signs exactly the note the page drew, prints both files and hands the
                                         text on to coding, all in one transaction or nothing
@@ -67,7 +69,7 @@ TOO_LONG = ('This document would print on more than 30 pages, the most one can p
 ACTS = {'title': ({'text'},), 'heading': ({'section', 'text'},), 'columns': ({'section', 'cells'},),
         'line': ({'id', 'text'}, {'id', 'cells'}),
         'remove': ({'id'},), 'add': ({'section', 'text'}, {'section', 'text', 'after'}, {'section', 'cells'},
-                                     {'section', 'cells', 'after'}),
+                                     {'section', 'cells', 'after'}), 'part': ({'id', 'text'},),
         'finding': ({'id', 'as'},), 'compared': (set(),), 'field': ({'field', 'value'},), 'ask': ({'text'},)}
 EDITS = ('title', 'heading', 'columns', 'line')  # each may also name the `finding` it was opened from, which it answers
 
@@ -142,13 +144,18 @@ def _waits(dictation):
         raise _refused(NOT_NOW, 'state')
 
 
-def _may_send(dictation):
-    """Nothing of ``dictation`` is under way and no send of it waits for an operator (DS-D-12); 409 otherwise."""
+def _idle(dictation):
+    """Nothing of ``dictation`` is under way; 409 otherwise."""
     if (dm.DictationJob.objects.filter(dictation_id=dictation.pk, state__in=(
             dm.DictationJob.QUEUED, dm.DictationJob.RUNNING)).exists()
             or dm.DictationRun.objects.filter(dictation_id=dictation.pk, state__in=(
                 dm.DictationRun.RESERVED, dm.DictationRun.SENDING)).exists()):
         raise _refused(WRITING, 'writing')
+
+
+def _may_send(dictation):
+    """Nothing of ``dictation`` is under way and no send of it waits for an operator (DS-D-12); 409 otherwise."""
+    _idle(dictation)
     if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
                                       reconciled_at__isnull=True).exists():
         raise _refused(OPERATOR, 'unknown_run')
@@ -209,36 +216,73 @@ def check_again(request, dictation_id):
                          'job': job.pk})
 
 
+def _anew(request, dictation_id, route) -> dict:
+    """What the page asks of a document made anew, {template, draft, revision}: read before the dictation is locked."""
+    _probed(request, dictation_id, route)
+    none = type(None)
+    data = _payload(request, template=str, draft=(int, none), revision=(int, none))
+    if (data['draft'] is None) != (data['revision'] is None):
+        raise house_api.ApiError(400, SHAPE)
+    return data
+
+
+def _made_anew(request, dictation_id, data, ready, *states):
+    """(the dictation, locked, with its type now ``data``'s: the one it has or another of the library; that type; whether it
+    had it; the doctor's confirmed words; the note the page drew, or None); 409 where none can be made now: only in review,
+    failed or one of ``states``, and once it is ``ready`` (_idle or _may_send)."""
+    dictation = _own(request, dictation_id)
+    if dictation.state not in (dm.Dictation.REVIEW, dm.Dictation.FAILED, *states):
+        raise _refused(NOT_NOW, 'state')
+    transcript = dm.TranscriptVersion.objects.filter(dictation_id=dictation.pk, kind=dm.TranscriptVersion.DOCTOR
+                                                     ).order_by('-id').first()
+    if transcript is None:
+        raise _refused(NO_TRANSCRIPT, 'transcript')
+    current = _drawn(dictation, data['draft'], data['revision'])
+    same = data['template'] == dictation.template_id
+    kind = compose.kind_of(dictation) if same and dictation.template_id else library.find(data['template'])
+    if kind is None:
+        raise _refused(NO_TEMPLATE, 'template')
+    ready(dictation)
+    dm.Dictation.objects.filter(pk=dictation.pk).update(
+        template_id=kind.id, template_version=kind.version, template_sha256=kind.sha256)
+    return dictation, kind, same, transcript, current
+
+
 @require_POST
 def write_again(request, dictation_id):
     """POST /api/dictations/<id>/write-again {template, draft, revision}: the note written anew from the same words, as
     the type it has or as another of the library; the typed header's edits go with it. The note there is stays the
     dictation's until the new one is written (dictation.agents.steps), whatever becomes of the send."""
-    _probed(request, dictation_id, 'write-again')
-    none = type(None)
-    data = _payload(request, template=str, draft=(int, none), revision=(int, none))
-    if (data['draft'] is None) != (data['revision'] is None):
-        raise house_api.ApiError(400, SHAPE)
+    data = _anew(request, dictation_id, 'write-again')
     with transaction.atomic():
-        dictation = _own(request, dictation_id)
-        if dictation.state not in (dm.Dictation.REVIEW, dm.Dictation.FAILED):
-            raise _refused(NOT_NOW, 'state')
-        if not dm.TranscriptVersion.objects.filter(dictation_id=dictation.pk,
-                                                   kind=dm.TranscriptVersion.DOCTOR).exists():
-            raise _refused(NO_TRANSCRIPT, 'transcript')
-        _drawn(dictation, data['draft'], data['revision'])
-        same = data['template'] == dictation.template_id
-        kind = compose.kind_of(dictation) if same and dictation.template_id else library.find(data['template'])
-        if kind is None:
-            raise _refused(NO_TEMPLATE, 'template')
-        _may_send(dictation)
-        dm.Dictation.objects.filter(pk=dictation.pk).update(
-            template_id=kind.id, template_version=kind.version, template_sha256=kind.sha256)
+        dictation, kind, same, _transcript, _current = _made_anew(request, dictation_id, data, _may_send)
         job = _start(request, dictation, dm.DictationJob.WRITE_NOTE)
         audit.record(request.dictation_membership.workspace, 'dictation.write_again', actor=request.user,
                      dictation=str(dictation.pk), job=job.pk, template=kind.id, version=kind.version,
                      same_template=same, draft=data['draft'])
     return JsonResponse({'dictation': str(dictation.pk), 'state': dm.Dictation.WRITING, 'job': job.pk})
+
+
+@require_POST
+def by_hand(request, dictation_id):
+    """POST /api/dictations/<id>/by-hand {template, draft, revision}: the doctor writes the document themself. Their
+    confirmed words become it (agents.note.own_words), as the type named, in place of the note there is: a doubt still open
+    about what they said goes with it, and it counts as not checked. Nothing is sent, so neither a limit reached nor a send
+    whose outcome is not known keeps the doctor from it."""
+    data = _anew(request, dictation_id, 'by-hand')
+    with transaction.atomic():
+        dictation, kind, same, transcript, current = _made_anew(request, dictation_id, data, _idle, dm.Dictation.CHOOSING)
+        made = notes.own_words(kind.name, transcript.text, transcript.segments)
+        draft = compose.keep(dictation, {**made, 'by_hand': True}, kind, transcript=transcript,
+                             run=dm.TranscriptVersion.objects.select_related('run').filter(
+                                 dictation_id=dictation.pk, kind=dm.TranscriptVersion.MACHINE).latest('id').run,
+                             before=current, found=current.doubts() if current is not None else ())
+        dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.REVIEW, failure_kind='',
+                                                            last_change_at=timezone.now())
+        audit.record(request.dictation_membership.workspace, 'dictation.by_hand', actor=request.user,
+                     dictation=str(dictation.pk), draft=draft.pk, template=kind.id, version=kind.version,
+                     same_template=same, replaced=data['draft'])
+    return JsonResponse({'dictation': str(dictation.pk), 'state': dm.Dictation.REVIEW, 'draft': draft.pk})
 
 
 # --- Sign -----------------------------------------------------------------------------------------------------------------

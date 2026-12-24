@@ -1503,6 +1503,7 @@ function messageView(title, words) {
 // --- the document: what the agents wrote, drawn for the doctor to read, change and sign ---------------------------------
 const PICK_FIRST_TEXT = 'Choose the kind of document first.';
 const AGAIN_TEXT = 'It is written anew from your words. The changes you made to this one are lost.';
+const BY_HAND_TEXT = 'You can also write it yourself: the words you confirmed become the document, and you go on from there.';
 const SAVING_TEXT = 'Your last change is still being saved. Wait a moment, then try again.';
 const SIGNING_TEXT = 'This document is being signed. Wait for the signature to finish.';
 const DISCARDING_TEXT = 'This dictation is being discarded.';
@@ -1519,7 +1520,7 @@ const READY_TEXT = 'The document is ready. Read it, then sign.';
 const CODING_WAITS_TEXT = 'Your practice\'s uploads are paused. Coding starts when uploads start again.';
 const NEEDED_TEXT = 'Needed before you can sign';
 // the most characters each box of an editor takes, as the server does
-const MOST = { title: 120, heading: 160, columns: 80, line: 2000, cell: 400, field: TYPED_CHARS };
+const MOST = { title: 120, heading: 160, part: 160, columns: 80, line: 2000, cell: 400, field: TYPED_CHARS };
 const FIELD_PROBLEMS = { date: 'This is not a date', empty: NEEDED_TEXT, insurance: 'Choose one before you can sign',
   too_long: 'Too long to print', unprintable: 'Holds a character that cannot be printed' };
 
@@ -1633,10 +1634,11 @@ function checkView(detail) {
   const review = detail.review;
   const open = openFindings(review);
   const made = review.check?.state === 'done';
+  const first = review.by_hand && !review.check?.state;
   return (made || review.check?.compared ? '' : '<section class="notice" id="checkBox" tabindex="-1" aria-labelledby="checkBoxTitle">'
-      + '<h2 id="checkBoxTitle">Not checked against your words</h2><p>The check of this document against your words was not made.'
-      + ' Have it checked again, or compare it with your words yourself.</p><div class="actions">'
-      + button('check-again', 'Check again', { look: 'button strong' }) + button('compared', 'I compared it myself') + '</div></section>')
+      + `<h2 id="checkBoxTitle">Not checked against your words</h2><p>${first ? 'When the document is ready, have it checked against your words, or compare it with them yourself.'
+        : 'The check of this document against your words was not made. Have it checked again, or compare it with your words yourself.'}</p><div class="actions">`
+      + button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' }) + button('compared', 'I compared it myself') + '</div></section>')
     + (open.length ? '<section class="check-list" aria-labelledby="checkTitle"><h2 id="checkTitle">Please check</h2>'
         + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol></section>`
       : made ? '<p class="quiet" id="checkDone" tabindex="-1">Checked against your words.</p>'
@@ -1646,7 +1648,9 @@ function checkView(detail) {
 // The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`).
 function rewriteView(shell, type) {
   return '<div class="panel">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>` + typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type })
+    + (page.rewriting === 'again' ? `<p>${escapeHtml(BY_HAND_TEXT)}</p>` : '')
     + '<div class="actions">' + button('write-as', 'Write it', { look: page.editing ? 'button' : 'button primary' })
+    + (page.rewriting === 'again' ? button('by-hand', 'Write it yourself') : '')
     + button('rewrite', 'Keep this one', { data: { as: '' } }) + '</div></div>';
 }
 
@@ -1720,7 +1724,8 @@ function lineTags(review, line) {
 
 function lineView(detail, line) {
   if (isOpen('line', line.id)) return editorView(detail);
-  return `<span class="line" id="line-${escapeHtml(line.id)}" role="button" tabindex="0" data-action="edit" data-what="line" data-id="${escapeHtml(line.id)}">`
+  return (isOpen('part', line.id) ? editorView(detail) : '')
+    + `<span class="line" id="line-${escapeHtml(line.id)}" role="button" tabindex="0" data-action="edit" data-what="line" data-id="${escapeHtml(line.id)}">`
     + `${escapeHtml(text(line.text))}${lineTags(detail.review, line)}</span>` + (isOpen('add', line.id) ? editorView(detail) : '');
 }
 
@@ -1778,7 +1783,7 @@ function editorView(detail) {
   const field = what === 'field' ? items(review.fields).find(each => each.name === id) : null;
   const line = what === 'line' ? lineOf(review, id) : null;
   const labels = cells ? strings((line?.section || sectionOf(review, section))?.columns)
-    : [{ title: 'Title', heading: 'Heading', add: 'New line', line: 'Change this line' }[what] || text(field?.label)];
+    : [{ title: 'Title', heading: 'Heading', part: 'New heading', add: 'New line', line: 'Change this line' }[what] || text(field?.label)];
   const kind = what === 'field' ? TYPED_FIELDS.find(([name]) => name === id)?.[2] : cells || (what !== 'line' && what !== 'add') ? 'text' : 'lines';
   const most = `maxlength="${MOST[cells && what !== 'columns' ? 'cell' : what] || MOST.line}"`;
   const box = (words, at) => {
@@ -1794,7 +1799,8 @@ function editorView(detail) {
     + (line ? saidView(detail, line.line.from) : '')
     + '<div class="actions">' + button('save-edit', 'Save', { look: 'button primary' }) + button('cancel-edit', 'Cancel')
     + (line ? button('remove-line', cells ? 'Delete this row' : 'Delete')
-      + button('edit', cells ? 'Add a row after' : 'Add a line after', { data: { what: 'add', id, section: line.section.id, cells: cells ? 1 : '' } }) : '')
+      + button('edit', cells ? 'Add a row after' : 'Add a line after', { data: { what: 'add', id, section: line.section.id, cells: cells ? 1 : '' } })
+      + (!cells && (!line.section.heading || linesOf(line.section)[0].id !== id) ? button('edit', 'Add a heading above', { data: { what: 'part', id } }) : '') : '')
     + '</div></div>';
 }
 
@@ -1845,7 +1851,9 @@ function reviewView(detail, shell = page.shell) {
   const kept = keptWords(detail);
   return '<section class="screen document" aria-labelledby="noteTitle"><p class="form-error" id="noteError" role="alert" hidden></p>'
     + `<div class="screen-head"><h1 id="noteTitle" tabindex="-1">${escapeHtml(text(review.type?.name))}</h1>${button('list', 'Your dictations', { look: 'link' })}</div>`
-    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}) + changeView(review)
+    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {})
+    + (review.by_hand ? '<div class="notice info"><p>You are writing this document yourself. It starts as the words you confirmed. Change any line, or add a heading above it.</p></div>' : '')
+    + changeView(review)
     + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typed.printName ?? page.printName, true)}</div></div>` : '')
     + checkView(detail)
     + `<p class="note">Choose any line below to change it.</p><div class="paper">${fieldsView(detail)}${noteBody(detail)}</div>`
@@ -1859,24 +1867,26 @@ function reviewView(detail, shell = page.shell) {
 function chooseView(detail, shell = page.shell) {
   return '<section class="screen" aria-labelledby="chooseTitle"><h1 id="chooseTitle" tabindex="-1">Which kind of document is this?</h1>'
     + '<p class="note">We could not tell for certain from what you said. It is written as the kind you choose.</p>'
-    + typeSelect(shell, 'newType', { chosen: page.typed.newType })
+    + typeSelect(shell, 'newType', { chosen: page.typed.newType }) + `<p class="note">${escapeHtml(BY_HAND_TEXT)}</p>`
     + '<p class="form-error" id="chooseError" role="alert" hidden></p><div class="actions">' + button('list', 'Your dictations')
-    + button('discard', 'Discard') + button('choose-type', 'Write it', { look: 'button primary' }) + '</div></section>';
+    + button('discard', 'Discard') + button('by-hand', 'Write it yourself') + button('choose-type', 'Write it', { look: 'button primary' }) + '</div></section>';
 }
 
 // A dictation that failed: before its words were confirmed the recording could not be transcribed, after it the document
-// could not be written. One whose kind was never known is written as the kind the doctor chooses here.
+// could not be written, and whatever stopped the writer the doctor may write it themself. One whose kind was never known is
+// written as the kind the doctor chooses here.
 function failedView(detail, shell = page.shell) {
   const kind = text(detail?.failure_kind);
   const written = Boolean(detail?.transcript?.doctor);
   const [sentence, again] = written ? NOTE_FAILURES[kind] || NOTE_FAILURES.failed
     : TRANSCRIPTION_FAILURES[kind] || ['This recording could not be transcribed. Discard it, and dictate again.', false];
-  const pick = again && written && !text(detail.template?.id);
+  const pick = written && !text(detail.template?.id);
   return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle" tabindex="-1">${escapeHtml(dictationTitle(detail))}</h1>`
     + `<p class="refusal" role="status">${escapeHtml(sentence)}</p>` + (pick ? typeSelect(shell, 'newType', { chosen: page.typed.newType }) : '')
-    + '<p class="form-error" id="failedError" role="alert" hidden></p><div class="actions">'
-    + (pick ? button('write-as', 'Write it', { look: 'button primary' })
-      : again ? button(written ? 'try-again' : 'transcribe-again', 'Try again', { look: 'button primary' }) : '')
+    + (written ? `<p class="note">${escapeHtml(BY_HAND_TEXT)}</p>` : '') + '<p class="form-error" id="failedError" role="alert" hidden></p><div class="actions">'
+    + (!again ? '' : pick ? button('write-as', 'Write it', { look: 'button primary' })
+      : button(written ? 'try-again' : 'transcribe-again', 'Try again', { look: 'button primary' }))
+    + (written ? button('by-hand', 'Write it yourself', { look: again ? 'button' : 'button primary' }) : '')
     + button('discard', 'Discard') + '</div></section>';
 }
 
@@ -3135,8 +3145,8 @@ function confirmWords() {
 }
 
 // --- the document: what the doctor does with it ---------------------------------------------------------------------------
-// page.editing is the one open editor: {what: 'title', 'heading', 'columns', 'line', 'add' or 'field', id: the section, line
-// or field it changes (for a new line the one it follows), section, cells: whether it has a box for each column, finding:
+// page.editing is the one open editor: {what: 'title', 'heading', 'columns', 'line', 'add', 'part' or 'field', id: the section,
+// line or field it changes (for a new line the one it follows, for a new heading the one it stands above), section, cells: whether it has a box for each column, finding:
 // the one it was opened from, value: what its boxes hold, was: what they held when it was opened, draft, sent: {op, before:
 // the lines there were} once a Save went out, saved once one was taken}. Its text lives there, so no redraw can lose it.
 function isOpen(what, id, section = '') {
@@ -3158,6 +3168,7 @@ function wordsAt(review, { what, id, section, cells }) {
   if (what === 'title') return [text(review.note?.title)];
   const line = lineOf(review, id)?.line;
   if (what === 'line') return line ? (cells ? strings(line.cells) : [text(line.text)]) : null;
+  if (what === 'part') return line ? [''] : null;
   const named = what === 'field' ? items(review.fields).find(field => field.name === id) : sectionOf(review, what === 'add' ? section : id);
   if (!named || (what === 'add' && id && !line)) return null;
   if (what === 'add') return cells ? strings(named.columns).map(() => '') : [''];
@@ -3170,10 +3181,14 @@ const askedOf = review => [review?.asked, review?.changed?.asked].map(plain);
 
 // Whether the document holds what an editor's last Save sent (`now`: the words at its place, null when that is gone): it was
 // taken, though its answer was lost on the way.
-function taken(review, { sent, section, value }, now) {
+function taken(review, { sent, id, section, value }, now) {
   const holds = words => words.length === value.length && words.every((each, at) => plain(each) === plain(value[at]));
   if (sent?.op === 'add') {
     return linesOf(sectionOf(review, section)).some(line => !sent.before.includes(line.id) && holds(Array.isArray(line.cells) ? line.cells : [line.text]));
+  }
+  if (sent?.op === 'part') {
+    const above = lineOf(review, id)?.section;
+    return items(above?.lines)[0]?.id === id && holds([above.title]);
   }
   return Boolean(sent) && (now ? sent.op !== 'remove' && holds(now) : sent.op === 'remove' || !value.some(plain));
 }
@@ -3328,7 +3343,7 @@ function startEdit({ what, id = '', section = '', cells = '', finding = '' }, ce
 
 // Where the doctor goes on after an editor closed: what it changed, else the line that followed it.
 function placesOf({ what, id, section }, before = []) {
-  if (what !== 'line' && what !== 'add') return [partOf(what, id).to];
+  if (!['line', 'add', 'part'].includes(what)) return [partOf(what, id).to];
   const at = before.indexOf(id);
   return [id && `line-${id}`, ...before.slice(at + 1).map(each => `line-${each}`), what === 'add' ? `add-${section}` : '', 'docTitle'];
 }
@@ -3352,7 +3367,7 @@ function saveEdit() {
   const { what, id, section, cells, value, finding } = editing;
   const words = { ...(cells ? { cells: value } : { text: value[0] }), ...(finding ? { finding } : {}) };
   const op = { title: { op: 'title', ...words }, heading: { op: 'heading', section: id, ...words },
-    columns: { op: 'columns', section: id, ...words }, line: { op: 'line', id, ...words },
+    columns: { op: 'columns', section: id, ...words }, line: { op: 'line', id, ...words }, part: { op: 'part', id, ...words },
     field: { op: 'field', field: id, value: value[0] }, add: { op: 'add', section, ...words, ...(id ? { after: id } : {}) } }[what];
   changeLines(op, editing);
 }
@@ -3387,12 +3402,12 @@ function askChange() {
   }
 }
 
-// The document written as the kind chosen: at `choose-type` for the first time, at `write-again` anew.
-function writeAs(route) {
+// The document written as the kind chosen: at `choose-type` for the first time, at `write-again` anew, at `by-hand` by the
+// doctor, from the words they confirmed.
+function writeAs(route, template = page.typed.newType) {
   const { nav } = page;
-  const template = page.typed.newType;
   if (editorHolds()) return;
-  if (template) send(route, route === 'write-again' ? { template, ...drawing() } : { template }, { done: () => { if (page.nav === nav) page.rewriting = ''; } });
+  if (template) send(route, route === 'choose-type' ? { template } : { template, ...drawing() }, { done: () => { if (page.nav === nav) page.rewriting = ''; } });
   else {
     say(PICK_FIRST_TEXT);
     focusFirst(['newType']);
@@ -3480,6 +3495,7 @@ const DOCUMENT_ACTS = {
   rewrite: data => rewrite(data.as),
   'write-as': () => writeAs('write-again'),
   'choose-type': () => writeAs('choose-type'),
+  'by-hand': () => writeAs('by-hand', page.typed.newType || text(page.dictation.template?.id)),
   'try-again': () => send('write-again', { template: text(page.dictation.template?.id), ...drawing() }),
   'play-said': data => playSaid(data.label),
   goto: data => focusFirst([data.to, 'edit0']),

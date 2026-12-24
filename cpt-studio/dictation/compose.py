@@ -5,7 +5,7 @@ what still keeps it from being signed, and the two forms it is read in - the com
 A draft is never changed. What happens to it is a row of its own (NoteEdit.op), read in order:
 
     {'op': 'check', 'state': 'done'|'failed'|'carried', 'findings', 'decided'}   CHECK's reading; by nobody
-    {'op': 'title'|'heading'|'columns'|'line'|'remove'|'add', ...}           the doctor's edits (agents.note.edited)
+    {'op': 'title'|'heading'|'columns'|'line'|'remove'|'add'|'part', ...}    the doctor's edits (agents.note.edited)
     {'op': 'finding', 'id', 'as': 'used'|'kept'}                             the doctor's answer to a finding
     {'op': 'compared'}                                                       "I compared it myself": no check was made
     {'op': 'field', 'field', 'value'}                                        the typed header
@@ -15,11 +15,15 @@ No AI library: the web reads this module.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import unicodedata
 from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import date
+
+from django.utils import timezone
 
 from studio import customer, physician_pdf
 from studio import models as house_models
@@ -127,6 +131,25 @@ def field_acts(draft) -> list:
             .values_list('op', 'created_by_id') if op.get('op') == 'field']
 
 
+def keep(dictation, made, kind, *, run, transcript, before=None, found=(), decided=()):
+    """``made`` (agents.note.read_note's, with what else is stored beside the note) kept as the live draft of ``dictation``,
+    which the caller holds locked: the older draft is replaced, and the edits of its typed header go along, as do the
+    findings ``found`` of the note ``before`` that wait on and what the doctor ``decided``."""
+    stored = {'schema': notes.SCHEMA, 'type': {key: getattr(kind, key) for key in (*TYPE_KEYS, 'specialty')}, **made}
+    older = dm.NoteDraft.objects.filter(dictation_id=dictation.pk).order_by('-id').first()
+    dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).update(replaced_at=timezone.now())
+    draft = dm.NoteDraft.objects.create(
+        dictation=dictation, run=run, transcript=transcript, template_id=kind.id, template_version=kind.version,
+        template_sha256=kind.sha256, answer=stored, answer_sha256=hashlib.sha256(json.dumps(
+            stored, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest())
+    acts = field_acts(older) if older is not None else []
+    if found or decided:
+        acts.append(({'op': 'check', 'state': 'carried', 'decided': list(decided),
+                      'findings': notes.carried(found, before.note, made['note'])}, None))
+    dm.NoteEdit.objects.bulk_create([dm.NoteEdit(draft=draft, op=op, created_by_id=by) for op, by in acts])
+    return draft
+
+
 def apply(current, op) -> None:
     """``op`` made on ``current``; agents.note.Refused, nothing changed, when it cannot be."""
     act, number = op.get('op'), current.revision + 1
@@ -157,6 +180,8 @@ def apply(current, op) -> None:
         current.fields[op['field']] = value
     elif act == 'ask':
         current.asked = op['text']
+    elif act == 'part':
+        _parted(current, notes.edited(current.note, op, number))
     else:
         note = notes.edited(current.note, op, number)
         if notes.told(note) != notes.told(current.note):  # what is saved as it was answers nothing, and stays whose it was
@@ -168,6 +193,18 @@ def apply(current, op) -> None:
 def _deleted(section, item) -> str:
     """A line or row the doctor took out, as the agents are told of it."""
     return f"Deleted{f' under {section['title']}' if section['title'] else ''}: {notes.said(section, item)}"
+
+
+def _parted(current, note) -> None:
+    """``note`` in place of the present one, the doctor having put a heading in above a line: a decision of theirs. No line
+    changed, so every finding stays as it is, under the heading its line now stands under."""
+    here, known = {item['id']: section['id'] for section, item in notes.lines(note)}, {
+        section['id'] for section in current.note['sections']}
+    for one in current.findings:
+        one['section'] = here.get(one['after'] or one['line'], one['section'])
+    current.decided += [f"The heading: {section['title']} (put in above: {section['lines'][0]['text']})"
+                        for section in note['sections'] if section['id'] not in known]
+    current.note = note
 
 
 def _changed(current, note, line, *, used=None, answers='', columns=False) -> None:
@@ -401,6 +438,7 @@ def review_payload(dictation) -> dict | None:
                     **_heard(current, key)} for key in FIELDS],
         'note': {**current.note, 'sections': [{**section, 'heading': note_document.capitals(section['title'])}
                                               for section in current.note['sections']]},
+        'by_hand': draft.answer.get('by_hand') is True,
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
                   'findings': [_finding(current, one, remark) for one in current.findings]},

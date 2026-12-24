@@ -142,6 +142,7 @@ NO_PHI_ROUTES = {
                                   'name)',
     'dictation.views_note.note_edit': f'{ACT} (the doctor\'s act on the note appended; ids and counts)',
     'dictation.views_note.write_again': f'{ACT} (the note queued to be written again; ids and the state)',
+    'dictation.views_note.by_hand': f'{ACT} (the doctor\'s confirmed words made the document; ids and the state)',
     'dictation.views_note.check_again': f'{ACT} (one more check of the note queued; ids and the state)',
     'dictation.views_note.sign': f'{ACT} (the note signed and handed to coding; ids, counts and sha256 values)',
 }

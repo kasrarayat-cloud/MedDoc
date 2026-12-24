@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import re
+import textwrap
 from collections import Counter
 from datetime import date
 from difflib import SequenceMatcher
@@ -31,6 +32,7 @@ TITLE_CHARS, HEADING_CHARS, COLUMN_CHARS = 120, 160, 80
 LINE_CHARS, CELL_CHARS, NOT_SAID_CHARS, FINDING_CHARS = 2000, 400, 600, 1000
 MAX_SECTIONS, MAX_LINES, MAX_NOT_SAID, MAX_FINDINGS = 40, 500, 12, 60
 MIN_COLUMNS, MAX_COLUMNS = 2, 7
+OWN_LINES = 400  # the lines the doctor's own words are put in at most: the rest of MAX_LINES is theirs to add
 ADDED, CHANGED, MISSING, MISPLACED, UNCLEAR = 'added', 'changed', 'missing', 'misplaced', 'unclear'
 FINDING_KINDS = (ADDED, CHANGED, MISSING, MISPLACED, UNCLEAR)
 REPLACE, REMOVE, ADD, MOVE = 'replace', 'remove', 'add', 'move'  # what a finding's correction does (its `do`)
@@ -140,6 +142,23 @@ def read_note(value, known, before=None) -> dict:
                                            for one in _list(value.get('not_said'), 'what was not said')) if item]
             [:MAX_NOT_SAID],
             'heard': read_heard(value.get('heard'))}
+
+
+def own_words(title, text, segments) -> dict:
+    """The doctor's confirmed words ``text``, its ``segments`` in their order, as a document they go on with themselves: no
+    agent made it. Each sentence is a line (of more than OWN_LINES, two or more together), each new line of theirs a new
+    paragraph, and not a word is left out."""
+    pieces, at = [], 0
+    for one in segments:
+        start = text.index(one['text'], at)
+        pieces.append((one['label'], one['text'], '\n' in text[at:start]))
+        at = start + len(one['text'])
+    each, made = -(-len(pieces) // OWN_LINES), []
+    for part in (pieces[start:start + each] for start in range(0, len(pieces), each)):
+        labels = [label for label, _words, _new in part]
+        made += [{'text': words_, 'from': labels, 'para': part[0][2] and not number} for number, words_ in enumerate(
+            textwrap.wrap(' '.join(words_ for _label, words_, _new in part), LINE_CHARS, break_on_hyphens=False))]
+    return read_note({'title': title, 'sections': [{'title': '', 'lines': made}]}, [one['label'] for one in segments])
 
 
 def read_heard(value) -> dict:
@@ -425,6 +444,16 @@ def edited(note, op, number) -> dict:
         if not content or len(lines(note)) >= MAX_LINES:
             raise Refused('text')
         _put_in(section, op, {'id': f'D{number}', **content, 'from': op.get('from', []), 'by': DOCTOR})
+    elif act == 'part':  # a heading put in above a line: that line and those after it in its section stand under it
+        section, group, index = _place(note, op.get('id'))
+        title = _typed(op.get('text'), HEADING_CHARS)
+        if group != 'lines' or not title or len(note['sections']) >= MAX_SECTIONS or not (
+                index or section['rows'] or not section['title']):  # above a section's first line its own heading stands
+            raise Refused('text')
+        note['sections'].insert(note['sections'].index(section) + 1, {
+            'id': f'T{MAX_SECTIONS + number}', 'title': title, 'as': 'list' if section['as'] == 'list' else 'text',
+            'columns': [], 'rows': [], 'lines': section['lines'][index:]})
+        del section['lines'][index:]
     elif act == 'move':
         into, (section, group, index) = _section(note, op.get('section')), _place(note, op.get('id'))
         words_ = op if 'text' in op or 'cells' in op else section[group][index]
