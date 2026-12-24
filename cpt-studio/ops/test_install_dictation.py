@@ -415,6 +415,7 @@ class LegalHoldActTests(TemporaryDirectoryTest):
     def test_no_way_back_to_a_release_that_reads_none_while_one_stands(self):
         def way_back(target, answer):
             with mock.patch.object(install, 'app_script', return_value=answer) as script, \
+                    mock.patch.object(install, 'legal_holds', test_install.REAL_LEGAL_HOLDS), \
                     mock.patch.object(test_install, 'PRE_LEGAL_HOLD_REVISIONS', {OTHER}):
                 refusal, counts = install.disposal_refusal(IMAGE, b'', target)
             return refusal, counts, [call.args[2] for call in script.call_args_list]

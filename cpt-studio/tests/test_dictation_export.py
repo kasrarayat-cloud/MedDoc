@@ -88,6 +88,7 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
 
     def test_another_practice_gets_none_of_it(self):
         self.signed(kind=a.LETTER)
+        self.in_review(kind=a.LETTER)
         folder, manifest, _ = self.export(ds.practice('Another synthetic practice'))
         self.assertEqual((manifest['dictations'], manifest['unsigned_dictations']), ([], 0))
         self.assertEqual(list((folder / 'dictations').iterdir()), [])

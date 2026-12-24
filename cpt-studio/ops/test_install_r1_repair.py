@@ -650,8 +650,6 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
             if body == install.END_EVERY_SESSION:  # repair round 2, sessions-2: no pair parked, or one before the
                 calls.append(('end_sessions', params['to_revision']))  # session policy: ended before the removal
                 return {'ended': 1, 'event': EVENT_ID}
-            if body == install.LEGAL_HOLD_COUNT:
-                return {'held': held}
             assert body == install.CODING_MADE, body[:60]
             return {'coding': {'encounters': [], 'created': [], 'rounds': 0, 'answers': 0,
                                'decisions': {'approve': 0, 'reject': 0, 'revoke': 0}, 'approved': 0,
@@ -666,7 +664,8 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
                                  stage_kinds_of=mock.Mock(return_value=list(install.COMMON_STAGE_KINDS)),
                                  app_script=coded, keep_container_log=mock.Mock(return_value={'kept': 0})), \
                 mock.patch.object(test_install, 'PRE_DISPOSAL_REVISIONS', set(pre_disposal)), \
-                mock.patch.object(test_install, 'DISPOSAL_COUNTS_ANSWER', counts):
+                mock.patch.object(test_install, 'DISPOSAL_COUNTS_ANSWER', counts), \
+                mock.patch.object(test_install, 'LEGAL_HOLDS_ANSWER', held):
             try:
                 return install.phase_rollback_app(ctx), None, calls
             except install.InstallError as error:

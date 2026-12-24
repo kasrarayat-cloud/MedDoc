@@ -6771,16 +6771,23 @@ def has_legal_hold(revision) -> bool:
     return all(run([*git, f'{revision}:{path}'], check=False, quiet=True).returncode == 0 for path in LEGAL_HOLD_FILES)
 
 
-def legal_hold_refusal(image_id, env_bytes, target_revision) -> str:
-    """Why a way back to ``target_revision`` (None: not known) is refused while a practice is under a legal hold that
-    revision does not read; '' when it reads them, or none is held."""
-    if target_revision is not None and has_legal_hold(target_revision):
-        return ''
+def legal_holds(image_id, env_bytes) -> int:
+    """LEGAL_HOLD_COUNT in ``image_id`` (this revision's): how many practices are under a legal hold. An answer it cannot
+    judge raises, never read as none."""
     answer = app_script(image_id, env_bytes, LEGAL_HOLD_COUNT, {}, what='Reading the legal holds')
     held = answer.get('held') if isinstance(answer, dict) else None
     if isinstance(held, bool) or not isinstance(held, int) or held < 0:
         raise InstallError('The read of the legal holds gave no answer it could be judged by.',
                            details={'answer': answer})
+    return held
+
+
+def legal_hold_refusal(image_id, env_bytes, target_revision) -> str:
+    """Why a way back to ``target_revision`` (None: not known) is refused while a practice is under a legal hold that
+    revision does not read; '' when it reads them, or none is held."""
+    if target_revision is not None and has_legal_hold(target_revision):
+        return ''
+    held = legal_holds(image_id, env_bytes)
     if not held:
         return ''
     which = (f'revision {target_revision[:12]} does not read that' if target_revision is not None else

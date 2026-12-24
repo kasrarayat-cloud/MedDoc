@@ -71,7 +71,8 @@ class OneHostTwoPathsTests(SimpleTestCase):
     def test_a_real_recording_goes_only_where_the_vendor_keeps_nothing(self):
         plain, zero = 'https://api.elevenlabs.io/v1/speech-to-text', elevenlabs.ZERO_RETENTION_URL
         self.assertEqual(zero, f'{plain}?enable_logging=false')
-        for synthetic_only, asked, refused in ((True, plain, zero), (False, zero, plain)):
+        real = (False, None, 0, 1, 'True')  # whatever is not True itself
+        for synthetic_only, asked, refused in ((True, plain, zero), *((value, zero, plain) for value in real)):
             with self.subTest(synthetic_only=synthetic_only), override_settings(SYNTHETIC_ONLY=synthetic_only):
                 request = request_of()
                 self.assertEqual((transport.checked_url(request), request.stored['url']), (asked, asked))
