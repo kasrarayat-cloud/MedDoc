@@ -1050,8 +1050,9 @@ def _scope_of(event) -> Scope:
 
 YES, UNKNOWN = 'yes', 'unknown'  # counts['rows_destroyed'] of a run whose commit was attempted (see the module)
 # a replay item's status besides a stage: an 'unknown' entry a person must decide, or one decided or with nothing left;
-# a run stopped by an interrupt
+# a run stopped by an interrupt; an entry whose practice is under a legal hold, left for a replay after its release
 DECIDE, DECIDED, INTERRUPTED = 'needs a person\'s decision', 'decided', 'interrupted'
+HELD = 'kept: the practice is under a legal hold'
 # the DisposalEvent each destruction writes INSIDE its own transaction, before the commit: the commit proves the
 # deletion and its record together, or neither. 'completed' and 'failed' describe the file phase after it.
 COMMITTED = DisposalEvent.COMMITTED
@@ -1349,6 +1350,7 @@ def destroy(scope, *, expected=None, holds_only=False, close=False, record=None)
     block, depth = transaction.atomic(), len(connection.atomic_blocks)
     try:
         with block:
+            legal_hold.lock_for_deleting()  # before any lock of a row: a hold being set waits for this, or is read below
             with connection.cursor() as cursor:  # whatever this session set before: the deletes rely on deferral
                 cursor.execute('SET CONSTRAINTS ALL DEFERRED')
             if scope.kind == WORKSPACE:
@@ -1818,7 +1820,9 @@ def replay(lines, *, execute_it=False, by='', approved_by='', authorization_ref=
     'committed' entry stands for it when its 'completed' or 'failed' entry is missing (the final event was never
     written), so a destruction that committed is carried out again whatever followed its commit. An undecided entry
     ('unknown') is listed and never carried out: status DECIDE, or DECIDED by its own run's 'committed' entry (its
-    commit did happen), by a later entry that carried out its scope, or when nothing of it remains. A whole-practice
+    commit did happen), by a later entry that carried out its scope, or when nothing of it remains. An entry whose
+    practice is under a legal hold is listed and left (HELD): what the restore brought back of it stays until the hold is
+    released and the ledger is replayed again, while the other practices' entries are carried out. A whole-practice
     entry destroys the practice again AS A WHOLE - any document added to the restored copy after the disposal too,
     counted as ``added`` - so after a restore the replay must run before the site is opened. An interrupt stops the
     replay too, and goes on carrying the report as ``disposal_report``: under the dispose command a stop signal is held
@@ -1851,6 +1855,8 @@ def replay(lines, *, execute_it=False, by='', approved_by='', authorization_ref=
             item['own_commit'] = bool(item['decided_by']) and item['decided_by'] == committed_of(entry)
             item['status'] = DECIDED if item['decided_by'] or not item['needed'] else DECIDE
             item['needed'] = False
+        elif item['needed'] and legal_hold.is_held(scope.workspace_id):
+            item['status'], item['needed'] = HELD, False
         items.append(item)
     missing = sum(not DisposalEvent.objects.filter(pk=entry['id']).exists() for entry in entries)
     if not execute_it:

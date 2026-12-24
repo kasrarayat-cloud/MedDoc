@@ -125,12 +125,16 @@ const NOTE_FAILURES = {
   settled: ['Writing the document was interrupted. That has been looked at since. Try again, or discard it.', true],  // an `unknown` one, once it was
   failed: ['The document could not be written from this dictation. Try again, or discard it.', true],
 };
-// Why the document was not checked or not changed, where the doctor can use the reason. At its limit nothing more is offered.
+// Why the document was not checked or not changed, where the doctor can use the reason. The limit is judged for each step
+// by itself: only the one that reached it is spoken of, and only that one is not offered again.
 const STOPPED = {
-  ceiling: 'This dictation has reached its limit, so nothing more can be checked or changed for you.',
   busy: 'The service was busy.',
   hold: 'This is paused on this installation.',
   unavailable: 'This is not available right now.',
+};
+const LIMIT_REACHED = {
+  check_note: 'This dictation has reached its limit, so it cannot be checked for you.',
+  fix_note: 'This dictation has reached its limit, so this change cannot be made for you. You can change the document yourself.',
 };
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
@@ -1448,7 +1452,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
     + `<p class="press-line">${escapeHtml(PRESS_TEXT)}</p>`
     + `<p class="browser-line">${escapeHtml(BROWSER_TEXT)}</p>`
     + '<p class="form-error" id="dictateError" role="alert" hidden></p>'
-    + '<div class="actions"><button type="button" class="button" data-action="discard">Discard</button>'
+    + `<div class="actions">${discardButton(resume || shell)}`
     + '<button type="button" class="button primary" data-action="finish" id="finishButton" disabled>Finish</button></div></section>';
 }
 
@@ -1482,7 +1486,7 @@ function statusView(detail, words) {
     + '<p class="note">This goes on by itself. You may leave this page, or start the next dictation meanwhile.</p>'
     + '<p class="form-error" id="statusError" role="alert" hidden></p>'
     + '<div class="actions"><button type="button" class="button" data-action="list">Your dictations</button>'
-    + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
+    + `${discardButton(detail)}</div></section>`;
 }
 
 function paused(detail) {
@@ -1499,7 +1503,7 @@ function wordsView(detail, typedText, machine) {
     + '</p><div class="field"><label for="fixText">Fix the words by typing. Nothing rewrites your words.</label>'
     + `<textarea id="fixText" rows="10" ${inputAttrs()}>${escapeHtml(typedText)}</textarea></div>`
     + '<p class="form-error" id="wordsError" role="alert" hidden></p>'
-    + '<div class="actions"><button type="button" class="button" data-action="discard">Discard</button>'
+    + `<div class="actions">${discardButton(detail)}`
     + '<button type="button" class="button primary" data-action="confirm-words">Confirm the words</button></div></section>';
 }
 
@@ -1521,8 +1525,8 @@ const CONFIRMING_TEXT = 'Your words are still being saved. Wait a moment, then t
 const WORDS_LOST_TEXT = 'The words were already confirmed, so what you typed since was not kept.';
 const WIDE_TEXT = 'This table is wider than the screen. Move it sideways to read every column.';
 const EDIT_OPEN_TEXT = 'Save or cancel the change you are making first.';
-const ASK_OPEN_TEXT = 'You wrote a change to ask for and did not send it. Send it or empty that box, then sign.';
-const ASK_WAITS_TEXT = 'You wrote a change to ask for, and it cannot be sent yet. Empty that box, then sign.';
+const ASK_OPEN_TEXT = 'The change you wrote here has not been made. Send it or empty that box, then sign.';
+const ASK_WAITS_TEXT = 'The change you wrote here has not been made, and it cannot be sent now. Empty that box, then sign.';
 const ASK_EMPTY_TEXT = 'Write what should change first.';
 const CORRECT_TEXT = 'Correct what the check found.';
 const DATE_PART_TEXT = 'Type the whole date, or cancel.';
@@ -1543,6 +1547,10 @@ function button(action, words, { look = 'button', data = {}, id = '', label = ''
     + Object.entries(data).map(([key, value]) => ` data-${key}="${escapeHtml(value)}"`).join('')
     + (id ? ` id="${escapeHtml(id)}"` : '') + (label ? ` aria-label="${escapeHtml(label)}"` : '') + `>${escapeHtml(words)}</button>`;
 }
+
+// Not offered while the practice must keep all its records (`held`: the server would refuse it, after the page let go of
+// what had not reached it yet).
+const discardButton = at => (at?.held === true ? '' : button('discard', 'Discard'));
 
 const tag = (words, look = '') => ` <span class="tag${look ? ` ${look}` : ''}">${escapeHtml(words)}</span>`;
 const sectionsOf = review => items(review?.note?.sections);
@@ -1653,8 +1661,8 @@ function findingView(detail, finding) {
 const sendWaits = detail => detail?.processing?.waits === true;
 // Why the latest step gave no answer about the document that stands, until the doctor's next act.
 const lastStep = detail => detail.processing?.job?.kind;
-const whyStopped = (detail, step) => (lastStep(detail) === step && STOPPED[detail.failure_kind]) || '';
-const atLimit = detail => detail.failure_kind === 'ceiling';
+const atLimit = (detail, step) => lastStep(detail) === step && detail.failure_kind === 'ceiling';
+const whyStopped = (detail, step) => (atLimit(detail, step) ? LIMIT_REACHED[step] : lastStep(detail) === step && STOPPED[detail.failure_kind]) || '';
 
 // What the check against the doctor's words left for the doctor to decide, or that nothing is left.
 function checkView(detail) {
@@ -1663,15 +1671,16 @@ function checkView(detail) {
   const made = review.check?.state === 'done';
   const first = review.by_hand && !review.check?.state;
   const waits = sendWaits(detail);
+  const limit = atLimit(detail, 'check_note');
   return (made || review.check?.compared ? '' : '<section class="notice" id="checkBox" tabindex="-1" aria-labelledby="checkBoxTitle">'
       + `<h2 id="checkBoxTitle">Not checked against your words</h2><p>${waits ? 'CPT Studio is still looking at an earlier step of this dictation, so the document cannot be checked for you yet. Compare it with your words yourself, or come back later.'
         : first ? 'When the document is ready, have it checked against your words, or compare it with them yourself.'
         : ['The check of this document against your words was not made.', whyStopped(detail, 'check_note'),
-          atLimit(detail) ? 'Compare it with your words yourself.' : 'Have it checked again, or compare it with your words yourself.'].filter(Boolean).join(' ')}</p><div class="actions">`
-      + (waits || atLimit(detail) ? '' : button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' })) + button('compared', 'I compared it myself') + '</div></section>')
+          limit ? 'Compare it with your words yourself.' : 'Have it checked again, or compare it with your words yourself.'].filter(Boolean).join(' ')}</p><div class="actions">`
+      + (waits || limit ? '' : button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' })) + button('compared', 'I compared it myself') + '</div></section>')
     + (open.length ? '<section class="check-list" aria-labelledby="checkTitle"><h2 id="checkTitle">Please check</h2>'
         + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol>`
-        + (made && !waits && !atLimit(detail) && open.some(finding => finding.earlier && finding.kind !== 'unclear')
+        + (made && !waits && !atLimit(detail, 'fix_note') && open.some(finding => finding.earlier && finding.kind !== 'unclear')
           ? `<p>Something here was found before the last change. ${button('correct', 'Have it corrected', { look: 'link' })}</p>` : '') + '</section>'
       : made ? '<p class="quiet" id="checkDone" tabindex="-1">Checked against your words.</p>'
       : review.check?.compared ? '<p class="quiet" id="checkDone" tabindex="-1">You compared it with your words yourself.</p>' : '');
@@ -1695,13 +1704,16 @@ function typeView(shell, type, waits) {
   return `<div class="kind">${type.auto ? '<p class="subtitle">Heard from your dictation.</p>' : ''}${other}</div>`;
 }
 
+// The change that stands in its box, not made: typed there and not sent, or sent and come back.
+const askedFor = detail => page.typed.askText ?? text(detail.review?.asked);
+
 // What came of a change the doctor asked for: made (its lines are marked below, those that went are listed), or not.
 function changeView(detail) {
   const { review } = detail;
   if (text(review.asked)) {
     const why = whyStopped(detail, 'fix_note');
     return `<div class="notice"><p>The change you asked for could not be made: <q>${escapeHtml(review.asked)}</q></p>` + (why ? `<p>${why}</p>` : '')
-      + (sendWaits(detail) || atLimit(detail) ? '' : button('goto', 'Ask for it again', { look: 'link', data: { to: 'askText' } })) + '</div>';
+      + (sendWaits(detail) || atLimit(detail, 'fix_note') ? '' : button('goto', 'Ask for it again', { look: 'link', data: { to: 'askText' } })) + '</div>';
   }
   if (!review.changed) return '';
   const { moved } = review.changed;
@@ -1873,7 +1885,7 @@ function barView(shell, detail) {
   return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review.type, sendWaits(detail)) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
     + '<div class="actions">' + (detail.audio ? button('play-all', 'Play the whole recording') : '')
-    + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + button('discard', 'Discard')
+    + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
     + `<button type="button" class="button${review.can_sign && calm ? ' primary' : ''}" id="signButton" data-action="sign"${review.can_sign ? '' : ' disabled aria-describedby="stillOpen"'}>`
     + `${page.out.get(detail.id) === SIGNING_TEXT ? 'Signing…' : 'Sign'}</button></div></div>`;
 }
@@ -1910,8 +1922,8 @@ function reviewView(detail, shell = page.shell) {
     + (not.length ? `<section class="not-said" aria-labelledby="notSaidTitle"><h2 id="notSaidTitle">You did not say</h2><ul>${not.map(words => `<li>${escapeHtml(words)}</li>`).join('')}</ul></section>` : '')
     + '<section class="ask" aria-labelledby="askTitle"><h2 id="askTitle">Ask for a change</h2><div class="field">'
     + '<label for="askText">Say what should change, for example “Move the plan to the top” or “Make the medicines a table”.</label>'
-    + `<textarea id="askText" rows="2" maxlength="${MOST.line}" ${inputAttrs()}>${escapeHtml(page.typed.askText ?? text(review.asked))}</textarea></div>`
-    + (sendWaits(detail) ? `<p>${escapeHtml(WAITS_TEXT)}</p>` : button('ask', 'Make the change')) + '</section>'
+    + `<textarea id="askText" rows="2" maxlength="${MOST.line}" ${inputAttrs()}>${escapeHtml(askedFor(detail))}</textarea></div>`
+    + (sendWaits(detail) ? `<p>${escapeHtml(WAITS_TEXT)}</p>` : atLimit(detail, 'fix_note') ? '' : button('ask', 'Make the change')) + '</section>'
     + barView(shell, detail) + '</section>';
 }
 
@@ -1920,7 +1932,7 @@ function chooseView(detail, shell = page.shell) {
     + '<p class="note">We could not tell for certain from what you said. It is written as the kind you choose.</p>'
     + typeSelect(shell, 'newType', { chosen: page.typed.newType }) + `<p class="note">${escapeHtml(sendWaits(detail) ? WAITS_TEXT : BY_HAND_TEXT)}</p>`
     + '<p class="form-error" id="chooseError" role="alert" hidden></p><div class="actions">' + button('list', 'Your dictations')
-    + button('discard', 'Discard') + button('by-hand', 'Write it yourself') + (sendWaits(detail) ? '' : button('choose-type', 'Write it', { look: 'button primary' })) + '</div></section>';
+    + discardButton(detail) + button('by-hand', 'Write it yourself') + (sendWaits(detail) ? '' : button('choose-type', 'Write it', { look: 'button primary' })) + '</div></section>';
 }
 
 // A dictation that failed: before its words were confirmed the recording could not be transcribed, after it the document
@@ -1937,7 +1949,7 @@ function failedView(detail, shell = page.shell) {
     + (!again ? '' : pick ? button('write-as', 'Write it', { look: 'button primary' })
       : button(written ? 'try-again' : 'transcribe-again', 'Try again', { look: 'button primary' }))
     + (written ? button('by-hand', 'Write it yourself', { look: again ? 'button' : 'button primary' }) : '')
-    + button('discard', 'Discard') + '</div></section>';
+    + discardButton(detail) + '</div></section>';
 }
 
 // Whether the signed text goes on to coding, in words: the server says which kinds do.
@@ -1957,11 +1969,12 @@ function signedView(detail) {
   const type = detail.review?.type;
   const times = timesOf(detail);
   const files = `${API}/${escapeHtml(detail.id)}/files`;
-  const coded = UUID.test(text(detail.coded_document)) ? `/#doc/${detail.coded_document}` : '/#documents';
+  const wasCoded = UUID.test(text(detail.coded_document));
+  const coded = wasCoded ? `/#doc/${detail.coded_document}` : '/#documents';
   return `<section class="screen signed" aria-labelledby="signedTitle"><h1 id="signedTitle" tabindex="-1">${escapeHtml(text(type?.name) || dictationTitle(detail))}</h1>`
     + `<p class="signed-at">${escapeHtml(text(times.signed) || 'Signed')}</p>`
     + `<p class="downloads"><a class="button" href="${files}/pdf">Download PDF</a> <a class="button" href="${files}/docx">Download Word</a></p>`
-    + (!type?.coded ? `<p>${escapeHtml(codingWords(type))}</p>`
+    + (!type?.coded && !wasCoded ? `<p>${escapeHtml(codingWords(type))}</p>`
       : detail.coding_waits ? `<p id="codingWaits">${escapeHtml(CODING_WAITS_TEXT)}</p>`
       : `<p><a class="link" href="${escapeHtml(coded)}">Sent to CPT coding: open it in CPT Studio</a></p>`)
     + (text(times.deletion) ? `<p class="note">${escapeHtml(times.deletion)}.</p>` : '')
@@ -2018,7 +2031,7 @@ function readShell(dataset) {
   };
   return { library: items(parsed(data.libraryJson)), lines: strings(parsed(data.linesJson)),
     printName: typeof data.printName === 'string' ? data.printName : '',
-    prerollMs: ms(data.prerollMs, 400), postrollMs: ms(data.postrollMs, 300),
+    prerollMs: ms(data.prerollMs, 400), postrollMs: ms(data.postrollMs, 300), held: data.held === '1',
     workletUrl: typeof data.worklet === 'string' ? data.worklet : '' };
 }
 
@@ -3337,6 +3350,8 @@ async function send(route, json, { words = SAVING_TEXT, done = null, focus = nul
   const id = page.dictationId;
   const { nav, dictation } = page;
   if (!id || waits(id)) return;
+  const asked = text(dictation?.review?.asked);  // the server lets go of a change that could not be made; its box does not
+  if (asked && asked !== CORRECT_TEXT) page.typed.askText ??= asked;
   page.out.set(id, words);
   hold();
   try {
@@ -3441,13 +3456,9 @@ function answer(id, as) {
 }
 
 // All that was found and not answered goes to the correcting agent, which reads the document as it now stands. The words
-// name what was found and nothing else, for a line the doctor typed need not be in what they dictated. A change they asked
-// for that could not be made stays in its box, to be sent again.
+// name what was found and nothing else, for a line the doctor typed need not be in what they dictated.
 function correct() {
-  if (editorHolds()) return;
-  const asked = text(page.dictation.review.asked);
-  if (asked && asked !== CORRECT_TEXT) page.typed.askText ??= asked;
-  act({ op: 'ask', text: CORRECT_TEXT });
+  if (!editorHolds()) act({ op: 'ask', text: CORRECT_TEXT });
 }
 
 function askChange() {
@@ -3455,6 +3466,7 @@ function askChange() {
   const words = text($('#askText')?.value).trim();
   if (editorHolds()) return;
   if (words) {
+    typed.askText = words;
     typed.asking = askedOf(page.dictation.review).includes(plain(words)) ? '' : words;  // what keepTyped may find made
     act({ op: 'ask', text: words }, { done: () => { typed.askText = undefined; } });
   } else {
@@ -3492,8 +3504,8 @@ function playSaid(label) {
 function askSign() {
   const { review } = page.dictation;
   if (!review.can_sign || waits(page.dictationId) || editorHolds(true)) return;
-  if (text(page.typed.askText).trim()) {
-    say(sendWaits(page.dictation) ? ASK_WAITS_TEXT : ASK_OPEN_TEXT);
+  if (askedFor(page.dictation).trim()) {
+    say(sendWaits(page.dictation) || atLimit(page.dictation, 'fix_note') ? ASK_WAITS_TEXT : ASK_OPEN_TEXT);
     focusFirst(['askText']);
     return;
   }

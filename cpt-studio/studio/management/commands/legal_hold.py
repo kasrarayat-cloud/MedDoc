@@ -42,6 +42,7 @@ class Command(BaseCommand):
             raise CommandError('--workspace-id must be a UUID; nothing was recorded.')
         on = options['hold'] == 'on'
         with transaction.atomic():
+            legal_hold.lock_for_setting()  # waits for the deletions under way, so what is said below is true when said
             if Workspace.objects.select_for_update().filter(pk=workspace_id).first() is None:
                 raise CommandError(f'No practice has the id {workspace_id}; nothing was recorded.')
             if legal_hold.is_held(workspace_id) == on:

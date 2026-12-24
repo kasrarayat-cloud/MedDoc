@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from studio import customer
 
-from . import compose
+from . import compose, sweeps
 from .models import Dictation, NoteFile, NoteSignature
 
 FORMAT = 'cpt-studio-signed-dictation@1'
@@ -26,7 +26,8 @@ def signed(workspace):
 
 
 def unsigned(workspace) -> int:
-    return Dictation.objects.filter(workspace=workspace, signature__isnull=True).count()
+    """The dictations of ``workspace`` nobody signed; what is kept of a deleted one for a hold (sweeps.keep_holds) is none."""
+    return Dictation.objects.filter(workspace=workspace, signature__isnull=True).exclude(state=sweeps.HELD_ANCHOR).count()
 
 
 def record(signature) -> dict:

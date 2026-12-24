@@ -140,6 +140,7 @@ def scan_orphan_files(*, now=None, min_age_seconds=ORPHAN_MIN_AGE_SECONDS):
     return counts, orphans
 
 
+@legal_hold.deleting()
 def remove_orphan_files(orphans) -> dict:
     """Remove the orphans a scan found (scan_orphan_files), each folder synced once a file of it went; one that no
     longer is an orphan - a row names it now - is kept, and so is one of a practice under a legal hold.

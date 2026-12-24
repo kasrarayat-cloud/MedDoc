@@ -486,7 +486,8 @@ def _detail_payload(request, dictation) -> dict:
     """Everything the detail read answers (the contract's "detail"); printzone.ZoneUnavailable while the zone cannot
     load, raised before anything is recorded."""
     membership = request.dictation_membership
-    times = reads.times(dictation, held=legal_hold.is_held(dictation.workspace_id))
+    held = legal_hold.is_held(dictation.workspace_id)
+    times = reads.times(dictation, held=held)
     segments = [{'index': row['index'], 'size': row['size']}
                 for row in AudioSegment.objects.filter(dictation=dictation).order_by('index').values('index', 'size')]
     audio = None
@@ -508,7 +509,7 @@ def _detail_payload(request, dictation) -> dict:
         'template': _type(dictation),
         'choose_mode': dictation.choose_mode,
         'typed_as_started': {name: str((dictation.typed or {}).get(name, '')) for name in TYPED_FIELDS},
-        'times': times, 'segments': segments, 'audio': audio,
+        'times': times, 'held': held, 'segments': segments, 'audio': audio,
         # machine_sha256 (DICT-R-10, laneINT2/WALK-REPAIR.md): the machine transcript's digest again, under the key the
         # confirmation sends it back by, so the page's source never carries the bare word its hygiene scan refuses
         # (DS-32: the shared denylist's pattern on the page bundle)

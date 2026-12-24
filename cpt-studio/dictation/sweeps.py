@@ -201,7 +201,7 @@ def discard(dictation, by):
     """Delete ``dictation`` at once for its author ``by`` (a User), or raise DiscardRefused (see the module). Answers
     {'rows': rows deleted, 'jobs_cancelled': n, 'vendor_copies_queued': n, 'runs_kept_for_holds': n, 'sends': what each
     cost, for the act's audit row}."""
-    with transaction.atomic():
+    with legal_hold.deleting():
         locked = (dm.Dictation.objects.select_for_update(of=('self',)).select_related('workspace')
                   .filter(pk=getattr(dictation, 'pk', dictation)).first())
         if locked is None:
@@ -233,7 +233,7 @@ def _delete_audio(pk, now, cut) -> str:
     """The audio sweep of one signed dictation: 'deleted', 'legal_hold', or 'skipped' (locked by another, no longer due,
     or a send in flight). Its rows stay but the recording's key, whose going makes this an erase
     (dictation.recording_key); its segments' and WAV's files go after the commit; queue rows for its speech runs."""
-    with transaction.atomic():
+    with legal_hold.deleting():
         locked = (dm.Dictation.objects.select_for_update(skip_locked=True, of=('self',)).select_related('workspace')
                   .filter(pk=pk, signed_at__isnull=False, signed_at__lte=cut, audio_deleted_at__isnull=True).first())
         if locked is None or in_flight([pk]):
@@ -253,7 +253,7 @@ def _delete_audio(pk, now, cut) -> str:
 def _expire(pk, cut, now=None) -> str:
     """The unsigned sweep of one dictation: 'expired', 'in_flight' (a send no deletion meets), 'held' (a hold its runs
     set still stands), 'legal_hold' or 'skipped' (locked by another, or changed since and no longer due)."""
-    with transaction.atomic():
+    with legal_hold.deleting():
         locked = (dm.Dictation.objects.select_for_update(skip_locked=True, of=('self',)).select_related('workspace')
                   .filter(pk=pk, signed_at__isnull=True, last_change_at__lte=cut).first())
         if locked is None:
@@ -297,10 +297,11 @@ def _uuid_or_none(text):
         return None
 
 
+@legal_hold.deleting()
 def sweep_orphans(now) -> dict:
     """Unlink every file or link under STATE_DIR/dictation that no row names and that is older than ORPHAN_AGE (its own
-    mtime, never a link's target's; none of a practice under a legal hold), then remove the empty folders of dictations
-    that have no row and of practices that have no dictation. Anything else - a folder inside a dictation's folder, a
+    mtime, never a link's target's), then remove the empty folders of dictations that have no row and of practices that
+    have no dictation; nothing of a practice under a legal hold. Anything else - a folder inside a dictation's folder, a
     device - is counted as 'odd' and left.
     {'orphan_files', 'folders_removed', 'odd'}."""
     entries = list(audio_store.stored_entries())
@@ -328,14 +329,14 @@ def sweep_orphans(now) -> dict:
         except OSError as exc:
             log.error('an orphan dictation file could not be unlinked (%s)', type(exc).__name__)
     for practice, dictation in folders:
-        if dictation is None or dictation in live:
+        if dictation is None or dictation in live or practice in held:
             continue
         try:
             (root / practice / dictation).rmdir()  # only an empty folder; a link is never one (rmdir refuses it)
             counts['folders_removed'] += 1
         except OSError:
             pass
-    for practice in sorted({practice for practice, _ in folders}):
+    for practice in sorted({practice for practice, _ in folders} - held):
         workspace = _uuid_or_none(practice)
         if workspace is not None and dm.Dictation.objects.filter(workspace_id=workspace).exists():
             continue
@@ -377,9 +378,11 @@ def run(now):
     """One sweep pass at ``now`` (an injected aware datetime): {count name: int}, counts only (see the module)."""
     counts = {'audio_deleted': 0, 'expired': 0, 'skipped_in_flight': 0, 'skipped_held': 0, 'skipped_legal_hold': 0,
               'skipped_locked': 0, 'failed': 0}
+    held = legal_hold.practices()  # left out here, however many are due; one set since is read under its lock
     audio_cut = now - timedelta(days=settings.DICTATION_AUDIO_KEEP_DAYS)
     due = dm.Dictation.objects.filter(signed_at__isnull=False, signed_at__lte=audio_cut, audio_deleted_at__isnull=True)
-    for pk in due.order_by('signed_at', 'pk').values_list('pk', flat=True):
+    counts['skipped_legal_hold'] += due.filter(workspace_id__in=held).count()
+    for pk in due.exclude(workspace_id__in=held).order_by('signed_at', 'pk').values_list('pk', flat=True):
         try:
             outcome = _delete_audio(pk, now, audio_cut)
         except Exception as exc:  # noqa: BLE001 - one dictation's failure never stops the others
@@ -389,7 +392,8 @@ def run(now):
         counts[{'deleted': 'audio_deleted', 'legal_hold': 'skipped_legal_hold'}.get(outcome, 'skipped_locked')] += 1
     unsigned_cut = now - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS)
     due = dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=unsigned_cut)
-    for pk in due.order_by('last_change_at', 'pk').values_list('pk', flat=True):
+    counts['skipped_legal_hold'] += due.filter(workspace_id__in=held).count()
+    for pk in due.exclude(workspace_id__in=held).order_by('last_change_at', 'pk').values_list('pk', flat=True):
         try:
             outcome = _expire(pk, unsigned_cut, now)
         except Exception as exc:  # noqa: BLE001 - as above

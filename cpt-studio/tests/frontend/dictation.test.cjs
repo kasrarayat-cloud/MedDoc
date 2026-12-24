@@ -4152,29 +4152,74 @@ test('what was found before the last change goes to the agent that corrects, wit
   D.endAll('test');
 });
 
-test('a check or a change that was not made says why, where that helps, and at its limit nothing is offered that would send again', async () => {
+test('a check or a change that was not made says why, where that helps, and the one that reached the limit is not offered again', async () => {
   const drawn = (kind, step, review, waits = false) => dom(D.reviewView({ ...signable(review), failure_kind: kind,
     processing: { job: { kind: step, state: 'failed' }, waits, responding: true } }, SHELL));
   const unchecked = { can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, findings: [] } };
   const earlier = { can_sign: false, open: { findings: ['F1'] }, asked: D.CORRECT_TEXT, check: { state: 'done', compared: false,
     findings: [findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true })] } };
-  for (const [kind, why, again] of [['busy', 'The service was busy.', true], ['hold', 'This is paused on this installation.', true],
+  const names = ['Check again', 'Ask for it again', 'Have it corrected', 'Make the change', 'Write it as another kind', 'Write it again'];
+  const offered = root => names.filter(name => textsOf(root.all('button')).includes(name));
+  for (const [kind, why, again, noChange = why] of [['busy', 'The service was busy.', true], ['hold', 'This is paused on this installation.', true],
     ['unavailable', 'This is not available right now.', true], ['declined', '', true],
-    ['ceiling', 'This dictation has reached its limit, so nothing more can be checked or changed for you.', false]]) {
+    ['ceiling', 'This dictation has reached its limit, so it cannot be checked for you.', false,
+      'This dictation has reached its limit, so this change cannot be made for you. You can change the document yourself.']]) {
     const check = drawn(kind, 'check_note', unchecked);
     assert.equal(check.one('#checkBox p').text, ['The check of this document against your words was not made.', why,
       again ? 'Have it checked again, or compare it with your words yourself.' : 'Compare it with your words yourself.'].filter(Boolean).join(' '));
     assert.deepEqual(textsOf(check.all('#checkBox button')), [...(again ? ['Check again'] : []), 'I compared it myself']);
     const change = drawn(kind, 'fix_note', earlier);
-    assert.deepEqual(textsOf(change.all('.notice p')), [`The change you asked for could not be made: ${D.CORRECT_TEXT}`, ...(why ? [why] : [])]);
-    assert.deepEqual([doing('goto', { to: 'askText' }), doing('correct')].map(each => Boolean(change.one(each))), [again, again], kind);
+    assert.deepEqual(textsOf(change.all('.notice p')), [`The change you asked for could not be made: ${D.CORRECT_TEXT}`, ...(noChange ? [noChange] : [])]);
+    // the limit is judged for each step: the other ones are offered, and each judges it for itself
+    assert.deepEqual(offered(check), names.filter(name => (again || name !== 'Check again') && !['Ask for it again', 'Have it corrected'].includes(name)), kind);
+    assert.deepEqual(offered(change), names.filter(name => name !== 'Check again' && (again || name.startsWith('Write'))), kind);
+    assert.deepEqual(offered(drawn(kind, 'fix_note', unchecked)).includes('Check again'), true, 'a change that did not fit says nothing of a check');
     for (const root of [check, change]) assert.doesNotMatch(root.text, /could not be written again/, 'the document was not to be written anew');
     // the reason belongs to the step it stopped: a change that failed says nothing of the check, nor the other way round
-    assert.deepEqual([...textsOf(drawn(kind, 'fix_note', unchecked).all('#checkBox p')), ...textsOf(drawn(kind, 'check_note', earlier).all('.notice p'))].filter(each => why && each.includes(why)), []);
+    assert.deepEqual([...textsOf(drawn(kind, 'fix_note', unchecked).all('#checkBox p')), ...textsOf(drawn(kind, 'check_note', earlier).all('.notice p'))]
+      .filter(each => why && (each.includes(why) || each.includes(noChange) || each.includes('its limit'))), []);
   }
   assert.deepEqual(textsOf(drawn('', 'fix_note', earlier).all('.notice p')).length, 1, 'no reason once the doctor went on');
   assert.equal(drawn('busy', 'fix_note', earlier, true).one(doing('goto', { to: 'askText' })), null, 'nor while a send waits');
   D.endAll('test');
+});
+
+test('a change asked for that could not be made stays in its box whatever the doctor does next, and Sign waits for it', async () => {
+  const asked = 'Take the omeprazole line out';
+  const failed = signable({ asked, check: { state: 'done', compared: false, findings: [findingOf('F1', 'unclear', 'N4', '', 'Which dose?', ['S3'], '', '')] } });
+  const acts = [['finding', flow => press(flow, doing('keep-line'))], ['line', flow => {
+    press(flow, doing('edit', { what: 'line', id: 'N4' }));
+    type(flow, 'edit0', 'Other words');
+    press(flow, doing('save-edit'));
+  }], ['write-again', flow => { press(flow, '#rewrite-again'); press(flow, doing('write-as')); }],
+  ['ask', flow => press(flow, doing('ask')), true]];
+  for (const [act, make, resent = false] of acts) {
+    for (const outdated of [false, true]) {
+      const flow = await opened(structuredClone(failed));
+      press(flow, '#signButton');
+      assert.deepEqual([flow.signDialog.open, flow.said('noteError')], [false, D.ASK_OPEN_TEXT], 'one that came back is not signed over');
+      flow.answer = () => {
+        // taken: the server lets go of it (an edit) or makes it anew (sent again); refused: the document was changed in another window
+        Object.assign(flow.detail.review, { asked: '', changed: resent && !outdated ? { asked, title: false, lines: ['N4'], gone: [], moved: false } : null,
+          check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
+        return outdated ? { status: 409, body: { error: 'The document changed.', error_code: 'changed' } } : { status: 200, body: {} };
+      };
+      make(flow);
+      await settle(20);
+      assert.equal(sent().length, 1, act);
+      if (D.page.editing) press(flow, doing('cancel-edit'));  // an edit that was refused stays open
+      const left = resent && !outdated ? '' : asked;
+      assert.equal(flow.one('#askText').text, left, `${act}, ${outdated}`);
+      press(flow, '#signButton');
+      assert.deepEqual([flow.signDialog.open, flow.said('noteError')], left ? [false, D.ASK_OPEN_TEXT] : [true, ''], act);
+      if (left) {
+        type(flow, 'askText', '');
+        press(flow, '#signButton');
+        assert.equal(flow.signDialog.open, true, 'emptied, it is let go of');
+      }
+      D.endAll('test');
+    }
+  }
 });
 
 test('a change asked for that could not be made stays in its box when what was found goes to be corrected', async () => {
@@ -4581,6 +4626,18 @@ test('Sign names the signer, the document and where it goes, and sends the value
   D.endAll('test');
 });
 
+test('while the practice must keep all its records no screen offers Discard', () => {
+  const words = { transcript: { machine: null, doctor: { text: 'The cecum.' } }, failure_kind: 'failed' };
+  for (const held of [false, true]) {
+    const detail = { ...signable(), ...words, held };
+    for (const drawn of [D.dictateView({ ...SHELL, held }, { name: '' }), D.dictateView({ ...SHELL, held: !held }, { resume: detail }),
+      D.statusView(detail, 'Transcribing'), D.wordsView(detail, 'The cecum.', []), D.chooseView(detail, SHELL), D.failedView(detail, SHELL),
+      D.reviewView(detail, SHELL)]) {
+      assert.equal(dom(drawn).all('[data-action="discard"]').length, held ? 0 : 1, drawn.slice(0, 80));
+    }
+  }
+});
+
 test('a letter and a schedule are said not to go to coding, before they are signed and after', () => {
   const words = type => D.signText(signable({ type }).review).split('PDF and Word. ')[1];
   const opened = ' Your practice opens it in CPT Studio, under Signed documents.';
@@ -4598,6 +4655,9 @@ test('a letter and a schedule are said not to go to coding, before they are sign
   assert.deepEqual(letter.all('.downloads a').map(link => [link.text, link.attr('href')]),
     [['Download PDF', `/api/dictations/${DICTATION_ID}/files/pdf`], ['Download Word', `/api/dictations/${DICTATION_ID}/files/docx`]]);
   // a coded one leads to its document in CPT Studio, or says that its coding waits for the practice's uploads
+  for (const type of [COLONOSCOPY, { id: 'an-earlier-release' }]) {  // the document made from it says so, whatever its kind does
+    assert.equal(signed(type, { coded_document: SECOND_ID }).one(`a[href="/#doc/${SECOND_ID}"]`).text, 'Sent to CPT coding: open it in CPT Studio');
+  }
   const coded = signed(COLONOSCOPY, { coded_document: SECOND_ID });
   assert.equal(coded.one(`a[href="/#doc/${SECOND_ID}"]`).text, 'Sent to CPT coding: open it in CPT Studio');
   const waiting = signed(COLONOSCOPY, { coding_waits: true });

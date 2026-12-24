@@ -2683,8 +2683,10 @@ disposal, replay the ledger before the site serves again: a dry run
 same with `--execute --approved-by <another person>`. The command refuses the
 replay while the worker runs or stopped less than two minutes ago - it reads
 the worker's last beat in the database, since a restored copy's queued coding
-would send documents the ledger destroyed - and, as every manage act, it needs
-this revision's migrations applied (`manage migrate --check`). One sequence
+would send documents the ledger destroyed. Every manage act needs this
+revision's migrations applied (`manage migrate --check`): on a dump from before
+them (the one taken before an install), `legal-hold` and the replay apply them
+themselves, while no pair runs - `app` would start one with them. One sequence
 serves both kinds of host (refutation round 3, installer-0):
 
 1. Stop the pair, never remove it, before the restore, so nothing runs on the
@@ -2702,7 +2704,10 @@ serves both kinds of host (refutation round 3, installer-0):
    name them): the worker's first sweep would delete what a lost hold kept.
    Then replay: the dry run, then `--execute`. A stopped pair is read as above
    (its revision must have disposal); with no pair at all the replay runs too,
-   since nothing serves.
+   since nothing serves. An entry of a practice under a legal hold is left, the
+   others are carried out, and the step ends with exit 3 ("needs a person's
+   decision"): what the restore brought back of that practice stays, and its
+   members see it, until the hold is released and the ledger is replayed again.
 5. Start a pair. On the serving host rerun `app` with the `--coding-mode` (and
    `--authorization-ref`), the `--billing` and (release 4.2) the `--speech-mode` and `--note-mode` (and
    their references) it was installed with - its last `app` receipt's `dictation_modes` - with its web stopped, `app`
@@ -2713,14 +2718,7 @@ serves both kinds of host (refutation round 3, installer-0):
    stage only redirects). `https-vhost` republishes a stage that is already
    live and refuses on a fresh server (refutation round 4, installer-2).
 
-A backup from before this revision's migrations (the dump taken before an
-install) is replayed onto only once it is migrated, and only `app` migrates:
-`migrate --check` refuses the replay until then. Run that `app` with
-`--coding-mode disabled`, `--speech-mode disabled` and `--note-mode disabled`, so its worker sends nothing
-(Dictation's worker claims queued dictation work by itself; release 4.2) (and the `--billing` the site runs), then stop the pair at
-once as in step 1 and go on from step 3; on the serving host its web serves
-the restored copy in between (**Known limits**). The ledger's MAC is keyed by the
-application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
+The ledger's MAC is keyed by the application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
 must keep the same secret key: with another key the ledger cannot be verified,
 and destroyed data could come back.
 
@@ -3063,12 +3061,6 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   the new server's). Acceptable only because the service is
   synthetic-only; real data would need an encrypted volume first.
 - The database has no scheduled backup in this release.
-- A restore from a backup older than this revision's migrations is migrated
-  only by `app`, which starts the pair: on the serving host its web serves the
-  restored copy - the documents the ledger destroyed among them - from that
-  `app` until the pair is stopped for the replay (with `--coding-mode
-  disabled`, and from release 4.2 `--speech-mode disabled --note-mode disabled`, nothing is sent), while on a fresh server nothing is served before
-  `ingress` (**Restoring the database**).
 - A refusal that quotes the re-grant approval line (`Approved: --regrant
   <name>`) inside a fence or a quote the installer's reader does not take for
   one - a fence of another length or character, a quote's lazy continuation,

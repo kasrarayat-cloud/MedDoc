@@ -508,6 +508,11 @@ class DisposalCountsOnTheDatabaseTests(DatabaseTest):
             models.LegalHold.objects.create(workspace_id=OTHER_PRACTICE, on=on, by='Synthetic Operator',
                                             reason_sha256='0' * 64)
             self.assertEqual(run_in_image(install.LEGAL_HOLD_COUNT, {}), {'held': before + held})
+        from django.db import connection
+        with connection.cursor() as cursor:  # a database restored from a backup older than the holds: none stands
+            cursor.execute('ALTER TABLE studio_legalhold RENAME TO studio_legalhold_away')
+            self.assertEqual(run_in_image(install.LEGAL_HOLD_COUNT, {}), {'held': 0})
+            cursor.execute('ALTER TABLE studio_legalhold_away RENAME TO studio_legalhold')
 
 
 class SwitchBackDisposalTests(TemporaryDirectoryTest):

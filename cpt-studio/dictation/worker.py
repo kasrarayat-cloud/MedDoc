@@ -625,6 +625,8 @@ def drain_vendor_copies(engine, *, now=None, limit=DRAIN_BATCH, between=None) ->
                 .exclude(transcription_id='').exclude(workspace_id__in=legal_hold.practices()).order_by('id')[:limit])
     sent = done = 0
     for row in rows:
+        if legal_hold.is_held(row.workspace_id):  # set since the rows were read: each request may take its whole timeout
+            continue
         try:
             request = elevenlabs.delete_request(row.transcription_id)
         except elevenlabs.EngineRefused:

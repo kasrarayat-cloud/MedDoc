@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
-from dictation import audio_store
+from dictation import audio_store, sweeps
 from dictation import models as dm
 from studio import models as house
 from tests import dictation_agent_support as a
@@ -85,6 +85,16 @@ class TheExportHoldsWhatWasSignedTests(ReviewCase):
         self.assertIn('2 signed dictation(s) (1 not signed, left out)', receipt)
         for name in (PATIENT, NAME, manifest['dictations'][0]['title']):
             self.assertNotIn(name, receipt)
+
+    def test_what_is_kept_of_a_discarded_one_for_a_hold_is_none_nobody_signed(self):
+        dictation = self.in_review(kind=a.LETTER)
+        dm.DictationHold.objects.create(account='anthropic', reason='auth', http_status=401, run=dictation.runs.latest('id'))
+        self.assertEqual(self.export()[1]['unsigned_dictations'], 1)
+        self.assertTrue(sweeps.discard(dictation, dictation.author)['runs_kept_for_holds'])
+        self.assertEqual(dm.Dictation.objects.get().state, sweeps.HELD_ANCHOR, 'the control: a row stands in for it')
+        _, manifest, receipt = self.export(name='after')
+        self.assertEqual(manifest['unsigned_dictations'], 0)
+        self.assertIn('0 signed dictation(s) (0 not signed, left out)', receipt)
 
     def test_another_practice_gets_none_of_it(self):
         self.signed(kind=a.LETTER)

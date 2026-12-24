@@ -6756,8 +6756,11 @@ def disposal_counts(image_id, env_bytes) -> dict:
 # (disposal_refusal, read in this revision's image), and none is set while such a pair serves (phase_manage).
 LEGAL_HOLD_FILES = (f'{APP}/studio/legal_hold.py',)
 LEGAL_HOLD_COUNT = '''
-from studio import legal_hold
-print(ANSWER + json.dumps({'held': len(legal_hold.practices())}))
+from django.db import connection
+from studio import legal_hold, models
+# a database restored from a backup older than the holds has no table of them, so none stands
+there = models.LegalHold._meta.db_table in connection.introspection.table_names()
+print(ANSWER + json.dumps({'held': len(legal_hold.practices()) if there else 0}))
 '''
 
 
@@ -11170,6 +11173,32 @@ def install_in_progress() -> list:
             if inspect('container', name) is not None]
 
 
+# After a restore (ops/INSTALL.md, Restoring the database) two acts come before any pair runs: the legal holds set
+# again, since a worker's first sweep would delete what a lost one kept, and the ledger's replay, since a web would serve
+# what it destroyed. `app` starts that pair with its migrations, so on a dump from before them these two apply them
+# themselves, and only while nothing of CPT Studio runs.
+def before_a_pair(args) -> bool:
+    return args.command == 'legal-hold' or args.command == 'dispose' and args.dispose_step == 'replay-ledger'
+
+
+def running_pair() -> list:
+    """The containers of a pair that run now: under the canonical names, and an install's or switch-back's."""
+    return [name for name in (SERVICES['web'], SERVICES['worker'], INCOMING_WEB, SERVICES['web'] + '-previous',
+                              SERVICES['worker'] + '-previous')
+            if ((inspect('container', name) or {}).get('State') or {}).get('Running')]
+
+
+def migrate_restored(ctx, image_id, env) -> dict:
+    """This revision's migrations applied to a restored database, as app applies them (migrate_bounded), for the act's
+    receipt: {'attempts', 'log'}."""
+    done, output, attempts = migrate_bounded(image_id, env)
+    record = {'attempts': attempts, 'log': ctx.log('migrate', output)}
+    if done.returncode:
+        raise InstallError(f'Migrations failed (exit {done.returncode}); see {record["log"]}. The act was not run.',
+                           details={'migrate': record})
+    return record
+
+
 def serving_disposal_problem(*, replay=False, read=None) -> str:
     """'' when the pair under the canonical names - the one that serves, or serves once started: cpt-studio-web and
     cpt-studio-worker, running or stopped - has release 1's disposal, else why not (refutation round 2, switchback-0: a
@@ -11560,9 +11589,11 @@ def phase_manage(ctx) -> dict:
     require_db()
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     pending = oneshot(image_id, ['manage', 'migrate', '--check'], env, timeout=120)
-    if pending.returncode:
+    if pending.returncode and (not before_a_pair(args) or running_pair()):
         raise InstallError(f'This revision\'s migrations are not all applied (manage migrate --check exited '
-                           f'{pending.returncode}): run --phase app first. Nothing was run.')
+                           f'{pending.returncode}): run --phase app first'
+                           + (', or, after a restore, stop the pair first (ops/INSTALL.md, Restoring the database)'
+                              if before_a_pair(args) else '') + '. Nothing was run.')
     environment = None
     if args.command == 'grant-operator':
         record_grant = grant_problem(ctx, image_id, env)
@@ -11620,6 +11651,8 @@ def phase_manage(ctx) -> dict:
     ledger = read_ledger_file(args.ledger_file) if getattr(args, 'ledger_file', None) else None
     record = {'command': args.command, 'by': args.by, 'username': args.username,
               'reason': ({'sha256': sha256(reason), 'bytes': len(reason)} if reason is not None else None)}
+    if pending.returncode:
+        record['migrate'] = migrate_restored(ctx, image_id, env)
     if args.command == 'grant-operator':
         record['grant_check'] = record_grant
     if args.command == 'billing-grant':
@@ -11717,13 +11750,15 @@ def phase_manage(ctx) -> dict:
     if (result.returncode == DISPOSE_DECISION_EXIT and args.command == 'dispose'
             and args.dispose_step == 'replay-ledger' and args.execute):
         # Lane 4: a replay exits DISPOSE_DECISION_EXIT when an entry needs a person's decision - one whose commit's
-        # outcome was unknown - and nothing else failed. Never done, and never an installer failure: recorded so, with
-        # the command's ids-only output; a person decides by planning that scope again, with two people. Every other
-        # non-zero exit is the failure below, its ids-only output in the receipt too.
+        # outcome was unknown - or waits for a legal hold's release, and nothing else failed. Never done, and never an
+        # installer failure: recorded so, with the command's ids-only output, which names each; a person decides by
+        # planning that scope again, with two people. Every other non-zero exit is the failure below, its ids-only output
+        # in the receipt too.
         record['mode'] = DECISION_NEEDED
         return {**record, 'summary': f'dispose replay-ledger: {DECISION_NEEDED} (exit {result.returncode}): an entry '
                                      'whose outcome was unknown is left to a person - plan that scope again and '
-                                     'execute it with two people (ops/INSTALL.md, Disposal, returns and the ledger)'
+                                     'execute it with two people (ops/INSTALL.md, Disposal, returns and the ledger) - '
+                                     'or one of a practice under a legal hold, for a replay after its release'
                                      + redaction_summary(record.get('redacted'))}
     if result.returncode:
         raise InstallError(f'manage {entry["command"]} failed (exit {result.returncode}); see {record["log"]}.',

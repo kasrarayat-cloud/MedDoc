@@ -412,6 +412,50 @@ class LegalHoldActTests(TemporaryDirectoryTest):
             world.run(*self.ACT, '--hold', 'on')
             self.assertEqual(len(world.acts()), 1)
 
+    def test_a_restored_database_is_migrated_by_the_acts_that_come_before_a_pair(self):
+        """From a backup older than this revision's migrations: `app` would migrate it and start a worker at once, which
+        would delete what the hold not yet set again keeps."""
+        class Restored(ManageWorld):
+            def __init__(self, tmp, *, running=(), fails=0, **more):
+                super().__init__(tmp, **more)
+                self.pending, self.running, self.fails = True, running, fails
+
+            def oneshot(self, image_id, command, env, **kwargs):
+                if command not in (['manage', 'migrate', '--check'], ['migrate']):
+                    return super().oneshot(image_id, command, env, **kwargs)
+                self.oneshots.append((command, kwargs))
+                if command == ['migrate']:
+                    self.pending = bool(self.fails)
+                return SimpleNamespace(returncode=int(self.pending), stdout=b'', stderr=b'')
+
+            def inspect(self, kind, name):
+                found = super().inspect(kind, name)
+                return found and {**found, 'State': {'Running': name in self.running}}
+        replay = ('--command', 'dispose', '--dispose-step', 'replay-ledger', '--ledger-file', 'LEDGER', '--by',
+                  'Ada Lovelace')
+        acts = ((*self.ACT, '--hold', 'on'), (*self.ACT, '--hold', 'off'), replay,
+                (*replay, '--execute', '--approved-by', 'Grace Hopper'))
+        for act in acts:
+            for serving in (None, {}):  # the pair stopped, or none at all
+                with self.subTest(act=act, serving=serving):
+                    world = Restored(self.tmp, serving=serving)
+                    self.assertEqual(world.run(*act)['migrate']['attempts'], 1)
+                    self.assertEqual([command[0] for command in world.acts()], ['migrate', 'manage'])
+            for name in (install.SERVICES['web'], install.SERVICES['worker'], install.INCOMING_WEB):
+                with self.subTest(act=act, runs=name):
+                    world = Restored(self.tmp, running={name}, containers={install.INCOMING_WEB})
+                    with self.assertRaisesRegex(install.InstallError, 'stop the pair first.*Nothing was run'):
+                        world.run(*act)
+                    self.assertEqual(world.acts(), [])
+            world = Restored(self.tmp, fails=1)
+            with self.subTest(act=act, migrates=False), self.assertRaisesRegex(install.InstallError, 'Migrations failed'):
+                world.run(*act)
+            self.assertEqual(world.acts(), [['migrate']])
+        world = Restored(self.tmp)  # any other act waits for `app`, as ever
+        with self.assertRaisesRegex(install.InstallError, 'run --phase app first. Nothing was run'):
+            world.run('--command', 'dictation-access', *self.ACT[2:], '--access', 'on')
+        self.assertEqual(world.acts(), [])
+
     def test_no_way_back_to_a_release_that_reads_none_while_one_stands(self):
         def way_back(target, answer):
             with mock.patch.object(install, 'app_script', return_value=answer) as script, \

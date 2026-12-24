@@ -8,8 +8,10 @@ import os
 import tempfile
 import uuid
 from pathlib import Path
+from unittest import mock
 
 from django.core.management import CommandError, call_command
+from django.db import OperationalError, connection, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from dictation import models as dm
@@ -21,7 +23,7 @@ from tests.support import coding as f
 from tests.support import operator as ops
 from tests.test_admin_console import PLAIN_STATIC, use_throttle
 from tests.test_dictation_sweeps import DAY, NOW, SweepCase
-from tests.test_disposal import PracticeCase, changed_rows, installer_idle, reason_file, snapshot
+from tests.test_disposal import PracticeCase, RepairCase, changed_rows, installer_idle, reason_file, snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 KEPT = 'Kept for now: your practice must keep all its records'
@@ -30,6 +32,32 @@ KEPT = 'Kept for now: your practice must keep all its records'
 def hold(workspace, on=True):
     return models.LegalHold.objects.create(workspace_id=workspace.pk, on=on, by='Synthetic Operator',
                                            reason_sha256='0' * 64)
+
+
+def another_can_set() -> bool:
+    """Whether somebody else, on a connection of their own, could set a hold at this moment."""
+    other = connection.copy()
+    try:
+        with other.cursor() as cursor:
+            cursor.execute('SELECT pg_try_advisory_xact_lock(%s)', [legal_hold.LOCK_KEY])
+            return cursor.fetchone()[0]
+    finally:
+        other.close()
+
+
+def no_hold_meanwhile(test, act, reads='is_held'):
+    """``act`` deletes: when it reads the hold (legal_hold.``reads``), nobody can set one until its transaction ends."""
+    seen, real = [], getattr(legal_hold, reads)
+
+    def read(*args):
+        seen.append(another_can_set())
+        return real(*args)
+    with transaction.atomic():
+        test.assertTrue(another_can_set(), 'the control: nothing is being deleted')
+        with mock.patch.object(legal_hold, reads, read):
+            act()
+        transaction.set_rollback(True)  # its locks end with it
+    test.assertEqual(seen, [False])
 
 
 class MigrationTests(SimpleTestCase):
@@ -87,6 +115,21 @@ class CommandTests(TestCase):
         self.act('on')
         refused('is already under a legal hold', 'on')
 
+    def test_it_waits_for_the_deletions_under_way(self):
+        other = connection.copy()  # somebody else's deletion
+        self.addCleanup(other.close)
+        with other.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_lock_shared(%s)', [legal_hold.LOCK_KEY])
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL lock_timeout = '200ms'")
+        with self.assertRaises(OperationalError):
+            self.act('on')
+        self.assertFalse(models.LegalHold.objects.exists())
+        with other.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_unlock_shared(%s)', [legal_hold.LOCK_KEY])
+        self.act('on')
+        self.assertTrue(legal_hold.is_held(self.ws.pk))
+
     def test_a_closed_practice_can_be_held(self):
         models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=NOW)
         self.act('on')
@@ -116,10 +159,14 @@ class DictationTests(SweepCase):
     def test_the_sweeps_keep_everything_of_a_held_practice_and_go_on_beside_it(self):
         other = ds.practice()
         held, free = self.due(self.ws), self.due(other)
+        empty = [self.state / 'dictation' / str(workspace.pk) / str(uuid.uuid4()) for workspace in (self.ws, other)]
+        for folder in empty:
+            folder.mkdir()
         hold(self.ws)
         counts = self.sweep()
         self.assertEqual(self.there(held), (3, True, 2, True))
         self.assertEqual(self.there(free), (0, False, 0, False))
+        self.assertEqual([folder.exists() for folder in empty], [True, False])
         self.assertEqual({name: counts[name] for name in ('audio_deleted', 'expired', 'skipped_legal_hold',
                                                           'skipped_locked', 'failed')},
                          {'audio_deleted': 1, 'expired': 1, 'skipped_legal_hold': 2, 'skipped_locked': 0, 'failed': 0})
@@ -127,6 +174,33 @@ class DictationTests(SweepCase):
         hold(self.ws, on=False)
         self.sweep()
         self.assertEqual(self.there(held), (0, False, 0, False))  # released: what came due goes
+        self.assertFalse(empty[0].exists())
+
+    def test_what_a_held_practice_has_due_is_not_taken_up_at_every_pass(self):
+        """However much came due under a long hold, no other practice's dictation waits for a look at each of it."""
+        free = self.due(ds.practice())
+        self.due(self.ws)
+        hold(self.ws)
+        taken = []
+        for name in ('_delete_audio', '_expire'):
+            real = getattr(sweeps, name)
+            patched = mock.patch.object(sweeps, name, lambda pk, *args, real=real: (taken.append(pk), real(pk, *args))[1])
+            patched.start()
+            self.addCleanup(patched.stop)
+        self.assertEqual(self.sweep()['skipped_legal_hold'], 2)
+        self.assertEqual(taken, [free[0].pk, free[1].pk])
+
+    def test_no_hold_is_answered_while_something_is_being_deleted(self):
+        signed, unsigned, _ = self.due(self.ws)
+        mine, cut = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED), NOW - 30 * DAY
+        for name, act, reads in (
+                ('a recording', lambda: sweeps._delete_audio(signed.pk, NOW, cut), 'is_held'),
+                ('an unsigned dictation', lambda: sweeps._expire(unsigned.pk, cut, NOW), 'is_held'),
+                ('what a doctor discards', lambda: sweeps.discard(mine, self.doctor), 'is_held'),
+                ('dictation files no row names', lambda: sweeps.sweep_orphans(NOW), 'practices'),
+                ('document files no row names', lambda: maintenance.remove_orphan_files([]), 'practices')):
+            with self.subTest(deletes=name):
+                no_hold_meanwhile(self, act, reads)
 
     @override_settings(DICTATION='on')
     def test_a_doctor_cannot_discard_and_is_told_why_in_place_of_a_date(self):
@@ -145,12 +219,16 @@ class DictationTests(SweepCase):
         self.assertIn('was deleted on', gone)
         hold(self.ws)
         self.assertEqual(shown(), (KEPT, gone))
+        self.assertIs(client.get(f'/api/dictations/{mine.pk}').json()['held'], True)
+        with override_settings(STORAGES=PLAIN_STATIC):
+            self.assertIn('data-held="1"', client.get('/dictation/').content.decode())  # so the page offers no Discard
         answer = client.post(f'/api/dictations/{mine.pk}/discard')
         self.assertEqual((answer.status_code, answer.json()['error']),
                          (409, sweeps.DISCARD_REFUSALS[sweeps.LEGAL_HOLD]))
         self.assertTrue(dm.Dictation.objects.filter(pk=mine.pk).exists())
         hold(self.ws, on=False)
         self.assertNotEqual(shown()[0], KEPT)
+        self.assertIs(client.get(f'/api/dictations/{mine.pk}').json()['held'], False)
         self.assertEqual(client.post(f'/api/dictations/{mine.pk}/discard').status_code, 200)
 
     @override_settings(DICTATION_VENDOR_DELETE='delete')
@@ -167,6 +245,19 @@ class DictationTests(SweepCase):
         self.assertEqual(list(done), [other.pk])
         hold(self.ws, on=False)
         self.assertEqual(worker.drain_vendor_copies(sender)['done'], 1)
+
+    @override_settings(DICTATION_VENDOR_DELETE='delete')
+    def test_a_hold_set_between_two_requests_keeps_the_copies_not_yet_asked_for(self):
+        for index in range(3):
+            dm.VendorCopyDeletion.objects.create(
+                account=dm.DictationRun.ELEVENLABS, transcription_id=f'synthLEGAL1000000000{index}', no_id=False,
+                workspace_id=self.ws.pk, dictation_id=uuid.uuid4(), run_id=uuid.uuid4(),
+                origin=dm.VendorCopyDeletion.SWEEP)
+        sender = fake.FakeTransport()
+        real = sender.delete
+        sender.delete = lambda request: (hold(self.ws), real(request))[1]  # set while the first request is out
+        self.assertEqual(worker.drain_vendor_copies(sender)['sent'], 1)
+        self.assertEqual(dm.VendorCopyDeletionDone.objects.count(), 1)
 
 
 class PracticeTests(PracticeCase, TestCase):
@@ -187,6 +278,11 @@ class PracticeTests(PracticeCase, TestCase):
         self.assertEqual((left.filter(workspace=self.ws).count(), left.filter(workspace=self.other_ws).count()), (0, 2))
         self.assertEqual(models.LegalHold.objects.count(), 2)  # the acts stay, as the audit rows do
 
+    def test_no_hold_is_answered_while_a_practice_is_being_destroyed(self):
+        self.seed()
+        plan = self.close_and_plan()
+        no_hold_meanwhile(self, lambda: self.execute(plan))
+
     def plan(self, scope, pk):
         return self.command('--plan', scope, str(pk), '--by', 'Synthetic Operator', '--reason-file',
                             reason_file(self.scratch.name))
@@ -205,3 +301,32 @@ class PracticeTests(PracticeCase, TestCase):
         self.assertContains(console.get(page), 'Legal hold')
         self.assertEqual(maintenance.sweep_orphan_files(delete=True)['deleted'], 1)
         self.assertEqual([storage.stored_path(name).exists() for name in names], [True, False])
+
+
+class ReplayTests(RepairCase, TestCase):
+    """After a restore from a backup older than two disposals, one practice of the two under a hold set again."""
+
+    def test_the_held_practices_entry_waits_and_the_other_is_carried_out(self):
+        self.seed()
+        for enc in (self.a_note, self.b_note):
+            self.assertIsNone(self.carry_out(self.plan_document(enc))[1])
+        entries = [str(pk) for pk in models.DisposalEvent.objects.filter(stage='completed').order_by('created_at')
+                   .values_list('pk', flat=True)]
+        ledger = self.ledger_file()
+        self.forget_the_ledger()
+        for enc in (self.a_note, self.b_note):
+            self.restore_document(enc, 'again')
+        hold(self.ws)
+
+        def destroyed():
+            return [models.Encounter.objects.get(pk=enc.pk).destroyed_at is not None for enc in (self.a_note, self.b_note)]
+        self.assertIn(f'Ledger entry {entries[0]}', dry := self.dispose_command('--replay-ledger', str(ledger))[0])
+        self.assertEqual(dry.count(disposal.HELD), 1)
+        self.assertEqual(destroyed(), [False, False])
+        output, error = self.replay(ledger)
+        self.assertEqual(destroyed(), [False, True])
+        self.assertEqual(output.count(disposal.HELD), 1)
+        self.assertIn(f'1 ledger entry ({entries[0]}) of a practice under a legal hold', error)
+        hold(self.ws, on=False)
+        self.assertIsNone(self.replay(ledger)[1])
+        self.assertEqual(destroyed(), [True, True])
