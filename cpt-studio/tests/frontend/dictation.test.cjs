@@ -4838,6 +4838,7 @@ test('the first passkey is set up with the password: the browser makes it from t
   assert.deepEqual([textsOf(flow.all('.rows li')), textsOf(flow.all('.notice')), flow.said('passkeysError'), flow.status.textContent],
     [['Office <computer>Set up on 14 Jan 2027Not used yet'], [D.PASSKEY_DONE_TEXT], '', D.PASSKEY_DONE_TEXT]);
   assert.equal(flow.one('#passkeyPassword'), null, 'the password sets up no second one');
+  assert.match(textsOf(flow.all('.note')).join(' '), /add your phone there first\..* If you lose a device, ask CPT Studio to remove your passkeys\./);
   D.endAll('test');
 });
 
@@ -4895,18 +4896,18 @@ test('after a refusal the screen shows the account\'s passkeys as they are now, 
   const { answer } = removed;
   removed.mine = { passkeys: [], asked: 'set_up' };
   removed.answer = () => ({ status: 409, body: { error: refusal, details: { refusal: 'password' } } });
-  type(removed, 'passkeyName', 'Home <computer>');
+  type(removed, 'passkeyName', 'Home "2" <computer>');
   press(removed, doing('add-passkey'));
   await settle(20);
   assert.deepEqual([removed.said('passkeysError'), removed.all('.rows li').length, removed.one('#passkeyPassword').attr('type'), removed.one('#passkeyName').attr('value')],
-    [refusal, 0, 'password', 'Home <computer>']);
+    [refusal, 0, 'password', 'Home "2" <computer>']);
   type(removed, 'passkeyPassword', 'synthetic-pass');
   removed.answer = answer;
   press(removed, doing('add-passkey'));
   await settle(20);
   removed.browser[0].use();
   await settle(20);
-  assert.deepEqual([sent().at(-1)[1].label, removed.all('.rows li').length, removed.said('passkeysError')], ['Home <computer>', 1, '']);
+  assert.deepEqual([sent().at(-1)[1].label, removed.all('.rows li').length, removed.said('passkeysError')], ['Home "2" <computer>', 1, '']);
   D.endAll('test');
   // kept, its answer lost: it stands on the screen, and nothing says that it was not made
   const lost = await atPasskeys();
