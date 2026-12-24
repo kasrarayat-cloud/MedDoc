@@ -15,7 +15,8 @@ OWED = (
     'dictation_export, the leaving practice\'s export (V1-D-10)',
     'the key per recording, which makes a deletion a cryptographic erase (V1-D-11)',
     'the accuracy harness and its re-run on the pinned model (DS-33)',
-    'a practice member\'s way to another doctor\'s signed letter or schedule, which is never coded (D452)',
+    'a practice member\'s way to another doctor\'s signed document of a kind that is never coded: a letter, a schedule '
+    'and a few others (D452)',
     'Zero Retention Mode, with enable_logging=false on every speech send (SPEC 6.7 item 3)',
     'a fresh second factor at signing (V1-D-11)',
     'the malware scan\'s scope for audio, decided and wired into the segment route if in scope (V1-D-11)',

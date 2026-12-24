@@ -4995,6 +4995,36 @@ test('whatever stopped the writer, the doctor can write the document from the wo
   D.endAll('test');
 });
 
+test('while someone must look at a send first, nothing that would send is offered; once they have, all of it is', async () => {
+  const processing = waits => ({ job: { kind: 'write_note', state: 'unknown' }, speech_run: null, note_run: { state: 'unknown', outcome: 'unknown' }, waits, responding: true });
+  for (const kind of ['unknown', 'reconcile']) {
+    const failed = waits => ({ ...needsYou(), state: 'failed', failure_kind: kind, review: null, processing: processing(waits) });
+    const flow = await opened(failed(true));
+    assert.deepEqual([flow.one('.refusal').text, ...textsOf(flow.all('.actions button'))], [D.NOTE_FAILURES[kind][0], 'Write it yourself', 'Discard']);
+    const after = await opened(failed(false));
+    assert.deepEqual([after.one('.refusal').text, ...textsOf(after.all('.actions button'))], [D.NOTE_FAILURES.settled[0], 'Try again', 'Write it yourself', 'Discard']);
+    press(after, doing('try-again'));
+    await settle(20);
+    assert.deepEqual(sent(), [['write-again', { template: after.detail.template.id, draft: null, revision: null }]]);
+    // over the document there was
+    assert.match(dom(D.reviewView({ ...signable(), failure_kind: kind, processing: processing(false) }, SHELL)).text,
+      /It could not be written again\. Writing the document was interrupted\. That has been looked at since\. Try again\. This is the document you had\./);
+  }
+  for (const [kind, [sentence, again]] of Object.entries(D.NOTE_FAILURES).filter(([each]) => !['unknown', 'reconcile'].includes(each))) {
+    const root = dom(D.failedView({ ...needsYou(), state: 'failed', failure_kind: kind, review: null, processing: processing(false) }, SHELL));
+    assert.deepEqual([root.one('.refusal').text, textsOf(root.all('.actions button')).includes('Try again')], [sentence, again], 'any other failure says its own');
+  }
+  for (const [by_hand, state, words] of [[true, '', 'Check it'], [false, 'failed', 'Check again']]) {
+    const box = waits => dom(D.reviewView({ ...signable({ by_hand, can_sign: false, open: { check: ['none'] }, check: { state, compared: false, findings: [] } }),
+      processing: processing(waits) }, SHELL)).one('#checkBox');
+    assert.deepEqual(textsOf(box(true).all('button')), ['I compared it myself']);
+    assert.match(box(true).text, /CPT Studio is still looking at an earlier step of this dictation, so the document cannot be checked for you yet\. Compare it with your words yourself, or come back later\./);
+    assert.deepEqual(textsOf(box(false).all('button')), [words, 'I compared it myself']);
+    assert.doesNotMatch(box(false).text, /still looking/);
+  }
+  D.endAll('test');
+});
+
 test('a dictation to review whose document cannot be read here offers to write it again, never an empty page', async () => {
   const flow = await opened({ ...needsYou(), failure_kind: '', review: null });
   assert.equal(flow.detail.state, 'review');
@@ -5060,6 +5090,25 @@ test('a heading is put in above any line that has none over it: in its own box, 
   press(saved, doing('save-edit'));
   await settle(20);
   assert.deepEqual([sent().at(-1)[1].op, saved.one('.editor'), saved.focus()], [{ op: 'part', id: 'N2', text: 'Past history' }, null, 'line-N2']);
+  // the box goes, and its words are said, once its line is the first under its part's own heading: nothing would be taken there
+  const first = await opened();
+  press(first, '#line-N2');
+  press(first, doing('edit', { what: 'part', id: 'N2' }));
+  type(first, 'edit0', 'Past history');
+  first.detail.review.note.sections[0].lines.shift();
+  press(first, doing('keep-line', { id: 'F1' }));
+  await settle(20);
+  assert.deepEqual([first.one('.editor'), first.said().includes(`${D.EDIT_LOST_TEXT} “Past history”`)], [null, true]);
+  press(first, '#line-N2');
+  assert.equal(first.one(doing('edit', { what: 'part' })), null);
+  // a document holds forty parts: with the last there is room for, no other is offered
+  const parts = many => signable({ note: { title: 'Report', sections: Array.from({ length: many }, (_, at) => sectionOf(`T${at + 1}`, `Part ${at + 1}`, 'text',
+    { lines: [lineOf(`N${2 * at + 1}`, 'One.', ['S1']), lineOf(`N${2 * at + 2}`, 'Two.', ['S1'])] })) } });
+  for (const [many, there] of [[39, true], [40, false]]) {
+    const flow = await opened(parts(many));
+    press(flow, '#line-N2');
+    assert.equal(Boolean(flow.one(doing('edit', { what: 'part' }))), there, `${many} parts`);
+  }
   // a letter's text prints without a heading: one can stand above its first line too
   const plain = await opened(letter());
   press(plain, `#line-${plain.detail.review.note.sections[0].lines[0].id}`);

@@ -197,13 +197,15 @@ def _deleted(section, item) -> str:
 
 def _parted(current, note) -> None:
     """``note`` in place of the present one, the doctor having put a heading in above a line: a decision of theirs. No line
-    changed, so every finding stays as it is, under the heading its line now stands under."""
-    here, known = {item['id']: section['id'] for section, item in notes.lines(note)}, {
-        section['id'] for section in current.note['sections']}
+    changed, so every finding stays as it is, under the heading that what it is about, or what its correction goes behind,
+    now stands under. A part without a title that got its heading so is the new part."""
+    here = {item['id']: section['id'] for section, item in notes.lines(note)}
+    was, now = ({section['id'] for section in each['sections']} for each in (current.note, note))
+    new = next(section for section in note['sections'] if section['id'] not in was)
     for one in current.findings:
-        one['section'] = here.get(one['after'] or one['line'], one['section'])
-    current.decided += [f"The heading: {section['title']} (put in above: {section['lines'][0]['text']})"
-                        for section in note['sections'] if section['id'] not in known]
+        one['section'] = here.get(notes.stands_at(one, current.note), one['section'])
+        one.update({key: new['id'] for key in ('line', 'section', 'after') if one[key] in was - now})
+    current.decided.append(f"The heading: {new['title']} (put in above: {new['lines'][0]['text']})")
     current.note = note
 
 

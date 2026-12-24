@@ -1085,34 +1085,42 @@ def upload_figures(runs) -> dict:
             'left_out': len(unknown), 'documents_left_out': len(unknown_documents & coded)}
 
 
+def _dictation_sends():
+    """(the practice, the dictation's id, dictation.jobs.sent_record) of every send that reached a vendor: from its own
+    row, and once its dictation was discarded, or deleted unsigned at its window, from that act's audit row."""
+    runs = (dictation_jobs.Run.objects.filter(sent=True).select_related('dictation__workspace')
+            .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name').order_by('created_at', 'pk'))
+    for run in runs.iterator(chunk_size=500):
+        yield run.dictation.workspace, str(run.dictation_id), dictation_jobs.sent_record(run)
+    gone = (models.AuditEvent.objects.filter(event__in=('dictation.discarded', 'dictation.expired'))
+            .select_related('workspace').only('data', 'workspace__name').order_by('created_at', 'pk'))
+    for event in gone.iterator(chunk_size=500):
+        for record in event.data.get('sends', ()):
+            yield event.workspace, event.data['dictation'], record
+
+
 def dictation_spending(first_day, range_label) -> dict:
     """What Dictation's sends have cost, apart from the coding runs' figures: the speech, the agents and both over the
     range (``first_day``, None for every day), and since the start for each practice; and what one dictation cost over the
-    range, one with a send of unknown cost left out. A run counts as a coding run does - sent, being sent or of unknown
-    outcome, on the day it was sent - and its cost is dictation.jobs.run_spend's. No title and no word of a dictation is
-    read."""
-    Sent = dictation_jobs.Run
-    runs = (Sent.objects.filter(Q(sent=True) | Q(state__in=(Sent.SENDING, Sent.UNKNOWN)))
-            .select_related('dictation__workspace')
-            .only('state', 'sent', 'account', 'cost_units', 'worst_case_units', 'http_status', 'usage', 'created_at',
-                  'started_at', 'dictation__workspace__name').order_by('created_at', 'pk'))
+    range, one with a send of unknown cost left out. A send counts on the day it was sent, as a coding run does, and stays
+    when its dictation is deleted (_dictation_sends). No title and no word of a dictation is read."""
     speech, agents, both, practices, each, unknown = _bucket(), _bucket(), _bucket(), {}, {}, set()
     of = {id(bucket): set() for bucket in (speech, agents, both)}
-    for run in runs.iterator(chunk_size=500):
-        spent = dictation_jobs.run_spend(run)
-        workspace = run.dictation.workspace
+    for workspace, dictation, (what, day, units, known) in _dictation_sends():
+        usd = Decimal(units) / dictation_jobs.UNITS_PER_USD
+        spent = (usd, None) if known else (None, usd)
         entry = practices.setdefault(workspace.pk, {'workspace': workspace.name, 'seen': set(), **_bucket()})
-        entry['seen'].add(run.dictation_id)
+        entry['seen'].add(dictation)
         _add(entry, spent)
-        if first_day is not None and spend.run_day(run) < first_day:
+        if first_day is not None and day < first_day.isoformat():
             continue
-        for bucket in (speech if run.account == Sent.ELEVENLABS else agents, both):
+        for bucket in (speech if what == 'speech' else agents, both):
             _add(bucket, spent)
-            of[id(bucket)].add(run.dictation_id)
-        if spent[0] is None:
-            unknown.add(run.dictation_id)
+            of[id(bucket)].add(dictation)
+        if known:
+            each[dictation] = each.get(dictation, Decimal(0)) + usd
         else:
-            each[run.dictation_id] = each.get(run.dictation_id, Decimal(0)) + spent[0]
+            unknown.add(dictation)
     rows = [{'label': f'{range_label}: {what}', 'workspace': '', 'dictations': len(of[id(bucket)]), **_shown(bucket)}
             for what, bucket in (('speech to words', speech), ('the AI agents', agents), ('both', both))]
     rows += [{**_shown(entry), 'label': 'Since the start', 'dictations': len(entry['seen'])}

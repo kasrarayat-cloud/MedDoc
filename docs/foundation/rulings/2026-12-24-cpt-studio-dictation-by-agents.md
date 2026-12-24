@@ -33,7 +33,7 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
 
 **DA-6. Dictation is switched on in the practices that do not have it yet**, each by its own declared act, after this release is installed.
 
-**Added 2026-12-24, with the release after the first (the wording above stands as it was written).**
+**Added 2026-12-24, with the same release's second pull request (the wording above stands as it was written).**
 
 - *Which documents are never coded.* "Letters and schedules are never coded" is true and is not all of them: 59 of the 510 kinds are never
   sent to coding. They are the 39 schedules, the 9 letters and 11 others the library's research marked so: the anesthesia evaluations before
@@ -43,6 +43,7 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
 - *DA-7. The doctor can always write the document themself.* Whatever stops the agents, the words the doctor confirmed become the document,
   every sentence a line, and the doctor changes lines and adds headings. Nothing is sent, so no limit keeps them from it.
 - *DA-8. A signed note is the practice's* (the owner's D452, now built): every member downloads its signed PDF and Word file from the coded
-  document, each download recorded. A letter or a schedule, which becomes no coded document, still opens for its doctor alone; that is an
-  item of `cpt-studio/dictation/owed.py`.
-- *DA-9. What Dictation costs is shown* on the operator's Spending page, apart from what coding costs.
+  document, each download recorded. A letter, a schedule and the other kinds that are never coded become no coded document and still open
+  for their doctor alone; that is an item of `cpt-studio/dictation/owed.py`.
+- *DA-9. What Dictation costs is shown* on the operator's Spending page, apart from what coding costs, and stays there when a dictation is
+  discarded or deleted.

@@ -4,11 +4,15 @@ sent for any of it. Synthetic data only."""
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
+import re
+from pathlib import Path
 
+from django.test import SimpleTestCase
 from django.utils import timezone
 
-from dictation import audio_store, library
+from dictation import audio_store, compose, jobs, library
 from dictation import models as dm
 from dictation.agents import note as notes
 from studio import models as house
@@ -115,6 +119,31 @@ class TheDoctorsOwnWordsTests(ReviewCase):
                 self.assertLessEqual(len(lines), notes.MAX_LINES - 60)
                 self.assertEqual(list(dict.fromkeys(label for line in lines for label in line['from'])),
                                  [f'S{number}' for number in range(1, len(given) + 1)])
+
+    def test_no_space_of_any_kind_cuts_a_word_or_makes_a_line_too_many(self):
+        """A sentence longer than a line, its words apart by spaces that do not break or by tabs: lines of whole words."""
+        findings = ', '.join(f'finding {number} of the right colon was benign' for number in range(1, 60)) + '.'
+        self.assertGreater(len(findings), notes.LINE_CHARS)
+        for space in (' ', '\u00a0', '\u202f', '\u3000', '\t', '\t\t\t'):
+            with self.subTest(space=space):
+                text = findings.replace(' ', space)
+                lines = notes.own_words('Report', text, segments(text))['note']['sections'][0]['lines']
+                self.assertEqual(' '.join(line['text'] for line in lines), findings)
+        short = ['a.'] * 399
+        tabs = 'x\t' * 32_000 + 'x'
+        lines = notes.own_words('Report', '\n'.join([*short, tabs]), segments(*short, tabs))['note']['sections'][0]['lines']
+        self.assertEqual(' '.join(line['text'] for line in lines), ' '.join([*short, *['x'] * 32_001]))
+
+    def test_what_waits_for_an_operator_is_told_and_after_it_the_writer_can_be_asked_again(self):
+        self.assertFalse(self.detail(self.failed())['processing']['waits'], 'one that was answered waits for nobody')
+        lost = self.failed(RuntimeError('the socket closed'))
+        self.assertTrue(self.detail(lost)['processing']['waits'])
+        self.assertEqual(self.by_hand(lost).status_code, 200)
+        self.assertTrue(self.detail(lost)['processing']['waits'], 'written by hand, the document still cannot be sent')
+        self.assert_refused(self.post(lost, 'check-again', {'draft': self.review(lost)['draft']}), 'unknown_run')
+        jobs.reconcile(Run.objects.get(dictation=lost, state=Run.UNKNOWN).pk, by='Synthetic Operator', note='nothing was billed')
+        self.assertFalse(self.detail(lost)['processing']['waits'])
+        self.assertEqual(self.again(lost, a.COLONOSCOPY).status_code, 200)
 
     def test_nothing_that_stops_the_writer_stops_the_doctor(self):
         """A send whose outcome nobody knows, which waits for an operator, and a dictation that reached its limit."""
@@ -293,6 +322,52 @@ class AHeadingPutInAboveALineTests(ReviewCase):
         self.assertEqual([[line['text'] for line in section['lines']] for section in self.review(dictation)['note']['sections']],
                          [['One.'], ['Two.', 'Two and a half.', 'The third.']])
 
+    def found(self, sections, *findings):
+        """A note of ``sections`` in review, in which the check found ``findings``."""
+        dictation = self.in_review(a.note(sections=[{'title': title, 'as': 'text', 'lines': [
+            {'text': text, 'from': ['S3']} for text in texts]} for title, *texts in sections]))
+        with a.answering({a.CHECK: [{'findings': [{'said': ['S4'], 'line': '', 'section': '', 'after': '', 'fix': '', **one}
+                                                  for one in findings]}]}):
+            self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code, 200)
+            a.loop()
+        return dictation
+
+    def test_a_line_said_of_the_other_side_still_goes_there_after_a_heading_was_put_in(self):
+        """The refutation's own case: a move to the end of another part, the heading put in anywhere at all before it is used."""
+        for above in ('N2', 'N3', 'N5'):
+            with self.subTest(above=above):
+                dictation = self.found([
+                    ('Right knee', 'The medial meniscus is torn.', 'The ligaments are intact.', 'There is a small effusion.'),
+                    ('Left knee', 'The cartilage is preserved.', 'The patella tracks normally.')], {
+                    'kind': 'misplaced', 'line': 'N1', 'do': 'move', 'section': 'T2', 'note': 'It was said of the left knee.'})
+                finding = self.act(dictation, {'op': 'part', 'id': above, 'text': 'Joint fluid'})['check']['findings'][0]
+                self.assertEqual((finding['do'], finding['answered']), ('move', ''))
+                self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'})
+                self.assertEqual(self.sign(dictation).status_code, 200)
+                text = dm.NoteSignature.objects.get(dictation=dictation).text
+                self.assertLess(text.index('LEFT KNEE'), text.index('The medial meniscus is torn.'))
+
+    def test_what_goes_at_the_end_of_a_part_goes_where_that_end_now_stands(self):
+        dictation = self.found([('Findings', 'The cecum was normal.', 'There was a 6 mm polyp.', 'It was removed with a cold snare.')], {
+            'kind': 'missing', 'do': 'add', 'section': 'T1', 'fix': 'It was sent to pathology.', 'note': 'This is missing.'})
+        self.act(dictation, {'op': 'part', 'id': 'N2', 'text': 'Polyps'}, {'op': 'finding', 'id': 'F1', 'as': 'used'})
+        self.assertEqual([[line['text'] for line in section['lines']] for section in self.review(dictation)['note']['sections']],
+                         [['The cecum was normal.'],
+                          ['There was a 6 mm polyp.', 'It was removed with a cold snare.', 'It was sent to pathology.']])
+
+    def test_a_part_without_a_title_whose_first_line_gets_the_heading_is_that_part(self):
+        missing = {'kind': 'missing', 'do': 'add', 'section': 'T1', 'note': 'This is missing.'}
+        dictation = self.found([('', 'The cecum was normal.', 'There was a 6 mm polyp.')],
+                               {**missing, 'fix': 'At the end.'}, {**missing, 'fix': 'At the beginning.', 'after': 'T1'},
+                               {'kind': 'changed', 'line': 'T1', 'note': 'It has no heading.', 'do': 'replace', 'fix': 'Colon'})
+        after = self.act(dictation, {'op': 'part', 'id': 'N1', 'text': 'Findings'})
+        new, = after['note']['sections']
+        self.assertEqual([(one['do'], one['section'], one['line'], one['after']) for one in after['check']['findings']],
+                         [('add', new['id'], '', ''), ('add', new['id'], '', new['id']), ('replace', new['id'], new['id'], '')])
+        after = self.act(dictation, *({'op': 'finding', 'id': f'F{number}', 'as': 'used'} for number in (1, 2, 3)))
+        self.assertEqual([(section['title'], [line['text'] for line in section['lines']]) for section in after['note']['sections']],
+                         [('Colon', ['At the beginning.', 'The cecum was normal.', 'There was a 6 mm polyp.', 'At the end.'])])
+
     def test_the_next_check_is_told_of_it(self):
         dictation = self.in_review()
         with a.answering({a.CHECK: [a.NOTHING_WRONG]}) as sender:
@@ -300,3 +375,77 @@ class AHeadingPutInAboveALineTests(ReviewCase):
             self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code, 200)
             a.loop()
         self.assertIn('The heading: Advice (put in above: High fiber diet.)', sender.read_by(a.CHECK)[0])
+
+
+class AHeadingBeforeOrAfterACorrectionTests(SimpleTestCase):
+    """Whether a heading is put in before a correction is used or after it, the same document comes of it: over every small
+    document of two parts, every correction that can be made in it and every line a heading can stand above."""
+
+    SHAPES = (('Findings', 0, 1), ('Findings', 0, 3), ('', 0, 2), ('Sizes', 2, 2), ('Sizes', 2, 0))  # title, rows, lines
+
+    def document(self, shapes) -> dict:
+        number = iter(range(1, 99))
+        return notes.read_note({'title': 'Report', 'sections': [{
+            'title': title, 'columns': ['Site', 'Size'] if rows else [],
+            'rows': [{'cells': [f'Site {next(number)}', '6 mm'], 'from': ['S1']} for _ in range(rows)],
+            'lines': [{'text': f'Line {next(number)}.', 'from': ['S1']} for _ in range(lines)],
+        } for title, rows, lines in shapes]}, ['S1'])['note']
+
+    def corrections(self, note) -> list:
+        items = [item['id'] for _section, item in notes.lines(note)]
+        parts = [section['id'] for section in note['sections']]
+        places = [{'section': section['id'], 'after': after} for section in note['sections']
+                  for after in ('', section['id'], *(item['id'] for item in (*section['rows'], *section['lines'])))]
+        fixes = ('Put in.', ['Put in', '1 mm'])
+        raw = [{'do': 'add', 'line': '', 'fix': fix, **place} for place in places for fix in fixes]
+        raw += [{'do': 'move', 'line': line, 'fix': '', **place} for line in items for place in places]
+        raw += [{'do': 'replace', 'line': line, 'fix': fix} for line in (*items, *parts, notes.TITLE) for fix in fixes]
+        raw += [{'do': 'remove', 'line': line} for line in items]
+        found = [notes.read_findings({'findings': [{'kind': 'changed', 'said': ['S1'], 'note': 'So.', **one}]}, note, ['S1'])[0]
+                 for one in raw]
+        return [one for one in found if one['do'] and notes.corrected(note, one) is not None]
+
+    def test_the_same_document_either_way(self):
+        compared = 0
+        for shapes in itertools.product(self.SHAPES, repeat=2):
+            note = self.document(shapes)
+            before = {line['id']: (section, at) for section in note['sections'] for at, line in enumerate(section['lines'])}
+            for found, line in itertools.product(self.corrections(note), before):
+                if found['line'] == line and found['do'] in ('remove', 'move'):
+                    continue  # the line it would stand above goes
+                heading, use = {'op': 'part', 'id': line, 'text': 'Put in above'}, {'op': 'finding', 'id': 'F1', 'as': 'used'}
+                made = []
+                for acts in ((heading, use), (use, heading)):
+                    current = compose.Current(draft=None, kind=None, note=note, not_said=[], heard={}, fields={})
+                    compose.apply(current, {'op': 'check', 'state': 'done', 'findings': [dict(found)], 'decided': []})
+                    for act in acts:
+                        try:
+                            compose.apply(current, act)
+                        except notes.Refused as refused:
+                            if act is heading:
+                                break  # a heading of its own stands above that line
+                            self.assertEqual(str(refused), 'gone')  # it stands there by now: compared below
+                    else:
+                        made.append(notes.told(current.note))
+                if len(made) < 2:
+                    continue
+                compared += 1
+                section, at = before[line]
+                if found['after'] == section['id'] and not at and not section['rows']:
+                    # to the beginning of a part without a title whose first line got the heading: the first under it
+                    printed = next(part for part in made[0][1:] if part[0] == 'Put in above')
+                    self.assertEqual(len([text for group in printed[4] for text in group]), len(section['lines']) + (found['line'] not in [
+                        each['id'] for each in section['lines']]))
+                else:
+                    self.assertEqual(*made, (shapes, found, line))
+        self.assertGreater(compared, 2_000)
+
+
+class ThePagesLimitsTests(SimpleTestCase):
+    def test_the_boxes_of_the_page_take_what_the_server_takes(self):
+        page = (Path(notes.__file__).parents[1] / 'static' / 'dictation' / 'dictation.js').read_text(encoding='utf-8')
+        most = dict(re.findall(r'(\w+): (\d+)', re.search(r'\nconst MOST = \{(.*?)\};\n', page).group(1)))
+        self.assertEqual({key: int(value) for key, value in most.items()}, {
+            'title': notes.TITLE_CHARS, 'heading': notes.HEADING_CHARS, 'part': notes.HEADING_CHARS,
+            'columns': notes.COLUMN_CHARS, 'line': notes.LINE_CHARS, 'cell': notes.CELL_CHARS})
+        self.assertIn(f'\nconst MOST_PARTS = {notes.MAX_SECTIONS};\n', page)

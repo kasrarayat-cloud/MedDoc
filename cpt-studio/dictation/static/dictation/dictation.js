@@ -121,6 +121,7 @@ const NOTE_FAILURES = {
   too_long: ['The document could not be finished because it became too long. Try again, or discard it.', true],
   unknown: ['Writing the document was interrupted, and whether it finished is not known. It can be tried again once it has been checked.', false],
   reconcile: ['Writing the document was interrupted, and whether it finished is not known. It can be tried again once it has been checked.', false],
+  settled: ['Writing the document was interrupted. That has been looked at since. Try again, or discard it.', true],  // an `unknown` one, once it was
   failed: ['The document could not be written from this dictation. Try again, or discard it.', true],
 };
 const STATE_LABELS = {
@@ -1521,6 +1522,7 @@ const CODING_WAITS_TEXT = 'Your practice\'s uploads are paused. Coding starts wh
 const NEEDED_TEXT = 'Needed before you can sign';
 // the most characters each box of an editor takes, as the server does
 const MOST = { title: 120, heading: 160, part: 160, columns: 80, line: 2000, cell: 400, field: TYPED_CHARS };
+const MOST_PARTS = 40;
 const FIELD_PROBLEMS = { date: 'This is not a date', empty: NEEDED_TEXT, insurance: 'Choose one before you can sign',
   too_long: 'Too long to print', unprintable: 'Holds a character that cannot be printed' };
 
@@ -1635,10 +1637,12 @@ function checkView(detail) {
   const open = openFindings(review);
   const made = review.check?.state === 'done';
   const first = review.by_hand && !review.check?.state;
+  const waits = detail.processing?.waits === true;  // nothing can be sent yet
   return (made || review.check?.compared ? '' : '<section class="notice" id="checkBox" tabindex="-1" aria-labelledby="checkBoxTitle">'
-      + `<h2 id="checkBoxTitle">Not checked against your words</h2><p>${first ? 'When the document is ready, have it checked against your words, or compare it with them yourself.'
+      + `<h2 id="checkBoxTitle">Not checked against your words</h2><p>${waits ? 'CPT Studio is still looking at an earlier step of this dictation, so the document cannot be checked for you yet. Compare it with your words yourself, or come back later.'
+        : first ? 'When the document is ready, have it checked against your words, or compare it with them yourself.'
         : 'The check of this document against your words was not made. Have it checked again, or compare it with your words yourself.'}</p><div class="actions">`
-      + button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' }) + button('compared', 'I compared it myself') + '</div></section>')
+      + (waits ? '' : button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' })) + button('compared', 'I compared it myself') + '</div></section>')
     + (open.length ? '<section class="check-list" aria-labelledby="checkTitle"><h2 id="checkTitle">Please check</h2>'
         + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol></section>`
       : made ? '<p class="quiet" id="checkDone" tabindex="-1">Checked against your words.</p>'
@@ -1775,6 +1779,13 @@ function noteBody(detail) {
       || '<p class="empty">Nothing is written in this document.</p>');
 }
 
+// Whether a heading can be put in above the line `id`: a part with a heading begins with its own, and a document holds so
+// many parts.
+function canHead(review, id) {
+  const { section, line } = lineOf(review, id) || {};
+  return Boolean(line) && !line.cells && sectionsOf(review).length < MOST_PARTS && (!section.heading || linesOf(section)[0].id !== id);
+}
+
 // The one open editor, in the place of what it changes: one box, or one for each column (of a row, or of a table's titles),
 // holding what was typed.
 function editorView(detail) {
@@ -1800,7 +1811,7 @@ function editorView(detail) {
     + '<div class="actions">' + button('save-edit', 'Save', { look: 'button primary' }) + button('cancel-edit', 'Cancel')
     + (line ? button('remove-line', cells ? 'Delete this row' : 'Delete')
       + button('edit', cells ? 'Add a row after' : 'Add a line after', { data: { what: 'add', id, section: line.section.id, cells: cells ? 1 : '' } })
-      + (!cells && (!line.section.heading || linesOf(line.section)[0].id !== id) ? button('edit', 'Add a heading above', { data: { what: 'part', id } }) : '') : '')
+      + (canHead(review, id) ? button('edit', 'Add a heading above', { data: { what: 'part', id } }) : '') : '')
     + '</div></div>';
 }
 
@@ -1837,12 +1848,17 @@ function barView(shell, detail) {
     + `${page.out.get(detail.id) === SIGNING_TEXT ? 'Signing…' : 'Sign'}</button></div></div>`;
 }
 
+// What stopped the writer, and whether Try again is offered: once someone has looked at a send whose end nobody knew, it is.
+function noteFailure({ failure_kind: kind, processing }) {
+  const settled = (kind === 'unknown' || kind === 'reconcile') && processing?.waits === false;
+  return NOTE_FAILURES[settled ? 'settled' : text(kind)] || NOTE_FAILURES.failed;
+}
+
 // The doctor asked for the document to be written again and no new one could be made: why, over the one they had, which
 // is theirs to keep: nothing is said here of discarding it.
 function keptWords(detail) {
-  const kind = text(detail.failure_kind);
-  const why = (NOTE_FAILURES[kind] || NOTE_FAILURES.failed)[0].replace(', or discard it.', '.');
-  return kind ? `It could not be written again. ${why} This is the document you had.` : '';
+  const why = noteFailure(detail)[0].replace(', or discard it.', '.');
+  return text(detail.failure_kind) ? `It could not be written again. ${why} This is the document you had.` : '';
 }
 
 function reviewView(detail, shell = page.shell) {
@@ -1878,7 +1894,7 @@ function chooseView(detail, shell = page.shell) {
 function failedView(detail, shell = page.shell) {
   const kind = text(detail?.failure_kind);
   const written = Boolean(detail?.transcript?.doctor);
-  const [sentence, again] = written ? NOTE_FAILURES[kind] || NOTE_FAILURES.failed
+  const [sentence, again] = written ? noteFailure(detail)
     : TRANSCRIPTION_FAILURES[kind] || ['This recording could not be transcribed. Discard it, and dictate again.', false];
   const pick = written && !text(detail.template?.id);
   return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle" tabindex="-1">${escapeHtml(dictationTitle(detail))}</h1>`
@@ -3169,7 +3185,7 @@ function wordsAt(review, { what, id, section, cells }) {
   if (what === 'title') return [text(review.note?.title)];
   const line = lineOf(review, id)?.line;
   if (what === 'line') return line ? (cells ? strings(line.cells) : [text(line.text)]) : null;
-  if (what === 'part') return line ? [''] : null;
+  if (what === 'part') return canHead(review, id) ? [''] : null;
   const named = what === 'field' ? items(review.fields).find(field => field.name === id) : sectionOf(review, what === 'add' ? section : id);
   if (!named || (what === 'add' && id && !line)) return null;
   if (what === 'add') return cells ? strings(named.columns).map(() => '') : [''];

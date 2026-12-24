@@ -323,10 +323,10 @@ class OnForTests(TestCase):
 
     def test_owed_names_revision_fives_items(self):
         """Two of its eleven are built: the doctor's own document, and the members' downloads of a coded note's files - what
-        is left of those is a letter or a schedule, which is never coded."""
+        is left of those is a document of a kind that is never coded."""
         self.assertEqual(len(owed.OWED), 10)
         self.assertEqual(len(set(owed.OWED)), 10)
-        for words in ('legal hold', 'dictation_export', 'key per recording', 'accuracy harness', 'signed letter or schedule',
+        for words in ('legal hold', 'dictation_export', 'key per recording', 'accuracy harness', 'kind that is never coded',
                       'Zero Retention Mode', 'second factor', 'malware scan', 'pre-roll', 'moderate sedation'):
             with self.subTest(item=words):
                 self.assertEqual(sum(words in item for item in owed.OWED), 1)

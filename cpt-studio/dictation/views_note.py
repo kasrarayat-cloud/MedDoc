@@ -156,8 +156,7 @@ def _idle(dictation):
 def _may_send(dictation):
     """Nothing of ``dictation`` is under way and no send of it waits for an operator (DS-D-12); 409 otherwise."""
     _idle(dictation)
-    if dm.DictationRun.objects.filter(dictation_id=dictation.pk, state=dm.DictationRun.UNKNOWN,
-                                      reconciled_at__isnull=True).exists():
+    if reads.waits(dictation.pk):
         raise _refused(OPERATOR, 'unknown_run')
 
 

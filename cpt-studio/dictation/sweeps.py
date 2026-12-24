@@ -32,7 +32,8 @@ Every deletion writes, in the deleting transaction, one VendorCopyDeletion row p
 transcription_id (V1-D-22; queue_vendor_copies) and none for a run without one - the worker alone writes the no_id rows.
 Rows go by one raw SQL statement per table (delete_rows), as studio.disposal deletes its tables: the append-only ones
 refuse the ORM. A file is unlinked only after the transaction that deleted its row commits (transaction.on_commit); a
-failed unlink is logged by type and left to the orphan sweep. Ids and counts only, in every record.
+failed unlink is logged by type and left to the orphan sweep. Ids and counts only, in every record - and, on the audit
+row of a dictation discarded or deleted at its window, what each of its sends cost (sent_records).
 """
 import logging
 import uuid
@@ -44,7 +45,7 @@ from django.utils import timezone
 
 from studio import audit, security_events
 
-from . import audio_store
+from . import audio_store, jobs
 from . import models as dm
 
 log = logging.getLogger(__name__)
@@ -174,6 +175,13 @@ def keep_holds(locked, now) -> int:
     return dm.DictationRun.objects.filter(dictation_id=locked.pk).update(dictation=anchor, **_SCRUBBED)
 
 
+def sent_records(dictation_id) -> list:
+    """What each send of a dictation that is being deleted cost (dictation.jobs.sent_record), for the act's audit row. Read
+    after keep_holds: runs that moved to a hold anchor are recorded when the anchor goes, so no send is counted twice."""
+    return [jobs.sent_record(run) for run in dm.DictationRun.objects.filter(dictation_id=dictation_id, sent=True)
+            .only(*jobs.SENT_FIELDS).order_by('created_at', 'pk')]
+
+
 def _unlink_after_commit(action, workspace_id, dictation_id):
     """Unlink files once the deleting transaction has committed; a failure is logged by type and left to the orphan
     sweep (never raised: the rows are gone)."""
@@ -187,7 +195,8 @@ def _unlink_after_commit(action, workspace_id, dictation_id):
 
 def discard(dictation, by):
     """Delete ``dictation`` at once for its author ``by`` (a User), or raise DiscardRefused (see the module). Answers
-    {'rows': rows deleted, 'jobs_cancelled': n, 'vendor_copies_queued': n}."""
+    {'rows': rows deleted, 'jobs_cancelled': n, 'vendor_copies_queued': n, 'runs_kept_for_holds': n, 'sends': what each
+    cost, for the act's audit row}."""
     with transaction.atomic():
         locked = (dm.Dictation.objects.select_for_update(of=('self',)).select_related('workspace')
                   .filter(pk=getattr(dictation, 'pk', dictation)).first())
@@ -207,10 +216,11 @@ def discard(dictation, by):
         cancelled = dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.QUEUED).count()
         copies = queue_vendor_copies([locked.pk], dm.VendorCopyDeletion.DISCARD)
         kept = keep_holds(locked, timezone.now())
+        sends = sent_records(locked.pk)
         deleted = delete_dictations([locked.pk])
         _unlink_after_commit(audio_store.remove_dictation, locked.workspace_id, locked.pk)
     return {'rows': sum(deleted.values()), 'jobs_cancelled': cancelled, 'vendor_copies_queued': copies,
-            'runs_kept_for_holds': kept}
+            'runs_kept_for_holds': kept, 'sends': sends}
 
 
 def _delete_audio(pk, now, cut) -> str:
@@ -245,9 +255,10 @@ def _expire(pk, cut, now=None) -> str:
         copies = queue_vendor_copies([pk], dm.VendorCopyDeletion.SWEEP)
         if locked.state != HELD_ANCHOR:
             keep_holds(locked, now or timezone.now())  # the doctor's dictation goes at its window, held or not (ACC-1)
+        sends = sent_records(pk)
         deleted = delete_dictations([pk])
         audit.record(locked.workspace, 'dictation.expired', dictation=str(pk), rows=sum(deleted.values()),
-                     vendor_copies_queued=copies)
+                     vendor_copies_queued=copies, sends=sends)
         _unlink_after_commit(audio_store.remove_dictation, locked.workspace_id, pk)
     return 'expired'
 

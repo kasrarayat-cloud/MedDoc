@@ -5845,17 +5845,26 @@ test('A saved file is the answer\'s own bytes, under a page address the page let
     assert.deepEqual(calls.filter(call => call.download), [{ download: 'blob:https://cpt.test/0b6f6a2e', filename: 'synthetic-original.pdf' }]);
     assert.ok(app.state.objectUrls.has('blob:https://cpt.test/0b6f6a2e'), 'let go of when the page leaves');
   });
-  // a link of the page - an earlier export, the original - is fetched first; a refusal is said
-  const refused = { match: (method, url) => url === original, status: 404, body: { error: 'This document is not available.' } };
-  await withPage({ answers: [refused] }, async ({ calls, element }) => {
+  // a link of the page - an earlier export, the original, a signed note's Word file - is fetched first; a refusal is said
+  for (const address of [`/api/reports/${UUID}/download`, original, `${original}?format=original`]) {
+    const refused = { match: (method, url) => url === address, status: 404, body: { error: 'This document is not available.' } };
+    await withPage({ answers: [refused] }, async ({ calls, element }) => {
+      let prevented = false;
+      const link = fakeElement({ getAttribute: name => ({ href: address, download: '' }[name] ?? null), closest: () => null });
+      app.onClick({ target: { closest: wanted => (wanted === 'a[download]' ? link : null) }, preventDefault() { prevented = true; } });
+      assert.equal(prevented, true, `${address}: the browser does not download it unread`);
+      await settle(() => element('#toast').textContent !== '');
+      assert.equal(element('#toast').textContent, 'This document is not available.');
+      assert.deepEqual(calls.filter(call => call.download), []);
+    });
+  }
+  // any other address is the browser's own
+  for (const address of ['https://evil.test/x?format=original', `${original}?view=1`, `${original}?format=original&x=1`]) {
     let prevented = false;
-    const link = fakeElement({ getAttribute: name => ({ href: original, download: '' }[name] ?? null), closest: () => null });
+    const link = fakeElement({ getAttribute: name => ({ href: address, download: '' }[name] ?? null), closest: () => null });
     app.onClick({ target: { closest: wanted => (wanted === 'a[download]' ? link : null) }, preventDefault() { prevented = true; } });
-    assert.equal(prevented, true, 'the browser does not download it unread');
-    await settle(() => element('#toast').textContent !== '');
-    assert.equal(element('#toast').textContent, 'This document is not available.');
-    assert.deepEqual(calls.filter(call => call.download), []);
-  });
+    assert.equal(prevented, false, address);
+  }
   assert.equal(app.savedName(response({ headers: { 'Content-Disposition': "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf" } })), 'résumé.pdf');
   assert.equal(app.savedName(response({})), 'download');
 });

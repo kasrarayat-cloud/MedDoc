@@ -1174,15 +1174,19 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
-  stays the document until the new one is kept; only a note that was never written has failed.
+  stays the document until the new one is kept; only a note that was never written has failed. A send whose outcome is
+  not known waits for an operator: until they settle it the page offers nothing that would send (`processing.waits`),
+  and after it what it always does.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
   sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
   is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
-  exports; the recording, the words, an unsigned document, a letter and a schedule stay with the doctor who dictated.
+  exports; the recording, the words, an unsigned document and a document of a kind that is never coded (a letter, a
+  schedule and a few others) stay with the doctor who dictated.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
-  speech and the agents over the range, one dictation, and each practice since the start.
+  speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
+  deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).
 
 ## 6. Security
 

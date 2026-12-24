@@ -517,6 +517,7 @@ def _detail_payload(request, dictation) -> dict:
         'processing': {'job': None if job is None else {'kind': job.kind, 'state': job.state},
                        'speech_run': _run(dictation, DictationRun.TRANSCRIBE),
                        'note_run': _run(dictation, *NOTE_STEPS),
+                       'waits': reads.waits(dictation.pk),
                        'responding': house_jobs.worker_responding(name='dictation')},
         'files': {NoteFile.PDF: NoteFile.PDF in files, NoteFile.DOCX: NoteFile.DOCX in files},
         'coded_document': None if link is None else str(link.revision.encounter_id),
@@ -965,8 +966,7 @@ def choose_type(request, dictation_id):
                 or DictationRun.objects.filter(dictation=locked, state__in=(DictationRun.RESERVED,
                                                                             DictationRun.SENDING)).exists()):
             _refuse(409, 'type_not_now')
-        if DictationRun.objects.filter(dictation=locked, state=DictationRun.UNKNOWN,
-                                       reconciled_at__isnull=True).exists():
+        if reads.waits(locked.pk):
             _refuse(409, 'transcribe_again_operator')
         now = timezone.now()
         locked.template_id, locked.template_version, locked.template_sha256 = chosen
@@ -995,15 +995,16 @@ def discard(request, dictation_id):
                                        state__in=(DictationRun.RESERVED, DictationRun.SENDING)).exists():
             _refuse(409, 'discard_while_sending')
         try:
-            sweeps.discard(locked, request.user)
+            gone = sweeps.discard(locked, request.user)
         except sweeps.DiscardRefused as refused:
             # each of lane F2's refusals with its own true sentence (ACC-3): never "Transcribing" for another reason
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
             _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
                           sweeps.PICKING: 'discard_while_picking'}.get(refused.reason, 'discard_while_sending'))
-        # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4)
-        audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk))
+        # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what its sends cost
+        audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk),
+                     sends=gone['sends'])
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})
 
 
@@ -1038,8 +1039,7 @@ def transcribe_again(request, dictation_id):
                 or DictationRun.objects.filter(dictation=locked, state__in=(DictationRun.RESERVED,
                                                                             DictationRun.SENDING)).exists()):
             _refuse(409, 'transcribe_again_not_now')
-        if DictationRun.objects.filter(dictation=locked, state=DictationRun.UNKNOWN,
-                                       reconciled_at__isnull=True).exists():
+        if reads.waits(locked.pk):
             _refuse(409, 'transcribe_again_operator')
         if dictation_jobs.standing_holds(DictationRun.ELEVENLABS).exists():
             _refuse(409, 'transcribe_again_held')

@@ -5931,7 +5931,7 @@ function onClick(event) {
   const linked = target.closest('a[download]');
   if (linked && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
     const href = linked.getAttribute('href') || '';
-    if (safeDownloadUrl(href) || safeOriginalUrl(href)) {
+    if (safeDownloadUrl(href) || safeOriginalUrl(href.replace(/\?format=original$/, ''))) {
       event.preventDefault();
       saveLinked(linked);
       return;

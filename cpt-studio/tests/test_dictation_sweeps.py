@@ -169,7 +169,7 @@ class UnsignedSweepTests(SweepCase):
         self.assertEqual((row.run_id, row.transcription_id), (run.pk, run.transcription_id))
         expired = models.AuditEvent.objects.get(event='dictation.expired')
         self.assertEqual(expired.data, {'dictation': str(gone.pk), 'rows': expired.data['rows'],
-                                        'vendor_copies_queued': 1})
+                                        'vendor_copies_queued': 1, 'sends': [jobs.sent_record(run)]})
 
     def test_an_edit_on_day_20_moves_the_deletion_and_the_date_shown(self):
         dictation = ds.dictation(self.membership, state=dm.Dictation.REVIEW, now=NOW - 31 * DAY)

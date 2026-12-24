@@ -3,7 +3,7 @@
 
 The agents' steps (dictation.agents.steps) call these too, so one ceiling covers a dictation's speech and note sends.
 - spent_usd(dictation): what the dictation's runs have cost (Decimal US dollars), a run of unknown cost at its reserve;
-- run_spend(run): one run's known cost, or its worst case while that is not known (the operator's Spending page);
+- sent_record(run): one send as the operator's Spending page counts it, kept by the audit row of an act that deletes it;
 - reserve_run(dictation, purpose, worst, ...): under the dictation's lock, refused while another run of it is reserved
   or sending (SendInFlight), while an `unknown` run of it waits for an operator (ReconcileFirst), while a hold of the
   purpose's vendor account stands (HoldStands), or when the spend so far plus ``worst`` passes DICTATION_CEILING_USD
@@ -29,6 +29,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import timezone as dt_timezone
 from decimal import ROUND_FLOOR, Decimal
 from typing import Optional
 
@@ -216,11 +217,18 @@ def held_units(run) -> int:
     return int(run.worst_case_units) if run.worst_case_units is not None else ceiling_units()
 
 
-def run_spend(run):
-    """(cost, None) in US dollars when ``run``'s cost is known, else (None, its worst case): studio.spend.run_spend's form,
-    which the Spending page adds up."""
-    held = Decimal(held_units(run)) / UNITS_PER_USD
-    return (None, held) if known_units(run) is None else (held, None)
+SENT_FIELDS = ('state', 'sent', 'account', 'cost_units', 'worst_case_units', 'http_status', 'usage', 'created_at',
+               'started_at')  # what sent_record reads of a run: never what was sent or answered
+
+
+def sent_record(run) -> list:
+    """The send ``run`` as the operator's Spending page counts it (studio.console.dictation_spending): 'speech' or
+    'agents', the UTC day it was sent (as a coding run's, studio.spend.run_day), its units, and whether they are its cost
+    or, while that is not known, its worst case. The audit row of the act that deletes a dictation holds its sends in this
+    form (dictation.sweeps.sent_records), so what was spent stays on that page."""
+    day = (run.started_at or run.created_at).astimezone(dt_timezone.utc).date()
+    return ['speech' if run.account == Run.ELEVENLABS else 'agents', day.isoformat(), held_units(run),
+            known_units(run) is not None]
 
 
 def spent_units(dictation) -> int:

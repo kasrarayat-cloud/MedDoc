@@ -147,7 +147,7 @@ def read_note(value, known, before=None) -> dict:
 def own_words(title, text, segments) -> dict:
     """The doctor's confirmed words ``text``, its ``segments`` in their order, as a document they go on with themselves: no
     agent made it. Each sentence is a line (of more than OWN_LINES, two or more together), each new line of theirs a new
-    paragraph, and not a word is left out."""
+    paragraph, and not a word is left out, nor cut but one longer than a line can be."""
     pieces, at = [], 0
     for one in segments:
         start = text.index(one['text'], at)
@@ -157,7 +157,8 @@ def own_words(title, text, segments) -> dict:
     for part in (pieces[start:start + each] for start in range(0, len(pieces), each)):
         labels = [label for label, _words, _new in part]
         made += [{'text': words_, 'from': labels, 'para': part[0][2] and not number} for number, words_ in enumerate(
-            textwrap.wrap(' '.join(words_ for _label, words_, _new in part), LINE_CHARS, break_on_hyphens=False))]
+            textwrap.wrap(' '.join(' '.join(words_ for _label, words_, _new in part).split()), LINE_CHARS,
+                          break_on_hyphens=False))]
     return read_note({'title': title, 'sections': [{'title': '', 'lines': made}]}, [one['label'] for one in segments])
 
 
@@ -310,6 +311,14 @@ def _beside(found, note) -> list:
         'cells' in item for _section, item in lines(note) if item['id'] == found['line']))
     return next(([section['id'], *(item['id'] for item in section['rows' if row else 'lines'])]
                  for section in note['sections'] if section['id'] == found['section']), [])
+
+
+def stands_at(found, note) -> str:
+    """The id of what ``found`` is about in ``note`` or, of a correction with a place, of what it goes behind: for the end
+    of a section that is what stands last there."""
+    if found['do'] not in (ADD, MOVE):
+        return found['line']
+    return found['after'] or (_beside(found, note) or [''])[-1]
 
 
 def settled(found, before, after, *, later) -> str:
