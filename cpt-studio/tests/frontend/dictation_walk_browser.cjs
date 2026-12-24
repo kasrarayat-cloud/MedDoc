@@ -229,7 +229,8 @@ async function walk(tab) {
   step('review', await drawn());
   await phone('review');
 
-  // the first thing to check: its correction used; the second: the row changed by hand, in the cell pressed
+  // the first thing to check: its correction used; the second: shown at its row, whose cells open for typing, and the row
+  // changed from what was found, which answers it
   await act(tab, () => tab.click('.finding [data-action="use-fix"]'));
   await tab.click('.finding [data-action="play-said"]');
   await tab.waitForFunction(() => window.played.length === 3);
@@ -238,6 +239,8 @@ async function walk(tab) {
   await tab.click(`#${row} [data-cell="2"]`);
   const box = await tab.evaluate(() => document.activeElement.id);
   await phone('row');
+  await tab.click('[data-action="cancel-edit"]');
+  await tab.click('.finding [data-action="edit"]');
   await tab.fill(`#${box}`, INPUT.shape);
   await act(tab, () => tab.click('[data-action="save-edit"]'));
   await tab.click('tr[id^="columns-"] [data-cell="3"]');  // a column's title, the same way

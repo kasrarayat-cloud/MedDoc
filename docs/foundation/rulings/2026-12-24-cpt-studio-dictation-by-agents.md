@@ -13,9 +13,10 @@ controls access and makes small checks of what an agent gave.
 checks it line by line against the doctor's confirmed words, one corrects what was found and it is checked again. The coded note path of
 December (its word rules, its fixed forms, its table reader) is removed, not extended.
 
-**DA-2. The library is the ten documents doctors make most in each specialty**, in the United States first and in general use worldwide:
-51 specialties, 510 kinds, each with its usual headings, tables and what is usually said, in our own words. It is an example to the
-writing agent, never a form that has to be filled. Any other document a doctor dictates is written too.
+**DA-2. The library is the ten documents doctors make most in each specialty**, in the United States first and in general use worldwide: 49
+specialties, with ten general documents and ten schedules any doctor may use, 510 kinds in all, each with its usual headings, tables and what
+is usually said, in our own words. It is an example to the writing agent, never a form that has to be filled. Any other document a doctor
+dictates is written too.
 
 **DA-3. The kind of document is heard automatically** (a visit, a procedure, a report, a letter, a schedule). The doctor sees which one it
 was taken for and may choose another, before or after.

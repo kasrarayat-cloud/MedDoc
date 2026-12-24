@@ -160,8 +160,9 @@ def findings(found) -> str:
     out = []
     for one in found:
         fix = ' ; '.join(cell or '(empty)' for cell in one['fix']) if isinstance(one['fix'], list) else one['fix']
-        place = f"{one['section']} after {one['after']}" if one['after'] else f"{one['section']}, at its end"
-        suggested = {'replace': f'write: {fix}', 'remove': 'take the line out', 'add': f'add to {place}: {fix}',
+        place = one['section'] + (', at its end' if not one['after'] else ', at its beginning'
+                                  if one['after'] == one['section'] else f" after {one['after']}")
+        suggested = {'replace': fix and f'write: {fix}', 'remove': 'take the line out', 'add': f'add to {place}: {fix}',
                      'move': f'move to {place}' + (f', as: {fix}' if fix else '')}.get(one['do'])
         out.append(f"- {one['line'] or 'not in the document'} | {one['kind']} | "
                    f"said in {', '.join(one['said']) or 'no line named'} | {one['note']}"

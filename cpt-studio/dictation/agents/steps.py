@@ -371,14 +371,15 @@ def _hear(job, dictation):
                      version=kind.version, sure=sure)
 
 
-def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None):
-    """The note ``made`` (note.read_note) as the dictation's live draft, the older one replaced, and its CHECK queued
-    (``checks``: how many it may still have). The typed header's edits go with it and, of the draft it corrects
-    (``before``), what the doctor decided, the doubts still open and, until that CHECK is made, what the corrector was
-    told was wrong."""
-    made['note']['title'] = made['note']['title'] or (before.note['title'] if before is not None else kind.name)
-    if before is not None:
-        found, decided = before.doubts() + [dict(one, earlier=True) for one in before.wrong()], before.decided
+def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None, corrects=False):
+    """The note ``made`` (note.read_note) as the dictation's live draft, the older one (``before``) replaced, and its CHECK
+    queued (``checks``: how many it may still have). The typed header's edits go with it and the doubts still open; and
+    where it ``corrects`` the older one, what the doctor decided of that and, until the CHECK is made, what the corrector
+    was told was wrong."""
+    made['note']['title'] = made['note']['title'] or (before.note['title'] if corrects else kind.name)
+    found, decided = before.doubts() if before is not None else [], []
+    if corrects:
+        found, decided = found + [dict(one, earlier=True) for one in before.wrong()], before.decided
         if before.asked:
             made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
             if any(made['changed'][part] for part in ('title', 'lines', 'gone', 'moved')):
@@ -393,7 +394,7 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None)
             template_sha256=kind.sha256, answer=stored,
             answer_sha256=hashlib.sha256(fable_client.canonical(stored)).hexdigest())
         acts = compose.field_acts(older) if older is not None else []
-        if before is not None and (found or decided):
+        if found or decided:
             acts.append(({'op': 'check', 'state': 'carried', 'decided': decided,
                           'findings': note.carried(found, before.note, made['note'])}, None))
         NoteEdit.objects.bulk_create([NoteEdit(draft=draft, op=op, created_by_id=by) for op, by in acts])
@@ -405,8 +406,10 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None)
 def _write(job, dictation):
     transcript, texts = _words(dictation)
     kind = compose.kind_of(dictation)
+    draft = compose.live_draft(dictation)  # one asked for anew: the doctor has not settled what was said by asking for it
     run_, answer = _ask(job, dictation, transcript, instructions.write_text(kind, texts), _room(*texts))
-    _store(job, dictation, run_, transcript, kind, note.read_note(answer, _labels(texts)), checks=2)
+    _store(job, dictation, run_, transcript, kind, note.read_note(answer, _labels(texts)), checks=2,
+           before=compose.read(dictation, draft) if draft is not None else None)
 
 
 def _draft_of(job, dictation):
@@ -445,7 +448,7 @@ def _fix(job, dictation):
         current.decided), max(_room(*texts), _room(*written, current.asked)))
     known = [*_labels(texts), *([note.BY_REQUEST] if current.asked else [])]
     _store(job, dictation, run_, transcript, current.kind, note.read_note(answer, known, current.note), checks=1,
-           before=current)
+           before=current, corrects=True)
 
 
 STEPS = {Job.PICK_TYPE: _hear, Job.WRITE_NOTE: _write, Job.CHECK_NOTE: _check, Job.FIX_NOTE: _fix}

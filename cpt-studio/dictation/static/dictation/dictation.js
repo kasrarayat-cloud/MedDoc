@@ -1450,9 +1450,10 @@ const CHANGE_STEPS = [['fix_note', 'Making your change'], ['check_note', 'Checki
 
 // {steps: their words, now: the one under way}: of a change the doctor asked for, or of the whole document.
 function stepsOf(detail) {
-  const change = Boolean(text(detail?.review?.asked) || detail?.review?.changed);
+  const kind = text(detail?.processing?.job?.kind);
+  const change = !['pick_type', 'write_note'].includes(kind) && Boolean(text(detail?.review?.asked) || detail?.review?.changed);
   const steps = change ? CHANGE_STEPS : STEPS.filter(([kind]) => kind !== 'pick_type' || detail?.choose_mode === 'auto');
-  const now = steps.findIndex(([kind]) => kind === text(detail?.processing?.job?.kind));
+  const now = steps.findIndex(([name]) => name === kind);
   return { steps: steps.map(([, words]) => words), now: Math.max(0, now) };
 }
 
@@ -1505,6 +1506,9 @@ const AGAIN_TEXT = 'It is written anew from your words. The changes you made to 
 const SAVING_TEXT = 'Your last change is still being saved. Wait a moment, then try again.';
 const SIGNING_TEXT = 'This document is being signed. Wait for the signature to finish.';
 const DISCARDING_TEXT = 'This dictation is being discarded.';
+const CONFIRMING_TEXT = 'Your words are still being saved. Wait a moment, then try again.';
+const WORDS_LOST_TEXT = 'The words were already confirmed, so what you typed since was not kept.';
+const WIDE_TEXT = 'This table is wider than the screen. Move it sideways to read every column.';
 const EDIT_OPEN_TEXT = 'Save or cancel the change you are making first.';
 const ASK_OPEN_TEXT = 'You wrote a change to ask for and did not send it. Send it or empty that box, then sign.';
 const ASK_EMPTY_TEXT = 'Write what should change first.';
@@ -1555,7 +1559,7 @@ function placeOf(review, finding) {
   if (lineOf(review, id)) return partOf('line', id);
   const section = sectionOf(review, id) || sectionOf(review, finding.section);
   if (!section) return {};
-  if (section.id === id && section.as === 'table' && !finding.do) return partOf('columns', id);
+  if (section.id === id && items(section.rows).length && !finding.do) return partOf('columns', id);
   return section.id === id && section.heading ? partOf('heading', id) : { to: `section-${section.id}` };
 }
 
@@ -1576,19 +1580,23 @@ function saidRange(said) {
   return hearRange({ start: said.start_ms / 1000, end: said.end_ms / 1000 });
 }
 
-// Rows under their column titles, in a box of their own that scrolls when they are wider than the screen.
-const gridView = (name, titles, body) => `<div class="table-scroll" role="region" tabindex="0" aria-label="${escapeHtml(name)}">`
+// Rows under their column titles, in a box of their own that scrolls when they are wider than the screen, and says so.
+const gridView = (name, titles, body) => `<div class="wide" hidden>${WIDE_TEXT}</div>`
+  + `<div class="table-scroll" role="region" tabindex="0" aria-label="${escapeHtml(name)}">`
   + `<table><thead>${titles}</thead><tbody>${body}</tbody></table></div>`;
 
 // A table's column titles; the first also holds what the doctor should know of them.
 const titleCells = (columns, tags = '') => columns.map((title, at) => `<th scope="col" data-cell="${at}">${escapeHtml(title)}${at ? '' : tags}</th>`).join('');
 
-// Where a correction puts a line, in words; a long line it comes after is named by its beginning.
-function whereTo(review, { section, after }) {
-  const title = text(sectionOf(review, section)?.title);
-  const line = wordsOf(lineOf(review, after)?.line);
+// Where a correction puts a line or a `row`, in words; a long line it comes after is named by its beginning. The section's
+// own id is the place before its first line; the end of a part without a title is named by what stands last in it.
+function whereTo(review, { section: id, after }, row) {
+  const section = sectionOf(review, id);
+  const title = text(section?.title);
+  const last = after || title || section === sectionsOf(review).at(-1) ? null : items(row ? section?.rows : section?.lines).at(-1);
+  const line = wordsOf(lineOf(review, after)?.line || last);
   const named = line.length > 70 ? `${line.slice(0, 60).replace(/\s+\S*$/, '')}…` : line;
-  return (title ? ` under “${title}”` : '') + (line ? `${title ? ',' : ''} after “${named}”` : title ? '' : ' at the end');
+  return (title ? ` under “${title}”,` : '') + (line ? ` after “${named}”` : after ? ' before the first line' : ' at the end');
 }
 
 // What a finding's correction does (`do`): it takes a line away, or it replaces, adds or moves one, drawn as it would
@@ -1599,8 +1607,9 @@ function fixView(review, finding) {
   if (finding.do === 'remove') return `<p class="fix">This line would be deleted: <s>${escapeHtml(wordsOf(found?.line))}</s></p>`;
   const stays = !finding.fix?.length;
   const fix = stays ? found?.line.cells || found?.line.text : finding.fix;
-  const section = finding.do === 'replace' || stays ? found?.section : sectionOf(review, finding.section);
-  const words = { add: `To add${whereTo(review, finding)}:`, move: `To move${whereTo(review, finding)}:` }[finding.do]
+  const section = finding.do === 'replace' ? found?.section : sectionOf(review, finding.section);
+  const place = whereTo(review, finding, Array.isArray(fix));
+  const words = { add: `To add${place}:`, move: `To move${place}:` }[finding.do]
     || (found ? 'Correction:' : finding.line === 'title' ? 'The title would read:' : 'The heading would read:');
   return `<div class="fix"><p>${escapeHtml(words)}</p>` + (Array.isArray(fix)
     ? gridView('Correction', `<tr>${titleCells(strings(section?.columns))}</tr>`, `<tr>${strings(fix).map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
@@ -1612,9 +1621,9 @@ function findingView(detail, finding) {
   const data = { id: finding.id };
   const { what, id, to } = placeOf(review, finding);
   return `<li class="finding" id="finding-${escapeHtml(finding.id)}" tabindex="-1"><p class="finding-note">${escapeHtml(text(finding.note))}`
-    + `${finding.earlier ? tag('Found before the last correction') : ''}</p>` + saidView(detail, finding.said) + fixView(review, finding) + '<div class="choices">'
+    + `${finding.earlier ? tag('Found before the last change') : ''}</p>` + saidView(detail, finding.said) + fixView(review, finding) + '<div class="choices">'
     + (finding.do ? button('use-fix', finding.do === 'remove' ? 'Delete this line' : 'Use the correction', { look: 'button strong', data })
-      : what ? button('edit', 'Change it', { look: 'button strong', data: { what, id } }) : '')
+      : what ? button('edit', 'Change it', { look: 'button strong', data: { what, id, finding: finding.id } }) : '')
     + button('keep-line', 'Keep it as it is', { data })
     + (to ? button('goto', 'Show it', { look: 'link', data: { to } }) : '') + '</div></li>';
 }
@@ -1657,10 +1666,13 @@ function changeView(review) {
       + button('goto', 'Ask for it again', { look: 'link', data: { to: 'askText' } }) + '</div>';
   }
   if (!review.changed) return '';
+  const { moved } = review.changed;
+  const marked = review.changed.title || strings(review.changed.lines).length;
   const gone = strings(review.changed.gone);
   return `<div class="notice info"><p>You asked: <q>${escapeHtml(text(review.changed.asked))}</q></p>`
-    + (review.changed.title || strings(review.changed.lines).length ? '<p>What changed is marked “Changed” below.</p>'
-      : gone.length ? '' : `<p>${review.changed.moved ? 'The words are the same. Their order or paragraphs changed.' : 'Nothing in the document changed.'}</p>`)
+    + (marked ? '<p>What changed is marked “Changed” below.</p>' : '')
+    + (moved ? '<p>The lines are the same. They are laid out differently.</p>' : '')
+    + (marked || moved || gone.length ? '' : '<p>Nothing in the document changed.</p>')
     + (gone.length ? `<p>No longer in the document:</p><ul>${gone.map(words => `<li>${escapeHtml(words)}</li>`).join('')}</ul>` : '') + '</div>';
 }
 
@@ -1737,11 +1749,13 @@ function tableView(detail, section) {
       + `<td class="row-edit">${button('edit', 'Edit', { look: 'link', data: { what: 'line', id: row.id }, label: `Edit the row ${strings(row.cells)[0] || ''}`.trim() })}</td></tr>`
       + (isOpen('add', row.id) ? editor : '');
   }).join('');
-  return gridView(nameOf(review, section), isOpen('columns', section.id) ? editor
+  // the column titles print only over rows, so without one the table is not drawn
+  const grid = rows || isOpen('columns', section.id) || isOpen('add', '', section.id);
+  return (!grid ? '' : gridView(nameOf(review, section), isOpen('columns', section.id) ? editor
     : `<tr id="${escapeHtml(titles.to)}" tabindex="-1" data-action="edit" data-what="columns" data-id="${escapeHtml(section.id)}">`
       + titleCells(columns, marks(review, titles.to) + problemTags(review, titles.to))
       + `<td class="row-edit">${button('edit', 'Edit', { look: 'link', data: { what: 'columns', id: section.id }, label: 'Edit the column titles' })}</td></tr>`,
-  rows + (isOpen('add', '', section.id) ? editor : ''))
+  rows + (isOpen('add', '', section.id) ? editor : '')))
     + button('edit', 'Add a row', { look: 'link', data: { what: 'add', section: section.id, cells: 1 }, id: `add-${section.id}` });
 }
 
@@ -1750,7 +1764,7 @@ function noteBody(detail) {
   const heading = (level, { what, id, to }, words, changed) => (isOpen(what, id) ? editorView(detail)
     : `<${level}>${button('edit', words, { look: 'heading', data: { what, id }, id: to })}${marks(review, to, changed)}${problemTags(review, to)}</${level}>`);
   return heading('h2', partOf('title'), text(review.note?.title), review.changed?.title)
-    + (sectionsOf(review).map(section => `<section id="section-${escapeHtml(section.id)}" tabindex="-1"${section.heading ? '' : ` aria-label="${nameOf(review, section)}"`}>`
+    + (sectionsOf(review).map(section => `<section id="section-${escapeHtml(section.id)}" tabindex="-1"${section.heading ? '' : ` aria-label="${escapeHtml(nameOf(review, section))}"`}>`
       + (section.heading ? heading('h3', partOf('heading', section.id), section.heading) : marks(review, `section-${section.id}`))
       + (section.as === 'table' ? tableView(detail, section) : '') + linesView(detail, section) + '</section>').join('')
       || '<p class="empty">Nothing is written in this document.</p>');
@@ -1921,6 +1935,7 @@ const page = {
   // the document's own: the open editor (keepEditor); the list of kinds shown to write it anew, '' for none; what is typed
   // in its other boxes, by their ids; the sentence in its box; the one request out for each dictation and its words (send)
   editing: null, rewriting: '', typed: {}, said: '', out: new Map(),
+  aside: new Map(),  // what was typed for each dictation and not sent when its screen was left (leaveScreen, route)
 };
 
 function newForm(detail = null) {
@@ -1965,6 +1980,8 @@ function draw(html) {
   if (main) main.innerHTML = html;
   page.drawnNav = page.nav;  // the screen now drawn takes acts; one being left does not (PA-1)
   sayBox();  // R3PG-3: a loss of a screen he left is said again by every drawing - a poll's included - until he leaves this one
+  hold();
+  markWide();
   back();
 }
 
@@ -1983,6 +2000,14 @@ function focusBack(main) {
     if (id && typeof selectionStart === 'number') place.setSelectionRange?.(selectionStart, selectionEnd);
     return undefined;
   };
+}
+
+// A table wider than its box says so in words: where no scroll bar stands, as on a phone, its last columns would be missed.
+function markWide() {
+  for (const hint of $$('#main .wide')) {
+    const box = hint.nextElementSibling;
+    hint.hidden = !(box?.scrollWidth > box?.clientWidth + 1);
+  }
 }
 
 function showError(id, message) {
@@ -2023,6 +2048,7 @@ function endAll(reason, { pauses = true } = {}) {
   if (pauses) {
     for (const recorder of page.pauses) recorder.end(reason);
     page.pauses.clear();
+    page.aside.clear();
   }
   page.form = null;
   page.signing = null;
@@ -2134,6 +2160,7 @@ function dictationGone(id) {
     page.pauses.delete(recorder);
   }
   if (page.resume instanceof Map) page.resume.delete(id);
+  page.aside.delete(id);
   if (page.dictationId === id || page.recorder?.dictationId === id) {
     endAll('dictation-gone', { pauses: false });
     page.dictationId = '';
@@ -2150,11 +2177,12 @@ function studioGone() {
 
 function leaveScreen() {
   page.notice = '';  // a loss said on the list is said until the doctor leaves it (DR2AP-3)
+  if (page.dictationId && unsent(page)) page.aside.set(page.dictationId, { editing: page.editing, typed: page.typed });
   page.nav += 1;  // an act's answer from the screen being left draws nothing (PAGE-3), and the screen takes no act (PA-1)
   stopPolling();
   dropPlayer();
   Object.assign(page, { editing: null, rewriting: '', typed: {}, said: '' });
-  busy(false);
+  hold();
   // a box asked on the screen being left closes: its Sign or its Discard would act on whatever is drawn next (PA-8)
   closeActs();
   quietRecorder('left-screen');
@@ -2176,9 +2204,12 @@ async function route() {
   if (hash === '#new') return showDictate(null);
   if (match && UUID.test(match[1])) {
     const nav = page.nav;
-    await openDictation(match[1]);
+    const id = match[1];
+    Object.assign(page, page.aside.get(id));  // what the doctor had typed here and not sent is in its boxes again
+    page.aside.delete(id);
+    await openDictation(id);
     // opened again while a request about it is out: said, and drawn again when it is answered (send, discardDictation)
-    if (page.nav === nav && page.screen === 'note' && waits(page.dictationId)) busy(true);
+    if (page.nav === nav && STAYS_DRAWN.has(page.screen)) waits(id);
     return undefined;
   }
   return showList();
@@ -2220,7 +2251,10 @@ async function refreshList() {
 }
 
 // The screens on which a dictation that could not be read again stays as it was drawn, with why said in its box.
-const STAYS_DRAWN = new Set(['note', 'choose', 'failed']);
+const STAYS_DRAWN = new Set(['note', 'words', 'choose', 'failed']);
+
+// How a dictation stands, as one text: another one once it is in another state or its document is another drawing.
+const standing = detail => [detail?.state, detail?.review?.draft, detail?.review?.revision].join(' ');
 
 async function openDictation(id, { poll = false } = {}) {
   const nav = page.nav;
@@ -2248,15 +2282,17 @@ async function openDictation(id, { poll = false } = {}) {
   }
   if (page.nav !== nav || page.dictationId !== id || read !== page.reads) return;  // elsewhere, or read again since
   const state = detail.state;
-  // a read nobody asked for never redraws an open editor: its Save finds out when the document has moved on
-  if (poll && state === 'review' && page.screen === 'note' && page.editing && !page.editing.saved) return;
+  // a read nobody asked for never redraws a box being typed in: the words', or an open editor's whose Save was not sent
+  if (poll && (page.screen === 'words' ? state === 'transcribed' : state === 'review' && page.screen === 'note' && page.editing && !page.editing.sent)) return;
+  // what was said of the dictation is not said once it stands otherwise: an act whose answer was lost was carried out
+  if (standing(detail) !== standing(page.dictation) || !STAYS_DRAWN.has(page.screen)) page.said = '';
   page.dictation = detail;
-  keepEditor(detail);
-  if (state !== 'review' || page.screen !== 'note') page.said = '';  // what was said of one screen is not said of the next
+  keepTyped(detail);
   if (state === 'recording') return showDictate(detail);
   quietRecorder('left-screen');  // a screen of this dictation, never with a recorder armed (PAGE-3)
   page.form = null;
   if (state === 'review') return showReview(detail);
+  if (state === 'transcribed') return showWords(detail);
   dropPlayer();
   if (state === 'transcribing' || state === 'writing') {
     const { steps, now } = stepsOf(detail);
@@ -2273,7 +2309,6 @@ async function openDictation(id, { poll = false } = {}) {
     page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS);
     return;
   }
-  if (state === 'transcribed') return showWords(detail);
   page.screen = { signed: 'signed', choosing: 'choose' }[state] || 'failed';
   draw({ signed: signedView, choosing: chooseView }[state]?.(detail) || failedView(detail));
   announce(STATE_LABELS[state] || STATE_LABELS.failed);
@@ -2894,6 +2929,7 @@ async function discardDictation() {
   }
   if (!(page.discardsOut instanceof Map)) page.discardsOut = new Map();  // D619 (3): no Sign box of it opens meanwhile
   page.discardsOut.set(id, (page.discardsOut.get(id) || 0) + 1);
+  hold();
   let refusal = null;
   try {
     await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
@@ -2903,9 +2939,9 @@ async function discardDictation() {
     const left = (page.discardsOut.get(id) || 1) - 1;
     if (left) page.discardsOut.set(id, left);
     else page.discardsOut.delete(id);
-    if (page.nav !== nav && page.dictationId === id && page.screen === 'note') {  // opened again meanwhile (route)
+    hold();
+    if (page.nav !== nav && page.dictationId === id && STAYS_DRAWN.has(page.screen)) {  // opened again meanwhile (route)
       say('');
-      busy(false);
       openDictation(id);
     }
   }
@@ -2913,7 +2949,11 @@ async function discardDictation() {
   // came - or a proxy's page in place of lane A's - is no refusal: whether it was carried out is read from the server
   if (!refusal || refusal.status === 404) {
     settled(true);
-    if (!refusal && page.nav === nav) go('');
+    page.aside.delete(id);
+    if (!refusal && page.nav === nav) {
+      Object.assign(page, { editing: null, typed: {} });  // what was typed for it went with it
+      go('');
+    }
     return undefined;
   }
   const said = lost ? `${refusal.message} ${DISCARD_LOST_TEXT}` : refusal.message;
@@ -2924,9 +2964,10 @@ async function discardDictation() {
       return;
     }
     announce(said);
-    if (page.screen === 'note') {  // drawn again, with the recording this Discard let go of; said by every drawing (draw)
+    const again = { note: showReview, words: showWords }[page.screen];
+    if (again) {  // drawn again, with the recording this Discard let go of; said by every drawing (draw)
       page.said = said;
-      showReview(page.dictation);
+      again(page.dictation);
       return;
     }
     showError(ERROR_BOXES[page.screen] || 'dictateError', said);
@@ -3040,13 +3081,22 @@ function machineWords(detail) {
   });
 }
 
+// The words as they were heard, as one text: what the box holds until the doctor types in it.
+const heardText = detail => text(detail?.transcript?.machine?.text) || machineWords(detail).map(word => word.text).join(' ');
+
 function showWords(detail) {
   page.screen = 'words';
   page.words = machineWords(detail);
-  page.plays = 0;
+  if (newPlayer(detail)) page.plays = 0;
+  draw(wordsView(detail, page.typed.fixText ?? heardText(detail), page.words));
+}
+
+// The player of this dictation's recording: the one the screen has, or a new one. Whether it is new.
+function newPlayer(detail) {
+  if (page.player?.dictationId === detail.id) return false;
+  dropPlayer();
   page.player = new Player(detail.id, detail.audio?.parts);
-  const typed = text(detail?.transcript?.machine?.text) || page.words.map(word => word.text).join(' ');
-  draw(wordsView(detail, typed, page.words));
+  return true;
 }
 
 function redrawWords() {
@@ -3072,38 +3122,35 @@ function playOn(from, to) {
   player?.play(from, to).catch(error => { if (page.player === player && !player.wiped) (page.screen === 'note' ? say : announce)(error.message); });
 }
 
-async function confirmWords() {
-  const id = page.dictationId;
+// The doctor's confirmation (DICT-R-8): the words, the digest of the machine transcript the page showed (DICT-R-10: lane A
+// gives it under this very key), and the plays; lane A counts the words changed itself, and V1-D-12 (c)'s counts are
+// measured from the stored answer and offsets, never sent.
+function confirmWords() {
   const box = $('#fixText');
-  const nav = page.nav;
-  if (!id || !box) return;
-  const typedText = box.value;
-  try {
-    // lane A's confirmation (DICT-R-8): the words, the digest of the machine transcript the page showed (DICT-R-10: lane
-    // A gives it under this very key), and the plays; lane A counts the words changed itself, and V1-D-12 (c)'s counts are
-    // measured from the stored answer and offsets, never sent
-    await api(`${API}/${id}/transcript`, { method: 'POST', json: { text: typedText,
-      machine_sha256: text(page.dictation?.transcript?.machine_sha256), plays: page.plays } });
-    if (page.nav !== nav) return;  // the doctor went elsewhere: nothing is drawn (PAGE-3)
-    dropPlayer();
-    openDictation(id);
-  } catch (error) {
-    if (page.nav === nav && error.status !== 401 && error.status !== 404) showError('wordsError', error.message);
-  }
+  const { typed } = page;
+  if (!box) return undefined;
+  say('');
+  return send('transcript', { text: box.value, machine_sha256: text(page.dictation?.transcript?.machine_sha256), plays: page.plays },
+    { words: CONFIRMING_TEXT, done: () => { typed.fixText = undefined; } });
 }
 
 // --- the document: what the doctor does with it ---------------------------------------------------------------------------
 // page.editing is the one open editor: {what: 'title', 'heading', 'columns', 'line', 'add' or 'field', id: the section, line
-// or field it changes (for a new line the one it follows), section, cells: whether it has a box for each column, value:
-// what its boxes hold, was: what they held when it was opened, draft, saved}. Its text lives there, so no redraw can lose it.
+// or field it changes (for a new line the one it follows), section, cells: whether it has a box for each column, finding:
+// the one it was opened from, value: what its boxes hold, was: what they held when it was opened, draft, sent: {op, before:
+// the lines there were} once a Save went out, saved once one was taken}. Its text lives there, so no redraw can lose it.
 function isOpen(what, id, section = '') {
   const { editing } = page;
   return Boolean(editing) && editing.what === what && editing.id === id && (!section || editing.section === section);
 }
 
-function unsaved() {
-  const { editing } = page;
+function unsaved(editing = page.editing) {
   return Boolean(editing) && !editing.saved && editing.value.some((words, at) => words !== editing.was[at]);
+}
+
+// Whether something typed for a dictation has not been sent: in its open editor, as a change to ask for, or in its words.
+function unsent({ editing, typed }) {
+  return unsaved(editing) || Boolean(text(typed.askText).trim()) || typed.fixText !== undefined;
 }
 
 // What the document now holds where an editor stands, one text for each box; null once that place is gone.
@@ -3118,24 +3165,53 @@ function wordsAt(review, { what, id, section, cells }) {
   return [text(what === 'field' ? named.value : named.title)];
 }
 
-// The open editor over the document just read: closed once its change was taken, kept with what was typed while the place
-// it changes is still there, and when it is not, what was typed is said rather than lost.
-function keepEditor(detail) {
-  const { editing } = page;
-  if (!editing) return;
-  const now = detail.state === 'review' && detail.review.draft === editing.draft ? wordsAt(detail.review, editing) : null;
-  if (!editing.saved && now?.length === editing.value.length) return;
-  if (unsaved()) tellLoss(`${EDIT_LOST_TEXT} “${editing.value.filter(Boolean).join(', ')}”`);
-  page.editing = null;
+const plain = words => text(words).normalize('NFC').replace(/\s+/gu, ' ').trim();
+const askedOf = review => [review?.asked, review?.changed?.asked].map(plain);
+
+// Whether the document holds what an editor's last Save sent (`now`: the words at its place, null when that is gone): it was
+// taken, though its answer was lost on the way.
+function taken(review, { sent, section, value }, now) {
+  const holds = words => words.length === value.length && words.every((each, at) => plain(each) === plain(value[at]));
+  if (sent?.op === 'add') {
+    return linesOf(sectionOf(review, section)).some(line => !sent.before.includes(line.id) && holds(Array.isArray(line.cells) ? line.cells : [line.text]));
+  }
+  return Boolean(sent) && (now ? sent.op !== 'remove' && holds(now) : sent.op === 'remove' || !value.some(plain));
+}
+
+// What the doctor typed over the dictation just read. The open editor closes once its change was taken, and is kept with
+// what was typed while the place it changes is still there; what has no place any more is said rather than lost. A change
+// asked for or words confirmed are not kept to be sent again where the dictation holds them, their answer lost or not.
+function keepTyped(detail) {
+  const { editing, typed } = page;
+  const { review, state } = detail;
+  const confirmed = text(detail.transcript?.doctor?.text);
+  const lost = [];
+  if (typed.asking && askedOf(review).includes(plain(typed.asking))) {
+    if (plain(typed.askText) === plain(typed.asking)) typed.askText = undefined;
+    typed.asking = undefined;
+  }
+  if (typed.fixText !== undefined && confirmed) {
+    if (plain(typed.fixText) !== plain(confirmed)) tellLoss(WORDS_LOST_TEXT);
+    typed.fixText = undefined;
+  }
+  if (editing) {
+    const there = state === 'review' && review.draft === editing.draft;
+    const now = there ? wordsAt(review, editing) : null;
+    if (editing.saved || (there && taken(review, editing, now))) page.editing = null;
+    else if (now?.length !== editing.value.length) {
+      if (unsaved()) lost.push(editing.value.filter(Boolean).join(', '));
+      page.editing = null;
+    }
+  }
+  if (state === 'signed' && text(typed.askText).trim()) lost.push(typed.askText.trim());
+  if (state === 'signed') typed.askText = undefined;
+  if (lost.length) tellLoss(`${EDIT_LOST_TEXT} “${lost.join('”, “')}”`);
 }
 
 function showReview(detail) {
   if (page.screen !== 'note') announce(keptWords(detail) || READY_TEXT);
   page.screen = 'note';
-  if (!page.player || page.player.dictationId !== detail.id) {
-    dropPlayer();
-    page.player = new Player(detail.id, detail.audio?.parts);
-  }
+  newPlayer(detail);
   draw(reviewView(detail));
 }
 
@@ -3163,33 +3239,40 @@ function sayBox() {
   if (words && ERROR_BOXES[page.screen]) showError(ERROR_BOXES[page.screen], words);
 }
 
-// While an answer is out its screen is dimmed when that takes long, and its boxes take no typing: the drawing that
-// follows would lose it. No control is switched off, for that would lose the doctor's focus.
-function busy(on) {
-  $('#main')?.classList?.toggle('waiting', on);
-  for (const box of $$('#main input, #main textarea')) box.readOnly = on;
+// Every drawing's boxes take typing only while none of it could be lost: not on a screen being left, nor while a request
+// about its dictation is out, nor in an editor whose change was taken. The screen is dimmed when an answer takes long; no
+// control is switched off, for that would lose the doctor's focus.
+function hold() {
+  const left = page.drawnNav !== page.nav;
+  const out = !left && Boolean(outOf(page.dictationId));
+  $('#main')?.classList?.toggle('waiting', out);
+  for (const box of $$('#main input, #main textarea')) box.readOnly = left || out || Boolean(page.editing?.saved);
 }
 
 function discardOut(id) {
   return Boolean(id) && page.discardsOut instanceof Map && (page.discardsOut.get(id) || 0) > 0;
 }
 
-// Whether nothing about this dictation may be sent now, and why: another request about it is out, or its Discard.
+// Why nothing about this dictation may be sent now, '' when it may: another request about it is out, or its Discard.
+const outOf = id => page.out.get(id) || (discardOut(id) ? DISCARDING_TEXT : '');
+
 function waits(id) {
-  const why = page.out.get(id) || (discardOut(id) ? DISCARDING_TEXT : '');
+  const why = outOf(id);
   if (why) say(why);
   return Boolean(why);
 }
 
 // One request about this dictation at a time, from the press until what came of it is drawn. Answered or refused, the
-// dictation is read again and drawn as it now stands. Once the doctor went elsewhere nothing is drawn, unless it is this
-// same dictation opened again: that screen then shows what the request did. `focus` names where the doctor goes on.
+// dictation is read again and drawn as it now stands; a request whose answer was lost is not said to have failed over a
+// dictation that has moved on since. Once the doctor went elsewhere nothing is drawn, unless it is this same dictation
+// opened again: that screen then shows what the request did. `done` ends what was typed for it, wherever the doctor is
+// now; `focus` names where they go on.
 async function send(route, json, { words = SAVING_TEXT, done = null, focus = null } = {}) {
   const id = page.dictationId;
   const { nav, dictation } = page;
   if (!id || waits(id)) return;
   page.out.set(id, words);
-  busy(true);
+  hold();
   try {
     let refused = null;
     try {
@@ -3197,7 +3280,7 @@ async function send(route, json, { words = SAVING_TEXT, done = null, focus = nul
     } catch (error) {
       refused = error;
     }
-    if (!refused && page.nav === nav) done?.();
+    if (!refused) done?.();
     // a session that ended and a dictation that is gone have drawn their own screen
     if (page.dictationId !== id || refused?.status === 401 || refused?.status === 404) return;
     const here = page.nav;
@@ -3205,11 +3288,11 @@ async function send(route, json, { words = SAVING_TEXT, done = null, focus = nul
     page.out.set(id, SAVING_TEXT);  // answered: it holds back the next act only until the dictation is read again
     if (!page.outdated) await openDictation(id);
     if (page.nav !== here) return;
-    if (refused) say(refused.message);
+    if (refused && !(outcomeUnknown(refused) && standing(page.dictation) !== standing(dictation))) say(refused.message);
     else if (focus && here === nav && page.screen === 'note' && page.dictation !== dictation) focusFirst(focus(page.dictation.review));
   } finally {
     page.out.delete(id);
-    if (page.dictationId === id) busy(false);
+    if (page.dictationId === id) hold();
   }
 }
 
@@ -3232,10 +3315,10 @@ function editorHolds(any = false) {
   return true;
 }
 
-function startEdit({ what, id = '', section = '', cells = '' }, cell = 0) {
+function startEdit({ what, id = '', section = '', cells = '', finding = '' }, cell = 0) {
   const { review } = page.dictation;
   if (editorHolds()) return;
-  const editing = { what, id, section, cells: Boolean(cells) || what === 'columns' || Array.isArray(lineOf(review, id)?.line.cells), draft: review.draft };
+  const editing = { what, id, section, finding, cells: Boolean(cells) || what === 'columns' || Array.isArray(lineOf(review, id)?.line.cells), draft: review.draft };
   const was = wordsAt(review, editing);
   if (!was) return;
   page.editing = Object.assign(editing, { was, value: [...was] });
@@ -3266,8 +3349,8 @@ function saveEdit() {
     return;
   }
   if (!unsaved()) return closeEditor();
-  const { what, id, section, cells, value } = editing;
-  const words = cells ? { cells: value } : { text: value[0] };
+  const { what, id, section, cells, value, finding } = editing;
+  const words = { ...(cells ? { cells: value } : { text: value[0] }), ...(finding ? { finding } : {}) };
   const op = { title: { op: 'title', ...words }, heading: { op: 'heading', section: id, ...words },
     columns: { op: 'columns', section: id, ...words }, line: { op: 'line', id, ...words },
     field: { op: 'field', field: id, value: value[0] }, add: { op: 'add', section, ...words, ...(id ? { after: id } : {}) } }[what];
@@ -3277,7 +3360,9 @@ function saveEdit() {
 // An edit sent, its editor closed once it is taken; the focus goes to the new line, to the changed one, or to the next.
 function changeLines(op, editing) {
   const before = lineIds(page.dictation.review);
-  act(op, { done: () => { editing.saved = true; },
+  const value = String(editing.value);
+  editing.sent = { op: op.op, before };
+  act(op, { done: () => { editing.saved = String(editing.value) === value; },
     focus: review => [...lineIds(review).filter(id => !before.includes(id)).map(id => `line-${id}`), ...placesOf(editing, before)] });
 }
 
@@ -3285,14 +3370,18 @@ function changeLines(op, editing) {
 const nextFinding = review => [...openFindings(review).map(finding => `finding-${finding.id}`), 'checkDone', 'checkBox'];
 
 function answer(id, as) {
+  if (as === 'used' && editorHolds()) return;  // a Save of the older words would undo the correction
   act({ op: 'finding', id, as }, { focus: nextFinding });
 }
 
 function askChange() {
+  const { typed } = page;
   const words = text($('#askText')?.value).trim();
   if (editorHolds()) return;
-  if (words) act({ op: 'ask', text: words }, { done: () => { page.typed.askText = undefined; } });
-  else {
+  if (words) {
+    typed.asking = askedOf(page.dictation.review).includes(plain(words)) ? '' : words;  // what keepTyped may find made
+    act({ op: 'ask', text: words }, { done: () => { typed.askText = undefined; } });
+  } else {
     say(ASK_EMPTY_TEXT);
     focusFirst(['askText']);
   }
@@ -3300,9 +3389,10 @@ function askChange() {
 
 // The document written as the kind chosen: at `choose-type` for the first time, at `write-again` anew.
 function writeAs(route) {
+  const { nav } = page;
   const template = page.typed.newType;
   if (editorHolds()) return;
-  if (template) send(route, route === 'write-again' ? { template, ...drawing() } : { template }, { done: () => { page.rewriting = ''; } });
+  if (template) send(route, route === 'write-again' ? { template, ...drawing() } : { template }, { done: () => { if (page.nav === nav) page.rewriting = ''; } });
   else {
     say(PICK_FIRST_TEXT);
     focusFirst(['newType']);
@@ -3397,9 +3487,17 @@ const DOCUMENT_ACTS = {
   'sign-go': signGo,
 };
 
+// What may be pressed while a request about the dictation is out: every other act would be made on a drawing that is about
+// to change. A change taken whose document could not be read since is such a drawing too: the next press reads it.
+const WHILE_OUT = new Set(['play-said', 'goto', 'sign-go']);
+
 function documentAct(action, data, event) {
   say('');  // what was said of the act before this one
-  DOCUMENT_ACTS[action](data, event);
+  if (!WHILE_OUT.has(action)) {
+    if (waits(page.dictationId)) return undefined;
+    if (page.editing?.saved) return openDictation(page.dictationId);
+  }
+  return DOCUMENT_ACTS[action](data, event);
 }
 
 // --- events ------------------------------------------------------------------------------------------------------------
@@ -3487,8 +3585,9 @@ function onClick(event) {
   } else if (action === 'save-name') saveName();
   else if (action === 'finish') finishDictation();
   else if (action === 'discard') askDiscard();
-  else if (action === 'discard-go') discardGo();
-  else if (action === 'discard-cancel') {
+  else if (action === 'discard-go') {
+    if ((event.detail || 0) < 2) discardGo();  // the second click of a double click on Discard may land on this one
+  } else if (action === 'discard-cancel') {
     page.discarding = null;
     $('#discardDialog')?.close();
   } else if (action === 'transcribe-again') transcribeAgain();
@@ -3528,13 +3627,17 @@ function onChange(event) {
   }
 }
 
-// What is typed on a document is kept in the page's state as it is typed, so no redraw of the screen can lose it.
+// What is typed for a dictation is kept in the page's state as it is typed, so no redraw of the screen can lose it.
 const KEPT_BOXES = new Set(['askText', 'newType', 'printName']);
 function onInput(event) {
   const { id, value, dataset } = event.target || {};
-  if (id === 'fixText') redrawWords();
-  else if (dataset?.edit !== undefined && page.editing) page.editing.value[Number(dataset.edit)] = value;
+  if (page.drawnNav !== page.nav) return;  // a screen being left takes no typing (hold)
+  if (dataset?.edit !== undefined && page.editing) page.editing.value[Number(dataset.edit)] = value;
   else if (KEPT_BOXES.has(id)) page.typed[id] = value;
+  else if (id === 'fixText') {
+    page.typed.fixText = value === heardText(page.dictation) ? undefined : value;
+    redrawWords();
+  }
 }
 
 // On a document, Enter in an editor's box saves it, and Enter or Space on a line opens its editor (a line is a button in
@@ -3573,10 +3676,10 @@ function onKeyUp(event) {
   talkUp();
 }
 
-// FAIL-2: leaving the page while it still holds audio the server has not stored, or a change to a document not saved, asks
-// first (the browser's own dialog).
+// FAIL-2: leaving the page while it still holds audio the server has not stored, or something typed for a dictation and not
+// sent, asks first (the browser's own dialog).
 function onBeforeUnload(event) {
-  if (!unsentAudio() && !unsaved()) return undefined;
+  if (!unsentAudio() && ![page, ...page.aside.values()].some(unsent)) return undefined;
   event.preventDefault?.();
   if (event) event.returnValue = true;  // Chrome and Edge before 119 ask only for a truthy returnValue
   return '';
@@ -3610,6 +3713,7 @@ function wire(doc) {
   // a release anywhere ends a held take: the talk button may have been redrawn away under the pointer (PAGE-3)
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) doc.addEventListener(type, () => talkUp());
   env.listen('blur', talkUp);
+  env.listen('resize', markWide);
   env.listen('beforeunload', onBeforeUnload);
   env.listen('pagehide', () => endAll('pagehide'));
   // a page restored from the back-forward cache was wiped when it was left: it reads the server again
@@ -3650,7 +3754,7 @@ if (typeof module === 'object' && module.exports) {
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,
-    EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
+    CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();

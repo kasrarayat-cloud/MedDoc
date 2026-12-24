@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -146,7 +147,7 @@ def apply(current, op) -> None:
             note = notes.corrected(current.note, found, number)
             if note is None:
                 raise notes.Refused('gone')
-            _changed(current, note, found['line'], corrected=True)
+            _changed(current, note, found['line'], used=found)
     elif act == 'compared':
         current.compared = True
     elif act == 'field':
@@ -157,22 +158,30 @@ def apply(current, op) -> None:
     elif act == 'ask':
         current.asked = op['text']
     else:
-        _changed(current, notes.edited(current.note, op, number),
-                 {'title': notes.TITLE, 'heading': op.get('section'), 'columns': op.get('section')}.get(act, op.get('id', '')),
-                 columns=act == 'columns')
+        note = notes.edited(current.note, op, number)
+        if notes.told(note) != notes.told(current.note):  # what is saved as it was answers nothing, and stays whose it was
+            _changed(current, note, {'title': notes.TITLE, 'heading': op.get('section'), 'columns': op.get('section')}
+                     .get(act, op.get('id', '')), answers=op.get('finding', ''), columns=act == 'columns')
     current.revision = number
 
 
-def _changed(current, note, line, *, corrected=False, columns=False) -> None:
+def _deleted(section, item) -> str:
+    """A line or row the doctor took out, as the agents are told of it."""
+    return f"Deleted{f' under {section['title']}' if section['title'] else ''}: {notes.said(section, item)}"
+
+
+def _changed(current, note, line, *, used=None, answers='', columns=False) -> None:
     """``note`` in place of the present one, the doctor having changed what ``line`` names (a line, the section of a heading
     or, with ``columns``, of a table's column titles, or TITLE; '' for a line added). What they took out or named anew is a
-    decision of theirs. The other findings about it are answered by the doctor's own edit; after another finding's
-    correction they stay, each without a correction of its own, which was made for the line as it was."""
+    decision of theirs. A finding is answered when they opened it to make this change (``answers``) or when its line has
+    gone. Every other one about it stays open, for they may have changed something else there: it was found before, and has
+    no correction any more but a line's move as it stands, for the correction was made of the words as they were."""
     before, current.note = current.note, note
     left = {item['id'] for _section, item in notes.lines(note)}
     titles = {section['id']: section['title'] for section in note['sections']}
-    current.decided += [f'Deleted: {notes.said(section, item)}' for section, item in notes.lines(before)
-                        if item['id'] not in left]
+    current.decided += [_deleted(section, item) for section, item in notes.lines(before) if item['id'] not in left]
+    stand = {_deleted(section, item) for section, item in notes.lines(note)}
+    current.decided = [one for one in current.decided if one not in stand]  # typed there again, it is not out
     if note['title'] != before['title']:
         current.decided.append(f"The document's title: {note['title']}")
     current.decided += [f"The heading: {titles[section['id']]} (it was: {section['title']})" for section in before['sections']
@@ -181,14 +190,20 @@ def _changed(current, note, line, *, corrected=False, columns=False) -> None:
     current.decided += [f"The columns: {' ; '.join(named[section['id']])} (they were: {' ; '.join(section['columns'])})"
                         for section in before['sections']
                         if named.get(section['id'], section['columns']) != section['columns']]
+    after_used = used is None  # a line of the doctor's own stands before all that is still to be put in at its place
     for one in current.findings:
-        if one['answered'] or not line or one['line'] != line:
+        after_used = after_used or one is used
+        if one['answered']:
             continue
-        if corrected and (line in left or line in titles or line == notes.TITLE):
-            one.update({'do': '', 'fix': '', 'after': ''})
-        # of a section, it is about the heading where that would be replaced or no table stands, else about the columns
-        elif line not in titles or (one['do'] == notes.REPLACE or not named[line]) != columns:
-            one['answered'] = 'edited'
+        if line and one['line'] == line:
+            if one['id'] == answers or not (line in left or line in titles or line == notes.TITLE):
+                one['answered'] = 'edited'
+            elif not columns or one['do'] != notes.REPLACE:  # a new heading may still replace the one over new columns
+                one.update({'earlier': True, **({} if one['do'] == notes.MOVE and not one['fix'] else {'do': '', 'fix': '', 'after': ''})})
+        if columns and one['section'] == line and isinstance(one['fix'], list):
+            one.update({'do': '', 'fix': '', 'after': ''})  # its cells were made for the titles as they were
+        if one['do'] in (notes.ADD, notes.MOVE):
+            one['after'] = notes.settled(one, before, note, later=after_used)
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------
@@ -233,10 +248,11 @@ def name_problem(name, username='') -> str:
 
 
 def _bad_character(text) -> str:
-    """The Unicode name of the first character of ``text`` the files cannot print, '' when it prints as it stands."""
+    """The Unicode name of the first character of ``text`` the files cannot print, '' when it prints as it stands: the last
+    of the shortest beginning that does not print, for a mark may print on one letter and not on another."""
     if not text or note_document.printable_problem(text) is None:
         return ''
-    bad = next((ch for ch in text if note_document.printable_problem(f'a{ch}a')), text[0])
+    bad = text[bisect_left(range(len(text) - 1), True, key=lambda at: note_document.printable_problem(text[:at + 1] + 'a') is not None)]
     return unicodedata.name(bad, f'U+{ord(bad):04X}')
 
 
@@ -300,24 +316,12 @@ def shown(name, value) -> str:
     return value
 
 
-def _paragraphs(lines) -> list:
-    groups = []
-    for line in lines:
-        if line['para'] or not groups:
-            groups.append([])
-        groups[-1].append(line)
-    return groups
-
-
 def _printed(section) -> dict:
-    """A section as it prints: a list of two lines or more numbered, a line a paragraph; other lines joined into
-    paragraphs, each after its table."""
-    rows, lines = section['rows'], section['lines']
-    numbered = section['as'] == 'list' and not rows and len(lines) > 1
-    return {'title': section['title'], 'numbered': numbered, 'columns': section['columns'] if rows else [],
-            'rows': [row['cells'] for row in rows],
-            'items': [' '.join(one['text'] for one in group)
-                      for group in ([[line] for line in lines] if numbered else _paragraphs(lines))]}
+    """A section as it prints: its table, then its lines (agents.note.printed_lines)."""
+    numbered, groups = notes.printed_lines(section)
+    return {'title': section['title'], 'numbered': numbered, 'columns': section['columns'] if section['rows'] else [],
+            'rows': [row['cells'] for row in section['rows']],
+            'items': [' '.join(line['text'] for line in group) for group in groups]}
 
 
 def composition(current, name) -> dict:

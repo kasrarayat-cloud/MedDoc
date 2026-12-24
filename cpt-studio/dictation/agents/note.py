@@ -17,6 +17,7 @@ import copy
 import re
 from collections import Counter
 from datetime import date
+from difflib import SequenceMatcher
 
 from studio.fable.document import canonical_text
 
@@ -94,15 +95,15 @@ def _columns(value) -> list:
 def read_note(value, known, before=None) -> dict:
     """The writer's answer ``value`` as {'note', 'not_said', 'heard'}. ``known``: what a line may name as its source, the
     dictation's labels and, after a request, BY_REQUEST; one that names none keeps none, which CHECK sees. A line of the
-    note ``before`` that the doctor typed and that still reads the same stays theirs. A section or a line of nothing is
-    dropped."""
+    note ``before`` that the doctor typed stays theirs while it reads the same under the same heading. A section or a line
+    of nothing is dropped."""
     value, known = _object(value, 'the answer'), frozenset(known)
-    typed = {said(section, item): item['from'] for section, item in lines(before) if item['by'] == DOCTOR} \
-        if before else {}
+    typed = {(section['title'], said(section, item)): item['from'] for section, item in lines(before)
+             if item['by'] == DOCTOR} if before else {}
     sections, count = [], 0
 
     def whose(section, item, raw):
-        theirs = typed.get(said(section, item))
+        theirs = typed.get((section['title'], said(section, item)))
         return {'from': _sources(raw.get('from'), known) if theirs is None else theirs,
                 'by': AGENT if theirs is None else DOCTOR}
 
@@ -164,34 +165,40 @@ def said(section, item) -> str:
     return printed_row(section['columns'], item['cells']) if 'cells' in item else item['text']
 
 
-def _told(note) -> list:
-    """Everything ``note`` prints, in print order, without its ids."""
-    return [note['title'], *([section['title'], section['columns'], [row['cells'] for row in section['rows']],
-                              [(line['text'], line['para']) for line in section['lines']]]
-                             for section in note['sections'])]
+def printed_lines(section) -> tuple:
+    """(whether the lines of ``section`` print as a numbered list, they in groups that print as one item or paragraph): a
+    list of two lines or more is numbered, each line an item; other lines are joined into paragraphs."""
+    if section['as'] == 'list' and not section['rows'] and len(section['lines']) > 1:
+        return True, [[line] for line in section['lines']]
+    groups = []
+    for line in section['lines']:
+        if line['para'] or not groups:
+            groups.append([])
+        groups[-1].append(line)
+    return False, groups
+
+
+def told(note) -> list:
+    """Everything ``note`` prints, in print order, without its ids: the title, then each section."""
+    all_of_it = [note['title']]
+    for section in note['sections']:
+        numbered, groups = printed_lines(section)
+        all_of_it.append([section['title'], section['columns'], [row['cells'] for row in section['rows']], numbered,
+                          [[line['text'] for line in group] for group in groups]])
+    return all_of_it
 
 
 def difference(before, after) -> dict:
     """What ``after`` says otherwise than ``before``: whether its title does; the ids of its lines and rows that did not
-    stand under their heading and columns in these words; the words that stand nowhere in it any more; and, where none of
-    these says anything, whether its lines were moved or parted otherwise."""
-    was = Counter((section['title'], said(section, item)) for section, item in lines(before))
-    now = Counter(said(section, item) for section, item in lines(after))
-    new, gone = [], []
-    for section, item in lines(after):
-        one = section['title'], said(section, item)
-        if was[one]:
-            was[one] -= 1
-        else:
-            new.append(item['id'])
-    for section, item in lines(before):
-        one = said(section, item)
-        if now[one]:
-            now[one] -= 1
-        else:
-            gone.append(one)
-    changed = {'title': before['title'] != after['title'], 'lines': new, 'gone': gone}
-    return {**changed, 'moved': not any(changed.values()) and _told(before) != _told(after)}
+    stand there in this order under their heading and columns in these words; the words that stand nowhere in it any more;
+    and, where every line stands as it did, whether they are laid out otherwise (`moved`)."""
+    was, now = ([(section['title'], said(section, item)) for section, item in lines(note)] for note in (before, after))
+    stay = {at for _was, start, size in SequenceMatcher(None, was, now, autojunk=False).get_matching_blocks()
+            for at in range(start, start + size)}
+    new = [item['id'] for at, (_section, item) in enumerate(lines(after)) if at not in stay]
+    gone = list((Counter(one for _title, one in was) - Counter(one for _title, one in now)).elements())
+    return {'title': before['title'] != after['title'], 'lines': new, 'gone': gone,
+            'moved': not new and not gone and told(before)[1:] != told(after)[1:]}
 
 
 # --- the checker's findings ---------------------------------------------------------------------------------------------
@@ -241,12 +248,12 @@ def _aimed(raw, note) -> dict:
         return at
     row = isinstance(fix, list) or (act == MOVE and not fix and 'cells' in where[line][1])
     fixed = _fitting(fix, LINE_CHARS, into['columns'] if row else None) if fix else ''
-    if not fixed and (fix or act == ADD or (row and len(where[line][1]['cells']) != len(into['columns']))):
+    if not fixed and (fix or act == ADD or (row and where[line][0]['columns'] != into['columns'])):
         return at
     beside = [item['id'] for item in into['rows' if row else 'lines'] if act == ADD or item['id'] != line]
     # what is added stands beside a line and is never about it: a change to that line does not answer the finding
     return {'line': line if act == MOVE else '', 'section': into['id'], 'do': act, 'fix': fixed,
-            'after': next((one for one in (after, line) if one in beside), '')}
+            'after': after if after == into['id'] else next((one for one in (after, line) if one in beside), '')}
 
 
 def _fitting(fix, limit, columns=None):
@@ -274,25 +281,52 @@ def corrected(note, found, number=0):
         after = edited(note, {**act, **words_}, number)
     except Refused:
         return None
-    return after if _told(after) != _told(note) else None
+    return after if told(after) != told(note) else None
+
+
+def _beside(found, note) -> list:
+    """The ids the correction ``found`` may put its line after, in print order: its section's, for the place before the
+    first, then those of the section's rows or of its lines; [] once ``note`` holds no such section."""
+    row = isinstance(found['fix'], list) or (not found['fix'] and any(
+        'cells' in item for _section, item in lines(note) if item['id'] == found['line']))
+    return next(([section['id'], *(item['id'] for item in section['rows' if row else 'lines'])]
+                 for section in note['sections'] if section['id'] == found['section']), [])
+
+
+def settled(found, before, after, *, later) -> str:
+    """The `after` of the waiting correction ``found`` once the note ``before`` has become ``after``: two lines put in at
+    one place keep the order they were found in (``later``: ``found`` is the second of them), and one whose place was
+    behind a line that has gone stands where that line stood."""
+    was, now, line = _beside(found, before), _beside(found, after), found['after']
+    if not line:  # the end: before a line put in there that was found after it
+        return now[-2] if not later and now[1:] and now[-1] not in was else ''
+    if line in now:
+        behind = now[now.index(line) + 1:][:1]
+        return behind[0] if later and behind and behind[0] not in was else line
+    return next((one for one in reversed(was[:was.index(line)] if line in was else []) if one in now), '')
 
 
 def with_doubts(found, doubts) -> list:
-    """``found`` with every earlier one of ``doubts``, but one it raises in the same words, all numbered anew: only the
-    doctor ends a doubt."""
-    raised = {one['note'] for one in found}
+    """``found`` with every earlier one of ``doubts``, but one it raises of the same line in the same words, all numbered
+    anew: only the doctor ends a doubt."""
+    raised = {(one['line'], one['note']) for one in found}
     return [dict(one, id=f'F{number}') for number, one in enumerate(
-        (*found, *(one for one in doubts if one['note'] not in raised)), 1)]
+        (*found, *(one for one in doubts if (one['line'], one['note']) not in raised)), 1)]
 
 
 def carried(found, before, after) -> list:
-    """The findings ``found`` of the note ``before`` beside the newer note ``after``: each names the line that still reads
-    the same there, if one does, and none carries a correction, which was made for the older note."""
-    words_of = {item['id']: said(section, item) for section, item in lines(before)}
-    there = {said(section, item): (item['id'], section['id']) for section, item in reversed(lines(after))}
+    """The findings ``found`` of the note ``before`` beside the newer note ``after``: each names the heading that is still
+    there, or the line that still reads the same under its heading - under another the same words say something else - and
+    none carries a correction, which was made for the older note."""
+    def places(note):
+        return [*((section['id'], section['id'], (section['title'],)) for section in note['sections']),
+                *((item['id'], section['id'], (section['title'], said(section, item))) for section, item in lines(note))]
+
+    says = {place: words_ for place, _section, words_ in places(before)}
+    there = {words_: (place, section) for place, section, words_ in reversed(places(after))}
     out = []
     for one in found:
-        line, section = (TITLE, '') if one['line'] == TITLE else there.get(words_of.get(one['line']), ('', ''))
+        line, section = (TITLE, '') if one['line'] == TITLE else there.get(says.get(one['line']), ('', ''))
         out.append({**one, 'line': line, 'section': section, 'after': '', 'do': '', 'fix': ''})
     return out
 
@@ -343,12 +377,13 @@ def _take_out(section, group, index) -> dict:
 
 
 def _put_in(section, op, item) -> None:
-    """``item`` put in ``section`` right after the line ``op`` names, else at the end of its rows or lines."""
+    """``item`` put in ``section`` right after the line ``op`` names, before its rows or lines where it names the section
+    itself, else at their end."""
     group = 'rows' if 'cells' in item else 'lines'
     if group == 'lines':
         item['para'] = False
-    after = [index for index, one in enumerate(section[group]) if one['id'] == op.get('after')]
-    section[group].insert(after[0] + 1 if after else len(section[group]), item)
+    behind = [section['id'], *(one['id'] for one in section[group])]
+    section[group].insert(behind.index(op['after']) if op.get('after') in behind else len(section[group]), item)
 
 
 def edited(note, op, number) -> dict:
@@ -393,6 +428,8 @@ def edited(note, op, number) -> dict:
     elif act == 'move':
         into, (section, group, index) = _section(note, op.get('section')), _place(note, op.get('id'))
         words_ = op if 'text' in op or 'cells' in op else section[group][index]
+        if words_ is not op and group == 'rows' and section['columns'] != into['columns']:
+            raise Refused('text')  # its cells would stand under other titles
         content = _content(into, 'rows' if 'cells' in words_ else 'lines', words_)
         item = _take_out(section, group, index)
         _put_in(into, op, {'id': item['id'], **content, 'from': item['from'], 'by': DOCTOR})

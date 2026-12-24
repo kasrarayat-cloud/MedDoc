@@ -253,7 +253,7 @@ function reset() {
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
     late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0,
     givenBack: new Set(), finishingKeys: new Set(), statusSaid: null, heldPress: 0, boxes: 0,
-    editing: null, rewriting: '', typed: {}, said: '', out: new Map() });
+    editing: null, rewriting: '', typed: {}, said: '', out: new Map(), aside: new Map() });
   timers.list = [];
   requests.length = 0;
   held.length = 0;
@@ -3813,7 +3813,7 @@ test('every state the server names has its words in the list, and the page forma
 });
 
 // --- the document: what the agents wrote, what the doctor does with it, the signature -----------------------------------
-const { DIGEST, COLONOSCOPY, LETTER, lineOf, sectionOf, findingOf, needsYou, signable, letter, crowded } = require('./dictation_review_driver.cjs');
+const { DIGEST, COLONOSCOPY, LETTER, lineOf, rowOf, sectionOf, findingOf, needsYou, signable, letter, crowded } = require('./dictation_review_driver.cjs');
 const OTHER_DIGEST = 'b'.repeat(64);
 
 async function at(value) {
@@ -3898,6 +3898,8 @@ test('while the document is written its steps are listed in words, the present o
     'a kind chosen by hand is not worked out');
   const review = { asked: 'Move the plan to the top', changed: null };
   assert.deepEqual(drawn('fix_note', { review }), ['Making your change', ['Making your change Now', 'Checking it against your words']]);
+  assert.deepEqual(drawn('write_note', { review: { asked: '', changed: { asked: 'Move the plan to the top' } } }), drawn('write_note'),
+    'written anew after a change was made, it is written, not changed');
   // the steps follow the server's own reads, and the document is drawn when it is ready
   const flow = await opened({ ...needsYou(), state: 'writing', review: null, processing: { job: { kind: 'write_note' }, responding: true } });
   assert.equal(flow.status.textContent, 'Writing the document');
@@ -3994,7 +3996,7 @@ test('what the check found is listed with his own words, a Play, the correction 
   assert.deepEqual(choices(changed), ['Use the correction', 'Keep it as it is', 'Show it']);
   assert.equal(added.one('.fix s').text, 'Start omeprazole 20 mg daily.');
   assert.deepEqual(choices(added), ['Delete this line', 'Keep it as it is', 'Show it']);
-  assert.deepEqual(textsOf(missing.all('.fix p')), ['To add under “Plan”:', 'Referred by Dr. Rivera.']);
+  assert.deepEqual(textsOf(missing.all('.fix p')), ['To add under “Plan”, at the end:', 'Referred by Dr. Rivera.']);
   assert.deepEqual(choices(unclear), ['Change it', 'Keep it as it is', 'Show it']);
   assert.equal(unclear.one('.fix'), null);
   assert.equal(unclear.one('[data-action="play-said"]'), null, 'no known time: nothing to play');
@@ -4041,10 +4043,12 @@ test('a correction says what it does and where: the title, a heading, a line mov
       ['To add under “Plan”, after “Repeat colonoscopy in three years.”:', 'Hold aspirin.'], 'Use the correction', 'section-T3'],
     [findingOf('F1', 'missing', 'T2', '', 'n', [], 'add', ['Rectum', '4 mm', 'Forceps'], { after: 'N4' }),
       ['To add under “Polyps”, after “Ascending colon, 16 mm, Cold snare”:', 'Rectum', '4 mm', 'Forceps'], 'Use the correction', 'section-T2'],
-    [findingOf('F1', 'misplaced', 'T3', 'N2', 'n', [], 'move', ''), ['To move under “Plan”:', 'No symptoms.'], 'Use the correction', 'line-N2'],
+    [findingOf('F1', 'missing', 'T3', '', 'n', [], 'add', 'Hold aspirin.', { after: 'T3' }),
+      ['To add under “Plan”, before the first line:', 'Hold aspirin.'], 'Use the correction', 'section-T3'],
+    [findingOf('F1', 'misplaced', 'T3', 'N2', 'n', [], 'move', ''), ['To move under “Plan”, at the end:', 'No symptoms.'], 'Use the correction', 'line-N2'],
     [findingOf('F1', 'misplaced', 'T1', 'N6', 'n', [], 'move', 'Repeat in three years.', { after: 'N1' }),
       ['To move under “Indication”, after “Average-risk screening.”:', 'Repeat in three years.'], 'Use the correction', 'line-N6'],
-    [findingOf('F1', 'misplaced', 'T3', 'N4', 'n', [], 'move', ''), ['To move under “Plan”:', 'Ascending colon', '16 mm', 'Cold snare'], 'Use the correction', 'line-N4'],
+    [findingOf('F1', 'misplaced', 'T3', 'N4', 'n', [], 'move', ''), ['To move under “Plan”, at the end:', 'Ascending colon', '16 mm', 'Cold snare'], 'Use the correction', 'line-N4'],
     // nothing it names can be changed by hand: it is kept, and shown where it stands
     [findingOf('F1', 'unclear', 'T1', '', 'n', [], '', ''), [], null, 'section-T1'], [findingOf('F1', 'unclear', '', '', 'n', [], '', ''), [], null, undefined],
   ];
@@ -4071,6 +4075,10 @@ test('a correction says what it does and where: the title, a heading, a line mov
   detail.review.check.findings = [findingOf('F1', 'missing', 'T1', '', 'n', [], 'add', 'She did well.', { after: 'N1' })];
   const [where] = dom(D.reviewView(detail, SHELL)).all('.fix p').map(each => each.text);
   assert.equal(where, 'To add after “Thank you for sending this patient, whom I saw today for a…”:');
+  // the end of such a part, where another follows it, is named by the line that stands last in it
+  detail.review.note.sections.push(sectionOf('T2', 'Plan', 'text', { lines: [lineOf('N9', 'See her in a year.', ['S3'])] }));
+  detail.review.check.findings[0].after = '';
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To add after “Thank you for sending her.”:');
   D.endAll('test');
 });
 
@@ -4079,7 +4087,7 @@ test('findings made before a correction that could not be checked again say so, 
     findingOf('F1', 'changed', 'T1', 'N1', 'Another word was said.', ['S1'], 'replace', 'Screening.', { earlier: true }),
     findingOf('F2', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '')] } }));
   assert.ok(flow.one('#checkBox'));
-  assert.deepEqual(textsOf(flow.all('.finding-note')), ['Another word was said. Found before the last correction', 'Was that said?']);
+  assert.deepEqual(textsOf(flow.all('.finding-note')), ['Another word was said. Found before the last change', 'Was that said?']);
   assert.deepEqual(textsOf(flow.all('#stillOpen li')), ['2 things to check', 'The check against your words']);
   assert.equal(flow.one('#checkDone'), null);
   D.endAll('test');
@@ -4109,6 +4117,8 @@ test('every act on the document sends exactly the keys the server takes, with th
     ['the title', ['#docTitle'], ['Colonoscopy'], { op: 'title', text: 'Colonoscopy' }],
     ['a heading', ['#heading-T3'], ['Follow-up'], { op: 'heading', section: 'T3', text: 'Follow-up' }],
     ['a line', ['#line-N1'], ['Screening, average risk.'], { op: 'line', id: 'N1', text: 'Screening, average risk.' }],
+    ['a line, from what was found there', [doing('edit', { finding: 'F4' })], ['Repeat in five years.'],
+      { op: 'line', id: 'N6', text: 'Repeat in five years.', finding: 'F4' }],
     ["a table's column titles", ['#columns-T2'], ['Place', 'Size', 'Taken with'], { op: 'columns', section: 'T2', cells: ['Place', 'Size', 'Taken with'] }],
     ['a table row', ['#line-N4'], ['Ascending colon', '6 mm', ''], { op: 'line', id: 'N4', cells: ['Ascending colon', '6 mm', ''] }],
     ['a line after another', ['#line-N6', doing('edit', { what: 'add', id: 'N6' })], ['Hold aspirin.'], { op: 'add', section: 'T3', text: 'Hold aspirin.', after: 'N6' }],
@@ -4186,7 +4196,7 @@ test('a change asked for goes in his own words; what came of it is marked and wh
   assert.match(flow.one('.notice.info').text, /What changed is marked “Changed” below\./);
   // the title alone, the order alone, and nothing at all
   for (const [changed, words] of [[{ title: true, lines: [], gone: [], moved: false }, 'What changed is marked “Changed” below.'],
-    [{ title: false, lines: [], gone: [], moved: true }, 'The words are the same. Their order or paragraphs changed.'],
+    [{ title: false, lines: [], gone: [], moved: true }, 'The lines are the same. They are laid out differently.'],
     [{ title: false, lines: [], gone: [], moved: false }, 'Nothing in the document changed.']]) {
     const root = dom(D.reviewView(signable({ changed: { asked: 'Another title', ...changed } }), SHELL));
     assert.equal(root.all('.notice.info p').at(-1).text, words);
@@ -4344,7 +4354,7 @@ test('an open editor keeps what is typed in it through every drawing, and when i
   assert.equal(flow.one('#edit0').text, 'Half a sentence');
   assert.match(flow.one('.editor').text, /It now reads: Changed in another window\./);
   // it is not left behind by the acts that would lose it, and the page asks before it is closed
-  for (const selector of [doing('ask'), doing('list'), '#line-N2']) {
+  for (const selector of [doing('ask'), doing('list'), '#line-N2', doing('use-fix', { id: 'F2' })]) {
     press(flow, selector);
     assert.deepEqual([flow.said(), flow.focus()], [D.EDIT_OPEN_TEXT, 'edit0'], selector);
   }
@@ -4378,6 +4388,12 @@ test('a Save that is refused keeps the editor and the words in it; a date typed 
   press(flow, doing('save-edit'));
   await settle(20);
   assert.ok(flow.one('.editor') && flow.said(), 'the read that failed is said');
+  assert.notEqual(flow.one('#edit0').attr('readonly'), null, 'nothing more is typed into a change that was taken');
+  const tried = reads();
+  press(flow, doing('save-edit'));  // whatever he presses next, the document is read first
+  await settle(20);
+  assert.deepEqual([reads(), sent().length], [tried + 1, 2], 'and nothing is sent twice');
+  assert.ok(flow.one('.editor') && flow.said());
   reading = true;
   timers.advance(12000);
   await settle(20);
@@ -4536,11 +4552,11 @@ test('one request about a document at a time: Sign waits for an act and an act f
   type(flow, 'edit0', 'Screening.');
   press(flow, doing('save-edit'));
   await settle();
-  assert.notEqual(flow.one('#edit0').attr('readonly'), null, 'its boxes take no typing the next drawing would lose');
-  press(flow, '#signButton');
-  assert.deepEqual([flow.signDialog.open, flow.said()], [false, D.SAVING_TEXT]);
-  press(flow, '#rewrite-again');
-  press(flow, doing('write-as'));
+  assert.ok(flow.all('.paper textarea, .paper input, #askText').every(box => box.attr('readonly') !== null), 'no box takes typing the next drawing would lose');
+  for (const selector of ['#signButton', '#rewrite-again', '#line-N2', doing('save-edit'), doing('cancel-edit')]) {
+    press(flow, selector);
+    assert.deepEqual([flow.said(), flow.signDialog.open, flow.one('.panel'), D.page.editing.value], [D.SAVING_TEXT, false, null, ['Screening.']], selector);
+  }
   await settle();
   assert.equal(sent().length, 1, 'nothing else is sent meanwhile');
   held.shift().release({ status: 200, body: {} });
@@ -4549,12 +4565,11 @@ test('one request about a document at a time: Sign waits for an act and an act f
   click({ action: 'sign-go' });
   await settle();
   assert.equal(flow.one('#signButton').text, 'Signing…');
-  press(flow, '#line-N1');
-  type(flow, 'edit0', 'Another change.');
-  press(flow, doing('save-edit'));
-  press(flow, doing('discard'));
+  for (const selector of ['#line-N1', doing('ask'), doing('discard')]) {
+    press(flow, selector);
+    assert.deepEqual([flow.said(), flow.one('.editor'), flow.discardDialog.open], [D.SIGNING_TEXT, null, false], selector);
+  }
   await settle();
-  assert.deepEqual([flow.said(), flow.discardDialog.open], [D.SIGNING_TEXT, false]);
   assert.deepEqual(sent().map(([route]) => route), ['note', 'sign']);
   held.shift().release({ status: 409, body: { error: 'The document changed.', details: { refusal: 'changed' } } });
   await settle(20);
@@ -4580,12 +4595,10 @@ test('an answer that comes after the doctor went elsewhere draws nothing there; 
     assert.match(list, /Your dictations/);
     await at(`#d/${DICTATION_ID}`);
     assert.deepEqual([D.page.screen, flow.said()], ['note', words], 'opened again: said why it waits');
-    press(flow, '#line-N2');
-    type(flow, 'askText', 'nothing is sent');
-    press(flow, doing('cancel-edit'));
-    press(flow, doing('ask'));
+    assert.notEqual(flow.one('#askText').attr('readonly'), null);
+    for (const selector of ['#line-N2', doing('ask')]) press(flow, selector);
     await settle();
-    assert.equal(sent().length, 1);
+    assert.deepEqual([sent().length, flow.said()], [1, words]);
     flow.detail.review.note.title = 'As the answer left it';
     held.shift().release({ status: 200, body: {} });
     await settle(20);
@@ -4601,8 +4614,236 @@ test('an answer that comes after the doctor went elsewhere draws nothing there; 
     held.shift().release({ status: 200, body: {} });
     await settle(20);
     assert.deepEqual([flow.screen.main.innerHTML === now, requests.length, D.page.screen], [true, before, 'list']);
+    assert.equal(D.onBeforeUnload({ preventDefault() {} }), undefined, 'what he typed for it was kept by the server');
+    await at(`#d/${DICTATION_ID}`);
+    assert.equal(flow.one('.editor'), null);
     D.endAll('test');
   }
+});
+
+// The words' screen: heard and not yet confirmed.
+const heardWords = () => ({ ...needsYou(), state: 'transcribed', review: null,
+  transcript: { machine: { text: 'The secum.', words: [] }, doctor: null, machine_sha256: 'c'.repeat(64) } });
+const asksToStay = () => D.onBeforeUnload({ preventDefault() {} }) === '';
+
+test('what he typed and did not send is kept while he is elsewhere, for its own dictation alone, and he is asked before he leaves the site', async () => {
+  for (const [name, detail, box, begin] of [['an open editor', needsYou(), 'edit0', flow => press(flow, '#line-N1')],
+    ['a change to ask for', needsYou(), 'askText', () => {}], ['the words corrected', heardWords(), 'fixText', () => {}]]) {
+    const flow = await opened(detail);
+    const first = flow.detail;
+    begin(flow);
+    assert.equal(asksToStay(), false, `${name}: nothing typed yet`);
+    type(flow, box, 'Typed, not sent.');
+    await at('');
+    assert.equal(asksToStay(), true, `${name}: on his list too`);
+    flow.detail = { ...signable(), id: SECOND_ID };
+    await at(`#d/${SECOND_ID}`);
+    assert.deepEqual([flow.one('.editor'), flow.one('#askText').text, asksToStay()], [null, '', true], `${name}: never in another document`);
+    press(flow, '#signButton');
+    assert.equal(flow.signDialog.open, true, `${name}: which it does not hold back`);
+    click({ action: 'sign-cancel' });
+    flow.detail = first;
+    await at(`#d/${DICTATION_ID}`);
+    assert.deepEqual([flow.one(`#${box}`).text, flow.said(D.ERROR_BOXES[D.page.screen])], ['Typed, not sent.', ''], `${name}: back in its box`);
+    // a Discard takes it along
+    press(flow, doing('discard'));
+    click({ action: 'discard-go' });
+    await settle(20);
+    assert.deepEqual([hash.value, asksToStay()], ['', false], `${name}: discarded`);
+    await at('');
+    assert.equal(asksToStay(), false, name);
+    // and so does the end of the session
+    flow.detail = detail;
+    await at(`#d/${DICTATION_ID}`);
+    begin(flow);
+    type(flow, box, 'Typed, not sent.');
+    await at('');
+    D.endAll('test');
+    assert.deepEqual([D.page.aside.size, asksToStay()], [0, false], `${name}: wiped with the session`);
+  }
+  // back where the document has moved on: what has no place any more is said
+  const flow = await opened();
+  press(flow, '#line-N1');
+  type(flow, 'edit0', 'Typed, not sent.');
+  type(flow, 'askText', 'Move the plan up');
+  await at('');
+  Object.assign(flow.detail, { state: 'signed', review: { signed: true, type: COLONOSCOPY } });
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(flow.said('signedError'), `${D.EDIT_LOST_TEXT} “Typed, not sent.”, “Move the plan up”`);
+  assert.equal(asksToStay(), false, 'said once, and not asked about for ever');
+  D.endAll('test');
+});
+
+test('a screen being left takes no typing: what comes while the next document loads is put into neither', async () => {
+  const flow = await opened(signable());
+  const serve = respond;
+  respond = (url, init) => (url.endsWith(SECOND_ID) ? { hold: true } : serve(url, init));
+  hash.value = `#d/${SECOND_ID}`;
+  const routing = D.route();
+  await settle();
+  const box = flow.one('#askText');
+  assert.notEqual(box.attr('readonly'), null);
+  box.attrs.value = 'Too late';
+  D.onInput({ target: targetOf(box) });
+  heldOut(url => url.endsWith(SECOND_ID)).release({ status: 200, body: { ...signable(), id: SECOND_ID } });
+  await routing;
+  await settle(20);
+  assert.deepEqual([flow.one('#askText').text, flow.one('#askText').attr('readonly')], ['', null]);
+  D.endAll('test');
+});
+
+// Each act whose answer can be lost: what he does, what the server then holds, and that the page shows it done.
+const ROW = ['Rectum', '4 mm', 'Forceps'];
+const LOST_ACTS = [
+  ['a row added', needsYou, flow => { press(flow, '#add-T2'); ROW.forEach((cell, index) => type(flow, `edit${index}`, cell)); }, 'save-edit',
+    ({ review }) => { review.note.sections[1].rows.push(rowOf('D6', ROW, [])); review.revision += 1; },
+    flow => assert.deepEqual([flow.one('.editor'), flow.all('#section-T2 tbody tr').length, flow.focus()], [null, 2, 'line-D6'])],
+  ['a line changed', needsYou, flow => { press(flow, '#line-N1'); type(flow, 'edit0', 'Screening  colonoscopy.'); }, 'save-edit',
+    ({ review }) => { review.note.sections[0].lines[0].text = 'Screening colonoscopy.'; review.revision += 1; },
+    flow => assert.deepEqual([flow.one('.editor'), textsOf([flow.one('#line-N1')])[0]], [null, 'Screening colonoscopy.'])],
+  ['a line taken out', needsYou, flow => { press(flow, '#line-N1'); type(flow, 'edit0', 'Half a word'); }, 'remove-line',
+    ({ review }) => { review.note.sections[0].lines.shift(); review.revision += 1; },
+    flow => assert.deepEqual([flow.one('.editor'), flow.one('#line-N1')], [null, null])],
+  ['a change asked for', needsYou, flow => type(flow, 'askText', 'Move  the plan up'), 'ask',
+    detail => Object.assign(detail, { state: 'writing', review: { ...detail.review, asked: 'Move the plan up' }, processing: { job: { kind: 'fix_note' }, responding: true } }),
+    flow => assert.equal(flow.one('#statusWords').text, 'Making your change')],
+  ['the words confirmed', heardWords, flow => type(flow, 'fixText', 'The cecum.'), 'confirm-words',
+    detail => Object.assign(detail, { state: 'writing', transcript: { ...detail.transcript, doctor: { text: 'The cecum.', segments: [] } }, processing: { job: { kind: 'write_note' }, responding: true } }),
+    flow => assert.equal(flow.one('#statusWords').text, 'Writing the document')],
+  ['a signature', signable, flow => press(flow, '#signButton'), null,
+    detail => Object.assign(detail, { state: 'signed', review: { signed: true, type: COLONOSCOPY } }), () => assert.equal(D.page.screen, 'signed')],
+];
+
+test('an act whose answer was lost is found by the next read: never said to have failed when it was done, and never done twice', async () => {
+  for (const [name, start, begin, action, carry, shown] of LOST_ACTS) {
+    const go = flow => (action ? press(flow, doing(action)) : click({ action: 'sign-go' }));
+    const said = flow => flow.said(D.ERROR_BOXES[D.page.screen]);
+    for (const failing of [0, 1]) {  // the read after it answers, or fails too and is made again by itself
+      const flow = await opened(start());
+      begin(flow);
+      flow.answer = () => { carry(flow.detail); return 'offline'; };
+      const serve = respond;
+      let left = failing;
+      respond = (url, init) => (init.method !== 'POST' && url.endsWith(DICTATION_ID) && left-- > 0 ? 'offline' : serve(url, init));
+      go(flow);
+      await settle(30);
+      if (failing) {
+        assert.ok(said(flow), `${name}: not known yet, so it is said`);
+        timers.advance(12000);
+        await settle(30);
+      }
+      assert.deepEqual([said(flow), sent().length, asksToStay()], ['', 1, false], `${name}, ${failing} reads failed`);
+      if (!failing || name !== 'a row added') shown(flow);
+      else assert.deepEqual([flow.one('.editor'), flow.all('#section-T2 tbody tr').length], [null, 2]);
+      D.endAll('test');
+    }
+    // lost on the way there: it is said, what he typed stands, and he can send it again
+    const flow = await opened(start());
+    begin(flow);
+    flow.answer = () => 'offline';
+    go(flow);
+    await settle(30);
+    assert.ok(said(flow), `${name}: said`);
+    assert.equal(asksToStay(), Boolean(action), `${name}: kept`);
+    if (!action) press(flow, '#signButton');
+    go(flow);
+    await settle(30);
+    assert.equal(sent().length, 2, `${name}: sent again`);
+    assert.deepEqual(sent()[0], sent()[1], name);
+    D.endAll('test');
+  }
+});
+
+test('the words are confirmed one request at a time: they take no typing meanwhile, and a refusal leaves them as he typed them', async () => {
+  const flow = await opened(heardWords());
+  type(flow, 'fixText', 'The cecum.');
+  flow.answer = () => ({ hold: true });
+  press(flow, doing('confirm-words'));
+  await settle();
+  assert.notEqual(flow.one('#fixText').attr('readonly'), null);
+  press(flow, doing('confirm-words'));
+  press(flow, doing('discard'));
+  await settle();
+  assert.deepEqual([sent(), flow.said('wordsError'), flow.discardDialog.open],
+    [[['transcript', { text: 'The cecum.', machine_sha256: 'c'.repeat(64), plays: 0 }]], D.CONFIRMING_TEXT, false]);
+  assert.deepEqual(bodyProblems('transcript', sent()[0][1]), []);
+  held.shift().release(BUSY_503);
+  await settle(20);
+  assert.deepEqual([flow.said('wordsError'), flow.one('#fixText').text, flow.one('#fixText').attr('readonly')], [BUSY_503.body.error, 'The cecum.', null]);
+  // a read he did not ask for never redraws the box he types in
+  const box = flow.one('#fixText');
+  await D.openDictation(DICTATION_ID, { poll: true });
+  assert.ok(flow.one('#fixText') === box, 'the same box, not one drawn again');
+  // confirmed in another window with other words: his are not in the document, and that is said
+  Object.assign(flow.detail, { state: 'writing', transcript: { ...flow.detail.transcript, doctor: { text: 'The secum.', segments: [] } } });
+  await D.openDictation(DICTATION_ID);
+  assert.deepEqual([D.page.screen, flow.said('statusError'), asksToStay()], ['status', D.WORDS_LOST_TEXT, false]);
+  D.endAll('test');
+});
+
+test('a choice changed while its Save is out is not taken for the one saved, and what is out for one document closes nothing in another', async () => {
+  const flow = await opened(signable());
+  flow.answer = () => {
+    Object.assign(flow.detail.review.fields.at(-1), { value: 'medicare', shown: 'medicare' });
+    return { hold: true };
+  };
+  press(flow, '#field-insurance');
+  type(flow, 'edit0', 'medicare');
+  press(flow, doing('save-edit'));
+  await settle();
+  type(flow, 'edit0', 'medicaid');  // a list can be changed at any time: no browser can hold one back
+  held.shift().release({ status: 200, body: {} });
+  await settle(20);
+  assert.deepEqual([D.page.editing?.value, asksToStay()], [['medicaid'], true], 'still to be saved');
+  press(flow, doing('cancel-edit'));
+  // a document asked for anew, and another one opened meanwhile with its own list of kinds open
+  press(flow, '#rewrite-again');
+  press(flow, doing('write-as'));
+  await settle();
+  flow.detail = { ...signable(), id: SECOND_ID };
+  await at(`#d/${SECOND_ID}`);
+  press(flow, '#rewrite-other');
+  heldOut(url => url.endsWith('/write-again')).release({ status: 200, body: {} });
+  await settle(20);
+  await D.openDictation(SECOND_ID);
+  assert.ok(flow.one('.panel'), 'it stays open');
+  D.endAll('test');
+});
+
+test('the second click of a double click on Discard never carries it out', async () => {
+  const flow = await opened(signable());
+  press(flow, doing('discard'));
+  D.onClick({ detail: 2, target: { closest: () => ({ dataset: { action: 'discard-go' } }) } });
+  await settle(20);
+  assert.deepEqual([flow.discardDialog.open, sent()], [true, []]);
+  D.onClick({ detail: 1, target: { closest: () => ({ dataset: { action: 'discard-go' } }) } });
+  await settle(20);
+  assert.deepEqual(sent().map(([route]) => route), ['discard']);
+  D.endAll('test');
+});
+
+test('a table without rows is not drawn, as it does not print; the first row he adds is typed under its column titles', async () => {
+  const detail = signable();
+  detail.review.note.sections[1].rows = [];
+  const flow = await opened(detail);
+  assert.deepEqual([flow.one('#section-T2 table'), textsOf(flow.all('#section-T2 .paragraph'))], [null, ['It was retrieved.']]);
+  press(flow, '#add-T2');
+  assert.deepEqual([flow.all('#section-T2 thead th').map(cell => cell.text), flow.all('.editor label').map(label => label.text), flow.focus()],
+    [['Location', 'Size', 'Removal'], ['Location', 'Size', 'Removal'], 'edit0']);
+  press(flow, doing('cancel-edit'));
+  assert.equal(flow.one('#section-T2 table'), null);
+  D.endAll('test');
+});
+
+test('a table wider than the screen says so before it, and only then', async () => {
+  const flow = await opened();
+  assert.deepEqual(flow.all('.wide').map(hint => hint.attr('hidden')), flow.all('.table-scroll').map(() => ''), 'before each table, unseen until measured');
+  const hints = [[900, 360], [360, 360], [361, 360]].map(([scrollWidth, clientWidth]) => ({ nextElementSibling: { scrollWidth, clientWidth } }));
+  const every = flow.screen.doc.querySelectorAll;
+  flow.screen.doc.querySelectorAll = selector => (selector === '#main .wide' ? hints : every(selector));
+  await D.openDictation(DICTATION_ID);
+  assert.deepEqual(hints.map(hint => hint.hidden), [false, true, true]);
+  D.endAll('test');
 });
 
 test('a document opened again whose read is still out when its Sign answers shows the signature, never the older read', async () => {
@@ -4914,6 +5155,9 @@ async function wordsTyped(discard, words = 'His corrections, not yet confirmed.'
 test('a refused Discard gives back what he had typed into the box it emptied, never over what he typed since', async () => {
   const refused = await wordsTyped(() => BUSY_503);
   assert.deepEqual([refused.said('wordsError'), refused.box.value], [BUSY_503.body.error, 'His corrections, not yet confirmed.']);
+  press(refused, doing('play-all'));
+  await settle(20);
+  assert.equal(FakeContext.made.at(-1).played.length, 1, 'Play still plays');
   for (const since of ['He typed this after the failure was said.', '']) {  // no answer came: read again until it is known
     const flow = await wordsTyped(() => 'offline');
     assert.equal(flow.box.value, '', 'emptied at once');

@@ -233,8 +233,8 @@ class DictationWalkTests(LiveDictation):
             self.assertIn(words, asked)
         change = shown['change']
         self.assertEqual(change['steps'], ['Making your change', checking])
-        self.assertEqual(change['said'], [f'You asked: {CHANGE}',
-                                          'The words are the same. Their order or paragraphs changed.'])
+        self.assertEqual(change['said'], [f'You asked: {CHANGE}', 'What changed is marked “Changed” below.'])
+        self.assertEqual(change['tags'], ['Changed'])  # the plan, which stands elsewhere; nothing else moved
         self.assertEqual([heading.lower() for heading in change['headings']], ['plan', 'indication', 'polyps'])
         self.assertEqual((change['columns'], change['rows']), (checked['columns'], checked['rows']))
 

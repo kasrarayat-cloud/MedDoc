@@ -188,7 +188,9 @@ class ReadFindingsTests(SimpleTestCase):
         for given, order in (
                 ({'section': 'T2', 'after': 'N2'}, [first, added, second]), ({'section': 'T2'}, [first, second, added]),
                 ({'line': 'N2'}, [first, added, second]), ({'line': '', 'after': 'N3'}, [first, second, added]),
-                ({'section': 'T2', 'after': 'N4'}, [first, second, added]), ({'section': 'T9', 'after': 'N2'}, [first, added, second])):
+                ({'section': 'T2', 'after': 'N4'}, [first, second, added]), ({'section': 'T9', 'after': 'N2'}, [first, added, second]),
+                ({'section': 'T2', 'after': 'T2'}, [added, first, second]), ({'section': 'T2', 'after': 'T1'}, [first, second, added]),
+                ({'section': 'T2', 'line': 'T2'}, [first, second, added])):
             with self.subTest(given):
                 self.assertEqual(self.after(**{**polyp, 'line': '', 'fix': rectum, **given})[1:4], order)
         found = self.read(**{**polyp, 'line': 'N2', 'fix': rectum})
@@ -240,7 +242,7 @@ class ReadFindingsTests(SimpleTestCase):
                                                'do': 'add', 'section': 'T1', 'after': 'N3',
                                                'fix': 'Repeat colonoscopy in five years.'}]}, self.note, LABELS)
         paragraphs = [' '.join(line['text'] for line in group) for group in
-                      compose._paragraphs(notes.corrected(self.note, found, 9)['sections'][0]['lines'])]
+                      notes.printed_lines(notes.corrected(self.note, found, 9)['sections'][0])[1]]
         self.assertEqual(paragraphs, ['Dear Dr. Example,', 'She feels well. She denies chest pain. '
                                       'Repeat colonoscopy in five years.', 'Sincerely,'])
         for act in ({'op': 'remove', 'id': 'N2'}, {'op': 'line', 'id': 'N2', 'text': ''}):
@@ -255,6 +257,8 @@ class ReadFindingsTests(SimpleTestCase):
         found = notes.with_doubts([self.read(), heard], [side, heard])
         self.assertEqual([(one['id'], one['note']) for one in found],
                          [('F1', a.WRONG_SIZE['note']), ('F2', heard['note']), ('F3', side['note'])])
+        other = {**heard, 'line': 'N3'}  # the same question about another line is another doubt
+        self.assertEqual([one['line'] for one in notes.with_doubts([heard], [heard, other])], ['N2', 'N3'])
 
     def test_what_is_carried_to_a_newer_note_names_the_line_that_still_reads_the_same(self):
         after = notes.edited(self.note, {'op': 'remove', 'id': 'N1'}, 1)
@@ -264,7 +268,7 @@ class ReadFindingsTests(SimpleTestCase):
         carried = notes.carried([self.read(), self.read(line='N1'), self.read(line='title', fix='x'), self.read(line='T2', fix='x')],
                                 self.note, renumbered)
         self.assertEqual([(one['line'], one['section'], one['do'], one['fix'], one['after']) for one in carried],
-                         [('N1', 'T1', '', '', ''), ('', '', '', '', ''), ('title', '', '', '', ''), ('', '', '', '', '')])
+                         [('N1', 'T1', '', '', ''), ('', '', '', '', ''), ('title', '', '', '', ''), ('T1', 'T1', '', '', '')])
 
 
 class EditedTests(SimpleTestCase):
@@ -284,8 +288,9 @@ class EditedTests(SimpleTestCase):
         rows = eyes['rows']
         for label, sections, title, changed in (
                 ('nothing', (eyes, text('Return in a week.')), 'Note', same),
-                ('the order', (text('Return in a week.'), eyes), 'Note', {**same, 'moved': True}),
-                ('the order and the title', (text('Return in a week.'), eyes), 'Eye visit', {**same, 'title': True}),
+                ('the order', (text('Return in a week.'), eyes), 'Note', {**same, 'lines': ['N1']}),
+                ('the order and the title', (text('Return in a week.'), eyes), 'Eye visit',
+                 {**same, 'title': True, 'lines': ['N1']}),
                 ('the title', (eyes, text('Return in a week.')), 'Eye visit', {**same, 'title': True}),
                 ('a value in the other eye', ({**eyes, 'rows': [rows[0], {'cells': ['Cataract', '', 'Dense']}, rows[2]]},
                                               text('Return in a week.')), 'Note', {**same, 'lines': ['N2'], 'gone': [dense]}),
@@ -295,6 +300,22 @@ class EditedTests(SimpleTestCase):
                 ('another heading', (eyes, text('Return in a week.', title='Left eye')), 'Note', {**same, 'lines': ['N4']})):
             with self.subTest(label):
                 self.assertEqual(notes.difference(before, note_of(*sections, title=title)), changed)
+
+    def test_how_the_same_lines_are_laid_out_is_told_only_where_it_prints_otherwise(self):
+        def plan(form, *paras, title='Plan'):
+            return note_of({'title': title, 'as': form, 'lines': [{'text': f'Step {at}.', 'para': para}
+                                                                  for at, para in enumerate(paras)]})
+        told = {'title': False, 'lines': [], 'gone': []}
+        for label, before, after, moved in (
+                ('numbered', plan('text', False, False), plan('list', False, False), True),
+                ('parted', plan('text', False, False), plan('text', False, True), True),
+                ('a list prints no paragraphs', plan('list', False, False), plan('list', False, True), False),
+                ('the first line begins one anyway', plan('text', False, False), plan('text', True, False), False),
+                ('one line is never numbered', plan('text', False), plan('list', False), False)):
+            with self.subTest(label):
+                self.assertEqual(notes.difference(before, after), {**told, 'moved': moved})
+        titled = {**plan('list', False, False), 'title': 'Follow-up'}
+        self.assertEqual(notes.difference(plan('text', False, False), titled), {**told, 'title': True, 'moved': True})
 
     def test_what_an_agent_reads_back_is_the_note_line_by_line(self):
         note = notes.edited(read_note(a.note(), LABELS)['note'], {'op': 'line', 'id': 'N4', 'text': 'In three years.'}, 1)
@@ -314,6 +335,9 @@ class EditedTests(SimpleTestCase):
                                             'add to T2 after N2: Rectum ; (empty)'),
                 ({'line': 'N4', 'do': 'move', 'after': '', 'fix': ''}, 'N4 | changed | said in S3 | Said otherwise. | suggested: '
                                                                        'move to T2, at its end'),
+                ({'line': '', 'do': 'add', 'after': 'T2'}, 'not in the document | changed | said in S3 | Said otherwise. | '
+                                                           'suggested: add to T2, at its beginning: Rectum ; (empty)'),
+                ({'line': 'T2', 'do': 'replace', 'fix': ''}, 'T2 | changed | said in S3 | Said otherwise.'),
                 ({'line': 'title', 'do': '', 'said': [], 'fix': ''}, 'title | changed | said in no line named | Said otherwise.')):
             with self.subTest(given):
                 self.assertEqual(instructions.findings([{**found, **given}]), f'- {printed}')
@@ -357,6 +381,14 @@ class WhatMayPrintTests(SimpleTestCase):
                          ['ARABIC LETTER BEH', 'ARABIC LETTER BEH', 'GRINNING FACE', 'x' * 200])
         self.assertEqual([one['line'] for one in compose.print_findings(note)], ['title', 'T1', 'N1', 'N2'])
         self.assertEqual(compose.problems(read_note(a.note(), LABELS)['note']), [])
+
+    def test_the_character_named_is_the_one_that_does_not_print(self):
+        """An accent that prints on its letter is not named for a character after it that no file can print."""
+        for words, what in (('Mean x\u0302 was 4 \u65e5.', 'CJK UNIFIED IDEOGRAPH-65E5'), ('\u0628 mean x\u0302', 'ARABIC LETTER BEH'),
+                            ('Mean x\u0302 was 4\U0001f600', 'GRINNING FACE'), ('\u65e5', 'CJK UNIFIED IDEOGRAPH-65E5')):
+            with self.subTest(words):
+                self.assertEqual([one['what'] for one in compose.problems(note_of(text(words)))], [what])
+        self.assertEqual(compose.problems(note_of(text('Mean x\u0302 was 4.'))), [])
 
     def test_a_heading_is_judged_as_it_prints(self):
         """What the files refuse the review names, so a heading can never keep the dictation from opening."""

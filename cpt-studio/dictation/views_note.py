@@ -69,6 +69,7 @@ ACTS = {'title': ({'text'},), 'heading': ({'section', 'text'},), 'columns': ({'s
         'remove': ({'id'},), 'add': ({'section', 'text'}, {'section', 'text', 'after'}, {'section', 'cells'},
                                      {'section', 'cells', 'after'}),
         'finding': ({'id', 'as'},), 'compared': (set(),), 'field': ({'field', 'value'},), 'ask': ({'text'},)}
+EDITS = ('title', 'heading', 'columns', 'line')  # each may also name the `finding` it was opened from, which it answers
 
 
 class _SignFailed(Exception):
@@ -111,7 +112,7 @@ def _act(raw) -> dict:
     keys = set(raw) - {'op'}
     texts = [cell for key in keys for cell in (raw[key] if key == 'cells' and isinstance(raw[key], list)
                                                else [raw[key]])]
-    if not isinstance(act, str) or keys not in ACTS.get(act, ()) or any(
+    if not isinstance(act, str) or keys - ({'finding'} if act in EDITS else set()) not in ACTS.get(act, ()) or any(
             not isinstance(text, str) or UNSTORABLE.search(text) for text in texts):
         raise house_api.ApiError(400, SHAPE)
     if act == 'ask':
