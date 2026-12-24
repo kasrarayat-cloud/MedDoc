@@ -1527,7 +1527,7 @@ const CONFIRMING_TEXT = 'Your words are still being saved. Wait a moment, then t
 const WORDS_LOST_TEXT = 'The words were already confirmed, so what you typed since was not kept.';
 const WIDE_TEXT = 'This table is wider than the screen. Move it sideways to read every column.';
 const EDIT_OPEN_TEXT = 'Save or cancel the change you are making first.';
-const ASK_OPEN_TEXT = 'The change you wrote here has not been made. Send it or empty that box, then sign.';
+const ASK_OPEN_TEXT = 'There is still a change in this box. Send it or empty the box, then sign.';
 const ASK_WAITS_TEXT = 'The change you wrote here has not been made, and it cannot be sent now. Empty that box, then sign.';
 const ASK_EMPTY_TEXT = 'Write what should change first.';
 const CORRECT_TEXT = 'Correct what the check found.';
@@ -2373,6 +2373,7 @@ async function openDictation(id, { poll = false } = {}) {
   if (poll && (page.screen === 'words' ? state === 'transcribed' : state === 'review' && page.screen === 'note' && page.editing && !page.editing.sent)) return;
   // what was said of the dictation is not said once it stands otherwise: an act whose answer was lost was carried out
   if (standing(detail) !== standing(page.dictation) || !STAYS_DRAWN.has(page.screen)) page.said = '';
+  const keeps = page.dictation?.held === detail.held;
   page.dictation = heldNow(detail);
   keepTyped(detail);
   if (state === 'recording') return showDictate(detail);
@@ -2386,7 +2387,7 @@ async function openDictation(id, { poll = false } = {}) {
     const words = state === 'writing' ? steps[now] : 'Transcribing';
     // a poll that finds the same step leaves the screen as drawn, so a refused Discard stays shown
     const step = page.screen === 'status' && $('#statusWords')?.textContent === words;
-    const redraw = !(poll && step && Boolean($('#statusPaused')) === paused(detail));
+    const redraw = !(poll && step && keeps && Boolean($('#statusPaused')) === paused(detail));
     page.screen = 'status';  // set before the drawing, which says a kept loss in this screen's own box (R3PG-3)
     if (redraw) draw(statusView(detail, words));
     if (!step) {
@@ -2767,7 +2768,9 @@ async function discardLate(form, known) {
         await api(`${API}/${id}/discard`, { method: 'POST', json: {} });
         return;
       } catch (error) {
-        if (!retryable(error)) return;
+        if (retryable(error)) continue;
+        if (![401, 404].includes(error.status)) tellLoss(`${error.message} ${DISCARD_LOST_TEXT}`);  // it stands, without them
+        return;
       }
     }
   })();
@@ -3256,8 +3259,9 @@ function wordsAt(review, { what, id, section, cells }) {
 
 const plain = words => text(words).normalize('NFC').replace(/\s+/gu, ' ').trim();
 
-// Whether a change sent stands in the dictation: come back not made, or made, in a later document than it was asked of.
-const holdsAsked = (review, { words, draft }) => plain(review?.asked) === plain(words)
+// Whether a change sent stands in the dictation: come back not made (one only `kept` in its box stands there already), or
+// made, in a later document than it was asked of.
+const holdsAsked = (review, { words, draft, kept }) => (!kept && plain(review?.asked) === plain(words))
   || (review?.draft !== draft && plain(review?.changed?.asked) === plain(words));
 
 // Whether the document holds what an editor's last Save sent (`now`: the words at its place, null when that is gone): it was
@@ -3368,7 +3372,9 @@ async function send(route, json, { words = SAVING_TEXT, done = null, focus = nul
   const { nav, dictation } = page;
   if (!id || waits(id)) return;
   const asked = text(dictation?.review?.asked);  // the server lets go of a change that could not be made; its box does not
-  if (asked && asked !== CORRECT_TEXT) page.typed.askText ??= asked;
+  if (asked && asked !== CORRECT_TEXT && page.typed.askText === undefined) {
+    Object.assign(page.typed, { askText: asked, asking: { words: asked, draft: dictation.review.draft, kept: true } });
+  }
   page.out.set(id, words);
   hold();
   try {

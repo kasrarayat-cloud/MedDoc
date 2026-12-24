@@ -1139,13 +1139,15 @@ def _close_accounts(workspace_id) -> dict:
     work - in another practice not yet destroyed, and no operator grant, is made unusable and inactive, its sessions
     ended and the names on its sign-in rows hashed. Destroyed: closed, with a completed disposal of the whole practice
     (a DisposalEvent 'completed' of scope 'workspace'). An open practice, or a closed one not yet destroyed - whose
-    reading stays on until then (D1 step 1) - keeps the account; the disposal of the last of them ends it."""
+    reading stays on until then (D1 step 1) - keeps the account, and so does one under a legal hold, whose records a
+    replay leaves; the disposal of the last of them ends it."""
     memberships = models.Membership.objects.filter(workspace_id=workspace_id)
     users = list(models.User.objects.filter(memberships__workspace_id=workspace_id).distinct().order_by('pk'))
     off = memberships.filter(active=True).update(active=False)
     destroyed = DisposalEvent.objects.filter(stage=DisposalEvent.COMPLETED, scope=WORKSPACE,
                                              workspace_id=OuterRef('workspace_id'))
-    standing = Q(workspace__closed_at__isnull=True) | ~Exists(destroyed)  # another practice not yet destroyed
+    standing = (Q(workspace__closed_at__isnull=True) | ~Exists(destroyed)  # another practice not yet destroyed
+                | Q(workspace_id__in=legal_hold.practices()))
     closed, kept, ended = [], 0, 0
     for user in users:
         elsewhere = models.Membership.objects.filter(standing, user_id=user.pk).exclude(

@@ -1690,6 +1690,35 @@ test('PAGE-5: a Discard made before the start answered discards the dictation th
   }
 });
 
+test('a Discard made before the start answered and refused then says that the recording was not kept', async () => {
+  const refusal = 'Your practice must keep all its records for now, so nothing can be discarded.';
+  for (const [status, said] of [[409, `${refusal} ${D.DISCARD_LOST_TEXT}`], [404, '']]) {  // gone already: nothing is lost
+    reset();
+    respond = (url, init) => {
+      if (url === '/api/dictations' && init.method === 'POST') return { hold: true };
+      if (url.endsWith('/discard')) return { status, body: { error: refusal } };
+      return { status: 200, body: url === '/api/dictations' ? { dictations: [] } : {} };
+    };
+    const screen = formDocument('ZZPATIENTZZ Held');
+    doc = screen.doc;
+    hash.value = '#new';
+    await D.route();
+    await chooseAndTick(screen.els);
+    await heldTake(FakeNode.made[0], 1.5);
+    click({ action: 'discard' });
+    await settle(12);
+    if (screen.els['#discardDialog'].open) {
+      click({ action: 'discard-go' });
+      await settle(12);
+    }
+    held.shift().release({ status: 201, body: { id: DICTATION_ID, state: 'recording' } });
+    await settle(30);
+    assert.equal(requests.filter(request => request.url === `/api/dictations/${DICTATION_ID}/discard`).length, 1, `${status}`);
+    assert.equal(D.page.notice || '', said, `${status}`);
+    D.endAll('test');
+  }
+});
+
 test('PAGE-8: Discard asks first; only the dialog\'s own Discard deletes, and Keep it sends nothing', async () => {
   reset();
   const detail = signable();
@@ -4240,6 +4269,56 @@ test('a change sent whose answer was lost leaves its box once a document was mad
   }
 });
 
+test('a change that came back leaves its box once it is made after all, from another window or by a request that came late', async () => {
+  const words = 'Take the omeprazole line out';
+  for (const late of [false, true]) {
+    const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+    const { review } = flow.detail;
+    if (late) {  // sent again: the connection drops, and the dictation is read before that request arrives
+      flow.answer = () => 'offline';
+      press(flow, doing('ask'));
+      await settle(30);
+    }
+    flow.answer = () => {
+      if (!late) {
+        Object.assign(review, { asked: '', revision: review.revision + 1 });  // the line is changed, and the change let go of
+        return { status: 200, body: {} };
+      }
+      flow.detail.state = 'writing';  // it arrives just before this Save
+      review.asked = words;
+      return { status: 409, body: { error: 'The document is being written.' } };
+    };
+    press(flow, doing('edit', { what: 'line', id: 'N4' }));
+    type(flow, 'edit0', 'Other words');
+    press(flow, doing('save-edit'));
+    await settle(30);
+    if (!late) assert.equal(flow.one('#askText').text, words, 'not made yet: it stays');
+    flow.detail.state = 'review';
+    Object.assign(review, { asked: '', changed: { asked: words, title: false, lines: [], gone: ['Omeprazole 20 mg daily'], moved: false }, draft: review.draft + 1, revision: 0 });
+    await at(`#d/${DICTATION_ID}`);
+    if (D.page.editing) press(flow, doing('cancel-edit'));
+    press(flow, '#signButton');
+    assert.deepEqual([flow.one('#askText').text, flow.signDialog.open], ['', true], late ? 'a request that came late' : 'another window');
+    D.endAll('test');
+  }
+});
+
+test('a change that came back stays in its box when the edit that lets go of it arrives after the dictation was read', async () => {
+  const words = 'Take the omeprazole line out';
+  const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+  flow.answer = () => 'offline';
+  press(flow, doing('edit', { what: 'line', id: 'N4' }));
+  type(flow, 'edit0', 'Other words');
+  press(flow, doing('save-edit'));
+  await settle(30);
+  Object.assign(flow.detail.review, { asked: '', revision: flow.detail.review.revision + 1 });  // it arrives now
+  await at(`#d/${DICTATION_ID}`);
+  if (D.page.editing) press(flow, doing('cancel-edit'));
+  press(flow, '#signButton');
+  assert.deepEqual([flow.one('#askText').text, flow.signDialog.open, flow.said('noteError')], [words, false, D.ASK_OPEN_TEXT]);
+  D.endAll('test');
+});
+
 test('a change asked for that could not be made stays in its box whatever the doctor does next, and Sign waits for it', async () => {
   const asked = 'Take the omeprazole line out';
   const failed = signable({ asked, check: { state: 'done', compared: false, findings: [findingOf('F1', 'unclear', 'N4', '', 'Which dose?', ['S3'], '', '')] } });
@@ -4719,6 +4798,23 @@ test('a hold set or released since the page was loaded is known by the next read
     }
   }
   D.endAll('test');
+});
+
+test('a hold set while a step runs takes Discard off its screen, and a refusal said there stays', async () => {
+  for (const [state, job, words] of [['transcribing', null, 'Transcribing. You can discard it when this ends.'],
+    ['writing', { kind: 'write_note', state: 'running' }, 'Writing the document. You can discard it when this ends.']]) {
+    const flow = await opened({ ...signable(), state, held: false, processing: { job, waits: false, responding: true } });
+    flow.answer = () => ({ status: 409, body: { error: words } });
+    press(flow, doing('discard'));
+    click({ action: 'discard-go' });
+    await settle(20);
+    assert.deepEqual([flow.all(doing('discard')).length, flow.said('statusError')], [1, words]);
+    flow.detail.held = true;
+    timers.advance(12000);
+    await settle(20);
+    assert.deepEqual([D.page.screen, flow.all(doing('discard')).length, flow.all(doing('list')).length, flow.said('statusError')], ['status', 0, 1, words], state);
+    D.endAll('test');
+  }
 });
 
 test('a letter and a schedule are said not to go to coding, before they are signed and after', () => {

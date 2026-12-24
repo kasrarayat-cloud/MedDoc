@@ -986,18 +986,15 @@ def choose_type(request, dictation_id):
 # --- Discard (V1-D-22) ------------------------------------------------------------------------------------------------
 
 def discard(request, dictation_id):
-    """POST /api/dictations/<id>/discard (the contract's "discard"): under the dictation's lock, refused while a
-    transcription run of it is reserved or sending (V1-D-22: no deletion meets a send in flight) and for a signed note;
-    else removed at once by dictation.sweeps.discard (lane F2), in the same transaction."""
+    """POST /api/dictations/<id>/discard (the contract's "discard"): under the dictation's lock, refused for a signed
+    note; else dictation.sweeps.discard (lane F2) removes it at once, in the same transaction, or refuses: under a legal
+    hold, or while a run of it is reserved or sending (V1-D-22: no deletion meets a send in flight)."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='discard')
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
         if locked.signed_at is not None or locked.state == Dictation.SIGNED:
             _refuse(409, 'signed_not_discarded')
-        if DictationRun.objects.filter(dictation=locked, purpose=DictationRun.TRANSCRIBE,
-                                       state__in=(DictationRun.RESERVED, DictationRun.SENDING)).exists():
-            _refuse(409, 'discard_while_sending')
         try:
             gone = sweeps.discard(locked, request.user)
         except sweeps.DiscardRefused as refused:

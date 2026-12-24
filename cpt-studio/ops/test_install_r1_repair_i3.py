@@ -656,6 +656,9 @@ class RestoreGuideTests(unittest.TestCase):
                      '`ingress` writes the HTTPS stage, which opens the site',
                      'on a dump from before them (the one taken before an install), `legal-hold` and the replay '
                      'apply them themselves, while no pair runs - `app` would start one with them',
+                     'If that leaves a `cpt-studio-worker` and no `cpt-studio-web`, remove it too',
+                     'but only if step 4 had no container to remove (else the vhost may name another port) and the '
+                     'database has this revision\'s migrations',
                      'must keep the same secret key'):
             self.assertIn(said, restore)
         # refutation round 4, installer-2: on a fresh server https-vhost refuses (no cert receipt, or the HTTP stage,

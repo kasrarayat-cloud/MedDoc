@@ -2708,7 +2708,9 @@ serves both kinds of host (refutation round 3, installer-0):
    Then replay: the dry run, then `--execute`. It refuses while one of those
    three containers exists: remove them by hand first (their data is in the
    database and the files volume), and leave `app` for step 5, for it starts a
-   worker. A stopped pair is read as above (its revision must have disposal);
+   worker. If that leaves a `cpt-studio-worker` and no `cpt-studio-web`, remove
+   it too: alone it does not say what serves next, and both acts refuse. A
+   stopped pair is read as above (its revision must have disposal);
    with no pair at all the replay runs too, since nothing serves. An entry of a
    practice under a legal hold is left, the others are carried out, and the step
    ends with exit 3 ("needs a person's decision"): what the restore brought
@@ -2718,7 +2720,10 @@ serves both kinds of host (refutation round 3, installer-0):
    `--authorization-ref`), the `--billing` and (release 4.2) the `--speech-mode` and `--note-mode` (and
    their references) it was installed with - its last `app` receipt's `dictation_modes` - with its web stopped, `app`
    replaces the pair on the port the vhost names - or start the stopped pair
-   as root: `docker start cpt-studio-web cpt-studio-worker`. On a fresh
+   as root: `docker start cpt-studio-web cpt-studio-worker`, but only if step 4
+   had no container to remove (else the vhost may name another port) and the
+   database has this revision's migrations: on a dump from before them on which
+   step 4 had nothing to run, only `app` applies them. On a fresh
    server, `app`, and only then `http-vhost`, `cert` and `ingress`, in that
    order: `ingress` writes the HTTPS stage, which opens the site (the HTTP
    stage only redirects). `https-vhost` republishes a stage that is already
