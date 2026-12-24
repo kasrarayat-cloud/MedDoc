@@ -1,0 +1,239 @@
+"""What was stored before files were sealed, sealed now (F1): the act behind `manage.py seal_stored_files`.
+
+While FILES_ENCRYPTION is on every file and report is sealed as it is stored (studio.storage, studio.exports,
+dictation.audio_store). What was stored before stays plain, and is read so, until this act seals it: a practice's
+originals and converted PDFs, its reports in the database, and its dictations' segments, recordings and signed files.
+
+    run(write=False, workspace_id=None, limit=None)   the act: one practice or all; it counts, and with ``write`` seals
+    unopened_keys()                                   the practices whose file key this site's key does not open
+    sealed_now()                                      how many originals and reports stand sealed, told without a key
+
+One file at a time, so a run can be stopped anywhere, or killed, and run again:
+1. the key the file is sealed with is made, and COMMITTED, before anything is sealed with it (make_key; a recording's own
+   key too): a key that went with its transaction after a file had taken its sealed bytes would leave a file that
+   nothing opens;
+2. in a transaction of its own, under the lock every deletion takes (legal_hold.deleting: a file's old bytes are removed)
+   and the lock of the row the file belongs to - its document, its dictation, the report itself -, the row that names the
+   file is read again: one deleted since is passed over, and nothing of a practice under a legal hold is touched;
+3. its store seals it in place (seal_in_place of storage, exports and audio_store): the old bytes are checked against the
+   recorded sha256 first, and stay until the sealed ones, read back and opened, are the same file.
+So a file is the old one or the new one at every moment, and both read. A killed run leaves at most one more file, the
+copy it was writing (storage.sealing_copy), which the next run, the orphan sweep or a disposal removes. A segment the
+worker is unlinking at that very moment can come back sealed, named by no row: the orphan sweep removes it too.
+
+A file whose bytes are not the recorded ones, one that is missing, and one that cannot be read or sealed now is left
+exactly as it is, counted, and named by the id of its row. Nothing runs while files are not being sealed, without the
+key-encryption key, or with one that does not open a key a practice already has: that is another site's key, and every
+key made under it would be one more that the right one does not open.
+
+What the act cannot reach: a file's old bytes in the disk's freed blocks, a report's in the database's freed pages (a
+VACUUM follows a run that sealed one) and its log, and whatever a backup or a snapshot made before still holds. A
+database restored from a backup older than the keys made here does not open what they sealed (ops/INSTALL.md).
+"""
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+from django.db import transaction
+from django.db.models import F
+
+from dictation import audio_store, recording_key
+from dictation import models as dm
+
+from . import disposal, exports, file_crypto, legal_hold, security_events, storage
+from .models import CodingRound, Encounter, ExportArtifact, FileKey, SourceFile, Workspace
+
+EVENT = 'storage.files_sealed'
+PLAIN, SEALED, ALREADY, HELD, GONE = 'plain', 'sealed', 'already', 'held', 'gone'
+CHANGED, MISSING, FAILED = 'changed', 'missing', 'failed'
+PROBLEMS = (CHANGED, MISSING, FAILED)
+
+
+class NotNow(Exception):
+    """The act does not run now (see the module); nothing was changed."""
+
+
+@dataclass(frozen=True)
+class Kind:
+    """One kind of stored file: ``rows(practice)`` the rows that name one now; ``lock`` the model of the row the file
+    belongs to, and ``lock_id`` the path to its id; ``seal(practice, row, write)`` its store's seal_in_place."""
+    name: str
+    rows: Callable
+    lock: type
+    lock_id: str
+    seal: Callable
+    recording: bool = False  # sealed with the recording's own key (dictation.recording_key)
+
+
+KINDS = (
+    Kind('original', lambda practice: SourceFile.objects.filter(encounter__workspace_id=practice).order_by('pk'),
+         Encounter, 'encounter_id', storage.seal_in_place),
+    Kind('converted',  # several rounds can name one converted PDF: each file once
+         lambda practice: CodingRound.objects.filter(encounter__workspace_id=practice, view_pdf_storage_name__gt='')
+         .order_by('view_pdf_storage_name', 'pk').distinct('view_pdf_storage_name'),
+         Encounter, 'encounter_id', lambda practice, row, *, write: storage.seal_in_place(
+             practice, SimpleNamespace(storage_name=row.view_pdf_storage_name, sha256=row.view_pdf_sha256), write=write)),
+    Kind('report', lambda practice: ExportArtifact.objects.filter(encounter__workspace_id=practice).order_by('pk'),
+         ExportArtifact, 'pk', exports.seal_in_place),
+    Kind('segment', lambda practice: dm.AudioSegment.objects.filter(
+        dictation__workspace_id=practice, removed_at__isnull=True).select_related('dictation').order_by('pk'),
+         dm.Dictation, 'dictation_id', lambda practice, row, *, write: audio_store.seal_in_place(
+             row.dictation, row.stored_name, row.sha256, write=write), recording=True),
+    Kind('recording', lambda practice: dm.Dictation.objects.filter(workspace_id=practice, wav_name__gt='').order_by('pk'),
+         dm.Dictation, 'pk', lambda practice, row, *, write: audio_store.seal_in_place(
+             row, row.wav_name, row.wav_sha256, write=write), recording=True),
+    Kind('note', lambda practice: dm.NoteFile.objects.filter(
+        signature__dictation__workspace_id=practice).select_related('signature__dictation').order_by('pk'),
+         dm.Dictation, 'signature__dictation_id', lambda practice, row, *, write: audio_store.seal_in_place(
+             row.signature.dictation, row.stored_name, row.sha256, write=write)),
+)
+
+
+@dataclass
+class Run:
+    """What a run found and did: ``counts`` {(kind, outcome): files}, ``problems`` [(outcome, kind, row id)], and ``more``
+    when it stopped at its limit with files still to look at."""
+    counts: Counter = field(default_factory=Counter)
+    problems: list = field(default_factory=list)
+    more: bool = False
+
+    def add(self, kind, outcome, pk):
+        self.counts[kind, outcome] += 1
+        if outcome in PROBLEMS:
+            self.problems.append((outcome, kind, str(pk)))
+
+    def of(self, outcome) -> int:
+        return sum(count for (_, found), count in self.counts.items() if found == outcome)
+
+
+def make_key(workspace_id) -> None:
+    """The practice's file key, made now if it has none, and committed here (see the module: 1); StoreKeyUnavailable when
+    the practice's key does not open."""
+    with transaction.atomic(durable=True):
+        storage.seal_record(workspace_id, 'key', b'')
+
+
+def _make_keys(kind, practice, pk, lock_id, keyed) -> None:
+    """The key the file is sealed with, committed (see the module: 1): the practice's, once a run (``keyed``), and a
+    recording's own - only while the recording stands, for its key's row goes with it."""
+    if practice not in keyed:
+        make_key(practice)
+        keyed.add(practice)
+    if kind.recording:
+        with transaction.atomic(durable=True):
+            if _named_now(kind, practice, pk, lock_id) is not None:
+                recording_key.seal(practice, lock_id, b'', 'key')
+
+
+def _named_now(kind, practice, pk, lock_id):
+    """The row that names the file, read again under the lock of the row the file belongs to; None when it names none
+    now."""
+    if not list(kind.lock.objects.select_for_update(no_key=True).filter(pk=lock_id).values_list('pk', flat=True)):
+        return None
+    return kind.rows(practice).filter(pk=pk).first()
+
+
+def _step(kind, practice, pk, lock_id, write, keyed) -> str:
+    """One file (see the module): what stands of it, or what the act did."""
+    try:
+        if write:
+            _make_keys(kind, practice, pk, lock_id, keyed)
+        with legal_hold.deleting():
+            row = _named_now(kind, practice, pk, lock_id)
+            if row is None:
+                return GONE
+            if legal_hold.is_held(practice):
+                return HELD
+            plain = kind.seal(practice, row, write=write)
+    except (file_crypto.FileCryptoError, storage.OriginalCorrupted, audio_store.StoreRefused, OSError) as exc:
+        return _problem(exc)
+    return ALREADY if not plain else SEALED if write else PLAIN
+
+
+def _problem(exc) -> str:
+    """Which of PROBLEMS a store's refusal is: no file there; one that cannot be read, opened or written now; or bytes
+    that are not the recorded ones."""
+    reason = getattr(exc, 'reason', '')
+    if isinstance(exc, FileNotFoundError) or reason == 'missing':
+        return MISSING
+    if isinstance(exc, (OSError, file_crypto.FileCryptoError)) or reason in ('no_key', 'unreadable'):
+        return FAILED
+    return CHANGED
+
+
+def unopened_keys() -> list:
+    """The ids of the practices whose file key stands and does not open with this site's key-encryption key."""
+    unopened = []
+    for workspace_id in FileKey.objects.filter(destroyed_at__isnull=True).order_by('pk').values_list('workspace_id',
+                                                                                                    flat=True):
+        try:
+            storage.seal_record(workspace_id, 'key', b'')
+        except storage.StoreKeyUnavailable:
+            unopened.append(str(workspace_id))
+    return unopened
+
+
+def _check_it_runs() -> None:
+    if not file_crypto.enabled():
+        raise NotNow('Stored files are not sealed on this site (FILES_ENCRYPTION is off).')
+    try:
+        file_crypto.key_encryption_key()
+    except file_crypto.KeyUnavailable as exc:
+        raise NotNow(f'There is no usable key: {exc}') from None
+    unopened = unopened_keys()
+    if unopened:
+        raise NotNow('The key-encryption key is not the one these practices\' files were sealed with: '
+                     f'{", ".join(unopened)}. Put the right one back.')
+
+
+def run(*, write=False, workspace_id=None, limit=None) -> Run:
+    """The act on one practice, or on every one (see the module). It seals nothing unless ``write``, and at most ``limit``
+    files. A run that writes leaves one SecurityEvent with its counts and the ids of the problems, stopped or not."""
+    _check_it_runs()
+    done, keyed = Run(), set()
+    practices = [workspace_id] if workspace_id is not None else list(
+        Workspace.objects.order_by('created_at', 'pk').values_list('pk', flat=True))
+    try:
+        for practice in practices:
+            held = legal_hold.is_held(practice)
+            for kind, pk, lock_id in _stored(practice):
+                if limit is not None and done.of(SEALED) >= limit:
+                    done.more = True
+                    break
+                outcome = HELD if held else _step(kind, practice, pk, lock_id, write, keyed)
+                if outcome != GONE:
+                    done.add(kind.name, outcome, pk)
+            if done.more:
+                break
+    finally:
+        if write:
+            security_events.record(EVENT, workspace_id=workspace_id, more=done.more,
+                                   **{outcome: done.of(outcome) for outcome in (SEALED, ALREADY, HELD, *PROBLEMS)},
+                                   problems=[list(problem) for problem in done.problems[:security_events.DATA_ITEMS]])
+    if done.counts['report', SEALED]:
+        disposal._vacuum([ExportArtifact._meta.db_table])
+    return done
+
+
+def _stored(practice):
+    """(kind, the naming row's id, the id of the row to lock) of every stored file a row of the practice names."""
+    for kind in KINDS:
+        for pk, lock_id in list(kind.rows(practice).values_list('pk', F(kind.lock_id))):
+            yield kind, pk, lock_id
+
+
+def sealed_now() -> dict:
+    """{'originals', 'reports'}: how many stored originals and converted PDFs, and reports, stand sealed - what a release
+    that reads only plain ones could not read. Told by their own bytes, without a key (storage.is_sealed); an OSError for
+    a file that is there and cannot be read: then nobody can say."""
+    files = {**dict(SourceFile.objects.values_list('storage_name', 'sha256')),
+             **dict(CodingRound.objects.filter(view_pdf_storage_name__gt='')
+                    .values_list('view_pdf_storage_name', 'view_pdf_sha256'))}
+    originals = sum(storage.lies_sealed(SimpleNamespace(storage_name=name, sha256=sha256))
+                    for name, sha256 in files.items())
+    reports = sum(storage.is_sealed(bytes(content), sha256)
+                  for content, sha256 in ExportArtifact.objects.values_list('content', 'sha256').iterator(chunk_size=20))
+    return {'originals': originals, 'reports': reports}

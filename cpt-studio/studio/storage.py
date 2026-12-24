@@ -135,6 +135,12 @@ def open_record(workspace_id, record, blob) -> bytes:
         raise OriginalCorrupted('What is stored does not open: it was changed, or sealed for another record.') from None
 
 
+def is_sealed(stored, sha256) -> bool:
+    """Whether bytes as stored are a sealed file or report: in the sealed format, and not themselves the recorded bytes -
+    an uploaded text file may begin as a sealed one does. Told without a key."""
+    return file_crypto.is_sealed(stored) and hashlib.sha256(stored).hexdigest() != sha256
+
+
 def _read_back(path: Path) -> bytes:
     """The stored bytes as the read-back check reads them (a seam the tests use to make the check fail)."""
     return path.read_bytes()
@@ -264,17 +270,16 @@ def _read_bytes(path: Path) -> bytes:
 
 
 def _as_recorded(path: Path, sha256) -> tuple:
-    """(the bytes of the stored file at ``path`` as they were uploaded, whether the file is sealed): the bytes as stored
-    when their sha256 is the recorded one - a text file may begin as a sealed one does -, else what a sealed file holds,
-    its own sha256 compared; OriginalCorrupted for anything else, StoreKeyUnavailable for a sealed file with no key."""
+    """(the bytes of the stored file at ``path`` as they were uploaded, whether the file is sealed): the bytes as stored, or
+    what a sealed file (is_sealed) holds, their sha256 the recorded one; OriginalCorrupted for anything else,
+    StoreKeyUnavailable for a sealed file with no key."""
     data = _read_bytes(path)
-    if hashlib.sha256(data).hexdigest() == sha256:
-        return data, False
-    if file_crypto.is_sealed(data):
+    sealed = is_sealed(data, sha256)
+    if sealed:
         data = open_record(*_record(path), data)
-        if hashlib.sha256(data).hexdigest() == sha256:
-            return data, True
-    raise OriginalCorrupted('Stored original no longer matches its recorded sha256.')
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise OriginalCorrupted('Stored original no longer matches its recorded sha256.')
+    return data, sealed
 
 
 def _verified(path: Path, sha256) -> bytes:
@@ -309,6 +314,15 @@ def read_own_original(workspace_id, source_file) -> bytes:
 SEALING_SUFFIX = '.sealing'
 
 
+def lies_sealed(source_file) -> bool:
+    """Whether a stored file lies sealed on the disk (is_sealed), told without a key; False for one that is not there. An
+    OSError, the file being there and unreadable, is raised: nobody can say."""
+    try:
+        return is_sealed(_read_bytes(_checked_path(_named(source_file.storage_name))), source_file.sha256)
+    except (StoreRefused, FileNotFoundError):
+        return False
+
+
 def sealing_copy(storage_name) -> str:
     """The name of the copy seal_in_place writes beside the stored file ``storage_name`` until it takes the file's place.
     No row names it and no read takes it (STORAGE_NAME_RE). One that a run which died left is removed by the next run,
@@ -321,20 +335,21 @@ def sealing_copy_of(storage_name):
     return storage_name.removesuffix(SEALING_SUFFIX) if isinstance(storage_name, str) else storage_name
 
 
-def seal_in_place(workspace_id, source_file) -> bool:
+def seal_in_place(workspace_id, source_file, *, write=True) -> bool:
     """Seal one of the practice's own stored files that is still plain: True when it was, False for one sealed already.
     Whatever read_own_original refuses is refused here, and the file left as it is. The sealed copy is written beside it,
     read back, opened and its plaintext compared with the recorded sha256; only then does it take the file's name, in
     one rename, and the folder is synced. So the name holds the old file or the new one at every moment, and both read.
-    The caller holds the locks, and has COMMITTED the practice's key (studio.sealing.make_key): a key that rolled back,
-    or died with its transaction, after the rename would leave a file that nothing opens."""
+    With ``write`` False it only answers. The caller holds the locks, and has COMMITTED the practice's key
+    (studio.sealing.make_key): a key that rolled back, or died with its transaction, after the rename would leave a file
+    that nothing opens."""
     try:
         path = own_path(workspace_id, getattr(source_file, 'storage_name', None))
     except StoreRefused:
         raise OriginalCorrupted('A stored file lies outside its practice\'s folder.') from None
     data, sealed = _as_recorded(path, source_file.sha256)
-    if sealed:
-        return False
+    if sealed or not write:
+        return not sealed
     copy, blob = path.with_name(sealing_copy(path.name)), seal_record(*_record(path), data)
     copy.unlink(missing_ok=True)  # left by a run that died: the file itself still stands
     _write_once(copy, blob, source_file.sha256, sealed_for=path)

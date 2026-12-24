@@ -89,7 +89,7 @@ from django.db import models as db_models, transaction
 from django.utils import timezone
 
 from . import audit, bulk, customer, decisions, file_crypto, jobs, models, physician_report, physician_xlsx, state
-from .storage import OriginalCorrupted, StoreKeyUnavailable, open_record, seal_record
+from .storage import OriginalCorrupted, StoreKeyUnavailable, is_sealed, open_record, seal_record
 
 Round, Export = models.CodingRound, models.ExportArtifact
 DRAFT, APPROVED = Export.DRAFT, Export.APPROVED
@@ -635,10 +635,10 @@ def _kept(workspace_id, export_id, content, fmt) -> bytes:
 
 
 def _as_made(workspace_id, export) -> tuple:
-    """(the stored report's bytes as it was made, whether the row holds them sealed). A report that is not in the sealed
-    format is given as stored, and so is one that only begins as a sealed one does: its own sha256 is the recorded one."""
+    """(the stored report's bytes as it was made, whether the row holds them sealed: storage.is_sealed). A plain one is given
+    as stored."""
     stored = bytes(export.content)
-    if not file_crypto.is_sealed(stored) or hashlib.sha256(stored).hexdigest() == export.sha256:
+    if not is_sealed(stored, export.sha256):
         return stored, False
     content = open_record(workspace_id, _record(export.pk), stored)
     if hashlib.sha256(content).hexdigest() != export.sha256:
@@ -653,16 +653,19 @@ def stored_bytes(workspace_id, export) -> bytes:
     return _as_made(workspace_id, export)[0]
 
 
-def seal_in_place(workspace_id, export) -> bool:
+def seal_in_place(workspace_id, export, *, write=True) -> bool:
     """Seal one of the practice's stored exports that is still plain: True when it was, False for one sealed already;
     OriginalCorrupted, and the row left as it is, when its bytes are not the recorded ones. ``export`` is its row as
     studio.sealing locked it. The row takes the sealed bytes only if, read back from it, they open to the very same file:
-    the write and that check are one transaction, so the row holds the old bytes or the new ones, and both read."""
+    the write and that check are one transaction, so the row holds the old bytes or the new ones, and both read. With
+    ``write`` False it only answers."""
     content, sealed = _as_made(workspace_id, export)
     if sealed:
         return False
     if hashlib.sha256(content).hexdigest() != export.sha256:
         raise OriginalCorrupted(REPORT_CHANGED)
+    if not write:
+        return True
     blob = seal_record(workspace_id, _record(export.pk), content)
     with transaction.atomic():
         # past the immutable manager, on purpose: the report stays the one it was, only how its row keeps it changes
