@@ -26,7 +26,8 @@ a committed declaration (A6):
                           transaction, before the commit, a DisposalEvent 'committed' (COMMITTED) records the deletion -
                           its plan, scope, rows per table and files - so the commit proves both or neither, and no
                           interrupt afterwards can leave a destruction unrecorded. After the
-                          commit the files in scope are deleted, their folder synced and checked empty; VACUUM (ANALYZE)
+                          commit the files in scope are deleted, their folder synced and checked empty; a whole practice's
+                          file key, when it has one, is destroyed (below); VACUUM (ANALYZE)
                           runs on the tables touched (never VACUUM FULL on this host: it locks each table); the counts
                           prove nothing in scope remains; and a DisposalEvent 'completed' (or 'failed') is written. The
                           certificate (certificate()) holds ids, counts, digests and names of people only, and says what
@@ -77,9 +78,17 @@ runbook. Values and hashes, never the document's text - but a trace, not none. R
 too (KEPT_MODELS; named in every certificate): they name each billed document's id beside its price, its charge
 and their days, and keep what an operator typed - a bonus's note, Requested by and a payment's reference.
 
+The practice's file key (F1's crypto-erase; studio.file_crypto, FileKey). A practice whose files were ever sealed has one
+data key, kept wrapped in the database. A whole practice's disposal destroys it last - its rows committed as deleted and
+none of its files left: the wrapped bytes overwritten and destroyed_at set, in a transaction of its own under the lock
+every deletion takes (_destroy_file_key), the row kept to say so. A legal hold set since the rows went keeps the key, and
+a key still alive is something left: the run is recorded 'failed', its certificate says so, a new plan of the practice
+finishes it, and a replay of the ledger after a restore destroys the key the restore brought back. A document's disposal
+leaves the key, which the practice's other files need. A dictation's recording keys (dictation.recording_key) are rows of
+Dictation's tables, deleted with them. A practice that never sealed a file has no key, and nothing here mentions one.
+
 What is deliberately not here: shred (it cannot be verified on this kind of disk; ORG-18 (2)) - the real purge is a
-cryptographic erase; and the destruction of a practice's file key (F1's crypto-erase), which is release 1b with the rest
-of F1's wiring (nothing in release 1 seals a file, so no practice has a key).
+cryptographic erase.
 """
 from __future__ import annotations
 
@@ -188,6 +197,8 @@ KEPT_MODELS = {
     dictation_models.VendorCopyDeletionDone: "V1-D-22: each queue row's done mark, kept with its row",
     models.LegalHold: "the practice's legal holds, an operator's append-only acts holding ids, a person's name and the "
                       "reason's sha256: kept as the audit rows are",
+    models.FileKey: "the practice's file key: a whole practice's is destroyed - its wrapped bytes overwritten, "
+                    'destroyed_at set - and its row kept to say so (_destroy_file_key)',
 }
 CANNOT_REACH = (
     "Anthropic's copies of what was sent for coding, until its 30-day retention ends, unless zero data retention was "
@@ -253,7 +264,11 @@ class StopSignalHold:
                         disposal-1) - and the steps left are skipped (``pending``); a stop signal also cancels the
                         statement in flight - a cancel request, so the statement ends on an error the step records and the
                         connection answers again - and one it came just before, as it was handed to psycopg, once it is in
-                        flight (_cancel_once_sent). Never around a statement that writes.
+                        flight (_cancel_once_sent). Never around a statement that writes: writing() is around the one
+                        step that does.
+        writing()       inside cancelling(), while the practice's file key is destroyed (_destroy_file_key): a stop signal
+                        is kept, and keeps the next statement from being sent, as in every step - the key's transaction
+                        then rolls back whole -, but no statement in flight is cancelled, nor the commit.
         safe_point()    one of the command's own: a kept stop signal is raised there - before a replay's next ledger
                         entry, once a plan's row is printed (before its manifest is read again: refutation round 3,
                         disposal-0) and once the command printed everything; with none, a signal raises where the command
@@ -263,8 +278,9 @@ class StopSignalHold:
     The longest a stop signal is held (refutation round 3): close's commit, or a plan's row (its INSERT), and the lines
     that print it - a plan's manifest is read and printed again unheld, so a signal then ends the command between two
     chunks of a file; a destruction's commit, then the step after it under way up to its next safe point - one file's
-    deletion, or STOP_CANCEL_SECONDS for the cancel of its statement in flight - and then the run's record, whose count
-    of the audit rows kept and whose INSERT run to their end (the record is what the hold is for), and its certificate's
+    deletion, STOP_CANCEL_SECONDS for the cancel of its statement in flight, or, once the file key's step waits for the
+    lock of the deletions (legal_hold), its statement under way and its commit - and then the run's record, whose count of
+    the audit rows kept and whose INSERT run to their end (the record is what the hold is for), and its certificate's
     print; a replay, its ledger rows' commit, then each entry as a destruction, acted on before the next entry.
 
     Armed by the command alone (reset): a caller of this module that is not the command holds nothing."""
@@ -295,6 +311,15 @@ class StopSignalHold:
                     yield
             else:
                 yield
+        finally:
+            self.cancels = before
+
+    @contextmanager
+    def writing(self):
+        """Around the one step after a commit that writes (see the class): nothing in flight is cancelled."""
+        before, self.cancels = self.cancels, False
+        try:
+            yield
         finally:
             self.cancels = before
 
@@ -634,13 +659,29 @@ def leftover_names(scope) -> set:
     return found
 
 
+def sealing_copies(names) -> set:
+    """The sealed copies a run of seal_stored_files that died left beside the originals of ``names``
+    (storage.sealing_copy), which no row names: a document's disposal takes them with their files. A practice's lie in
+    its folder, which its plan reads anyway, and a dictation's in its own (dictation_file_names)."""
+    found = set()
+    for name in names:
+        copy = storage.sealing_copy(name)
+        try:
+            os.lstat(disk_path(copy))
+        except (FileNotFoundError, storage.StoreRefused):
+            continue  # none there; a name outside the practice's folder is refused with the others (scope_files)
+        found.add(copy)
+    return found
+
+
 def scope_files(scope) -> list:
     """Every file in scope, by storage name, sorted: the files its rows name, those a failed run of this scope left
-    (leftover_names), and for a whole practice every entry of its folder (an upload that failed before release 1 can
+    (leftover_names), a sealing run's copy of any of them, and for a whole practice every entry of its folder (an upload that failed before release 1 can
     have left one no row names). Refused - nothing is destroyed that the command does not understand - for an entry of
     the folder that is not a regular file, and for any name outside the practice's own folder: a row of one practice that
     names another's file is a corrupted or crafted row, and the other practice's file is never destroyed for it."""
     names = named_in_scope(scope) | leftover_names(scope)
+    names |= sealing_copies(names)
     foreign = [name for name in names if not own_file(scope.workspace_id, name)]
     if foreign:
         raise Refused(f'{len(foreign)} file name(s) in scope lie outside the practice\'s own folder, or are no stored '
@@ -796,9 +837,10 @@ def disk_path(name):
 
 def own_file(workspace_id, name) -> bool:
     """Whether ``name`` is one of practice ``workspace_id``'s own files: an original in its folder
-    (storage.in_practice_folder), or a dictation file under its own dictation folder."""
+    (storage.in_practice_folder; a sealing run's copy is judged by the file it is of), or a dictation file under its own
+    dictation folder."""
     if not is_dictation_file(name):
-        return storage.in_practice_folder(workspace_id, name)
+        return storage.in_practice_folder(workspace_id, storage.sealing_copy_of(name))
     try:
         practice, _, _ = _dictation_parts(name)
         disk_path(name)
@@ -1018,7 +1060,8 @@ def plan(scope, *, by, reason, authorization_ref='') -> DisposalEvent:
     return DisposalEvent.objects.create(
         stage=DisposalEvent.PLANNED, scope=scope.kind, workspace_id=scope.workspace_id,
         encounter_ids=[str(pk) for pk in scope.encounter_ids],
-        counts={'rows': rows, 'documents': len(scope.encounter_ids)},
+        counts={'rows': rows, 'documents': len(scope.encounter_ids),
+                **({'file_key': KEY_LEFT} if live_file_key(scope) else {})},
         files={**file_counts(entries), **({'names': names} if scope.kind == DOCUMENT else {})},
         manifest_digest=manifest_digest(entries), reason=reason, run_by=by, authorization_ref=authorization_ref)
 
@@ -1080,6 +1123,7 @@ class Outcome:
     step: str = 'files'  # the step after the commit under way
     encounter_ids: tuple = ()  # the documents the transaction destroyed (a whole practice: those it locked)
     dictation_ids: tuple = ()  # the dictations it destroyed (DS-8), read before its commit: a document's certificate counts
+    file_key_destroyed: bool = False  # this run destroyed the practice's file key (_destroy_file_key)
     # the run's final DisposalEvent was sent to be written (_record): whether it was is then not known, and _run never
     # sends it twice
     recording: bool = False
@@ -1183,7 +1227,7 @@ def _vacuum(tables) -> str:
         with connection.cursor() as cursor:
             cursor.execute('VACUUM (ANALYZE) ' + ', '.join(quote(table) for table in sorted(set(tables))))
     except Exception as exc:  # noqa: BLE001 - the rows are gone; the dead tuples wait for autovacuum
-        log.error('VACUUM (ANALYZE) after a disposal failed (%s)', type(exc).__name__)
+        log.error('VACUUM (ANALYZE) failed (%s)', type(exc).__name__)
         return 'failed'
     return 'done'
 
@@ -1242,6 +1286,52 @@ def _remove_files(scope, outcome) -> None:
     outcome.files_remaining = len(outcome.remaining_names)
 
 
+FILE_KEY_TABLE = models.FileKey._meta.db_table
+KEY_DESTROYED, KEY_LEFT = 'destroyed', 'left'  # counts['file_key'], when the practice has one (UNKNOWN: a failed read)
+FILE_KEY_LINES = {
+    KEY_DESTROYED: "The practice's file key: destroyed (its wrapped bytes overwritten); nothing sealed with it opens by "
+                   'this database any more. A backup of the database made before still holds it, until that backup '
+                   'expires',
+    KEY_LEFT: "The practice's file key: NOT destroyed; what was sealed with it still opens",
+    UNKNOWN: "The practice's file key: whether it was destroyed is not known (the read failed)"}
+
+
+class UnderLegalHold(Exception):
+    """The practice's file key was kept: a legal hold was set after the practice's rows were gone (_destroy_file_key)."""
+
+
+def live_file_key(scope) -> bool:
+    """Whether a whole practice in scope still has a file key that opens something: never for a document's disposal,
+    which leaves the practice's key to its other files."""
+    return scope.kind == WORKSPACE and models.FileKey.objects.filter(workspace_id=scope.workspace_id,
+                                                                     destroyed_at__isnull=True).exists()
+
+
+def file_key_state(scope) -> str:
+    """KEY_DESTROYED or KEY_LEFT for a whole practice that has, or had, a file key; '' for one that never sealed a file,
+    and for a document's disposal."""
+    if scope.kind != WORKSPACE:
+        return ''
+    row = models.FileKey.objects.filter(workspace_id=scope.workspace_id).values_list('destroyed_at').first()
+    return '' if row is None else KEY_LEFT if row[0] is None else KEY_DESTROYED
+
+
+def _destroy_file_key(scope, outcome) -> None:
+    """After the files: a whole practice's file key destroyed (module docstring) - while any of its files is left it stays,
+    since that run did not complete and a new plan destroys the files first. The lock every deletion takes, and the hold
+    read under it, stand for the key as for the rows: a legal hold set since the commit keeps it (UnderLegalHold, recorded
+    as this step's problem). One transaction, so the key is whole or gone, whatever stops it."""
+    if outcome.files_remaining or not live_file_key(scope):
+        return
+    with STOP_SIGNAL_HOLD.writing(), legal_hold.deleting():
+        if legal_hold.is_held(scope.workspace_id):
+            raise UnderLegalHold()
+        key = models.FileKey.objects.select_for_update().get(workspace_id=scope.workspace_id)
+        key.wrapped_key, key.destroyed_at = bytes(len(key.wrapped_key)), timezone.now()
+        key.save(update_fields=['wrapped_key', 'destroyed_at'])
+    outcome.file_key_destroyed = True
+
+
 def _left_on_disk(scope, outcome) -> list:
     """What is left of the manifest when the file steps stopped on an error, as far as it can be told: a file that cannot
     be checked counts as left. Never raises."""
@@ -1285,8 +1375,9 @@ def _count_left(scope, outcome) -> None:
 
 
 def _after_commit(scope, outcome) -> None:
-    """Everything after the commit - the files, the vacuum, the counts that prove nothing remains - step by step. The
-    rows are gone, so nothing here escapes the record: an error is recorded in ``outcome`` and the next step goes on; an
+    """Everything after the commit - the files, a whole practice's file key, the vacuum, the counts that prove nothing
+    remains, that key among it - step by step. The rows are gone, so nothing here escapes the record: an error is
+    recorded in ``outcome`` and the next step goes on; an
     interrupt (Ctrl-C, a stop signal: any BaseException) is not caught here but by destroy's guard, which records it and
     keeps it in ``outcome.interrupted`` for _run to raise again once the run is recorded; one kept already (by
     _count_left) skips the steps left. Either way the run ends 'failed', with what is known. A stop signal destroy holds
@@ -1296,13 +1387,18 @@ def _after_commit(scope, outcome) -> None:
     def files():
         _remove_files(scope, outcome)
 
+    def file_key():
+        _destroy_file_key(scope, outcome)
+
     def vacuum():
-        outcome.vacuum = _vacuum(touched_tables(scope))
+        outcome.vacuum = _vacuum(touched_tables(scope) + ([FILE_KEY_TABLE] if outcome.file_key_destroyed else []))
 
     def counts():
         outcome.remaining_rows = {table: count for table, count in row_counts(scope).items() if count}
+        if live_file_key(scope):
+            outcome.remaining_rows[FILE_KEY_TABLE] = 1
 
-    for step, action in (('files', files), ('vacuum', vacuum), ('counts', counts)):
+    for step, action in (('files', files), ('file key', file_key), ('vacuum', vacuum), ('counts', counts)):
         if outcome.interrupted is not None:
             return  # interrupted: the steps left are skipped
         outcome.step = step
@@ -1500,9 +1596,18 @@ def _event_fields(scope, outcome, *, reason, by, approved_by, authorization_ref,
         copies = None
         if not isinstance(exc, Exception) and outcome.interrupted is None:
             outcome.interrupted = exc
+    try:  # the practice's file key, read as the record is made: nothing for a practice that never sealed a file
+        file_key = file_key_state(scope)
+    except BaseException as exc:  # noqa: BLE001 - as the counts above
+        _problem(outcome, 'counts', exc)
+        file_key = UNKNOWN
+        if not isinstance(exc, Exception) and outcome.interrupted is None:
+            outcome.interrupted = exc
     stage = DisposalEvent.COMPLETED if outcome.complete else DisposalEvent.FAILED
     counts = {'rows_destroyed': outcome.rows_destroyed, 'deleted': outcome.deleted, 'tombstones': outcome.tombstones,
               'documents': len(ids), 'audit_rows_kept': kept, 'vendor_copies': copies, **outcome.accounts}
+    if file_key:
+        counts['file_key'] = file_key
     if outcome.remaining_rows:
         counts['remaining'] = outcome.remaining_rows
     if outcome.problems:
@@ -1613,6 +1718,8 @@ def certificate_text(values, *, ledger='', unrecorded='could not be written') ->
                      f'account(s) made unusable and inactive ({counts.get("sessions_ended", 0)} session(s) ended, '
                      f'{counts.get("signin_names_hashed", 0)} sign-in name(s) hashed), {counts.get("accounts_kept", 0)} '
                      'kept for their other access')
+    if counts.get('file_key'):
+        lines.append(FILE_KEY_LINES[counts['file_key']])
     if files.get('remaining_names'):
         lines.append('Files remaining, by storage name: ' + ', '.join(files['remaining_names']))
     if counts.get('remaining'):
@@ -1798,12 +1905,13 @@ def _what_remains(scope) -> dict:
     access = 0
     if scope.kind == WORKSPACE:
         access = models.Membership.objects.filter(workspace_id=scope.workspace_id, active=True).count()
-    return {'rows': rows, 'documents_alive': alive, 'files': files, 'memberships_on': access}
+    return {'rows': rows, 'documents_alive': alive, 'files': files, 'memberships_on': access,
+            **({'file_key': KEY_LEFT} if live_file_key(scope) else {})}
 
 
 def _needed(remains) -> bool:
     return remains is not None and bool(remains['rows'] or remains['documents_alive'] or remains['files'] is None
-                                        or remains['files'] or remains['memberships_on'])
+                                        or remains['files'] or remains['memberships_on'] or remains.get('file_key'))
 
 
 def replay(lines, *, execute_it=False, by='', approved_by='', authorization_ref=''):

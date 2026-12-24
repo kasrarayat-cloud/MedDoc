@@ -251,6 +251,8 @@ class Command(BaseCommand):
         files = event.files
         self.stdout.write(f'Files in scope: {files["files"]} ({files["bytes"]} bytes; {files["missing"]} missing); '
                           f'manifest sha256 {event.manifest_digest}')
+        if event.counts.get('file_key'):
+            self.stdout.write("The practice's file key is destroyed once none of its files is left.")
         # the plan's row committed and is printed, its manifest's digest with it: the hold is over (refutation round 3,
         # disposal-0). Reading and hashing every file again, for the lines below, is never held: a stop signal ends the
         # command at once, between two chunks of a file
@@ -317,7 +319,7 @@ class Command(BaseCommand):
             self.stdout.write(f'Ledger entry {item["entry"]} ({item["scope"].label()}): rows '
                               f'{sum(remains["rows"].values())}, documents not destroyed {remains["documents_alive"]}, '
                               f'files {"not listable" if remains["files"] is None else remains["files"]}, memberships on '
-                              f'{remains["memberships_on"]}'
+                              f'{remains["memberships_on"]}{", its file key alive" if remains.get("file_key") else ""}'
                               + (f'; {item["status"]}' if options['execute'] or decision else ''))
             if item['status'] == disposal.DECIDE:
                 self.stdout.write(DECIDE_TEXT)

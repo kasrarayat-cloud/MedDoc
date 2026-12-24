@@ -316,6 +316,11 @@ def sealing_copy(storage_name) -> str:
     return f'{storage_name}{SEALING_SUFFIX}'
 
 
+def sealing_copy_of(storage_name):
+    """The name of the stored file a sealing_copy name belongs to; any other name as it is."""
+    return storage_name.removesuffix(SEALING_SUFFIX) if isinstance(storage_name, str) else storage_name
+
+
 def seal_in_place(workspace_id, source_file) -> bool:
     """Seal one of the practice's own stored files that is still plain: True when it was, False for one sealed already.
     Whatever read_own_original refuses is refused here, and the file left as it is. The sealed copy is written beside it,
