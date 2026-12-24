@@ -1,0 +1,1118 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "geriatrics-palliative-care",
+ "name": "Geriatrics and palliative care",
+ "types": [
+  {
+   "id": "geriatrics-palliative-care.geriatric_follow_up_visit",
+   "name": "Geriatric follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An older adult known to the practice returns to the office for ongoing conditions, memory, falls, function or medicines.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient came, and who came along."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Each condition since the last visit, hospital or emergency care, and the caregiver's account."
+    },
+    {
+     "title": "Falls, mobility and continence",
+     "as": "text",
+     "holds": "Falls, walking aid, balance, bladder and bowel."
+    },
+    {
+     "title": "Daily function",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Independent or help needed",
+      "Change"
+     ],
+     "holds": "Bathing, dressing, toileting, transfers, eating, walking, and tasks such as medicines, money, meals and transport."
+    },
+    {
+     "title": "Memory, mood and behavior",
+     "as": "text",
+     "holds": "Changes in thinking, mood, sleep or behavior, by patient and by informant."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine, including those without prescription, and what was decided today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Vital signs and weight",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Today",
+      "Previous"
+     ],
+     "holds": "Vital signs, standing blood pressure when done, and weight."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, including gait when examined."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem or syndrome: status, reasoning and plan in line with the patient's goals."
+    },
+    {
+     "title": "Caregiver and home support",
+     "as": "text",
+     "holds": "Who helps, how the caregiver is doing, and services arranged."
+    },
+    {
+     "title": "Goals of care and code status",
+     "as": "text",
+     "holds": "What matters most to the patient, treatment limits, documents in place and the decision maker."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and when to call sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Falls since the last visit",
+    "Weight change",
+    "Standing blood pressure",
+    "Medicines stopped or reduced and why",
+    "Who gave the history",
+    "Caregiver strain",
+    "Decision maker and advance directive"
+   ],
+   "basis": "Medicare Part B CY2021 geriatric medicine volume; AGS Beers Criteria; age-friendly 4Ms framework; British Geriatrics Society; WHO ICOPE"
+  },
+  {
+   "id": "geriatrics-palliative-care.nursing_facility_visit",
+   "name": "Nursing facility follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A resident already living or in rehabilitation at a nursing facility is seen for a routine required visit or a new problem; not the admission.",
+   "sections": [
+    {
+     "title": "Facility and type of visit",
+     "as": "text",
+     "holds": "Where seen, long stay or short stay, and whether routine or for a new problem."
+    },
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The scheduled review, or the concern of the resident, staff or family."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Events since the last visit: symptoms, falls, intake, sleep, pain, therapy progress and staff reports."
+    },
+    {
+     "title": "Function, cognition and behavior",
+     "as": "text",
+     "holds": "Current abilities, change from baseline, and any distress or behavior."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine reviewed, with what was done about it today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Vital signs and weight",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Blood pressure",
+      "Pulse",
+      "Temperature",
+      "Oxygen level",
+      "Weight"
+     ],
+     "holds": "Readings over time as dictated, newest first."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, including skin when examined."
+    },
+    {
+     "title": "Wounds",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Type or stage",
+      "Size",
+      "Appearance",
+      "Treatment"
+     ],
+     "holds": "Each wound or pressure injury described."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: status, reasoning, orders and monitoring."
+    },
+    {
+     "title": "Goals of care and code status",
+     "as": "text",
+     "holds": "What matters most to the patient, treatment limits, documents in place and the decision maker."
+    },
+    {
+     "title": "Communication and next visit",
+     "as": "text",
+     "holds": "What was discussed with staff and family, and when the next visit is due."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Weight trend",
+    "Falls",
+    "Reason for each psychotropic medicine and any attempt to reduce it",
+    "Skin and wounds with size",
+    "Code status",
+    "Orders reviewed and signed",
+    "Who was updated"
+   ],
+   "basis": "42 CFR 483.30 physician visits; Medicare Part B CY2021 geriatric medicine volume; AGS Beers Criteria; BGS care home guidance (UK)"
+  },
+  {
+   "id": "geriatrics-palliative-care.palliative_follow_up_note",
+   "name": "Palliative care follow-up note",
+   "kind": "visit",
+   "coded": true,
+   "when": "The palliative care team sees a patient it already knows, in hospital or clinic, to recheck symptoms, support and goals.",
+   "sections": [
+    {
+     "title": "Setting and reason",
+     "as": "text",
+     "holds": "Where seen, the serious illness, and why palliative care is following."
+    },
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "Changes in the illness, treatment and condition since the last palliative visit."
+    },
+    {
+     "title": "Symptoms",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Severity",
+      "Change",
+      "Treatment"
+     ],
+     "holds": "Pain, breathlessness, nausea, constipation, fatigue, appetite, sleep, anxiety, mood and others, with the scale when named."
+    },
+    {
+     "title": "Symptom medicines and use",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Extra doses used"
+     ],
+     "holds": "Scheduled and as-needed medicines, with use in the last day."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Function",
+     "as": "text",
+     "holds": "Current function, with the scale and score when named."
+    },
+    {
+     "title": "Emotional, spiritual and family needs",
+     "as": "text",
+     "holds": "Coping, spiritual concerns, and how the family is doing."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Vital signs and findings, including alertness and comfort."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Tests and imaging that bear on symptoms, prognosis or drug safety."
+    },
+    {
+     "title": "Discussion of goals",
+     "as": "text",
+     "holds": "Who took part, understanding of the illness, and decisions made."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per symptom or need: cause, change in treatment, and who will do it."
+    },
+    {
+     "title": "Code status and decision maker",
+     "as": "text",
+     "holds": "Present treatment limits, documents and who speaks for the patient."
+    },
+    {
+     "title": "Coordination and follow-up",
+     "as": "text",
+     "holds": "What was agreed with the other teams, next steps on setting of care, and the next visit."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Severity of each symptom and the scale used",
+    "Number of extra doses used in the last day",
+    "Bowel plan with opioids",
+    "Function score",
+    "Code status and decision maker",
+    "Who was in the discussion",
+    "Time spent"
+   ],
+   "basis": "National Consensus Project palliative care guidelines; Medicare Part B CY2021 hospice and palliative volume; EAPC and NHS palliative guidance"
+  },
+  {
+   "id": "geriatrics-palliative-care.palliative_consultation",
+   "name": "Palliative care consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First palliative care evaluation of a seriously ill patient, asked for by another team, covering symptoms, understanding, goals and support.",
+   "sections": [
+    {
+     "title": "Requesting doctor and question",
+     "as": "text",
+     "holds": "Who asked and for what: symptoms, goals, support or hospice planning."
+    },
+    {
+     "title": "Sources of information",
+     "as": "text",
+     "holds": "Who gave the history and which records were reviewed."
+    },
+    {
+     "title": "History of the serious illness",
+     "as": "text",
+     "holds": "Diagnosis, stage or severity, treatment so far, recent course and options left."
+    },
+    {
+     "title": "Other medical history",
+     "as": "list",
+     "holds": "Other conditions and operations that matter to care."
+    },
+    {
+     "title": "Symptoms",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Severity",
+      "Change",
+      "Treatment"
+     ],
+     "holds": "Pain, breathlessness, nausea, constipation, fatigue, appetite, sleep, anxiety, mood and others, with the scale when named."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Current medicines, including recent opioid and other as-needed use."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Function and nutrition",
+     "as": "text",
+     "holds": "Function now and before, scale and score when named, appetite and weight change."
+    },
+    {
+     "title": "Social history and caregivers",
+     "as": "text",
+     "holds": "Home, family, work, finances, caregivers and substance use."
+    },
+    {
+     "title": "Emotional and spiritual assessment",
+     "as": "text",
+     "holds": "Mood, coping, faith, culture and sources of strength."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Vital signs and findings, including alertness and thinking."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Tests and imaging that bear on symptoms, prognosis or drug safety."
+    },
+    {
+     "title": "Understanding and prognosis",
+     "as": "text",
+     "holds": "What the patient and family understand, what they wish to know, and the prognosis shared."
+    },
+    {
+     "title": "Goals and preferences",
+     "as": "text",
+     "holds": "What matters most, worries, acceptable trade-offs, and preferred place of care."
+    },
+    {
+     "title": "Capacity, decision maker and code status",
+     "as": "text",
+     "holds": "Ability to decide, who speaks for the patient, documents and treatment limits."
+    },
+    {
+     "title": "Assessment and recommendations",
+     "as": "list",
+     "holds": "One entry per need, most urgent first, with exact treatment advice."
+    },
+    {
+     "title": "Communication and follow-up",
+     "as": "text",
+     "holds": "Who was told and what the team will do next."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "The requesting doctor and the question",
+    "Severity of each symptom and the scale used",
+    "Opioid use in the last day",
+    "Decision-making capacity",
+    "Named decision maker and contact",
+    "Prognosis as discussed",
+    "Spiritual needs",
+    "Time spent"
+   ],
+   "basis": "National Consensus Project guidelines 4th edition; Measuring What Matters (AAHPM/HPNA); Medicare Part B CY2021 volume; WHO palliative care guidance"
+  },
+  {
+   "id": "geriatrics-palliative-care.nursing_facility_admission",
+   "name": "Nursing facility admission history and physical",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first full doctor visit after a patient is admitted or readmitted to a skilled nursing or long-term care facility.",
+   "sections": [
+    {
+     "title": "Facility, admission date and source",
+     "as": "text",
+     "holds": "Where admitted, when, from where, and for rehabilitation or long-term care."
+    },
+    {
+     "title": "Reason for admission",
+     "as": "text",
+     "holds": "The skilled or long-term need."
+    },
+    {
+     "title": "Hospital course and history of present illness",
+     "as": "text",
+     "holds": "The recent stay or decline, and the condition on arrival."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Conditions and operations with present state when given."
+    },
+    {
+     "title": "Medication reconciliation",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason",
+      "Decision"
+     ],
+     "holds": "Each medicine on arrival, compared with the hospital list, with the decision."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Social and family history",
+     "as": "text",
+     "holds": "Home before admission, supports, substance use and relevant family illness."
+    },
+    {
+     "title": "Function",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Before illness",
+      "Now"
+     ],
+     "holds": "Walking, transfers and daily activities before and now."
+    },
+    {
+     "title": "Cognition and mood",
+     "as": "text",
+     "holds": "Thinking, delirium, mood and behavior, with the tool and score when named."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, present or denied, as dictated."
+    },
+    {
+     "title": "Vital signs and weight",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Vital signs and admission weight with units."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, including skin and wounds."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: reasoning, orders and monitoring."
+    },
+    {
+     "title": "Therapy, nursing and diet orders",
+     "as": "text",
+     "holds": "Therapies, precautions, wound care and diet."
+    },
+    {
+     "title": "Goals of care and code status",
+     "as": "text",
+     "holds": "What matters most to the patient, treatment limits, documents in place and the decision maker."
+    },
+    {
+     "title": "Expected stay and discharge plan",
+     "as": "text",
+     "holds": "Goals of rehabilitation, expected length and destination."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Function before the illness",
+    "Skin condition on arrival",
+    "Reason and stop date for antibiotics, blood thinners and psychotropics",
+    "Rehabilitation potential",
+    "Code status and decision maker",
+    "Hospital results still pending",
+    "Expected length of stay"
+   ],
+   "basis": "42 CFR 483.30; CMS evaluation and management guidance; Medicare Part B CY2021 geriatric medicine volume; British Geriatrics Society"
+  },
+  {
+   "id": "geriatrics-palliative-care.home_visit",
+   "name": "Home or assisted living visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "The doctor sees an older or seriously ill patient where they live: a private home, assisted living or group home, not a nursing facility.",
+   "sections": [
+    {
+     "title": "Place of visit and reason seen at home",
+     "as": "text",
+     "holds": "The type of residence, who was present, and why the patient is seen there."
+    },
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The concern or scheduled review."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Conditions and events since the last visit, from patient, caregiver or staff."
+    },
+    {
+     "title": "Daily function",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Independent or help needed",
+      "Change"
+     ],
+     "holds": "Bathing, dressing, toileting, transfers, eating, walking, and tasks such as medicines, money, meals and transport."
+    },
+    {
+     "title": "Home and safety",
+     "as": "text",
+     "holds": "Hazards, equipment, food, smoke exposure and how medicines are kept, as seen."
+    },
+    {
+     "title": "Memory and mood",
+     "as": "text",
+     "holds": "Thinking, mood and behavior as reported or tested."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine found in the home, and what was decided today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Each vital sign taken at this visit with its unit."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: status, reasoning and plan."
+    },
+    {
+     "title": "Caregiver and services",
+     "as": "text",
+     "holds": "Caregiver ability and strain, home health, equipment and community help ordered."
+    },
+    {
+     "title": "Goals of care and code status",
+     "as": "text",
+     "holds": "What matters most to the patient, treatment limits, documents in place and the decision maker."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "The next visit and whom to call."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Why the patient is seen at home",
+    "Type of residence",
+    "Medicines actually taken compared with the list",
+    "Falls and home hazards",
+    "Caregiver name and ability",
+    "Equipment and home health needs",
+    "Code status"
+   ],
+   "basis": "Medicare Part B CY2021 geriatric medicine volume; CMS home and residence visit guidance; WHO ICOPE; BGS community guidance (UK)"
+  },
+  {
+   "id": "geriatrics-palliative-care.goals_of_care_discussion",
+   "name": "Goals of care and advance care planning note",
+   "kind": "visit",
+   "coded": true,
+   "when": "The dictation is mainly a talk with the patient or family about wishes, treatment limits, a decision maker or advance directives.",
+   "sections": [
+    {
+     "title": "Setting and voluntary agreement",
+     "as": "text",
+     "holds": "Where and how the talk took place, and that the patient or decision maker agreed to it, as stated."
+    },
+    {
+     "title": "People present",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Relationship or role"
+     ],
+     "holds": "Everyone who took part, in person or remotely."
+    },
+    {
+     "title": "Reason for the discussion",
+     "as": "text",
+     "holds": "What prompted it, including any change in health."
+    },
+    {
+     "title": "Decision-making capacity",
+     "as": "text",
+     "holds": "The patient's ability to take part and how it was judged."
+    },
+    {
+     "title": "Understanding of illness",
+     "as": "text",
+     "holds": "What the patient and family understand and want to know."
+    },
+    {
+     "title": "Information shared",
+     "as": "text",
+     "holds": "Condition, prognosis and options explained by the doctor."
+    },
+    {
+     "title": "Values and goals",
+     "as": "text",
+     "holds": "What matters most, fears, and what is or is not acceptable, in the patient's words when given."
+    },
+    {
+     "title": "Treatment preferences",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Decision",
+      "Conditions or limits"
+     ],
+     "holds": "Resuscitation, breathing machine, intensive care, hospital return, feeding tube and others discussed."
+    },
+    {
+     "title": "Decision maker",
+     "as": "text",
+     "holds": "The person named to speak for the patient, relationship and contact."
+    },
+    {
+     "title": "Documents",
+     "as": "list",
+     "holds": "Directives or portable orders explained, completed, changed or already in place, and where they are kept."
+    },
+    {
+     "title": "Outcome and plan",
+     "as": "text",
+     "holds": "Decisions reached, orders changed, open questions and the next talk."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Time spent in the discussion, with start and stop when stated."
+    }
+   ],
+   "ask": [
+    "That the discussion was voluntary",
+    "Who was present",
+    "Time spent on this discussion alone",
+    "Decision-making capacity",
+    "Decision maker's name and contact",
+    "Code status after the discussion",
+    "Which documents were completed"
+   ],
+   "basis": "CMS advance care planning fact sheet MLN909289; National Consensus Project guidelines; Medicare Part B CY2021 volume; ReSPECT process (UK)"
+  },
+  {
+   "id": "geriatrics-palliative-care.comprehensive_assessment",
+   "name": "Comprehensive geriatric assessment",
+   "kind": "visit",
+   "coded": true,
+   "when": "First full evaluation of an older adult by geriatrics across medical, memory, mood, function, falls, medicines and social needs.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Who asked and the main concerns of patient and family."
+    },
+    {
+     "title": "Informants",
+     "as": "text",
+     "holds": "Who gave the history and their relationship."
+    },
+    {
+     "title": "History of present concerns",
+     "as": "text",
+     "holds": "The story of each main concern."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each condition with its present state."
+    },
+    {
+     "title": "Medication review",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How often",
+      "Reason",
+      "Concern",
+      "Decision"
+     ],
+     "holds": "Each medicine, any concern the doctor raises about it, and keep, change or stop."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Daily function",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Independent or help needed",
+      "Change"
+     ],
+     "holds": "Bathing, dressing, toileting, transfers, eating, walking, and tasks such as medicines, money, meals and transport."
+    },
+    {
+     "title": "Assessment tools",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Tool",
+      "Score",
+      "Meaning stated"
+     ],
+     "holds": "Cognition, mood, gait, frailty, nutrition and other tools used."
+    },
+    {
+     "title": "Cognition, mood and behavior",
+     "as": "text",
+     "holds": "History of memory change, delirium, mood and sleep, and safety concerns such as driving."
+    },
+    {
+     "title": "Falls, gait and balance",
+     "as": "text",
+     "holds": "Falls, injury, fear, walking aid and gait findings."
+    },
+    {
+     "title": "Senses, nutrition, continence and skin",
+     "as": "text",
+     "holds": "Vision, hearing, teeth, weight, bladder, bowel and skin."
+    },
+    {
+     "title": "Social and home assessment",
+     "as": "text",
+     "holds": "Living place, supports, caregiver strain, finances, safety and services."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Vital signs with standing blood pressure when done, and findings by body system."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Unit",
+      "Date"
+     ],
+     "holds": "Each laboratory result discussed, with its unit and date, newest first."
+    },
+    {
+     "title": "What matters most",
+     "as": "text",
+     "holds": "The patient's goals, treatment wishes, documents and decision maker."
+    },
+    {
+     "title": "Problems and care plan",
+     "as": "table",
+     "columns": [
+      "Problem",
+      "Assessment",
+      "Plan",
+      "Who is responsible"
+     ],
+     "holds": "Each problem or syndrome found, with its plan."
+    },
+    {
+     "title": "Follow-up and communication",
+     "as": "text",
+     "holds": "Next visit, and who receives the plan."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Name and score of each tool",
+    "Baseline function and when it changed",
+    "Falls in the past year",
+    "Driving, firearms and stove safety",
+    "Standing blood pressure",
+    "Hearing and vision",
+    "Caregiver strain",
+    "Decision maker"
+   ],
+   "basis": "British Geriatrics Society CGA guidance; WHO ICOPE; AGS Beers Criteria; age-friendly 4Ms; Medicare Part B CY2021 new visit volume; rank is judgment"
+  },
+  {
+   "id": "geriatrics-palliative-care.hospice_certification",
+   "name": "Hospice certification of terminal illness",
+   "kind": "letter",
+   "coded": false,
+   "when": "A hospice doctor dictates the narrative certifying or recertifying terminal illness, with the face-to-face visit when one is required.",
+   "sections": [
+    {
+     "title": "Certification details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Hospice, first or later certification, and the start and end dates of the benefit period."
+    },
+    {
+     "title": "Terminal diagnosis",
+     "as": "text",
+     "holds": "The main illness as the doctor states it."
+    },
+    {
+     "title": "Related and other conditions",
+     "as": "list",
+     "holds": "Each condition that adds to the prognosis, and those judged unrelated."
+    },
+    {
+     "title": "Clinical course and decline",
+     "as": "text",
+     "holds": "Recent hospital stays, infections, symptoms and change over time."
+    },
+    {
+     "title": "Measures of decline",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Earlier value and date",
+      "Current value and date"
+     ],
+     "holds": "Weight, arm size, function score, help with daily activities, laboratory values and others."
+    },
+    {
+     "title": "Face-to-face visit",
+     "as": "text",
+     "holds": "When one was required: its date, who made it, and the findings that bear on prognosis."
+    },
+    {
+     "title": "Physician narrative",
+     "as": "text",
+     "holds": "The doctor's own explanation of why these findings support the prognosis."
+    },
+    {
+     "title": "Prognosis statement",
+     "as": "text",
+     "holds": "The life expectancy the doctor certifies, in the doctor's words."
+    },
+    {
+     "title": "Attestation",
+     "as": "text",
+     "holds": "Who composed the narrative and on what it is based, and the separate face-to-face attestation when needed."
+    },
+    {
+     "title": "Signature and date",
+     "as": "text",
+     "holds": "Each signer with the date signed."
+    }
+   ],
+   "ask": [
+    "Benefit period dates",
+    "Date of the face-to-face visit and who made it",
+    "Function score now and earlier",
+    "Weight or arm size now and earlier",
+    "Statement of life expectancy",
+    "Attestation that the doctor composed the narrative",
+    "Date of each signature"
+   ],
+   "basis": "42 CFR 418.22; CMS Medicare Benefit Policy Manual chapter 9; Alliance for Care at Home 2025 facts and figures; rank is judgment"
+  },
+  {
+   "id": "geriatrics-palliative-care.comfort_medication_schedule",
+   "name": "Comfort medication schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A list for the patient, family or nurses of regular and as-needed symptom medicines, with doses, times and when to call.",
+   "sections": [
+    {
+     "title": "Patient, date and prescriber",
+     "as": "text",
+     "holds": "Who the schedule is for, its date, who made it, and who gives the medicines."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Regular medicines",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Times",
+      "Reason"
+     ],
+     "holds": "Each medicine taken by the clock."
+    },
+    {
+     "title": "As-needed medicines",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Medication",
+      "Dose",
+      "Route",
+      "How often allowed",
+      "Most in a day"
+     ],
+     "holds": "What to give for each symptom, in the order to try when stated."
+    },
+    {
+     "title": "Continuous infusion",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Rate or daily dose",
+      "Route",
+      "Extra dose",
+      "Started"
+     ],
+     "holds": "Pump or infusion medicines, when used."
+    },
+    {
+     "title": "Changes from the last schedule",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Old dose",
+      "New dose",
+      "Date"
+     ],
+     "holds": "Doses changed, switched or stopped, and from when."
+    },
+    {
+     "title": "Safety instructions",
+     "as": "text",
+     "holds": "Storage, disposal, drowsiness, bowel care and what not to combine, as dictated."
+    },
+    {
+     "title": "When to call",
+     "as": "text",
+     "holds": "Signs that need a call and the number to use at any hour."
+    },
+    {
+     "title": "Review date",
+     "as": "text",
+     "holds": "When the schedule will be checked again."
+    }
+   ],
+   "ask": [
+    "The most as-needed doses allowed in a day",
+    "Bowel medicine with any opioid",
+    "Route if swallowing is lost",
+    "Allergies",
+    "Kidney or liver limits on dosing",
+    "Safe storage and disposal",
+    "The number to call after hours"
+   ],
+   "basis": "National Consensus Project guidelines; Scottish Palliative Care Guidelines and NHS anticipatory medicine guidance (UK); rank is judgment"
+  }
+ ]
+}

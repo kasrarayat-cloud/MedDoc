@@ -378,12 +378,6 @@ class AccessCommandTests(TestCase):
         import tempfile
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.library = Path(self.tmp.name) / 'library'
-        (self.library / 'gastroenterology').mkdir(parents=True)
-        (self.library / 'gastroenterology' / 'gi.colonoscopy@1.json').write_text('{}', encoding='utf-8')
-        patcher = mock.patch('dictation.management.commands.dictation_access.library_dir', return_value=self.library)
-        patcher.start()
-        self.addCleanup(patcher.stop)
         self.reason = Path(self.tmp.name) / 'reason.txt'
         self.reason.write_bytes(b'Ticket 9001: the synthetic test practice tries Dictation.\n')
         self.ws = ds.practice(on=False)
@@ -441,13 +435,11 @@ class AccessCommandTests(TestCase):
     def test_refusals_write_nothing(self):
         from django.core.management.base import CommandError
         closed = ds.practice(on=False, closed=True)
-        other_specialty = ds.practice(on=False, slug='neurosurgery')
         empty = Path(self.tmp.name) / 'empty.txt'
         empty.write_bytes(b'  \n')
         cases = {
             'no such practice': (uuid.uuid4(), 'on', {}),
             'a closed practice switched on': (closed.pk, 'on', {}),
-            'a specialty with no library': (other_specialty.pk, 'on', {}),
             'an empty reason': (self.ws.pk, 'on', {'reason': empty}),
             'a role as --by': (self.ws.pk, 'on', {'by': 'operator'}),
             'not a uuid': ('Gastroenterology', 'on', {}),
@@ -456,7 +448,7 @@ class AccessCommandTests(TestCase):
             with self.subTest(case=label), self.assertRaises(CommandError) as refused:
                 self.act(workspace_id, value, **extra)
             self.assertIn('nothing was recorded', str(refused.exception))
-        for workspace in (self.ws, closed, other_specialty):
+        for workspace in (self.ws, closed):
             self.assertEqual(self.rows(workspace), [])
         self.assertEqual(self.events(), [])
 
@@ -467,17 +459,10 @@ class AccessCommandTests(TestCase):
             self.act(workspace.pk, 'off')
             self.assertEqual([row[0] for row in self.rows(workspace)], [False])
 
-    def test_a_library_is_a_folder_holding_a_released_template_file(self):
-        from dictation.management.commands import dictation_access as command
-        self.assertTrue(command.has_library('gastroenterology'))
-        for name, files in (('none', ()), ('ledger only', ('LEDGER.json',)), ('notes', ('notes.txt',)),
-                            ('no version', ('gi.egd.json',))):
-            with self.subTest(folder=name):
-                folder = self.library / name.replace(' ', '-')
-                folder.mkdir()
-                for file_name in files:
-                    (folder / file_name).write_text('{}', encoding='utf-8')
-                self.assertFalse(command.has_library(folder.name))
-        (self.library / 'linked').symlink_to(self.library / 'gastroenterology', target_is_directory=True)
-        self.assertFalse(command.has_library('linked'))
-        self.assertFalse(command.has_library('../library/gastroenterology/..'))
+    def test_a_practice_of_any_specialty_may_be_switched_on(self):
+        """The library holds documents for every specialty and any doctor may dictate any of them (D1304)."""
+        for slug in ('ophthalmology-eyes', 'anesthesia', 'neurosurgery'):
+            with self.subTest(specialty=slug):
+                workspace = ds.practice(on=False, slug=slug)
+                self.act(workspace.pk, 'on')
+                self.assertTrue(access.practice_on(workspace.pk))

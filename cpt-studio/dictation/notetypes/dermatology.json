@@ -1,0 +1,792 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "dermatology",
+ "name": "Dermatology",
+ "types": [
+  {
+   "id": "dermatology.follow_up_visit",
+   "name": "Dermatology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns for a skin check, a new spot or rash, or a known condition such as acne, psoriasis or past skin cancer.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is back: skin check, a known condition, a result or a new spot."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What changed since the last visit: symptoms, new or changing spots, response to treatment and side effects."
+    },
+    {
+     "title": "Skin cancer and relevant history",
+     "as": "text",
+     "holds": "Past skin cancers and atypical moles with site and year, family history, sun exposure and immune suppression."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with blood thinners and immune-suppressing drugs included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex, adhesive and anesthetic allergies with the reaction, as said."
+    },
+    {
+     "title": "Skin examination",
+     "as": "text",
+     "holds": "The areas examined and those not examined, the kind of skin check, and findings by body site."
+    },
+    {
+     "title": "Lesions of concern",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Size",
+      "Description",
+      "Impression",
+      "Action"
+     ],
+     "holds": "One row for each lesion the doctor singles out."
+    },
+    {
+     "title": "Disease severity",
+     "as": "text",
+     "holds": "Body surface area involved, a named severity score if said, itch and effect on daily life."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Pathology, cultures and blood tests reviewed, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each diagnosis with its status and what will be done: treatment, tests, procedures and teaching."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return, and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "Which body areas were examined and which were declined",
+    "Site, side and size of each lesion of concern",
+    "Body surface area involved in psoriasis or eczema",
+    "How the condition has changed since the last visit",
+    "Strength, amount and length of use of each prescribed topical",
+    "Drug monitoring tests due for systemic treatment",
+    "When the next skin check is due",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS Medicare national and dermatology volume 2024; NAMCS dermatology visit reasons 2007-2018; AAD psoriasis guidelines; judgment on order"
+  },
+  {
+   "id": "dermatology.lesion_destruction",
+   "name": "Skin lesion destruction note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Precancerous or benign lesions such as actinic keratoses or warts are frozen or otherwise destroyed. No tissue is sent and no skin cancer is treated.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "What the lesions are and why they are treated: symptoms, growth, irritation or risk of cancer."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The risks and choices discussed and the patient's agreement."
+    },
+    {
+     "title": "Lesions treated",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Diagnosis",
+      "Number treated",
+      "Size",
+      "Method"
+     ],
+     "holds": "One row for each body site and kind of lesion."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The agent or device, freeze time and number of cycles, any paring first, and any anesthesia."
+    },
+    {
+     "title": "Tolerance and complications",
+     "as": "text",
+     "holds": "How the patient tolerated treatment and any complication, as said."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "text",
+     "holds": "Wound care instructions, what to expect, and when to recheck or treat again."
+    }
+   ],
+   "ask": [
+    "The exact number of lesions treated, by diagnosis",
+    "Site and side of each lesion",
+    "Method used, with freeze time and cycles",
+    "Why a benign lesion needed treatment"
+   ],
+   "basis": "CMS Medicare national and dermatology volume 2024; Medicare contractor guidance on benign and premalignant lesion treatment; judgment on order"
+  },
+  {
+   "id": "dermatology.dermatopathology_report",
+   "name": "Dermatopathology report",
+   "kind": "report",
+   "coded": true,
+   "when": "Skin tissue is read under the microscope and a pathology diagnosis is given. The speaker describes slides, not a patient encounter.",
+   "sections": [
+    {
+     "title": "Clinical information",
+     "as": "text",
+     "holds": "The clinical history, the suspected diagnosis and the kind of procedure that produced the tissue."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site and side",
+      "Procedure",
+      "Clinical impression"
+     ],
+     "holds": "One row for each labeled container received."
+    },
+    {
+     "title": "Final diagnosis",
+     "as": "list",
+     "holds": "One diagnosis for each specimen, with site, subtype and margin status as the pathologist gives them."
+    },
+    {
+     "title": "Tumor features",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Feature",
+      "Finding"
+     ],
+     "holds": "For a cancer: the reported features, such as thickness, ulceration, mitotic rate, level of invasion, nerve or vessel invasion, margins and stage."
+    },
+    {
+     "title": "Gross description",
+     "as": "text",
+     "holds": "How each specimen was received, its size and color, inking and how it was cut in."
+    },
+    {
+     "title": "Microscopic description",
+     "as": "text",
+     "holds": "What is seen under the microscope for each specimen."
+    },
+    {
+     "title": "Special stains",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Stain",
+      "Result",
+      "Control"
+     ],
+     "holds": "Each special or immune stain, its result and its control."
+    },
+    {
+     "title": "Comment",
+     "as": "text",
+     "holds": "Differential diagnosis, correlation with the clinical picture, and any outside opinion."
+    },
+    {
+     "title": "Recommendation and notification",
+     "as": "text",
+     "holds": "Any advice on further treatment, and who was told of an important result and when."
+    }
+   ],
+   "ask": [
+    "Margin status, and the distance when it is measured",
+    "Thickness, ulceration and mitotic rate for melanoma",
+    "Subtype and nerve invasion for a carcinoma",
+    "Which specimen each stain belongs to",
+    "Who was told of a critical result, and when"
+   ],
+   "basis": "CAP cutaneous melanoma biopsy and excision protocols; ICCR melanoma dataset; RCPath skin cancer datasets; CMS Medicare volume 2024"
+  },
+  {
+   "id": "dermatology.skin_biopsy",
+   "name": "Skin biopsy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A sample of a lesion or rash is taken by shave, punch or incision to make a diagnosis. The aim is not to remove the whole lesion with margins.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why tissue is needed and the suspected diagnoses."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion, and the check of patient, procedure and site, as the doctor describes them."
+    },
+    {
+     "title": "Biopsies",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site and side",
+      "Size",
+      "Technique",
+      "Suspected diagnosis",
+      "Closure"
+     ],
+     "holds": "One row for each biopsy, in the order the specimens were labeled."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "Skin preparation, anesthetic used and its amount."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "How the sample was taken, its depth, how bleeding was stopped and how the site was closed or dressed."
+    },
+    {
+     "title": "Specimen handling",
+     "as": "text",
+     "holds": "Container or medium, tests asked for and the laboratory."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Aftercare and result plan",
+     "as": "text",
+     "holds": "Wound care, suture removal date, and how and when the result will be given."
+    }
+   ],
+   "ask": [
+    "Exact site and side, with a distance from a landmark or a photograph",
+    "Technique: shave, punch or incision",
+    "Lesion size before the biopsy",
+    "Punch size and depth reached",
+    "Suspected diagnosis for the pathologist",
+    "Blood thinner use",
+    "Who will give the result, and by when"
+   ],
+   "basis": "CMS Medicare volume 2024; Medicare contractor and AAFP guidance on lesion size and site; BAD skin surgery audit; judgment on layout"
+  },
+  {
+   "id": "dermatology.new_patient_visit",
+   "name": "New dermatology patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen for the first time in the practice, referred or not, for a rash, a lesion, acne, hair or nail trouble or a first skin check.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The main skin concern, and who referred the patient."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Where it is, when it started, how it changed, symptoms, triggers and treatments tried with their effect."
+    },
+    {
+     "title": "Past medical and skin history",
+     "as": "text",
+     "holds": "Skin cancers, atypical moles, eczema, immune suppression, implanted devices and other illnesses."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with blood thinners and immune-suppressing drugs included."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex, adhesive and anesthetic allergies with the reaction, as said."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family melanoma or skin disease, sun and tanning history, work, tobacco and pregnancy status when relevant."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The symptoms asked about and the answers the doctor gives."
+    },
+    {
+     "title": "Skin examination",
+     "as": "text",
+     "holds": "Skin type, the areas examined and those not examined, and the form, color and spread of the findings."
+    },
+    {
+     "title": "Lesions of concern",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Size",
+      "Description",
+      "Impression",
+      "Action"
+     ],
+     "holds": "One row for each lesion the doctor singles out."
+    },
+    {
+     "title": "Tests and results",
+     "as": "text",
+     "holds": "Tests done in the office and outside results reviewed."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each diagnosis or differential, with treatment, tests, procedures and teaching."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what to watch for."
+    }
+   ],
+   "ask": [
+    "Treatments already tried, for how long and with what result",
+    "Personal and family history of melanoma",
+    "Which body areas were examined and which were declined",
+    "Site, side and size of each lesion of concern",
+    "Pregnancy status before a drug that can harm a pregnancy",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS Medicare volume 2024; NAMCS dermatology visit reasons 2007-2018; common US new-patient visit layout; judgment on order"
+  },
+  {
+   "id": "dermatology.mohs_surgery",
+   "name": "Mohs surgery operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Skin cancer is removed in stages and the same surgeon reads the frozen margins under the microscope before the wound is repaired.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The tumor and subtype, site and side, and the biopsy that proved it with its date."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The tumor as found at surgery, with site and side."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and staff",
+     "as": "text",
+     "holds": "The Mohs surgeon who also read the slides, assistants and laboratory staff."
+    },
+    {
+     "title": "Indication for Mohs surgery",
+     "as": "text",
+     "holds": "Why Mohs was chosen: site, size, subtype, recurrence, borders or immune status."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion, and the check of patient, procedure and site, as the doctor describes them."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "Anesthetic and amount, skin preparation, and how the site was confirmed."
+    },
+    {
+     "title": "Tumor and defect size",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Length",
+      "Width",
+      "Depth"
+     ],
+     "holds": "The tumor before surgery and the defect after the last stage."
+    },
+    {
+     "title": "Mohs stages",
+     "as": "table",
+     "columns": [
+      "Stage",
+      "Tissue blocks",
+      "Tumor at margin",
+      "Histology and depth"
+     ],
+     "holds": "One row for each stage, with what the surgeon saw on the slides."
+    },
+    {
+     "title": "Technique and mapping",
+     "as": "text",
+     "holds": "How each layer was taken, oriented, inked, mapped, frozen and stained, and how bleeding was stopped."
+    },
+    {
+     "title": "Repair",
+     "as": "text",
+     "holds": "How the wound was managed: healing on its own, linear closure, flap or graft, with its final size, layers and sutures, or who will repair it."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Wound care, pain relief, activity, medicines, suture removal and skin cancer checks."
+    }
+   ],
+   "ask": [
+    "Number of tissue blocks in each stage",
+    "Tumor size before surgery and final defect size",
+    "Why Mohs was needed rather than a standard excision",
+    "Tumor pattern and depth seen in the first stage",
+    "That the surgeon also read the slides",
+    "Final repair length or area, and layers closed",
+    "Nerve invasion",
+    "Blood thinner or implanted cardiac device"
+   ],
+   "basis": "Noridian Mohs checklist; AAD frozen section position statement; BSDS UK Mohs minimum dataset; CMS Medicare volume 2024"
+  },
+  {
+   "id": "dermatology.skin_excision",
+   "name": "Skin lesion excision report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A whole benign or malignant lesion is cut out with a measured margin and closed, and the margins are read later by a pathologist, not by the surgeon.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The lesion, site and side, and any earlier biopsy with its date."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure, or that pathology is awaited if said."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, one at a time, with side and site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon and anyone who assisted."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the lesion is removed: cancer, atypia, growth, pain, bleeding or infection."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion, and the check of patient, procedure and site, as the doctor describes them."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "Anesthetic and amount, and skin preparation."
+    },
+    {
+     "title": "Lesions excised",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Lesion size",
+      "Margin",
+      "Excised diameter",
+      "Closure type",
+      "Closure length"
+     ],
+     "holds": "One row for each lesion, measured before the cut."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Shape and direction of the cut, depth reached, undermining, how bleeding was stopped, and sutures by layer."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What the surgeon saw during removal, such as a capsule or deep extension."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Each specimen, its marking or orientation and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss the surgeon states."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Wound care, activity limits, suture removal date, and how the result will be given."
+    }
+   ],
+   "ask": [
+    "Lesion size measured before the cut",
+    "Narrowest margin taken",
+    "Final length of the closure",
+    "Layers closed, and the extent of undermining",
+    "How the specimen was oriented",
+    "Why a benign lesion was removed",
+    "Suture removal date"
+   ],
+   "basis": "Joint Commission operative report elements; Medicare lesion removal policy; AAFP excision guidance; BAD and RCPath skin cancer excision audit"
+  },
+  {
+   "id": "dermatology.curettage_destruction",
+   "name": "Skin cancer curettage and destruction note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A small skin cancer is scraped out and the base burned, frozen or otherwise destroyed. It is not cut out with margins and closed.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "The skin cancer and subtype, the biopsy that proved it with its date, and why this treatment was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion, and the check of patient, procedure and site, as the doctor describes them."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "Anesthetic and amount, and skin preparation."
+    },
+    {
+     "title": "Lesions treated",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Diagnosis",
+      "Lesion size",
+      "Final defect size",
+      "Cycles"
+     ],
+     "holds": "One row for each cancer treated."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The curette and the destruction method, the margin treated, the depth reached and how bleeding was stopped."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Any tissue sent, and where."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and how it was handled, or the doctor's statement about complications."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "text",
+     "holds": "Wound care, expected healing and scar, and when the site is checked again."
+    }
+   ],
+   "ask": [
+    "Final size of the treated area",
+    "Number of cycles",
+    "Biopsy result and date",
+    "Why this method was chosen over excision",
+    "Site and side",
+    "Implanted cardiac device when electrical current is used"
+   ],
+   "basis": "CMS Medicare national and dermatology volume 2024; Medicare contractor guidance on malignant lesion destruction; judgment on layout and order"
+  },
+  {
+   "id": "dermatology.intralesional_injection",
+   "name": "Intralesional injection note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Medicine such as a steroid is injected straight into skin lesions, for example a keloid, a cyst, a psoriasis plaque or alopecia areata.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "The condition injected, symptoms and earlier treatments with their effect."
+    },
+    {
+     "title": "Response since last treatment",
+     "as": "text",
+     "holds": "Change in the lesions since the last session, and the session number."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The risks discussed, such as thinning or color change, and the patient's agreement."
+    },
+    {
+     "title": "Medicine",
+     "as": "table",
+     "columns": [
+      "Medicine",
+      "Strength",
+      "Total volume",
+      "Lot number",
+      "Expiration date"
+     ],
+     "holds": "Each medicine and diluent used."
+    },
+    {
+     "title": "Sites injected",
+     "as": "table",
+     "columns": [
+      "Site and side",
+      "Lesion",
+      "Number of lesions",
+      "Volume"
+     ],
+     "holds": "One row for each body site."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Skin preparation, needle, depth and injection method."
+    },
+    {
+     "title": "Tolerance and complications",
+     "as": "text",
+     "holds": "How the patient tolerated the injections and any complication, as said."
+    },
+    {
+     "title": "Aftercare and next treatment",
+     "as": "text",
+     "holds": "What to watch for and when the next session is due."
+    }
+   ],
+   "ask": [
+    "Number of lesions injected",
+    "Medicine strength after dilution",
+    "Total volume given and any amount discarded",
+    "Site and side",
+    "Response to the last session"
+   ],
+   "basis": "CMS Medicare national and dermatology volume 2024; common US procedure note layout; place in the ten is a judgment"
+  },
+  {
+   "id": "dermatology.phototherapy_schedule",
+   "name": "Phototherapy treatment schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A course of ultraviolet light treatment is planned or its sessions are logged, with the dose for each date.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "The condition treated, its extent, and earlier treatments."
+    },
+    {
+     "title": "Treatment order",
+     "as": "text",
+     "holds": "The kind of light, body areas, starting dose and how it was chosen, planned rise in dose, sessions a week and planned number."
+    },
+    {
+     "title": "Safety review",
+     "as": "text",
+     "holds": "Skin type, light-sensitizing medicines, skin cancer history, light sensitivity, and eye and genital protection."
+    },
+    {
+     "title": "Treatment sessions",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Session",
+      "Dose",
+      "Cumulative dose",
+      "Area treated",
+      "Skin response",
+      "Change or reason held"
+     ],
+     "holds": "One row for each session, in date order."
+    },
+    {
+     "title": "Response to treatment",
+     "as": "text",
+     "holds": "Change in extent and symptoms compared with the start."
+    },
+    {
+     "title": "Missed sessions and dose changes",
+     "as": "text",
+     "holds": "What to do after missed sessions, redness or a new medicine, as ordered."
+    },
+    {
+     "title": "Next review",
+     "as": "text",
+     "holds": "When the doctor reviews the course, and the plan for finishing or maintenance."
+    }
+   ],
+   "ask": [
+    "Skin type or the result of a minimal redness dose test",
+    "Redness after the last session",
+    "Cumulative dose and lifetime number of sessions",
+    "New light-sensitizing medicines",
+    "Eye and genital protection",
+    "Reason for any held session",
+    "Date of the next doctor review"
+   ],
+   "basis": "BAD and BPG narrowband UVB guideline 2022; AAD psoriasis phototherapy guideline; DermNet phototherapy record advice; CMS Medicare volume 2024"
+  }
+ ]
+}

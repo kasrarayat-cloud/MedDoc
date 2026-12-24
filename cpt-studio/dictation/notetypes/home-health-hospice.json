@@ -1,0 +1,1038 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "home-health-hospice",
+ "name": "Home health and hospice",
+ "types": [
+  {
+   "id": "home-health-hospice.home_follow_up_visit",
+   "name": "Home follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A doctor or nurse practitioner sees an established patient at home or in assisted living for ongoing problems or a new complaint.",
+   "sections": [
+    {
+     "title": "Place and reason for visit",
+     "as": "text",
+     "holds": "Where the visit took place, who was present, and the problems followed or the new concern."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "For each problem: symptoms, treatment taken, home readings, falls, intake, and emergency, hospital or agency care since the last visit."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, oxygen, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Home and caregiver",
+     "as": "text",
+     "holds": "Who lives with and helps the patient, safety and falls, equipment, food, medicines at home, and caregiver strain."
+    },
+    {
+     "title": "Function",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Help needed"
+     ],
+     "holds": "Walking, transfers, bathing, dressing, eating, toilet and medicines, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Wounds",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Size",
+      "Stage or type",
+      "Appearance",
+      "Care"
+     ],
+     "holds": "Each wound or pressure injury seen, one per row."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory result, image or outside record reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Medicine changes, tests at home, equipment, home health or hospice, referrals, caregiver advice and next visit. What is planned stays planned."
+    },
+    {
+     "title": "Care goals",
+     "as": "text",
+     "holds": "Goals, resuscitation status and decision maker, if discussed."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Where the patient was seen: home or assisted living",
+    "The status of each problem: better, same or worse",
+    "Falls since the last visit",
+    "Medicines as actually taken, checked in the home",
+    "Who helps the patient and how they cope",
+    "Orders given to the home health agency",
+    "When the patient will be seen again",
+    "Total time that day, if billed by time"
+   ],
+   "basis": "Medicare home visit studies (JABFM 2012; 2013 claims); AMA E/M guidelines 2023; PRSB (UK) record standards"
+  },
+  {
+   "id": "home-health-hospice.home_health_plan_of_care",
+   "name": "Home health certification and plan of care",
+   "kind": "report",
+   "coded": true,
+   "when": "The doctor certifies or recertifies that a patient needs home health nursing or therapy and sets the orders for the period.",
+   "sections": [
+    {
+     "title": "Certification period",
+     "as": "text",
+     "holds": "First certification or renewal, start of care date and period dates, the agency, and the clinician who will follow the plan of care, as said."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "The main reason for home health and each other diagnosis that affects care, in order."
+    },
+    {
+     "title": "Face-to-face encounter",
+     "as": "text",
+     "holds": "The date, who saw the patient, and that it was for the main reason for home care, as said."
+    },
+    {
+     "title": "Homebound status",
+     "as": "text",
+     "holds": "Why leaving home needs help, a device or is medically unwise, the effort it takes, and how often and why the patient goes out, as said."
+    },
+    {
+     "title": "Need for skilled care",
+     "as": "text",
+     "holds": "Why the skills of a nurse or therapist are needed for this patient, in clinical terms."
+    },
+    {
+     "title": "Visit orders",
+     "as": "table",
+     "columns": [
+      "Service",
+      "How often",
+      "For how long",
+      "What is to be done"
+     ],
+     "holds": "Orders for each discipline, one per row, exactly as given."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, oxygen, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Mental, social and functional status",
+     "as": "text",
+     "holds": "Thinking, mood, support, functional limits, activities allowed and safety measures."
+    },
+    {
+     "title": "Treatments, supplies and equipment",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Instructions"
+     ],
+     "holds": "Wound care, catheter, oxygen, diet, supplies and equipment ordered."
+    },
+    {
+     "title": "Risk of hospital return",
+     "as": "text",
+     "holds": "Risk of an emergency visit or readmission, and what is done about it."
+    },
+    {
+     "title": "Goals",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "How measured",
+      "By when"
+     ],
+     "holds": "Each goal agreed with the patient, one per row."
+    },
+    {
+     "title": "Prognosis and rehabilitation potential",
+     "as": "text",
+     "holds": "The expected course and the potential to regain function, as said."
+    },
+    {
+     "title": "Advance directives",
+     "as": "text",
+     "holds": "Directives and resuscitation status, as said."
+    },
+    {
+     "title": "Progress since the last period",
+     "as": "text",
+     "holds": "For a renewal only: progress toward goals, why care must continue, and how much longer it is expected."
+    },
+    {
+     "title": "Teaching and discharge plan",
+     "as": "text",
+     "holds": "Teaching for the patient and caregiver, and the plan for ending services."
+    }
+   ],
+   "ask": [
+    "Date of the face-to-face encounter and who did it",
+    "Why the patient cannot easily leave home",
+    "Why a nurse or therapist is needed, not only which one",
+    "How often and how long for each service",
+    "Measurable goals",
+    "For a renewal: how much longer services are needed",
+    "Who will follow the plan of care",
+    "Allergies and resuscitation status"
+   ],
+   "basis": "42 CFR 424.22, 409.43 and 484.60(a)(2); CMS Home Health compliance tips; MedPAC March 2026"
+  },
+  {
+   "id": "home-health-hospice.hospice_plan_of_care_review",
+   "name": "Hospice plan of care review",
+   "kind": "report",
+   "coded": false,
+   "when": "The hospice team meets to review a patient already on hospice and updates the plan of care.",
+   "sections": [
+    {
+     "title": "Meeting and period",
+     "as": "text",
+     "holds": "Date of the meeting, benefit period, and level of care, as said."
+    },
+    {
+     "title": "Team present",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Role"
+     ],
+     "holds": "Physician, nurse, social worker, chaplain or counselor and others taking part, as said."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "text",
+     "holds": "The terminal diagnosis, related conditions, and conditions the hospice holds unrelated, as said."
+    },
+    {
+     "title": "Changes since the last review",
+     "as": "text",
+     "holds": "New symptoms, falls, infections, visits, decline or stability, and events in the family."
+    },
+    {
+     "title": "Symptoms",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Severity",
+      "What helps or worsens it",
+      "Treatment now"
+     ],
+     "holds": "Pain, breathlessness, nausea, constipation, anxiety, confusion, sleep and others, one per row."
+    },
+    {
+     "title": "Function and decline",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Now",
+      "Before",
+      "Date of earlier value"
+     ],
+     "holds": "Performance or disease stage scale, help needed with daily activities, weight, arm size, intake and falls, as said."
+    },
+    {
+     "title": "Medicine changes",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "Reason"
+     ],
+     "holds": "Each medicine started, changed or stopped since the last review or at this meeting."
+    },
+    {
+     "title": "Emotional, social and spiritual needs",
+     "as": "text",
+     "holds": "Needs of the patient and family, and what each discipline is doing."
+    },
+    {
+     "title": "Goals and progress",
+     "as": "table",
+     "columns": [
+      "Problem",
+      "Goal",
+      "Progress",
+      "Action"
+     ],
+     "holds": "Each problem in the plan with its goal, one per row."
+    },
+    {
+     "title": "Services and visits",
+     "as": "table",
+     "columns": [
+      "Service",
+      "How often",
+      "Change"
+     ],
+     "holds": "Nurse, aide, social work, chaplain, volunteer, equipment and supplies."
+    },
+    {
+     "title": "Continued eligibility",
+     "as": "text",
+     "holds": "Findings that support or question the prognosis, as the doctor said."
+    },
+    {
+     "title": "Patient and family agreement",
+     "as": "text",
+     "holds": "Their understanding of, part in and agreement with the plan, as said."
+    },
+    {
+     "title": "Orders and next review",
+     "as": "list",
+     "holds": "Orders given, tasks by person, and the date of the next review."
+    }
+   ],
+   "ask": [
+    "Progress toward each goal",
+    "Change in function or weight since the last review",
+    "Pain and symptom control now",
+    "Visit frequency for each discipline",
+    "Medicines started, changed or stopped",
+    "That the patient or family agrees with the plan",
+    "Date of the next review"
+   ],
+   "basis": "42 CFR 418.56(c)-(d) and 418.54; CMS hospice plan of care fact sheet (MLN9895410); PRSB (UK) palliative and end of life care standard"
+  },
+  {
+   "id": "home-health-hospice.home_health_face_to_face",
+   "name": "Home health face-to-face encounter note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A visit documents why the patient needs home health services: the clinical reason, homebound status and skilled need; not the plan itself.",
+   "sections": [
+    {
+     "title": "Encounter",
+     "as": "text",
+     "holds": "Date, place or video, who saw the patient, and planned or actual start of home care."
+    },
+    {
+     "title": "Reason for home health",
+     "as": "text",
+     "holds": "The main condition for which home care is needed, and the recent illness, surgery or decline behind it."
+    },
+    {
+     "title": "History",
+     "as": "text",
+     "holds": "Course of the condition, hospital or facility stay, treatment and symptoms now."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, oxygen, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Findings that show the need: strength, gait, breathing, wound, thinking and others, as said."
+    },
+    {
+     "title": "Function",
+     "as": "table",
+     "columns": [
+      "Activity",
+      "Help or device needed"
+     ],
+     "holds": "Walking, transfers, stairs, bathing, dressing and others, as said."
+    },
+    {
+     "title": "Homebound status",
+     "as": "text",
+     "holds": "Why leaving home needs help, a device or is medically unwise, the effort it takes, and how often and why the patient goes out, as said."
+    },
+    {
+     "title": "Services needed",
+     "as": "table",
+     "columns": [
+      "Service",
+      "Why it is needed",
+      "How often",
+      "For how long"
+     ],
+     "holds": "Nursing, physical, occupational or speech therapy, aide or social work, with the need for each in this patient."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Home health orders, tests, medicines, equipment, and follow-up."
+    },
+    {
+     "title": "Clinician following home care",
+     "as": "text",
+     "holds": "Who will sign and follow the plan of care, as said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Date of the encounter",
+    "That the visit was for the main reason for home care",
+    "Why leaving home takes great effort",
+    "The device or help needed to leave home",
+    "What the nurse or therapist will do that needs their skill",
+    "Who will follow the plan of care"
+   ],
+   "basis": "42 CFR 424.22(a)(1)(v); CMS home health compliance tips and draft encounter template; OIG 2014 home health report"
+  },
+  {
+   "id": "home-health-hospice.home_new_patient_visit",
+   "name": "New patient home visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A doctor or nurse practitioner sees a patient at home or in assisted living for the first time and takes over or starts care.",
+   "sections": [
+    {
+     "title": "Place and reason for visit",
+     "as": "text",
+     "holds": "Where the visit took place, who was present, who referred, and why care is given at home."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The active problems in order, recent hospital or facility stays, and symptoms now."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Conditions, operations and past care, as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, oxygen, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family history that matters, former work, tobacco, alcohol, and support."
+    },
+    {
+     "title": "Home and caregiver",
+     "as": "text",
+     "holds": "Who lives with and helps the patient, safety and falls, equipment, food, medicines at home, and caregiver strain."
+    },
+    {
+     "title": "Function and safety",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Finding"
+     ],
+     "holds": "Daily activities, walking, falls, vision, hearing, memory, mood, continence and nutrition, as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory result, image or outside record reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Medicines, tests, equipment, home health, community help, referrals, vaccines and next visit."
+    },
+    {
+     "title": "Care goals",
+     "as": "text",
+     "holds": "What matters to the patient, directives, resuscitation status and decision maker, as said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Where the patient was seen: home or assisted living",
+    "Medicines as found in the home",
+    "Falls and memory concerns",
+    "Who helps the patient, with contact role",
+    "Resuscitation status and decision maker",
+    "Other doctors and agencies involved",
+    "When the patient will be seen again",
+    "Total time that day, if billed by time"
+   ],
+   "basis": "Medicare home visit studies (JABFM 2012; 2013 claims); AMA E/M guidelines 2023; PRSB (UK) record standards"
+  },
+  {
+   "id": "home-health-hospice.hospice_visit",
+   "name": "Hospice physician visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A doctor or nurse practitioner sees a hospice patient, at admission or later, to assess and treat symptoms; not a recertification encounter.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Admission, symptom crisis, decline or follow-up, who asked, place of care and who was present."
+    },
+    {
+     "title": "Terminal illness",
+     "as": "text",
+     "holds": "The terminal diagnosis, its course and earlier treatment, related and unrelated conditions, as said."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What changed, intake, sleep, bowel and bladder, falls, and how patient and family are coping."
+    },
+    {
+     "title": "Symptoms",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Severity",
+      "What helps or worsens it",
+      "Treatment now"
+     ],
+     "holds": "Pain, breathlessness, nausea, constipation, anxiety, confusion, sleep and others, one per row."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, oxygen, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Function and decline",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Now",
+      "Before",
+      "Date of earlier value"
+     ],
+     "holds": "Performance or disease stage scale, help needed with daily activities, weight, arm size, intake and falls, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Comfort, alertness, breathing, mouth, skin, belly, limbs and other findings, as said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Medicine changes with dose, other comfort measures, equipment, level of care, team tasks and next visit."
+    },
+    {
+     "title": "Prognosis",
+     "as": "text",
+     "holds": "The doctor's estimate and the reasons, only as said."
+    },
+    {
+     "title": "Care goals",
+     "as": "text",
+     "holds": "Goals, resuscitation status, preferred place of care and decision maker, as said."
+    },
+    {
+     "title": "Talk with family and team",
+     "as": "text",
+     "holds": "Who was spoken to and what was agreed."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Severity of pain and other symptoms",
+    "Performance scale and change since the last visit",
+    "Medicine changes, with dose and reason",
+    "A bowel plan, when opioids are used",
+    "Whether the problem is related to the terminal illness",
+    "Level of hospice care",
+    "Resuscitation status",
+    "Total time, if billed by time"
+   ],
+   "basis": "Medicare Benefit Policy Manual ch. 9; 42 CFR 418.54; PRSB (UK) palliative and end of life care standard; NICE QS13; AMA E/M guidelines 2023"
+  },
+  {
+   "id": "home-health-hospice.hospice_certification",
+   "name": "Hospice certification of terminal illness",
+   "kind": "report",
+   "coded": false,
+   "when": "The physician certifies or recertifies hospice eligibility and tells in a short narrative why the expected life span is limited.",
+   "sections": [
+    {
+     "title": "Benefit period",
+     "as": "text",
+     "holds": "First certification or renewal, which period, and its start and end dates, as said."
+    },
+    {
+     "title": "Terminal diagnosis",
+     "as": "text",
+     "holds": "The main terminal illness."
+    },
+    {
+     "title": "Other conditions",
+     "as": "table",
+     "columns": [
+      "Condition",
+      "Related to terminal illness"
+     ],
+     "holds": "Each other condition, and whether the physician holds it related or unrelated, as said."
+    },
+    {
+     "title": "Prognosis statement",
+     "as": "text",
+     "holds": "The physician's statement of life expectancy if the illness runs its usual course, only as said."
+    },
+    {
+     "title": "Function and decline",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Now",
+      "Before",
+      "Date of earlier value"
+     ],
+     "holds": "Performance or disease stage scale, help needed with daily activities, weight, arm size, intake and falls, as said."
+    },
+    {
+     "title": "Supporting results",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Laboratory, imaging or other records that support the prognosis."
+    },
+    {
+     "title": "Face-to-face findings",
+     "as": "text",
+     "holds": "For a period that needs the encounter: its date, who did it, and why its findings support the prognosis, as said."
+    },
+    {
+     "title": "Physician narrative",
+     "as": "text",
+     "holds": "This patient's own findings that support the prognosis: disease course, symptoms, weight, intake, function, infections and hospital stays."
+    },
+    {
+     "title": "Source of the narrative",
+     "as": "text",
+     "holds": "That the physician composed it, and from a record review, an examination or both, as said."
+    }
+   ],
+   "ask": [
+    "Start and end dates of the benefit period",
+    "The statement on life expectancy",
+    "Findings particular to this patient, with dates",
+    "Change in weight, intake or function over time",
+    "Which conditions are related and which are not",
+    "Face-to-face date and findings, when that period needs them",
+    "Whether the narrative is from record review or examination"
+   ],
+   "basis": "42 CFR 418.22(b), as amended in FY 2026 and FY 2027 rules; 42 CFR 418.24 and 418.25; Medicare Benefit Policy Manual ch. 9"
+  },
+  {
+   "id": "home-health-hospice.hospice_recertification_encounter",
+   "name": "Hospice recertification face-to-face encounter",
+   "kind": "visit",
+   "coded": false,
+   "when": "A hospice doctor or nurse practitioner sees a patient before a later benefit period to gather findings on continued eligibility.",
+   "sections": [
+    {
+     "title": "Encounter",
+     "as": "text",
+     "holds": "Date, place or video, who performed it and his or her role, and the benefit period it is for."
+    },
+    {
+     "title": "Terminal diagnosis",
+     "as": "text",
+     "holds": "The terminal illness and related conditions, as said."
+    },
+    {
+     "title": "Course since the last certification",
+     "as": "text",
+     "holds": "Decline, plateau or improvement, infections, falls, hospital care, intake and symptoms."
+    },
+    {
+     "title": "Function and decline",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Now",
+      "Before",
+      "Date of earlier value"
+     ],
+     "holds": "Performance or disease stage scale, help needed with daily activities, weight, arm size, intake and falls, as said."
+    },
+    {
+     "title": "Symptoms",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Severity",
+      "What helps or worsens it",
+      "Treatment now"
+     ],
+     "holds": "Pain, breathlessness, nausea, constipation, anxiety, confusion, sleep and others, one per row."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Findings now, including alertness, muscle loss, breathing, swelling and skin, as said."
+    },
+    {
+     "title": "Wounds",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Size",
+      "Stage or type",
+      "Change"
+     ],
+     "holds": "Each wound or pressure injury seen, one per row."
+    },
+    {
+     "title": "Findings that bear on prognosis",
+     "as": "text",
+     "holds": "The findings that support or do not support continued eligibility, in the words of the clinician."
+    },
+    {
+     "title": "Statement of encounter",
+     "as": "text",
+     "holds": "That the clinician saw the patient in person or by video on the date given, as said."
+    },
+    {
+     "title": "Findings given to the certifying physician",
+     "as": "text",
+     "holds": "Who received the findings and when, if another physician certifies."
+    }
+   ],
+   "ask": [
+    "Date of the encounter",
+    "In person or by video",
+    "Which benefit period it is for",
+    "Performance scale now and at the last certification",
+    "Weight or arm size now and before",
+    "That findings were given to the certifying physician",
+    "Any separate symptom care given at the same visit"
+   ],
+   "basis": "42 CFR 418.22(a)(4) and (b)(4), as amended through the FY 2027 hospice rule; Medicare Benefit Policy Manual ch. 9"
+  },
+  {
+   "id": "home-health-hospice.goals_of_care",
+   "name": "Goals of care conversation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A planned talk with the patient or decision maker about wishes, treatment limits, resuscitation or choosing hospice is the main purpose.",
+   "sections": [
+    {
+     "title": "People present",
+     "as": "text",
+     "holds": "Who took part and their relation to the patient, place, and that taking part was voluntary, as said."
+    },
+    {
+     "title": "Decision-making ability",
+     "as": "text",
+     "holds": "The patient's ability to take part and decide, as assessed, and who decides if the patient cannot."
+    },
+    {
+     "title": "Understanding of the illness",
+     "as": "text",
+     "holds": "What the patient and family understand, and what they want to know."
+    },
+    {
+     "title": "Information shared",
+     "as": "text",
+     "holds": "The illness, expected course and choices explained, as said."
+    },
+    {
+     "title": "What matters most",
+     "as": "text",
+     "holds": "Hopes, fears, values, and what the patient would or would not accept."
+    },
+    {
+     "title": "Treatment preferences",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Preference"
+     ],
+     "holds": "Resuscitation, breathing machine, hospital, artificial feeding, antibiotics and others, only those discussed."
+    },
+    {
+     "title": "Preferred place of care",
+     "as": "text",
+     "holds": "Where the patient wishes to be cared for and to die, if discussed."
+    },
+    {
+     "title": "Documents",
+     "as": "table",
+     "columns": [
+      "Document",
+      "Status",
+      "Date"
+     ],
+     "holds": "Living will, health care proxy, and orders such as DNR or POLST: reviewed, completed or changed."
+    },
+    {
+     "title": "Recommendation and decisions",
+     "as": "text",
+     "holds": "The clinician's recommendation and what was decided."
+    },
+    {
+     "title": "Next steps",
+     "as": "list",
+     "holds": "Orders, documents to file or send, referrals, who will be told, and when to talk again."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Start and stop or total minutes of the conversation, as said."
+    }
+   ],
+   "ask": [
+    "Who was present and who decides",
+    "That the talk was voluntary",
+    "Resuscitation status decided",
+    "Forms completed or changed",
+    "Name and role of the health care proxy",
+    "Minutes spent, with start and stop times",
+    "Who will receive a copy"
+   ],
+   "basis": "CMS advance care planning fact sheet (MLN909289); PRSB (UK) palliative and end of life care standard; NICE QS13; Australian goals of care guidance"
+  },
+  {
+   "id": "home-health-hospice.comfort_medicine_schedule",
+   "name": "Hospice comfort medicine schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The doctor sets out regular and as-needed comfort medicines for a home hospice patient and caregiver.",
+   "sections": [
+    {
+     "title": "Regular medicines",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Times",
+      "For what"
+     ],
+     "holds": "Each medicine given by the clock, exactly as ordered, one per row."
+    },
+    {
+     "title": "As-needed medicines",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Medication",
+      "Dose",
+      "Route",
+      "May repeat after",
+      "Most per day"
+     ],
+     "holds": "Each medicine for pain, breathlessness, nausea, agitation, secretions or others, exactly as ordered."
+    },
+    {
+     "title": "Order of use",
+     "as": "text",
+     "holds": "What to try first and next if a symptom is not controlled, as the doctor said."
+    },
+    {
+     "title": "Bowel plan",
+     "as": "text",
+     "holds": "The bowel medicines and what to do if there is no movement, as the doctor said."
+    },
+    {
+     "title": "Medicines stopped",
+     "as": "list",
+     "holds": "Each medicine to stop, with the date and reason if said."
+    },
+    {
+     "title": "Giving and storing medicines",
+     "as": "text",
+     "holds": "What to do if the patient cannot swallow, where medicines are kept, and how to record doses."
+    },
+    {
+     "title": "When to call",
+     "as": "text",
+     "holds": "Signs or number of extra doses after which to call the hospice, and the contact, as said."
+    },
+    {
+     "title": "Next review",
+     "as": "text",
+     "holds": "When the schedule is reviewed and by whom."
+    }
+   ],
+   "ask": [
+    "Dose with its unit for each medicine",
+    "How soon an as-needed dose may repeat",
+    "The most allowed in a day",
+    "What to use if the patient cannot swallow",
+    "A bowel medicine, when opioids are used",
+    "Which old medicines stop today",
+    "When to call the hospice"
+   ],
+   "basis": "42 CFR 418.56(c) and 418.106; NICE NG31 care of dying adults; WHO essential medicines for palliative care"
+  }
+ ]
+}

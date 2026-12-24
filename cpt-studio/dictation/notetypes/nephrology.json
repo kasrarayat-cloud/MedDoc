@@ -1,0 +1,1038 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "nephrology",
+ "name": "Nephrology",
+ "types": [
+  {
+   "id": "nephrology.hospital_progress",
+   "name": "Nephrology hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A later day of a hospital stay: nephrology rounds on a patient already seen, for kidney injury, electrolytes or dialysis needs.",
+   "sections": [
+    {
+     "title": "Reason nephrology is following",
+     "as": "text",
+     "holds": "The kidney problem being followed and the hospital day if stated."
+    },
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "What happened since the last nephrology note: symptoms, procedures, dialysis, contrast, low blood pressure."
+    },
+    {
+     "title": "Vital signs and fluid balance",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Blood pressure",
+      "Pulse",
+      "Weight",
+      "Intake",
+      "Urine output",
+      "Net balance"
+     ],
+     "holds": "Each day's values as stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined today, with temperature and oxygen need if stated, volume status and the dialysis access."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Baseline",
+      "Previous",
+      "Today"
+     ],
+     "holds": "Creatinine, urea nitrogen, potassium, sodium, bicarbonate, calcium, phosphorus, hemoglobin and others stated, by date."
+    },
+    {
+     "title": "Urine studies and imaging",
+     "as": "text",
+     "holds": "Urinalysis, sediment, urine chemistry, kidney imaging and biopsy results that were stated."
+    },
+    {
+     "title": "Kidney-related medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Diuretics, fluids, pressors, binders, immunosuppressants and medicines adjusted for kidney function."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each kidney problem with its cause, its course and what is planned for it."
+    },
+    {
+     "title": "Dialysis plan",
+     "as": "text",
+     "holds": "Whether dialysis is planned, the type, the timing and the reason."
+    },
+    {
+     "title": "Follow-up and communication",
+     "as": "text",
+     "holds": "What to recheck and when, who was told, and outpatient kidney follow-up."
+    }
+   ],
+   "ask": [
+    "The cause and stage of the kidney injury",
+    "Urine output over the last day",
+    "Baseline creatinine",
+    "Whether dialysis is needed today, and why or why not",
+    "Nephrotoxic drugs stopped or doses adjusted",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; CMS evaluation and management guidance; KDIGO acute kidney injury guideline; AoMRC/PRSB record headings"
+  },
+  {
+   "id": "nephrology.ckd_follow_up",
+   "name": "Chronic kidney disease follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning office patient with chronic kidney disease, no dialysis and no kidney transplant: kidney function trend, protein in urine, blood pressure.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Course since the last visit: symptoms, hospital stays, new medicines, diet, blood pressure at home."
+    },
+    {
+     "title": "Kidney history",
+     "as": "list",
+     "holds": "Cause of kidney disease, biopsy, past acute injury, stones, and related conditions such as diabetes and hypertension."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each current medicine as stated, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure with position, pulse, weight and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined today, with volume status and swelling."
+    },
+    {
+     "title": "Kidney function trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Creatinine",
+      "eGFR",
+      "Urine albumin ratio",
+      "Potassium",
+      "Bicarbonate",
+      "Hemoglobin"
+     ],
+     "holds": "One row for each date of results that was stated."
+    },
+    {
+     "title": "Other results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Calcium, phosphorus, parathyroid hormone, vitamin D, iron studies, A1c, lipids and imaging as stated."
+    },
+    {
+     "title": "CKD stage and risk",
+     "as": "text",
+     "holds": "The cause, the GFR category, the albumin category and the risk of progression as the doctor stated them."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its plan: progression, blood pressure, protein in urine, anemia, bone and mineral, acid-base, potassium."
+    },
+    {
+     "title": "Kidney failure planning",
+     "as": "text",
+     "holds": "Education, choice of dialysis or conservative care, access planning and transplant referral when discussed."
+    },
+    {
+     "title": "Patient instructions",
+     "as": "text",
+     "holds": "Diet, fluids, medicines to avoid, sick-day advice and home blood pressure checks as given."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "The CKD stage by both GFR and albumin category",
+    "The cause of the kidney disease",
+    "Urine albumin-to-creatinine ratio and its date",
+    "Home blood pressure readings",
+    "Use of anti-inflammatory pain medicines",
+    "Transplant and dialysis planning, if advanced",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; KDIGO 2024 CKD guideline; NICE NG203 kidney disease guideline; PRSB outpatient letter standard"
+  },
+  {
+   "id": "nephrology.hemodialysis_monthly",
+   "name": "Monthly in-center hemodialysis visit note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient on outpatient hemodialysis at a dialysis unit is reviewed for the month: adequacy, access, dry weight, labs.",
+   "sections": [
+    {
+     "title": "Dialysis summary",
+     "as": "text",
+     "holds": "Cause of kidney failure, dialysis start date, unit, days and shift."
+    },
+    {
+     "title": "Visits this month",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Seen by",
+      "Seen during treatment",
+      "Main issue"
+     ],
+     "holds": "Each face-to-face visit in the billing month."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms, tolerance of treatments, hospital stays, missed sessions and urine still made."
+    },
+    {
+     "title": "Dialysis prescription",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Current",
+      "Change"
+     ],
+     "holds": "Dialyzer, time, days, blood and dialysate flow, bath, heparin, and dry weight."
+    },
+    {
+     "title": "Treatment review",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Weight before",
+      "Weight after",
+      "Blood pressure before",
+      "Blood pressure after",
+      "Fluid removed"
+     ],
+     "holds": "Recent treatments that were stated."
+    },
+    {
+     "title": "Vascular access",
+     "as": "text",
+     "holds": "Type, side and site, how it is working, exam, infection signs, and any procedure or referral."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined at the visit, with heart, lungs and swelling."
+    },
+    {
+     "title": "Monthly laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Current",
+      "Action"
+     ],
+     "holds": "Adequacy, hemoglobin, iron studies, potassium, bicarbonate, calcium, phosphorus, parathyroid hormone and albumin."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Medicines given at dialysis and at home, with changes made."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each area with its plan: adequacy, volume and blood pressure, anemia, bone and mineral, nutrition, access, infection."
+    },
+    {
+     "title": "Transplant and modality",
+     "as": "text",
+     "holds": "Transplant referral or listing status, and home dialysis when discussed."
+    },
+    {
+     "title": "Care coordination",
+     "as": "text",
+     "holds": "Care team review, goals of care, vaccines and social needs as discussed."
+    }
+   ],
+   "ask": [
+    "The date of each face-to-face visit this month and who made it",
+    "Adequacy value and its date",
+    "Whether the dry weight was reached or changed",
+    "Access type, side and any problem",
+    "Transplant status",
+    "Hepatitis B status and vaccines",
+    "Missed or shortened treatments"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; 42 CFR 494.80 patient assessment; Medicare contractor ESRD documentation guidance; KDOQI adequacy and access guidelines"
+  },
+  {
+   "id": "nephrology.hospital_consult",
+   "name": "Nephrology hospital consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first time nephrology sees this patient during a hospital stay, at another doctor's request.",
+   "sections": [
+    {
+     "title": "Requesting doctor and question",
+     "as": "text",
+     "holds": "Who asked, and what they want answered."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The course that led to the kidney problem, with timing, fluid losses, exposures and hospital events."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each past illness, operation and hospital stay that was named."
+    },
+    {
+     "title": "Kidney history",
+     "as": "text",
+     "holds": "Known kidney disease, baseline function, past dialysis, stones, transplant, and kidney disease in relatives."
+    },
+    {
+     "title": "Medications and exposures",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Started or stopped"
+     ],
+     "holds": "Home and hospital medicines, and any contrast or nephrotoxic drug with its date."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, drugs, work, home and support as stated."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given, by system."
+    },
+    {
+     "title": "Vital signs and fluid balance",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Blood pressure",
+      "Pulse",
+      "Weight",
+      "Intake",
+      "Urine output"
+     ],
+     "holds": "Values as stated, by day where given."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined, with volume status, mental status and any dialysis access."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Baseline",
+      "Admission",
+      "Today"
+     ],
+     "holds": "Kidney function, electrolytes, acid-base, blood count and others stated."
+    },
+    {
+     "title": "Urine studies and imaging",
+     "as": "text",
+     "holds": "Urinalysis, sediment seen, urine chemistry, protein, serologies and kidney imaging."
+    },
+    {
+     "title": "Impression",
+     "as": "text",
+     "holds": "The kidney diagnosis, its likely cause and its severity as the doctor judged it."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Each recommendation in order: tests, fluids or diuretics, drug changes, electrolytes, dialysis."
+    },
+    {
+     "title": "Dialysis decision",
+     "as": "text",
+     "holds": "Whether dialysis is indicated now, the reason, and the discussion with the patient or family."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who the recommendations were given to, and when nephrology will see the patient again."
+    }
+   ],
+   "ask": [
+    "Who asked for the consult and the question",
+    "Baseline creatinine and its date",
+    "Urine output",
+    "Contrast, nephrotoxic drugs and low blood pressure before the injury",
+    "Urine sediment findings",
+    "Consent for dialysis, if discussed",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; CMS evaluation and management guidance; KDIGO acute kidney injury guideline; AoMRC/PRSB admission record headings"
+  },
+  {
+   "id": "nephrology.inpatient_dialysis",
+   "name": "Hospital dialysis treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "One dialysis or continuous kidney replacement treatment in hospital, with the doctor evaluating the patient for that treatment.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why dialysis is given today, and whether the kidney failure is acute or chronic."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "Who consented to dialysis and when, if stated."
+    },
+    {
+     "title": "Evaluation before treatment",
+     "as": "text",
+     "holds": "Symptoms, volume status, exam and key results before starting."
+    },
+    {
+     "title": "Access",
+     "as": "text",
+     "holds": "Type, side, site and how it worked."
+    },
+    {
+     "title": "Treatment prescription",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Ordered",
+      "Delivered"
+     ],
+     "holds": "Type of treatment, dialyzer, time, blood and dialysate flow, bath, blood thinner, fluid removal goal, and dose for continuous treatment."
+    },
+    {
+     "title": "Course of treatment",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Blood pressure",
+      "Pulse",
+      "Fluid removed",
+      "Event or change"
+     ],
+     "holds": "Readings and events during treatment, with changes the doctor made."
+    },
+    {
+     "title": "Evaluation during treatment",
+     "as": "text",
+     "holds": "What the doctor found on seeing the patient during treatment, and each repeat evaluation."
+    },
+    {
+     "title": "Medications given",
+     "as": "text",
+     "holds": "Drugs, blood products and albumin given during treatment, with dose."
+    },
+    {
+     "title": "Tolerance and complications",
+     "as": "text",
+     "holds": "How the patient did, any complication and what was done."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Response to treatment, the next treatment, and results to recheck."
+    }
+   ],
+   "ask": [
+    "That the doctor saw the patient during the treatment, and the time",
+    "Whether the patient was evaluated more than once, and why",
+    "The reason for dialysis today",
+    "Access type, side and site",
+    "Net fluid removed",
+    "How the patient tolerated treatment"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; Medicare Claims Processing Manual chapter 8 on inpatient dialysis; KDIGO acute kidney injury guideline"
+  },
+  {
+   "id": "nephrology.new_patient",
+   "name": "New patient nephrology visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first office visit to a nephrologist: raised creatinine, protein or blood in urine, stones, hard-to-control blood pressure.",
+   "sections": [
+    {
+     "title": "Referral and reason for visit",
+     "as": "text",
+     "holds": "Who referred the patient and the question asked."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "How the kidney problem was found, its course, urinary symptoms, swelling and blood pressure history."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each past illness, operation and hospital stay that was named."
+    },
+    {
+     "title": "Kidney risk factors",
+     "as": "text",
+     "holds": "Diabetes, hypertension, heart disease, stones, infections, past kidney injury, pregnancy problems, and drug or toxin exposure."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each medicine, including over-the-counter and herbal products, with any change today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Conditions in relatives that bear on this problem, with the relative."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, drugs, work, home and support as stated."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given, by system."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure in each arm or position given, pulse, weight, height and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined, by body area."
+    },
+    {
+     "title": "Kidney function history",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Creatinine",
+      "eGFR",
+      "Urine protein or albumin",
+      "Urine blood"
+     ],
+     "holds": "Earlier and current results, one row for each date."
+    },
+    {
+     "title": "Other results and imaging",
+     "as": "text",
+     "holds": "Blood tests, serologies, urine microscopy and kidney imaging that were reviewed."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its likely cause, stage where it applies, tests ordered and treatment."
+    },
+    {
+     "title": "Patient education",
+     "as": "text",
+     "holds": "What was explained about the kidney problem, diet and medicines to avoid."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    }
+   ],
+   "ask": [
+    "Who referred the patient and why",
+    "Earlier creatinine values with dates",
+    "Use of anti-inflammatory pain medicines and herbal products",
+    "Kidney disease in relatives",
+    "Urine albumin-to-creatinine ratio",
+    "Kidney imaging, done or ordered",
+    "Total time on the day of the visit, if billing by time"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; CMS evaluation and management guidance; KDIGO 2024 CKD guideline; PRSB outpatient letter standard"
+  },
+  {
+   "id": "nephrology.home_dialysis_monthly",
+   "name": "Monthly home dialysis visit note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient doing peritoneal dialysis or home hemodialysis is seen for the monthly clinic review.",
+   "sections": [
+    {
+     "title": "Dialysis summary",
+     "as": "text",
+     "holds": "Cause of kidney failure, type of home dialysis, start date and helper at home."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms, treatment problems, drain or access problems, infections, hospital stays and missed treatments."
+    },
+    {
+     "title": "Home dialysis prescription",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Current",
+      "Change"
+     ],
+     "holds": "For peritoneal: exchanges, fill volumes, dwell, solution and cycler. For home hemodialysis: days, time, flows and bath."
+    },
+    {
+     "title": "Home records",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Weight",
+      "Blood pressure",
+      "Fluid removed",
+      "Problem"
+     ],
+     "holds": "Readings from the home log that were stated."
+    },
+    {
+     "title": "Access or catheter exam",
+     "as": "text",
+     "holds": "Exit site, tunnel, or fistula, with side and any sign of infection."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined, with volume status."
+    },
+    {
+     "title": "Adequacy and residual function",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Date",
+      "Result"
+     ],
+     "holds": "Weekly clearance, membrane test, urine volume and residual kidney function as stated."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Previous",
+      "Current",
+      "Action"
+     ],
+     "holds": "Hemoglobin, iron studies, potassium, bicarbonate, calcium, phosphorus, parathyroid hormone, albumin and glucose."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each current medicine as stated, with any change made today."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each area with its plan: adequacy, volume and blood pressure, anemia, bone and mineral, nutrition, infection."
+    },
+    {
+     "title": "Training and coordination",
+     "as": "text",
+     "holds": "Retraining, supplies, vaccines, transplant status and goals of care as discussed."
+    }
+   ],
+   "ask": [
+    "The date of the face-to-face visit",
+    "Weekly adequacy value and its date",
+    "Urine still made each day",
+    "Peritonitis or exit-site infection since the last visit",
+    "Missed treatments",
+    "Transplant status",
+    "Who helps at home"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; ISPD 2020 peritoneal dialysis prescription recommendations; 42 CFR 494.80; KDOQI adequacy guideline"
+  },
+  {
+   "id": "nephrology.transplant_follow_up",
+   "name": "Kidney transplant follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning patient with a working kidney transplant: graft function, anti-rejection drug levels, infection checks.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, and who referred the patient if stated."
+    },
+    {
+     "title": "Transplant history",
+     "as": "list",
+     "holds": "Cause of kidney failure, transplant date, donor type, matching and antibody risk, rejection episodes, and past biopsies."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms, fever, urine changes, graft pain, hospital stays and missed medicines."
+    },
+    {
+     "title": "Immunosuppression",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How often",
+      "Last level",
+      "Target",
+      "Change today"
+     ],
+     "holds": "Each anti-rejection drug with its level and target as stated."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Infection prevention, blood pressure, diabetes and other medicines."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy or intolerance named, with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, weight and others stated."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings examined, with the graft site, swelling and skin."
+    },
+    {
+     "title": "Graft function trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Creatinine",
+      "eGFR",
+      "Urine protein",
+      "Drug level"
+     ],
+     "holds": "One row for each date of results that was stated."
+    },
+    {
+     "title": "Virus and antibody monitoring",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "BK virus, CMV, EBV, donor-specific antibody and other surveillance tests."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Graft function, immunosuppression, infection, blood pressure, diabetes, bone and other problems, each with its plan."
+    },
+    {
+     "title": "Prevention",
+     "as": "text",
+     "holds": "Vaccines, skin and cancer screening, and sun protection as discussed."
+    },
+    {
+     "title": "Follow-up and lab schedule",
+     "as": "text",
+     "holds": "When to repeat labs and return, and who shares the care."
+    }
+   ],
+   "ask": [
+    "The transplant date and donor type",
+    "Baseline creatinine of the graft",
+    "Drug level, and whether it was a trough",
+    "Missed doses",
+    "BK virus and CMV results with dates",
+    "Skin checks and cancer screening",
+    "Protein in urine"
+   ],
+   "basis": "KDIGO transplant recipient guideline; 2024 international BK virus consensus; KDIGO 2024 CKD guideline; Medicare data cannot separate these visits"
+  },
+  {
+   "id": "nephrology.dialysis_access_intervention",
+   "name": "Dialysis access angiogram and intervention",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A fistula or graft is imaged with contrast, with or without balloon, stent or clot removal, for a dialysis access problem.",
+   "sections": [
+    {
+     "title": "Preprocedure diagnosis",
+     "as": "text",
+     "holds": "The access problem before the procedure."
+    },
+    {
+     "title": "Postprocedure diagnosis",
+     "as": "text",
+     "holds": "The access problem as found."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and vessel."
+    },
+    {
+     "title": "Operator and assistants",
+     "as": "text",
+     "holds": "Who did the procedure and who helped."
+    },
+    {
+     "title": "Indication and access history",
+     "as": "text",
+     "holds": "Access type, side, creation date, earlier procedures, and the exam or dialysis findings that led here."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent and the safety pause as stated."
+    },
+    {
+     "title": "Sedation and anesthesia",
+     "as": "text",
+     "holds": "Type, drugs with doses, who monitored, and start and stop times."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Puncture sites and direction, imaging guidance, sheaths, wires, vessels imaged, devices used and how bleeding was stopped."
+    },
+    {
+     "title": "Angiogram findings",
+     "as": "text",
+     "holds": "Inflow, junction, body of the access, outflow veins and central veins as seen."
+    },
+    {
+     "title": "Lesions treated",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Narrowing before",
+      "Treatment",
+      "Device size",
+      "Narrowing after"
+     ],
+     "holds": "One row for each lesion treated."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount"
+     ],
+     "holds": "Contrast type and volume, fluoroscopy time and radiation dose."
+    },
+    {
+     "title": "Blood loss and specimens",
+     "as": "text",
+     "holds": "Estimated blood loss, and any specimen."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done."
+    },
+    {
+     "title": "Condition and result",
+     "as": "text",
+     "holds": "Pulse or thrill at the end, patient condition, and whether the access can be used."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Suture removal, next dialysis, surveillance and surgical referral."
+    }
+   ],
+   "ask": [
+    "Access type, side and site",
+    "The dialysis problem that led to the study",
+    "Percent narrowing before and after treatment, for each lesion",
+    "Whether the central veins were imaged",
+    "Sedation start and stop times",
+    "Contrast amount and fluoroscopy time",
+    "Blood loss"
+   ],
+   "basis": "CMS Physician and Other Practitioners 2024 data; Joint Commission operative report elements; SIR dialysis access reporting standards; ACR-SIR practice parameter; KDOQI 2019 access guideline"
+  },
+  {
+   "id": "nephrology.dialysis_prescription_schedule",
+   "name": "Dialysis prescription and treatment schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Orders for ongoing dialysis: days, time, bath, dry weight, drugs with dialysis and lab dates, not a visit or one treatment.",
+   "sections": [
+    {
+     "title": "Diagnosis and type of dialysis",
+     "as": "text",
+     "holds": "Reason for dialysis, type, place and start date of these orders."
+    },
+    {
+     "title": "Treatment schedule",
+     "as": "table",
+     "columns": [
+      "Day",
+      "Time",
+      "Length",
+      "Place"
+     ],
+     "holds": "Each planned treatment or exchange."
+    },
+    {
+     "title": "Dialysis prescription",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Order"
+     ],
+     "holds": "Dialyzer or solution, flows, bath, temperature, volumes, dry weight and fluid removal limits."
+    },
+    {
+     "title": "Access",
+     "as": "text",
+     "holds": "Access to use, side, needle size or catheter care."
+    },
+    {
+     "title": "Medications with dialysis",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Hold or change if"
+     ],
+     "holds": "Blood thinner, anemia drugs, iron, vitamin D and antibiotics ordered with treatment."
+    },
+    {
+     "title": "Laboratory schedule",
+     "as": "table",
+     "columns": [
+      "Test",
+      "How often",
+      "Next due"
+     ],
+     "holds": "Routine blood tests, adequacy and infection screening."
+    },
+    {
+     "title": "Call the doctor for",
+     "as": "list",
+     "holds": "Conditions the doctor named that need a call."
+    }
+   ],
+   "ask": [
+    "Dry weight",
+    "Dialysate potassium and calcium",
+    "Blood thinner dose, or none",
+    "Access to be used and side",
+    "Hepatitis B status",
+    "Start date of the orders"
+   ],
+   "basis": "KDOQI hemodialysis adequacy guideline; ISPD 2020 prescription recommendations; UK Kidney Association haemodialysis guideline; 42 CFR 494.90 plan of care"
+  }
+ ]
+}

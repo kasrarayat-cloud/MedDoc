@@ -1,0 +1,950 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "podiatry",
+ "name": "Podiatry",
+ "types": [
+  {
+   "id": "podiatry.routine_foot_care",
+   "name": "Routine foot care note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Toenails were trimmed or thinned, or corns and calluses pared, in any setting, as the main service; no nail removed, no wound debrided.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Pain, trouble walking, shoe problems, new wounds and changes in health since the last visit."
+    },
+    {
+     "title": "Systemic condition",
+     "as": "text",
+     "holds": "The condition that puts the feet at risk, the doctor treating it and the date last seen."
+    },
+    {
+     "title": "Medications and allergies",
+     "as": "text",
+     "holds": "Medicines that matter for foot care, such as blood thinners, and allergies."
+    },
+    {
+     "title": "Pulses and circulation",
+     "as": "table",
+     "columns": [
+      "Finding",
+      "Right",
+      "Left"
+     ],
+     "holds": "Foot pulses, refill, temperature and other circulation findings by side."
+    },
+    {
+     "title": "Class findings",
+     "as": "text",
+     "holds": "Each finding the doctor names that shows risk, with its foot; the doctor's own class if said."
+    },
+    {
+     "title": "Sensation",
+     "as": "text",
+     "holds": "Results of sensory testing by foot and site."
+    },
+    {
+     "title": "Nails and lesions",
+     "as": "table",
+     "columns": [
+      "Foot",
+      "Toe or site",
+      "Finding",
+      "Treatment"
+     ],
+     "holds": "One row per nail or callus described, with what was done."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "What was trimmed, thinned or pared, by what means, how many, and how the patient tolerated it."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Plan and education",
+     "as": "list",
+     "holds": "Foot care advice, footwear, referrals and the next visit."
+    }
+   ],
+   "ask": [
+    "Name of the doctor treating the systemic disease",
+    "Date last seen by that doctor",
+    "Which toes and how many nails",
+    "Number and site of calluses pared",
+    "Pain, infection or trouble walking from the nails",
+    "Class findings on each foot",
+    "Date of the last foot care"
+   ],
+   "basis": "CMS podiatry compliance tips; Medicare routine foot care coverage policy; CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.follow_up_visit",
+   "name": "Podiatry follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to the podiatry office for a foot or ankle problem or a check after foot surgery, not just routine nail care.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since the last visit, or since an operation with its date and side: pain, function, response to treatment, footwear and any new problem."
+    },
+    {
+     "title": "History updates",
+     "as": "text",
+     "holds": "Changes in medical history, diabetes control, allergies and social history as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Vascular examination",
+     "as": "text",
+     "holds": "Pulses, capillary refill, temperature, color, hair and swelling, by side."
+    },
+    {
+     "title": "Neurologic examination",
+     "as": "text",
+     "holds": "Monofilament, vibration, reflexes and other sensation, by side and site."
+    },
+    {
+     "title": "Skin and nail examination",
+     "as": "text",
+     "holds": "Skin, nails, calluses, web spaces and any wound, by side and toe."
+    },
+    {
+     "title": "Musculoskeletal examination",
+     "as": "text",
+     "holds": "Deformity, motion, strength, tenderness, foot type and gait, by side."
+    },
+    {
+     "title": "Imaging and results reviewed",
+     "as": "text",
+     "holds": "Each study or test reviewed, with date, side and the doctor's own reading."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, medicines, tests, therapy, referrals, equipment, work or activity limits, and what is planned but not yet done."
+    },
+    {
+     "title": "Same-day procedure",
+     "as": "text",
+     "holds": "Any procedure done at this visit, with side and site."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "The side and toe",
+    "Response to treatment since the last visit",
+    "Shoe, orthotic or offloading use",
+    "Who read the X-rays, and when",
+    "Why the visit was separate from a same-day procedure",
+    "Total time, when the visit is chosen by time"
+   ],
+   "basis": "CMS evaluation and management guide MLN006764; AMA E/M guideline; PRSB outpatient letter standard (UK); CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.facility_home_visit",
+   "name": "Nursing facility or home podiatry visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A foot problem is evaluated where the patient lives: nursing facility, assisted living or home; not a visit for nail or callus care alone.",
+   "sections": [
+    {
+     "title": "Place of visit and request",
+     "as": "text",
+     "holds": "Where the patient was seen, who asked for the visit and why."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The foot problem, its course and treatment, and who gave the history."
+    },
+    {
+     "title": "Medical conditions",
+     "as": "text",
+     "holds": "Conditions that affect the feet and the doctor who treats them, with the date last seen."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction, as said."
+    },
+    {
+     "title": "Mobility and mental status",
+     "as": "text",
+     "holds": "Walking, transfers, bed or chair use, and ability to report pain, as said."
+    },
+    {
+     "title": "Vascular examination",
+     "as": "text",
+     "holds": "Pulses, capillary refill, temperature, color, hair and swelling, by side."
+    },
+    {
+     "title": "Neurologic examination",
+     "as": "text",
+     "holds": "Monofilament, vibration, reflexes and other sensation, by side and site."
+    },
+    {
+     "title": "Skin and nail examination",
+     "as": "text",
+     "holds": "Skin, nails, calluses, web spaces and any wound, by side and toe."
+    },
+    {
+     "title": "Musculoskeletal examination",
+     "as": "text",
+     "holds": "Deformity, motion, strength, tenderness, foot type and gait, by side."
+    },
+    {
+     "title": "Pressure areas",
+     "as": "text",
+     "holds": "Heels and other pressure points, with side, stage and size as said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Procedures at this visit",
+     "as": "text",
+     "holds": "Anything done to nails, skin or wounds, with side, site and count."
+    },
+    {
+     "title": "Orders and plan",
+     "as": "list",
+     "holds": "Dressings, offloading, medicines, tests, and instructions for staff or family."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "Who asked for the visit and why",
+    "Where the patient was seen",
+    "Whether the patient walks, transfers or stays in bed",
+    "Name of the attending doctor and date last seen",
+    "Who gave the history",
+    "Orders left with the nursing staff",
+    "The side and toe"
+   ],
+   "basis": "CMS evaluation and management guide MLN006764; CMS podiatry compliance tips; CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.new_patient_visit",
+   "name": "Podiatry new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "First full evaluation of a patient with a foot or ankle complaint in the podiatry office.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, site, side, quality, course, what makes it worse, effect on walking, and treatment tried."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Conditions and operations, with dates and sides as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction, as said."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Family conditions as said."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Work, activity, footwear, tobacco and alcohol as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign said, with its unit, including height, weight and body mass index when given."
+    },
+    {
+     "title": "Vascular examination",
+     "as": "text",
+     "holds": "Pulses, capillary refill, temperature, color, hair and swelling, by side."
+    },
+    {
+     "title": "Neurologic examination",
+     "as": "text",
+     "holds": "Monofilament, vibration, reflexes and other sensation, by side and site."
+    },
+    {
+     "title": "Skin and nail examination",
+     "as": "text",
+     "holds": "Skin, nails, calluses, web spaces and any wound, by side and toe."
+    },
+    {
+     "title": "Musculoskeletal examination",
+     "as": "text",
+     "holds": "Deformity, motion, strength, tenderness, foot type and gait, by side."
+    },
+    {
+     "title": "Imaging and results reviewed",
+     "as": "text",
+     "holds": "Each study or test reviewed, with date, side and the doctor's own reading."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, medicines, tests, therapy, referrals, equipment, work or activity limits, and what is planned but not yet done."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "The side and toe",
+    "How long and what was tried before",
+    "Type of diabetes and latest A1c, if diabetic",
+    "Blood thinners",
+    "Tobacco use",
+    "Usual shoes and work on the feet",
+    "Name of the primary doctor and date last seen",
+    "Total time, when the visit is chosen by time"
+   ],
+   "basis": "CMS evaluation and management guide MLN006764; AMA E/M guideline; PRSB outpatient letter standard (UK); CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.foot_ankle_radiograph",
+   "name": "Foot and ankle X-ray report",
+   "kind": "report",
+   "coded": true,
+   "when": "The podiatrist reads and reports plain X-rays of the foot, ankle, heel or toes as their own written report.",
+   "sections": [
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Foot, ankle, heel or toe, the side, the views and whether weight bearing."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptom, injury, wound or operation that prompted the study."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier studies compared, with dates."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Bones, joints, alignment, soft tissues, fracture, erosion, spur, gas or foreign body, as read."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Angles and distances measured, with units, when given."
+    },
+    {
+     "title": "Hardware",
+     "as": "text",
+     "holds": "Position and state of any implant or fixation, as read."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time, with side."
+    },
+    {
+     "title": "Recommendations",
+     "as": "text",
+     "holds": "Further imaging or action advised, when said."
+    }
+   ],
+   "ask": [
+    "The side",
+    "The number and names of the views",
+    "Whether the films were weight bearing",
+    "The date of the study compared",
+    "The reason for the study"
+   ],
+   "basis": "ACR practice parameter on communication of diagnostic imaging findings; CAR standard (Canada); ACFAS hallux valgus consensus; CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.wound_debridement",
+   "name": "Foot wound debridement note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A foot or ankle ulcer or wound was debrided or cleaned of dead tissue, with its size, depth and dressing.",
+   "sections": [
+    {
+     "title": "Indication and wound history",
+     "as": "text",
+     "holds": "Cause and age of the wound, earlier treatment, and why debridement was needed."
+    },
+    {
+     "title": "Conditions affecting healing",
+     "as": "text",
+     "holds": "Diabetes and its control, circulation, nutrition, tobacco and medicines as said."
+    },
+    {
+     "title": "Pulses and circulation",
+     "as": "table",
+     "columns": [
+      "Finding",
+      "Right",
+      "Left"
+     ],
+     "holds": "Foot pulses, refill, temperature and other circulation findings by side."
+    },
+    {
+     "title": "Wound measurements",
+     "as": "table",
+     "columns": [
+      "Wound and side",
+      "Length",
+      "Width",
+      "Depth",
+      "Tunneling or undermining",
+      "Area"
+     ],
+     "holds": "One row per wound, with units; area only when the doctor says it."
+    },
+    {
+     "title": "Wound description",
+     "as": "text",
+     "holds": "Site, side, base, edges, drainage, odor, exposed tissue, surrounding skin, signs of infection and any named grade."
+    },
+    {
+     "title": "Consent and anesthesia",
+     "as": "text",
+     "holds": "Consent, time-out, and any local anesthetic with drug and dose, or why none was needed."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Instrument, tissue removed, deepest layer removed, area debrided, bleeding control and washout."
+    },
+    {
+     "title": "Wound after debridement",
+     "as": "table",
+     "columns": [
+      "Wound and side",
+      "Length",
+      "Width",
+      "Depth",
+      "Area debrided"
+     ],
+     "holds": "One row per wound, with units, as said."
+    },
+    {
+     "title": "Specimens and cultures",
+     "as": "text",
+     "holds": "Tissue or cultures sent and where."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Dressing and care schedule",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Dressing or product",
+      "How often",
+      "Who does it"
+     ],
+     "holds": "The dressing plan for each wound."
+    },
+    {
+     "title": "Offloading",
+     "as": "text",
+     "holds": "Shoe, boot, cast or other device and the walking limits."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan and follow-up",
+     "as": "list",
+     "holds": "Antibiotics, tests, referrals, goals for healing, warning signs and next visit."
+    }
+   ],
+   "ask": [
+    "Size before and after, with units",
+    "Deepest tissue removed, not only the depth of the wound",
+    "Area debrided",
+    "Instrument used",
+    "Circulation of the foot",
+    "Signs of infection",
+    "Offloading in use",
+    "Progress since the last visit"
+   ],
+   "basis": "Medicare wound debridement coverage policy; IWGDF 2023 classification guideline and SINBAD; CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.foot_injection",
+   "name": "Foot or ankle injection note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Medicine was injected in the foot or ankle: heel or plantar fascia, tendon sheath, joint, bursa or nerve such as a neuroma.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "What was injected, the structure, the site and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Diagnosis, symptoms, treatment tried, and number of and response to earlier injections."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, approach, needle, and the steps in the order said."
+    },
+    {
+     "title": "Image guidance",
+     "as": "text",
+     "holds": "The kind of guidance, needle position and whether images were stored."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Strength",
+      "Dose",
+      "Volume",
+      "Site and side"
+     ],
+     "holds": "One row per drug injected, including any local anesthetic."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Response and condition",
+     "as": "text",
+     "holds": "How the patient tolerated it and any early change in pain."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "text",
+     "holds": "Activity, ice, footwear, warning signs and the next visit."
+    }
+   ],
+   "ask": [
+    "The side and exact site",
+    "Dose and volume of each drug",
+    "Which injection this is and the date of the last one",
+    "Response to the last injection",
+    "Whether guidance was used and images were saved",
+    "Treatment tried before"
+   ],
+   "basis": "AIUM ultrasound-guided procedure parameter; Joint Commission Universal Protocol; CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.nail_procedure",
+   "name": "Ingrown nail procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Part or all of a toenail was removed under local anesthetic, with or without destroying the nail root; not simple trimming.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "What was done, the toe, the foot, the nail border, and part or all of the nail."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis, pain, infection, earlier treatment and any earlier procedure on this toe."
+    },
+    {
+     "title": "Examination of the toe",
+     "as": "text",
+     "holds": "Nail border, swelling, drainage, skin and circulation, as said."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Anesthetic",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Strength",
+      "Volume",
+      "Block and site"
+     ],
+     "holds": "Each local anesthetic given."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Skin preparation, tourniquet, nail removal, treatment of the nail root with agent and time, washout and dressing."
+    },
+    {
+     "title": "Specimens and cultures",
+     "as": "text",
+     "holds": "Nail, tissue or cultures sent and where."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Condition after procedure",
+     "as": "text",
+     "holds": "Circulation of the toe and how the patient tolerated it."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Soaks, dressing changes, medicines, shoes, warning signs and the next visit."
+    }
+   ],
+   "ask": [
+    "Which toe, which foot and which nail border",
+    "Part or all of the nail",
+    "Whether the nail root was treated, and how",
+    "Anesthetic drug and volume",
+    "Date of any earlier procedure on the same toe and border",
+    "Circulation of the toe",
+    "Tourniquet on and off"
+   ],
+   "basis": "Medicare surgical treatment of nails coverage policy; Joint Commission Universal Protocol; CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.diabetic_foot_exam",
+   "name": "Diabetic foot examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "A full yearly or risk-based foot check for a patient with diabetes: sensation, pulses, skin, shape, shoes and risk level.",
+   "sections": [
+    {
+     "title": "Diabetes history",
+     "as": "text",
+     "holds": "Type, duration, treatment, latest A1c with date, and the doctor who treats it."
+    },
+    {
+     "title": "Foot history",
+     "as": "text",
+     "holds": "Earlier ulcer, amputation, Charcot foot, foot surgery or leg artery procedure, with side and date."
+    },
+    {
+     "title": "Symptoms",
+     "as": "text",
+     "holds": "Numbness, burning, leg pain on walking or at rest, and new skin problems."
+    },
+    {
+     "title": "Sensation",
+     "as": "table",
+     "columns": [
+      "Test or site",
+      "Right",
+      "Left"
+     ],
+     "holds": "Monofilament, vibration, reflexes and other tests by site and side."
+    },
+    {
+     "title": "Pulses and circulation",
+     "as": "table",
+     "columns": [
+      "Finding",
+      "Right",
+      "Left"
+     ],
+     "holds": "Foot pulses, refill, temperature and other circulation findings by side."
+    },
+    {
+     "title": "Skin and nails",
+     "as": "text",
+     "holds": "Calluses, cracks, wounds, infection, web spaces and nails, by side and site."
+    },
+    {
+     "title": "Deformity and motion",
+     "as": "text",
+     "holds": "Toe and foot shape, prominent bones, joint motion and gait, by side."
+    },
+    {
+     "title": "Footwear",
+     "as": "text",
+     "holds": "Shoes and insoles worn, fit and wear."
+    },
+    {
+     "title": "Risk level",
+     "as": "text",
+     "holds": "The risk level the doctor gives, by foot, and the scale named."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan and education",
+     "as": "list",
+     "holds": "Self care taught, footwear prescribed, treatment and referrals."
+    },
+    {
+     "title": "Follow-up schedule",
+     "as": "table",
+     "columns": [
+      "Check or visit",
+      "How often",
+      "Next due"
+     ],
+     "holds": "Each planned foot check or referral visit."
+    }
+   ],
+   "ask": [
+    "The risk level",
+    "Earlier ulcer or amputation",
+    "Sites tested with the monofilament",
+    "Kidney failure or dialysis",
+    "Latest A1c and its date",
+    "Doctor treating the diabetes and date last seen",
+    "When the next foot check is due",
+    "Whether the shoes were checked"
+   ],
+   "basis": "IWGDF 2023 prevention guideline; ADA Standards of Care foot examination; NICE NG19 (UK); CMS PSPS 2024 podiatry volume"
+  },
+  {
+   "id": "podiatry.foot_surgery",
+   "name": "Foot and ankle operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An operation on the bones, joints or soft tissue of the foot or ankle, such as bunion, hammertoe, fusion, fracture or toe amputation.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, or the doctor's words that it is the same."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side and site, in the order said."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant, and the part of the operation each one did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, who gave it, and any nerve block or local anesthetic, with drug and volume as said."
+    },
+    {
+     "title": "Hemostasis",
+     "as": "text",
+     "holds": "Tourniquet site, pressure and time, or other means, as said."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms, examination, imaging and the treatment tried before surgery."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Bone, joint, cartilage and soft tissue as seen."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Position, incision, each step on bone and soft tissue, fixation, checks and closure in the order said."
+    },
+    {
+     "title": "Implants",
+     "as": "table",
+     "columns": [
+      "Implant",
+      "Maker",
+      "Size",
+      "Side or site",
+      "Catalog or lot number"
+     ],
+     "holds": "One row per implant, graft or fixation device, with only the details said."
+    },
+    {
+     "title": "Intraoperative imaging",
+     "as": "text",
+     "holds": "Imaging used and what it showed about correction and implant position."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss with its unit, and any blood given."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Weight bearing, shoe or boot, dressing, medicines, blood clot prevention and follow-up."
+    }
+   ],
+   "ask": [
+    "The side and which toe",
+    "Treatment tried before surgery",
+    "Angles measured before surgery",
+    "Number, type and size of implants",
+    "Tourniquet site and time",
+    "What the assistant did",
+    "Weight-bearing status"
+   ],
+   "basis": "Joint Commission operative report elements; 42 CFR 482.51; RCS England operation note standard; ACFAS hallux valgus consensus; CMS PSPS 2024 podiatry volume"
+  }
+ ]
+}

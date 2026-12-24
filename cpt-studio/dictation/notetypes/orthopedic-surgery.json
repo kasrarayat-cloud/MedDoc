@@ -1,0 +1,961 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "orthopedic-surgery",
+ "name": "Orthopedic surgery",
+ "types": [
+  {
+   "id": "orthopedic-surgery.follow_up_visit",
+   "name": "Orthopedic follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to the office about a known or new bone, joint or spine problem; not a check after surgery inside its global period.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since the last visit: pain, function, response to medicines, therapy, injections or bracing, and any new injury."
+    },
+    {
+     "title": "History updates",
+     "as": "text",
+     "holds": "Changes in medical or surgical history, allergies and social history as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign said, with its unit, including height, weight and body mass index when given."
+    },
+    {
+     "title": "Musculoskeletal examination",
+     "as": "text",
+     "holds": "Inspection, palpation, stability, special tests, gait, and nerve and blood supply of the region, by side."
+    },
+    {
+     "title": "Range of motion",
+     "as": "table",
+     "columns": [
+      "Joint and motion",
+      "Right active",
+      "Right passive",
+      "Left active",
+      "Left passive"
+     ],
+     "holds": "Joint motion in degrees by side, when measured."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each strength grade said, by side."
+    },
+    {
+     "title": "Imaging and results reviewed",
+     "as": "text",
+     "holds": "Each study or record reviewed, with date, side and the doctor's own reading."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, medicines, tests, therapy, referrals, equipment, work or activity limits, and what is planned but not yet done."
+    },
+    {
+     "title": "Same-day procedure",
+     "as": "text",
+     "holds": "Any injection, aspiration, cast or splint done at this visit, with side and site."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "The side of each problem",
+    "Response to treatment since the last visit",
+    "Who read the images reviewed, and when they were taken",
+    "Work or activity restrictions",
+    "Total time, when the visit is chosen by time",
+    "For an injection the same day, why the visit was separate from it"
+   ],
+   "basis": "CMS evaluation and management guide MLN006764; AMA E/M guideline; PRSB outpatient letter standard (UK); CMS PSPS 2024 orthopedic volume; NAMCS"
+  },
+  {
+   "id": "orthopedic-surgery.radiograph_report",
+   "name": "Musculoskeletal X-ray report",
+   "kind": "report",
+   "coded": true,
+   "when": "The orthopedist reads and reports plain X-rays of a bone, joint or the spine as their own written report.",
+   "sections": [
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "The body part, side, views and number of views, and whether weight bearing."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptom, injury or operation that prompted the study."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier studies compared, with dates."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Bones, alignment, joint spaces, soft tissues and any fracture with its position and healing, as read."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Right",
+      "Left",
+      "Earlier value"
+     ],
+     "holds": "Angles, distances or joint space measured, with units, when given."
+    },
+    {
+     "title": "Hardware",
+     "as": "text",
+     "holds": "Position and state of any implant or fixation, as read."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, one at a time, with side."
+    },
+    {
+     "title": "Recommendations",
+     "as": "text",
+     "holds": "Further imaging or action advised, when said."
+    }
+   ],
+   "ask": [
+    "The side",
+    "The number and names of the views",
+    "Whether the films were weight bearing",
+    "The date of the study compared",
+    "The reason for the study"
+   ],
+   "basis": "ACR practice parameter on communication of diagnostic imaging findings; CAR standard (Canada); BOA fracture clinic standard; CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.joint_injection",
+   "name": "Joint injection or aspiration note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A needle goes into a joint, bursa or tendon sheath to inject medicine or draw off fluid, with or without ultrasound.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "What was done, the joint, bursa or tendon sheath, and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis, symptoms, treatment tried and response to earlier injections."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, skin preparation, approach, needle, and the steps in the order said."
+    },
+    {
+     "title": "Image guidance",
+     "as": "text",
+     "holds": "The kind of guidance, what was seen, needle position and whether images were stored."
+    },
+    {
+     "title": "Medications injected",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Strength",
+      "Dose",
+      "Volume",
+      "Site and side"
+     ],
+     "holds": "One row per drug injected, including any local anesthetic."
+    },
+    {
+     "title": "Aspirate",
+     "as": "text",
+     "holds": "Volume and look of fluid drawn off and the tests it was sent for."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Response and condition",
+     "as": "text",
+     "holds": "How the patient tolerated it and any early change in pain."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "text",
+     "holds": "Activity advice, warning signs and the next visit or injection."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Dose and volume of each drug",
+    "Whether guidance was used and images were saved",
+    "Volume and look of any fluid drawn off",
+    "Response to the last injection and its date",
+    "Lot number when the payer wants it",
+    "For a hyaluronan series, which injection this is"
+   ],
+   "basis": "AIUM ultrasound-guided procedure parameter; Joint Commission Universal Protocol; Medicare hyaluronan knee policy; CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.new_patient_visit",
+   "name": "Orthopedic new patient visit or consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First visit of a patient new to the practice, or a consultation in the emergency department or hospital, for a bone, joint or spine problem.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The symptom, problem or request that brought the patient in, and who sent the patient if named."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, mechanism, location, side, severity, course, effect on function, and treatment tried with its response."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Conditions and operations, with dates and sides as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Each medicine the doctor names, with its dose, route and how often as said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and the reaction, as said."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Family conditions as said."
+    },
+    {
+     "title": "Social and functional history",
+     "as": "text",
+     "holds": "Work, sport, home setting, tobacco, alcohol and level of activity as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign said, with its unit, including height, weight and body mass index when given."
+    },
+    {
+     "title": "Musculoskeletal examination",
+     "as": "text",
+     "holds": "Inspection, skin, palpation, stability, special tests, gait, and nerve and blood supply, by side."
+    },
+    {
+     "title": "Range of motion",
+     "as": "table",
+     "columns": [
+      "Joint and motion",
+      "Right active",
+      "Right passive",
+      "Left active",
+      "Left passive"
+     ],
+     "holds": "Joint motion in degrees by side, when measured."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each strength grade said, by side."
+    },
+    {
+     "title": "Imaging and results reviewed",
+     "as": "text",
+     "holds": "Each study or record reviewed, with date, side and the doctor's own reading."
+    },
+    {
+     "title": "Functional scores",
+     "as": "text",
+     "holds": "Any named joint or outcome score with its value."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per diagnosis or problem, with side, acuity, severity and status as said."
+    },
+    {
+     "title": "Surgical discussion",
+     "as": "text",
+     "holds": "Options, risks, benefits and the decision made with the patient, when surgery was discussed."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, medicines, tests, therapy, referrals, equipment, work or activity limits, and what is planned but not yet done."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the day of the visit and what they covered, when the doctor gives them."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Date and mechanism of injury",
+    "Conservative treatment tried, how long and the response",
+    "Effect on daily activities",
+    "For a fracture, open or closed and displaced or not",
+    "Blood clot history and blood thinners when surgery is planned",
+    "Who asked for the consultation",
+    "Total time, when the visit is chosen by time"
+   ],
+   "basis": "CMS MLN006764; AMA E/M guideline; AJRR data elements; ACS TQIP orthopedic trauma guidance; PRSB outpatient letter standard (UK); CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.postoperative_visit",
+   "name": "Orthopedic postoperative visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A routine check after the surgeon's own bone or joint operation, during its global period: wound, motion, X-rays, next steps.",
+   "sections": [
+    {
+     "title": "Operation and date",
+     "as": "text",
+     "holds": "The operation, side, surgeon, date and time since surgery as said."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Pain, pain medicine use, wound concerns, therapy progress, function and any fall, fever or calf symptoms."
+    },
+    {
+     "title": "Wound",
+     "as": "text",
+     "holds": "State of the incision, and any sutures, staples, drain, dressing, cast or splint changed or removed."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Swelling, stability, strength, and nerve and blood supply of the operated limb."
+    },
+    {
+     "title": "Range of motion",
+     "as": "table",
+     "columns": [
+      "Joint and motion",
+      "Right active",
+      "Right passive",
+      "Left active",
+      "Left passive"
+     ],
+     "holds": "Joint motion in degrees by side, when measured."
+    },
+    {
+     "title": "Imaging",
+     "as": "text",
+     "holds": "X-rays of the operated site, with the doctor's reading of position and healing."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Course of recovery and any complication, as the doctor judges it."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Weight bearing, brace or sling, therapy, medicines, blood clot prevention and return to work or sport."
+    },
+    {
+     "title": "Unrelated problems",
+     "as": "text",
+     "holds": "Any problem not related to the operation, with its own findings and plan."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "Date and side of the operation",
+    "Weight-bearing status",
+    "Pain medicine still in use",
+    "Blood clot prevention and its end date",
+    "Who read the X-rays today",
+    "Any problem unrelated to the operation, dealt with today"
+   ],
+   "basis": "CMS global surgery booklet MLN907166; CMS MLN006764; NAMCS postoperative visit share; CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.arthroplasty",
+   "name": "Joint replacement operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A hip, knee, shoulder or other joint was replaced, partly replaced, converted or revised with an artificial joint.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, or the doctor's words that it is the same."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side and site, in the order said."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant, and the part of the operation each one did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, who gave it, and any nerve block."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms, imaging, effect on daily life and the treatment tried before surgery."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "State of the joint surfaces, bone, ligaments and soft tissue as seen."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Position, approach, tourniquet, bone preparation, trials, balance and stability, fixation and closure, in the order said."
+    },
+    {
+     "title": "Implants",
+     "as": "table",
+     "columns": [
+      "Implant",
+      "Maker",
+      "Size",
+      "Side or site",
+      "Catalog or lot number"
+     ],
+     "holds": "One row per implant, graft or fixation device, with only the details said."
+    },
+    {
+     "title": "Operative times",
+     "as": "text",
+     "holds": "Start, end and tourniquet times as said."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss with its unit, and any blood given."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain and where it was placed."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Weight bearing, precautions, antibiotics, blood clot prevention, therapy and follow-up."
+    }
+   ],
+   "ask": [
+    "The side",
+    "First replacement, conversion or revision",
+    "Maker, size and catalog or lot number of each component",
+    "Cemented or not",
+    "Treatment tried before surgery",
+    "Tourniquet time",
+    "What the assistant did",
+    "Antibiotic and clot prevention"
+   ],
+   "basis": "Joint Commission operative report elements; 42 CFR 482.51; RCS England operation note standard; AJRR 2026 data elements; CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.arthroscopy",
+   "name": "Arthroscopy operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A joint was looked into and treated through a scope: knee, shoulder, hip, ankle, elbow or wrist, including cuff and ligament repair.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, or the doctor's words that it is the same."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side and site, in the order said."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant, and the part of the operation each one did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, who gave it, and any nerve block."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Symptoms, mechanical complaints, imaging and the treatment tried before surgery."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Examination under anesthesia",
+     "as": "text",
+     "holds": "Motion and stability by side before the scope went in."
+    },
+    {
+     "title": "Findings by compartment",
+     "as": "table",
+     "columns": [
+      "Compartment or structure",
+      "Finding",
+      "Grade or size",
+      "Treatment"
+     ],
+     "holds": "One row per compartment or structure looked at, with what was seen and done."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Position, portals, tourniquet, each step in the order said, and closure."
+    },
+    {
+     "title": "Implants",
+     "as": "table",
+     "columns": [
+      "Implant",
+      "Maker",
+      "Size",
+      "Side or site",
+      "Catalog or lot number"
+     ],
+     "holds": "One row per implant, graft or fixation device, with only the details said."
+    },
+    {
+     "title": "Operative times",
+     "as": "text",
+     "holds": "Start, end and tourniquet times as said."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss with its unit, and any blood given."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Weight bearing, sling or brace, motion limits, therapy and follow-up."
+    }
+   ],
+   "ask": [
+    "The side",
+    "What was done in each compartment",
+    "Cartilage grade in each compartment",
+    "Tear size and pattern",
+    "Number, type and size of anchors",
+    "Graft source and size",
+    "What the assistant did"
+   ],
+   "basis": "Joint Commission operative report elements; 42 CFR 482.51; RCS England operation note standard; CMS NCD 150.9; HCUP 2019; CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.fracture_fixation",
+   "name": "Fracture fixation operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A broken bone was fixed in the operating room with plates, screws, a nail, pins or an external frame, including the hip; not a joint replacement.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation, with side and site."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, or the doctor's words that it is the same."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side and site, in the order said."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The surgeon, each assistant, and the part of the operation each one did."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, who gave it, and any nerve block."
+    },
+    {
+     "title": "Indications and timing",
+     "as": "text",
+     "holds": "Mechanism and time of injury, fracture pattern, and why and when surgery was done."
+    },
+    {
+     "title": "Preoperative limb status",
+     "as": "text",
+     "holds": "Skin, compartments, and nerve and blood supply of the limb before surgery."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "Fracture pattern, bone quality, soft tissue and joint surface as seen."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Position, tourniquet and its time, approach, wound washout if open, reduction, fixation, checks and closure in the order said."
+    },
+    {
+     "title": "Implants",
+     "as": "table",
+     "columns": [
+      "Implant",
+      "Maker",
+      "Size",
+      "Side or site",
+      "Catalog or lot number"
+     ],
+     "holds": "One row per implant, graft or fixation device, with only the details said."
+    },
+    {
+     "title": "Intraoperative imaging",
+     "as": "text",
+     "holds": "Imaging used and what it showed about reduction and implant position."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "Blood loss with its unit, and any blood given."
+    },
+    {
+     "title": "Drains",
+     "as": "text",
+     "holds": "Each drain and where it was placed."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Condition and limb status",
+     "as": "text",
+     "holds": "Condition, destination, splint or cast, and nerve and blood supply after surgery."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Weight bearing, antibiotics, blood clot prevention, bone health, therapy and follow-up."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Open or closed, and the open fracture type",
+    "Displaced or not",
+    "How the reduction was obtained, closed or open",
+    "Date and time of injury",
+    "Nerve and blood supply before and after",
+    "Implant sizes",
+    "Weight-bearing status"
+   ],
+   "basis": "Joint Commission operative report elements; 42 CFR 482.51; RCS England operation note standard; ACS TQIP orthopedic trauma guidance; BOA trauma standards; CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.closed_fracture_care",
+   "name": "Closed fracture care note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A fracture or dislocation was treated without an operation: reduced by hand or not, then cast, splinted or braced.",
+   "sections": [
+    {
+     "title": "Injury history",
+     "as": "text",
+     "holds": "Date, mechanism and setting of the injury, symptoms and earlier care."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Skin, swelling, deformity, tenderness, compartments, and nerve and blood supply, by side."
+    },
+    {
+     "title": "Imaging before treatment",
+     "as": "text",
+     "holds": "Bone, site, side, pattern, displacement and angulation as read."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The fracture or dislocation, with side, open or closed, and displaced or not."
+    },
+    {
+     "title": "Consent and anesthesia",
+     "as": "text",
+     "holds": "Consent, time-out, and any block or sedation, with drug and dose."
+    },
+    {
+     "title": "Reduction",
+     "as": "text",
+     "holds": "Whether reduction was done, the method, number of attempts and the result."
+    },
+    {
+     "title": "Immobilization",
+     "as": "text",
+     "holds": "Type, material, extent and position of the cast, splint or brace."
+    },
+    {
+     "title": "Limb status before and after",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Before",
+      "After"
+     ],
+     "holds": "Pulses, capillary refill, sensation and movement before and after treatment."
+    },
+    {
+     "title": "Imaging after treatment",
+     "as": "text",
+     "holds": "Position after reduction and immobilization as read."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication and what was done about it, as said."
+    },
+    {
+     "title": "Plan and follow-up",
+     "as": "list",
+     "holds": "Weight bearing, cast care, warning signs, pain control, repeat X-rays and who follows the patient."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Whether the bone was moved back into place by hand",
+    "Nerve and blood supply before and after",
+    "Displaced or not, and the amount",
+    "Who will give the follow-up care",
+    "Type and extent of cast or splint",
+    "Date of injury"
+   ],
+   "basis": "ACS TQIP orthopedic trauma guidance; CMS global surgery booklet MLN907166; BOA fracture clinic standard; CMS PSPS 2024 orthopedic volume"
+  },
+  {
+   "id": "orthopedic-surgery.rehabilitation_schedule",
+   "name": "Postoperative rehabilitation schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The surgeon sets week-by-week therapy after an operation or injury: motion, weight bearing, brace, strengthening, return to sport.",
+   "sections": [
+    {
+     "title": "Operation and date",
+     "as": "text",
+     "holds": "The operation or injury, side, date and any repair detail that limits therapy."
+    },
+    {
+     "title": "Precautions",
+     "as": "text",
+     "holds": "Movements, loads and positions to avoid, and for how long."
+    },
+    {
+     "title": "Phases",
+     "as": "table",
+     "columns": [
+      "Phase",
+      "Weeks",
+      "Weight bearing",
+      "Motion limits",
+      "Brace or sling",
+      "Exercises",
+      "Goal to move on"
+     ],
+     "holds": "One row per phase as the surgeon sets it."
+    },
+    {
+     "title": "Therapy orders",
+     "as": "table",
+     "columns": [
+      "Therapy",
+      "Visits per week",
+      "Duration"
+     ],
+     "holds": "Each therapy ordered, how often and for how long."
+    },
+    {
+     "title": "Return to activity",
+     "as": "text",
+     "holds": "Driving, work and sport, with the time or test the surgeon set for each."
+    },
+    {
+     "title": "When to call",
+     "as": "text",
+     "holds": "Problems that should make the therapist or patient contact the surgeon."
+    },
+    {
+     "title": "Follow-up visits",
+     "as": "table",
+     "columns": [
+      "Visit",
+      "When",
+      "Purpose"
+     ],
+     "holds": "Each planned surgeon visit or X-ray."
+    }
+   ],
+   "ask": [
+    "The side",
+    "Date of the operation",
+    "Weight-bearing limit in each phase",
+    "Motion limits in degrees",
+    "When the brace or sling comes off",
+    "What must be met before moving on",
+    "Therapy visits per week"
+   ],
+   "basis": "Published academic protocols (Mass General Brigham, HSS, MOON, OHSU); UK rehabilitation prescription practice; rank by judgment"
+  }
+ ]
+}

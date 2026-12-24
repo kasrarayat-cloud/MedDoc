@@ -13,7 +13,7 @@ the same text makes it:
    later lines are indented by spaces), at most MAX_PASTE_CHARS, and equal to the signature's text with its sha256 (N13
    starts here).
 3. The parties are the signing ones: the signature is the dictation's; the signer is the dictating doctor (DS-D-21), the
-   membership his, active, in the dictation's practice, and one that may dictate (a person, never the review agent:
+   membership theirs, active, in the dictation's practice, and one that may dictate (a person, never the review agent:
    dictation.access.may_dictate, D-DB-7).
 4. service_date and insurance are the ones lane N passes from N12's composition, with every [Edit] applied (V1-D-19),
    never the typed form as started: a date (or "YYYY-MM-DD", read as the API reads an upload's) or '' for none, and one
@@ -43,22 +43,17 @@ loop's every tick, hands each such signed note off once billing admits it: the s
 signature's own text, its service date and insurance re-derived from the immutable typed form and [Edit]s exactly as
 lane N composed them (coding_context); intake writes its billable row as for any upload, so it is charged like one.
 
-A LETTER IS NEVER CODED (D562; SPEC 3.7, 1.4), ON EVERY PATH TO THE HAND-OFF. hand_off itself refuses a note whose signed
-draft's template is not coded (HandOffRefused 'not_coded', writing nothing), read under the caller's transaction for
-the signature's own draft by coded() - lane T's goes_to_coding as lane N's sign reads it (only a false value, a
-letter's, is not coded). So the sign view (which calls it only for a coded template), the waiting pass of a paused
-practice, the departed doctor's pass and every later tick's retry all meet the same refusal before intake is asked for
-anything. The waiting pass selects only notes signed in a coded template besides: coded_refs() reads which released
-templates are coded from the library's ledger - a fixed list, never a snapshot of the signed notes, so a letter signed
-while a tick runs is never among them (SIGN2-1 of round 2: the set was read from the signed notes once, and a letter
-signed after that read was handed off, coded and charged) - and lane A's detail (`coding_waits`) takes only a coded
-template's notes, so the page never says a letter's coding waits.
+A LETTER AND A SCHEDULE ARE NEVER CODED (D562, D1304), ON EVERY PATH TO THE HAND-OFF. Whether a note is coded is what its
+signed draft says it was written as (its answer's `type`: signed_type), stored when it was written and never changed, so
+the page, the sign view, the waiting pass and the departed doctor's pass read one fact. hand_off itself refuses a note
+that is not coded (HandOffRefused 'not_coded', writing nothing), and a draft that does not say is not coded: no note is
+handed off on a guess. The waiting pass selects by the same fact in SQL (_coded_signed).
 
 A DEPARTED DOCTOR'S NOTE IS STILL CODED (the lead's ruling, D584; laneINT2/MERGE-TEMPLATES.md). A signed note whose coding
-waits and whose doctor is no longer an active member of its practice who may dictate (access.may_dictate: he left, his
-membership or his account was turned off, or he is a viewer now) is handed off under the practice's longest-standing
+waits and whose doctor is no longer an active member of its practice who may dictate (access.may_dictate: they left, the
+membership or the account was turned off, or they are a viewer now) is handed off under the practice's longest-standing
 active owner as the requester (longest_standing_owner: an owner membership that may dictate - active, a person's active
-account - the earliest made, by created_at and then id), the original signer recorded beside it: the signature stays his
+account - the earliest made, by created_at and then id), the original signer recorded beside it: the signature stays theirs
 (its signed_by, the signature line in the text), and the dictation.handed_off row names both by id (requester, signer:
 ids, which the console keeps for the operator's record and never shows beside an event, studio.console.DETAIL_KEYS).
 It is charged like any upload, under the same billing rules: intake bills the practice, and while its uploads are paused
@@ -87,9 +82,8 @@ from studio import specialty as studio_specialty
 from studio import models as studio_models
 from studio.fable import document as fable_document
 
-from . import access, library, printzone
-from .models import Dictation, DictationLink, NoteEdit, NoteSignature
-from .note.schema import field
+from . import access, compose, printzone
+from .models import Dictation, DictationLink, NoteDraft, NoteEdit, NoteSignature
 from .render import note_document
 
 log = logging.getLogger(__name__)
@@ -160,7 +154,7 @@ def _departed_parties(dictation, signature, membership, user):
     if user is None or dictation.author_id is None or signature.signed_by_id != dictation.author_id:
         raise HandOffRefused('not_the_dictating_doctor')
     if access.may_dictate(own_membership(dictation)):
-        raise HandOffRefused('doctor_may_dictate')  # he has not departed: the hand-off is his own
+        raise HandOffRefused('doctor_may_dictate')  # the doctor has not departed: the hand-off is theirs
     owner = longest_standing_owner(dictation.workspace_id)
     if owner is None or membership is None or membership.pk != owner.pk or membership.user_id != user.pk:
         raise HandOffRefused('not_the_owner')
@@ -182,7 +176,7 @@ def longest_standing_owner(workspace_id):
 
 
 def requester(dictation) -> tuple:
-    """(membership, departed): whom a waiting note's hand-off is made under - its doctor's own membership while he may
+    """(membership, departed): whom a waiting note's hand-off is made under - its doctor's own membership while they may
     dictate (departed False); else, D584, the practice's longest-standing active owner (departed True), None when the
     practice has no active owner."""
     own = own_membership(dictation)
@@ -236,22 +230,24 @@ def hand_off(*, dictation, signature, text, membership, user, service_date, insu
         raise
 
 
-def _coded_note(signature):
-    """Refuse ('not_coded') a signature whose draft's template is not coded: a letter (SPEC 3.7, D562), or a template that
-    cannot be loaded (coded()'s fail-closed reading). Read from the signature's own draft, inside the caller's
-    transaction, so no path to the hand-off - the sign view, the waiting pass, the departed doctor's pass, a later tick's
-    retry - hands off a letter whatever it read before."""
-    from .models import NoteDraft
-    draft = NoteDraft.objects.filter(pk=getattr(signature, 'draft_id', None)).values_list(
-        'template_id', 'template_version').first()
-    if draft is None or not coded(*draft):
-        raise HandOffRefused('not_coded')
+def signed_type(draft_id) -> dict:
+    """What the draft ``draft_id`` was written as (dictation.agents.steps: 'id', 'name', 'kind', 'coded', 'specialty'), {}
+    when it does not say."""
+    found = NoteDraft.objects.filter(pk=draft_id).values_list('answer__type', flat=True).first()
+    return found if isinstance(found, dict) else {}
+
+
+def coded(draft_id) -> bool:
+    """Whether a note signed on the draft ``draft_id`` goes on to coding: never a letter or a schedule, and never one that
+    does not say."""
+    return signed_type(draft_id).get('coded') is True
 
 
 def _hand_off(dictation, signature, text, membership, user, service_date, insurance, departed=False):
     digest = _signed_text(text, signature)
     _parties(dictation, signature, membership, user, departed)
-    _coded_note(signature)  # the signature is saved and is this dictation's: its own draft names the template
+    if not coded(signature.draft_id):  # the signature is saved and is this dictation's
+        raise HandOffRefused('not_coded')
     service, insured = _service_date(service_date), _insurance(insurance)
     title = _title(text, signature)
     try:
@@ -269,7 +265,7 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
     # specialty on its first round and never checked; any other - the general set's, a removed specialty's, one that
     # cannot be loaded (None) - is checked like a paste, in the coding job after this transaction commits: the doctor's
     # signature is never held up by the check
-    studio_specialty.from_template(encounter, template_specialty(signature))
+    studio_specialty.from_template(encounter, signed_type(signature.draft_id).get('specialty') or None)
     revision = encounter.current_revision
     if revision is None or revision.number != 1 or revision.kind != studio_models.SourceRevision.PASTE \
             or revision.source_file_id is not None or revision.pasted_text != text:
@@ -280,47 +276,20 @@ def _hand_off(dictation, signature, text, membership, user, service_date, insura
     return revision
 
 
-def template_specialty(signature):
-    """The specialty of the signed draft's template - 'general' or a Category slug (dictation.library) - or None when
-    the template cannot be loaded: the specialty check's hand-off then skips it (DESIGN 9.3 (a))."""
-    from .models import NoteDraft
-    draft = NoteDraft.objects.filter(pk=getattr(signature, 'draft_id', None)).values_list(
-        'template_id', 'template_version').first()
-    if draft is None:
-        return None
-    try:
-        return library.load(*draft).specialty
-    except Exception:  # noqa: BLE001 - lane T's TemplateUnavailable, or anything else that stops the read
-        return None
-
-
 def coding_context(dictation, signature) -> tuple:
-    """(service_date, insurance) of a signed note, as lane N's composition gave them at signing (V1-D-19: the typed
-    form as started with every [Edit] applied; dictation.note.checks, `field` acts in their order): the dictation's
-    typed form and the signed draft's edits are append-only, so they read the same at any later tick."""
-    from .note import checks
+    """(service_date, insurance) of a signed note, as they stood at signing (V1-D-19: the typed form as started with every
+    `field` act applied, in their order): the dictation's typed form and the signed draft's acts are append-only, so they
+    read the same at any later tick."""
     typed = dict(dictation.typed or {})
     for op in NoteEdit.objects.filter(draft_id=signature.draft_id).order_by('id').values_list('op', flat=True):
-        if isinstance(op, dict) and op.get('op') == 'field' and op.get('field') in checks.FIELDS:
+        if isinstance(op, dict) and op.get('op') == 'field' and op.get('field') in compose.FIELDS:
             typed[op['field']] = op.get('value', '')
     service = typed.get('date_of_service', '')
-    return (service if not checks.field_problem('date_of_service', service) else ''), typed.get('insurance', '')
-
-
-def coded(template_id, version) -> bool:
-    """Whether a note signed in the template ``template_id`` at ``version`` is handed off to coding: lane T's
-    goes_to_coding as lane N's sign reads it (dictation.note.checks.TemplateView: only a false value is not coded - a
-    letter's, signed and printed and never coded: SPEC 3.7, D562). A template that cannot be loaded reads False: no note
-    is handed off on a guess that its template is coded."""
-    try:
-        record = library.load(template_id, version)
-    except Exception:  # noqa: BLE001 - lane T's TemplateUnavailable, or anything else that stops the read
-        return False
-    return field(record, 'goes_to_coding') is not False
+    return (service if not compose.field_problem('date_of_service', service) else ''), typed.get('insurance', '')
 
 
 def _able_doctor():
-    """The dictating doctor's membership while he may dictate: access.may_dictate's rule, the one requester() and _parties
+    """The dictating doctor's membership while they may dictate: access.may_dictate's rule, the one requester() and _parties
     read, in SQL (tests/test_dictation_repair.py holds the two readers to each other)."""
     return studio_models.Membership.objects.filter(
         user_id=OuterRef('author_id'), workspace_id=OuterRef('workspace_id'), active=True,
@@ -338,8 +307,8 @@ def _able_owner():
 
 def waiting_notes():
     """The signed notes whose coding waits (no DictationLink) and can be handed off now but for billing: the practice
-    open, the note's template one that is coded (a letter is never coded, so it never waits: coded(), read for the
-    signed draft's template), and a requester - the dictating doctor while he may dictate, else (D584) the practice's
+    open, the note one that is coded (_coded_signed), and a requester - the dictating doctor while they may dictate, else
+    (D584) the practice's
     longest-standing active owner. A closed practice's note, or one whose doctor may no longer dictate in a practice
     with no active owner (ownerless_notes), waits outside the pass and is handed off once that changes."""
     return _coded_signed().filter(Q(Exists(_able_doctor())) | Q(Exists(_able_owner())))
@@ -354,38 +323,18 @@ def ownerless_notes():
     return _coded_signed().filter(~Exists(_able_doctor()), ~Exists(_able_owner()), ~Exists(lined))
 
 
-def coded_refs() -> tuple:
-    """The (id, version) of every released template whose notes are handed off to coding: coded() of each row of the
-    library's ledger. A fixed list, read from the library and never from the signed notes, so what it includes cannot
-    change while a pass runs; a ledger that cannot be read gives none (nothing is handed off on a guess)."""
-    try:
-        rows = library.read_ledger()
-    except Exception:  # noqa: BLE001 - lane T's TemplateRefused, or anything else that stops the read
-        return ()
-    refs = []
-    for ref in sorted(rows):
-        template_id, _, version = ref.partition('@')
-        if coded(template_id, int(version)):
-            refs.append((template_id, int(version)))
-    return tuple(refs)
-
-
 def _coded_signed():
-    """The signed notes with no DictationLink in an open practice whose signed draft's template is one of coded_refs():
-    a condition of the query itself, so each evaluation of it (the practice list, each practice's turn) applies it to
-    the notes as they are then - a letter signed meanwhile is never among them."""
-    which = Q(pk__in=())
-    for template_id, version in coded_refs():
-        which |= Q(signature__draft__template_id=template_id, signature__draft__template_version=version)
-    return Dictation.objects.filter(which, state=Dictation.SIGNED, link__isnull=True,
-                                    workspace__closed_at__isnull=True)
+    """The signed notes with no DictationLink in an open practice that are coded (coded(), as a condition of the query
+    itself: each evaluation applies it to the notes as they are then)."""
+    return Dictation.objects.filter(signature__draft__answer__type__coded=True, state=Dictation.SIGNED,
+                                    link__isnull=True, workspace__closed_at__isnull=True)
 
 
 def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
     """One pass of the dictation loop (FAIL-1): the signed notes whose coding waits (waiting_notes), practice by
     practice - the practice whose oldest waiting note was signed first goes first - and in each oldest signed first,
     each handed off in a transaction of its own under its dictation's lock (skip_locked): its signature's own text, its
-    requester (requester(): its doctor, or D584's longest-standing active owner when he may no longer dictate), its
+    requester (requester(): its doctor, or D584's longest-standing active owner when they may no longer dictate), its
     coding_context, while billing admits it. Billing's pause holds every note of its practice,
     so a practice's first note that waits ends that practice's turn, nothing written; a refusal or a failure is logged by
     its fixed code or its type and tried again at a later tick. Each practice tries at most ``limit`` notes a tick and the
@@ -393,7 +342,6 @@ def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
     repair's own attack: oldest first across every practice, a paused or a closed practice's twenty held the batch for
     good). Then each note that waits for want of a requester (ownerless_notes, D584) is given its one console line, at
     most ``limit`` a tick. Counts only (the hand-offs')."""
-    from .note import checks  # noqa: F401 - loaded before any transaction
     counts = {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0}
     notes = waiting_notes()
     practices = list(notes.values('workspace_id').annotate(first=Min('signed_at'))

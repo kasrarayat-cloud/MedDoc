@@ -24,6 +24,7 @@ from pathlib import Path
 
 from dictation import jobs
 from dictation import models as dm
+from dictation.agents import steps
 from studio.models import ImmutableModel
 from tests import dictation_support as ds
 
@@ -252,16 +253,17 @@ class ChooseModeTests(TestCase):
                          ('choosing', 'pick_type', 'pick_type'))
         for model, name, values in ((dm.Dictation, 'state', (dm.Dictation.CHOOSING,)),
                                     (dm.Dictation, 'choose_mode', (dm.Dictation.DOCTOR, dm.Dictation.AUTO)),
-                                    (dm.DictationJob, 'kind', (dm.DictationJob.PICK_TYPE,)),
-                                    (dm.DictationRun, 'purpose', (dm.DictationRun.PICK_TYPE,))):
+                                    (dm.DictationJob, 'kind', steps.STEPS),
+                                    (dm.DictationRun, 'purpose', steps.STEPS)):
             for value in values:
                 with self.subTest(column=f'{model.__name__}.{name}', value=value):
                     self.assertLessEqual(len(value), model._meta.get_field(name).max_length)
         self.assertNotIn(dm.Dictation.CHOOSING, (dm.Dictation.RECORDING, dm.Dictation.TRANSCRIBING,
                                                  dm.Dictation.TRANSCRIBED, dm.Dictation.WRITING, dm.Dictation.REVIEW,
                                                  dm.Dictation.SIGNED, dm.Dictation.FAILED))
-        self.assertNotIn(dm.DictationJob.PICK_TYPE, (dm.DictationJob.TRANSCRIBE, dm.DictationJob.WRITE_NOTE,
-                                                     dm.DictationJob.CHECK_LINES))
+        self.assertEqual(tuple(steps.STEPS), (dm.DictationJob.PICK_TYPE, dm.DictationJob.WRITE_NOTE,
+                                              dm.DictationJob.CHECK_NOTE, dm.DictationJob.FIX_NOTE))
+        self.assertEqual(len({*steps.STEPS, dm.DictationJob.TRANSCRIBE}), 5)
         # and stored as they are (a value its varchar column cannot hold is refused by the database)
         dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING, template_id='', template_version=0)
         dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.CHOOSING, choose_mode=dm.Dictation.AUTO,

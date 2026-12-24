@@ -1,0 +1,1076 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "medical-genetics",
+ "name": "Medical genetics",
+ "types": [
+  {
+   "id": "medical-genetics.new_patient_evaluation",
+   "name": "New patient genetics evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first outpatient genetics visit, child or adult, for delay, birth defects, unusual features or a family condition; not mainly cancer risk or a pregnancy.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "The question asked and who asked it."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Main features, age each began, course, past tests and specialists seen."
+    },
+    {
+     "title": "Pregnancy and birth history",
+     "as": "text",
+     "holds": "Conception, exposures, prenatal tests, weeks and size at birth, newborn course."
+    },
+    {
+     "title": "Development",
+     "as": "text",
+     "holds": "Milestones, any loss of skills, school, therapy, behavior."
+    },
+    {
+     "title": "Medical and surgical history",
+     "as": "text",
+     "holds": "Illnesses, birth defects, operations, hospital stays, by body system."
+    },
+    {
+     "title": "Family history",
+     "as": "table",
+     "columns": [
+      "Relative",
+      "Side",
+      "Condition",
+      "Age at onset",
+      "Genetic testing"
+     ],
+     "holds": "Relatives who matter to the question, and what is known of each."
+    },
+    {
+     "title": "Pedigree summary",
+     "as": "text",
+     "holds": "Generations covered, ancestry, shared ancestry of the parents, pattern of inheritance suggested."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Home, school or work, supports."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about and the answers given."
+    },
+    {
+     "title": "Growth measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile or Z-score"
+     ],
+     "holds": "Height, weight, head size and any body proportion measured."
+    },
+    {
+     "title": "Physical exam",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Finding"
+     ],
+     "holds": "Face, eyes, ears, mouth, chest, abdomen, limbs, skin, nerves and joints as described."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Earlier genetic, laboratory and imaging results."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "The features that matter, conditions considered, and the reasoning."
+    },
+    {
+     "title": "Genetic testing ordered",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Sample",
+      "Reason",
+      "Laboratory"
+     ],
+     "holds": "Each test sent or planned."
+    },
+    {
+     "title": "Testing discussion and consent",
+     "as": "text",
+     "holds": "What was explained: possible results, unexpected findings, limits, privacy, insurance; the patient's choice."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Referrals, imaging, care changes, recurrence risk advice, follow-up, time spent if stated."
+    }
+   ],
+   "ask": [
+    "Both sides of the family history",
+    "Shared ancestry of the parents",
+    "Head size with percentile",
+    "Earlier genetic tests and laboratories",
+    "Consent and choice on unexpected findings",
+    "How results will be given",
+    "Total time, if billing by time"
+   ],
+   "basis": "2019 US genetics workforce survey (about 13 new visits a week); ACMG scope of practice; NSGC documentation practice resource (2021); joint RCP/RCPath/BSGM consent guidance"
+  },
+  {
+   "id": "medical-genetics.follow_up_visit",
+   "name": "Genetics follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A return genetics visit for a known or still unsolved condition: new features, surveillance, reanalysis of old tests; not a metabolic disease visit.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The condition or open question being followed."
+    },
+    {
+     "title": "Diagnosis summary",
+     "as": "text",
+     "holds": "The genetic diagnosis and how it was made, or what is still unknown."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "New features, development, illnesses, specialist visits and tests since the last visit."
+    },
+    {
+     "title": "Family update",
+     "as": "text",
+     "holds": "New diagnoses, tests or pregnancies in the family."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Growth measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile or Z-score"
+     ],
+     "holds": "Height, weight, head size and change since last visit."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "Findings that are new or changed, and others examined."
+    },
+    {
+     "title": "Genetic test results",
+     "as": "table",
+     "columns": [
+      "Gene or region",
+      "Variant",
+      "Zygosity",
+      "Classification",
+      "Laboratory and date"
+     ],
+     "holds": "Each result reviewed, as the laboratory reported it."
+    },
+    {
+     "title": "Surveillance review",
+     "as": "table",
+     "columns": [
+      "Body system or test",
+      "Last done",
+      "Result",
+      "Next due"
+     ],
+     "holds": "Checks the condition calls for."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: management, referrals, further or repeat testing."
+    },
+    {
+     "title": "Reanalysis and new evidence",
+     "as": "text",
+     "holds": "Whether earlier data or a variant should be looked at again, and when."
+    },
+    {
+     "title": "Implications for relatives",
+     "as": "list",
+     "holds": "Who may be at risk, who should be tested, how they will be told."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and who coordinates care."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "The exact variant and its classification",
+    "Date and laboratory of the last test",
+    "Surveillance that is overdue",
+    "Whether reanalysis was considered",
+    "New family information",
+    "Total time, if billing by time"
+   ],
+   "basis": "2019 US genetics workforce survey (about 10 follow-up visits a week); ACMG recontact and reanalysis statements; GeneReviews management outlines"
+  },
+  {
+   "id": "medical-genetics.results_visit",
+   "name": "Genetic test results visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A visit in person, by video or by phone mainly to explain a genetic test result and what it means for the patient and family.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The test whose result is being given, and why it was done."
+    },
+    {
+     "title": "Visit setting",
+     "as": "text",
+     "holds": "In person, video or phone, where the patient is, and who took part."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Changes since the sample was sent."
+    },
+    {
+     "title": "Test performed",
+     "as": "text",
+     "holds": "Type of test, sample, laboratory, report date, limits of the method."
+    },
+    {
+     "title": "Genetic test results",
+     "as": "table",
+     "columns": [
+      "Gene or region",
+      "Variant",
+      "Zygosity",
+      "Classification",
+      "Laboratory and date"
+     ],
+     "holds": "Each result reviewed, as the laboratory reported it."
+    },
+    {
+     "title": "Clinical interpretation",
+     "as": "text",
+     "holds": "Whether the result explains the features, by the doctor's own judgment."
+    },
+    {
+     "title": "Secondary findings",
+     "as": "text",
+     "holds": "Unexpected findings reported, or the patient's choice about them."
+    },
+    {
+     "title": "Inheritance and recurrence risk",
+     "as": "text",
+     "holds": "Pattern of inheritance and chance for future children, as explained."
+    },
+    {
+     "title": "Implications for relatives",
+     "as": "list",
+     "holds": "Who may be at risk, who should be tested, how they will be told."
+    },
+    {
+     "title": "Counseling and response",
+     "as": "text",
+     "holds": "What was explained, questions asked, emotional response, support offered."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Care changes, confirmation or parent testing, referrals, re-review of an uncertain result."
+    },
+    {
+     "title": "Documents given",
+     "as": "text",
+     "holds": "Report, summary, family letter, support group details."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "The variant written in full, with its transcript",
+    "Laboratory classification",
+    "Whether the result fits the clinical picture",
+    "Relatives who need testing",
+    "Plan for an uncertain result",
+    "Patient's consent to video or phone, and location",
+    "Total time, if billing by time"
+   ],
+   "basis": "NSGC documentation practice resource (result summary); ACMG/AMP variant interpretation 2015; ACMG secondary findings statements; rank is judgment"
+  },
+  {
+   "id": "medical-genetics.cancer_genetics_consultation",
+   "name": "Hereditary cancer genetics consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A visit about inherited cancer risk: personal and family cancers, testing criteria, gene panel, and risk-lowering options.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "The cancer or family history that led to the visit."
+    },
+    {
+     "title": "Personal cancer history",
+     "as": "table",
+     "columns": [
+      "Cancer",
+      "Age at diagnosis",
+      "Pathology",
+      "Treatment"
+     ],
+     "holds": "Each cancer or precancerous lesion."
+    },
+    {
+     "title": "Risk factors and screening history",
+     "as": "text",
+     "holds": "Hormone and reproductive history, other illnesses, medicines, tobacco and alcohol, polyps, past biopsies, surgery, last screening tests."
+    },
+    {
+     "title": "Family cancer history",
+     "as": "table",
+     "columns": [
+      "Relative",
+      "Side",
+      "Cancer",
+      "Age at diagnosis",
+      "Genetic testing"
+     ],
+     "holds": "Each affected relative, and key unaffected ones."
+    },
+    {
+     "title": "Pedigree summary",
+     "as": "text",
+     "holds": "Generations covered, ancestry, shared ancestry of the parents, pattern of inheritance suggested."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Measurements taken, if any."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "The parts examined and what was found, such as skin, thyroid, breasts, head size."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "table",
+     "columns": [
+      "Model or criteria",
+      "Result"
+     ],
+     "holds": "Each testing criterion or risk model used, as stated."
+    },
+    {
+     "title": "Genetic test results",
+     "as": "table",
+     "columns": [
+      "Gene or region",
+      "Variant",
+      "Zygosity",
+      "Classification",
+      "Laboratory and date"
+     ],
+     "holds": "Each result reviewed, as the laboratory reported it."
+    },
+    {
+     "title": "Genetic testing ordered",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Sample",
+      "Reason",
+      "Laboratory"
+     ],
+     "holds": "Each test sent or planned."
+    },
+    {
+     "title": "Testing discussion and consent",
+     "as": "text",
+     "holds": "What was explained: possible results, unexpected findings, limits, privacy, insurance; the patient's choice."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "The syndromes considered, and how likely an inherited cause is."
+    },
+    {
+     "title": "Management recommendations",
+     "as": "list",
+     "holds": "Screening, medicines and surgery discussed, by organ."
+    },
+    {
+     "title": "Implications for relatives",
+     "as": "list",
+     "holds": "Who may be at risk, who should be tested, how they will be told."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "How and when results will be given, and next visit."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "Age at diagnosis for each cancer",
+    "Which side of the family",
+    "Ancestry with higher carrier rates",
+    "Tumor test results",
+    "Testing already done in a relative",
+    "Which testing criteria are met",
+    "Total time, if billing by time"
+   ],
+   "basis": "NCCN hereditary cancer guidelines; ACMG/NSGC cancer referral guideline; NSGC risk assessment resource; NICE familial cancer guidance; rank is judgment"
+  },
+  {
+   "id": "medical-genetics.sequencing_report",
+   "name": "Gene sequencing test report",
+   "kind": "report",
+   "coded": true,
+   "when": "A laboratory geneticist interprets a gene, panel, exome or genome sequencing test and signs out the variants found.",
+   "sections": [
+    {
+     "title": "Test performed",
+     "as": "text",
+     "holds": "Gene, panel, exome or genome, and whether parents were tested too."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Clinical features and family history supplied with the order."
+    },
+    {
+     "title": "Specimen",
+     "as": "text",
+     "holds": "Sample type, collection and receipt dates, identity check."
+    },
+    {
+     "title": "Result summary",
+     "as": "text",
+     "holds": "The overall result in one line, as the signing doctor states it."
+    },
+    {
+     "title": "Reported variants",
+     "as": "table",
+     "columns": [
+      "Gene",
+      "Variant",
+      "Zygosity",
+      "Classification",
+      "Condition",
+      "Inheritance"
+     ],
+     "holds": "Each variant with transcript, DNA and protein change."
+    },
+    {
+     "title": "Variant interpretation",
+     "as": "list",
+     "holds": "For each variant, the evidence for its classification and how it fits the features."
+    },
+    {
+     "title": "Secondary findings",
+     "as": "text",
+     "holds": "Findings outside the reason for testing, or the patient's choice about them."
+    },
+    {
+     "title": "Method and coverage",
+     "as": "text",
+     "holds": "Laboratory method, genome build, genes covered, quality and confirmation."
+    },
+    {
+     "title": "Limitations",
+     "as": "text",
+     "holds": "What the test cannot find or did not cover."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Clinical follow-up, parent or relative testing, genetic counseling, reanalysis."
+    },
+    {
+     "title": "References",
+     "as": "text",
+     "holds": "Databases and papers used."
+    },
+    {
+     "title": "Sign-out",
+     "as": "text",
+     "holds": "Interpreting doctor and report date, and whether this replaces an earlier report."
+    }
+   ],
+   "ask": [
+    "Transcript used for each variant",
+    "Whether the variant was inherited or new",
+    "Genome build",
+    "Genes or regions poorly covered",
+    "Patient's choice on secondary findings",
+    "Whether the report amends an earlier one"
+   ],
+   "basis": "ACMG clinical laboratory sequencing standards; ACMG/AMP variant interpretation 2015; HGVS names; EuroGentest and ESHG diagnostic NGS guidance; rank is judgment"
+  },
+  {
+   "id": "medical-genetics.patient_summary_letter",
+   "name": "Genetics clinic summary letter",
+   "kind": "letter",
+   "coded": false,
+   "when": "A plain-language letter to the patient or family, copied to the referring doctor, after a genetics visit or result.",
+   "sections": [
+    {
+     "title": "Recipient and copies",
+     "as": "text",
+     "holds": "Who the letter is to and who gets a copy."
+    },
+    {
+     "title": "Reason for the visit",
+     "as": "text",
+     "holds": "Why the patient was seen, and when."
+    },
+    {
+     "title": "Key points",
+     "as": "list",
+     "holds": "The diagnosis or main message, in plain words."
+    },
+    {
+     "title": "What we discussed",
+     "as": "text",
+     "holds": "History, exam and test meaning, explained simply."
+    },
+    {
+     "title": "Test results",
+     "as": "text",
+     "holds": "Each result with its exact name, and what it means."
+    },
+    {
+     "title": "What this means for you",
+     "as": "text",
+     "holds": "Health effects and care advised."
+    },
+    {
+     "title": "What this means for your family",
+     "as": "text",
+     "holds": "Chance for relatives and future children, who may want testing."
+    },
+    {
+     "title": "Next steps",
+     "as": "list",
+     "holds": "Who does what, and by when."
+    },
+    {
+     "title": "Support and contact",
+     "as": "text",
+     "holds": "Support groups, how to reach the clinic, when to get back in touch."
+    }
+   ],
+   "ask": [
+    "Who should receive a copy",
+    "Permission to share with relatives or other doctors",
+    "The exact variant, for relatives' testing",
+    "When to contact the clinic again"
+   ],
+   "basis": "NSGC documentation practice resource (patient and referring letters); ACMG recontact statement; AoMRC writing letters to patients; RCP/RCPath/BSGM guidance"
+  },
+  {
+   "id": "medical-genetics.inpatient_consultation",
+   "name": "Inpatient genetics consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A geneticist sees a hospitalized patient, often a newborn in intensive care, for birth defects, low tone, seizures or metabolic illness.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The question, who asked it, and how urgent it is."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Hospital course, main features, support needed."
+    },
+    {
+     "title": "Pregnancy and birth history",
+     "as": "text",
+     "holds": "Prenatal tests and scans, exposures, delivery, weeks and size at birth, newborn screen."
+    },
+    {
+     "title": "Medical and developmental history",
+     "as": "text",
+     "holds": "Past illnesses, operations and milestones for an older patient."
+    },
+    {
+     "title": "Family history",
+     "as": "table",
+     "columns": [
+      "Relative",
+      "Side",
+      "Condition",
+      "Age at onset",
+      "Genetic testing"
+     ],
+     "holds": "Relatives who matter to the question, and what is known of each."
+    },
+    {
+     "title": "Pedigree summary",
+     "as": "text",
+     "holds": "Generations covered, ancestry, shared ancestry of the parents, pattern of inheritance suggested."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current hospital medicines and nutrition that matter."
+    },
+    {
+     "title": "Growth and vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Weight, length, head size and vital signs."
+    },
+    {
+     "title": "Physical exam",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Finding"
+     ],
+     "holds": "Head to toe findings, including unusual features."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Genetic, metabolic and routine results that matter."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "text",
+     "holds": "Heart, brain, abdominal, skeletal and eye studies reviewed."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Features that matter, conditions considered, and the reasoning."
+    },
+    {
+     "title": "Genetic testing ordered",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Sample",
+      "Reason",
+      "Laboratory"
+     ],
+     "holds": "Each test sent or planned."
+    },
+    {
+     "title": "Testing discussion and consent",
+     "as": "text",
+     "holds": "What was explained: possible results, unexpected findings, limits, privacy, insurance; the patient's choice."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Tests, treatment, consults and precautions advised to the team."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who was told, family talk, how results will be followed after discharge."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation",
+    "Transfusion before the genetic sample",
+    "Newborn screen result",
+    "Parent samples sent",
+    "Consent and from whom",
+    "Who follows pending results after discharge",
+    "Total time, if billing by time"
+   ],
+   "basis": "Level IV NICU genetics consult cohorts (birth defects the top reason); ACMG scope of practice; ACMG exome and genome guideline 2021; rank is judgment"
+  },
+  {
+   "id": "medical-genetics.metabolic_clinic_visit",
+   "name": "Metabolic genetics clinic visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A visit for an inborn error of metabolism such as PKU, urea cycle, organic acid or storage disease: diet, levels, enzyme or drug treatment.",
+   "sections": [
+    {
+     "title": "Diagnosis summary",
+     "as": "text",
+     "holds": "The metabolic condition, how it was found, gene result, severity."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Illnesses, emergency care, symptoms, development, missed treatment."
+    },
+    {
+     "title": "Diet and formula",
+     "as": "text",
+     "holds": "Prescribed diet, formula or medical food, intake, feeding route, adherence."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Current medicines, including over-the-counter and supplements, as the doctor gives them."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex or contrast allergy named and its reaction."
+    },
+    {
+     "title": "Infusion or special treatment",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Dose",
+      "How often",
+      "Last given",
+      "Reaction"
+     ],
+     "holds": "Enzyme or other special treatment, if any."
+    },
+    {
+     "title": "Growth measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Height, weight, head size and vital signs."
+    },
+    {
+     "title": "Physical exam",
+     "as": "text",
+     "holds": "General, liver and spleen, heart, nerves, skin and others examined."
+    },
+    {
+     "title": "Metabolic laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Target"
+     ],
+     "holds": "Amino acids, ammonia, acylcarnitines, biomarkers or others over time."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its status, the reasoning, and what is being done: diet, medicines, laboratory checks, organ surveillance."
+    },
+    {
+     "title": "Emergency plan",
+     "as": "list",
+     "holds": "What to do in illness or fasting, and who to call."
+    },
+    {
+     "title": "Care coordination",
+     "as": "list",
+     "holds": "Dietitian, school, supplies, coverage, other specialists."
+    },
+    {
+     "title": "Pregnancy planning",
+     "as": "text",
+     "holds": "Advice for a patient who could become pregnant, when discussed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Next visit and laboratory dates."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "Current weight for dosing",
+    "Formula amount and protein allowance",
+    "Latest level and its date",
+    "Target range the doctor uses",
+    "Whether the family has an emergency letter",
+    "Pregnancy plans",
+    "Total time, if billing by time"
+   ],
+   "basis": "ACMG PAH deficiency guideline; European PKU guideline; NHS and Irish PKU care pathways; US genetics workforce studies; rank is judgment"
+  },
+  {
+   "id": "medical-genetics.prenatal_consultation",
+   "name": "Prenatal genetics consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A visit about genetic risk in a current or planned pregnancy: abnormal screen or scan, carrier status, family history, diagnostic testing.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "The finding or risk that led to the visit."
+    },
+    {
+     "title": "Pregnancy summary",
+     "as": "text",
+     "holds": "Gestational age, due date and its basis, number of fetuses, past pregnancies, exposures."
+    },
+    {
+     "title": "Screening and test results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Blood screening, carrier tests for each parent, diagnostic tests."
+    },
+    {
+     "title": "Ultrasound findings",
+     "as": "text",
+     "holds": "Fetal findings and dates of scans."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Parents' conditions and medicines that affect the pregnancy."
+    },
+    {
+     "title": "Family history",
+     "as": "table",
+     "columns": [
+      "Relative",
+      "Side",
+      "Condition",
+      "Age at onset",
+      "Genetic testing"
+     ],
+     "holds": "Relatives who matter to the question, and what is known of each."
+    },
+    {
+     "title": "Pedigree summary",
+     "as": "text",
+     "holds": "Generations covered, ancestry, shared ancestry of the parents, pattern of inheritance suggested."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "list",
+     "holds": "Each risk discussed, before and after testing, as stated."
+    },
+    {
+     "title": "Testing options",
+     "as": "table",
+     "columns": [
+      "Option",
+      "Timing",
+      "What it can find",
+      "Risk or limit"
+     ],
+     "holds": "Each screening or diagnostic choice discussed."
+    },
+    {
+     "title": "Counseling and decision",
+     "as": "text",
+     "holds": "What was explained, the patient's values and what was chosen or declined."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Conditions considered and the reasoning."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests sent, scans, specialist visits, delivery and newborn planning."
+    },
+    {
+     "title": "Result communication",
+     "as": "text",
+     "holds": "How and when results will be given, and to whom."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the day of the visit, when the doctor bills by time."
+    }
+   ],
+   "ask": [
+    "Gestational age and due date",
+    "Partner's carrier result",
+    "Fetal fraction or screen type when stated",
+    "Tests declined",
+    "Ancestry and shared ancestry of the parents",
+    "Rh type before an invasive test",
+    "Total time, if billing by time"
+   ],
+   "basis": "ACOG/SMFM fetal chromosome screening and prenatal diagnosis guidance; ACMG prenatal screening and carrier statements; NSGC documentation resource; rank is judgment"
+  },
+  {
+   "id": "medical-genetics.surveillance_schedule",
+   "name": "Genetic condition surveillance schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A dated plan of checks and treatment for a known genetic diagnosis or gene variant, such as Lynch, Marfan or a storage disease.",
+   "sections": [
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The condition, gene and variant, and how it was confirmed."
+    },
+    {
+     "title": "Basis of the plan",
+     "as": "text",
+     "holds": "The guideline or expert advice the doctor names."
+    },
+    {
+     "title": "Surveillance schedule",
+     "as": "table",
+     "columns": [
+      "Test or visit",
+      "Start age or date",
+      "How often",
+      "Last done",
+      "Next due",
+      "Responsible clinician"
+     ],
+     "holds": "Each check, by body system or organ."
+    },
+    {
+     "title": "Treatment schedule",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Dose",
+      "Route",
+      "How often",
+      "Next due"
+     ],
+     "holds": "Enzyme infusions, medicines or other planned treatment, if any."
+    },
+    {
+     "title": "Risk-lowering options",
+     "as": "list",
+     "holds": "Surgery or medicines to consider, and when to decide."
+    },
+    {
+     "title": "Precautions",
+     "as": "list",
+     "holds": "Activities, medicines or anesthesia issues to avoid or flag, as stated."
+    },
+    {
+     "title": "Relatives to be tested",
+     "as": "table",
+     "columns": [
+      "Relative",
+      "Test",
+      "Status"
+     ],
+     "holds": "Relatives who should be offered testing."
+    },
+    {
+     "title": "Plan review",
+     "as": "text",
+     "holds": "When the plan will be looked at again, and by whom."
+    }
+   ],
+   "ask": [
+    "Date each check was last done",
+    "Who orders each check",
+    "Weight used for any dose",
+    "Guideline and its year",
+    "When the plan will be reviewed"
+   ],
+   "basis": "ACMG practice resources; NCCN and ACG hereditary cancer surveillance; GeneReviews; European Reference Network guidance; its place in the ten is judgment"
+  }
+ ]
+}

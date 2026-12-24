@@ -1,0 +1,1167 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "addiction-medicine",
+ "name": "Addiction medicine",
+ "types": [
+  {
+   "id": "addiction-medicine.followup_visit",
+   "name": "Addiction medicine follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning outpatient is seen for a substance use disorder, usually to continue buprenorphine, naltrexone or another medicine.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "Why the patient came, in the patient's own words when given."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Use or return to use, cravings, withdrawal, triggers, function and events since the last visit."
+    },
+    {
+     "title": "Substance use since last visit",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Amount",
+      "How often",
+      "Last use"
+     ],
+     "holds": "Each substance used since the last visit."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Taken as directed"
+     ],
+     "holds": "Addiction, psychiatric and other medicines, one per row."
+    },
+    {
+     "title": "Medication response",
+     "as": "text",
+     "holds": "Craving and withdrawal control, side effects, missed or lost doses, and safe storage."
+    },
+    {
+     "title": "Recovery supports",
+     "as": "text",
+     "holds": "Counseling, peer support, housing, work, family and legal matters."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, breathing rate, oxygen level, weight and body mass index as stated."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "General state, pupils, skin and injection sites, heart, lungs, liver signs and nerves, as examined."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "Appearance, alertness, speech, mood, affect, thought, cognition, insight and judgment as observed."
+    },
+    {
+     "title": "Drug test results",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Test",
+      "Result",
+      "Expected"
+     ],
+     "holds": "Each drug test reviewed, with whether it fits the medicines and reported use."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Liver, kidney, blood count, HIV, hepatitis, pregnancy, alcohol markers and others as reviewed."
+    },
+    {
+     "title": "Prescription monitoring check",
+     "as": "text",
+     "holds": "Whether the state prescription record was checked, when, and what it showed."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Overdose, suicide, violence, driving and child safety risks as assessed."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each substance use disorder with severity and remission status, and other diagnoses."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "The clinician's view of progress, stability and reasoning."
+    },
+    {
+     "title": "Medication plan",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "New dose",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each medicine started, stopped, changed or continued at this encounter, with the reason."
+    },
+    {
+     "title": "Harm reduction",
+     "as": "text",
+     "holds": "Naloxone, safer use, test strips, syringe services, vaccines and safe storage, as discussed or given."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Counseling, tests, screening, referrals, visit frequency and next visit."
+    }
+   ],
+   "ask": [
+    "Last use of each substance",
+    "Prescription monitoring check",
+    "Drug test result and what it means",
+    "Naloxone on hand",
+    "Diagnosis severity or remission status",
+    "Days of medicine supplied and next visit date",
+    "Counseling offered or declined",
+    "Pregnancy status or contraception"
+   ],
+   "basis": "ASAM 2020 opioid use disorder guideline; CMS 2024 Medicare claims; UK 2017 drug misuse clinical guidelines (Orange Book)"
+  },
+  {
+   "id": "addiction-medicine.hospital_progress",
+   "name": "Addiction hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "An inpatient or detox unit patient is seen again for withdrawal or addiction care; not the first consult and not the discharge.",
+   "sections": [
+    {
+     "title": "Hospital day",
+     "as": "text",
+     "holds": "Day of stay, setting, and day since last use."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms, cravings, sleep, eating, events and as-needed medicine since the last note."
+    },
+    {
+     "title": "Withdrawal scores",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Scale",
+      "Score"
+     ],
+     "holds": "Each withdrawal score, in time order."
+    },
+    {
+     "title": "Vital signs over time",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Blood pressure",
+      "Pulse",
+      "Temperature",
+      "Oxygen",
+      "Other"
+     ],
+     "holds": "One row for each set stated."
+    },
+    {
+     "title": "Withdrawal and addiction medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Total last day"
+     ],
+     "holds": "Scheduled and as-needed medicines given, one per row."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "General state, pupils, skin and injection sites, heart, lungs, liver signs and nerves, as examined."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "Appearance, alertness, speech, mood, affect, thought, cognition, insight and judgment as observed."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Liver, kidney, blood count, HIV, hepatitis, pregnancy, alcohol markers and others as reviewed."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Overdose, suicide, violence, driving and child safety risks as assessed."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each substance use disorder with severity and remission status, and other diagnoses."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Course of withdrawal, response and reasoning, including complications."
+    },
+    {
+     "title": "Medication plan",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "New dose",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each medicine started, stopped, changed or continued at this encounter, with the reason."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Monitoring, fluids and vitamins, tests, counseling and medical problems."
+    },
+    {
+     "title": "Need for continued stay",
+     "as": "text",
+     "holds": "Why this level of care is still needed, as stated."
+    },
+    {
+     "title": "Transition plan",
+     "as": "text",
+     "holds": "Medicine to continue after leaving, the next clinic and date."
+    }
+   ],
+   "ask": [
+    "Withdrawal score and time",
+    "Day since last use",
+    "Total withdrawal medicine in the last day",
+    "History of seizures or delirium",
+    "Why this level of care is still needed",
+    "Plan for ongoing medicine after discharge"
+   ],
+   "basis": "ASAM 2020 alcohol withdrawal guideline; CMS 2024 Medicare claims; ASAM Criteria for level of care"
+  },
+  {
+   "id": "addiction-medicine.initial_evaluation",
+   "name": "Initial addiction medicine evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A new outpatient has a full first assessment of substance use, with diagnosis, level of care and treatment plan.",
+   "sections": [
+    {
+     "title": "Referral and chief complaint",
+     "as": "text",
+     "holds": "Who referred the patient and what help the patient wants."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Course of use, attempts to cut down, consequences, cravings and why help is sought now."
+    },
+    {
+     "title": "Substance use history",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Age started",
+      "Amount and how often",
+      "Route",
+      "Last use",
+      "Longest time without"
+     ],
+     "holds": "One row for each substance, including tobacco."
+    },
+    {
+     "title": "Withdrawal and overdose history",
+     "as": "text",
+     "holds": "Past withdrawal, seizures, delirium and overdoses, with dates."
+    },
+    {
+     "title": "Past addiction treatment",
+     "as": "text",
+     "holds": "Programs, medicines tried, response and why they ended."
+    },
+    {
+     "title": "Psychiatric history",
+     "as": "text",
+     "holds": "Diagnoses, treatment, trauma, suicide attempts and self-harm."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Conditions, infections, pain, liver disease, surgery and pregnancy status."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Taken as directed"
+     ],
+     "holds": "Addiction, psychiatric and other medicines, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Relatives' substance use, home, work, children, supports, legal matters and transport."
+    },
+    {
+     "title": "Vital signs and withdrawal score",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Vital signs and any withdrawal scale."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "General state, pupils, skin and injection sites, heart, lungs, liver signs and nerves, as examined."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "Appearance, alertness, speech, mood, affect, thought, cognition, insight and judgment as observed."
+    },
+    {
+     "title": "Test results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Drug tests and laboratory results reviewed."
+    },
+    {
+     "title": "Prescription monitoring check",
+     "as": "text",
+     "holds": "Whether the state prescription record was checked, when, and what it showed."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Overdose, suicide, violence, driving and child safety risks as assessed."
+    },
+    {
+     "title": "Diagnoses and level of care",
+     "as": "text",
+     "holds": "Each substance use disorder with severity, other diagnoses, and the level of care chosen with the reasoning, by ASAM Criteria dimension when stated."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Medicine, consent, counseling, infection screening, vaccines, naloxone, referrals and next visit."
+    }
+   ],
+   "ask": [
+    "Last use, amount and route of each substance",
+    "Past overdoses",
+    "History of withdrawal seizures or delirium",
+    "Pregnancy status",
+    "Severity of each disorder",
+    "Prescription monitoring check",
+    "HIV and hepatitis testing",
+    "Naloxone given or prescribed"
+   ],
+   "basis": "ASAM 2020 opioid use disorder guideline; ASAM Criteria; WHO 2009 opioid dependence guidelines; UK 2017 clinical guidelines"
+  },
+  {
+   "id": "addiction-medicine.hospital_consultation",
+   "name": "Inpatient addiction evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First visit by the addiction doctor to a patient in hospital or being admitted for withdrawal, with recommendations or orders.",
+   "sections": [
+    {
+     "title": "Requesting service and question",
+     "as": "text",
+     "holds": "Who asked and why, or the reason for admission."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The medical illness, current use, and withdrawal symptoms."
+    },
+    {
+     "title": "Substance use",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Amount",
+      "Route",
+      "How often",
+      "Last use"
+     ],
+     "holds": "Each substance used, including tobacco, one per row."
+    },
+    {
+     "title": "Withdrawal and overdose history",
+     "as": "text",
+     "holds": "Past withdrawal, seizures, delirium, intensive care stays and overdoses."
+    },
+    {
+     "title": "Past addiction treatment",
+     "as": "text",
+     "holds": "Medicines and programs tried, with response, and current clinic if any."
+    },
+    {
+     "title": "Medical and psychiatric history",
+     "as": "text",
+     "holds": "Conditions, pain, infections, liver disease, pregnancy status, mental illness and suicide attempts."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Last given"
+     ],
+     "holds": "Home and hospital medicines, including confirmed methadone or buprenorphine dose."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Home, supports, work, legal matters and transport."
+    },
+    {
+     "title": "Vital signs over time",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Blood pressure",
+      "Pulse",
+      "Temperature",
+      "Oxygen",
+      "Other"
+     ],
+     "holds": "One row for each set stated."
+    },
+    {
+     "title": "Withdrawal scores",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Scale",
+      "Score"
+     ],
+     "holds": "Each withdrawal score, in time order."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "General state, pupils, skin and injection sites, heart, lungs, liver signs and nerves, as examined."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "Appearance, alertness, speech, mood, affect, thought, cognition, insight and judgment as observed."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Liver, kidney, blood count, HIV, hepatitis, pregnancy, alcohol level, drug tests and others as reviewed."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Overdose, suicide, violence, driving and child safety risks as assessed."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each substance use disorder with severity and remission status, and other diagnoses."
+    },
+    {
+     "title": "Recommendations and plan",
+     "as": "list",
+     "holds": "Withdrawal treatment, medicine for the disorder, pain plan, monitoring, tests, harm reduction and link to care after discharge."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who was told of the recommendations and when."
+    }
+   ],
+   "ask": [
+    "Time of last use of each substance",
+    "History of withdrawal seizures or delirium",
+    "Current methadone or buprenorphine dose, and who confirmed it",
+    "QTc interval on ECG before methadone",
+    "Pain plan",
+    "Clinic and date for care after discharge"
+   ],
+   "basis": "ASAM 2020 alcohol withdrawal and opioid use disorder guidelines; CMS 2024 Medicare claims; Canadian CRISM opioid guideline"
+  },
+  {
+   "id": "addiction-medicine.otp_medical_visit",
+   "name": "Opioid treatment program medical visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A methadone or other opioid treatment program patient has an admission, periodic or dose review exam, with dose and take-home decisions.",
+   "sections": [
+    {
+     "title": "Visit type",
+     "as": "text",
+     "holds": "Admission, periodic, annual or dose review, and date of entry to the program."
+    },
+    {
+     "title": "Interval or admission history",
+     "as": "text",
+     "holds": "Opioid use, withdrawal, cravings, sedation, side effects, and other treatment needs."
+    },
+    {
+     "title": "Substance use",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Amount",
+      "Route",
+      "How often",
+      "Last use"
+     ],
+     "holds": "Each substance used, including tobacco, one per row."
+    },
+    {
+     "title": "Program medication",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Current dose",
+      "New dose",
+      "Split dose",
+      "Start date"
+     ],
+     "holds": "The program medicine with the dose ordered."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How often",
+      "Interaction concern"
+     ],
+     "holds": "Other medicines, above all those that sedate or affect the heart rhythm."
+    },
+    {
+     "title": "Attendance and missed doses",
+     "as": "text",
+     "holds": "Attendance, missed doses, and any restart."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, breathing rate, oxygen level, weight and body mass index as stated."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "General state, pupils, skin and injection sites, heart, lungs, liver signs and nerves, as examined."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "Appearance, alertness, speech, mood, affect, thought, cognition, insight and judgment as observed."
+    },
+    {
+     "title": "Drug test results",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Test",
+      "Result",
+      "Expected"
+     ],
+     "holds": "Each drug test reviewed, with whether it fits the medicines and reported use."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Liver, kidney, blood count, HIV, hepatitis, pregnancy, alcohol markers and others as reviewed."
+    },
+    {
+     "title": "Prescription monitoring check",
+     "as": "text",
+     "holds": "Whether the state prescription record was checked, when, and what it showed."
+    },
+    {
+     "title": "Enrollment check",
+     "as": "text",
+     "holds": "What was done to find out whether the patient is enrolled in another program."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Overdose, suicide, violence, driving and child safety risks as assessed."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each substance use disorder with severity and remission status, and other diagnoses."
+    },
+    {
+     "title": "Dose decision",
+     "as": "text",
+     "holds": "The dose ordered and the reasoning."
+    },
+    {
+     "title": "Take-home doses",
+     "as": "table",
+     "columns": [
+      "Number of doses",
+      "Dates covered",
+      "Reason",
+      "Storage advice"
+     ],
+     "holds": "The unsupervised doses allowed and why."
+    },
+    {
+     "title": "Care plan",
+     "as": "list",
+     "holds": "Counseling, infection care, naloxone, medical and mental health needs, patient goals and next review."
+    }
+   ],
+   "ask": [
+    "Reason for the take-home decision",
+    "Missed doses in a row",
+    "QTc interval on ECG and heart risk",
+    "Check for enrollment in another program",
+    "Other sedating medicines or alcohol",
+    "HIV and hepatitis testing",
+    "Pregnancy status",
+    "Safe storage at home"
+   ],
+   "basis": "42 CFR 8.12 (2024 final rule); SAMHSA opioid treatment program guidelines; CMS 2024 Medicare claims; WHO 2009 guidelines"
+  },
+  {
+   "id": "addiction-medicine.drug_test_report",
+   "name": "Drug test interpretation",
+   "kind": "report",
+   "coded": true,
+   "when": "The doctor interprets a urine, oral fluid or other drug test, screen or confirmation, against prescribed medicines and reported use.",
+   "sections": [
+    {
+     "title": "Reason for testing",
+     "as": "text",
+     "holds": "Why the test was ordered and what decision it informs."
+    },
+    {
+     "title": "Specimen",
+     "as": "text",
+     "holds": "Type, date and time collected, and whether collection was observed."
+    },
+    {
+     "title": "Prescribed medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Last taken"
+     ],
+     "holds": "Medicines that could show on the test."
+    },
+    {
+     "title": "Reported use",
+     "as": "text",
+     "holds": "What the patient said about recent use before the result."
+    },
+    {
+     "title": "Specimen validity",
+     "as": "table",
+     "columns": [
+      "Check",
+      "Result"
+     ],
+     "holds": "Temperature, creatinine, specific gravity, pH and other checks as reported."
+    },
+    {
+     "title": "Results",
+     "as": "table",
+     "columns": [
+      "Drug or metabolite",
+      "Screen",
+      "Confirmation",
+      "Level",
+      "Expected",
+      "Comment"
+     ],
+     "holds": "One row for each drug or breakdown product tested."
+    },
+    {
+     "title": "Interpretation",
+     "as": "text",
+     "holds": "What the results mean together, including possible false results and cross-reactions, in the doctor's words."
+    },
+    {
+     "title": "Discussion with patient",
+     "as": "text",
+     "holds": "What was discussed and the patient's explanation."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Confirmation, repeat testing, change to treatment and next test."
+    }
+   ],
+   "ask": [
+    "Medicines taken in the last days",
+    "Screen or confirmed result",
+    "Specimen validity",
+    "Whether each result was expected",
+    "Why the test was needed for this patient",
+    "What will change because of the result"
+   ],
+   "basis": "ASAM 2017 appropriate use of drug testing consensus; CMS 2024 Medicare claims; Medicare drug testing coverage policies"
+  },
+  {
+   "id": "addiction-medicine.buprenorphine_start",
+   "name": "Buprenorphine start visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Buprenorphine is being started or restarted, in the clinic, hospital or at home, with withdrawal scored and first doses planned.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis and why buprenorphine was chosen."
+    },
+    {
+     "title": "Opioid use before start",
+     "as": "text",
+     "holds": "Opioid, amount, route, time of last use, and any fentanyl or methadone."
+    },
+    {
+     "title": "Method of start",
+     "as": "text",
+     "holds": "Standard, low-dose or high-dose start, in clinic or at home."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "What was discussed about risks, benefits and alternatives, who consented, and the patient's capacity or legal status when stated."
+    },
+    {
+     "title": "Prescription monitoring check",
+     "as": "text",
+     "holds": "Whether the state prescription record was checked, when, and what it showed."
+    },
+    {
+     "title": "Assessment before first dose",
+     "as": "text",
+     "holds": "Withdrawal signs, vital signs, sedation, other sedating drugs, pregnancy status and test results."
+    },
+    {
+     "title": "Dose and response record",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Withdrawal score",
+      "Dose given",
+      "Route",
+      "Response"
+     ],
+     "holds": "One row for each check or dose."
+    },
+    {
+     "title": "Precipitated withdrawal",
+     "as": "text",
+     "holds": "Whether symptoms worsened after a dose and what was done."
+    },
+    {
+     "title": "Home dosing plan",
+     "as": "table",
+     "columns": [
+      "Day",
+      "Dose",
+      "How often",
+      "Instruction"
+     ],
+     "holds": "Doses to take after leaving, by day."
+    },
+    {
+     "title": "Comfort medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How often",
+      "Purpose"
+     ],
+     "holds": "Medicines for symptoms."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each substance use disorder with severity and remission status, and other diagnoses."
+    },
+    {
+     "title": "Harm reduction",
+     "as": "text",
+     "holds": "Naloxone, safer use, test strips, syringe services, vaccines and safe storage, as discussed or given."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "How to take it, what to avoid, warning signs and who to call."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient is seen next, and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "Time and type of last opioid",
+    "Withdrawal score before the first dose",
+    "Total dose on the first day",
+    "Fentanyl or methadone exposure",
+    "Other sedating medicines or alcohol",
+    "Naloxone given",
+    "Follow-up contact in the first days"
+   ],
+   "basis": "ASAM 2020 opioid use disorder guideline; SAMHSA TIP 63; British Columbia opioid use disorder guideline; rank by judgment"
+  },
+  {
+   "id": "addiction-medicine.long_acting_injection",
+   "name": "Long-acting addiction injection note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An extended-release buprenorphine or naltrexone injection was given for opioid or alcohol use disorder.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis treated and why the injection is used."
+    },
+    {
+     "title": "Checks before injection",
+     "as": "text",
+     "holds": "Last opioid use, withdrawal, current buprenorphine dose or opioid-free time, drug test, liver tests, and pregnancy status."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "What was discussed about risks, benefits and alternatives, who consented, and the patient's capacity or legal status when stated."
+    },
+    {
+     "title": "Injection given",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Site and side",
+      "Lot number",
+      "Expiration date"
+     ],
+     "holds": "The product as given."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Skin preparation, technique, who gave it, and time."
+    },
+    {
+     "title": "Site check",
+     "as": "text",
+     "holds": "The present site, and earlier sites, including any sign of removal or reaction."
+    },
+    {
+     "title": "Observation and tolerance",
+     "as": "text",
+     "holds": "How long the patient was watched and any reaction."
+    },
+    {
+     "title": "Instructions",
+     "as": "text",
+     "holds": "Site care, warning signs, pain care and overdose risk after stopping, as discussed."
+    },
+    {
+     "title": "Injection schedule",
+     "as": "table",
+     "columns": [
+      "Injection number",
+      "Date given or due",
+      "Dose",
+      "Site"
+     ],
+     "holds": "Earlier and coming injections."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Next visit, and what to do if an injection is late."
+    }
+   ],
+   "ask": [
+    "Site and side",
+    "Lot number and expiration date",
+    "Opioid-free time before naltrexone",
+    "Last injection date",
+    "Drug bought by the clinic or sent by a pharmacy",
+    "Any amount discarded",
+    "Reaction, stated either way",
+    "Next injection date"
+   ],
+   "basis": "FDA product labels; SAMHSA extended-release naltrexone brief guide; British Columbia extended-release buprenorphine bulletin 2026"
+  },
+  {
+   "id": "addiction-medicine.discharge_summary",
+   "name": "Addiction treatment discharge summary",
+   "kind": "visit",
+   "coded": true,
+   "when": "A detox, residential or hospital addiction stay is ending, with the course, medicines and next care summarized.",
+   "sections": [
+    {
+     "title": "Admission and discharge details",
+     "as": "text",
+     "holds": "Dates, setting or level of care, and how the stay ended, including leaving early."
+    },
+    {
+     "title": "Reason for admission",
+     "as": "text",
+     "holds": "Substances, last use and what led to the stay."
+    },
+    {
+     "title": "Discharge diagnoses",
+     "as": "list",
+     "holds": "Substance use disorders with severity, and other diagnoses."
+    },
+    {
+     "title": "Withdrawal course",
+     "as": "text",
+     "holds": "Severity, highest score, medicines used and complications."
+    },
+    {
+     "title": "Treatment and response",
+     "as": "text",
+     "holds": "Counseling, medicine started, medical and mental health care, and progress."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Liver, kidney, blood count, HIV, hepatitis, pregnancy, alcohol markers and others as reviewed."
+    },
+    {
+     "title": "Condition at discharge",
+     "as": "text",
+     "holds": "Withdrawal, mental state and vital signs on leaving."
+    },
+    {
+     "title": "Risk at discharge",
+     "as": "text",
+     "holds": "Overdose, suicide and return-to-use risk as assessed, including lost tolerance."
+    },
+    {
+     "title": "Discharge medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Days supplied",
+      "New, changed or same"
+     ],
+     "holds": "Every medicine the patient leaves with."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Harm reduction",
+     "as": "text",
+     "holds": "Naloxone, safer use, test strips, syringe services, vaccines and safe storage, as discussed or given."
+    },
+    {
+     "title": "Follow-up appointments",
+     "as": "table",
+     "columns": [
+      "With",
+      "Date and time",
+      "Purpose"
+     ],
+     "holds": "Each appointment and program after discharge."
+    },
+    {
+     "title": "Pending results and tasks",
+     "as": "list",
+     "holds": "Results awaited and actions for the next clinician."
+    },
+    {
+     "title": "Instructions",
+     "as": "text",
+     "holds": "Relapse prevention, warning signs and crisis contacts given."
+    },
+    {
+     "title": "Discharge time",
+     "as": "text",
+     "holds": "Minutes spent on discharge, when stated."
+    }
+   ],
+   "ask": [
+    "Last dose and time of methadone or buprenorphine",
+    "Days of medicine supplied until the next visit",
+    "Naloxone given",
+    "First follow-up date and clinic",
+    "Lost tolerance and overdose risk discussed",
+    "Consent to share records with the next clinic",
+    "Pending results"
+   ],
+   "basis": "Joint Commission discharge summary elements; ASAM Criteria; UK PRSB discharge record standard; CMS 2024 Medicare claims"
+  },
+  {
+   "id": "addiction-medicine.taper_schedule",
+   "name": "Withdrawal and taper schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Only dated doses are dictated, for alcohol, sedative or opioid withdrawal or to raise or taper a treatment medicine; no visit or first dose is described.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "The substance or medicine, the diagnosis, and the aim of the schedule."
+    },
+    {
+     "title": "Starting point",
+     "as": "text",
+     "holds": "Current dose or use and the date of the last dose or use."
+    },
+    {
+     "title": "Dose schedule",
+     "as": "table",
+     "columns": [
+      "Date or day",
+      "Medication",
+      "Dose",
+      "How often",
+      "Amount supplied"
+     ],
+     "holds": "One row for each step, in date order."
+    },
+    {
+     "title": "As-needed doses",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "When to take",
+      "Most in one day"
+     ],
+     "holds": "Extra doses allowed and the score or symptom that triggers them."
+    },
+    {
+     "title": "Monitoring schedule",
+     "as": "table",
+     "columns": [
+      "Date or day",
+      "Check",
+      "By whom"
+     ],
+     "holds": "Visits, calls, withdrawal scores, vital signs and tests planned."
+    },
+    {
+     "title": "When to hold or call",
+     "as": "list",
+     "holds": "Signs that should stop a dose or bring urgent care, as stated."
+    },
+    {
+     "title": "If symptoms return",
+     "as": "text",
+     "holds": "When to pause, slow or go back a step, as stated."
+    },
+    {
+     "title": "Supply and support",
+     "as": "text",
+     "holds": "How the medicine is dispensed, who holds it and who stays with the patient."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient is seen next, and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "Start date and length",
+    "Most allowed in one day",
+    "When to hold a dose",
+    "Who stays with the patient at home",
+    "When to pause the taper",
+    "What to do about a missed dose"
+   ],
+   "basis": "ASAM 2020 alcohol withdrawal guideline; ASAM-led 2025 benzodiazepine tapering guideline; UK 2017 clinical guidelines; rank by judgment"
+  }
+ ]
+}

@@ -1,0 +1,1402 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "infectious-disease",
+ "name": "Infectious disease",
+ "types": [
+  {
+   "id": "infectious-disease.hospital_progress_note",
+   "name": "Infectious disease hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "Repeat infectious disease visit with a hospital patient already seen: fever, cultures, antibiotic day and next step.",
+   "sections": [
+    {
+     "title": "Infection being followed",
+     "as": "text",
+     "holds": "The infection, organism where known, and the day of stay."
+    },
+    {
+     "title": "Events since last note",
+     "as": "text",
+     "holds": "Fever, symptoms, procedures and changes since the last visit."
+    },
+    {
+     "title": "Current antibiotics",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "Day of treatment",
+      "Planned end"
+     ],
+     "holds": "Each drug against infection now in use."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Temperature",
+      "Heart rate",
+      "Blood pressure",
+      "Respiratory rate",
+      "Oxygen saturation"
+     ],
+     "holds": "Vital signs over the period reviewed, with the highest temperature."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings today, with the infected site, wounds and skin."
+    },
+    {
+     "title": "Lines, devices and implants",
+     "as": "text",
+     "holds": "Each catheter, joint, valve or other device, with its date and state."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "At start"
+     ],
+     "holds": "White cells, inflammation markers, kidney and liver tests over time."
+    },
+    {
+     "title": "Cultures and microbiology",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen",
+      "Organism or result",
+      "Sensitivities",
+      "Status"
+     ],
+     "holds": "Each culture, stain, molecular or blood test for infection, final or pending."
+    },
+    {
+     "title": "Imaging and procedures",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study or procedure",
+      "Result"
+     ],
+     "holds": "New studies and source control procedures."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Response to treatment and what is still uncertain."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Each piece of advice: drug, dose, length, tests and source control."
+    },
+    {
+     "title": "Drug safety checks",
+     "as": "text",
+     "holds": "Drug levels, kidney dosing, interactions and side effects being watched."
+    },
+    {
+     "title": "Discharge and follow-up plan",
+     "as": "text",
+     "holds": "Drug, route, line, end date and visit if the patient leaves."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Which team was told and when."
+    }
+   ],
+   "ask": [
+    "The day of antibiotic treatment",
+    "The planned stop date",
+    "The date of the first negative blood culture",
+    "Why a broad drug is kept, changed or stopped",
+    "Whether the source has been controlled",
+    "Allergy details that limit the choice",
+    "Who was told of the advice"
+   ],
+   "basis": "Medicare 2024 volume; CDC hospital antibiotic stewardship core elements; UK Start Smart Then Focus; AoMRC record standards"
+  },
+  {
+   "id": "infectious-disease.inpatient_consultation",
+   "name": "Infectious disease hospital consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First infectious disease visit with a hospital patient, asked for by another team, to find or treat an infection.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The question asked and who asked it."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The illness in date order, with fever, symptoms, procedures and treatment so far."
+    },
+    {
+     "title": "Antibiotic history",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "Start",
+      "Stop"
+     ],
+     "holds": "Each drug against infection, present and past, in date order."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each other condition and each past operation, with dates where given."
+    },
+    {
+     "title": "Lines, devices and implants",
+     "as": "text",
+     "holds": "Each catheter, joint, valve or other device, with its date and state."
+    },
+    {
+     "title": "Immune state",
+     "as": "text",
+     "holds": "Conditions or medicines that weaken defenses, and vaccines received."
+    },
+    {
+     "title": "Social, family and exposure history",
+     "as": "text",
+     "holds": "Home, tobacco, alcohol, illness in relatives, travel, animals, food, water, work, sick contacts, sex, drug use and time in care facilities."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Reaction",
+      "When",
+      "Tolerated since"
+     ],
+     "holds": "Antibiotic allergies in detail."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines that matter for interactions or infection risk."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Temperature",
+      "Heart rate",
+      "Blood pressure",
+      "Respiratory rate",
+      "Oxygen saturation"
+     ],
+     "holds": "Vital signs over the period reviewed, with the highest temperature."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, with skin, wounds, heart, joints and line sites."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "At start"
+     ],
+     "holds": "White cells, inflammation markers, kidney and liver tests over time."
+    },
+    {
+     "title": "Cultures and microbiology",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen",
+      "Organism or result",
+      "Sensitivities",
+      "Status"
+     ],
+     "holds": "Each culture, stain, molecular or blood test for infection, final or pending."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Impression",
+     "as": "text",
+     "holds": "Likely infection, other causes considered, and how sure the doctor is."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Each piece of advice: drug, dose, length, tests, source control and isolation."
+    },
+    {
+     "title": "Communication and time",
+     "as": "text",
+     "holds": "Who was told, when, and the time spent when stated."
+    }
+   ],
+   "ask": [
+    "The question asked and who asked it",
+    "The reaction for each antibiotic allergy",
+    "Start date of each antibiotic",
+    "Whether cultures were taken before antibiotics",
+    "Implants, joints, valves and lines",
+    "Travel and animal exposure",
+    "Planned length of treatment",
+    "Isolation needed"
+   ],
+   "basis": "Medicare 2024 volume; IDSA syndrome guidelines; CMS hospital visit guidance; AoMRC and PRSB record standards"
+  },
+  {
+   "id": "infectious-disease.clinic_follow_up",
+   "name": "Infectious disease clinic follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Return office visit for an infection other than HIV, on oral drugs or after treatment, such as bone, wound, hepatitis or lung infection.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, in a short statement."
+    },
+    {
+     "title": "Infection history",
+     "as": "text",
+     "holds": "The infection, organism, procedures and course so far."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Fever, pain, drainage, missed doses and side effects since the last visit."
+    },
+    {
+     "title": "Antibiotic history",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "Start",
+      "Stop"
+     ],
+     "holds": "Each drug against infection, present and past, in date order."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines that matter for interactions or infection risk."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, with the infected site and any wound."
+    },
+    {
+     "title": "Wound measurements",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Length",
+      "Width",
+      "Depth",
+      "Drainage",
+      "Change"
+     ],
+     "holds": "Each wound measured today."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "At start"
+     ],
+     "holds": "White cells, inflammation markers, kidney and liver tests over time."
+    },
+    {
+     "title": "Cultures and microbiology",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen",
+      "Organism or result",
+      "Sensitivities",
+      "Status"
+     ],
+     "holds": "Each culture, stain, molecular or blood test for infection, final or pending."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Whether the infection is cured, improving or failing, with the evidence used."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Each problem with drug, dose, end date, tests and referrals."
+    },
+    {
+     "title": "Prevention and vaccines",
+     "as": "text",
+     "holds": "Vaccines, screening and steps to stop spread or return."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    },
+    {
+     "title": "Time and complexity",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, when the doctor states it."
+    }
+   ],
+   "ask": [
+    "The antibiotic end date",
+    "Missed doses",
+    "Side effects of the drugs",
+    "Whether an implant remains in place",
+    "Results the doctor reviewed personally",
+    "What should make the patient call",
+    "The date of the next blood test"
+   ],
+   "basis": "Medicare 2024 volume; CMS evaluation and management guidance; IDSA syndrome guidelines; judgment on section order"
+  },
+  {
+   "id": "infectious-disease.hiv_follow_up",
+   "name": "HIV care visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "First or return office visit for a person living with HIV: treatment, missed doses, viral load, CD4 count, screening and vaccines.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today, in a short statement."
+    },
+    {
+     "title": "HIV history",
+     "as": "text",
+     "holds": "Date of diagnosis, lowest CD4 count, past related infections and resistance results."
+    },
+    {
+     "title": "Antiretroviral history",
+     "as": "table",
+     "columns": [
+      "Regimen",
+      "Start",
+      "Stop",
+      "Reason changed"
+     ],
+     "holds": "Present and past regimens."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Health since the last visit, or past illnesses and operations at a first visit, with new symptoms and care elsewhere."
+    },
+    {
+     "title": "Adherence and side effects",
+     "as": "text",
+     "holds": "Missed doses, barriers, and side effects of treatment."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Interaction"
+     ],
+     "holds": "Other medicines and supplements, with interactions checked."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Sexual health and substance use",
+     "as": "text",
+     "holds": "Partners, protection, partner prevention, pregnancy wishes, tobacco, alcohol and drugs, as told."
+    },
+    {
+     "title": "Mood, housing and support",
+     "as": "text",
+     "holds": "Mood, safety, housing, insurance and support."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, with mouth, skin, lymph nodes and nerves."
+    },
+    {
+     "title": "Viral load and CD4 trend",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Viral load",
+      "CD4 count",
+      "CD4 percent"
+     ],
+     "holds": "Values by date, newest first."
+    },
+    {
+     "title": "Other laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Kidney, liver, lipid, glucose, hepatitis and sexual infection tests."
+    },
+    {
+     "title": "Screening and vaccines",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Last done",
+      "Result",
+      "Next due"
+     ],
+     "holds": "Cancer screening, infection screening and vaccines."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "State of viral control and other conditions."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Treatment, prevention, tests, other conditions and referrals."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt an earlier call."
+    },
+    {
+     "title": "Time and complexity",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, when the doctor states it."
+    }
+   ],
+   "ask": [
+    "The last viral load and its date",
+    "The last CD4 count and its date",
+    "Missed doses",
+    "Resistance results",
+    "Hepatitis B status before any drug change",
+    "Sexual infection testing by site",
+    "Vaccines due",
+    "Pregnancy wishes where relevant"
+   ],
+   "basis": "HIVMA-IDSA 2020 primary care guidance; DHHS adult antiretroviral guideline; BHIVA standards of care 2018 and monitoring guideline 2016; rank is judgment"
+  },
+  {
+   "id": "infectious-disease.opat_follow_up",
+   "name": "Home IV antibiotic follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Check of a patient having IV antibiotics at home or in an infusion center: line, weekly blood tests, side effects and end date.",
+   "sections": [
+    {
+     "title": "Infection and reason for IV treatment",
+     "as": "text",
+     "holds": "The infection, organism, source control, why the IV route is used and where the doses are given."
+    },
+    {
+     "title": "Current IV antibiotics",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "How often",
+      "Start",
+      "Planned end",
+      "Day of treatment"
+     ],
+     "holds": "Each IV drug now in use."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Fever, symptoms at the site, missed doses and hospital visits."
+    },
+    {
+     "title": "Side effects",
+     "as": "text",
+     "holds": "Rash, bowel, kidney, hearing, nerve or other drug effects."
+    },
+    {
+     "title": "Line check",
+     "as": "table",
+     "columns": [
+      "Line",
+      "Side",
+      "Date placed",
+      "Site condition",
+      "Problem"
+     ],
+     "holds": "The state of each line."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings today, with the infected site, line arm and skin."
+    },
+    {
+     "title": "Weekly laboratory results",
+     "as": "table",
+     "columns": [
+      "Date",
+      "White cells",
+      "Hemoglobin",
+      "Platelets",
+      "Creatinine",
+      "Liver tests",
+      "Drug level"
+     ],
+     "holds": "Safety tests by week."
+    },
+    {
+     "title": "Inflammation markers",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Value"
+     ],
+     "holds": "Markers followed for response."
+    },
+    {
+     "title": "Cultures and microbiology",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen",
+      "Organism or result",
+      "Sensitivities",
+      "Status"
+     ],
+     "holds": "Each culture, stain, molecular or blood test for infection, final or pending."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Response, safety and whether treatment goes on as planned."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Continue, change, switch to oral or stop; tests and imaging."
+    },
+    {
+     "title": "Line removal",
+     "as": "text",
+     "holds": "When the line comes out and who does it."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "What was told to the infusion company, nurse, facility and referring doctor."
+    }
+   ],
+   "ask": [
+    "The end date of treatment",
+    "The day of treatment",
+    "The line type, side and date placed",
+    "Who gets the weekly blood results",
+    "Bowel symptoms that suggest C. difficile",
+    "The drug level, where one is followed",
+    "Who removes the line and when"
+   ],
+   "basis": "IDSA 2018 OPAT guideline; UK OPAT good practice recommendations 2019 and 2026; rank is judgment"
+  },
+  {
+   "id": "infectious-disease.nursing_facility_visit",
+   "name": "Nursing facility infectious disease visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Infectious disease visit with a patient in a nursing facility, for an infection, wound or antibiotic course, IV courses included.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The infection followed or the question asked by the facility."
+    },
+    {
+     "title": "Facility course",
+     "as": "text",
+     "holds": "What has happened since the last visit or since the hospital stay."
+    },
+    {
+     "title": "Current antibiotics",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "Start",
+      "Planned end"
+     ],
+     "holds": "Each drug against infection."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines that matter for interactions or infection risk."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Function and mental state",
+     "as": "text",
+     "holds": "Usual and present function, thinking and swallowing."
+    },
+    {
+     "title": "Lines, tubes and devices",
+     "as": "text",
+     "holds": "Each catheter, feeding tube, airway or implant, and whether it is still needed."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Temperature",
+      "Heart rate",
+      "Blood pressure",
+      "Respiratory rate",
+      "Oxygen saturation"
+     ],
+     "holds": "Vital signs over the period reviewed, with the highest temperature."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, with skin, pressure areas and device sites."
+    },
+    {
+     "title": "Wounds",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Stage or type",
+      "Length",
+      "Width",
+      "Depth",
+      "Drainage"
+     ],
+     "holds": "Each wound seen."
+    },
+    {
+     "title": "Laboratory trend",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "At start"
+     ],
+     "holds": "White cells, inflammation markers, kidney and liver tests over time."
+    },
+    {
+     "title": "Cultures and microbiology",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen",
+      "Organism or result",
+      "Sensitivities",
+      "Status"
+     ],
+     "holds": "Each culture, stain, molecular or blood test for infection, final or pending."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Whether true infection is present, how it is responding, and other causes."
+    },
+    {
+     "title": "Plan and orders",
+     "as": "list",
+     "holds": "Drugs with end dates, tests, wound care and transfer if needed."
+    },
+    {
+     "title": "Infection control",
+     "as": "text",
+     "holds": "Isolation, resistant organisms and advice to staff."
+    },
+    {
+     "title": "Care goals",
+     "as": "text",
+     "holds": "Wishes about treatment and hospital transfer, and who was spoken to."
+    }
+   ],
+   "ask": [
+    "The antibiotic end date",
+    "The signs that support true infection",
+    "Whether the catheter or line is still needed",
+    "Resistant organisms carried",
+    "The usual mental state for comparison",
+    "Who at the facility received the orders",
+    "Care goals"
+   ],
+   "basis": "Medicare 2024 volume; CDC nursing home antibiotic stewardship core elements; CMS nursing facility visit guidance"
+  },
+  {
+   "id": "infectious-disease.opat_plan_schedule",
+   "name": "Home IV antibiotic plan and schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Orders and calendar for IV antibiotics after leaving the hospital: drug, dose, dates, line care, blood tests and contacts.",
+   "sections": [
+    {
+     "title": "Diagnosis and organism",
+     "as": "text",
+     "holds": "The infection being treated, organism and sensitivities."
+    },
+    {
+     "title": "Antibiotic schedule",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "First dose",
+      "Last dose"
+     ],
+     "holds": "Each drug with its dates."
+    },
+    {
+     "title": "Place and person giving treatment",
+     "as": "text",
+     "holds": "Home, infusion center or facility, and who gives the doses."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Dosing information",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Date"
+     ],
+     "holds": "Weight, kidney function and others used for the dose."
+    },
+    {
+     "title": "Line",
+     "as": "table",
+     "columns": [
+      "Type",
+      "Side",
+      "Date placed",
+      "Tip position"
+     ],
+     "holds": "The line used for treatment."
+    },
+    {
+     "title": "Line care",
+     "as": "text",
+     "holds": "Dressing, flushing and removal instructions."
+    },
+    {
+     "title": "Laboratory schedule",
+     "as": "table",
+     "columns": [
+      "Test",
+      "How often",
+      "First due",
+      "Action limit"
+     ],
+     "holds": "Safety tests and drug levels while on treatment."
+    },
+    {
+     "title": "Results contact",
+     "as": "text",
+     "holds": "Who receives results, and how."
+    },
+    {
+     "title": "Visit and imaging schedule",
+     "as": "table",
+     "columns": [
+      "Visit or test",
+      "Date",
+      "Purpose"
+     ],
+     "holds": "Clinic visits, scans and other checks."
+    },
+    {
+     "title": "Plan at the end of treatment",
+     "as": "text",
+     "holds": "Stop, change to oral drugs or check again, and who removes the line."
+    },
+    {
+     "title": "Warning signs",
+     "as": "text",
+     "holds": "What should make the patient or nurse call, and the number to use."
+    },
+    {
+     "title": "Teaching and agreement",
+     "as": "text",
+     "holds": "What was taught, to whom, and that the patient agreed."
+    }
+   ],
+   "ask": [
+    "The exact last dose date",
+    "Who reviews the weekly blood results",
+    "Drug level target, where one is used",
+    "Who removes the line and when",
+    "Date of the first clinic visit",
+    "Kidney function used for the dose",
+    "Drug use or home factors that affect line safety"
+   ],
+   "basis": "IDSA 2018 OPAT guideline; UK OPAT good practice recommendations 2019 and 2026"
+  },
+  {
+   "id": "infectious-disease.new_patient_clinic",
+   "name": "New patient infectious disease consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First office visit for a known or suspected infection other than HIV, an unexplained fever, or a positive test sent by another doctor.",
+   "sections": [
+    {
+     "title": "Reason for consultation",
+     "as": "text",
+     "holds": "The question asked and who sent the patient."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The illness in date order, with fever, symptoms, tests and treatment tried."
+    },
+    {
+     "title": "Antibiotic history",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "How often",
+      "Start",
+      "Stop"
+     ],
+     "holds": "Each drug against infection, present and past, in date order."
+    },
+    {
+     "title": "Exposure history",
+     "as": "text",
+     "holds": "Travel, animals, food, water, work, sick contacts, sex, drug use and time in care facilities."
+    },
+    {
+     "title": "Immune state and vaccines",
+     "as": "text",
+     "holds": "Conditions or medicines that weaken defenses, and vaccines received."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Each other condition and each past operation, with dates where given."
+    },
+    {
+     "title": "Devices and implants",
+     "as": "text",
+     "holds": "Joints, valves, grafts, lines and other hardware, with dates."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines that matter for interactions or infection risk."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Reaction",
+      "When",
+      "Tolerated since"
+     ],
+     "holds": "Antibiotic allergies in detail."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Household, work, relationships, tobacco, alcohol and drugs."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about by body system, as the patient answered."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Vital signs and findings by body area, with skin, lymph nodes and joints."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Test",
+      "Result"
+     ],
+     "holds": "Results reviewed, with outside results marked."
+    },
+    {
+     "title": "Cultures and microbiology",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Specimen",
+      "Organism or result",
+      "Sensitivities",
+      "Status"
+     ],
+     "holds": "Each culture, stain, molecular or blood test for infection, final or pending."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Study",
+      "Result"
+     ],
+     "holds": "Each study reviewed, with what it showed."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Likely diagnosis, other causes considered and the reasoning."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests, treatment with length, prevention, public health report and return visit."
+    },
+    {
+     "title": "Time and complexity",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Travel, with places and dates",
+    "Animal, tick and food exposure",
+    "The reaction for each antibiotic allergy",
+    "Implants or hardware",
+    "Medicines that weaken the immune system",
+    "Outside records reviewed",
+    "Whether the illness must be reported to public health"
+   ],
+   "basis": "Medicare 2024 volume; CMS evaluation and management guidance; IDSA syndrome guidelines; judgment on section order"
+  },
+  {
+   "id": "infectious-disease.wound_debridement_note",
+   "name": "Wound debridement procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Dead or infected tissue has just been removed from a wound or ulcer at the bedside or in the clinic.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the wound needs debridement, with earlier care tried."
+    },
+    {
+     "title": "Procedure performed",
+     "as": "text",
+     "holds": "Type of debridement, wound site and side."
+    },
+    {
+     "title": "Operator and assistants",
+     "as": "text",
+     "holds": "Who did the procedure and who helped."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, and the check of patient, site and procedure."
+    },
+    {
+     "title": "Wound before debridement",
+     "as": "text",
+     "holds": "Cause or stage, wound bed, edges, drainage, odor, exposed structures and signs of infection."
+    },
+    {
+     "title": "Wound measurements",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Before or after",
+      "Length",
+      "Width",
+      "Depth",
+      "Undermining"
+     ],
+     "holds": "Each wound measured before and after."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Amount",
+      "Route"
+     ],
+     "holds": "Local or topical anesthetic."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "Steps in order, tools used and where removal stopped."
+    },
+    {
+     "title": "Tissue removed",
+     "as": "table",
+     "columns": [
+      "Wound",
+      "Tissue type",
+      "Deepest layer removed",
+      "Area removed"
+     ],
+     "holds": "What was removed from each wound."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Tests requested"
+     ],
+     "holds": "Tissue or bone sent for culture or pathology."
+    },
+    {
+     "title": "Blood loss and bleeding control",
+     "as": "text",
+     "holds": "Amount of blood lost and how bleeding was stopped."
+    },
+    {
+     "title": "Complications and tolerance",
+     "as": "text",
+     "holds": "Any problem and how the patient managed."
+    },
+    {
+     "title": "Diagnosis after the procedure",
+     "as": "text",
+     "holds": "The diagnosis as it stands once the procedure is done."
+    },
+    {
+     "title": "Dressing",
+     "as": "text",
+     "holds": "Dressing or device applied."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Wound care, pressure relief, antibiotics, blood supply checks and next visit."
+    }
+   ],
+   "ask": [
+    "The deepest layer of tissue removed",
+    "The area removed from each wound",
+    "Measurements before and after",
+    "The tool used",
+    "The side and exact site",
+    "Blood loss",
+    "Blood supply to the limb",
+    "Whether a sample was sent"
+   ],
+   "basis": "Medicare 2024 volume; Medicare contractor debridement coverage policies; Joint Commission operative report elements"
+  },
+  {
+   "id": "infectious-disease.prep_visit",
+   "name": "HIV prevention visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Visit to start or continue medicine that prevents HIV in a person without HIV (PrEP), or care after a possible exposure.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Starting, continuing, changing or stopping prevention, or a recent exposure."
+    },
+    {
+     "title": "HIV exposure history",
+     "as": "text",
+     "holds": "Possible exposures and dates, partners' status and protection, as told."
+    },
+    {
+     "title": "Symptoms of recent HIV infection",
+     "as": "text",
+     "holds": "Symptoms asked about since the last test or possible exposure."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Kidney, liver and bone disease, hepatitis B, and pregnancy or wish for it."
+    },
+    {
+     "title": "Prevention medicine",
+     "as": "table",
+     "columns": [
+      "Medicine",
+      "Dose",
+      "Route",
+      "Start or last dose",
+      "Next due"
+     ],
+     "holds": "Present and past prevention medicine."
+    },
+    {
+     "title": "Adherence and side effects",
+     "as": "text",
+     "holds": "Missed or late doses, side effects and injection site problems."
+    },
+    {
+     "title": "Other medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Other medicines, with interactions checked."
+    },
+    {
+     "title": "Allergies",
+     "as": "table",
+     "columns": [
+      "Substance",
+      "Reaction"
+     ],
+     "holds": "Each drug or other allergy and what happened."
+    },
+    {
+     "title": "Sexual health and substance use",
+     "as": "text",
+     "holds": "Practices that guide testing, contraception, and alcohol and drug use, as told."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign taken, with weight and height where given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings as examined."
+    },
+    {
+     "title": "Test results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Site or specimen",
+      "Result",
+      "Date"
+     ],
+     "holds": "HIV, hepatitis, kidney and sexual infection tests."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Whether prevention medicine is suitable, and which kind."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Prescription or injection, vaccines, treatment of infections and support."
+    },
+    {
+     "title": "Monitoring schedule",
+     "as": "table",
+     "columns": [
+      "Test or dose",
+      "How often",
+      "Next due"
+     ],
+     "holds": "Planned HIV tests, other tests, injections and visits."
+    },
+    {
+     "title": "Counseling",
+     "as": "text",
+     "holds": "What was discussed about doses, protection, warning symptoms and stopping."
+    }
+   ],
+   "ask": [
+    "The date and type of the last HIV test",
+    "The date of the last possible exposure",
+    "Hepatitis B status",
+    "Kidney function and its date",
+    "Missed or late doses",
+    "Sexual infection testing by site",
+    "The date of the next injection or refill",
+    "Time spent on counseling"
+   ],
+   "basis": "CDC PrEP guidance and 2025 lenacapavir recommendation; WHO PrEP guidance; rank is judgment"
+  }
+ ]
+}

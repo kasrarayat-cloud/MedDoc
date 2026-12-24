@@ -1,0 +1,980 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "vascular-surgery-vein",
+ "name": "Vascular surgery and vein care",
+ "types": [
+  {
+   "id": "vascular-surgery-vein.follow_up_visit",
+   "name": "Vascular follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns after a vein or artery procedure, for surveillance, or to re-check symptoms.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The procedure with its side and date, or the condition being followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms compared with before, walking distance, wound healing, compression worn, activity and any problem since."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines with dose, route and how often, and any change made today, including blood thinners."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit; which arm and position for blood pressure if said."
+    },
+    {
+     "title": "Pulses and pressures",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each pulse, ankle-brachial index or toe pressure given, by side."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "By leg: incisions or access sites, remaining veins, swelling, skin, ulcer or wound with size, and neck or abdomen if examined."
+    },
+    {
+     "title": "Classification",
+     "as": "text",
+     "holds": "CEAP class, venous severity score or artery disease stage for each leg, as given."
+    },
+    {
+     "title": "Imaging results",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Side",
+      "Finding",
+      "Change"
+     ],
+     "holds": "Each duplex, pressure study or scan reviewed, with vein closure, narrowing or aneurysm size."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: its status, then the treatment decided."
+    },
+    {
+     "title": "Surveillance schedule",
+     "as": "table",
+     "columns": [
+      "Test or visit",
+      "When",
+      "Reason"
+     ],
+     "holds": "Each planned ultrasound, pressure study, scan or visit."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "The procedure, leg and date being followed",
+    "How compression was worn and the result",
+    "Blood thinner or antiplatelet and its planned length",
+    "The updated CEAP class or severity score, as given",
+    "The walking distance, if artery disease",
+    "The next ultrasound"
+   ],
+   "basis": "SVS/AVF/AVLS guidelines 2022-2023; SVS arterial follow-up guideline 2018; AMA E/M 2023; PRSB letter standard (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.venous_duplex",
+   "name": "Venous duplex ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "An ultrasound of the leg or arm veins is read: for reflux, for a clot, or after a vein procedure.",
+   "sections": [
+    {
+     "title": "Study",
+     "as": "text",
+     "holds": "The study done, the limb or limbs, whether complete or limited, and its purpose: reflux, clot, or check after a procedure."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, CEAP class, or the earlier procedure with vein, leg and date."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Patient position, how reflux was tested, and any limit of the study."
+    },
+    {
+     "title": "Deep veins",
+     "as": "table",
+     "columns": [
+      "Leg",
+      "Vein",
+      "Compression and clot",
+      "Reflux time"
+     ],
+     "holds": "One row per deep vein described: compressibility, any clot and its extent, and reflux."
+    },
+    {
+     "title": "Superficial veins",
+     "as": "table",
+     "columns": [
+      "Leg",
+      "Vein and segment",
+      "Diameter",
+      "Reflux time",
+      "Clot or closure"
+     ],
+     "holds": "One row per junction or segment of the great, small and accessory saphenous veins and branches."
+    },
+    {
+     "title": "Perforator veins",
+     "as": "table",
+     "columns": [
+      "Leg",
+      "Site",
+      "Diameter",
+      "Reflux time"
+     ],
+     "holds": "One row per perforator described."
+    },
+    {
+     "title": "Findings after a procedure",
+     "as": "text",
+     "holds": "Treated vein open or closed, its length, any clot extension toward the deep vein with its class, and any deep clot."
+    },
+    {
+     "title": "Other findings",
+     "as": "text",
+     "holds": "A cyst, swelling, stent or other finding."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier study used for comparison, its date, and what changed."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions by leg, one at a time, and who was told of an urgent finding."
+    }
+   ],
+   "ask": [
+    "The patient position during reflux testing",
+    "Which legs, and complete or limited",
+    "The reflux time and vein size by segment",
+    "Any limit of the study",
+    "After an ablation: the distance of any clot from the deep vein",
+    "Who was told of an urgent finding"
+   ],
+   "basis": "IAC Vascular Testing standards 2026; SVS/AVF/AVLS varicose vein guideline 2023; AVF/SVS EHIT guideline 2021; Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.carotid_duplex",
+   "name": "Carotid duplex ultrasound report",
+   "kind": "report",
+   "coded": true,
+   "when": "An ultrasound of the neck arteries (carotid and vertebral) is read, including after a carotid operation or stent.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the study was done: symptoms, known disease or the question to answer."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Both sides or one, how it was done, and any limit such as calcium shadow."
+    },
+    {
+     "title": "Right side velocities",
+     "as": "table",
+     "columns": [
+      "Artery and segment",
+      "Peak systolic velocity",
+      "End-diastolic velocity"
+     ],
+     "holds": "One row per common, internal, external carotid and vertebral segment measured, with units."
+    },
+    {
+     "title": "Left side velocities",
+     "as": "table",
+     "columns": [
+      "Artery and segment",
+      "Peak systolic velocity",
+      "End-diastolic velocity"
+     ],
+     "holds": "One row per common, internal, external carotid and vertebral segment measured, with units."
+    },
+    {
+     "title": "Stenosis by side",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Velocity ratio",
+      "Degree of stenosis",
+      "Plaque"
+     ],
+     "holds": "The internal to common carotid ratio, grade of stenosis and plaque description for each side."
+    },
+    {
+     "title": "Vertebral and subclavian arteries",
+     "as": "text",
+     "holds": "Flow direction and any abnormal finding."
+    },
+    {
+     "title": "Earlier surgery or stent",
+     "as": "text",
+     "holds": "The state of an operated artery or stent, if present."
+    },
+    {
+     "title": "Other findings",
+     "as": "text",
+     "holds": "Thyroid or other finding seen."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier study used for comparison, its date, and what changed."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions for each side, one at a time, with the criteria used."
+    }
+   ],
+   "ask": [
+    "The side",
+    "The peak and end-diastolic velocities",
+    "The criteria used to grade narrowing",
+    "The direction of vertebral flow",
+    "The comparison with the earlier study"
+   ],
+   "basis": "IAC Vascular Testing standards; SRU carotid consensus 2003 and IAC criteria study; UK carotid reporting practice; Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.leg_arterial_study",
+   "name": "Lower extremity arterial study report",
+   "kind": "report",
+   "coded": true,
+   "when": "A leg artery test is read: ankle-brachial index, segmental pressures or waveforms, with any artery or graft duplex.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Leg pain with walking, rest pain, wound, weak pulse, or follow-up of a procedure."
+    },
+    {
+     "title": "Study",
+     "as": "text",
+     "holds": "The tests done, which legs, at rest or after exercise, and any limit."
+    },
+    {
+     "title": "Pressures and indexes",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Right pressure",
+      "Right index",
+      "Left pressure",
+      "Left index"
+     ],
+     "holds": "Arm, segmental, ankle and toe pressures and each index, as given."
+    },
+    {
+     "title": "Waveforms",
+     "as": "table",
+     "columns": [
+      "Level",
+      "Right",
+      "Left"
+     ],
+     "holds": "Doppler or volume waveform description at each level."
+    },
+    {
+     "title": "Exercise result",
+     "as": "table",
+     "columns": [
+      "Time",
+      "Right index",
+      "Left index",
+      "Symptoms"
+     ],
+     "holds": "The indexes and symptoms before and after exercise, when done."
+    },
+    {
+     "title": "Artery duplex",
+     "as": "table",
+     "columns": [
+      "Side",
+      "Artery or graft segment",
+      "Peak velocity",
+      "Velocity ratio",
+      "Stenosis"
+     ],
+     "holds": "One row per segment, when the arteries, a stent or a graft were imaged."
+    },
+    {
+     "title": "Other findings",
+     "as": "text",
+     "holds": "Aneurysm, fluid or other finding."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier study used for comparison, its date, and what changed."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions by leg, one at a time."
+    }
+   ],
+   "ask": [
+    "The arm pressure used for the index",
+    "Whether the arteries could not be compressed",
+    "The toe pressure",
+    "The result after exercise, if done",
+    "For a stent or graft: its site and date"
+   ],
+   "basis": "IAC Vascular Testing standards; ACR physiologic extremity parameter; AHA/ACC PAD guideline 2024; CSVS protocol (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.consultation",
+   "name": "Vascular and vein consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first evaluation of a patient with a vein or artery problem, in the office or as a hospital consult.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Who referred the patient and the leg, artery or other problem."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "By side: symptoms, onset, what makes them worse or better, walking distance, wounds and effect on daily life."
+    },
+    {
+     "title": "Vascular history",
+     "as": "text",
+     "holds": "Blood clots, earlier vein or artery treatment, aneurysm, stroke, pregnancies and family history."
+    },
+    {
+     "title": "Past medical and social history",
+     "as": "text",
+     "holds": "Diabetes, heart and kidney disease, other illnesses, operations, tobacco, work and activity."
+    },
+    {
+     "title": "Treatment tried",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Details",
+      "How long",
+      "Result"
+     ],
+     "holds": "Compression with its strength, leg raising, exercise, weight loss, medicines and other measures."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Current medicines with dose, route and how often, including blood thinners, and any change made at this visit."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with its unit; which arm and position for blood pressure if said."
+    },
+    {
+     "title": "Pulses and pressures",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Right",
+      "Left"
+     ],
+     "holds": "Each pulse or ankle-brachial index given, by side."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "By leg, and standing for veins: varicose veins and size, swelling, skin changes, ulcer or wound with size, and other findings."
+    },
+    {
+     "title": "Classification",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Right",
+      "Left"
+     ],
+     "holds": "CEAP class, venous severity score or artery disease stage for each leg, as given."
+    },
+    {
+     "title": "Imaging results",
+     "as": "text",
+     "holds": "Duplex or other study reviewed with its date: reflux, vein sizes, clots, narrowing or aneurysm size."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem and the impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Compression, medicines, tests, each planned procedure by vessel and leg, its order, and follow-up."
+    },
+    {
+     "title": "Discussion with patient",
+     "as": "text",
+     "holds": "Choices, risks and alternatives discussed and the patient's decision."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, when the visit is reported by time."
+    }
+   ],
+   "ask": [
+    "Compression tried: strength, how long and the result",
+    "The effect on daily life",
+    "Earlier clots or a family history of clots",
+    "The CEAP class and severity score of each leg, as given",
+    "Tobacco use",
+    "Allergies, including to adhesive or sclerosant",
+    "The leg for each finding"
+   ],
+   "basis": "AMA E/M 2023; SVS/AVF/AVLS guidelines 2022-2023; CEAP 2020; AHA/ACC PAD guideline 2024; PRSB letter standard (UK); Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.sclerotherapy",
+   "name": "Sclerotherapy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Veins were closed by injecting liquid or foam sclerosant by needle, by eye or with ultrasound; no catheter device.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The veins treated and the leg: spider, reticular, varicose or saphenous, the session number, and who did it."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis, symptoms or a cosmetic request, vein type and size, CEAP class, and earlier treatment."
+    },
+    {
+     "title": "Safety screening",
+     "as": "text",
+     "holds": "Pregnancy, earlier clots, allergy, migraine or heart shunt history, as said."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Photographs",
+     "as": "text",
+     "holds": "Photographs taken before treatment, if said."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, guidance, how the injections were done and compression applied."
+    },
+    {
+     "title": "Injections",
+     "as": "table",
+     "columns": [
+      "Leg",
+      "Vein or site",
+      "Agent",
+      "Strength",
+      "Form",
+      "Volume",
+      "Injections"
+     ],
+     "holds": "One row per vein or area treated, with liquid or foam and the number of injections."
+    },
+    {
+     "title": "Immediate result",
+     "as": "text",
+     "holds": "What was seen or shown by ultrasound after the injections."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Aftercare",
+     "as": "text",
+     "holds": "Compression, walking, medicines, follow-up ultrasound and return visit as said."
+    }
+   ],
+   "ask": [
+    "The sclerosant, its strength and the total volume",
+    "Liquid or foam, and how the foam was made",
+    "The number of injections and veins treated",
+    "Whether ultrasound was used",
+    "Whether photographs were taken",
+    "The session number for that leg"
+   ],
+   "basis": "Joint Commission operative report elements; SVS/AVF/AVLS varicose vein guidelines 2022-2023; UIP sclerotherapy guideline 2023; Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.peripheral_angiogram",
+   "name": "Peripheral angiogram and intervention report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A catheter study of the leg or pelvic arteries was done, with or without balloon, stent or plaque removal.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Walking pain, rest pain or wound, stage, earlier tests and treatment tried."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each study and treatment, with its side and vessel."
+    },
+    {
+     "title": "Operators",
+     "as": "text",
+     "holds": "The operator and assistants."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic, sedation drugs and doses, who monitored, and times."
+    },
+    {
+     "title": "Access and catheter placement",
+     "as": "text",
+     "holds": "Access vessel and side, guidance, sheath, and each vessel the catheter was placed in."
+    },
+    {
+     "title": "Angiogram findings",
+     "as": "table",
+     "columns": [
+      "Vessel",
+      "Side",
+      "Finding",
+      "Stenosis",
+      "Length"
+     ],
+     "holds": "One row per vessel from the aorta to the foot, including runoff."
+    },
+    {
+     "title": "Description of intervention",
+     "as": "text",
+     "holds": "The steps in order: crossing, preparation, treatment, blood thinner and any imaging inside the vessel."
+    },
+    {
+     "title": "Treatment by lesion",
+     "as": "table",
+     "columns": [
+      "Vessel and side",
+      "Treatment",
+      "Device and size",
+      "Stenosis before",
+      "Stenosis after"
+     ],
+     "holds": "One row per lesion treated."
+    },
+    {
+     "title": "Final result",
+     "as": "text",
+     "holds": "Flow to the foot, pulses and any remaining disease."
+    },
+    {
+     "title": "Access closure",
+     "as": "text",
+     "holds": "How the site was closed and its state."
+    },
+    {
+     "title": "Contrast and radiation",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Contrast type and volume, fluoroscopy time and radiation dose."
+    },
+    {
+     "title": "Estimated blood loss and specimens",
+     "as": "text",
+     "holds": "The blood loss given, any blood products, and any tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Medicines, recovery, wound care, next treatment and follow-up tests."
+    }
+   ],
+   "ask": [
+    "Each vessel entered and how far the catheter went",
+    "The access site and how it was closed",
+    "Whether ultrasound was used for access and an image saved",
+    "The sedation: drugs, start and stop times, and who watched the patient",
+    "The contrast volume and radiation dose",
+    "The narrowing left after treatment",
+    "The antiplatelet plan"
+   ],
+   "basis": "SVS endovascular PAD reporting standards 2016; Joint Commission operative report elements; AHA/ACC PAD guideline 2024; Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.thermal_ablation",
+   "name": "Endovenous thermal ablation procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A leg vein was closed from inside with heat: radiofrequency or laser; phlebectomy done in the same session is named here.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the procedure."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The vein or veins treated, the leg, and radiofrequency or laser; any phlebectomy done too, with its number of incisions in each leg."
+    },
+    {
+     "title": "Operators",
+     "as": "text",
+     "holds": "Who did the procedure, and each assistant and their part."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and how long, CEAP class, duplex findings with vein and leg, and the treatment already tried."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local and tumescent anesthesia with drug, strength and volume; any sedation, who gave it and times."
+    },
+    {
+     "title": "Clot risk",
+     "as": "text",
+     "holds": "The clot risk assessment and any preventive medicine."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The steps in order: mapping, access site with ultrasound, sheath, tip placement, tumescent fluid, treatment and closure."
+    },
+    {
+     "title": "Treatment details",
+     "as": "table",
+     "columns": [
+      "Vein and leg",
+      "Access site",
+      "Distance from junction",
+      "Length treated",
+      "Energy or cycles"
+     ],
+     "holds": "One row per vein treated, each value with its unit."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What the ultrasound showed after the treatment, in the treated and deep veins."
+    },
+    {
+     "title": "Estimated blood loss and specimens",
+     "as": "text",
+     "holds": "The blood loss given, any blood products, and any tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Aftercare",
+     "as": "text",
+     "holds": "Compression, walking, medicines, follow-up ultrasound and return visit as said."
+    }
+   ],
+   "ask": [
+    "The distance of the tip from the junction",
+    "The length of vein treated",
+    "The tumescent volume and drug",
+    "The energy used",
+    "The clot risk and any prevention",
+    "The ultrasound check at the end",
+    "Whether phlebectomy was done too, and the number of incisions"
+   ],
+   "basis": "Joint Commission operative report elements; SVS/AVF/AVLS varicose vein guidelines 2022-2023; SIR thermal ablation quality guideline 2010; Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.nonthermal_ablation",
+   "name": "Non-thermal vein ablation procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A saphenous vein was closed by catheter without heat: medical adhesive (glue) or mechanochemical; phlebectomy done too is named here.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the procedure."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The vein or veins treated, the leg, and the method; any phlebectomy done too, with its number of incisions in each leg."
+    },
+    {
+     "title": "Operators",
+     "as": "text",
+     "holds": "Who did the procedure, and each assistant and their part."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and how long, CEAP class, duplex findings with vein and leg, and the treatment already tried."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local anesthetic, and any sedation with who gave it and times."
+    },
+    {
+     "title": "Clot risk",
+     "as": "text",
+     "holds": "The clot risk assessment and any preventive medicine."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The steps in order: access with ultrasound, catheter placement, delivery, compression and closure."
+    },
+    {
+     "title": "Treatment details",
+     "as": "table",
+     "columns": [
+      "Vein and leg",
+      "Access site",
+      "Distance from junction",
+      "Length treated",
+      "Agent",
+      "Amount"
+     ],
+     "holds": "One row per vein treated, with the strength of any sclerosant."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What the ultrasound showed after the treatment, in the treated and deep veins."
+    },
+    {
+     "title": "Estimated blood loss and specimens",
+     "as": "text",
+     "holds": "The blood loss given, any blood products, and any tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Aftercare",
+     "as": "text",
+     "holds": "Compression, walking, medicines, follow-up ultrasound and return visit as said."
+    }
+   ],
+   "ask": [
+    "The distance of the tip from the junction",
+    "The adhesive or sclerosant amount",
+    "The length of vein treated",
+    "Any allergy to adhesives",
+    "The ultrasound check at the end",
+    "Whether phlebectomy was done too, and the number of incisions"
+   ],
+   "basis": "Joint Commission operative report elements; SVS/AVF/AVLS varicose vein guidelines 2022-2023; device instructions for use; AVLS mechanochemical statement 2024; Medicare 2024 volume"
+  },
+  {
+   "id": "vascular-surgery-vein.phlebectomy",
+   "name": "Ambulatory phlebectomy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Bulging varicose veins were removed through small stab incisions with hooks, and no vein was ablated in the same session.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the procedure."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure."
+    },
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The veins removed, the leg, and any earlier ablation in that leg with its date."
+    },
+    {
+     "title": "Operators",
+     "as": "text",
+     "holds": "Who did the procedure, and each assistant and their part."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and how long, CEAP class, duplex findings with vein and leg, and the treatment already tried."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Informed consent, the risks discussed, site marking and the time-out, when recorded here."
+    },
+    {
+     "title": "Marking",
+     "as": "text",
+     "holds": "How and in what position the veins were marked, and any photographs."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "text",
+     "holds": "Local and tumescent anesthesia with drug, strength and volume; any sedation, who gave it and times."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The steps in order: incisions, removal of the veins, control of bleeding, closure and dressing."
+    },
+    {
+     "title": "Incisions and veins",
+     "as": "table",
+     "columns": [
+      "Leg",
+      "Area",
+      "Number of incisions",
+      "Veins removed"
+     ],
+     "holds": "One row per area treated, with the count as given."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss given."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "Tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it."
+    },
+    {
+     "title": "Aftercare",
+     "as": "text",
+     "holds": "Compression, walking, medicines, follow-up ultrasound and return visit as said."
+    }
+   ],
+   "ask": [
+    "The number of incisions in each leg",
+    "The size of the veins",
+    "The tumescent volume and drug",
+    "Any earlier ablation in that leg",
+    "That the veins were marked with the patient standing"
+   ],
+   "basis": "Joint Commission operative report elements; SVS/AVF/AVLS varicose vein guidelines 2022-2023; SIR ambulatory phlebectomy quality guideline 2010; Medicare 2024 volume"
+  }
+ ]
+}

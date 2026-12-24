@@ -36,7 +36,6 @@ from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from dictation.note import request as note_request
 from studio import console, dates, jobs, models, operator, spend
 from studio.fable import BUSY, catalog, client, pricing
 from studio.fable import specialty as fable_specialty
@@ -105,11 +104,11 @@ class InstalledModelsTests(SimpleTestCase):
                 self.assertEqual([problem.partition(':')[0] for problem in client.configuration_problems()], sends)
 
     @override_settings(**INSTALLED)
-    def test_the_date_reads_and_dictation_are_release_4_8_s(self):
+    def test_the_date_reads_are_release_4_8_s(self):
         with override_settings(**dict.fromkeys(INSTALLED, FABLE)):
             today = dates.build_read_request(pdf_document())
         self.assertEqual(dates.build_read_request(pdf_document()).sha256, today.sha256)
-        self.assertEqual((note_request.NOTE_MODEL, client.MODEL, pricing.MODEL), (FABLE, FABLE, FABLE))
+        self.assertEqual((client.MODEL, pricing.MODEL), (FABLE, FABLE))
 
 
 # Five settings, five models, so a round sent to another setting's model is seen

@@ -46,16 +46,15 @@ class Dictation(models.Model):
     segment, a confirmed transcript, an edit, a resolution; never a read): an unsigned dictation is deleted
     DICTATION_UNSIGNED_KEEP_DAYS after it (DS-7). The capture counts are V1-D-24's two numbers, sent at Finish.
 
-    Auto mode (lane B's B2: the lead's D777; BUILD-PLAN 4.1, 4.5): `choose_mode` says how the note type is chosen - by
-    the doctor at the Dictate screen (DOCTOR: every dictation before Auto, and the database's own default, so a row an
-    older release inserts is one too), or from what he said (AUTO: dictation.note.pick's two Fable reads, the doctor
-    choosing when they do not agree). An Auto dictation starts with no type (template_id '', version 0, sha256 ''),
-    is `writing` throughout its reads, and stops at CHOOSING - "Choose the note type" - when they name two types, none,
-    or disagree, or cannot be made; its type is stored once picked or chosen."""
+    `choose_mode` says how the kind of document is chosen: by the doctor at the Dictate screen (DOCTOR, the database's own
+    default too, so a row an older release inserts is one), or from what was said (AUTO, the page's first choice). An Auto
+    dictation starts with no type (template_id '', version 0, sha256 ''), is `writing` while the hearing agent reads it
+    (dictation.agents), and stops at CHOOSING only when that agent could not say; its type is stored once heard or
+    chosen. A document no type of the library fits has template_id 'other'."""
     RECORDING, TRANSCRIBING, TRANSCRIBED, WRITING, REVIEW, SIGNED, FAILED = (
         'recording', 'transcribing', 'transcribed', 'writing', 'review', 'signed', 'failed')
-    CHOOSING = 'choosing'  # Auto (B2): the doctor chooses the note type (dictation.note.pick)
-    DOCTOR, AUTO = 'doctor', 'auto'  # choose_mode (B2): who chooses the note type
+    CHOOSING = 'choosing'  # Auto: the kind could not be heard, so the doctor chooses it
+    DOCTOR, AUTO = 'doctor', 'auto'  # choose_mode: who chooses the kind of document
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey('studio.Workspace', on_delete=models.PROTECT, related_name='+')
     author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
@@ -128,18 +127,14 @@ class AudioSegment(models.Model):
 
 
 class DictationJob(models.Model):
-    """A unit of the dictation loop's work (lane W; SPEC 3.4): `transcribe` (join, send, parse) or `write_note` (lane
-    T's stage) or `check_lines` (D609: the check of the fixed lines the doctor chose, before Sign; dictation.note.linecheck)
-    or `pick_type` (Auto, B2: one Fable read of the note type of an Auto dictation; dictation.note.pick) or `check_table`
-    (lane B's B6k, the owner's D889: the table checker's note-blind read of a table note's dictation and, for the cells it
-    disagrees with, the referee's - dictation.note.labels; queued with the draft it checks).
-    Claimed only by the dictation loop; the coder's claim never sees this table. `params` holds what the job needs beyond
-    the dictation (a write_note job's template id and version, for "Write it again"; a check_lines or check_table job's
-    draft; a pick_type job's read, 1 or 2); `error` holds fixed words only; `result` a pick's record (ids, kinds,
-    booleans)."""
-    TRANSCRIBE, WRITE_NOTE, CHECK_LINES = 'transcribe', 'write_note', 'check_lines'
-    PICK_TYPE = 'pick_type'  # Auto (B2; the lead's D777): within the kind's 12 characters
-    CHECK_TABLE = 'check_table'  # lane B's B6k (the owner's D889): within the kind's 12 characters
+    """A unit of the dictation loop's work: `transcribe` (join, send, parse: dictation.worker), or one step of the note's
+    agents (dictation.agents.steps): `pick_type` hears which document it is, `write_note` writes it, `check_note` checks
+    it against the dictation, `fix_note` corrects it. Claimed only by the dictation loop; the coder's claim never sees
+    this table. `params` holds what the job needs beyond the dictation (the draft it reads, how many checks are left);
+    `error` holds fixed words only; `result` a step's record (ids, kinds, booleans; for a document no type fits, the
+    name the hearing agent gave that kind of document)."""
+    TRANSCRIBE, PICK_TYPE, WRITE_NOTE = 'transcribe', 'pick_type', 'write_note'
+    CHECK_NOTE, FIX_NOTE = 'check_note', 'fix_note'
     QUEUED, RUNNING, SUCCEEDED, FAILED, UNKNOWN, CANCELLED = (
         'queued', 'running', 'succeeded', 'failed', 'unknown', 'cancelled')
     TERMINAL = {SUCCEEDED, FAILED, UNKNOWN, CANCELLED}
@@ -168,12 +163,9 @@ class DictationRun(models.Model):
     named by their sha256 (`audio_sha256`, `text_sha256`), never their bytes; `response_bytes` is the vendor's answer as
     received. Money is whole units of $0.00000001 (DS-D-43): `worst_case_units` reserved, `cost_units` once priced. An
     `unknown` run blocks every new send of its dictation until `dictation_reconcile` settles it (`reconciled_*`; `by` a
-    label, as the installer's --by names a person). `purpose` `check_lines`: the check of the fixed lines before Sign (D609),
-    a note send of the same account and discipline; `pick_type`: a read of an Auto dictation's note type (B2), the same;
-    `check_table`: the table checker's or the referee's read of a table note (lane B's B6k, the owner's D889), the same."""
-    TRANSCRIBE, WRITE_NOTE, CHECK_LINES = 'transcribe', 'write_note', 'check_lines'
-    PICK_TYPE = 'pick_type'  # Auto (B2; the lead's D777): within the purpose's 12 characters
-    CHECK_TABLE = 'check_table'  # lane B's B6k (the owner's D889): within the purpose's 12 characters
+    label, as the installer's --by names a person). `purpose` is the kind of the job that sent it (DictationJob)."""
+    TRANSCRIBE, PICK_TYPE, WRITE_NOTE = 'transcribe', 'pick_type', 'write_note'
+    CHECK_NOTE, FIX_NOTE = 'check_note', 'fix_note'
     ELEVENLABS, ANTHROPIC = 'elevenlabs', 'anthropic'
     RESERVED, SENDING, SUCCEEDED, FAILED, UNKNOWN, NOT_SENT, CANCELLED = (
         'reserved', 'sending', 'succeeded', 'failed', 'unknown', 'not_sent', 'cancelled')
@@ -255,7 +247,7 @@ class DictationHoldRelease(ImmutableModel):
 
 class TranscriptVersion(ImmutableModel):
     """A transcript, stored once (SPEC 3.5): `machine` as the vendor answered (from `run`), shown character for
-    character, never cleaned; `doctor` as he confirmed it, canonical, segmented again. `sha256` is of its canonical
+    character, never cleaned; `doctor` as the doctor confirmed it, canonical, segmented again. `sha256` is of its canonical
     JSON. `counts` holds counts only (words changed, plays), never text."""
     MACHINE, DOCTOR = 'machine', 'doctor'
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='transcripts')
@@ -275,9 +267,8 @@ class TranscriptVersion(ImmutableModel):
 
 
 class NoteDraft(models.Model):
-    """The note writer's answer for one confirmed transcript (SPEC 3.6; lanes N and T): `answer` is the stored answer,
-    every item given a stable id and each finding fact re-keyed to it (N's shape); no `group`, `group_sources` or
-    `wording` (V1-D-2, V1-D-8). "Write it again" replaces the draft (`replaced_at`), and every decision with it."""
+    """A note an agent wrote or corrected for one confirmed transcript: `answer` is dictation.agents.note's stored form,
+    never changed once made; what happens to it since is NoteEdit's. A newer draft replaces it (`replaced_at`)."""
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='drafts')
     run = models.ForeignKey(DictationRun, on_delete=models.PROTECT, related_name='+')
     transcript = models.ForeignKey(TranscriptVersion, on_delete=models.PROTECT, related_name='+')
@@ -294,7 +285,8 @@ class NoteDraft(models.Model):
 
 
 class NoteEdit(ImmutableModel):
-    """One of the doctor's edits or resolutions of a draft, appended (SPEC 3.6, DS-24; lane N defines `op`)."""
+    """One thing that happened to a draft, appended (dictation.compose defines `op`): an act of the doctor's, or an
+    agent's check of it (`created_by` none)."""
     draft = models.ForeignKey(NoteDraft, on_delete=models.PROTECT, related_name='edits')
     op = models.JSONField()
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
@@ -306,21 +298,8 @@ class NoteEdit(ImmutableModel):
 
 
 class NoteDecision(ImmutableModel):
-    """One of V1-D-20's acts on a set-aside entry, stored by the entry's word positions in the confirmed transcript
-    (`start` and `end`, lane N's convention), so a later edit never changes it. `choice`: Put it back (Keep both for a
-    self-correction or repetition; "This is not the patient's identity: keep it" for an identifier; Keep it in the note
-    for an entry whose words a sentence prints) or Leave it out (Keep the printed one for a self-correction or repetition
-    none of whose words a sentence prints - since the lead's D859 (N3) an entry whose words a sentence prints is labelled
-    Leave it out, in every note, an identifier's "Leave out"); `data` holds the last edit's id (`after_edit`), the sentence
-    chosen for Put it back (lane N) and the claim rule it was made under - a table note's (D838 (C)), or a note without a
-    table read under its set-aside entries' claim (D859 (N)), whose row stores `choice` 'claimed' and his own choice in
-    `data` (`act`): a kind release 4.2's and 4.3's code never replays, so after a switch-back it reads the draft
-    unreadable and never signs it on other copies of the words (the lead's D862 (R); dictation.note.checks.CLAIMED). An
-    entry whose words a sentence prints is answered by ONE Leave it out naming every place it takes them out of (the
-    lead's D885 (3), lane B's B6j): `choice` 'leave_out', release 4.2's row. B6i's 'leave_out_of' (a Leave it out of one
-    of several places, the lead's D879 (I2)) was stored only in lane B's test databases and is read as replay. A row holding
-    keep_this_one ("Keep this one", removed by the lead's D800 (1)) was stored before it and is read as not made
-    (dictation.note.checks)."""
+    """Not written since the agents write and check the note (the owner's D1304): the table stays for the releases before
+    them, which a switch-back would run."""
     PUT_BACK, LEAVE_OUT = 'put_back', 'leave_out'
     draft = models.ForeignKey(NoteDraft, on_delete=models.PROTECT, related_name='decisions')
     start = models.PositiveIntegerField()

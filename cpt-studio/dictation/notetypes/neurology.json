@@ -1,0 +1,1001 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "neurology",
+ "name": "Neurology",
+ "types": [
+  {
+   "id": "neurology.followup_visit",
+   "name": "Neurology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to the neurology office or by video for a known problem such as headache, seizures, tremor, MS or memory loss.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient returned and which neurological problem is followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Course since the last visit: attacks, relapses or progression, function, response to treatment, side effects, and emergency or hospital care."
+    },
+    {
+     "title": "Event or symptom tracking",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Now",
+      "Last visit",
+      "Baseline"
+     ],
+     "holds": "Counted values followed over time, such as headache days, seizures, falls, relapses or rescue medicine days, when given."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "The findings given: mental status, cranial nerves, motor, sensation, reflexes, coordination and gait, by side."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Today",
+      "Previous"
+     ],
+     "holds": "Each named scale and its score, such as a cognitive, disability, Parkinson or headache impact scale."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Read by"
+     ],
+     "holds": "Each image, laboratory test, study or outside record reviewed, and who read it; say when the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, tests and why they are ordered, referrals, counseling and follow-up. Planned work stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the date of the visit and what they covered, if the doctor said them."
+    }
+   ],
+   "ask": [
+    "Headache days or seizures since the last visit, as a count",
+    "Date of the last seizure, and driving status",
+    "Side effects and missed doses",
+    "Pregnancy plans when a medicine carries that risk",
+    "Who gave the history if not the patient",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS and AMA office visit guidelines; AAN quality measures; NAMCS neurology fact sheets; PRSB outpatient letter standard; CMS provider file 2024"
+  },
+  {
+   "id": "neurology.hospital_progress_note",
+   "name": "Neurology hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "Daily neurology follow-up of a patient already seen in the hospital; not the first consultation.",
+   "sections": [
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "What happened since the last note: symptoms, seizures, change in alertness, procedures and overnight events."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value",
+      "Range"
+     ],
+     "holds": "Vital signs with units and the range over the day when given."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Serial findings: alertness, language, cranial nerves, strength by side, sensation, coordination and gait, and what changed."
+    },
+    {
+     "title": "Serial scores",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Current",
+      "Previous"
+     ],
+     "holds": "Named scales followed daily, such as a stroke, coma or disability scale."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Read by"
+     ],
+     "holds": "Each image, laboratory test, study or outside record reviewed, and who read it; say when the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, tests and why they are ordered, referrals, counseling and follow-up. Planned work stays planned."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "Expected destination, therapy needs, barriers and outpatient neurology follow-up."
+    },
+    {
+     "title": "Discussion and time",
+     "as": "text",
+     "holds": "Who was spoken with, goals of care, and minutes if said, with critical care time kept separate."
+    }
+   ],
+   "ask": [
+    "What changed on the examination since the last note",
+    "Dates and doses of antiseizure or blood thinning medicine",
+    "Clot prevention and swallowing status after stroke",
+    "Critical care minutes, if critical care was given"
+   ],
+   "basis": "CMS and AMA hospital visit guidelines; Joint Commission record of care standards; AoMRC/PRSB hospital record standards; CMS provider file 2024"
+  },
+  {
+   "id": "neurology.new_patient_visit",
+   "name": "Neurology new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "First neurology office visit or outpatient consultation, with a full history and a full neurological examination.",
+   "sections": [
+    {
+     "title": "Reason for visit and referral",
+     "as": "text",
+     "holds": "The question asked and who asked it."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, side, spread, timing, triggers, associated symptoms, course, function and earlier evaluation."
+    },
+    {
+     "title": "Previous treatments",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Dose",
+      "When",
+      "Response"
+     ],
+     "holds": "Each medicine or treatment already tried for this problem and how it turned out."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past conditions, injuries and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family illness that matters here; work, living situation, tobacco, alcohol and drug use as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor gave."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "General examination",
+     "as": "text",
+     "holds": "Findings outside the nervous system that were given, such as heart, neck vessels, skin or spine."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Mental status, cranial nerves, tone and movements, sensation, coordination, and gait and station, by side."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Reflexes",
+     "as": "table",
+     "columns": [
+      "Reflex",
+      "Right",
+      "Left"
+     ],
+     "holds": "Reflex grades by side, and the plantar and other pathological reflexes, when given."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Notes"
+     ],
+     "holds": "Each named scale and its score."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Read by"
+     ],
+     "holds": "Each image, laboratory test, study or outside record reviewed, and who read it; say when the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "One item per problem addressed: the diagnosis or impression and its status, in the doctor's words."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "One item per part of the plan: treatment, tests and why they are ordered, referrals, counseling and follow-up. Planned work stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the date of the visit and what they covered, if the doctor said them."
+    }
+   ],
+   "ask": [
+    "Handedness",
+    "Onset date and which side",
+    "Medicines tried, with dose and why each was stopped",
+    "Family history of the same condition",
+    "Driving, work and safety risks",
+    "Who referred the patient and the question asked",
+    "Total time, if the visit is billed by time"
+   ],
+   "basis": "CMS and AMA office visit guidelines; CMS 1997 neurological examination content; NAMCS neurology fact sheets; PRSB outpatient letter standard; CMS provider file 2024"
+  },
+  {
+   "id": "neurology.hospital_consultation",
+   "name": "Neurology hospital consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "First neurology evaluation of a hospital or emergency patient at another team's request, not a time-critical stroke call.",
+   "sections": [
+    {
+     "title": "Requesting clinician and question",
+     "as": "text",
+     "holds": "Who asked for the consultation and the specific question."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset and course of the neurological problem and the hospital course so far; name the source of the history."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past conditions, injuries and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Notes"
+     ],
+     "holds": "Each current medicine as the doctor gave it, with changes or side effects in the notes column."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction, or that there are none if the doctor said so."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family illness that matters here; work, living situation, tobacco, alcohol and drug use as said."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Only the systems and answers the doctor gave."
+    },
+    {
+     "title": "Vital signs",
+     "as": "text",
+     "holds": "Each vital sign given, with its unit."
+    },
+    {
+     "title": "General examination",
+     "as": "text",
+     "holds": "Findings outside the nervous system that were given."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Alertness, orientation, language, cranial nerves, motor, sensation, reflexes, coordination and gait; include coma scale parts if given."
+    },
+    {
+     "title": "Strength",
+     "as": "table",
+     "columns": [
+      "Muscle or movement",
+      "Right",
+      "Left"
+     ],
+     "holds": "Strength grades by muscle or movement on each side, when grades were given."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Read by"
+     ],
+     "holds": "Each image, laboratory test, study or outside record reviewed, and who read it; say when the doctor looked at the images personally."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The diagnosis or localization and the other causes considered, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Each recommendation to the primary team, in order: tests, treatment, monitoring and precautions."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who received the recommendations and when, and the follow-up neurology will give."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total minutes on the date of the visit and what they covered, if the doctor said them."
+    }
+   ],
+   "ask": [
+    "Who requested the consultation",
+    "Last time the patient was at baseline",
+    "Source of the history when the patient cannot give it",
+    "Sedating medicines given before the examination",
+    "Blood thinner use and last dose",
+    "Who the recommendations were given to"
+   ],
+   "basis": "CMS hospital conditions of participation (consultation results); CMS and AMA hospital visit guidelines; AoMRC/PRSB record standards; CMS provider file 2024"
+  },
+  {
+   "id": "neurology.routine_eeg",
+   "name": "EEG report",
+   "kind": "report",
+   "coded": true,
+   "when": "A routine, sleep-deprived or short extended EEG is read and reported; not continuous or overnight video monitoring.",
+   "sections": [
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why the study was done and the relevant history, including earlier EEGs, imaging and skull surgery."
+    },
+    {
+     "title": "Medications",
+     "as": "text",
+     "holds": "Antiseizure, sedating and other medicines that affect the EEG, and any given for the study."
+    },
+    {
+     "title": "Technical description",
+     "as": "text",
+     "holds": "Date, recording length, electrode placement, extra channels, video, and conditions such as sleep deprivation."
+    },
+    {
+     "title": "State of the patient",
+     "as": "text",
+     "holds": "Awake, drowsy, asleep or impaired alertness during the recording."
+    },
+    {
+     "title": "Background activity",
+     "as": "text",
+     "holds": "Dominant rhythm with frequency and voltage, symmetry, reactivity, and other rhythms or slowing by location."
+    },
+    {
+     "title": "Sleep",
+     "as": "text",
+     "holds": "Stages reached and sleep features seen."
+    },
+    {
+     "title": "Activation procedures",
+     "as": "text",
+     "holds": "Hyperventilation and flashing light: done or not, why omitted, effort and response."
+    },
+    {
+     "title": "Epileptiform and other findings",
+     "as": "table",
+     "columns": [
+      "Finding",
+      "Location",
+      "Side",
+      "Pattern",
+      "How often"
+     ],
+     "holds": "Each abnormal discharge, periodic pattern or focal change the reader described."
+    },
+    {
+     "title": "Events and seizures",
+     "as": "text",
+     "holds": "Each clinical or electrographic event: time, behavior, EEG onset, spread and length."
+    },
+    {
+     "title": "ECG and artifact",
+     "as": "text",
+     "holds": "Heart rhythm channel and any artifact that limits the reading."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Whether the EEG is normal or abnormal as the reader said, and each finding that matters."
+    },
+    {
+     "title": "Clinical correlation",
+     "as": "text",
+     "holds": "What the findings mean for the question asked, in plain words."
+    }
+   ],
+   "ask": [
+    "Total recording time in minutes",
+    "Whether sleep was recorded",
+    "Hyperventilation and photic stimulation, or why omitted",
+    "Dominant rhythm frequency",
+    "Current antiseizure and sedating medicines",
+    "Comparison with an earlier EEG"
+   ],
+   "basis": "ACNS Guideline 7 (EEG reporting, 2016); IFCN-endorsed SCORE second version (2017); CMS provider file 2024"
+  },
+  {
+   "id": "neurology.emg_nerve_conduction",
+   "name": "EMG and nerve conduction study report",
+   "kind": "report",
+   "coded": true,
+   "when": "Nerve conduction studies, with or without needle EMG, are being reported for numbness, weakness, neuropathy, radiculopathy or entrapment.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "The question to answer and who referred the patient."
+    },
+    {
+     "title": "History and focused examination",
+     "as": "text",
+     "holds": "Brief symptoms by side, relevant history and focused findings."
+    },
+    {
+     "title": "Technical conditions",
+     "as": "text",
+     "holds": "Limb temperature, warming, height, and anything that limited the study."
+    },
+    {
+     "title": "Motor nerve conduction",
+     "as": "table",
+     "columns": [
+      "Nerve and side",
+      "Stimulation site",
+      "Recording site",
+      "Latency",
+      "Amplitude",
+      "Distance",
+      "Velocity"
+     ],
+     "holds": "One row per motor nerve and stimulation site, values with units, and reference values when given."
+    },
+    {
+     "title": "Sensory nerve conduction",
+     "as": "table",
+     "columns": [
+      "Nerve and side",
+      "Stimulation site",
+      "Recording site",
+      "Latency",
+      "Amplitude",
+      "Distance",
+      "Velocity"
+     ],
+     "holds": "One row per sensory or mixed nerve, values with units, and reference values when given."
+    },
+    {
+     "title": "F-waves and H-reflexes",
+     "as": "table",
+     "columns": [
+      "Nerve and side",
+      "Response",
+      "Recording site",
+      "Minimum latency"
+     ],
+     "holds": "One row per late response studied."
+    },
+    {
+     "title": "Repetitive stimulation",
+     "as": "text",
+     "holds": "Nerve, muscle, rate, state of the muscle or exercise, and the change in size, when done."
+    },
+    {
+     "title": "Needle EMG",
+     "as": "table",
+     "columns": [
+      "Muscle and side",
+      "Insertional activity",
+      "Spontaneous activity",
+      "Motor unit size",
+      "Motor unit duration",
+      "Polyphasia",
+      "Recruitment"
+     ],
+     "holds": "One row per muscle examined."
+    },
+    {
+     "title": "Summary of findings",
+     "as": "text",
+     "holds": "The nerves and muscles that were abnormal and those that were not, as the reader described them."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The electrodiagnosis: location, type, severity and age of the problem, one at a time."
+    },
+    {
+     "title": "Comparison and recommendations",
+     "as": "text",
+     "holds": "Change from an earlier study, and what the reader advises next."
+    },
+    {
+     "title": "Performed by",
+     "as": "text",
+     "holds": "Who did the conduction studies and who did the needle examination."
+    }
+   ],
+   "ask": [
+    "Limb temperature",
+    "Which side, for every nerve and muscle",
+    "Reference values, or which values are abnormal",
+    "Blood thinner use before needle examination",
+    "Anything that limited the study",
+    "Who performed each part"
+   ],
+   "basis": "AANEM report checklist and reporting paper; AANEM proper performance of electrodiagnostic studies; CMS provider file 2024"
+  },
+  {
+   "id": "neurology.video_eeg_monitoring",
+   "name": "Video EEG monitoring report",
+   "kind": "report",
+   "coded": true,
+   "when": "Continuous, overnight, ambulatory or ICU EEG over many hours or days is reported, often day by day with video.",
+   "sections": [
+    {
+     "title": "Indication and history",
+     "as": "text",
+     "holds": "Why monitoring was needed, usual events, and relevant history."
+    },
+    {
+     "title": "Technical description",
+     "as": "text",
+     "holds": "Setting, electrode placement, video, computer analysis and who watched the recording."
+    },
+    {
+     "title": "Recording periods",
+     "as": "table",
+     "columns": [
+      "Day",
+      "Start",
+      "End",
+      "Hours recorded"
+     ],
+     "holds": "Each reporting period with its date and times."
+    },
+    {
+     "title": "Medications by day",
+     "as": "table",
+     "columns": [
+      "Day",
+      "Medication",
+      "Dose",
+      "Change"
+     ],
+     "holds": "Antiseizure and sedating medicines on each day, with reductions or loads."
+    },
+    {
+     "title": "Background activity",
+     "as": "text",
+     "holds": "Rhythms, symmetry, reactivity, variability and sleep, with changes over the recording."
+    },
+    {
+     "title": "Interictal and periodic findings",
+     "as": "text",
+     "holds": "Discharges and rhythmic or periodic patterns between seizures: type, location, side and how often."
+    },
+    {
+     "title": "Seizures and events",
+     "as": "table",
+     "columns": [
+      "Date and time",
+      "Behavior",
+      "EEG onset",
+      "Spread",
+      "Length",
+      "Event type"
+     ],
+     "holds": "One row per captured event, including pressed-button events without EEG change."
+    },
+    {
+     "title": "Quantitative trends",
+     "as": "text",
+     "holds": "Computer trends that were reviewed and what they showed, when used."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The conclusion for the period: findings, seizure burden and event type, one at a time."
+    },
+    {
+     "title": "Clinical correlation",
+     "as": "text",
+     "holds": "What the study means for the diagnosis and treatment."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Urgent findings: who was told and when."
+    }
+   ],
+   "ask": [
+    "Start and stop times of each recording period",
+    "Number of seizures and events captured",
+    "Whether typical events were captured",
+    "Medicine changes during monitoring",
+    "Whether video was reviewed",
+    "Who was told of urgent findings, and when"
+   ],
+   "basis": "ACNS EEG reporting guideline and critical care EEG terminology; IFCN-endorsed SCORE second version (2017); CMS provider file 2024"
+  },
+  {
+   "id": "neurology.botulinum_toxin_injection",
+   "name": "Botulinum toxin injection note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Botulinum toxin was injected for chronic migraine, dystonia, spasticity or facial spasm.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "The condition treated, its severity, and why toxin is used."
+    },
+    {
+     "title": "Previous treatment and response",
+     "as": "text",
+     "holds": "Medicines tried, date of the last injections, benefit, how long it lasted and side effects."
+    },
+    {
+     "title": "Response measures",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Before treatment",
+      "Now"
+     ],
+     "holds": "Values followed, such as headache days, migraine days, spasticity grade or a dystonia scale."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about risks, consent and the safety check."
+    },
+    {
+     "title": "Drug and preparation",
+     "as": "text",
+     "holds": "Product by name, dilution, lot and expiry."
+    },
+    {
+     "title": "Guidance and technique",
+     "as": "text",
+     "holds": "Needle, skin preparation, and EMG, stimulation or ultrasound guidance when used."
+    },
+    {
+     "title": "Injection sites",
+     "as": "table",
+     "columns": [
+      "Muscle",
+      "Side",
+      "Sites",
+      "Units"
+     ],
+     "holds": "One row per muscle and side with the number of sites and units given."
+    },
+    {
+     "title": "Total dose and waste",
+     "as": "text",
+     "holds": "Units given and units discarded, exactly as said."
+    },
+    {
+     "title": "Tolerance and complications",
+     "as": "text",
+     "holds": "How the patient did and any problem."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Aftercare, other treatment, next injection date and what will be measured."
+    }
+   ],
+   "ask": [
+    "Units injected and units discarded",
+    "Headache days each month before and since treatment",
+    "Product name, lot and expiry",
+    "Side and units for each muscle",
+    "Date of the last injections",
+    "Guidance used",
+    "Medicines tried before toxin"
+   ],
+   "basis": "Medicare contractor botulinum toxin coverage and billing articles; AHS coverage summary; CMS provider file 2024"
+  },
+  {
+   "id": "neurology.acute_stroke_consultation",
+   "name": "Acute stroke consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A stroke alert or telestroke call: sudden deficit, last known well time, stroke scale and a decision on clot treatment.",
+   "sections": [
+    {
+     "title": "Reason for call",
+     "as": "text",
+     "holds": "Who called, how the patient was seen, in person or by video, and the sudden deficit."
+    },
+    {
+     "title": "Stroke timeline",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Date and time"
+     ],
+     "holds": "Last known well, symptom discovery, arrival, alert, first evaluation, imaging, treatment decision, and treatment start."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "What happened, by whom it was seen, and function before the event."
+    },
+    {
+     "title": "Medical history and medications",
+     "as": "text",
+     "holds": "Stroke risks, recent surgery or bleeding, blood thinners with last dose, and allergies."
+    },
+    {
+     "title": "Vital signs and glucose",
+     "as": "text",
+     "holds": "Blood pressure, other vital signs, weight and glucose, with times."
+    },
+    {
+     "title": "Neurological examination",
+     "as": "text",
+     "holds": "Deficits found, by side."
+    },
+    {
+     "title": "Stroke scale",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Score"
+     ],
+     "holds": "Each stroke scale item scored aloud and the total the doctor gave."
+    },
+    {
+     "title": "Imaging",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Time",
+      "Findings",
+      "Read by"
+     ],
+     "holds": "Head CT, vessel imaging, perfusion or MRI, and who read each."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "text",
+     "holds": "Results that bear on the treatment decision."
+    },
+    {
+     "title": "Clot-dissolving treatment decision",
+     "as": "text",
+     "holds": "Whether it was offered, given or withheld, the reasons, drug, dose, time and consent."
+    },
+    {
+     "title": "Clot removal decision",
+     "as": "text",
+     "holds": "Whether it was considered, the vessel, the reasons and the transfer or team called."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The stroke type, location and likely cause, or the other diagnosis."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Blood pressure limits, monitoring, blood thinners, further tests, and level of care."
+    },
+    {
+     "title": "Communication and time",
+     "as": "text",
+     "holds": "Who was told, family discussion, and critical care or consultation minutes if said."
+    }
+   ],
+   "ask": [
+    "Last known well, with date and time",
+    "Total stroke scale score and when it was done",
+    "Blood thinner and time of last dose",
+    "Why clot-dissolving treatment was not given",
+    "Time the treatment was started",
+    "Function before the stroke",
+    "Who gave consent",
+    "Critical care or consultation minutes"
+   ],
+   "basis": "Joint Commission stroke measures; state stroke registry elements; Neurocritical Care Society ENLS; university telestroke workflow; CMS provider file 2024"
+  },
+  {
+   "id": "neurology.medication_titration_schedule",
+   "name": "Medication titration schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A step-by-step plan to start, raise, switch or taper a neurological medicine by week, for the patient to follow.",
+   "sections": [
+    {
+     "title": "Medicine and reason",
+     "as": "text",
+     "holds": "The medicine or medicines, the condition treated, and whether the plan starts, raises, switches or tapers."
+    },
+    {
+     "title": "Dose schedule",
+     "as": "table",
+     "columns": [
+      "Dates or week",
+      "Medicine",
+      "Morning",
+      "Midday",
+      "Evening",
+      "Bedtime"
+     ],
+     "holds": "One row per step, with the dose at each time of day exactly as said."
+    },
+    {
+     "title": "Target dose",
+     "as": "text",
+     "holds": "The dose to stay on and when to stop raising it."
+    },
+    {
+     "title": "Monitoring",
+     "as": "table",
+     "columns": [
+      "Test",
+      "When",
+      "Reason"
+     ],
+     "holds": "Blood tests, levels, heart tracing or other checks and their dates."
+    },
+    {
+     "title": "Side effects and what to do",
+     "as": "list",
+     "holds": "Problems to watch for, when to hold or step back, and when to call."
+    },
+    {
+     "title": "Missed doses and precautions",
+     "as": "text",
+     "holds": "What to do about a missed dose, driving, pregnancy, alcohol and other medicines, only as said."
+    },
+    {
+     "title": "Rescue plan",
+     "as": "text",
+     "holds": "What to take or do for a seizure cluster, severe attack or withdrawal, when given."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "Next contact and who to call."
+    }
+   ],
+   "ask": [
+    "Tablet strength",
+    "Start date",
+    "Target dose",
+    "What to do with the medicine being replaced",
+    "Blood tests and when",
+    "When to call the office"
+   ],
+   "basis": "Judgment: common neurology practice for antiseizure, migraine and movement disorder medicines; no published outline was found"
+  }
+ ]
+}

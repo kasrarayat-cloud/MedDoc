@@ -11,12 +11,17 @@ from __future__ import annotations
 
 import hashlib
 import itertools
+import json
 import uuid
 
+from django.test import Client
 from django.utils import timezone
 
+from dictation import library
 from dictation import models as dm
-from studio import models
+from dictation.agents import note as notes
+from studio import client_contract, models, request_meta
+from tests.support import operator as ops
 
 GI = 'gastroenterology'
 OPERATOR = 'Synthetic Operator'
@@ -31,13 +36,41 @@ TYPED = {
     'insurance': 'commercial',
     'referring_clinician': 'Dr Referring Example',
 }
-TEMPLATE_ID, TEMPLATE_VERSION, TEMPLATE_SHA256 = 'gi.colonoscopy', 1, '0' * 64
+KIND = library.find('gastroenterology.colonoscopy')
+TEMPLATE_ID, TEMPLATE_VERSION, TEMPLATE_SHA256 = KIND.id, KIND.version, KIND.sha256
+# a draft's stored answer (dictation.agents.steps), as short as one can be
+ANSWER = {'schema': notes.SCHEMA, 'type': {'id': KIND.id, 'name': KIND.name, 'kind': KIND.kind, 'coded': KIND.coded,
+                                           'specialty': KIND.specialty},
+          'note': {'title': 'Colonoscopy Report', 'sections': [
+              {'id': 'T1', 'title': 'Findings', 'as': 'text', 'columns': [], 'rows': [], 'lines': [
+                  {'id': 'N1', 'text': 'The colonoscope was advanced to the cecum.', 'from': ['S1'], 'by': 'agent',
+                   'para': False}]}]},
+          'not_said': [], 'heard': {name: '' for name in notes.HEARD}}
+
+
+def answer_as(type_id) -> dict:
+    """ANSWER written as the library's type ``type_id``: its type decides whether the signed note is coded, and as which
+    specialty's own (dictation.handoff)."""
+    kind = library.find(type_id) or library.other('Synthetic note', 'visit')
+    return {**ANSWER, 'type': {'id': kind.id, 'name': kind.name, 'kind': kind.kind, 'coded': kind.coded,
+                               'specialty': kind.specialty}}
+
+
 EVERY_STATE = (dm.Dictation.RECORDING, dm.Dictation.TRANSCRIBING, dm.Dictation.TRANSCRIBED, dm.Dictation.WRITING,
                dm.Dictation.REVIEW, dm.Dictation.SIGNED, dm.Dictation.FAILED)
 
 
 def sha(text: str | bytes) -> str:
     return hashlib.sha256(text.encode('utf-8') if isinstance(text, str) else text).hexdigest()
+
+
+def doctor_client(user, **extra):
+    """A client signed in as ``user`` at the cpt door, naming the page's build, with the session keys the door writes (a
+    sign-in reference), as the house's own read tests make one (tests/test_read_audit.py member_client)."""
+    client = Client(HTTP_HOST='cpt.quillmd.com', HTTP_X_REQUEST_ID='0123456789abcdef0123456789abcdef',
+                    **{f"HTTP_{client_contract.HEADER.upper().replace('-', '_')}": client_contract.VERSION, **extra})
+    client.force_login(user)
+    return ops.mark_signed_in(client, door=request_meta.CPT)
 
 
 def category(slug=GI):
@@ -158,11 +191,12 @@ def signed_chain(dictation_row, membership, *, now):
         dictation=dictation_row, purpose=dm.DictationRun.WRITE_NOTE, account=dm.DictationRun.ANTHROPIC,
         state=dm.DictationRun.SUCCEEDED, sent=True, request_sha256=sha(uuid.uuid4().hex), requested_by=author,
         worst_case_units=134_000_000, started_at=now, finished_at=now)
+    answer = answer_as(dictation_row.template_id)
     draft = dm.NoteDraft.objects.create(dictation=dictation_row, run=note_run, transcript=confirmed,
                                         template_id=dictation_row.template_id,
                                         template_version=dictation_row.template_version,
-                                        template_sha256=dictation_row.template_sha256, answer={},
-                                        answer_sha256=sha('{}'))
+                                        template_sha256=dictation_row.template_sha256, answer=answer,
+                                        answer_sha256=sha(json.dumps(answer, sort_keys=True)))
     name = dm.PrintName.objects.filter(membership=membership).order_by('-id').first() or print_name(
         membership, 'Dr Signer Synthetic')
     signed = 'SYNTHETIC SIGNED NOTE\nElectronically signed by Dr Signer Synthetic.'

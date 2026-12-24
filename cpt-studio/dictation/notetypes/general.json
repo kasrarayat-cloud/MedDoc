@@ -1,0 +1,1019 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "general",
+ "name": "General (any specialty)",
+ "types": [
+  {
+   "id": "general.follow_up",
+   "name": "Office follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to the office or by video for known problems or test results; not a check after an operation.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is seen today and the problems being followed."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What happened since the last visit: symptoms, response to treatment, side effects, tests, other care received."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each test, image or outside record reviewed, with its result and date, and the doctor's own reading if given."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests ordered, treatment started, changed or stopped, referrals and to whom, advice given and the next visit. What is planned stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "The status of each problem: at goal, not at goal, better or worse",
+    "Which tests or outside records you reviewed",
+    "Tests ordered and why",
+    "Changes to medicines, with dose",
+    "When the patient should return",
+    "For a video or phone visit: how it was done and where the patient was",
+    "Total time that day, if the visit is billed by time"
+   ],
+   "basis": "AMA E/M guidelines 2023; CMS MLN006764 and 1995 E/M guidelines; NAMCS 2019; Medicare 2024 volume; PRSB outpatient letter standard (UK)"
+  },
+  {
+   "id": "general.progress_note",
+   "name": "Hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient already in the hospital is seen on a later day of the stay; not the admission and not the discharge.",
+   "sections": [
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "What happened since the last note, including overnight."
+    },
+    {
+     "title": "Subjective",
+     "as": "text",
+     "holds": "What the patient reports today, including symptoms denied."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Range over 24 hours"
+     ],
+     "holds": "Each vital sign, oxygen need, weight, and intake and output given today, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "New results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date and time",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "New laboratory, culture and imaging results, one per row."
+    },
+    {
+     "title": "Current treatment",
+     "as": "text",
+     "holds": "Key medicines, infusions, lines, tubes, drains and oxygen, with start day if said."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each active problem in order of importance, with its course, the reasoning and what is done today."
+    },
+    {
+     "title": "Prevention and safety",
+     "as": "text",
+     "holds": "Clot prevention or the reason it is withheld, catheters and lines still needed, diet and mobility, as said."
+    },
+    {
+     "title": "Code status",
+     "as": "text",
+     "holds": "The code status and any goals-of-care talk, as said."
+    },
+    {
+     "title": "Discharge plan",
+     "as": "text",
+     "holds": "What must happen before discharge, the expected date and the destination, as said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Response to treatment since yesterday",
+    "Whether each line or catheter is still needed",
+    "Clot prevention or why it is not given",
+    "Code status",
+    "Expected discharge and what it waits for",
+    "Who you discussed the patient with",
+    "Total time that day, if billed by time"
+   ],
+   "basis": "42 CFR 482.24(c); Kahn 2018 progress-note template (J Hosp Med); AMA E/M guidelines 2023; Medicare 2024 volume"
+  },
+  {
+   "id": "general.new_patient",
+   "name": "New patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient new to the practice is seen for the first time, by his own choice or referred to take over care; no written opinion was asked for.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The main complaint and how the patient came to the practice."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story in time order: onset, place, severity, course, what helps or worsens it, treatment tried, symptoms present and denied."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past illnesses, hospital stays and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Illnesses in relatives, with who and at what age as said."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, other substances, work, home, activity and other social facts the doctor gave."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each test, image or outside record reviewed, with its result and date, and the doctor's own reading if given."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests ordered, treatment started, changed or stopped, referrals and to whom, advice given and the next visit. What is planned stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Tobacco, alcohol and other substance use",
+    "Family history that bears on the problem",
+    "Which tests or outside records you reviewed",
+    "Tests ordered and why",
+    "The other diagnoses you are considering",
+    "When the patient should return",
+    "Total time that day, if the visit is billed by time"
+   ],
+   "basis": "AMA E/M guidelines 2023; CMS MLN006764 and 1995 E/M guidelines; NAMCS 2019; Medicare 2024 volume"
+  },
+  {
+   "id": "general.consultation",
+   "name": "Consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "Another clinician asked for an opinion on a question, in the office or the hospital, and the findings go back to that clinician.",
+   "sections": [
+    {
+     "title": "Requesting clinician and question",
+     "as": "text",
+     "holds": "Who asked, and the question or problem they want answered."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story in time order: onset, place, severity, course, what helps or worsens it, treatment tried, symptoms present and denied."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past illnesses, hospital stays and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Illnesses in relatives, with who and at what age as said."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, other substances, work, home, activity and other social facts the doctor gave."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each test, image or outside record reviewed, with its result and date, and the doctor's own reading if given."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The consultant's opinion on the question asked, then any other diagnosis, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Tests and treatment advised, what was ordered or started, who does each part, and what would change the plan."
+    },
+    {
+     "title": "Report to the requester",
+     "as": "text",
+     "holds": "How and to whom the opinion was sent or told, as said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Who requested the consultation",
+    "The question they asked",
+    "That your opinion goes back to the requester in writing",
+    "Who will order the tests and follow the results",
+    "Whether you will keep seeing the patient",
+    "Which tests or outside records you reviewed",
+    "Total time that day, if the visit is billed by time"
+   ],
+   "basis": "AMA E/M guidelines 2023; ACP 2010 referral and consultation paper; 42 CFR 482.24; NAMCS 2019 referred visits; PRSB outpatient letter standard (UK)"
+  },
+  {
+   "id": "general.history_physical",
+   "name": "History and physical",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is admitted, or has the required examination before an operation or anesthesia; not an opinion another clinician asked for.",
+   "sections": [
+    {
+     "title": "Reason for admission or procedure",
+     "as": "text",
+     "holds": "The main complaint, or the procedure planned and why."
+    },
+    {
+     "title": "Source of history",
+     "as": "text",
+     "holds": "Who gave the history and which records were used, if said."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story in time order: onset, place, severity, course, what helps or worsens it, treatment tried, symptoms present and denied."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past illnesses, hospital stays and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each medicine taken before admission or the procedure, one per row, with the last dose if said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each drug, latex, contrast or food allergy and its reaction, as said."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Illnesses in relatives, with who and at what age as said."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, other substances, work, home, activity and other social facts the doctor gave."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each test, image or outside record reviewed, with its result and date, and the doctor's own reading if given."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "The admitting or preoperative diagnosis first, then each condition that affects the stay or the procedure."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Treatment, tests, consults, medicines continued or held, level of care, and the procedure planned."
+    },
+    {
+     "title": "Code status",
+     "as": "text",
+     "holds": "The code status and the person who speaks for the patient, as said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Allergies and the reaction",
+    "Blood thinners and the time of the last dose",
+    "Past problems with anesthesia",
+    "For a planned procedure: heart and lung examination and ASA class",
+    "For an earlier H&P: what has changed since",
+    "Code status",
+    "Why inpatient care is needed"
+   ],
+   "basis": "42 CFR 482.22(c)(5) and 482.24(c); CMS State Operations Manual App. A; AMA E/M guidelines 2023; HCUP stays; Medicare 2024 volume"
+  },
+  {
+   "id": "general.procedure",
+   "name": "Procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A minor procedure was done, or an injection, infusion or vaccine was given, at the bedside, in the office or a procedure room; not an operation.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The procedure done, with site and side, the date, and the planned procedure if it differed."
+    },
+    {
+     "title": "Performed by",
+     "as": "text",
+     "holds": "Who did it, and who assisted with which part."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why it was done, with the diagnosis or symptom named."
+    },
+    {
+     "title": "Post-procedure diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the procedure, as said."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, the risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Medicines and vaccines given",
+     "as": "table",
+     "columns": [
+      "Medicine or vaccine",
+      "Dose",
+      "Route",
+      "Site",
+      "Lot and expiration",
+      "Start and stop time",
+      "Amount discarded"
+     ],
+     "holds": "Each drug injected or infused and each vaccine given, one per row."
+    },
+    {
+     "title": "Anesthesia and sedation",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Dose",
+      "Route",
+      "Time"
+     ],
+     "holds": "Each local anesthetic or sedative given, one per row."
+    },
+    {
+     "title": "Sedation monitoring",
+     "as": "text",
+     "holds": "Who gave the sedation, who watched the patient and how, and the start and stop times, as said."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, skin preparation, approach, imaging guidance, each step, devices and closure, in order."
+    },
+    {
+     "title": "Findings",
+     "as": "list",
+     "holds": "What was found, one at a time."
+    },
+    {
+     "title": "Devices and implants",
+     "as": "text",
+     "holds": "Each device or implant left in place, with type, size and lot or serial number if said."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Sent for"
+     ],
+     "holds": "Each specimen taken and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each adverse event and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient tolerated it, and where the patient went."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Instructions given, results to await, next visit."
+    }
+   ],
+   "ask": [
+    "The side and exact site",
+    "Imaging guidance used, and whether images were saved",
+    "Consent and time-out",
+    "Drug, strength and amount injected",
+    "Lot number and expiration of a vaccine, and its information sheet",
+    "Who gave sedation, with start and stop times",
+    "Specimens sent, or that there were none",
+    "Complications, or that there were none"
+   ],
+   "basis": "Joint Commission RC.12.01.03; CMS SOM App. A (A-0959) by analogy; 42 CFR 482.24, 482.51; Medicare 2024 volume of minor procedures"
+  },
+  {
+   "id": "general.operative_report",
+   "name": "Operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An operation was done in an operating room or surgery center, usually with an anesthesia team.",
+   "sections": [
+    {
+     "title": "Date of surgery",
+     "as": "text",
+     "holds": "The date, and the start and end times if said."
+    },
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after the operation, as said."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side, level or site, main procedure first."
+    },
+    {
+     "title": "Surgical team",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Role",
+      "Tasks done"
+     ],
+     "holds": "Surgeon, assistants, residents and anesthesia clinician, and significant tasks done by anyone other than the main surgeon."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "Type of anesthesia, and any block or local anesthetic with drug and amount."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "Why the operation was done, and the consent talk if said."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was found at operation."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "Position, preparation, time-out, incision or access, each step in order, how bleeding was controlled, counts and closure."
+    },
+    {
+     "title": "Implants",
+     "as": "table",
+     "columns": [
+      "Implant",
+      "Size",
+      "Site",
+      "Lot or serial number"
+     ],
+     "holds": "Each implant, graft or device left in the patient."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Sent for"
+     ],
+     "holds": "Each tissue or fluid removed and where it was sent."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as said, with any blood given."
+    },
+    {
+     "title": "Drains and fluids",
+     "as": "text",
+     "holds": "Drains and tubes left in place, fluids given and urine output, as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each complication and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "The patient's condition at the end, and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Orders and instructions after the operation: activity, medicines, clot prevention, drains, follow-up."
+    }
+   ],
+   "ask": [
+    "The side or level of each procedure",
+    "What each assistant did, and why one was needed",
+    "Estimated blood loss",
+    "Implant type, size and lot number",
+    "Specimens sent, or that there were none",
+    "Complications, or that there were none",
+    "What made the operation harder than usual, if anything",
+    "Final sponge, needle and instrument counts"
+   ],
+   "basis": "Joint Commission RC.12.01.03; 42 CFR 482.51(b)(6); CMS SOM App. A (A-0959); Melton 2015 operative-note sections; RCS England Good Surgical Practice"
+  },
+  {
+   "id": "general.discharge_summary",
+   "name": "Discharge summary",
+   "kind": "visit",
+   "coded": true,
+   "when": "A hospital stay ends: the patient goes home, to another facility, or has died, and the whole stay is summed up.",
+   "sections": [
+    {
+     "title": "Stay",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Admission and discharge dates, service, attending and primary care clinician, as said."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "The main diagnosis of the stay first, then the others treated."
+    },
+    {
+     "title": "Reason for hospitalization",
+     "as": "text",
+     "holds": "The presenting problem and a short history."
+    },
+    {
+     "title": "Hospital course",
+     "as": "text",
+     "holds": "What was found and done, in time order or by problem, with the response to treatment."
+    },
+    {
+     "title": "Procedures and consultations",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure or consultation",
+      "Result or advice"
+     ],
+     "holds": "Each operation, procedure and specialist opinion during the stay."
+    },
+    {
+     "title": "Key results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "The results the next clinician needs, including the last values before discharge."
+    },
+    {
+     "title": "Condition at discharge",
+     "as": "text",
+     "holds": "Condition, examination, mental state, mobility and last vital signs or weight, as said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Discharge medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Status",
+      "Reason for change"
+     ],
+     "holds": "Each medicine to take after discharge, marked new, changed, unchanged or stopped as said."
+    },
+    {
+     "title": "Results still pending",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Who will follow it"
+     ],
+     "holds": "Each test not back at discharge."
+    },
+    {
+     "title": "Follow-up",
+     "as": "table",
+     "columns": [
+      "With whom",
+      "When",
+      "Purpose"
+     ],
+     "holds": "Each appointment, test or service arranged or advised."
+    },
+    {
+     "title": "Instructions to the patient",
+     "as": "list",
+     "holds": "Diet, activity, wound or device care, warning signs and whom to call."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Where the patient went, with services and equipment arranged."
+    },
+    {
+     "title": "Code status",
+     "as": "text",
+     "holds": "The code status and goals of care at discharge, as said."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Time spent on the discharge, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Medicines that are new, changed or stopped, and why",
+    "Results still pending and who follows them",
+    "Who sees the patient next, and when",
+    "Condition at discharge",
+    "Code status",
+    "Whether discharge took more than 30 minutes"
+   ],
+   "basis": "42 CFR 482.24(c)(4); CMS SOM App. A; Dean 2016 template (Jt Comm J); PRSB eDischarge summary standard (UK); HCUP"
+  },
+  {
+   "id": "general.letter",
+   "name": "Referral or results letter",
+   "kind": "letter",
+   "coded": false,
+   "when": "A letter to another clinician, a patient, an employer or an insurer: a referral, a reply, results, or a statement of need.",
+   "sections": [
+    {
+     "title": "Recipient",
+     "as": "text",
+     "holds": "Whom the letter is to, and who gets a copy, as named."
+    },
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "Why the letter is written, and the visit, procedure or test it is about."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "The diagnoses the reader needs, one at a time."
+    },
+    {
+     "title": "Summary",
+     "as": "text",
+     "holds": "What was found or done, and when."
+    },
+    {
+     "title": "Results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each result the doctor wants the reader to see, in his words."
+    },
+    {
+     "title": "Medication changes",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How often",
+      "Change and reason"
+     ],
+     "holds": "Only medicines started, changed or stopped."
+    },
+    {
+     "title": "Recommendations and requests",
+     "as": "list",
+     "holds": "What is advised, and what the reader is asked to do."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "The next step, when, and whom to contact."
+    }
+   ],
+   "ask": [
+    "Whom the letter is to",
+    "The visit, procedure or test it is about",
+    "What you ask the reader to do, and by when",
+    "Who is responsible for each next step",
+    "How urgent it is"
+   ],
+   "basis": "PRSB and AoMRC outpatient letter standard (UK); ACP 2010 referral and consultation paper"
+  },
+  {
+   "id": "general.postoperative",
+   "name": "Post-operative visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen after an operation to check recovery, the wound and the results.",
+   "sections": [
+    {
+     "title": "Operation",
+     "as": "text",
+     "holds": "The operation, its date and who performed it."
+    },
+    {
+     "title": "Since the operation",
+     "as": "text",
+     "holds": "Pain, wound, fever, eating, bowel and bladder, activity, medicines, and any problem or other care since the operation."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Pain medicines, antibiotics, blood thinners and other medicines the doctor listed, one per row."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "The wound or incisions, drains, stitches or staples, and the area operated on, as said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each test, image or outside record reviewed, with its result and date, and the doctor's own reading if given."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Wound care, stitches or drain removal, activity and work limits, medicines, therapy, further treatment, next visit."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "The date of the operation and who did it",
+    "What the wound looks like",
+    "Whether pathology was reviewed with the patient",
+    "Activity and work limits",
+    "Pain medicine still needed",
+    "Whether today's problem is unrelated to the operation"
+   ],
+   "basis": "CMS MLN907166 global surgery booklet; AMA E/M guidelines 2023; Medicare 2024 volume of operations"
+  }
+ ]
+}

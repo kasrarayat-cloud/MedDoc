@@ -5,7 +5,7 @@ tests/test_dictation_api.py.
 
 Every view is reached only through dictation/urls.py, wrapped as dictation.access.dictation_view(require_*(
 studio.api.api_view(view))) - the gate outermost - so a body runs only for a signed-in doctor for whom
-dictation.access.on_for holds; ``request.dictation_membership`` is his membership. Three rules hold everywhere:
+dictation.access.on_for holds; ``request.dictation_membership`` is their membership. Three rules hold everywhere:
 - A route that names a dictation answers only the doctor who started it (dictation.reads.scoped, DS-D-36): another
   doctor's, another practice's and a missing dictation are the same 404, with a refused row when it exists.
 - Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence
@@ -42,22 +42,20 @@ from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
 from studio.models import Membership, User
 
-from . import access, audio_store, handoff, library, printzone, reads, sweeps
-from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteDraft, NoteFile,
+from . import audio_store, compose, handoff, library, printzone, reads, sweeps
+from .models import (AudioSegment, Dictation, DictationJob, DictationLink, DictationRun, NoteFile,
                      NoteSignature, PrintName, TranscriptVersion)
-from .note import compose, linecheck, pick
-from .note.request import LINE_ENDS
 
 # --- the sentences a doctor reads (ops/verification/dictation-contract.json's "sentences": a test holds them equal) ---
 
 SENTENCES = {
     'attestation_required': 'Confirm that the dictation is synthetic and contains no real patient information.',
-    'template_required': 'Choose the note type before you dictate.',
-    'template_unavailable': 'That note type is not available. Choose another.',
-    # lane B's B2 (Auto mode, the lead's D777; BUILD-PLAN 4.1): an Auto start names no type; the doctor's own choice
-    'auto_and_template': 'Choose Auto or one note type, not both. Reload the page and start again.',
-    'type_unreadable': 'The note type could not be read. Reload the page and choose it again.',
-    'type_not_now': 'The note type cannot be chosen now. Reload the page.',
+    'template_required': 'Choose the kind of document before you dictate.',
+    'template_unavailable': 'That kind of document is not available. Choose another.',
+    # Auto: the start names no type
+    'auto_and_template': 'Choose Automatic or one kind of document, not both. Reload the page and start again.',
+    'type_unreadable': 'The kind of document could not be read. Reload the page and choose it again.',
+    'type_not_now': 'The kind of document cannot be chosen now. Reload the page.',
     'client_key_required': 'The dictation key must be a UUID.',
     'client_key_used': 'This dictation key was already used for another dictation. Reload the page and start again.',
     'typed_unreadable': 'The visit details could not be read. Reload the page and try again.',
@@ -69,8 +67,8 @@ SENTENCES = {
                         'again.',
     'mic_unreadable': 'The microphone settings could not be read. Reload the page and try again.',
     'name_unset': 'Set the name to print before your first dictation.',
-    'name_not_printable': 'Your name to print cannot be printed on a note. Change it before you dictate.',
-    'practice_name_not_printable': "This practice's name cannot be printed on a note, so a dictation cannot start. Ask "
+    'name_not_printable': 'Your name to print cannot be printed on a document. Change it before you dictate.',
+    'practice_name_not_printable': "This practice's name cannot be printed, so a dictation cannot start. Ask "
                                    'CPT Studio to correct it.',
     'segment_raw_only': 'Send each piece of the recording as raw audio.',
     'segment_index_required': 'Each piece of the recording must carry its number, 1 to 60.',
@@ -98,35 +96,19 @@ SENTENCES = {
     'words_required': 'Confirm at least one word.',
     'words_unstorable': 'The words contain a NUL character or an invalid Unicode code point; remove it and try again.',
     'words_too_long': 'The words can be at most 65,536 characters.',
-    # FID-6 (the review repair): a line separator lane T's request refuses inside a sentence (a paste's U+2028, ...)
+    # LINE_ENDS: a line separator of a paste (U+2028, ...) would stay inside a line
     'words_line_break': 'The words hold a line break that cannot be kept, often from a paste. Retype that part and '
                         'confirm again.',
     'plays_unreadable': 'The play count must be a whole number.',
     'words_not_ready': 'There are no words to confirm yet.',
     'words_changed': 'The words changed since this page was loaded. Reload the page.',
     'words_already_confirmed': 'The words were already confirmed.',
-    'file_not_signed': 'This note is not signed yet, so it has no file to download.',
+    'file_not_signed': 'This document is not signed yet, so it has no file to download.',
     'file_unreadable': 'The file could not be read. Try again later.',
-    'signed_not_discarded': 'A signed note cannot be discarded.',
+    'signed_not_discarded': 'A signed document cannot be discarded.',
     'discard_while_sending': 'Transcribing. You can discard it when this ends.',
-    # the review repair (laneINT2/REVIEW-REPAIR-1.md): ACC-3, PAGE-1, FAIL-5
-    'discard_while_writing': 'Writing the note. You can discard it when this ends.',
-    # repair 3's attack, LC5-A: a check of the chosen lines in flight (D609)
-    'discard_while_checking': 'The lines you chose are being checked. You can discard it when this ends.',
-    # round 5's D5FAIL-1 (D627): a check the server's bound ended, its send not finished
-    'discard_while_check_sends': 'The check of your lines ended, but its send has not finished. You can discard it when '
-                                 'that send ends.',
-    # lane B's B2 (D777): a read of an Auto dictation's note type in flight (dictation.sweeps.PICKING)
-    'discard_while_picking': 'The note type is being chosen from what you said. You can discard it when this ends.',
-    # lane B's B6k (the owner's D889): the table checker's or the referee's read in flight
-    'discard_while_table_checks': 'A second reading of your dictation is checking the table rows. You can discard it '
-                                  'when this ends.',
-    # D784 (the lead's, in B1's repair): the same two for a note whose template has a table, PARKED with the check over
-    # each row: with it on its rows are checked too; as it ships compose.table_note is false and neither is sent
-    'discard_while_checking_rows': 'The table rows and any lines you chose are being checked. You can discard it when '
-                                   'this ends.',
-    'discard_while_check_sends_rows': 'The check of your table rows and lines ended, but its send has not finished. You '
-                                      'can discard it when that send ends.',
+    'discard_while_writing': 'Writing the document. You can discard it when this ends.',
+    'discard_while_picking': 'The kind of document is being heard from what you said. You can discard it when this ends.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
     'transcribe_again_not_now': 'This recording cannot be transcribed again now.',
@@ -137,10 +119,10 @@ SENTENCES = {
     'print_name_hidden': 'The name to print contains a character that cannot be seen or typed.',
     'print_name_too_long': 'The name to print can be at most 120 characters.',
     'print_name_letter': 'The name to print needs at least one letter or digit.',
-    'print_name_not_printable': 'The name to print holds a character a note cannot print. Type it without that '
+    'print_name_not_printable': 'The name to print holds a character that cannot be printed. Type it without that '
                                 'character.',
     'print_name_no_ink': 'The name to print would print nothing. Type it as it should print.',
-    'print_name_username': 'The name to print cannot be your sign-in name. Type your name as it should print on a note.',
+    'print_name_username': 'The name to print cannot be your sign-in name. Type your name as it should print.',
     'print_name_person_only': 'Only a person can set a name to print.',
     'zone_unavailable': printzone.ZONE_UNAVAILABLE,
     'not_recorded': read_audit.NOT_RECORDED,
@@ -172,6 +154,8 @@ _SHA256 = re.compile(r'[0-9a-f]{64}')
 _DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 # segments@1's text rule (SPEC 3.5): a segment ends after '.', '?' or '!' followed by white space, and at a line break
 _SENTENCE_BREAK = re.compile(r'(?<=[.?!])[^\S\n]+')
+# every line end but LF: the confirmed words are read a line at a time, by the page and by every agent
+LINE_ENDS = frozenset('\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029')
 OFFSET_HEADERS = ('X-Dictation-Presses', 'X-Dictation-Prerolls', 'X-Dictation-Releases')
 FILE_TYPES = {NoteFile.PDF: 'application/pdf',
               NoteFile.DOCX: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
@@ -234,43 +218,33 @@ def prints_no_ink(text: str) -> bool:
     return physician_pdf.blank(text)
 
 
+# dictation.compose.name_problem's codes, each with its sentence
+NAME_PROBLEMS = {'unset': 'print_name_required', 'not_normalised': 'print_name_hidden', 'hidden': 'print_name_hidden',
+                 'too_long': 'print_name_too_long', 'no_letter_or_digit': 'print_name_letter',
+                 'unprintable': 'print_name_not_printable', 'no_ink': 'print_name_no_ink',
+                 'username': 'print_name_username'}
+
+
 def print_name_problem(value, user):
     """(the stored form, None) when ``value`` may be ``user``'s name to print, else (the stored form or '', the name of
-    the contract's sentence). Every rule is applied to the stored form (V1-D-3): no character that cannot be seen or typed
-    (studio.console.hidden_in, before and after normalising, as the console reads a name), at most 120 characters, not
-    empty, a letter or digit, printable exactly (N11), some ink, and not the account's username case-folded - compared
-    after both are normalised, so a username in another case or padded with any white space is the username."""
+    the contract's sentence). The rule is dictation.compose.name_problem's, applied to the stored form (V1-D-3); a
+    character that cannot be seen or typed is refused before normalising too, as the console reads a name."""
     if not isinstance(value, str):
         return '', 'print_name_required'
     if console.hidden_in(value):
         return '', 'print_name_hidden'
     stored = normalised_name(value)
-    if console.hidden_in(stored):
-        return stored, 'print_name_hidden'
-    if len(stored) > PRINT_NAME_CHARS:
-        return stored, 'print_name_too_long'
-    if not stored:
-        return stored, 'print_name_required'
-    if not any(ch.isalnum() for ch in stored):
-        return stored, 'print_name_letter'
-    if not prints_exactly(stored):
-        return stored, 'print_name_not_printable'
-    if prints_no_ink(stored):
-        return stored, 'print_name_no_ink'
-    if stored.casefold() == normalised_name(user.get_username()).casefold():
-        return stored, 'print_name_username'
-    return stored, None
+    return stored, NAME_PROBLEMS.get(compose.name_problem(stored, user.get_username()))
 
 
 def name_in_force(membership):
     """The membership's latest PrintName row (append-only: the highest id is in force), or None."""
-    return PrintName.objects.filter(membership_id=membership.pk).order_by('-id').first()
+    return compose.print_name(membership)
 
 
 def name_in_force_problem(membership, user):
     """None when the membership's name to print in force may print, else the contract's sentence name: 'name_unset' (no
-    row, or a row holding nothing), 'name_not_printable' (a row that fails a rule, or is not in the stored form). The
-    start asks it here (V1-D-3); lane N's sign may ask the same."""
+    row, or a row holding nothing), 'name_not_printable' (a row that fails a rule, or is not in the stored form)."""
     row = name_in_force(membership)
     if row is None or not row.name.strip():
         return 'name_unset'
@@ -281,7 +255,7 @@ def name_in_force_problem(membership, user):
 
 
 def print_name_payload(membership, user) -> dict:
-    """The doctor's name to print in force, for his own recorded reads: whether one is set, the name, and whether it
+    """The doctor's name to print in force, for their own recorded reads: whether one is set, the name, and whether it
     may print."""
     row = name_in_force(membership)
     if row is None or not row.name.strip():
@@ -360,29 +334,18 @@ def _mic_settings(value) -> dict:
     return out
 
 
-def _record_field(record, name):
-    """A field of one of lane T's template records, as a mapping's key or an attribute."""
-    if isinstance(record, dict):
-        return record.get(name)
-    return getattr(record, name, None)
-
-
-def enabled_template(template_id, version, category):
-    """(id, version, sha256) of the template ``template_id`` at ``version`` that a practice of the category ``category``
-    is offered (dictation.library.offered, lane T; D562), or None for one it is not offered - or whose record does not
-    give its sha256 (a start never stores a template it cannot name exactly)."""
-    for record in library.enabled_templates(category):
-        if _record_field(record, 'id') == template_id and _record_field(record, 'version') == version:
-            digest = _record_field(record, 'sha256')
-            if isinstance(digest, str) and _SHA256.fullmatch(digest):
-                return template_id, version, digest
-            return None
-    return None
+def library_type(type_id, version=None):
+    """(id, version, sha256) of the library's type ``type_id`` - at ``version``, when one is named - or None. Any doctor
+    may dictate any document of the library, whatever the practice's specialties (the owner's D1304)."""
+    kind = library.find(type_id)
+    if kind is None or version not in (None, kind.version):
+        return None
+    return kind.id, kind.version, kind.sha256
 
 
 def _same_start(stored, user, template_id, version, typed, auto=False) -> bool:
     """Whether ``stored`` is the dictation this start repeats: its author's, started the same way with the same typed
-    fields - by hand in the same template, or in Auto (B2), whatever type its reads or the doctor stored on it since."""
+    fields - by hand in the same type, or in Auto, whatever type was stored on it since."""
     if auto:
         return stored.author_id == user.pk and stored.choose_mode == Dictation.AUTO and stored.typed == typed
     return (stored.author_id == user.pk and stored.choose_mode == Dictation.DOCTOR and stored.template_id == template_id
@@ -393,12 +356,10 @@ def start(request, membership):
     """POST /api/dictations: a new dictation (the contract's "start"). Every refusal writes nothing; a repeat of the
     page's start (its client_key, with the same template and typed fields) answers the stored dictation.
 
-    Auto mode (lane B's B2: the lead's D777; BUILD-PLAN 4.1): a body whose `auto` is true - and that names no template_id
-    and no template_version (else 'auto_and_template') - starts a dictation with no note type (template '' / 0 / '',
-    choose_mode auto), audited dictation.started with auto: its type is read from his confirmed words
-    (dictation.note.pick) or chosen by him. Any other value of `auto` is a start by hand, refused and stored exactly as
-    before. Every other refusal of the start holds for it alike; its repeat is the same key, author, mode and typed
-    fields, whatever type it holds since."""
+    Auto: a body whose `auto` is true, and that names no template_id and no template_version (else 'auto_and_template'),
+    starts a dictation with no type (template '' / 0 / '', choose_mode auto): the hearing agent reads it from the
+    confirmed words (dictation.agents), or the doctor chooses it when it cannot. Any other value of `auto` is a start by
+    hand. Every other refusal holds for both."""
     data = house_api._payload(request)
     if data.get('synthetic_attestation') is not True:
         _refuse(400, 'attestation_required')
@@ -429,9 +390,9 @@ def start(request, membership):
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
     if auto:
-        chosen = ('', 0, '')  # no type yet (B2): read from his words once he confirms them, or chosen by him
+        chosen = ('', 0, '')  # no type yet: it is heard in the confirmed words
     else:
-        chosen = enabled_template(template_id, version, access.specialties(membership.workspace))  # DESIGN 9.3 (b)
+        chosen = library_type(template_id, version)
         if chosen is None:
             _refuse(400, 'template_unavailable')
     now = timezone.now()
@@ -454,15 +415,21 @@ def start(request, membership):
 
 # --- the list (GET) and the start (POST) share one address, as the house's /api/encounters does --------------------
 
+def _type(dictation) -> dict:
+    """The type ``dictation`` is written as, with the name the page shows; '' while none is chosen."""
+    return {'id': dictation.template_id, 'version': dictation.template_version,
+            'name': compose.kind_of(dictation).name if dictation.template_id else ''}
+
+
 def _list_row(dictation) -> dict:
     return {'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
-            'template': {'id': dictation.template_id, 'version': dictation.template_version},
+            'template': _type(dictation),
             'times': reads.times(dictation)}
 
 
 @read_audit.phi_read(read_audit.DICTATION_LIST)
 def dictations(request):
-    """GET: the doctor's own dictations (the contract's "list"), unsigned first then signed, at most LIST_ROWS, with his
+    """GET: the doctor's own dictations (the contract's "list"), unsigned first then signed, at most LIST_ROWS, with their
     name to print; recorded as dictation.list naming the dictations shown, before the answer - at most one row a minute
     per sign-in for the same dictations in the same order (dictation.reads.list_seen_recently). POST: start()."""
     membership = request.dictation_membership
@@ -500,43 +467,17 @@ def _latest_transcript(dictation, kind):
     return TranscriptVersion.objects.filter(dictation=dictation, kind=kind).order_by('-id').first()
 
 
-def _run(dictation, purpose):
-    run = DictationRun.objects.filter(dictation=dictation, purpose=purpose).order_by('-created_at').first()
+def _run(dictation, *purposes):
+    run = DictationRun.objects.filter(dictation=dictation, purpose__in=purposes).order_by('-created_at').first()
     return None if run is None else {'state': run.state, 'outcome': run.outcome}
+
+
+NOTE_STEPS = (DictationRun.PICK_TYPE, DictationRun.WRITE_NOTE, DictationRun.CHECK_NOTE, DictationRun.FIX_NOTE)
 
 
 def audio_parts(size) -> int:
     """How many parts of at most AUDIO_PART_BYTES a stored WAV of ``size`` bytes is served in."""
     return max(1, -(-int(size) // AUDIO_PART_BYTES))
-
-
-def types_named(dictation) -> list:
-    """The ids of the note types Auto's reads named (lane B's B2: dictation.note.pick's record, ids only) that the doctor
-    sees first while ``dictation`` waits at "Choose the note type" (Dictation.CHOOSING) - its latest read's `offered`
-    when that read ended at his choice - in their order; [] in every other state, or when the read named none."""
-    if dictation.state != Dictation.CHOOSING:
-        return []
-    record = (DictationJob.objects.filter(dictation_id=dictation.pk, kind=DictationJob.PICK_TYPE)
-              .order_by('-created_at', '-id').values_list('result', flat=True).first())
-    if not isinstance(record, dict) or record.get(pick.OUTCOME) != pick.CHOOSING:
-        return []
-    named = record.get(pick.OFFERED)
-    if not isinstance(named, list):
-        return []
-    return [item for item in dict.fromkeys(named) if isinstance(item, str) and item]
-
-
-def offered_types(dictation) -> list:
-    """types_named, less any type the practice is no longer offered (its specialties changed since the read): ids only,
-    the buttons the choose screen draws before "Another type" (BUILD-PLAN 2.2)."""
-    named = types_named(dictation)
-    if not named:
-        return []
-    try:
-        offered = {template_id for template_id, _version in library.offered(access.specialties(dictation.workspace))}
-    except library.TemplateUnavailable:
-        return []
-    return [template_id for template_id in named if template_id in offered]
 
 
 def _detail_payload(request, dictation) -> dict:
@@ -549,27 +490,21 @@ def _detail_payload(request, dictation) -> dict:
     audio = None
     if dictation.wav_name and dictation.wav_size and dictation.audio_deleted_at is None:
         audio = {'parts': audio_parts(dictation.wav_size), 'bytes': dictation.wav_size, 'ms': dictation.audio_ms}
-    draft = NoteDraft.objects.filter(dictation=dictation, replaced_at__isnull=True).order_by('-id').first()
     job = DictationJob.objects.filter(dictation=dictation).order_by('-created_at', '-id').first()
     machine = _latest_transcript(dictation, TranscriptVersion.MACHINE)
     files = set(NoteFile.objects.filter(signature__dictation=dictation).values_list('fmt', flat=True))
     link = DictationLink.objects.filter(dictation=dictation).select_related('revision').first()
-    # FAIL-1: signed while its practice's uploads were paused, a coded note's coding waits; a letter is never coded
-    # (D562: dictation.handoff.coded, read for the signed draft's template), so its coding never waits
+    # signed while its practice's uploads were paused, a coded note's coding waits; a letter or a schedule is never coded
     waits = False
     if dictation.state == Dictation.SIGNED and link is None:
-        signed = NoteSignature.objects.filter(dictation=dictation).values_list(
-            'draft__template_id', 'draft__template_version').first()
-        waits = signed is not None and handoff.coded(*signed)
+        signed = NoteSignature.objects.filter(dictation=dictation).values_list('draft_id', flat=True).first()
+        waits = signed is not None and handoff.coded(signed)
     return {
         'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
         # the start's key, which every upload and Finish names again (PAGE-1: X-Dictation-Start)
         'client_key': str(dictation.client_key),
-        'template': {'id': dictation.template_id, 'version': dictation.template_version},
-        # lane B's B2 (D777): how its type is chosen (doctor or auto), and the types Auto's reads named for him to see
-        # first while it waits at "Choose the note type" (ids only; [] in every other state)
+        'template': _type(dictation),
         'choose_mode': dictation.choose_mode,
-        'offered_types': offered_types(dictation),
         'typed_as_started': {name: str((dictation.typed or {}).get(name, '')) for name in TYPED_FIELDS},
         'times': times, 'segments': segments, 'audio': audio,
         # machine_sha256 (DICT-R-10, laneINT2/WALK-REPAIR.md): the machine transcript's digest again, under the key the
@@ -578,15 +513,13 @@ def _detail_payload(request, dictation) -> dict:
         'transcript': {'machine': _transcript(machine),
                        'doctor': _transcript(_latest_transcript(dictation, TranscriptVersion.DOCTOR)),
                        'machine_sha256': None if machine is None else machine.sha256},
-        'review': compose.review_payload(dictation) if draft is not None else None,
+        'review': compose.review_payload(dictation),
         'processing': {'job': None if job is None else {'kind': job.kind, 'state': job.state},
                        'speech_run': _run(dictation, DictationRun.TRANSCRIBE),
-                       'note_run': _run(dictation, DictationRun.WRITE_NOTE),
+                       'note_run': _run(dictation, *NOTE_STEPS),
                        'responding': house_jobs.worker_responding(name='dictation')},
         'files': {NoteFile.PDF: NoteFile.PDF in files, NoteFile.DOCX: NoteFile.DOCX in files},
         'coded_document': None if link is None else str(link.revision.encounter_id),
-        # FAIL-1: signed while its practice's uploads were paused, its coding waits (dictation.handoff, the worker's
-        # hand-off of waiting notes starts it when they start again); never a letter's
         'coding_waits': waits,
         'print_name': print_name_payload(membership, request.user),
     }
@@ -598,9 +531,6 @@ def detail(request, dictation_id):
     transcripts, lane N's review payload and what is processing; recorded as dictation.detail before the answer, at most
     one row a minute per sign-in and dictation (dictation.reads.detail_seen_recently)."""
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL)
-    # D619 (5): a check of his lines no dictation thread took up in time ends now as "could not be checked" - the
-    # page's poll of a review whose check is out reads here, so a check never blocks Sign without end
-    linecheck.end_unclaimed(dictation)
     try:
         answer = _detail_payload(request, dictation)
     except printzone.ZoneUnavailable:
@@ -961,9 +891,8 @@ def transcript(request, dictation_id):
     machine transcript the page showed, stored canonical (text the database cannot store is refused, never changed), and
     the note queued (one write_note job). The same words again answer the stored version.
 
-    An Auto dictation with no type yet (lane B's B2: the lead's D777; BUILD-PLAN 4.1) queues the read of its type
-    instead - one pick_type job, his, read 1 (dictation.note.pick) - never a note in no type; it is `writing`
-    throughout its reads, and the pick then stores the type the two reads agreed on and queues its note, or asks him."""
+    An Auto dictation with no type yet queues the hearing agent's step instead, which stores the type and queues the
+    note (dictation.agents); the dictation is `writing` throughout."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='transcript')
     data = house_api._payload(request)
@@ -979,9 +908,7 @@ def transcript(request, dictation_id):
     confirmed = canonical_text(text)
     if not confirmed.split():
         _refuse(400, 'words_required')
-    # FID-6: a line end other than LF (U+2028, U+2029, U+0085, VT, FF, FS, GS, RS) stays inside a segment, and lane T's
-    # request refuses every such segment - so words confirmed with one could never get a note: refused here, unchanged
-    if any(ch in LINE_ENDS and ch != '\n' for ch in confirmed):
+    if any(ch in LINE_ENDS for ch in confirmed):
         _refuse(400, 'words_line_break')
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
@@ -1003,13 +930,8 @@ def transcript(request, dictation_id):
         version = TranscriptVersion.objects.create(
             dictation=locked, kind=TranscriptVersion.DOCTOR, text=confirmed, words=built['words'],
             segments=built['segments'], sha256=built['sha256'], counts=counts, created_by=request.user)
-        if locked.choose_mode == Dictation.AUTO and locked.template_id == '':
-            # B2: its type is read first (dictation.note.pick, read 1); the reads queue its note once a type is stored
-            job = DictationJob.objects.create(dictation=locked, kind=DictationJob.PICK_TYPE, requested_by=request.user)
-        else:
-            job = DictationJob.objects.create(
-                dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by=request.user,
-                params={'template_id': locked.template_id, 'template_version': locked.template_version})
+        kind = DictationJob.WRITE_NOTE if locked.template_id else DictationJob.PICK_TYPE
+        job = DictationJob.objects.create(dictation=locked, kind=kind, requested_by=request.user)
         locked.state, locked.last_change_at = Dictation.WRITING, timezone.now()
         locked.save(update_fields=['state', 'last_change_at'])
         audit.record(membership.workspace, 'dictation.transcript_confirmed', actor=request.user,
@@ -1017,45 +939,21 @@ def transcript(request, dictation_id):
     return JsonResponse(_transcript_answer(locked, version, job), status=201)
 
 
-# --- his choice of an Auto dictation's note type (lane B's B2: the lead's D777; BUILD-PLAN 4.1) -----------------------
-
-def offered_template(template_id, category):
-    """(id, version, sha256) of the template ``template_id`` a practice of the category ``category`` is offered now, at
-    the version it is offered (dictation.library.offered: D562; D777's Q3), compared exactly; None for a type it is not
-    offered, for a record that does not give its version and sha256 (nothing is stored that cannot be named exactly),
-    and when the list cannot be read."""
-    try:
-        records = library.enabled_templates(category)
-    except library.TemplateUnavailable:
-        return None
-    for record in records:
-        if _record_field(record, 'id') == template_id:
-            version, digest = _record_field(record, 'version'), _record_field(record, 'sha256')
-            if _whole(version, low=1) and isinstance(digest, str) and _SHA256.fullmatch(digest):
-                return template_id, version, digest
-            return None
-    return None
-
+# --- the doctor's choice of an Auto dictation's type ------------------------------------------------------------------
 
 def choose_type(request, dictation_id):
-    """POST /api/dictations/<id>/choose-type {template} (the contract's "choose_type"): the doctor's choice of the note
-    type of his Auto dictation waiting at "Choose the note type" (Dictation.CHOOSING: Auto's reads named two types,
-    none, or disagreed, or could not be made - dictation.note.pick). One his practice is offered now, at its offered
-    version (offered_template, the start's rule), whether the reads named it or not: in one transaction under the
-    dictation's lock the type stored (id, version, sha256 - the writer's stage holds the dictation to them), the
-    dictation `writing`, and ONE write_note job queued with them, his, the params Confirm gives a type he chose at the
-    start; audited dictation.type_chosen {dictation, job, template, version, named: whether the reads named it}.
-    Refused, writing nothing: any other body (400 type_unreadable), a type not offered (400 template_unavailable), a
-    dictation not waiting for his choice - another state, a type stored, no confirmed words, a job of it queued or
-    running, a run of it in flight (409 type_not_now; as Write it again and Try again: the read's end moves the
-    dictation to `choosing` and the loop marks its job ended just after, so a choice never meets the stale sweep's
-    end of that job, dictation.worker.mark_stale) - and while a send of it waits for an operator (409, DS-D-12)."""
+    """POST /api/dictations/<id>/choose-type {template} (the contract's "choose_type"): the doctor's choice of the type
+    of an Auto dictation whose type could not be heard (Dictation.CHOOSING): any type of the library, stored with its
+    version and sha256, the dictation `writing` and ONE write_note job queued, in one transaction under the dictation's
+    lock; audited dictation.type_chosen. Refused, writing nothing: any other body (400 type_unreadable), a type the
+    library does not hold (400 template_unavailable), a dictation not waiting for the choice (409 type_not_now) and one
+    whose send waits for an operator (409, DS-D-12)."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='choose-type')
     data = house_api._payload(request)
     if set(data) != {'template'} or not isinstance(data['template'], str) or not data['template']:
         _refuse(400, 'type_unreadable')
-    chosen = offered_template(data['template'], access.specialties(membership.workspace))
+    chosen = library_type(data['template'])
     if chosen is None:
         _refuse(400, 'template_unavailable')
     with transaction.atomic():
@@ -1070,16 +968,14 @@ def choose_type(request, dictation_id):
         if DictationRun.objects.filter(dictation=locked, state=DictationRun.UNKNOWN,
                                        reconciled_at__isnull=True).exists():
             _refuse(409, 'transcribe_again_operator')
-        named = chosen[0] in types_named(locked)
         now = timezone.now()
         locked.template_id, locked.template_version, locked.template_sha256 = chosen
         locked.state, locked.failure_kind, locked.last_change_at = Dictation.WRITING, '', now
         locked.save(update_fields=['template_id', 'template_version', 'template_sha256', 'state', 'failure_kind',
                                    'last_change_at'])
-        job = DictationJob.objects.create(dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by=request.user,
-                                          params={'template_id': chosen[0], 'template_version': chosen[1]})
+        job = DictationJob.objects.create(dictation=locked, kind=DictationJob.WRITE_NOTE, requested_by=request.user)
         audit.record(membership.workspace, 'dictation.type_chosen', actor=request.user, dictation=str(locked.pk),
-                     job=job.pk, template=chosen[0], version=chosen[1], named=named)
+                     job=job.pk, template=chosen[0], version=chosen[1])
     return JsonResponse({'id': str(locked.pk), 'state': locked.state, 'job': job.pk})
 
 
@@ -1104,15 +1000,8 @@ def discard(request, dictation_id):
             # each of lane F2's refusals with its own true sentence (ACC-3): never "Transcribing" for another reason
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
-            name = {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
-                    sweeps.CHECKING: 'discard_while_checking', sweeps.CHECK_SENDING: 'discard_while_check_sends',
-                    sweeps.PICKING: 'discard_while_picking',
-                    sweeps.TABLE_CHECKING: 'discard_while_table_checks'}.get(refused.reason, 'discard_while_sending')
-            if refused.reason in (sweeps.CHECKING, sweeps.CHECK_SENDING) and compose.table_note(locked):
-                # D784, PARKED with the check over each row: with it on, a table note's check reads its rows too, and says
-                # so (compose.table_note is false as it ships)
-                name += '_rows'
-            _refuse(409, name)
+            _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
+                          sweeps.PICKING: 'discard_while_picking'}.get(refused.reason, 'discard_while_sending'))
         # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4)
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk))
     return JsonResponse({'id': str(dictation.pk), 'discarded': True})
@@ -1208,7 +1097,7 @@ def file_docx(request, dictation_id):
 
 def print_name(request):
     """POST /api/dictation-print-name (the contract's "print_name"): the doctor's own name to print, stored in its
-    normalised form after every rule, as an append-only PrintName row of his membership; the same name again writes
+    normalised form after every rule, as an append-only PrintName row of their membership; the same name again writes
     nothing. Refused for an automated agent (D-DB-7; the gate already refuses one). Answers ids only."""
     membership = request.dictation_membership
     if request.user.actor_kind != User.HUMAN:

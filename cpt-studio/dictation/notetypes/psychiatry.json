@@ -1,0 +1,1167 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "psychiatry",
+ "name": "Psychiatry",
+ "types": [
+  {
+   "id": "psychiatry.medication_followup",
+   "name": "Psychiatry follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A returning patient is seen for psychiatric medication or symptoms in the office, by video or in a nursing facility, with no separate therapy time.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "Why the patient came, in the patient's own words when given."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What changed since the last visit: symptoms, sleep, appetite, function, stressors, and whether medicines are taken as prescribed."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Response or side effects"
+     ],
+     "holds": "Psychiatric and other medicines the patient takes now, one per row."
+    },
+    {
+     "title": "Side effects and monitoring",
+     "as": "text",
+     "holds": "Side effects reported or looked for, including abnormal movements, weight and metabolic effects."
+    },
+    {
+     "title": "Substance use",
+     "as": "text",
+     "holds": "Alcohol, tobacco, cannabis and other drug use since the last visit."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, breathing rate, oxygen level, weight and body mass index as stated."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, behavior, speech, mood and affect, thought process and content, perception, cognition, insight and judgment."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Laboratory and other results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Each result reviewed, such as drug levels, metabolic tests, blood counts and the QTc interval on ECG."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each psychiatric, substance use and relevant medical diagnosis, with severity and course as stated."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "The clinician's view of the current state, response to treatment and reasoning for the plan."
+    },
+    {
+     "title": "Medication plan",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "New dose",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each medicine started, stopped, changed or continued at this encounter, with the reason."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Therapy, tests, referrals, safety steps and coordination with others."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient is seen next, and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "Suicide risk at this visit",
+    "Whether medicines are taken as prescribed",
+    "Side effects, including abnormal movements",
+    "Prescription monitoring check for a controlled medicine",
+    "Metabolic or drug level monitoring when the medicine needs it",
+    "Patient and clinician location and consent for a video visit",
+    "In a nursing facility: whether a dose reduction was considered"
+   ],
+   "basis": "CMS 2024 Medicare claims by specialty; APA 2015 adult psychiatric evaluation guideline; CMS evaluation and management guidance"
+  },
+  {
+   "id": "psychiatry.inpatient_progress",
+   "name": "Inpatient psychiatry progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient already admitted to a psychiatric or medical unit is seen again on a hospital day; not the admission and not the discharge.",
+   "sections": [
+    {
+     "title": "Hospital day and legal status",
+     "as": "text",
+     "holds": "Day of stay, voluntary or involuntary status and level of observation."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Events since the last note: patient report, sleep, eating, behavior, group attendance, and as-needed medicines, restraint or seclusion."
+    },
+    {
+     "title": "Staff and collateral reports",
+     "as": "text",
+     "holds": "What nursing, therapy staff or family reported."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, breathing rate, oxygen level, weight and body mass index as stated."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Response or side effects"
+     ],
+     "holds": "Scheduled and as-needed medicines on this day, one per row."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, behavior, speech, mood and affect, thought process and content, perception, cognition, insight and judgment."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Laboratory and other results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Each result reviewed, such as drug levels, metabolic tests, blood counts and the QTc interval on ECG."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each psychiatric, substance use and relevant medical diagnosis, with severity and course as stated."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Progress toward the goals of the stay and the clinician's reasoning."
+    },
+    {
+     "title": "Medication plan",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "New dose",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each medicine started, stopped, changed or continued at this encounter, with the reason."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Treatment, observation level, tests, consults and family contact."
+    },
+    {
+     "title": "Need for continued stay",
+     "as": "text",
+     "holds": "Why inpatient care is still needed, in the clinician's words."
+    },
+    {
+     "title": "Discharge planning",
+     "as": "text",
+     "holds": "Expected date, destination and what must be in place first."
+    }
+   ],
+   "ask": [
+    "Why the patient still needs inpatient care",
+    "Legal status",
+    "Observation level",
+    "Suicide and violence risk today",
+    "Medicines refused or given as needed",
+    "Discharge plan and barriers"
+   ],
+   "basis": "CMS 2024 Medicare claims by specialty; Medicare inpatient psychiatric facility record rules; APA 2015 evaluation guideline"
+  },
+  {
+   "id": "psychiatry.followup_with_therapy",
+   "name": "Psychiatry visit with psychotherapy",
+   "kind": "visit",
+   "coded": true,
+   "when": "One visit holds both a medical or medication review and a separate stretch of psychotherapy by the same prescriber, with therapy time stated.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "Why the patient came, in the patient's own words when given."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms, function, stressors, substance use and medicine use since the last visit."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Response or side effects"
+     ],
+     "holds": "Psychiatric and other medicines the patient takes now, one per row."
+    },
+    {
+     "title": "Side effects and monitoring",
+     "as": "text",
+     "holds": "Side effects reported or looked for, and drug levels or other tests reviewed or due."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, breathing rate, oxygen level, weight and body mass index as stated."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, behavior, speech, mood and affect, thought process and content, perception, cognition, insight and judgment."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each psychiatric, substance use and relevant medical diagnosis, with severity and course as stated."
+    },
+    {
+     "title": "Medical assessment",
+     "as": "text",
+     "holds": "The clinician's view of the condition and response to medicines, apart from the therapy."
+    },
+    {
+     "title": "Medication plan",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "New dose",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each medicine started, stopped, changed or continued at this encounter, with the reason."
+    },
+    {
+     "title": "Psychotherapy focus",
+     "as": "text",
+     "holds": "The problem or goal worked on in the therapy part."
+    },
+    {
+     "title": "Psychotherapy methods",
+     "as": "text",
+     "holds": "The type of therapy and the techniques used."
+    },
+    {
+     "title": "Response and progress",
+     "as": "text",
+     "holds": "How the patient took part and progress toward the therapy goals."
+    },
+    {
+     "title": "Psychotherapy time",
+     "as": "text",
+     "holds": "Minutes or start and stop times of the therapy alone, apart from the medical part."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Therapy focus ahead, tests, referrals and coordination."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient is seen next, and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "Minutes of psychotherapy apart from the medical part",
+    "The type of therapy used",
+    "Progress toward a named goal",
+    "Suicide risk at this visit",
+    "Whether medicines are taken as prescribed"
+   ],
+   "basis": "CMS 2024 Medicare claims by specialty; Medicare contractor psychotherapy coverage and billing articles; APA psychotherapy documentation guidance"
+  },
+  {
+   "id": "psychiatry.tms_session",
+   "name": "TMS treatment session note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A session of transcranial magnetic stimulation was given, including mapping, motor threshold or a repeat daily treatment.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis being treated and why this treatment was chosen."
+    },
+    {
+     "title": "Session",
+     "as": "text",
+     "holds": "Date, session number in the course, and whether it is a first mapping, a repeat treatment or a new threshold."
+    },
+    {
+     "title": "Safety check before treatment",
+     "as": "text",
+     "holds": "Changes since the last session: medicines, sleep, alcohol or drug use, seizure risk, metal or implants, and ear protection."
+    },
+    {
+     "title": "Treatment settings",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Motor threshold",
+      "Intensity",
+      "Frequency",
+      "Train and pause",
+      "Total pulses"
+     ],
+     "holds": "One row for each site treated, with the settings as stated."
+    },
+    {
+     "title": "Coil and positioning",
+     "as": "text",
+     "holds": "Device, coil type, and how the target was found."
+    },
+    {
+     "title": "Tolerance and side effects",
+     "as": "text",
+     "holds": "How the patient tolerated the session and any scalp pain, headache, twitching or other event."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Mental status and safety",
+     "as": "text",
+     "holds": "Mood, mental status and suicide risk as noted at the session."
+    },
+    {
+     "title": "Staff present",
+     "as": "text",
+     "holds": "Who gave the treatment and which physician supervised."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Changes to the settings, next session, sessions left and the taper."
+    }
+   ],
+   "ask": [
+    "Session number and planned total",
+    "Motor threshold and percent used",
+    "Site and side",
+    "Total pulses",
+    "Medicine, sleep or alcohol changes since the last session",
+    "Side effects, stated either way",
+    "A repeat depression scale",
+    "Supervising physician"
+   ],
+   "basis": "CMS 2024 Medicare claims; Medicare contractor TMS billing articles; Clinical TMS Society consensus review"
+  },
+  {
+   "id": "psychiatry.initial_evaluation",
+   "name": "Initial psychiatric evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen for the first time as an outpatient for a full psychiatric assessment with diagnosis and treatment plan.",
+   "sections": [
+    {
+     "title": "Referral and chief complaint",
+     "as": "text",
+     "holds": "Age, who referred the patient, who gave the history, and why the patient came, in the patient's own words when given."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, course, symptoms, triggers, effect on daily life and why help is sought now."
+    },
+    {
+     "title": "Psychiatric review of symptoms",
+     "as": "text",
+     "holds": "Mood, anxiety, psychosis, mania, trauma, eating, attention and sleep symptoms asked about."
+    },
+    {
+     "title": "Past psychiatric history",
+     "as": "text",
+     "holds": "Earlier diagnoses, hospital stays, therapy, suicide attempts, self-harm and violence."
+    },
+    {
+     "title": "Past medication trials",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Highest dose",
+      "How long",
+      "Response",
+      "Why stopped"
+     ],
+     "holds": "Each psychiatric medicine tried before."
+    },
+    {
+     "title": "Substance use history",
+     "as": "text",
+     "holds": "Alcohol, tobacco, cannabis, opioids, stimulants and other drugs: amount, last use and treatment."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Medical conditions, surgery, head injury, seizures and pregnancy status."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Response or side effects"
+     ],
+     "holds": "Psychiatric and other medicines the patient takes now, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Mental illness, substance use and suicide in relatives."
+    },
+    {
+     "title": "Social and developmental history",
+     "as": "text",
+     "holds": "Upbringing, trauma, education, work, home, relationships, culture, legal matters and military service."
+    },
+    {
+     "title": "Vital signs and test results",
+     "as": "table",
+     "columns": [
+      "Measurement or test",
+      "Value",
+      "Date"
+     ],
+     "holds": "Blood pressure, pulse, height, weight and body mass index as stated, and each laboratory or other result reviewed."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, behavior, speech, mood and affect, thought process and content, perception, cognition, insight and judgment."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Diagnoses and formulation",
+     "as": "text",
+     "holds": "Diagnoses with severity, and how the clinician explains the illness, including diagnoses still being considered."
+    },
+    {
+     "title": "Medication plan",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Change",
+      "New dose",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each medicine started, stopped, changed or continued at this encounter, with the reason."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Therapy, tests, safety steps, consent discussion, referrals and follow-up."
+    }
+   ],
+   "ask": [
+    "Past suicide attempts",
+    "Access to firearms or other means",
+    "Earlier medicines with dose and response",
+    "Alcohol and drug use",
+    "Pregnancy status or plans",
+    "Family history of bipolar illness or suicide",
+    "The patient's own treatment goals"
+   ],
+   "basis": "APA practice guidelines for psychiatric evaluation of adults, 3rd ed.; WHO mhGAP intervention guide; CMS 2024 Medicare claims"
+  },
+  {
+   "id": "psychiatry.inpatient_admission",
+   "name": "Psychiatric admission evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is being admitted to an inpatient psychiatric unit and the admitting psychiatrist gives the full first evaluation.",
+   "sections": [
+    {
+     "title": "Identification and source of information",
+     "as": "text",
+     "holds": "Age, how the patient arrived, and who gave the history."
+    },
+    {
+     "title": "Legal status",
+     "as": "text",
+     "holds": "Voluntary or involuntary, the kind of hold and its dates."
+    },
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "Why the patient came, in the patient's own words when given."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset and course of the illness, symptoms, events leading to admission and why a lower level of care is not enough."
+    },
+    {
+     "title": "Past psychiatric history",
+     "as": "text",
+     "holds": "Earlier hospital stays, diagnoses, treatment, suicide attempts and violence."
+    },
+    {
+     "title": "Substance use history",
+     "as": "text",
+     "holds": "Substances, amount, last use and withdrawal risk."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Medical conditions, surgery, seizures and pregnancy status."
+    },
+    {
+     "title": "Medications before admission",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Last taken",
+      "Continued or stopped"
+     ],
+     "holds": "Each medicine taken at home, with whether it is continued."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Relatives' mental illness and suicide, home, supports, work, trauma and legal matters."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, breathing rate, oxygen level, weight and body mass index as stated."
+    },
+    {
+     "title": "Physical and neurological examination",
+     "as": "text",
+     "holds": "Findings of the physical and nerve examination, or who performs it."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, behavior, speech, mood and affect, thought process and content, perception, cognition, insight and judgment."
+    },
+    {
+     "title": "Laboratory and other results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Each result reviewed, such as drug levels, metabolic tests, blood counts and the QTc interval on ECG."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Diagnoses and formulation",
+     "as": "text",
+     "holds": "Diagnoses with severity, the clinician's explanation, and the patient's strengths."
+    },
+    {
+     "title": "Medication orders",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Medicines ordered on admission."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Observation level, precautions, tests, therapy, goals for the stay and expected length."
+    }
+   ],
+   "ask": [
+    "Why a lower level of care is not enough",
+    "Legal status",
+    "Suicide attempts and access to means",
+    "Last alcohol or drug use and withdrawal risk",
+    "Orientation, memory and intellectual function",
+    "The patient's strengths",
+    "Expected length of stay",
+    "Pregnancy status"
+   ],
+   "basis": "Medicare psychiatric hospital record conditions (42 CFR 482.61); APA 2015 evaluation guideline; CMS 2024 Medicare claims"
+  },
+  {
+   "id": "psychiatry.discharge_summary",
+   "name": "Psychiatric discharge summary",
+   "kind": "visit",
+   "coded": true,
+   "when": "A psychiatric hospital stay is ending and the stay, condition at discharge, medicines and aftercare are summarized.",
+   "sections": [
+    {
+     "title": "Admission and discharge details",
+     "as": "text",
+     "holds": "Dates, unit, legal status, and where the patient goes."
+    },
+    {
+     "title": "Reason for admission",
+     "as": "text",
+     "holds": "What led to the stay."
+    },
+    {
+     "title": "Discharge diagnoses",
+     "as": "list",
+     "holds": "Main and other diagnoses at discharge."
+    },
+    {
+     "title": "Hospital course",
+     "as": "text",
+     "holds": "Treatment given, response, medical problems, and any restraint, seclusion or incident."
+    },
+    {
+     "title": "Laboratory and other results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Each result reviewed, such as drug levels, metabolic tests, blood counts and the QTc interval on ECG."
+    },
+    {
+     "title": "Condition and mental status at discharge",
+     "as": "text",
+     "holds": "How the patient was on the day of discharge."
+    },
+    {
+     "title": "Risk at discharge",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed at discharge, with risk and protective factors."
+    },
+    {
+     "title": "Safety plan",
+     "as": "text",
+     "holds": "Steps agreed to keep the patient safe: warning signs, coping steps, contacts, crisis line and reducing access to means."
+    },
+    {
+     "title": "Discharge medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "New, changed or same",
+      "Reason"
+     ],
+     "holds": "Every medicine the patient leaves with."
+    },
+    {
+     "title": "Medications stopped",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Reason stopped"
+     ],
+     "holds": "Medicines stopped during the stay."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Follow-up appointments",
+     "as": "table",
+     "columns": [
+      "With",
+      "Date and time",
+      "Purpose"
+     ],
+     "holds": "Each appointment made after discharge."
+    },
+    {
+     "title": "Pending results and tasks",
+     "as": "list",
+     "holds": "Results still awaited and actions asked of the next clinician."
+    },
+    {
+     "title": "Information given to patient and family",
+     "as": "text",
+     "holds": "What was explained, agreed and given in writing."
+    },
+    {
+     "title": "Discharge time",
+     "as": "text",
+     "holds": "Minutes spent on discharge, when stated."
+    }
+   ],
+   "ask": [
+    "Suicide risk on the day of discharge",
+    "First follow-up date, time and clinician",
+    "Why each medicine was changed or stopped",
+    "Reason if more than one antipsychotic is continued",
+    "Pending results",
+    "Next due date of a long-acting injection",
+    "Tobacco and substance treatment offered",
+    "Minutes spent on discharge"
+   ],
+   "basis": "UK PRSB/RCPsych mental health inpatient discharge standard; Joint Commission discharge summary elements; CMS inpatient psychiatric quality program"
+  },
+  {
+   "id": "psychiatry.psychiatric_consultation",
+   "name": "Psychiatric consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "Another service or the emergency department asks psychiatry to see a patient and answer a question; the patient is not on a psychiatric unit.",
+   "sections": [
+    {
+     "title": "Requesting service and question",
+     "as": "text",
+     "holds": "Who asked and what they want answered."
+    },
+    {
+     "title": "Sources of information",
+     "as": "text",
+     "holds": "Patient, chart, staff, family and other contacts used."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Psychiatric symptoms and how they relate to the medical illness or crisis."
+    },
+    {
+     "title": "Medical course",
+     "as": "text",
+     "holds": "The current medical problems, surgery and treatment that matter to the question."
+    },
+    {
+     "title": "Past psychiatric history",
+     "as": "text",
+     "holds": "Earlier diagnoses, treatment, hospital stays and suicide attempts."
+    },
+    {
+     "title": "Substance use history",
+     "as": "text",
+     "holds": "Substances, amount, last use and withdrawal risk."
+    },
+    {
+     "title": "Current medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Last given"
+     ],
+     "holds": "Medicines on the chart, including those acting on the brain."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug allergy or intolerance with its reaction."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Relatives' mental illness, home, supports and legal matters."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, breathing rate, oxygen level, weight and body mass index as stated."
+    },
+    {
+     "title": "Mental status examination",
+     "as": "text",
+     "holds": "What the clinician observed: appearance, behavior, speech, mood and affect, thought process and content, perception, cognition, insight and judgment."
+    },
+    {
+     "title": "Cognitive and delirium screening",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Score",
+      "Date"
+     ],
+     "holds": "Each bedside test given."
+    },
+    {
+     "title": "Laboratory and other results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date"
+     ],
+     "holds": "Each result reviewed, such as drug levels, metabolic tests, blood counts and the QTc interval on ECG."
+    },
+    {
+     "title": "Risk assessment",
+     "as": "text",
+     "holds": "Suicide, self-harm and violence risk as assessed: ideas, plan, intent, past attempts, access to means, risk and protective factors, and the clinician's overall estimate."
+    },
+    {
+     "title": "Capacity",
+     "as": "text",
+     "holds": "The decision in question and the patient's ability to understand, weigh, choose and express a choice, when assessed."
+    },
+    {
+     "title": "Diagnostic impression",
+     "as": "text",
+     "holds": "Diagnoses and how the clinician explains the picture."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Medicines, tests, observation level, legal steps, placement and follow-up by psychiatry, in order of urgency."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who was told of the recommendations and when."
+    }
+   ],
+   "ask": [
+    "Who asked and the exact question",
+    "Suicide risk and needed observation level",
+    "The specific decision when capacity is assessed",
+    "QTc interval on ECG before some medicines",
+    "Last alcohol or drug use",
+    "Who was told of the recommendations"
+   ],
+   "basis": "Consultation-liaison psychiatry practice; UK PLAN liaison psychiatry standards; APA 2015 evaluation guideline; rank by judgment"
+  },
+  {
+   "id": "psychiatry.ect_procedure",
+   "name": "Electroconvulsive therapy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An electroconvulsive therapy treatment was given under anesthesia, with a stimulus and an induced seizure.",
+   "sections": [
+    {
+     "title": "Diagnosis and indication",
+     "as": "text",
+     "holds": "The condition treated and why this treatment is used."
+    },
+    {
+     "title": "Treatment number",
+     "as": "text",
+     "holds": "Number in this course, and whether first course or maintenance."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "What was discussed about risks, benefits and alternatives, who consented, and the patient's capacity or legal status when stated."
+    },
+    {
+     "title": "Assessment before treatment",
+     "as": "text",
+     "holds": "Fasting, changes in health or medicines, vital signs, and mental state since the last treatment."
+    },
+    {
+     "title": "Treatment team",
+     "as": "text",
+     "holds": "The psychiatrist who gave the treatment, who gave the anesthesia, and others present."
+    },
+    {
+     "title": "Time-out",
+     "as": "text",
+     "holds": "Check of patient, procedure and settings, and who took part."
+    },
+    {
+     "title": "Anesthesia medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "Purpose"
+     ],
+     "holds": "Each drug given for sleep, muscle relaxation or heart and pressure control."
+    },
+    {
+     "title": "Stimulus and seizure",
+     "as": "table",
+     "columns": [
+      "Stimulus",
+      "Electrode placement",
+      "Dose",
+      "Pulse width",
+      "Motor seizure",
+      "EEG seizure"
+     ],
+     "holds": "One row for each stimulus, with settings and seizure lengths."
+    },
+    {
+     "title": "Seizure quality",
+     "as": "text",
+     "holds": "How the seizure looked on the tracing and in the body, as stated."
+    },
+    {
+     "title": "Vital signs and airway",
+     "as": "text",
+     "holds": "Pressure, pulse, rhythm, oxygen and airway care during the treatment."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any problem during or after the treatment and what was done."
+    },
+    {
+     "title": "Recovery",
+     "as": "text",
+     "holds": "Waking, orientation, confusion, headache and state on leaving."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Date",
+      "Previous score"
+     ],
+     "holds": "Each symptom scale given, with its score and the earlier score when stated."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Changes to dose or placement, next treatment date, medicines and driving or supervision advice."
+    }
+   ],
+   "ask": [
+    "Electrode placement",
+    "Treatment number in the course",
+    "Seizure length, motor and EEG",
+    "Stimulus dose and pulse width",
+    "Consent for this course",
+    "Time to orientation and memory complaints",
+    "Complications, stated either way"
+   ],
+   "basis": "NNDC 2022 ECT documentation recommendations; UK RCPsych ECTAS standards; NSW ECT register fields; CMS 2024 Medicare claims"
+  },
+  {
+   "id": "psychiatry.medication_schedule",
+   "name": "Psychiatric medication schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "Only a dated plan is dictated, to raise, lower, switch or taper psychiatric medicines or give long-acting injections; no visit is described.",
+   "sections": [
+    {
+     "title": "Purpose",
+     "as": "text",
+     "holds": "The diagnosis and what the schedule is for: a start, a rise, a taper, a switch or repeat injections."
+    },
+    {
+     "title": "Dose schedule",
+     "as": "table",
+     "columns": [
+      "Dates or week",
+      "Medication",
+      "Dose",
+      "How often",
+      "Instruction"
+     ],
+     "holds": "One row for each step and medicine, in date order."
+    },
+    {
+     "title": "Injection schedule",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Date due",
+      "Site",
+      "Allowed window"
+     ],
+     "holds": "One row for each long-acting injection due."
+    },
+    {
+     "title": "Monitoring schedule",
+     "as": "table",
+     "columns": [
+      "Test or check",
+      "When due",
+      "Reason"
+     ],
+     "holds": "Blood tests, drug levels, weight, movement checks and ECGs that go with the plan."
+    },
+    {
+     "title": "Warning signs",
+     "as": "list",
+     "holds": "Symptoms that should make the patient call or stop, as stated."
+    },
+    {
+     "title": "If a dose is missed",
+     "as": "text",
+     "holds": "What the patient should do, as stated."
+    },
+    {
+     "title": "Follow-up and contact",
+     "as": "text",
+     "holds": "Next visit and who to call."
+    }
+   ],
+   "ask": [
+    "Start date of each step",
+    "What to do about a missed dose",
+    "Which monitoring goes with the medicine",
+    "Who the patient calls with problems"
+   ],
+   "basis": "NICE NG215 on withdrawal of dependence-forming medicines and antidepressants; APA schizophrenia guideline 2020; rank by judgment"
+  }
+ ]
+}

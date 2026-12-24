@@ -1,0 +1,852 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "ear-nose-throat",
+ "name": "Ear, nose and throat",
+ "types": [
+  {
+   "id": "ear-nose-throat.follow_up_visit",
+   "name": "ENT follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns to have a known ear, nose, throat or neck problem checked, including after surgery.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit in the patient's own terms."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "What changed since the last visit, how treatment was used and whether it helped."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines in use, including sprays, drops and rinses."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug and other allergies with the reaction."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, oxygen level, height and weight as measured."
+    },
+    {
+     "title": "Head and neck examination",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Findings"
+     ],
+     "holds": "Each area examined: ears, nose, mouth, throat, neck, salivary glands, thyroid, face and cranial nerves, with the side."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "list",
+     "holds": "Hearing tests, imaging, pathology and laboratory results reviewed, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its side, its status and what will be done."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "The side",
+    "How well the treatment worked and how it was used",
+    "Results of tests since the last visit",
+    "When the patient should return",
+    "For a visit after surgery: the operation and its date"
+   ],
+   "basis": "CDC NAMCS otolaryngology fact sheets; Medicare physician volume; rank by judgment"
+  },
+  {
+   "id": "ear-nose-throat.new_patient_visit",
+   "name": "ENT new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen for the first time, or on referral, for an ear, nose, throat, voice, balance or neck problem.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit in the patient's own terms."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The problem: side, onset, course, severity, related ear, nose, throat, voice, swallowing or balance symptoms and treatment tried."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "General conditions that matter for the problem or for surgery."
+    },
+    {
+     "title": "Past surgical history",
+     "as": "list",
+     "holds": "Earlier operations, above all of the head and neck, with dates."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Medicines in use, including sprays, drops and blood thinners."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, food and environmental allergies with the reaction."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Family hearing loss, bleeding or cancer; tobacco, alcohol, noise exposure and work."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers given."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, temperature, oxygen level, height and weight as measured."
+    },
+    {
+     "title": "Head and neck examination",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Findings"
+     ],
+     "holds": "Each area examined: ears, nose, mouth, throat, neck, salivary glands, thyroid, face and cranial nerves, with the side."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "list",
+     "holds": "Hearing tests, imaging and laboratory results reviewed, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem with its side, the thinking behind it and what will be done."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and what should bring the patient back sooner."
+    }
+   ],
+   "ask": [
+    "The side",
+    "How long the problem has been present",
+    "Treatments already tried, for how long and with what result",
+    "Tobacco and alcohol use",
+    "Blood thinner use",
+    "Who referred the patient"
+   ],
+   "basis": "CDC NAMCS otolaryngology fact sheets; Medicare physician volume; PRSB outpatient record standard; rank by judgment"
+  },
+  {
+   "id": "ear-nose-throat.audiogram_report",
+   "name": "Audiogram report",
+   "kind": "report",
+   "coded": true,
+   "when": "A hearing test is being read and reported: pure tones, speech testing and often middle ear pressure testing.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptom or question that led to the test."
+    },
+    {
+     "title": "Technique and reliability",
+     "as": "text",
+     "holds": "The methods, the transducer, the masking used and how reliable the answers were."
+    },
+    {
+     "title": "Ear canal inspection",
+     "as": "text",
+     "holds": "What was seen in each ear before testing."
+    },
+    {
+     "title": "Air conduction thresholds",
+     "as": "table",
+     "columns": [
+      "Frequency",
+      "Right ear",
+      "Left ear"
+     ],
+     "holds": "The threshold at each frequency tested, with masked values marked."
+    },
+    {
+     "title": "Bone conduction thresholds",
+     "as": "table",
+     "columns": [
+      "Frequency",
+      "Right ear",
+      "Left ear"
+     ],
+     "holds": "The threshold at each frequency tested, with masked values marked."
+    },
+    {
+     "title": "Speech testing",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Right ear",
+      "Left ear"
+     ],
+     "holds": "Pure-tone average, speech reception threshold, word recognition score and its presentation level."
+    },
+    {
+     "title": "Middle ear testing",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Right ear",
+      "Left ear"
+     ],
+     "holds": "Tympanogram type, pressure, compliance, canal volume and acoustic reflexes when tested."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "The earlier test with its date and what changed."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The type, degree and shape of hearing loss for each ear, as the reader states it."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Medical review, further tests, hearing aids, hearing protection and the next test."
+    }
+   ],
+   "ask": [
+    "The reason for the test",
+    "The reliability of the test",
+    "Whether masking was used",
+    "The comparison with an earlier hearing test and its date",
+    "The recommendation"
+   ],
+   "basis": "British Society of Audiology pure-tone audiometry procedure 2018; ASHA audiogram guidance; CDC NAMCS top services"
+  },
+  {
+   "id": "ear-nose-throat.cerumen_removal",
+   "name": "Ear wax removal procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Impacted ear wax is removed from one or both ears with instruments, suction or irrigation.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptoms or the examination blocked by wax, and the ear or ears."
+    },
+    {
+     "title": "Relevant ear history",
+     "as": "text",
+     "holds": "Eardrum perforation, tubes, ear surgery, blood thinners, diabetes or a weak immune system."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The discussion and agreement before the procedure."
+    },
+    {
+     "title": "Procedure and findings",
+     "as": "table",
+     "columns": [
+      "Ear",
+      "Before removal",
+      "Method and instruments",
+      "After removal"
+     ],
+     "holds": "For each ear: the wax, how it was removed and the canal and eardrum afterward."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Tolerance",
+     "as": "text",
+     "holds": "How the patient tolerated the procedure."
+    },
+    {
+     "title": "Plan and instructions",
+     "as": "text",
+     "holds": "Ear care advice, further treatment and when to return."
+    }
+   ],
+   "ask": [
+    "Which ear or ears",
+    "Why the wax had to be removed",
+    "The instruments used",
+    "Who removed the wax",
+    "What the eardrum looked like afterward"
+   ],
+   "basis": "AAO-HNS cerumen impaction guideline; CDC NAMCS otolaryngology fact sheets; AAO-HNS list of Medicare 2022 ENT office volume"
+  },
+  {
+   "id": "ear-nose-throat.nasal_endoscopy",
+   "name": "Nasal endoscopy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A scope is used in the office to look at the nasal passages and sinus openings, without going on to view the voice box.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptoms or findings and why a scope was needed."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The discussion and agreement before the procedure."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "The numbing and decongestant medicines used and how they were given."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The type of scope and how the examination was done on each side."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Right side",
+      "Left side"
+     ],
+     "holds": "Septum, turbinates, middle meatus, sphenoethmoid recess, mucosa, polyps, drainage and nasopharynx."
+    },
+    {
+     "title": "Additional work done",
+     "as": "text",
+     "holds": "Any biopsy, cleaning or removal, with its side and what was sent."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Tolerance",
+     "as": "text",
+     "holds": "How the patient tolerated the procedure."
+    },
+    {
+     "title": "Impression and plan",
+     "as": "list",
+     "holds": "The conclusions and what will be done."
+    }
+   ],
+   "ask": [
+    "Why looking without a scope was not enough",
+    "Findings for each side",
+    "The type of scope",
+    "Any biopsy, cleaning or polyp removal and its side"
+   ],
+   "basis": "AAO-HNS clinical indicators, diagnostic nasal endoscopy; Medicare otolaryngology volume; order by judgment"
+  },
+  {
+   "id": "ear-nose-throat.flexible_laryngoscopy",
+   "name": "Flexible laryngoscopy procedure note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A thin flexible scope is passed to look at the throat and voice box, for hoarseness, swallowing trouble, a lump or cancer follow-up.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptoms or findings and why a scope was needed."
+    },
+    {
+     "title": "Consent",
+     "as": "text",
+     "holds": "The discussion and agreement before the procedure."
+    },
+    {
+     "title": "Anesthesia and preparation",
+     "as": "text",
+     "holds": "The numbing and decongestant medicines used and how they were given."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "The scope, the side of the nose used and whether a strobe light was used."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Findings"
+     ],
+     "holds": "Nasopharynx, tongue base, vallecula, epiglottis, pyriform sinuses, arytenoids, false cords, true cords, subglottis and airway."
+    },
+    {
+     "title": "Vocal cord movement",
+     "as": "table",
+     "columns": [
+      "Feature",
+      "Right cord",
+      "Left cord"
+     ],
+     "holds": "Movement, closure, surface and any lesion of each cord."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Tolerance",
+     "as": "text",
+     "holds": "How the patient tolerated the procedure."
+    },
+    {
+     "title": "Impression and plan",
+     "as": "list",
+     "holds": "The conclusions and what will be done."
+    }
+   ],
+   "ask": [
+    "Why a mirror examination was not enough",
+    "Movement of each vocal cord",
+    "Whether the airway was open",
+    "Whether a strobe light was used"
+   ],
+   "basis": "AAO-HNS clinical indicators, laryngoscopy and nasopharyngoscopy; JAMA Otolaryngology Medicare laryngoscopy trends"
+  },
+  {
+   "id": "ear-nose-throat.tympanostomy_tubes",
+   "name": "Ear tube placement operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The eardrum is opened and a ventilation tube is placed in one or both ears, most often in a child.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with the side."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with the side."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side or site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, any assistants and who gave the anesthesia."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and how the airway was managed, as dictated."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "The infections or fluid with their number or duration, the hearing results and why tubes were chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and side."
+    },
+    {
+     "title": "Findings and tubes placed",
+     "as": "table",
+     "columns": [
+      "Ear",
+      "Eardrum",
+      "Middle ear fluid",
+      "Incision site",
+      "Tube type"
+     ],
+     "holds": "For each ear: what was found and what was placed."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order for each ear."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as the surgeon stated it."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "What was removed and where it was sent, or that the surgeon said there was none."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Ear drops, water advice, hearing test and follow-up visits."
+    }
+   ],
+   "ask": [
+    "Which ear or ears",
+    "The fluid found in each ear",
+    "The type of tube",
+    "The hearing test result before surgery",
+    "How long the fluid lasted, or the number of infections"
+   ],
+   "basis": "Joint Commission operative report elements; AAO-HNS tympanostomy tube guideline; HCUP ambulatory surgery briefs"
+  },
+  {
+   "id": "ear-nose-throat.tonsillectomy_adenoidectomy",
+   "name": "Tonsillectomy and adenoidectomy operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "The tonsils, the adenoids or both are removed in the operating room.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, any assistants and who gave the anesthesia."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and how the airway was managed, as dictated."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "The infections by year or the sleep-disordered breathing, the test results and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and site."
+    },
+    {
+     "title": "Operative findings",
+     "as": "text",
+     "holds": "Tonsil size by side, adenoid size, the palate and any other finding."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: exposure, removal of each tonsil, adenoid removal and control of bleeding."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as the surgeon stated it."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "What was removed and where it was sent, or that the surgeon said there was none."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where the patient went."
+    },
+    {
+     "title": "Discharge medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often"
+     ],
+     "holds": "Pain and other medicines for home."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Diet, fluids, activity, bleeding warning signs and follow-up."
+    }
+   ],
+   "ask": [
+    "Whether tonsils, adenoids or both were removed",
+    "The number of throat infections by year, or the sleep study result",
+    "The technique and instrument used",
+    "The bleeding history",
+    "The pain medicine plan"
+   ],
+   "basis": "Joint Commission operative report elements; AAO-HNS tonsillectomy in children guideline; HCUP ambulatory surgery briefs"
+  },
+  {
+   "id": "ear-nose-throat.septoplasty_turbinate_surgery",
+   "name": "Septoplasty operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A crooked nasal septum is straightened, often with turbinate reduction, without opening the sinuses.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with the side when it has one."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with the side when it has one."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side or site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, any assistants and who gave the anesthesia."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and how the airway was managed, as dictated."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "The blockage, its effect, treatment tried and for how long, and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and site."
+    },
+    {
+     "title": "Operative findings",
+     "as": "text",
+     "holds": "The deviation with its side and place, the turbinates and the mucosa."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order: incision, flap elevation, cartilage and bone work, turbinate work and closure."
+    },
+    {
+     "title": "Packing, splints and implants",
+     "as": "text",
+     "holds": "What was left in the nose, on which side and when it comes out."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as the surgeon stated it."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "What was removed and where it was sent, or that the surgeon said there was none."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Nasal care, medicines, activity limits, splint removal and follow-up."
+    }
+   ],
+   "ask": [
+    "Medical treatment tried, how long and the result",
+    "The side and place of the deviation",
+    "Whether the turbinates were treated, on which side and how",
+    "Packing or splints left in place"
+   ],
+   "basis": "Joint Commission operative report elements; AAO-HNS septoplasty clinical indicators; national ambulatory sinonasal surgery survey"
+  },
+  {
+   "id": "ear-nose-throat.endoscopic_sinus_surgery",
+   "name": "Endoscopic sinus surgery operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "One or more sinuses are opened or cleared through the nose with a scope in the operating room.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis before surgery, with the side."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "text",
+     "holds": "The diagnosis after surgery, with the side."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with its side or site."
+    },
+    {
+     "title": "Surgeon and assistants",
+     "as": "text",
+     "holds": "The primary surgeon, any assistants and who gave the anesthesia."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The type of anesthesia and how the airway was managed, as dictated."
+    },
+    {
+     "title": "Indications",
+     "as": "text",
+     "holds": "The symptoms, treatment tried, CT and scope findings and why surgery was chosen."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "The consent discussion and the check of patient, procedure and side."
+    },
+    {
+     "title": "Image guidance",
+     "as": "text",
+     "holds": "Whether navigation was used, why, and how its accuracy was checked."
+    },
+    {
+     "title": "Sinuses treated",
+     "as": "table",
+     "columns": [
+      "Sinus",
+      "Side",
+      "Work done",
+      "Findings"
+     ],
+     "holds": "One row for each sinus and side: what was opened, what was removed and what was found."
+    },
+    {
+     "title": "Description of procedure",
+     "as": "text",
+     "holds": "The steps in order for each side, with the state of the skull base and the eye socket wall."
+    },
+    {
+     "title": "Packing, stents and implants",
+     "as": "text",
+     "holds": "What was left in place, where and when it comes out."
+    },
+    {
+     "title": "Estimated blood loss",
+     "as": "text",
+     "holds": "The blood loss as the surgeon stated it."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Side",
+      "Sent for"
+     ],
+     "holds": "What was removed and which test it was sent for."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any complication during the procedure, as the doctor stated it."
+    },
+    {
+     "title": "Condition and disposition",
+     "as": "text",
+     "holds": "How the patient was at the end and where the patient went."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "text",
+     "holds": "Rinses, medicines, activity limits, bleeding and eye warning signs and the first cleaning visit."
+    }
+   ],
+   "ask": [
+    "Each sinus opened and its side",
+    "Whether tissue was removed from inside each sinus",
+    "Whether image guidance was used and why",
+    "Medical treatment tried and the CT findings",
+    "Packing, stents or implants left in place"
+   ],
+   "basis": "Joint Commission operative report elements; AAO-HNS adult sinusitis guideline; EPOS European position paper; ambulatory surgery survey"
+  }
+ ]
+}

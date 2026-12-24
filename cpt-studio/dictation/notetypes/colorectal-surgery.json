@@ -1,0 +1,987 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "colorectal-surgery",
+ "name": "Colon and rectal surgery",
+ "types": [
+  {
+   "id": "colorectal-surgery.office_follow_up",
+   "name": "Colorectal surgery follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established colorectal patient returns for an ongoing problem or for cancer follow-up, not for routine recovery after an operation.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is here today."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since the last visit: bleeding, pain, bowel habit, leakage, discharge, stoma, response to treatment."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Each current medicine as stated, with blood thinners and any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex and other allergies with the reaction, as stated."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with weight and body mass index when stated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Abdomen, anus and rectum and other parts examined, as dictated."
+    },
+    {
+     "title": "Anoscopy or other office procedure",
+     "as": "text",
+     "holds": "What was done at this visit and what it showed, when done."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Endoscopy, pathology and imaging",
+     "as": "list",
+     "holds": "Each report reviewed, with its date and result."
+    },
+    {
+     "title": "Cancer follow-up",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Last date",
+      "Result",
+      "Next due"
+     ],
+     "holds": "For a patient after cancer treatment: visits, tumor marker, scans and colonoscopy, as stated."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: the diagnosis, its status, treatment, operation discussed with risks and choices, tests and referrals."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient returns, and what should bring the patient back sooner, as stated."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Status of each problem",
+    "Date of the last colonoscopy",
+    "For cancer, the stage and date of treatment",
+    "Whether a procedure was done at this visit, and why",
+    "Total time on the date of the visit, if the visit is billed by time"
+   ],
+   "basis": "CMS evaluation and management guidance; ASCRS colon and rectal cancer surveillance guideline; PRSB outpatient letter standard; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.new_patient_consultation",
+   "name": "Colorectal surgery new patient consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first office visit for an anal, rectal or colon problem, often sent by another clinician.",
+   "sections": [
+    {
+     "title": "Referring clinician and reason",
+     "as": "text",
+     "holds": "Who sent the patient, and the question or chief complaint."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Bleeding, pain, prolapse, discharge, bowel habit, leakage, weight change, time course, and treatment tried."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Past illnesses, abdominal and anorectal operations, bowel disease, radiation, and childbirth injury when relevant."
+    },
+    {
+     "title": "Prior endoscopy",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure",
+      "Findings",
+      "Pathology"
+     ],
+     "holds": "Each earlier scope the doctor mentions."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Each current medicine as stated, with blood thinners and any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex and other allergies with the reaction, as stated."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Colorectal cancer, polyps, inherited syndromes and bowel disease, with age when stated."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, work and other habits, as stated."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Pertinent positives and negatives the doctor states."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with weight and body mass index when stated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Abdomen and general exam, as dictated."
+    },
+    {
+     "title": "Anorectal examination",
+     "as": "text",
+     "holds": "Position, inspection, digital exam, tone, and anoscopy or proctoscopy when done, with the clock position or quadrant."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "list",
+     "holds": "Each study reviewed, with its date and what it showed, and whether the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: diagnosis with grade or stage, treatment choices, the operation advised with risks and alternatives, and tests."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient returns, and what should bring the patient back sooner, as stated."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Date and findings of the last colonoscopy",
+    "Family history of colorectal cancer and the age at diagnosis",
+    "Blood thinners and who manages them",
+    "Continence before treatment",
+    "Grade of hemorrhoids or stage of cancer",
+    "Total time on the date of the visit, if the visit is billed by time"
+   ],
+   "basis": "CMS evaluation and management guidance; ASCRS hemorrhoid, fissure, fistula and cancer guidelines; PRSB outpatient letter standard; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.colonoscopy",
+   "name": "Colonoscopy report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished colonoscopy: the scope passed beyond the left colon or a full exam was planned, with prep, extent, findings and any polyp removal.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The procedure planned and the procedure done, with each intervention."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the exam was done, in the words screening, surveillance or diagnostic, with the risk, any positive stool test, and the date and findings of the last colonoscopy."
+    },
+    {
+     "title": "History and examination",
+     "as": "text",
+     "holds": "Relevant history, prior bowel resection, ASA class, medicines including blood thinners, the bowel preparation taken, and the exam before the procedure."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about informed consent and the team pause."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Who gave sedation or anesthesia, the kind, each drug with dose and route, monitoring, and start and stop times if stated."
+    },
+    {
+     "title": "Bowel preparation",
+     "as": "table",
+     "columns": [
+      "Segment",
+      "Boston score or quality"
+     ],
+     "holds": "The preparation quality by segment and overall, exactly as rated."
+    },
+    {
+     "title": "Technique and extent",
+     "as": "text",
+     "holds": "How far the scope went, how the end point was identified, withdrawal time, retroflexion, photographs, any limit of the exam, and where and why it stopped if early."
+    },
+    {
+     "title": "Findings",
+     "as": "list",
+     "holds": "Each finding other than the lesions in the table: segment, what was seen, extent or activity score, and any treatment given."
+    },
+    {
+     "title": "Polyps and other lesions",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Size",
+      "Shape",
+      "Tool and method",
+      "Complete removal",
+      "Retrieved",
+      "Jar"
+     ],
+     "holds": "One row per lesion, or per group the doctor grouped, with what was done to it."
+    },
+    {
+     "title": "Other interventions",
+     "as": "text",
+     "holds": "Injection, tattoo, clip, dilation, stent, decompression or control of bleeding: where, with what, and why."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Container",
+      "Site",
+      "Method",
+      "Pieces",
+      "Sent for"
+     ],
+     "holds": "Each specimen or jar the doctor names, in the order dictated."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so; estimated blood loss as stated."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The doctor's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Pathology follow-up, next colonoscopy interval only as the doctor gives it, blood thinner restart, medicines, diet and follow-up."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition at the end, where the patient went, and discharge instructions given."
+    }
+   ],
+   "ask": [
+    "Screening, surveillance or diagnostic, and for screening the risk",
+    "Whether it followed a positive stool-based test",
+    "Withdrawal time",
+    "How the cecum was identified, or why the exam stopped early",
+    "Preparation quality by segment or as adequate or inadequate",
+    "Size, tool and retrieval for each polyp",
+    "Who gave sedation, with start and stop times if the endoscopist did",
+    "Blood thinner plan and the next colonoscopy interval"
+   ],
+   "basis": "ASGE/ACG quality indicators for colonoscopy 2024; Minimal Standard Terminology 3; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.anoscopy_proctoscopy",
+   "name": "Anoscopy or proctoscopy note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A short office exam of the anal canal or rectum with an anoscope or rigid proctoscope, with no hemorrhoid treatment.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Which exam was done, and with which instrument."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The symptom or finding that called for it."
+    },
+    {
+     "title": "Consent and position",
+     "as": "text",
+     "holds": "Consent, position and chaperone, as stated."
+    },
+    {
+     "title": "Perianal inspection and digital exam",
+     "as": "text",
+     "holds": "Skin, tags, openings, tone, squeeze, tenderness or mass, as stated."
+    },
+    {
+     "title": "Extent",
+     "as": "text",
+     "holds": "How far the instrument went in cm from the anal verge, preparation, and any limit."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Site or clock position",
+      "Finding",
+      "Grade or size"
+     ],
+     "holds": "Hemorrhoids, fissure, fistula opening, inflammation, lesion or scar line, one per row."
+    },
+    {
+     "title": "Biopsy or treatment",
+     "as": "text",
+     "holds": "Any sample, control of bleeding or dilation, and with what."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so."
+    },
+    {
+     "title": "Impression and plan",
+     "as": "list",
+     "holds": "The doctor's conclusions and next steps, including any colonoscopy advised."
+    }
+   ],
+   "ask": [
+    "Which instrument was used",
+    "How far it was advanced in cm",
+    "Location of each finding",
+    "Why the exam was needed apart from the visit itself"
+   ],
+   "basis": "ASCRS hemorrhoid, fissure and fistula guidelines; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.hospital_progress_note",
+   "name": "Colorectal surgery hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A later daily visit to a colorectal patient in hospital, before or after an operation.",
+   "sections": [
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Hospital or postoperative day, overnight events, pain, nausea, diet, passage of gas and stool, walking."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Time"
+     ],
+     "holds": "Vital signs as given."
+    },
+    {
+     "title": "Intake and output",
+     "as": "table",
+     "columns": [
+      "Source",
+      "Amount",
+      "Period"
+     ],
+     "holds": "Intake, urine, each drain, tube and stoma as given."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Abdomen, wound, stoma, drains and other parts examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "list",
+     "holds": "Each study reviewed, with its date and what it showed, and whether the doctor looked at the images personally."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Pain, antibiotic, clot prevention and other medicines the doctor names, with changes."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem and its status today."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Diet, fluids, drains, catheter, pain, clot prevention, stoma teaching, tests, and discharge planning."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Postoperative day and the operation",
+    "Return of bowel function",
+    "Drain and stoma output",
+    "Clot prevention plan"
+   ],
+   "basis": "CMS evaluation and management guidance; ASCRS and SAGES enhanced recovery guideline; ERAS Society colorectal guideline; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.hemorrhoid_office_treatment",
+   "name": "Hemorrhoid banding or office treatment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Internal hemorrhoids were treated in the office by rubber bands, injection or heat, without an operating room.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The treatment done, and which session this is."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, grade of hemorrhoids, and what was tried before."
+    },
+    {
+     "title": "Blood thinners and allergies",
+     "as": "text",
+     "holds": "Blood thinners, whether held, and latex or drug allergy, as stated."
+    },
+    {
+     "title": "Consent and position",
+     "as": "text",
+     "holds": "Consent, time-out and position, as stated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Digital exam and anoscopy before treatment."
+    },
+    {
+     "title": "Treatment by site",
+     "as": "table",
+     "columns": [
+      "Site or quadrant",
+      "Grade",
+      "Treatment",
+      "Number of bands or volume"
+     ],
+     "holds": "Each hemorrhoid column treated today."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Device, placement in relation to the dentate line, drug injected, and how the patient tolerated it."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so."
+    },
+    {
+     "title": "Plan and instructions",
+     "as": "list",
+     "holds": "Next session, fiber and bowel advice, warning signs such as bleeding, fever or trouble passing urine, and colonoscopy if due."
+    }
+   ],
+   "ask": [
+    "Which sites were treated and the number of bands",
+    "Grade of hemorrhoids",
+    "Blood thinners",
+    "Earlier sessions and their dates",
+    "Date of the last colonoscopy"
+   ],
+   "basis": "ASCRS hemorrhoid guideline; ESCP hemorrhoid guideline; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.hospital_consultation",
+   "name": "Colorectal surgery hospital consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first visit by colorectal surgery in this hospital stay, by request or at admission.",
+   "sections": [
+    {
+     "title": "Requesting service and question",
+     "as": "text",
+     "holds": "Who asked and the problem, or the reason for admission."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The course of the problem and of the stay, with treatment already given."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Past illnesses, abdominal and anorectal operations, and prior endoscopy with dates."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Home and hospital medicines the doctor names, with the last dose of any blood thinner, steroid or biologic."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex and other allergies with the reaction, as stated."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Relevant family disease, tobacco, alcohol and living situation."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Pertinent positives and negatives the doctor states."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with weight and body mass index when stated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Abdomen, anus and rectum, stoma and other parts examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "list",
+     "holds": "Each study reviewed, with its date and what it showed, and whether the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "The diagnosis or differential with severity."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Operation or not and how urgent, drainage, antibiotics, diet, stoma marking, tests, and what was discussed with the patient."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who the opinion was given to, and when."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation",
+    "Last dose of any blood thinner",
+    "Whether a decision for surgery was made at this visit",
+    "Who the recommendations were given to",
+    "Total time on the date of the visit, if the visit is billed by time"
+   ],
+   "basis": "CMS evaluation and management guidance; hospital record conditions of participation; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.postoperative_visit",
+   "name": "Postoperative visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An office visit after an operation by this surgeon or group, to check recovery, the wound and the pathology.",
+   "sections": [
+    {
+     "title": "Operation and date",
+     "as": "text",
+     "holds": "The operation done, its date and the day or week of recovery."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Pain, fever, diet, bowel function, continence, bleeding, urination, stoma and activity since the operation."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Pain medicine, antibiotics, blood thinners and others the doctor names, with changes."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with weight and body mass index when stated."
+    },
+    {
+     "title": "Wound and examination",
+     "as": "text",
+     "holds": "Abdomen or anal wound, healing, infection, hernia, and other parts examined."
+    },
+    {
+     "title": "Drains and stoma",
+     "as": "text",
+     "holds": "Drain output or removal, and stoma and pouching, when present."
+    },
+    {
+     "title": "Pathology",
+     "as": "text",
+     "holds": "The final report reviewed and what the patient was told."
+    },
+    {
+     "title": "Procedures at this visit",
+     "as": "text",
+     "holds": "Staple, stitch or drain removal, wound opening or packing, as stated."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Recovery, any complication, and further treatment, referral or tests."
+    },
+    {
+     "title": "Activity and work",
+     "as": "text",
+     "holds": "Lifting, driving, work and diet limits, with dates when stated."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient returns, and what should bring the patient back sooner, as stated."
+    }
+   ],
+   "ask": [
+    "Date of the operation",
+    "Final pathology and whether the patient was told",
+    "Bowel function and continence",
+    "Whether the visit is about the operation or a new problem",
+    "Next step in cancer treatment, if any"
+   ],
+   "basis": "RAND studies of reported postoperative visits; CMS global surgery guidance; ERAS Society colorectal guideline; rank is judgment"
+  },
+  {
+   "id": "colorectal-surgery.bowel_resection_operative_report",
+   "name": "Colon or rectal resection operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An operation through the abdomen removed part of the colon or rectum, or made or closed a stoma; open, laparoscopic or robotic.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "list",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "list",
+     "holds": "The diagnosis after the operation."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and approach."
+    },
+    {
+     "title": "Surgeon, assistants and anesthesia",
+     "as": "text",
+     "holds": "Surgeon, assistants with the part each did, who gave anesthesia and the kind."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the operation was done, with stage, treatment before it, and urgency."
+    },
+    {
+     "title": "Findings",
+     "as": "text",
+     "holds": "What was found: tumor site, spread, inflammation, adhesions, blood supply."
+    },
+    {
+     "title": "Preparation and position",
+     "as": "text",
+     "holds": "Consent, time-out, bowel preparation, antibiotics with timing, clot prevention, position, ports or incision."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "The steps in order: exploration, mobilization, ureter, vessels, division of bowel, removal of the specimen, closure; any change to open and why."
+    },
+    {
+     "title": "Anastomosis or stoma",
+     "as": "text",
+     "holds": "Level, how it was made, stapler or suture, blood flow check, leak test, protecting stoma and its site."
+    },
+    {
+     "title": "Cancer resection elements",
+     "as": "table",
+     "columns": [
+      "Element",
+      "Response"
+     ],
+     "holds": "For a cancer operation: intent to cure, tumor location, extent of colon and vessels removed, as the surgeon states each."
+    },
+    {
+     "title": "Rectal dissection",
+     "as": "text",
+     "holds": "For a rectal operation: plane, height of the tumor and of the division, quality of the specimen, nerves."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Orientation or mark",
+      "Sent for"
+     ],
+     "holds": "Each specimen removed, in the order dictated."
+    },
+    {
+     "title": "Blood loss, fluids and drains",
+     "as": "text",
+     "holds": "Estimated blood loss, blood products, fluids, urine output, and each drain with its site."
+    },
+    {
+     "title": "Implants",
+     "as": "text",
+     "holds": "Mesh, stents or other devices left in place."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so."
+    },
+    {
+     "title": "Counts and condition",
+     "as": "text",
+     "holds": "Sponge, needle and instrument counts as stated, and the condition and place the patient went to."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Diet, activity, pain control, antibiotics, clot prevention, drain care, pathology and follow-up, as stated."
+    }
+   ],
+   "ask": [
+    "Intent to cure, and where the main vessel was divided, for cancer",
+    "Which segments were removed",
+    "How the anastomosis was made and tested",
+    "Whether the splenic flexure was mobilized",
+    "Why the operation was changed to open",
+    "Estimated blood loss",
+    "Assistant and what the assistant did"
+   ],
+   "basis": "Joint Commission operative report elements; RCS England Good Surgical Practice; ACS CoC Standards 5.6 and 5.7; ASCRS cancer guidelines; Medicare 2024 volume"
+  },
+  {
+   "id": "colorectal-surgery.anorectal_operative_report",
+   "name": "Anorectal operative report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An operation on or through the anus: hemorrhoid removal, fistula, abscess drainage, fissure, pilonidal or a lesion, usually in an operating room.",
+   "sections": [
+    {
+     "title": "Preoperative diagnosis",
+     "as": "list",
+     "holds": "The diagnosis before the operation."
+    },
+    {
+     "title": "Postoperative diagnosis",
+     "as": "list",
+     "holds": "The diagnosis after the operation."
+    },
+    {
+     "title": "Procedures performed",
+     "as": "list",
+     "holds": "Each procedure done, with side and approach."
+    },
+    {
+     "title": "Surgeon, assistants and anesthesia",
+     "as": "text",
+     "holds": "Surgeon, assistants with the part each did, who gave anesthesia and the kind."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms, what was tried before, and earlier anal operations."
+    },
+    {
+     "title": "Preparation and position",
+     "as": "text",
+     "holds": "Consent, time-out, antibiotics if given, position, and nerve block with drug and dose."
+    },
+    {
+     "title": "Examination under anesthesia",
+     "as": "text",
+     "holds": "Inspection, digital exam, anoscopy and what they showed."
+    },
+    {
+     "title": "Findings by site",
+     "as": "table",
+     "columns": [
+      "Clock position",
+      "Finding",
+      "Size or depth",
+      "Treatment"
+     ],
+     "holds": "Each hemorrhoid column, fissure, abscess, fistula opening or lesion."
+    },
+    {
+     "title": "Fistula tract",
+     "as": "text",
+     "holds": "Outer and inner openings, course in relation to the sphincter, amount of muscle divided, and seton if placed."
+    },
+    {
+     "title": "Description of the procedure",
+     "as": "text",
+     "holds": "The steps in order, with the sphincter identified, bleeding control, closure or left open, and packing."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site",
+      "Orientation or mark",
+      "Sent for"
+     ],
+     "holds": "Each specimen removed, in the order dictated."
+    },
+    {
+     "title": "Blood loss",
+     "as": "text",
+     "holds": "Estimated blood loss as stated."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so."
+    },
+    {
+     "title": "Counts and condition",
+     "as": "text",
+     "holds": "Sponge, needle and instrument counts as stated, and the condition and place the patient went to."
+    },
+    {
+     "title": "Postoperative plan",
+     "as": "list",
+     "holds": "Baths, bowel regimen, pain control, packing or seton care, pathology and follow-up, as stated."
+    }
+   ],
+   "ask": [
+    "Number and position of hemorrhoid columns removed, and internal, external or both",
+    "Fistula course and how much sphincter was divided",
+    "Depth of an abscess",
+    "Continence before the operation",
+    "Estimated blood loss",
+    "Block drug and dose"
+   ],
+   "basis": "Joint Commission operative report elements; RCS England Good Surgical Practice; ASCRS hemorrhoid, fissure and fistula guidelines; Parks fistula types; Medicare 2024 volume"
+  }
+ ]
+}

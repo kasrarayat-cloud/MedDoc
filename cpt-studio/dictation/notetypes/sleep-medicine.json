@@ -1,0 +1,1079 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "sleep-medicine",
+ "name": "Sleep medicine",
+ "types": [
+  {
+   "id": "sleep-medicine.follow_up_visit",
+   "name": "Sleep medicine follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A return visit for insomnia, narcolepsy, restless legs, body clock or other sleep trouble, when mask therapy use is not the focus.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The reason for the visit, in the patient's words where given."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change in sleep and daytime symptoms since last time, response to treatment and side effects."
+    },
+    {
+     "title": "Sleep schedule",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Work days",
+      "Days off"
+     ],
+     "holds": "Bedtime, time to fall asleep, awakenings, wake time, total sleep and naps."
+    },
+    {
+     "title": "Questionnaires",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Previous"
+     ],
+     "holds": "Each sleep scale used, such as Epworth, Insomnia Severity Index or STOP-Bang, with its score."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Sleep, wake-promoting, sedating, opioid and other medicines, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each allergy or intolerance with the reaction named."
+    },
+    {
+     "title": "Caffeine, alcohol and other substances",
+     "as": "text",
+     "holds": "Amount and time of day of each."
+    },
+    {
+     "title": "Driving and safety",
+     "as": "text",
+     "holds": "Drowsy driving, near misses, job risk and the advice given."
+    },
+    {
+     "title": "Vital signs and measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, heart rate, saturation, weight, body mass index and neck size, as given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, only those examined."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "text",
+     "holds": "Sleep studies, diary, actigraphy or blood tests such as ferritin, with dates."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Behavioral advice",
+     "as": "text",
+     "holds": "Sleep habits, schedule changes and therapy discussed."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Epworth score today",
+    "Drowsy driving",
+    "Side effects of sleep or wake medicines",
+    "Prescription monitoring check for controlled medicines",
+    "Naps and total sleep time",
+    "Time spent, when billing by time"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; AASM insomnia, hypersomnia and restless legs guidelines; European Insomnia Guideline 2023; ESRS 2011"
+  },
+  {
+   "id": "sleep-medicine.pap_follow_up_visit",
+   "name": "PAP therapy follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A sleep apnea patient on CPAP or bilevel is seen to review device download, use, mask and benefit.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "First check after starting therapy, yearly review or a problem, with the date therapy began."
+    },
+    {
+     "title": "Sleep apnea history",
+     "as": "text",
+     "holds": "Diagnosis, date and type of the study, and its severity index."
+    },
+    {
+     "title": "Response to therapy",
+     "as": "text",
+     "holds": "Change in snoring, sleepiness, sleep quality and other symptoms, as the patient reports them."
+    },
+    {
+     "title": "Device and settings",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Device type, mode, pressure range, ramp, humidity, mask type and size, and supplier."
+    },
+    {
+     "title": "Download",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Dates covered, days used, percent of days with four hours or more, average use, residual event index, leak and pressure."
+    },
+    {
+     "title": "Problems with therapy",
+     "as": "text",
+     "holds": "Mask fit, leak, dry mouth, claustrophobia, pressure discomfort and what was tried."
+    },
+    {
+     "title": "Questionnaires",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Previous"
+     ],
+     "holds": "Each sleep scale used, such as Epworth, Insomnia Severity Index or STOP-Bang, with its score."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Sleep, wake-promoting, sedating, opioid and other medicines, with any change made today."
+    },
+    {
+     "title": "Driving and safety",
+     "as": "text",
+     "holds": "Drowsy driving, near misses, job risk and the advice given."
+    },
+    {
+     "title": "Vital signs and measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, heart rate, saturation, weight, body mass index and neck size, as given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body area, only those examined."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Need for continued therapy",
+     "as": "text",
+     "holds": "Whether the patient uses the device, benefits from it, and should continue, as the doctor states it."
+    },
+    {
+     "title": "Supplies ordered",
+     "as": "table",
+     "columns": [
+      "Item",
+      "How often replaced"
+     ],
+     "holds": "Mask, cushions, tubing, filters and other supplies ordered."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total clinician time on the day and what it covered, only when dictated."
+    }
+   ],
+   "ask": [
+    "Date therapy started",
+    "Dates covered by the download",
+    "Percent of days with four hours or more of use",
+    "Residual event index",
+    "Symptom improvement in the patient's words",
+    "That the visit was in person or by approved video",
+    "Continued need stated by the doctor"
+   ],
+   "basis": "CMS PAP coverage policy and its article; AASM accreditation standard on PAP assessment; ESRS 2011 (follow-up within 3 months)"
+  },
+  {
+   "id": "sleep-medicine.new_patient_visit",
+   "name": "Sleep medicine new patient visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first visit to the sleep clinic for snoring, sleepiness, insomnia or unusual night behavior, whether or not already tested.",
+   "sections": [
+    {
+     "title": "Reason for referral",
+     "as": "text",
+     "holds": "Who referred the patient and the sleep concern."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset and course of snoring, witnessed pauses, gasping, insomnia, sleepiness and effect on the day, with the bed partner's account."
+    },
+    {
+     "title": "Sleep schedule",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Work days",
+      "Days off"
+     ],
+     "holds": "Bedtime, time to fall asleep, awakenings, wake time, total sleep and naps, with shift work."
+    },
+    {
+     "title": "Other sleep symptoms",
+     "as": "text",
+     "holds": "Restless legs, dream enactment, sleepwalking, cataplexy, sleep paralysis, teeth grinding and morning headache."
+    },
+    {
+     "title": "Questionnaires",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Score",
+      "Previous"
+     ],
+     "holds": "Each sleep scale used, such as Epworth, Insomnia Severity Index or STOP-Bang, with its score."
+    },
+    {
+     "title": "Earlier sleep testing and treatment",
+     "as": "text",
+     "holds": "Earlier studies, devices, surgery, therapy and medicines tried, with results."
+    },
+    {
+     "title": "Past medical history",
+     "as": "list",
+     "holds": "Each past or ongoing condition named."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Sleep, wake-promoting, sedating, opioid and other medicines, with any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each allergy or intolerance with the reaction named."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Sleep disorders and heart or nerve disease in relatives."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Work, shift pattern, caffeine, alcohol, tobacco and other substances."
+    },
+    {
+     "title": "Driving and safety",
+     "as": "text",
+     "holds": "Drowsy driving, near misses, job risk and the advice given."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms by body system, only those asked about."
+    },
+    {
+     "title": "Vital signs and measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Blood pressure, heart rate, saturation, weight, body mass index and neck size, as given."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Airway with Mallampati class, tonsils, nose, jaw, neck, heart, lungs and nervous system, only those examined."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each problem in turn, with its status, the reasoning, and the tests, treatment and referrals decided."
+    },
+    {
+     "title": "Testing plan",
+     "as": "text",
+     "holds": "Home or laboratory study chosen and why, including conditions that affect the choice."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact; total clinician time on the day only when dictated."
+    }
+   ],
+   "ask": [
+    "Epworth score",
+    "Witnessed pauses in breathing",
+    "Neck size and body mass index",
+    "Mallampati class",
+    "Drowsy driving or a safety-sensitive job",
+    "Heart, lung or nerve disease or opioid use that affects the type of study",
+    "Why a laboratory study rather than a home test"
+   ],
+   "basis": "CMS Medicare by Provider and Service 2024; AASM 2017 diagnostic testing guideline; CMS PAP coverage policy; ESRS 2011; PRSB (UK) outpatient letter"
+  },
+  {
+   "id": "sleep-medicine.home_sleep_apnea_test",
+   "name": "Home sleep apnea test report",
+   "kind": "report",
+   "coded": true,
+   "when": "An unattended sleep test worn at home, with an airflow or peripheral signal device, is being interpreted.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and the reason for testing."
+    },
+    {
+     "title": "Patient data",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value"
+     ],
+     "holds": "Age, sex, height, weight, body mass index, neck size and Epworth score."
+    },
+    {
+     "title": "Technical details",
+     "as": "text",
+     "holds": "Device and type, date, signals recorded, nights recorded, and room air or oxygen used."
+    },
+    {
+     "title": "Recording quality",
+     "as": "text",
+     "holds": "Recording start and end, hours that could be read, signal loss and whether the test was adequate."
+    },
+    {
+     "title": "Breathing events",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Count",
+      "Per hour"
+     ],
+     "holds": "Obstructive, central and mixed apneas, hypopneas and total index, with the hypopnea rule and time base used."
+    },
+    {
+     "title": "Index by position",
+     "as": "table",
+     "columns": [
+      "Position",
+      "Time",
+      "Events per hour"
+     ],
+     "holds": "Time and event index on the back and in other positions."
+    },
+    {
+     "title": "Oxygen saturation",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Baseline, average, lowest, desaturation index, and time at or below the stated level."
+    },
+    {
+     "title": "Heart rate and snoring",
+     "as": "text",
+     "holds": "Heart rate range and snoring recorded."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Diagnosis, severity and limits of the test, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Treatment, laboratory study, repeat test, safety advice and follow-up advised."
+    }
+   ],
+   "ask": [
+    "Hours of recording that could be read",
+    "Hypopnea rule used",
+    "Whether the index uses recording time or sleep time",
+    "Time at or below 88 percent saturation",
+    "Lowest saturation",
+    "That the raw data were personally reviewed"
+   ],
+   "basis": "AASM scoring manual and accreditation standards (HSAT); AASM 2017 diagnostic guideline; CMS Medicare by Provider and Service 2024; ESRS 2011"
+  },
+  {
+   "id": "sleep-medicine.pap_titration_study",
+   "name": "PAP titration study report",
+   "kind": "report",
+   "coded": true,
+   "when": "A full laboratory night with CPAP or bilevel pressure adjusted to treat known sleep apnea.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Known diagnosis, severity and date of the earlier study, and why a titration was needed."
+    },
+    {
+     "title": "Patient data",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value"
+     ],
+     "holds": "Age, sex, height, weight, body mass index and Epworth score."
+    },
+    {
+     "title": "Technical details",
+     "as": "text",
+     "holds": "Date, signals recorded, attending technologist, scoring manual version and hypopnea rule used."
+    },
+    {
+     "title": "Mask and equipment",
+     "as": "text",
+     "holds": "Mask type and size, humidity, and how the patient tolerated them."
+    },
+    {
+     "title": "Sleep timing",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Lights out, lights on, recording time, sleep time, sleep latency, REM latency, wake after sleep onset and efficiency."
+    },
+    {
+     "title": "Sleep staging",
+     "as": "table",
+     "columns": [
+      "Stage",
+      "Minutes",
+      "Percent of sleep time"
+     ],
+     "holds": "Time and share of sleep in each stage."
+    },
+    {
+     "title": "Titration table",
+     "as": "table",
+     "columns": [
+      "Pressure",
+      "Sleep time",
+      "Supine REM seen",
+      "AHI",
+      "Central apneas",
+      "Lowest saturation"
+     ],
+     "holds": "Each pressure or bilevel setting tried, with the response at it."
+    },
+    {
+     "title": "Oxygen",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Baseline and lowest saturation, time at or below the stated level, and oxygen added."
+    },
+    {
+     "title": "Arousals",
+     "as": "text",
+     "holds": "Arousal index and cause."
+    },
+    {
+     "title": "Limb movements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Count",
+      "Per hour"
+     ],
+     "holds": "Periodic limb movements, with and without arousal."
+    },
+    {
+     "title": "Heart rhythm",
+     "as": "text",
+     "holds": "Heart rate range and any rhythm events."
+    },
+    {
+     "title": "Brain waves and behavior",
+     "as": "text",
+     "holds": "Unusual brain wave activity, movements, sounds or behavior seen on video."
+    },
+    {
+     "title": "Quality of the titration",
+     "as": "text",
+     "holds": "How complete the control was, central events that appeared, and whether back and REM sleep were seen at the final pressure."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Diagnosis and response to pressure, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Device, mode, pressure, mask, humidity, follow-up and safety advice."
+    }
+   ],
+   "ask": [
+    "Final pressure recommended",
+    "Whether REM sleep on the back was seen at that pressure",
+    "Mask type and size",
+    "Central events that appeared on pressure",
+    "Hypopnea rule used",
+    "Any oxygen added and its flow"
+   ],
+   "basis": "AASM titration guideline; AASM scoring manual and accreditation standards; CMS Medicare by Provider and Service 2024; ESRS 2011"
+  },
+  {
+   "id": "sleep-medicine.polysomnogram",
+   "name": "Diagnostic polysomnogram report",
+   "kind": "report",
+   "coded": true,
+   "when": "An attended overnight laboratory sleep study with brain waves, done for diagnosis with no pressure treatment.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and the question asked."
+    },
+    {
+     "title": "Patient data",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value"
+     ],
+     "holds": "Age, sex, height, weight, body mass index, neck size and Epworth score."
+    },
+    {
+     "title": "Medications",
+     "as": "text",
+     "holds": "Medicines taken, those taken on the study night and those stopped before it."
+    },
+    {
+     "title": "Technical details",
+     "as": "text",
+     "holds": "Date, signals recorded, attending technologist, scoring manual version and hypopnea rule used."
+    },
+    {
+     "title": "Sleep timing",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Lights out, lights on, recording time, sleep time, sleep latency, REM latency, wake after sleep onset and efficiency."
+    },
+    {
+     "title": "Sleep staging",
+     "as": "table",
+     "columns": [
+      "Stage",
+      "Minutes",
+      "Percent of sleep time"
+     ],
+     "holds": "Time and share of sleep in each stage."
+    },
+    {
+     "title": "Breathing events",
+     "as": "table",
+     "columns": [
+      "Event",
+      "Count",
+      "Per hour"
+     ],
+     "holds": "Obstructive, central and mixed apneas, hypopneas, effort-related arousals and total index."
+    },
+    {
+     "title": "Index by position and stage",
+     "as": "table",
+     "columns": [
+      "Position or stage",
+      "Sleep time",
+      "Events per hour"
+     ],
+     "holds": "Event index on the back, off the back, in REM and in non-REM sleep."
+    },
+    {
+     "title": "Oxygen and carbon dioxide",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Baseline, average and lowest saturation, time at or below the stated level, and carbon dioxide where measured."
+    },
+    {
+     "title": "Arousals",
+     "as": "text",
+     "holds": "Arousal count, index and cause."
+    },
+    {
+     "title": "Limb movements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Count",
+      "Per hour"
+     ],
+     "holds": "Periodic limb movements, with and without arousal."
+    },
+    {
+     "title": "Heart rhythm",
+     "as": "text",
+     "holds": "Heart rate range and any rhythm events."
+    },
+    {
+     "title": "Brain waves and behavior",
+     "as": "text",
+     "holds": "Unusual brain wave activity, movements, sounds or behavior seen on video."
+    },
+    {
+     "title": "Night summary",
+     "as": "text",
+     "holds": "Unusual events, technologist remarks and how the patient compared the night with home."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Each diagnosis or finding, with severity."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Treatment, further study, safety advice and follow-up advised."
+    }
+   ],
+   "ask": [
+    "Hypopnea rule used",
+    "Sleep time on the back and in REM",
+    "Lowest saturation and time at or below 88 percent",
+    "Medicines taken on the study night",
+    "Central versus obstructive events",
+    "That the raw data were personally reviewed"
+   ],
+   "basis": "AASM scoring manual and accreditation standards (PSG reporting); AASM 2017 diagnostic guideline; CMS Medicare by Provider and Service 2024; ESRS 2011"
+  },
+  {
+   "id": "sleep-medicine.split_night_study",
+   "name": "Split-night sleep study report",
+   "kind": "report",
+   "coded": true,
+   "when": "One laboratory night with a diagnostic first part and pressure treatment started in the second part.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and the reason for the study."
+    },
+    {
+     "title": "Patient data",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Value"
+     ],
+     "holds": "Age, sex, height, weight, body mass index and Epworth score."
+    },
+    {
+     "title": "Technical details",
+     "as": "text",
+     "holds": "Date, signals recorded, attending technologist, scoring manual version and hypopnea rule used."
+    },
+    {
+     "title": "Reason for the split",
+     "as": "text",
+     "holds": "When treatment was started and the findings that met the laboratory's rule."
+    },
+    {
+     "title": "Sleep by part of the night",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Diagnostic part",
+      "Treatment part"
+     ],
+     "holds": "Recording time, sleep time, latency, efficiency and minutes in each stage for each part."
+    },
+    {
+     "title": "Breathing by part of the night",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Diagnostic part",
+      "Treatment part"
+     ],
+     "holds": "Apneas, hypopneas, total index, index on the back and in REM, and saturation values for each part."
+    },
+    {
+     "title": "Mask and equipment",
+     "as": "text",
+     "holds": "Mask type and size, humidity, and how the patient tolerated them."
+    },
+    {
+     "title": "Titration table",
+     "as": "table",
+     "columns": [
+      "Pressure",
+      "Sleep time",
+      "Supine REM seen",
+      "AHI",
+      "Central apneas",
+      "Lowest saturation"
+     ],
+     "holds": "Each pressure or setting tried, with the response at it."
+    },
+    {
+     "title": "Arousals",
+     "as": "text",
+     "holds": "Arousal index and cause in each part."
+    },
+    {
+     "title": "Limb movements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Count",
+      "Per hour"
+     ],
+     "holds": "Periodic limb movements, with and without arousal."
+    },
+    {
+     "title": "Heart rhythm",
+     "as": "text",
+     "holds": "Heart rate range and any rhythm events."
+    },
+    {
+     "title": "Brain waves and behavior",
+     "as": "text",
+     "holds": "Unusual brain wave activity, movements, sounds or behavior seen on video."
+    },
+    {
+     "title": "Quality of the titration",
+     "as": "text",
+     "holds": "How complete the control was and whether back and REM sleep were seen at the final pressure."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "Diagnosis, severity and response to pressure."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Device, mode, pressure, mask, repeat titration, follow-up and safety advice."
+    }
+   ],
+   "ask": [
+    "Diagnostic sleep time before the split",
+    "Event index before the split",
+    "Final pressure recommended",
+    "Whether REM sleep on the back was seen at that pressure",
+    "Mask type and size",
+    "Hypopnea rule used"
+   ],
+   "basis": "AASM 2017 diagnostic guideline (split night); AASM titration guideline; 2014 Medicare sleep study analysis; CMS 2024 volume"
+  },
+  {
+   "id": "sleep-medicine.pap_order_letter",
+   "name": "PAP device order and letter of medical need",
+   "kind": "letter",
+   "coded": false,
+   "when": "A letter or order to an equipment supplier or insurer for a CPAP, bilevel device, mask or supplies.",
+   "sections": [
+    {
+     "title": "Recipient and patient",
+     "as": "text",
+     "holds": "The supplier or insurer, and the patient's name and date of birth, as dictated."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "The sleep diagnosis being treated."
+    },
+    {
+     "title": "Qualifying study",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Study date, type, event index, lowest saturation and who read it."
+    },
+    {
+     "title": "Clinical evaluation",
+     "as": "text",
+     "holds": "Date of the visit before the study, symptoms and related conditions that support treatment."
+    },
+    {
+     "title": "Equipment ordered",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Setting or size",
+      "Quantity",
+      "How often replaced"
+     ],
+     "holds": "Device and mode, pressure, humidifier, mask, tubing, filters and other supplies."
+    },
+    {
+     "title": "Reason for this device",
+     "as": "text",
+     "holds": "Why it is needed, and what was tried and failed when a more complex device is asked for."
+    },
+    {
+     "title": "Length of need and follow-up",
+     "as": "text",
+     "holds": "How long it is needed and when use will be checked."
+    },
+    {
+     "title": "Prescriber",
+     "as": "text",
+     "holds": "The prescriber's name, credentials, NPI and contact, with signature and order date."
+    }
+   ],
+   "ask": [
+    "Pressure or pressure range",
+    "Date of the visit before the sleep study",
+    "Study date and event index",
+    "Mask type and size",
+    "Length of need",
+    "Why simpler therapy failed, for a bilevel device",
+    "Order date"
+   ],
+   "basis": "CMS PAP coverage policy and its article; CMS PAP documentation fact sheet; rank is editorial judgment"
+  },
+  {
+   "id": "sleep-medicine.sleep_schedule_plan",
+   "name": "Insomnia sleep schedule plan",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A week-by-week plan for insomnia or a body clock problem: set bed and wake times, light, melatonin or medicine taper.",
+   "sections": [
+    {
+     "title": "Goal",
+     "as": "text",
+     "holds": "The sleep problem being treated and the aim of the plan."
+    },
+    {
+     "title": "Sleep diary baseline",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Average"
+     ],
+     "holds": "Time in bed, time asleep, time to fall asleep, time awake at night and efficiency, with the dates covered."
+    },
+    {
+     "title": "Weekly sleep schedule",
+     "as": "table",
+     "columns": [
+      "Week",
+      "Bedtime",
+      "Wake time",
+      "Time in bed",
+      "Sleep efficiency",
+      "Change"
+     ],
+     "holds": "The prescribed sleep window for each week and the adjustment made."
+    },
+    {
+     "title": "Light, melatonin and activity",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount",
+      "Clock time"
+     ],
+     "holds": "Bright light, dark period, melatonin, exercise and naps, with the time for each."
+    },
+    {
+     "title": "Medicine taper or schedule",
+     "as": "table",
+     "columns": [
+      "Week",
+      "Medicine",
+      "Dose",
+      "Time taken"
+     ],
+     "holds": "Any sleep medicine started, reduced or stopped, by week."
+    },
+    {
+     "title": "Instructions",
+     "as": "list",
+     "holds": "Each habit or rule the patient is to follow."
+    },
+    {
+     "title": "When to adjust or stop",
+     "as": "list",
+     "holds": "What should lead to a change, and symptoms to report."
+    },
+    {
+     "title": "Cautions",
+     "as": "text",
+     "holds": "Conditions or jobs that affect the plan, and driving advice."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When the patient returns, with whom, and what should prompt earlier contact."
+    }
+   ],
+   "ask": [
+    "Fixed wake time",
+    "Smallest time in bed allowed",
+    "Sleep efficiency that triggers a change",
+    "Bipolar disorder, seizures or sleepwalking",
+    "Driving or a safety-sensitive job",
+    "Date of the next diary review"
+   ],
+   "basis": "AASM 2021 behavioral insomnia guideline; European Insomnia Guideline 2023; published sleep restriction manuals; rank is editorial judgment"
+  },
+  {
+   "id": "sleep-medicine.multiple_sleep_latency_test",
+   "name": "Multiple sleep latency test report",
+   "kind": "report",
+   "coded": true,
+   "when": "Daytime nap trials after an overnight study, asking how fast the patient falls asleep, for narcolepsy or sleepiness.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Symptoms and the diagnosis in question, with cataplexy where asked about."
+    },
+    {
+     "title": "Preparation",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Sleep diary or actigraphy, sleep in the weeks before, medicines stopped and when, drug screen, and caffeine or nicotine on the day."
+    },
+    {
+     "title": "Medications",
+     "as": "text",
+     "holds": "Current medicines and any taken within the washout period or on the day."
+    },
+    {
+     "title": "Overnight study before the test",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Date, sleep time, efficiency, REM latency, event index and any treatment used."
+    },
+    {
+     "title": "Technical details",
+     "as": "text",
+     "holds": "Protocol, number of naps, start time of the first nap, scoring manual version and technologist."
+    },
+    {
+     "title": "Nap trials",
+     "as": "table",
+     "columns": [
+      "Nap",
+      "Start time",
+      "Sleep latency",
+      "REM seen",
+      "REM latency"
+     ],
+     "holds": "Result of each nap, in order."
+    },
+    {
+     "title": "Summary",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Average sleep latency, number of naps with sleep, and number of REM onsets, with the overnight one if counted."
+    },
+    {
+     "title": "Events during testing",
+     "as": "text",
+     "holds": "Noise, breaks in protocol, or sleep between naps."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "What the result supports, and limits on reading it."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Further tests, treatment, driving advice and follow-up."
+    }
+   ],
+   "ask": [
+    "Sleep time on the night before",
+    "Medicines stopped and for how long",
+    "Drug screen result",
+    "Sleep diary or actigraphy before the test",
+    "Whether an overnight REM onset was counted",
+    "Whether sleep apnea was treated"
+   ],
+   "basis": "AASM 2021 MSLT/MWT protocol update; ICSD-3-TR; ESRS 2011; low Medicare volume, rank is editorial judgment"
+  }
+ ]
+}

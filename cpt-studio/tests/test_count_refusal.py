@@ -640,14 +640,13 @@ class ConsoleHoldTests(ConsoleCase):
         self.assertNotIn('synthetic words of a counted request', index)
 
     def test_every_console_page_says_coding_is_paused_while_a_hold_stands_and_none_after_the_release(self):
-        from dictation.note import stage as note_stage
         # the re-attack's note (D1099): the banner's "which resumes both" says what the card says of it - unless
         # Dictation holds its own, released apart
         banner = ("Coding is paused, and so are Dictation's note sends: 1 standing hold(s). Every coding request and "
                   "every Dictation note send is refused until they are released on the Encounters page, which resumes "
                   'both, unless Dictation holds its own (released with manage dictation_hold --release).')
         self.assertIn('unless Dictation holds its own (released with manage dictation_hold --release)', BOTH)
-        self.assertFalse(note_stage.note_hold_stands())
+        self.assertFalse(jobs.standing_holds().exists())
         pages = ('/ops/', f'/ops/encounters/{self.enc.pk}', '/ops/people', '/ops/spending', '/ops/activity')
         for url in pages:
             self.assertNotIn('Coding is paused', self.text(url), url)
@@ -655,12 +654,13 @@ class ConsoleHoldTests(ConsoleCase):
         for url in pages:
             with self.subTest(url=url):
                 self.assertIn(banner, self.text(url))
-        self.assertTrue(note_stage.note_hold_stands())  # what the words say: Dictation's note sends are paused
+        # what the words say: Dictation's note sends read the same holds (dictation.agents.steps; tests.test_dictation_steps)
+        self.assertTrue(jobs.standing_holds().exists())
         response = self.ops.post('/ops/holds/release', {'note': NOTE})
         self.assertEqual(response.status_code, 303)
         for url in pages:
             self.assertNotIn('Coding is paused', self.text(url), url)
-        self.assertFalse(note_stage.note_hold_stands())  # and the release resumes both
+        self.assertFalse(jobs.standing_holds().exists())  # and the release resumes both
 
 
 class InstallDocTests(SimpleTestCase):

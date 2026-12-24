@@ -71,20 +71,25 @@ tests/test_bulk_refute17b.py (its NEW_BUILD) - since its page reads each quote's
 (page_note.reads) and draws it beside the quote: a page of release 4.5 (the build of 2026-12-16, the installed one, now
 RELEASE_1_BUILD) left open across the install is told to reload, never approving a line without being shown what that
 reading found; release 4.4's build joins the builds named nowhere but here.
-The anesthesia build's S6 (the owner's D960) makes it customer-2026-12-19, every copy in one commit -
+The anesthesia build's S6 (the owner's D960) makes it the build of 2026-12-19, every copy in one commit -
 the copy list git grep -l of release 4.6's value in the tree (the build of 2026-12-16, which release 4.6 and the
 Ophthalmology (eyes) category kept): the 22 files of VERSION_COPIES, this module and tests/test_bulk_refute17b.py
 (its NEW_BUILD) - since its page draws a code line's anesthesia details and every CPT Studio reason on a code line: a
 page of release 4.6 (the installed one, now RELEASE_1_BUILD) left open across the install is told to reload, never
 approving an anesthesia time line without being shown its minutes; release 4.4's build joins the builds named
-nowhere but here. The merge of main's release 4.7 (09dee0ef) into the anesthesia build keeps customer-2026-12-19
+nowhere but here. The merge of main's release 4.7 (09dee0ef) into the anesthesia build keeps the build of 2026-12-19
 over both, as D795 rules - the release that lands second keeps its own build, and the installed one is the build before
 it -, every copy in the merge commit (the 22 files of VERSION_COPIES, this module and tests/test_bulk_refute17b.py, each
 moved by both sides, so each a conflict resolved to this build): a page of release 4.7 (the build of 2026-12-18,
 installed before the anesthesia build - the lead's D1180 -, now RELEASE_1_BUILD) left open across the install is told to
 reload, never approving an anesthesia time line without being shown its minutes, and after a switch-back a page of this
 build meets release 4.7's 409 and reloads into its page; release 4.5's build (customer-2026-12-16, which release 4.6
-and the Ophthalmology (eyes) category kept) joins the builds named nowhere but here."""
+and the Ophthalmology (eyes) category kept) joins the builds named nowhere but here.
+Dictation by agents (the owner's D1304) makes it customer-2026-12-24, every copy in one commit - the 22 files of
+VERSION_COPIES, this module and tests/test_bulk_refute17b.py (its NEW_BUILD) - since Dictation's page draws the document
+the agents wrote and signs that: a page of releases 4.8 to 5.2 (the build of 2026-12-19, the installed one, now
+RELEASE_1_BUILD) left open across the install is told to reload before any act of it is taken; release 4.7's build joins
+the builds named nowhere but here."""
 from __future__ import annotations
 
 import importlib.util
@@ -105,17 +110,18 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# The build every copy names: the anesthesia build's S6 (the owner's D960), kept over release 4.7's quote check (the
+# The build every copy names: Dictation by agents' (the owner's D1304), after the anesthesia build's S6 (the owner's
+# D960: the build of 2026-12-19, kept by releases 4.8 to 5.2), kept over release 4.7's quote check (the
 # owner's D1071, the build of 2026-12-18) by the merge of main's release 4.7 into the anesthesia build (the lead's D795:
 # the release that lands second keeps its own build), after release 4.5's page warnings (the build of 2026-12-16) and
 # Dictation's release of table sections and Auto mode (lane B; D795: the build of 2026-12-09, kept by the merge of
 # release 4.3 into lane B)
-CURRENT_BUILD = 'customer-2026-12-19'  # the anesthesia build's S6 (its surfaces)
+CURRENT_BUILD = 'customer-2026-12-24'  # Dictation by agents
 # the bulk upload's first build (REFUTE-9's R9S-2, the lead's D637), named by every copy until repair 17b moved it (the
 # lead's D820 Q2 (8)): never installed, named nowhere but here now
 BULK_FIRST_BUILD = 'customer-2026-12-04'
-# The build before this one: release 4.7's - the quote check, installed before the anesthesia build (the lead's D1180;
-# before it release 4.5's, installed 2026-12-17 and kept by release 4.6 and eyes, release 4.4's, installed 2026-12-15,
+# The build before this one: release 4.8's - the anesthesia build's surfaces, kept by releases 4.9 to 5.2 (before it
+# release 4.7's, the quote check, installed before the anesthesia build: the lead's D1180; before it release 4.5's, installed 2026-12-17 and kept by release 4.6 and eyes, release 4.4's, installed 2026-12-15,
 # and release 4.3's, the bulk upload with its repair 17b, installed 2026-12-12: the lead's D868) - the installed build,
 # what a page left open across this release's install sends, and the build a switch-back returns to
 # (tests/test_bulk_contract.py, tests/test_dictation_client_build.py). The name is release 2's, when the build before was release 1's, and is kept so that
@@ -124,17 +130,18 @@ BULK_FIRST_BUILD = 'customer-2026-12-04'
 # of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
 # tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-12-18'  # release 4.7's (the quote check), installed before the anesthesia build
+RELEASE_1_BUILD = 'customer-2026-12-19'  # release 4.8's (the anesthesia build), kept by every release until 5.2
+RELEASE_47_BUILD = 'customer-2026-12-18'  # release 4.7's (the quote check): named nowhere but here and in two records
 RELEASE_45_BUILD = 'customer-2026-12-16'  # release 4.5's, kept by release 4.6 and eyes: named nowhere but here
 RELEASE_44_BUILD = 'customer-2026-12-09'  # release 4.4's, installed 2026-12-15: named nowhere but here
 RELEASE_43_BUILD = 'customer-2026-12-10'  # release 4.3's, the build before that: named nowhere but here
 # Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6),
 # release 2's, release 3's, release 4's, release 4.2's (the Excel release's), release 4.3's, release 4.4's, release
-# 4.5's (kept by release 4.6 and eyes) and release 4.7's, the build before this one (the bulk upload's first build, never
+# 4.5's (kept by release 4.6 and eyes), release 4.7's and release 4.8's, the build before this one (the bulk upload's first build, never
 # installed, between release 4.2's and release 4.3's: the build a switch-back returns to stays last)
 BUILDS_BEFORE = ('customer-2026-11-24', 'customer-2026-11-26', 'customer-2026-11-28', 'customer-2026-11-30',
                  'customer-2026-12-03', BULK_FIRST_BUILD, RELEASE_43_BUILD, RELEASE_44_BUILD, RELEASE_45_BUILD,
-                 RELEASE_1_BUILD)
+                 RELEASE_47_BUILD, RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'
@@ -148,10 +155,11 @@ SEALED_FOLDERS = {'acceptance-a1'}
 # install declaration, outside this tree, is left as written. And main 78d6f6b0's own customer.py and app.js, vendored
 # as the lead's D1152 oracles (tests/support/main_78d6f6b0.py, each pinned by its git blob id; re-aimed from main
 # 2a9ff087's by the merge of release 4.7, the lead's D1180, and from main 09dee0ef's by main's model words, #1590, the
-# lead's D1222): they name release 4.7's build, the build before this one, because they are release 4.7's code - the
-# model words kept its build.
+# lead's D1222): they name release 4.7's build because they are release 4.7's code - the
+# model words kept its build. So does main 0ed1c68c's own customer.py, vendored the same way: it names release 4.8's build,
+# the build before this one.
 RECORDS = {'docs/gemini-migration/DECISIONS.md', 'tests/fixtures/main-78d6f6b0/customer.py.txt',
-           'tests/fixtures/main-78d6f6b0/app.js.txt'}
+           'tests/fixtures/main-78d6f6b0/app.js.txt', 'tests/fixtures/main-0ed1c68c/customer.py.txt'}
 # Every file that holds a copy of the value: RELEASE-2-SPEC section 7's table, and the two copies release 2 added
 # outside it (ARCHITECTURE.md's client-version paragraph; the session-news browser test's own header), which release 3
 # lists (FEATURES-SPEC section 7, D-X-43): with this module, the 22 files git grep -l named at release 3's branch point

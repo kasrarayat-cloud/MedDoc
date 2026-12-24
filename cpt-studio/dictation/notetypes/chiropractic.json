@@ -1,0 +1,790 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "chiropractic",
+ "name": "Chiropractic",
+ "types": [
+  {
+   "id": "chiropractic.treatment_visit",
+   "name": "Chiropractic treatment visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "Routine return visit with a spinal adjustment: change since last visit, brief exam, levels adjusted and response.",
+   "sections": [
+    {
+     "title": "Subjective",
+     "as": "text",
+     "holds": "Main complaint today, change since the last visit, pain level, function and any new symptom or injury."
+    },
+    {
+     "title": "Spinal findings",
+     "as": "table",
+     "columns": [
+      "Region and level",
+      "Pain",
+      "Asymmetry",
+      "Motion",
+      "Tissue change"
+     ],
+     "holds": "For each region examined, what was found under each heading; leave unsaid cells empty."
+    },
+    {
+     "title": "Other examination",
+     "as": "text",
+     "holds": "Any nerve, orthopedic or general finding checked today."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Diagnosis with spinal level, change since the last visit, progress toward goals and effect of treatment."
+    },
+    {
+     "title": "Adjustments performed",
+     "as": "table",
+     "columns": [
+      "Region and level",
+      "Technique",
+      "Patient position",
+      "Response"
+     ],
+     "holds": "Every spinal segment, and any other joint, adjusted today, how, and what followed."
+    },
+    {
+     "title": "Other treatment",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Area and side",
+      "Settings or detail",
+      "Minutes"
+     ],
+     "holds": "Soft tissue work, exercise or modalities given today, separate from the adjustment."
+    },
+    {
+     "title": "Response to treatment",
+     "as": "text",
+     "holds": "How the patient felt afterward and any adverse reaction."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Next visit, place in the treatment plan, home care and any change."
+    }
+   ],
+   "ask": [
+    "Exact spinal levels adjusted",
+    "Change since the last visit",
+    "Whether care is active or maintenance",
+    "An asymmetry or motion finding for each region treated",
+    "Minutes for each timed treatment",
+    "Response after the adjustment"
+   ],
+   "basis": "CMS MLN1232664 chiropractic documentation job aid; Medicare Benefit Policy Manual ch. 15 s. 240; GCC records guidance (UK); NBCE Practice Analysis 2020"
+  },
+  {
+   "id": "chiropractic.new_patient_exam",
+   "name": "New patient chiropractic examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "First chiropractic visit or a new injury: full history, spinal, nerve and orthopedic examination, diagnosis and plan.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The main problem in the patient's words and its side."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Date and way it began, location, radiation, quality, severity, timing, what worsens and eases it, earlier care."
+    },
+    {
+     "title": "Functional limits",
+     "as": "text",
+     "holds": "Effect on work, sleep, lifting, sitting, driving and other activities."
+    },
+    {
+     "title": "Past health, family and social history",
+     "as": "text",
+     "holds": "Conditions, surgeries, earlier injuries, medications, allergies, family history, work and habits."
+    },
+    {
+     "title": "Review of systems and red flags",
+     "as": "text",
+     "holds": "Symptoms by system, and questions about fracture, cancer, infection, blood vessel and nerve emergency."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Value"
+     ],
+     "holds": "Blood pressure, pulse, height, weight and others taken."
+    },
+    {
+     "title": "Range of motion",
+     "as": "table",
+     "columns": [
+      "Region and motion",
+      "Measured",
+      "Pain"
+     ],
+     "holds": "Spinal and joint motion measured, with pain if present."
+    },
+    {
+     "title": "Spinal findings",
+     "as": "table",
+     "columns": [
+      "Region and level",
+      "Pain",
+      "Asymmetry",
+      "Motion",
+      "Tissue change"
+     ],
+     "holds": "Palpation and motion findings by spinal level."
+    },
+    {
+     "title": "Neurologic examination",
+     "as": "table",
+     "columns": [
+      "Level or area",
+      "Right",
+      "Left"
+     ],
+     "holds": "Reflexes, strength and sensation by side."
+    },
+    {
+     "title": "Orthopedic tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right",
+      "Left"
+     ],
+     "holds": "Named tests with the result on each side."
+    },
+    {
+     "title": "Imaging and records reviewed",
+     "as": "text",
+     "holds": "Studies or outside records looked at, with their dates and findings."
+    },
+    {
+     "title": "Outcome measures",
+     "as": "table",
+     "columns": [
+      "Questionnaire",
+      "Score"
+     ],
+     "holds": "Named pain and disability questionnaires with baseline scores."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each diagnosis with the spinal level or side, most important first."
+    },
+    {
+     "title": "Risk review and consent",
+     "as": "text",
+     "holds": "Reasons for caution, risks and options discussed, and the patient's agreement."
+    },
+    {
+     "title": "Treatment today",
+     "as": "text",
+     "holds": "Levels adjusted, technique, other treatment and response, if treated."
+    },
+    {
+     "title": "Treatment plan",
+     "as": "text",
+     "holds": "Frequency, duration, goals, how progress will be measured, home care, imaging or referral."
+    }
+   ],
+   "ask": [
+    "Date the problem began",
+    "Cause or mechanism",
+    "Red flags asked about",
+    "Consent discussion",
+    "Spinal level for each diagnosis",
+    "Baseline outcome score",
+    "Visit frequency, duration and goals"
+   ],
+   "basis": "CMS MLN1232664 chiropractic documentation job aid; GCC consent and records guidance (UK); WHO chiropractic training and safety guidelines; NBCE Practice Analysis 2020"
+  },
+  {
+   "id": "chiropractic.re_examination",
+   "name": "Chiropractic re-examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "Formal repeat examination partway through or at the end of a care plan, comparing findings and scores with the first.",
+   "sections": [
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Care since the last examination, number of visits, change in symptoms, new events."
+    },
+    {
+     "title": "Functional change",
+     "as": "text",
+     "holds": "What the patient can now do and what is still limited."
+    },
+    {
+     "title": "Progress comparison",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Initial",
+      "Last examination",
+      "Today"
+     ],
+     "holds": "Pain level, questionnaire scores and motion compared by date."
+    },
+    {
+     "title": "Spinal findings",
+     "as": "table",
+     "columns": [
+      "Region and level",
+      "Pain",
+      "Asymmetry",
+      "Motion",
+      "Tissue change"
+     ],
+     "holds": "Current palpation and motion findings by level."
+    },
+    {
+     "title": "Neurologic and orthopedic tests",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Right",
+      "Left",
+      "Change"
+     ],
+     "holds": "Repeated tests by side and how they changed."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Current diagnoses with level or side, noting any resolved."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Response to care, goals met or not, remaining deficits and expected further improvement."
+    },
+    {
+     "title": "Updated plan",
+     "as": "text",
+     "holds": "Continue, change, refer, move to maintenance or release, with frequency, duration and goals."
+    }
+   ],
+   "ask": [
+    "Outcome score beside the baseline",
+    "Visits completed so far",
+    "Goals met and not met",
+    "Whether more improvement is expected",
+    "New frequency and duration"
+   ],
+   "basis": "CMS MLN1232664 chiropractic documentation job aid; Medicare Benefit Policy Manual ch. 15 s. 240; GCC Code (UK); NBCE Practice Analysis 2020"
+  },
+  {
+   "id": "chiropractic.extremity_adjustment",
+   "name": "Extremity adjustment note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Visit mainly to adjust a joint outside the spine, such as shoulder, elbow, wrist, hip, knee, ankle, foot or jaw.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Joint, side, symptoms, onset and functional limit."
+    },
+    {
+     "title": "Joint examination",
+     "as": "table",
+     "columns": [
+      "Joint and motion",
+      "Right",
+      "Left",
+      "Pain"
+     ],
+     "holds": "Motion measured or compared between sides."
+    },
+    {
+     "title": "Other findings",
+     "as": "text",
+     "holds": "Swelling, tenderness, stability, strength, special tests, nerve and blood flow checks."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Joint diagnosis with the side and reason for the adjustment."
+    },
+    {
+     "title": "Consent and precautions",
+     "as": "text",
+     "holds": "Reasons for caution considered and the patient's agreement."
+    },
+    {
+     "title": "Adjustments performed",
+     "as": "table",
+     "columns": [
+      "Joint and side",
+      "Technique",
+      "Response"
+     ],
+     "holds": "Each joint adjusted, how, and what followed."
+    },
+    {
+     "title": "Other treatment",
+     "as": "text",
+     "holds": "Taping, support, exercise or soft tissue work given."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Next visit, activity limits, home care and when to image or refer."
+    }
+   ],
+   "ask": [
+    "The joint and the side",
+    "Technique used",
+    "Response after the adjustment",
+    "A separate diagnosis if the spine was also adjusted"
+   ],
+   "basis": "NBCE Practice Analysis 2020 (adjustment outside the spine done daily by many); ACA documentation guidance; GCC records guidance (UK)"
+  },
+  {
+   "id": "chiropractic.soft_tissue_and_rehab",
+   "name": "Soft tissue and exercise therapy note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Session mainly of hands-on soft tissue work, supervised exercise or modalities in a chiropractic office; not a spinal adjustment visit.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Condition, side and functional problem the treatment addresses."
+    },
+    {
+     "title": "Subjective",
+     "as": "text",
+     "holds": "Symptoms today and response to the last session."
+    },
+    {
+     "title": "Treatment provided",
+     "as": "table",
+     "columns": [
+      "Treatment",
+      "Area and side",
+      "Settings, sets or reps",
+      "Minutes"
+     ],
+     "holds": "Each soft tissue technique, exercise or modality with its detail and time."
+    },
+    {
+     "title": "Findings before and after",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Before",
+      "After"
+     ],
+     "holds": "Pain, motion or tenderness checked around treatment."
+    },
+    {
+     "title": "Reason for treatment",
+     "as": "text",
+     "holds": "Purpose of each treatment and why it was separate from any adjustment."
+    },
+    {
+     "title": "Response",
+     "as": "text",
+     "holds": "Tolerance, skin check and any adverse reaction."
+    },
+    {
+     "title": "Home program",
+     "as": "text",
+     "holds": "Exercises, self-care and advice given."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Next session and planned progression."
+    }
+   ],
+   "ask": [
+    "Minutes for each timed treatment",
+    "Area treated, and if it differs from the area adjusted",
+    "Who gave or supervised the treatment",
+    "Goal of each treatment"
+   ],
+   "basis": "NBCE Practice Analysis 2020 (soft tissue, exercise and modality use); ACA documentation guidance; RCC record-keeping standard (UK)"
+  },
+  {
+   "id": "chiropractic.care_plan_schedule",
+   "name": "Chiropractic treatment plan and visit schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The course of care laid out: visit frequency by phase, goals, measures of progress and re-examination dates.",
+   "sections": [
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Conditions being treated with level or side."
+    },
+    {
+     "title": "Goals",
+     "as": "table",
+     "columns": [
+      "Goal",
+      "Baseline",
+      "Target",
+      "Target date"
+     ],
+     "holds": "Functional and symptom goals, each measurable."
+    },
+    {
+     "title": "Visit schedule",
+     "as": "table",
+     "columns": [
+      "Phase",
+      "Visits per week",
+      "Number of weeks",
+      "Planned treatment"
+     ],
+     "holds": "The planned visits in order, phase by phase."
+    },
+    {
+     "title": "Re-examination schedule",
+     "as": "table",
+     "columns": [
+      "Date or visit",
+      "Measures to repeat"
+     ],
+     "holds": "When progress is checked and with what."
+    },
+    {
+     "title": "Home care",
+     "as": "list",
+     "holds": "Exercise, activity, work and self-care instructions."
+    },
+    {
+     "title": "Factors affecting recovery",
+     "as": "text",
+     "holds": "Conditions, work demands or earlier episodes that may slow recovery."
+    },
+    {
+     "title": "Discharge or referral criteria",
+     "as": "text",
+     "holds": "What would end care, change it or lead to referral."
+    },
+    {
+     "title": "Patient agreement",
+     "as": "text",
+     "holds": "Options, risks and questions discussed, and the patient's decision."
+    }
+   ],
+   "ask": [
+    "Frequency and duration",
+    "Measurable goals",
+    "Re-examination date",
+    "How progress will be measured",
+    "Patient agreement"
+   ],
+   "basis": "CMS MLN1232664 chiropractic documentation job aid (treatment plan); GCC Code and consent guidance (UK)"
+  },
+  {
+   "id": "chiropractic.spine_xray_report",
+   "name": "Spine X-ray report",
+   "kind": "report",
+   "coded": true,
+   "when": "Spinal X-rays are being read and reported: views, alignment, bones, discs, joints, soft tissue and impression.",
+   "sections": [
+    {
+     "title": "Clinical information",
+     "as": "text",
+     "holds": "Reason for the study, symptoms, injury and the side."
+    },
+    {
+     "title": "Study",
+     "as": "text",
+     "holds": "Spinal region, date, number and names of views, upright or lying, and image quality."
+    },
+    {
+     "title": "Comparison",
+     "as": "text",
+     "holds": "Earlier studies compared, with dates."
+    },
+    {
+     "title": "Alignment",
+     "as": "text",
+     "holds": "Curves, listhesis, scoliosis, tilt and rotation."
+    },
+    {
+     "title": "Bones",
+     "as": "text",
+     "holds": "Vertebral height, density, fracture, focal lesion and variants."
+    },
+    {
+     "title": "Disc and joint findings",
+     "as": "table",
+     "columns": [
+      "Level",
+      "Disc space",
+      "Facet or other joints",
+      "Bone spurs"
+     ],
+     "holds": "Findings at each spinal level the reader names."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Any angle, slip or distance measured."
+    },
+    {
+     "title": "Soft tissues",
+     "as": "text",
+     "holds": "Paraspinal, neck, chest or abdominal findings visible."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The reader's conclusions, most important first."
+    },
+    {
+     "title": "Recommendations",
+     "as": "text",
+     "holds": "Further imaging, referral or care precautions."
+    }
+   ],
+   "ask": [
+    "Number and names of views",
+    "Comparison study and date",
+    "Date the images were taken",
+    "Clinical reason for the study",
+    "Limits in image quality"
+   ],
+   "basis": "ACR-ASSR-SPR-SSR spine radiography parameter; CMS MLN1232664; British Columbia chiropractic imaging standard (Canada); NBCE Practice Analysis 2020"
+  },
+  {
+   "id": "chiropractic.spinal_decompression",
+   "name": "Spinal decompression and traction note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Motorized traction or table decompression of the neck or low back, with force and time; not flexion-distraction done by hand as an adjustment.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Disc, nerve or joint condition, spinal level and side of symptoms."
+    },
+    {
+     "title": "Subjective",
+     "as": "text",
+     "holds": "Back or neck and limb symptoms today and change since the last session."
+    },
+    {
+     "title": "Screening and precautions",
+     "as": "text",
+     "holds": "Reasons not to treat that were checked, imaging reviewed and nerve status."
+    },
+    {
+     "title": "Treatment settings",
+     "as": "table",
+     "columns": [
+      "Setting",
+      "Value"
+     ],
+     "holds": "Region or level, table or device type, position, force, angle, cycle and total time as stated."
+    },
+    {
+     "title": "Symptoms before and after",
+     "as": "table",
+     "columns": [
+      "Symptom",
+      "Before",
+      "After"
+     ],
+     "holds": "Pain level and limb symptoms around treatment."
+    },
+    {
+     "title": "Response",
+     "as": "text",
+     "holds": "Tolerance, how symptoms moved, and any adverse reaction."
+    },
+    {
+     "title": "Other treatment",
+     "as": "text",
+     "holds": "Adjustment, exercise, heat, cold or bracing in the same visit."
+    },
+    {
+     "title": "Plan",
+     "as": "text",
+     "holds": "Session number in the course, next settings and re-examination."
+    }
+   ],
+   "ask": [
+    "Force and time",
+    "Spinal level targeted",
+    "Session number in the planned course",
+    "Nerve findings",
+    "Whether an adjustment was also done"
+   ],
+   "basis": "NBCE Practice Analysis 2020 (motorized traction); GCC records guidance (UK); rank is judgment"
+  },
+  {
+   "id": "chiropractic.referral_letter",
+   "name": "Chiropractic referral or progress letter",
+   "kind": "letter",
+   "coded": false,
+   "when": "Letter from the chiropractor to a physician or other clinician asking for care or reporting progress.",
+   "sections": [
+    {
+     "title": "Reason for letter",
+     "as": "text",
+     "holds": "What is being asked or reported, and how soon."
+    },
+    {
+     "title": "History summary",
+     "as": "text",
+     "holds": "Main complaint, onset, course and relevant medical history."
+    },
+    {
+     "title": "Key findings",
+     "as": "text",
+     "holds": "Important examination and nerve findings."
+    },
+    {
+     "title": "Imaging and tests",
+     "as": "text",
+     "holds": "Studies done, dates and main results."
+    },
+    {
+     "title": "Diagnosis",
+     "as": "text",
+     "holds": "Working diagnosis with level or side."
+    },
+    {
+     "title": "Treatment and response",
+     "as": "text",
+     "holds": "Care given, number of visits and result."
+    },
+    {
+     "title": "Requests",
+     "as": "list",
+     "holds": "Specific questions, tests or treatment requested."
+    },
+    {
+     "title": "Plan and contact",
+     "as": "text",
+     "holds": "What the chiropractor will do meanwhile and how to reply."
+    }
+   ],
+   "ask": [
+    "How urgent the referral is",
+    "The specific question asked",
+    "Nerve deficits or red flags",
+    "Treatment given so far",
+    "Patient agreement to share information"
+   ],
+   "basis": "GCC confidentiality and records guidance (UK); PRSB outpatient letter standard (UK); NBCE Practice Analysis 2020; rank is judgment"
+  },
+  {
+   "id": "chiropractic.injury_narrative_report",
+   "name": "Chiropractic injury narrative report",
+   "kind": "letter",
+   "coded": false,
+   "when": "Full written account of an accident or work injury case for an insurer, employer or attorney: cause, care, outcome, future needs.",
+   "sections": [
+    {
+     "title": "Purpose and records reviewed",
+     "as": "text",
+     "holds": "Who asked for the report and which records were used."
+    },
+    {
+     "title": "Injury history",
+     "as": "text",
+     "holds": "Date, mechanism, immediate symptoms and first care, as the patient reported."
+    },
+    {
+     "title": "Earlier health and injuries",
+     "as": "text",
+     "holds": "Conditions and injuries before this event and their status."
+    },
+    {
+     "title": "Initial examination",
+     "as": "text",
+     "holds": "Main findings at the first visit."
+    },
+    {
+     "title": "Imaging and tests",
+     "as": "table",
+     "columns": [
+      "Study",
+      "Date",
+      "Findings"
+     ],
+     "holds": "Each study with its date and reported result."
+    },
+    {
+     "title": "Diagnoses",
+     "as": "list",
+     "holds": "Each injury diagnosis with level or side."
+    },
+    {
+     "title": "Treatment summary",
+     "as": "table",
+     "columns": [
+      "Period",
+      "Visits",
+      "Treatment",
+      "Response"
+     ],
+     "holds": "The course of care by phase."
+    },
+    {
+     "title": "Progress",
+     "as": "table",
+     "columns": [
+      "Measure",
+      "Initial",
+      "Final"
+     ],
+     "holds": "First and latest pain, motion and questionnaire results."
+    },
+    {
+     "title": "Effect on work and daily life",
+     "as": "text",
+     "holds": "Time off, restrictions, lost activities and current limits."
+    },
+    {
+     "title": "Cause opinion",
+     "as": "text",
+     "holds": "The doctor's opinion on whether the event caused the condition, with reasons."
+    },
+    {
+     "title": "Current status and prognosis",
+     "as": "text",
+     "holds": "Remaining symptoms, stability, permanence and outlook."
+    },
+    {
+     "title": "Future care",
+     "as": "text",
+     "holds": "Care expected, how often and why."
+    }
+   ],
+   "ask": [
+    "Date and mechanism of injury",
+    "Earlier problems in the same area",
+    "The cause opinion and its basis",
+    "Work restrictions with dates",
+    "Whether the condition is stable",
+    "Future care needs"
+   ],
+   "basis": "Workers Compensation Board of Saskatchewan chiropractor report (Canada); chiropractic medical-legal literature; rank is judgment"
+  }
+ ]
+}

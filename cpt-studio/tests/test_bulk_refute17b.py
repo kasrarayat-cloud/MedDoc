@@ -75,8 +75,9 @@ NOT_LEFT_OUT = 'This document is not left out any more, so it was not brought ba
 # the build that carries Bring it back: repair 17b's (the build of 2026-12-10, release 4.3's) until the merge of release
 # 4.3 into lane B kept lane B's build over both (D795, tests/test_cux_client_contract.py) - which carries it too, as
 # release 4.5's build (the page warnings) did, release 4.7's (the quote check) did, and the anesthesia build's
-# (its surfaces) does - kept over release 4.7's by the merge of main into the anesthesia build (D795)
-NEW_BUILD = 'customer-2026-12-19'
+# (its surfaces) did - kept over release 4.7's by the merge of main into the anesthesia build (D795) - and Dictation by
+# agents' does
+NEW_BUILD = 'customer-2026-12-24'
 
 
 def act(words, **changes):

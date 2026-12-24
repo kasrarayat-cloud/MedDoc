@@ -15,8 +15,8 @@ below was served as written at 5d36d717 (release 4.7's head), and each test fail
   B's and the referee's possibly placed by the page they name alone - never VERIFIED in the owner's sense);
 - the practice export's audit trail: a send's usage block, the provider's own words, which names the model that served a
   fallback message ({'type': 'fallback_message', 'model': ...});
-- Dictation: what the writer says a fact's answer lacks (its `missing`), shown in the review's facts and on its flag,
-  never printed in the note - while the doctor's own dictated words, and the note he signs, are never filtered.
+- Dictation: what an agent says beside a note (a finding's sentence, what was not said), never printed in it - while the
+  doctor's own words, a finding's correction and the note they sign are never changed.
 
 A real CPT, HCPCS or ICD-10-CM code, and a real modifier, holds no name and is never changed. A page names a line by
 the code it shows, so a decision posted with a filtered code is recorded on its line under the stored code (studio.api
@@ -27,14 +27,10 @@ The repair after the item's one refutation (the lead's D1171), each test failing
 
 - L1: the practice export's audit trail leaves out, BY KEY, every AuditEvent key in which CPT Studio itself wrote an AI
   model's or vendor's id (record_bundle.VENDOR_ID_KEYS: every transcription's speech model id, and the old pipeline's
-  participant names) - the stored rows keep them for the operators;
-- L3: Dictation's cards that never print show the words a source whose labels fail QUOTED through the filter - his own
-  dictated words, and the writer's text a sentence's Keep prints (N1), as written.
+  participant names) - the stored rows keep them for the operators.
 
 The repair after the repair's own refutation (the lead's D1212), each test failing at 45f7723a:
 
-- LEAK-1: a sentence's card names the words its source QUOTED through the filter too - they are not the writer's text
-  its Keep prints (sentence.writer_text, the card's detail: N1), which stays as written;
 - LOSS-1 and HOLD-4: a diagnosis is held by its STORED row's decidability - customer.diagnosis_json serves 'decidable'
   only where the vendor-name filter rewrote its code - so every other diagnosis is served as before (its control, a
   round with no vendor name, holds at 45f7723a too).
@@ -69,11 +65,11 @@ from dictation.speech import client as speech_client
 from dictation.speech import elevenlabs, fake
 from studio import audit, bulk, customer, decisions, models, record_bundle
 from studio.reference import icd10cm
-from tests import dictation_note_support as ns
+from tests import dictation_agent_support as agents
 from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
-from tests import test_dictation_table_round16 as r16
 from tests.support import rounds as r
+from tests.test_dictation_review import ReviewCase
 
 Round, Encounter, Decision = models.CodingRound, models.Encounter, models.CodeDecision
 # what no customer surface may carry: the denylist's names (studio.customer.NAMES), and a model family after them
@@ -495,43 +491,32 @@ class AuditTrailUsageTests(ModelWordsCase):
         self.assertEqual(models.AuditEvent.objects.get(event='provider.finished').data['usage'], self.USED)
 
 
-# --- Dictation: what the writer says a fact's answer lacks -----------------------------------------------------------------
+# --- Dictation: what an agent says beside a note ---------------------------------------------------------------------------
 
-class DictationMissingTests(SimpleTestCase):
-    DICTATED = ('Screening ordered by Dr. Claude Martin.', 'A polyp in the sigmoid.')
+class DictationRemarkTests(ReviewCase):
+    REMARK = 'The size was heard by Claude Opus 4.5 as 6 mm; the row says 16 mm.'
 
-    def review(self, missing):
-        """A colonoscopy note whose finding's action the writer judged partly dictated, saying what it lacks."""
-        raw = ns.answer({'indication': [[ns.sentence(ns.src('S1', self.DICTATED[0]))]],
-                         'findings': [[ns.sentence(ns.src('S2', self.DICTATED[1]))]]},
-                        facts=[ns.fact('lesion_action', 'partly', item=1, missing=missing)])
-        return ns.Session(raw, list(self.DICTATED), template=ns.COLONOSCOPY).evaluation().review()
+    def reviewed(self, said=agents.SAID):
+        """The review of a note whose table, title and correction hold a vendor's word, as the remarks beside it do."""
+        answer = agents.note(title='Gemini Colonoscopy Report', not_said=['Withdrawal time, per Gemini 2.5'])
+        return self.review(self.in_review(answer, said=said, checks=({'findings': [
+            {**agents.WRONG_SIZE, 'note': self.REMARK, 'fix': ['Claude', '6 mm', 'Sessile', 'Cold snare']}]},)))
 
-    def lacks(self, review) -> tuple:
-        """(the facts list's `missing` of the finding's action, the details of its flags)."""
-        (fact,) = [item for item in review['facts'] if item['fact'] == 'lesion_action']
-        flags = [item['detail'] for item in review['items'] if item['kind'] == 'flag' and item['label'] in (
-            fact['question'], fact['label'])]
-        return fact['missing'], flags
+    def test_a_remark_passes_the_filter_and_the_note_and_the_correction_never_do(self):
+        review = self.reviewed()
+        (found,) = review['check']['findings']
+        self.assertEqual((found['note'], review['not_said']), (
+            'The size was heard by the system as 6 mm; the row says 16 mm.', ['Withdrawal time, per the system']))
+        self.assertEqual((found['fix'], review['note']['title']),
+                         (['Claude', '6 mm', 'Sessile', 'Cold snare'], 'Gemini Colonoscopy Report'))
 
-    def test_what_the_writer_says_a_fact_lacks_passes_the_filter_on_the_list_and_on_its_flag(self):
-        review = self.review('per Claude 3 Opus, the tool used')
-        missing, flags = self.lacks(review)
-        self.assertEqual(missing, 'per the system, the tool used')
-        self.assertEqual(len(flags), 1)
-        self.assertTrue(flags[0].endswith(' - per the system, the tool used'), flags[0])
-        self.assertNotIn('Opus', json.dumps(review))
-        # the doctor's own dictated words are his, never filtered: the review's transcript shows them as dictated
-        self.assertEqual(' '.join(word['text'] for word in review['transcript'][0]['words']), self.DICTATED[0])
-
-    def test_words_holding_no_name_are_shown_as_the_writer_wrote_them(self):
-        plain = 'the tool used, and whether the polyp was retrieved (cortical? affable?)'
-        missing, flags = self.lacks(self.review(plain))
-        self.assertEqual(missing, plain)
-        self.assertTrue(flags[0].endswith(' - ' + plain), flags[0])
+    def test_a_remark_on_a_dictation_that_names_such_a_person_stays_as_written(self):
+        review = self.reviewed(agents.SAID[:4] + ('Send a copy to Dr. Claude Martin.',))
+        self.assertEqual((review['check']['findings'][0]['note'], review['not_said']),
+                         (self.REMARK, ['Withdrawal time, per Gemini 2.5']))
 
 
-# --- the repair (the lead's D1171): what CPT Studio itself writes into the trail, Dictation's cards that never print --
+# --- the repair (the lead's D1171): what CPT Studio itself writes into the trail ----------------------------------------
 
 RUN, SHA = '6b0c2a52-3b8f-4f0f-9d61-0d6a1c0f6a11', '0' * 64
 # every event a writer of the trail ever gave an AI model's or vendor's id, under the key it gave it (the writers read
@@ -721,127 +706,3 @@ class AuditTrailVendorIdTests(TestCase):
             with self.subTest(event=event, key=key, value=ast.unparse(value)):
                 self.assertTrue(is_digest(value))
         self.assertLessEqual(DIGEST_KEYS, trail_writers())
-
-
-# --- L3: Dictation's cards that never print ---------------------------------------------------------------------------
-
-def same(quoted, where):
-    """A same-words reading (tests.test_dictation_table_round17's wording): his own words, quoted back."""
-    return f"the writer's labels and its words name the same words, '{quoted}', but {where}"
-
-
-OTHER_LINE = 'its labels point at them in another line of your dictation than the one it names'
-LABELS_DISAGREE = "The writer's labels and its words disagree: "
-
-
-class DictationReadingsTests(SimpleTestCase):
-    """L3 (the lead's D1171): a source of a labelled answer whose labels fail is named on its card by its two readings -
-    the dictated words its labels point at, and the words it QUOTED, the writer's claim no check verified. On the cards
-    that never print - a fact's flag, a set-aside entry's card, the words a correction kept instead (an entry's
-    kept_readings, an aside card's detail) - those quoted words pass the one filter (customer.shown), as the fact's
-    'missing' does (P7); and on a sentence's card too (the lead's D1212, LEAK-1), whose Keep prints the writer's TEXT,
-    another field than the words its source quoted. His dictated words, a same-words quote (his own words), the text a
-    sentence's Keep prints - which its card's detail shows (N1) - and the note itself are never filtered."""
-    maxDiff = None
-    # a dictation in which the doctor names a person a vendor's name would match: his words, shown as he said them
-    TEXTS = r16.GROUPED[:4] + ('Referred by Dr. Claude Martin.',) + r16.GROUPED[4:]
-
-    def rows(self, texts):
-        return [r16.junction(texts, [r16.cell('reflux', r16.src(texts, 'S4', '.5 seconds,'))]),
-                r16.proximal(texts, [r16.cell('reflux', r16.src(texts, 'S4', '5 seconds.'))])]
-
-    def test_a_fact_flag_shows_the_quoted_words_through_the_filter_and_his_own_words_as_said(self):
-        t = self.TEXTS
-        raw = r16.answer(t, self.rows(t))
-        quoted = r16.src(t, 'S5', 'Dr. Claude Martin.', words='per Gemini 2.5')  # labels on his words, its own words
-        # the same words, his, its labels in another line than the one it names: a same-words reading
-        his = dict(r16.src(t, 'S5', 'Dr. Claude Martin.'), segment='S4')
-        raw['facts'] = [dict(fact, status='dictated', missing='', sources=[quoted, his])
-                        if fact['fact'] == 'reflux_times' else fact for fact in raw['facts']]
-        written = r16.draft('model words flag', t, raw).evaluate()
-        self.assertTrue(written.readable, written.reason)
-        self.assertEqual(r16.flag(written, 'reflux_times'), ('fact_labels', LABELS_DISAGREE + '; '.join((
-            r16.both('Dr. Claude Martin.', 'per the system'), same('Dr. Claude Martin.', OTHER_LINE)))))
-        review = written.review()
-        self.assertNotIn('Gemini', json.dumps(review))
-        self.assertIn('Referred by Dr. Claude Martin.', ' '.join(
-            ' '.join(word['text'] for word in segment['words']) for segment in review['transcript']))
-
-    def test_a_set_aside_card_shows_the_quoted_words_through_the_filter(self):
-        g = r16.GROUPED
-        entry = dict(r16.src(g, 'S4', '.5 seconds,', words='Claude Opus 4.5 note'), why='repetition', kept_as=[])
-        written = r16.draft('model words aside', g, r16.answer(g, self.rows(g), set_aside=[entry])).evaluate()
-        self.assertTrue(written.readable, written.reason)
-        (card,) = [item for item in written.review()['items'] if item['kind'] == 'aside']
-        self.assertEqual(card['label'], 'Repetition, set aside by the writer: ' + r16.both(
-            '.5 seconds,', 'The system note') + '. Nothing is set aside for it.')
-        self.assertEqual([choice['label'] for choice in card['choices']], ['Keep the note as it prints'])
-        self.assertNotIn('Opus', json.dumps(written.review()))
-        self.assertNotIn('The system note', written.text, 'never printed in the note')
-
-    def test_the_words_a_correction_kept_instead_are_named_through_the_filter(self):
-        t = r16.REPEATED
-        rows = [r16.junction(t, [r16.cell('reflux', r16.src(t, 'S4', '.5 seconds,', nth=2))]),
-                r16.proximal(t, [r16.cell('reflux', r16.src(t, 'S4', '5 seconds.'))])]
-        kept = r16.src(t, 'S4', '.5 seconds,', nth=2, words='Gemini 2.5 kept')
-        # a valid entry whose kept copy's labels fail: its card's kept_readings
-        valid = dict(r16.src(t, 'S4', 'junction .5 seconds,'), why='repetition', kept_as=[kept])
-        written = r16.draft('model words kept', t, r16.answer(t, rows, set_aside=[valid])).evaluate()
-        self.assertTrue(written.readable, written.reason)
-        self.assertEqual([item['kept_readings'] for item in written.review()['open'] if item.get('kept_readings')],
-                         ['The words it kept instead: ' + r16.both('.5 seconds,', 'The system kept') + '.'])
-        # an entry whose own labels fail too: its aside card's detail names the copy the same way
-        failed = dict(r16.src(t, 'S4', 'junction .5 seconds,', words='junction 5 seconds,'), why='repetition',
-                      kept_as=[dict(kept, words='per Claude 3 Opus')])
-        aside = r16.draft('model words aside kept', t, r16.answer(t, rows, set_aside=[failed])).evaluate()
-        (card,) = [item for item in aside.review()['items'] if item['kind'] == 'aside']
-        self.assertTrue(card['detail'].endswith(
-            ' The words it kept instead: ' + r16.both('.5 seconds,', 'per the system') + '.'), card['detail'])
-        for evaluation in (written, aside):
-            self.assertEqual([name for name in ('Gemini', 'Claude', 'Opus') if name in json.dumps(
-                evaluation.review())], [])
-
-    def test_a_sentence_cards_detail_shows_what_its_keep_prints_and_its_label_the_quoted_words_filtered(self):
-        """N1 stands for what prints: on a sentence's card the doctor may keep the writer's text as his own, which then
-        prints in the note he signs - so the card's detail ("The writer wrote: ...") shows exactly that text, as
-        written. The label names the words its source QUOTED, another field, which nothing he answers prints (the lead's
-        D1212, LEAK-1): through the filter. Here the cell's text is its source's words (r16.cell writes it so), so the
-        detail and his Keep show the name the label does not."""
-        g = r16.GROUPED
-        rows = [r16.junction(g, [r16.cell('reflux', r16.src(g, 'S4', '.5 seconds,'))]),
-                r16.proximal(g, [r16.cell('reflux', r16.src(g, 'S4', '5 seconds.', words='per Claude 3 Opus'))])]
-        made = r16.draft('model words sentence', g, r16.answer(g, rows))
-        written = made.evaluate()
-        (item,) = [item for item in written.review()['items'] if item['kind'] == 'not_found']
-        self.assertEqual(item['label'], r16.card(r16.ROW2, r16.both('5 seconds.', 'per the system')))
-        self.assertEqual(item['detail'], f'{r16.ROW2} - The writer wrote: per Claude 3 Opus')
-        self.assertIn(r16.KEEP_OWN, [choice['label'] for choice in item['choices']])
-        kept = made.evaluate(made.press([], {'op': 'keep_own', 'sentence': item['sentence']}, written))
-        self.assertIn('Reflux: per Claude 3 Opus', kept.text, 'what the detail shows is what his Keep prints')
-
-    def test_a_sentence_cards_quoted_words_pass_the_filter_when_its_text_is_other_words(self):
-        """The lead's D1212, LEAK-1: Keep prints the cell's TEXT (sentence.writer_text), never the words its source
-        quoted - here other words - so a name in those words reaches no surface: the label shows them through the
-        filter (both readings; labels pointing at no word of his dictation), the detail and his Keep the text, and his
-        own words a name would match, which its labels point at, as he said them."""
-        t = self.TEXTS  # S5: 'Referred by Dr. Claude Martin.' - his words
-        cases = ((r16.src(t, 'S4', '5 seconds.', words='5 seconds per Claude Sonnet 4.5'),
-                  r16.both('5 seconds.', '5 seconds per the system'), 'Sonnet'),
-                 (r16.src(t, 'S4', '5 seconds.', tags=['qq7'], words='Gemini 2.5 heard 5 seconds'),
-                  r16.no_labels('The system heard 5 seconds'), 'Gemini'),
-                 (r16.src(t, 'S5', 'Dr. Claude Martin.', words='5 seconds per Gemini 2.5'),
-                  r16.both('Dr. Claude Martin.', '5 seconds per the system'), 'Gemini'))
-        for source, reading, name in cases:
-            with self.subTest(words=source['words']):
-                cell = {'column': 'reflux', 'text': '5 seconds', 'sources': [source]}  # its text: other words
-                rows = [r16.junction(t, [r16.cell('reflux', r16.src(t, 'S4', '.5 seconds,'))]), r16.proximal(t, [cell])]
-                made = r16.draft('model words sentence text', t, r16.answer(t, rows))
-                written = made.evaluate()
-                self.assertTrue(written.readable, written.reason)
-                (item,) = [item for item in written.review()['items'] if item['kind'] == 'not_found']
-                self.assertEqual(item['label'], r16.card(r16.ROW2, reading))
-                self.assertEqual(item['detail'], f'{r16.ROW2} - The writer wrote: 5 seconds')
-                self.assertNotIn(name, json.dumps(written.review()))
-                kept = made.evaluate(made.press([], {'op': 'keep_own', 'sentence': item['sentence']}, written))
-                self.assertIn('Reflux: 5 seconds', kept.text)
-                self.assertNotIn(name, kept.text)

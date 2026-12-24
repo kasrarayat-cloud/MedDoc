@@ -1,0 +1,983 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "gastroenterology",
+ "name": "Gastroenterology",
+ "types": [
+  {
+   "id": "gastroenterology.office_follow_up",
+   "name": "Gastroenterology follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established GI or liver patient is seen again in the office or by video: progress, results, medicine changes and plan.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient is seen today; for a video visit, where the patient was and the consent to it, as stated."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Change since the last visit: bowel habit, bleeding, pain, swallowing, weight, response to treatment, side effects, hospital or emergency visits."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Each current medicine as stated, with what was started, stopped or changed; include biologics, acid suppression and blood thinners."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex and other allergies with the reaction, as stated."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with weight and body mass index when stated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "The parts examined and what was found, as dictated."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Endoscopy, pathology and imaging",
+     "as": "list",
+     "holds": "Each report reviewed, with its date and result, and any personal look at the images."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: the diagnosis, its status, and what is started, changed, ordered or referred, with the reason."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient returns, and what should bring the patient back sooner, as stated."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Status of each problem: controlled, improving, worse",
+    "Date and result of the last colonoscopy or endoscopy",
+    "Medicine monitoring done or due for a biologic or immune medicine",
+    "Total time on the date of the visit, if the visit is billed by time"
+   ],
+   "basis": "CMS evaluation and management guidance; AMA 2023 visit guidelines; PRSB outpatient letter standard; Medicare 2024 volume"
+  },
+  {
+   "id": "gastroenterology.colonoscopy",
+   "name": "Colonoscopy report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished colonoscopy: the scope passed beyond the left colon or a full exam was planned, with prep, extent, findings and any polyp removal.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The procedure planned and the procedure done, with each intervention."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the exam was done, in the words screening, surveillance or diagnostic, with the risk, any positive stool test, and the date and findings of the last colonoscopy."
+    },
+    {
+     "title": "History and examination",
+     "as": "text",
+     "holds": "Relevant history, ASA class, medicines including blood thinners, the bowel preparation taken, and the exam before the procedure."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about informed consent and the team pause."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Who gave sedation or anesthesia, the kind, each drug with dose and route, monitoring, and start and stop times if stated."
+    },
+    {
+     "title": "Bowel preparation",
+     "as": "table",
+     "columns": [
+      "Segment",
+      "Boston score or quality"
+     ],
+     "holds": "The preparation quality by segment and overall, exactly as rated."
+    },
+    {
+     "title": "Technique and extent",
+     "as": "text",
+     "holds": "How far the scope went, how the end point was identified, withdrawal time, retroflexion, photographs, any limit of the exam, and where and why it stopped if early."
+    },
+    {
+     "title": "Findings",
+     "as": "list",
+     "holds": "Each finding other than the lesions in the table: segment, what was seen, extent or activity score, and any treatment given."
+    },
+    {
+     "title": "Polyps and other lesions",
+     "as": "table",
+     "columns": [
+      "Location",
+      "Size",
+      "Shape",
+      "Tool and method",
+      "Complete removal",
+      "Retrieved",
+      "Jar"
+     ],
+     "holds": "One row per lesion, or per group the doctor grouped, with what was done to it."
+    },
+    {
+     "title": "Other interventions",
+     "as": "text",
+     "holds": "Injection, tattoo, clip, dilation, stent, decompression or control of bleeding: where, with what, and why."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Container",
+      "Site",
+      "Method",
+      "Pieces",
+      "Sent for"
+     ],
+     "holds": "Each specimen or jar the doctor names, in the order dictated."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so; estimated blood loss as stated."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The doctor's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Pathology follow-up, next colonoscopy interval only as the doctor gives it, blood thinner restart, medicines, diet and follow-up."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition at the end, where the patient went, and discharge instructions given."
+    }
+   ],
+   "ask": [
+    "Screening, surveillance or diagnostic, and for screening the risk",
+    "Whether it followed a positive stool-based test",
+    "Withdrawal time",
+    "How the cecum was identified, or why the exam stopped early",
+    "Preparation quality by segment or as adequate or inadequate",
+    "Size, tool and retrieval for each polyp",
+    "Who gave sedation, with start and stop times if the endoscopist did",
+    "Blood thinner plan and the next colonoscopy interval"
+   ],
+   "basis": "ASGE/ACG quality indicators for colonoscopy and for all endoscopy, 2024; Minimal Standard Terminology 3; Medicare 2024 volume; Peery 2022"
+  },
+  {
+   "id": "gastroenterology.upper_endoscopy",
+   "name": "Upper endoscopy (EGD) report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A finished upper endoscopy of the esophagus, stomach and duodenum, with any biopsy, dilation or bleeding treatment.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The procedure planned and the procedure done, with each intervention."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the exam was done, with earlier findings and dates; for bleeding or Barrett esophagus, the history."
+    },
+    {
+     "title": "History and examination",
+     "as": "text",
+     "holds": "Relevant history, ASA class, medicines including blood thinners, and the exam before the procedure."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about informed consent and the team pause."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Who gave sedation or anesthesia, the kind, each drug with dose and route, monitoring, and start and stop times if stated."
+    },
+    {
+     "title": "Technique and extent",
+     "as": "text",
+     "holds": "Route, how far the scope went, retroflexion, quality of the view, any limit, and where and why it stopped if early."
+    },
+    {
+     "title": "Findings",
+     "as": "table",
+     "columns": [
+      "Organ and site",
+      "Finding",
+      "Size",
+      "Grade or class",
+      "What was done"
+     ],
+     "holds": "One row per finding in the order dictated: site in cm from the incisors in the esophagus, any named grade, and the tool used on it."
+    },
+    {
+     "title": "Dilation or bleeding control",
+     "as": "text",
+     "holds": "Device, sizes in order, sites, number of clips or bands, injected drug and volume, and the result."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Container",
+      "Site",
+      "Method",
+      "Pieces",
+      "Sent for"
+     ],
+     "holds": "Each specimen or jar the doctor names, in the order dictated."
+    },
+    {
+     "title": "Photodocumentation",
+     "as": "text",
+     "holds": "Landmarks and lesions photographed, as dictated."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so; estimated blood loss as stated."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The doctor's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Pathology follow-up, acid suppression, H. pylori plan, blood thinner restart, repeat exam only as the doctor gives it, and follow-up."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition at the end, where the patient went, and discharge instructions given."
+    }
+   ],
+   "ask": [
+    "How far the scope went, and why if it stopped before the second part of the duodenum",
+    "Grade or class for esophagitis, Barrett esophagus or an ulcer",
+    "Number of biopsies and the sites",
+    "Dilator type and largest size",
+    "Who gave sedation, with start and stop times if the endoscopist did",
+    "Blood thinner plan before and after"
+   ],
+   "basis": "ASGE/ACG quality indicators for EGD 2025 and for all endoscopy 2024; Minimal Standard Terminology 3; Medicare 2024 volume"
+  },
+  {
+   "id": "gastroenterology.hospital_progress_note",
+   "name": "GI hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A later daily visit by the GI team to a patient already in hospital and already seen by GI in this stay.",
+   "sections": [
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Events and symptoms since the last visit: bleeding, stool, pain, diet, fever, overnight events."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Time"
+     ],
+     "holds": "Vital signs, intake and output as given."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "The parts examined today and what was found."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Endoscopy, pathology and imaging",
+     "as": "list",
+     "holds": "New results and reports reviewed, with dates."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "GI medicines, infusions, antibiotics and blood thinners the doctor names, with changes."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem, its status today and the response to treatment."
+    },
+    {
+     "title": "Plan and recommendations",
+     "as": "list",
+     "holds": "Treatment changes, procedures planned with timing, tests, diet, blood thinner plan, and what was discussed with the primary team."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Status of each problem today",
+    "Blood thinner plan",
+    "Who the plan was discussed with",
+    "Total time on the date of the visit, if the visit is billed by time"
+   ],
+   "basis": "CMS evaluation and management guidance; hospital record conditions of participation; Medicare 2024 volume"
+  },
+  {
+   "id": "gastroenterology.new_patient_consultation",
+   "name": "Gastroenterology new patient consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A first office visit for a GI or liver problem, often sent by another clinician who wants an opinion.",
+   "sections": [
+    {
+     "title": "Referring clinician and reason",
+     "as": "text",
+     "holds": "Who asked for the visit, and the question or chief complaint."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story of the problem: onset, course, bowel habit, bleeding, swallowing, weight change, triggers, treatment tried and the result."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Past illnesses and operations, including liver disease, bowel disease and abdominal surgery."
+    },
+    {
+     "title": "Prior endoscopy",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Procedure",
+      "Findings",
+      "Pathology"
+     ],
+     "holds": "Each earlier colonoscopy, upper endoscopy or other scope the doctor mentions."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Each current medicine as stated, with blood thinners and any change made today."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex and other allergies with the reaction, as stated."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Relatives with colorectal cancer, polyps, bowel disease, celiac disease or liver disease, and the age when stated."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Alcohol, tobacco, drugs, travel, diet and work, as stated."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Pertinent positives and negatives the doctor states."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with weight and body mass index when stated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "The parts examined, including abdomen and rectal exam when done."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "list",
+     "holds": "Each study reviewed, with its date and what it showed, and whether the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One item per problem: the diagnosis or differential, tests and procedures advised with the reason, treatment, and shared decisions."
+    },
+    {
+     "title": "Reply to the referring clinician",
+     "as": "text",
+     "holds": "That the opinion was sent, and to whom, when stated."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient returns, and what should bring the patient back sooner, as stated."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation",
+    "Family history of colorectal cancer and the age at diagnosis",
+    "Date and findings of the last colonoscopy",
+    "Blood thinners and who manages them",
+    "Total time on the date of the visit, if the visit is billed by time"
+   ],
+   "basis": "CMS evaluation and management guidance; AMA 2023 visit guidelines; PRSB outpatient letter standard; Medicare 2024 volume"
+  },
+  {
+   "id": "gastroenterology.hospital_consultation",
+   "name": "GI hospital consultation",
+   "kind": "visit",
+   "coded": true,
+   "when": "The first visit by the GI team in this hospital stay, asked for by another service.",
+   "sections": [
+    {
+     "title": "Requesting service and question",
+     "as": "text",
+     "holds": "Who asked, and the problem to address."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The course of the problem and of the stay so far, with treatment already given."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Past illnesses and operations, prior endoscopy with dates and findings."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Purpose or note"
+     ],
+     "holds": "Home and hospital medicines the doctor names; for a blood thinner, the last dose when stated."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Drug, latex and other allergies with the reaction, as stated."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Relevant family disease, alcohol, tobacco and drug use, as stated."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Pertinent positives and negatives the doctor states."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign given, with weight and body mass index when stated."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "The parts examined, including abdomen, mental state and rectal exam when done."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Earlier result"
+     ],
+     "holds": "Each result the doctor cites, with its unit and date, and the earlier value when a trend is given."
+    },
+    {
+     "title": "Imaging and other studies",
+     "as": "list",
+     "holds": "Each study reviewed, with its date and what it showed, and whether the doctor looked at the images personally."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "The diagnosis or differential, with severity and any risk score the doctor names."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Whether, when and which endoscopy, resuscitation, medicines, blood thinner plan, diet and further tests."
+    },
+    {
+     "title": "Communication",
+     "as": "text",
+     "holds": "Who the opinion was given to, and when."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Who asked for the consultation and the question",
+    "Last dose of any blood thinner",
+    "Timing of the planned endoscopy",
+    "Who the recommendations were given to",
+    "Total time on the date of the visit, if the visit is billed by time"
+   ],
+   "basis": "CMS evaluation and management guidance; hospital record conditions of participation; Medicare 2024 volume"
+  },
+  {
+   "id": "gastroenterology.endoscopic_ultrasound",
+   "name": "Endoscopic ultrasound (EUS) report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "An ultrasound endoscope was used to examine the wall, pancreas, bile duct or nodes, with or without needle sampling.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The procedure planned and done, and the echoendoscope used."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the exam was done, with the earlier imaging that led to it."
+    },
+    {
+     "title": "History and examination",
+     "as": "text",
+     "holds": "Relevant history, ASA class, blood thinners and whether held, altered anatomy, and any antibiotic given."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about informed consent and the team pause."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Who gave sedation or anesthesia, the kind, each drug with dose and route, monitoring, and start and stop times if stated."
+    },
+    {
+     "title": "Extent and quality of the exam",
+     "as": "text",
+     "holds": "What was reached and seen, and anything that limited the exam."
+    },
+    {
+     "title": "Endoscopic findings",
+     "as": "list",
+     "holds": "What the scope view showed."
+    },
+    {
+     "title": "Structures examined",
+     "as": "table",
+     "columns": [
+      "Structure",
+      "Finding",
+      "Measurement"
+     ],
+     "holds": "Pancreas by part, ducts, gallbladder, liver, vessels and nodes, only those the doctor describes."
+    },
+    {
+     "title": "Lesions",
+     "as": "table",
+     "columns": [
+      "Site",
+      "Size",
+      "Echo features",
+      "Wall layer or borders",
+      "Vessels or nodes",
+      "Stage given"
+     ],
+     "holds": "One row per lesion."
+    },
+    {
+     "title": "Needle sampling",
+     "as": "table",
+     "columns": [
+      "Target",
+      "Needle type and size",
+      "Passes",
+      "Route",
+      "On-site evaluation",
+      "Sent for"
+     ],
+     "holds": "Each target sampled, with the technique, what the on-site evaluation said, and the tests the sample was sent for."
+    },
+    {
+     "title": "Treatment",
+     "as": "text",
+     "holds": "Drainage, injection, stent or block done, with devices and result."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so; estimated blood loss as stated."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The doctor's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Pathology or cytology follow-up, blood thinner restart, antibiotics, further imaging, referral and who acts on it."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition at the end, where the patient went, and discharge instructions given."
+    }
+   ],
+   "ask": [
+    "Size of each lesion",
+    "Needle size and number of passes for each target",
+    "Which structures were examined and how completely",
+    "Blood thinners held or continued",
+    "Antibiotic given for a cyst"
+   ],
+   "basis": "ASGE/ACG quality indicators for EUS; ESGE EUS sampling guidance; Medicare 2024 volume; Peery 2022"
+  },
+  {
+   "id": "gastroenterology.ercp",
+   "name": "ERCP report",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A side-viewing scope was used to enter the bile or pancreatic duct, with contrast x-ray, sphincterotomy, stone removal or a stent.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "The procedure planned and done, with each intervention."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the procedure was done, with the imaging and laboratory results that led to it."
+    },
+    {
+     "title": "History and examination",
+     "as": "text",
+     "holds": "Relevant history, ASA class, blood thinners, earlier sphincterotomy, altered anatomy, and any antibiotic given."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "What was said about informed consent and the team pause."
+    },
+    {
+     "title": "Sedation and monitoring",
+     "as": "text",
+     "holds": "Who gave sedation or anesthesia, the kind, each drug with dose and route, monitoring, and start and stop times if stated."
+    },
+    {
+     "title": "Papilla and cannulation",
+     "as": "text",
+     "holds": "Appearance of the papilla, native or treated before, how each duct was entered, attempts, and whether deep entry was achieved."
+    },
+    {
+     "title": "Duct findings",
+     "as": "list",
+     "holds": "What contrast showed in the bile duct and the pancreatic duct: size, stones, strictures, leaks, with levels."
+    },
+    {
+     "title": "Interventions",
+     "as": "text",
+     "holds": "Sphincterotomy, stone removal and whether the duct was cleared, dilation, scope inside the duct, sampling."
+    },
+    {
+     "title": "Stents",
+     "as": "table",
+     "columns": [
+      "Duct",
+      "Action",
+      "Type",
+      "Diameter",
+      "Length"
+     ],
+     "holds": "Each stent placed, exchanged or removed."
+    },
+    {
+     "title": "Pancreatitis prevention",
+     "as": "text",
+     "holds": "Rectal medicine, pancreatic stent and fluids given for prevention, as stated."
+    },
+    {
+     "title": "Fluoroscopy",
+     "as": "text",
+     "holds": "Fluoroscopy time or dose, and who interpreted the images."
+    },
+    {
+     "title": "Specimens",
+     "as": "table",
+     "columns": [
+      "Container",
+      "Site",
+      "Method",
+      "Pieces",
+      "Sent for"
+     ],
+     "holds": "Each specimen or jar the doctor names, in the order dictated."
+    },
+    {
+     "title": "Complications and blood loss",
+     "as": "text",
+     "holds": "Any adverse event and what was done about it; that there were none only if the doctor says so; estimated blood loss as stated."
+    },
+    {
+     "title": "Impression",
+     "as": "list",
+     "holds": "The doctor's conclusions, one at a time."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Repeat procedure or stent removal and when, diet, antibiotics, blood thinner restart, laboratory tests and follow-up."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "Condition at the end, where the patient went, and discharge instructions given."
+    }
+   ],
+   "ask": [
+    "Native papilla or earlier sphincterotomy",
+    "Whether deep entry of the intended duct was achieved",
+    "Whether the duct was cleared of stones",
+    "Stent type, diameter and length, and the removal plan",
+    "Pancreatitis prevention given",
+    "Fluoroscopy time",
+    "Who interpreted the fluoroscopy images"
+   ],
+   "basis": "ASGE/ACG quality indicators for ERCP; ESGE ERCP guidance; Medicare 2024 volume; Peery 2022"
+  },
+  {
+   "id": "gastroenterology.liver_elastography",
+   "name": "Liver elastography report",
+   "kind": "report",
+   "coded": true,
+   "when": "A liver stiffness measurement, such as transient elastography, is being read, with or without a liver fat measurement.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The liver disease or risk being assessed."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Device and probe, position, hours fasting, and who did the test."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "IQR or IQR/median",
+      "Valid readings"
+     ],
+     "holds": "Liver stiffness, liver fat measure (CAP) and spleen stiffness as given, with the spread and number of valid readings."
+    },
+    {
+     "title": "Quality of the study",
+     "as": "text",
+     "holds": "Whether the doctor judged the study reliable, and factors that could change the value, such as inflammation, congestion, alcohol or a recent meal."
+    },
+    {
+     "title": "Earlier studies",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Stiffness",
+      "Fat measure (CAP)"
+     ],
+     "holds": "Earlier values the doctor compares with."
+    },
+    {
+     "title": "Interpretation",
+     "as": "list",
+     "holds": "The stage of fibrosis and of fat as the doctor reads them, with the disease the reading was based on."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Further tests, varices or cancer screening, treatment and when to repeat, as stated."
+    }
+   ],
+   "ask": [
+    "Hours fasting before the test",
+    "Probe used",
+    "Number of valid readings and the spread",
+    "The liver disease the reading is based on"
+   ],
+   "basis": "EFSUMB elastography guidance; EASL noninvasive liver test guidance; Medicare 2024 volume"
+  },
+  {
+   "id": "gastroenterology.biologic_infusion_schedule",
+   "name": "Biologic infusion and injection schedule",
+   "kind": "schedule",
+   "coded": false,
+   "when": "The dates and doses of a series of a biologic or iron are set out: loading, maintenance, tests due before each. Not the note of a dose given today.",
+   "sections": [
+    {
+     "title": "Diagnosis and treatment",
+     "as": "text",
+     "holds": "The condition, the medicine and why it was chosen."
+    },
+    {
+     "title": "Dosing basis",
+     "as": "text",
+     "holds": "Dose, route, weight used and its date, and the interval, as ordered."
+    },
+    {
+     "title": "Dose schedule",
+     "as": "table",
+     "columns": [
+      "Dose number",
+      "Date or week",
+      "Medicine",
+      "Dose",
+      "Route",
+      "Status"
+     ],
+     "holds": "Each planned or given dose in order, loading then maintenance."
+    },
+    {
+     "title": "Premedication and infusion orders",
+     "as": "text",
+     "holds": "Medicines before the dose, rate, observation, and what to do for a reaction."
+    },
+    {
+     "title": "Screening and monitoring",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Date",
+      "Next due"
+     ],
+     "holds": "Infection screening, drug level, antibodies and safety laboratory tests."
+    },
+    {
+     "title": "Reactions and holds",
+     "as": "text",
+     "holds": "Any earlier reaction, and reasons to delay a dose."
+    },
+    {
+     "title": "Vaccines",
+     "as": "text",
+     "holds": "Vaccines given or due, as stated."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When and with whom the patient returns, and what should bring the patient back sooner, as stated."
+    }
+   ],
+   "ask": [
+    "Weight used for the dose and its date",
+    "Tuberculosis and hepatitis B screening results and dates",
+    "Date of the last dose",
+    "Who gives the doses and where"
+   ],
+   "basis": "ACG and AGA bowel disease guidelines; ECCO infection guidance; Medicare 2024 volume"
+  }
+ ]
+}

@@ -1,0 +1,994 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "family-medicine",
+ "name": "Family medicine",
+ "types": [
+  {
+   "id": "family-medicine.chronic_follow_up",
+   "name": "Chronic condition follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "An established patient returns for ongoing conditions such as high blood pressure, diabetes or cholesterol, or for refills.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The conditions followed today and any other concern."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "For each condition: symptoms, how treatment is taken, side effects, home readings, and other care since the last visit."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Home readings",
+     "as": "table",
+     "columns": [
+      "Date",
+      "Reading",
+      "Value"
+     ],
+     "holds": "Home blood pressure, glucose or weight, if given."
+    },
+    {
+     "title": "Social history update",
+     "as": "text",
+     "holds": "Tobacco, alcohol, diet, activity and social needs, if discussed."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Date",
+      "Result",
+      "Previous result"
+     ],
+     "holds": "Each laboratory or other result reviewed, with the earlier value if said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Care due",
+     "as": "table",
+     "columns": [
+      "Test, vaccine or examination",
+      "Status",
+      "When due"
+     ],
+     "holds": "Screening, vaccines, eye and foot examinations and similar care, done or due."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests ordered, treatment started, changed or stopped, referrals and to whom, advice given and the next visit. What is planned stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "The status of each problem: at goal, not at goal, better or worse",
+    "The latest hemoglobin A1c and its date, for diabetes",
+    "Repeat blood pressure if the first was high",
+    "How the patient takes the medicines",
+    "Tobacco use and counseling",
+    "Changes to medicines, with dose",
+    "When the patient should return",
+    "Total time that day, if the visit is billed by time"
+   ],
+   "basis": "NAMCS 2010-2016 general and family practice; Can Fam Physician 2018 review of 12 countries; BEACH (Australia); AMA E/M guidelines 2023"
+  },
+  {
+   "id": "family-medicine.acute_visit",
+   "name": "Acute visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient comes with a new, short-term problem such as a cough, sore throat, back pain, rash or minor injury.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The complaint, in the patient's words if given."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story in time order: onset, place, severity, course, what helps or worsens it, treatment tried, symptoms present and denied."
+    },
+    {
+     "title": "Relevant history",
+     "as": "text",
+     "holds": "Past conditions, exposures, pregnancy, tobacco and recent antibiotics that bear on the problem."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Tests done today",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Each rapid test, urine test, tracing or image done at the visit."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each diagnosis, with the other causes considered."
+    },
+    {
+     "title": "Treatment prescribed",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For how long"
+     ],
+     "holds": "Each medicine prescribed or advised today."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests ordered, home care, work or school note, warning signs, and when to return."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "When it started",
+    "Warning signs you asked about and ruled out",
+    "Drug allergies",
+    "Why an antibiotic was or was not given",
+    "How long to take each medicine",
+    "When to return or go to the emergency department",
+    "Total time that day, if the visit is billed by time"
+   ],
+   "basis": "NAMCS 2015-16 fact sheet (new problems the largest reason); Can Fam Physician 2018 review; BEACH (Australia); AMA E/M guidelines 2023"
+  },
+  {
+   "id": "family-medicine.adult_preventive",
+   "name": "Adult preventive health exam",
+   "kind": "visit",
+   "coded": true,
+   "when": "An adult comes for a complete physical or yearly checkup with an examination; not the Medicare wellness visit.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The preventive visit, and any concern the patient raised."
+    },
+    {
+     "title": "Interval and past history",
+     "as": "text",
+     "holds": "Illnesses, operations and changes since the last checkup."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Illnesses in relatives, with who and at what age as said."
+    },
+    {
+     "title": "Social history and habits",
+     "as": "text",
+     "holds": "Tobacco, alcohol, substances, diet, activity, sleep, sexual health, work and safety."
+    },
+    {
+     "title": "Reproductive history",
+     "as": "text",
+     "holds": "Periods, pregnancies, contraception, menopause or prostate symptoms, if discussed."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Screening questionnaires",
+     "as": "table",
+     "columns": [
+      "Screen",
+      "Result"
+     ],
+     "holds": "Depression, anxiety, alcohol and similar screens, with the score as said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each test, image or outside record reviewed, with its result and date, and the doctor's own reading if given."
+    },
+    {
+     "title": "Screening and vaccines",
+     "as": "table",
+     "columns": [
+      "Service",
+      "Last done",
+      "Done or ordered today",
+      "Next due"
+     ],
+     "holds": "Each cancer screen, blood test and vaccine, one per row."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Counseling and plan",
+     "as": "list",
+     "holds": "Topics counseled, risk reduction, tests, referrals and the next checkup."
+    }
+   ],
+   "ask": [
+    "Dates of the last cancer screenings",
+    "Vaccines given or due",
+    "Family history of cancer or early heart disease",
+    "Tobacco use, with amount and years",
+    "Topics counseled",
+    "Any separate problem treated today"
+   ],
+   "basis": "USPSTF recommendations; CDC adult vaccine schedule; NAMCS 2010-2016 (general medical examination among top reasons); Can Fam Physician 2018 review"
+  },
+  {
+   "id": "family-medicine.new_patient",
+   "name": "New patient primary care visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient joins the practice and the clinician takes the full history and takes over the known problems; not a routine checkup.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the patient comes, and the past primary care clinician if said."
+    },
+    {
+     "title": "Current concerns",
+     "as": "text",
+     "holds": "Each complaint today, with its story."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "text",
+     "holds": "Past illnesses, hospital stays and operations, with dates as said."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Illnesses in relatives, with who and at what age as said."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Tobacco, alcohol, other substances, work, home, activity and other social facts the doctor gave."
+    },
+    {
+     "title": "Past screening and vaccines",
+     "as": "table",
+     "columns": [
+      "Service",
+      "Last done",
+      "Result"
+     ],
+     "holds": "Cancer screening, blood tests and vaccines the patient or the records report."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "The systems asked about and the answers, positive and negative, as said."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each test, image or outside record reviewed, with its result and date, and the doctor's own reading if given."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests ordered, treatment started, changed or stopped, referrals and to whom, advice given and the next visit. What is planned stays planned."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "Which outside records you reviewed or requested",
+    "Tobacco, alcohol and other substance use",
+    "Family history of cancer or early heart disease",
+    "Other clinicians who treat the patient",
+    "Screening and vaccines due",
+    "When the patient should return",
+    "Total time that day, if the visit is billed by time"
+   ],
+   "basis": "AMA E/M guidelines 2023; CMS MLN006764 and 1995 E/M guidelines; NAMCS 2019; Medicare 2024 volume"
+  },
+  {
+   "id": "family-medicine.annual_wellness",
+   "name": "Medicare annual wellness visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A Medicare patient has the yearly wellness visit: risk questionnaire, function, memory and a screening plan; not a head-to-toe physical.",
+   "sections": [
+    {
+     "title": "Type of wellness visit",
+     "as": "text",
+     "holds": "First or subsequent wellness visit, and the date of the last one if said."
+    },
+    {
+     "title": "Health risk assessment",
+     "as": "text",
+     "holds": "The patient's own answers on health, function, mood, habits and safety, as reviewed."
+    },
+    {
+     "title": "Medical and family history",
+     "as": "text",
+     "holds": "Updated illnesses, operations, hospital stays, and conditions in close relatives."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Care team and suppliers",
+     "as": "table",
+     "columns": [
+      "Name",
+      "Specialty or service"
+     ],
+     "holds": "Each clinician and supplier who regularly cares for the patient."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Height, weight, body mass index or waist, blood pressure and other routine measurements given."
+    },
+    {
+     "title": "Screening questionnaires",
+     "as": "table",
+     "columns": [
+      "Screen",
+      "Result"
+     ],
+     "holds": "Memory, depression, falls, hearing, alcohol and similar screens, with the tool and the score as said."
+    },
+    {
+     "title": "Function and safety",
+     "as": "text",
+     "holds": "Daily activities, hearing, fall risk and home safety."
+    },
+    {
+     "title": "Opioid and substance use review",
+     "as": "text",
+     "holds": "Opioid use and its risks, other substances, and referral if any."
+    },
+    {
+     "title": "Risk factors and conditions",
+     "as": "list",
+     "holds": "Each risk or condition with the action advised or under way."
+    },
+    {
+     "title": "Screening and vaccine schedule",
+     "as": "table",
+     "columns": [
+      "Service",
+      "Last done",
+      "Next due"
+     ],
+     "holds": "The written plan for the coming years, one service per row."
+    },
+    {
+     "title": "Advance care planning",
+     "as": "text",
+     "holds": "What was discussed with the patient's agreement, who took part, and forms completed, as said."
+    },
+    {
+     "title": "Advice and referrals",
+     "as": "list",
+     "holds": "Personal health advice, education and community programs."
+    }
+   ],
+   "ask": [
+    "First or subsequent wellness visit",
+    "The memory screen used and its result",
+    "The depression screen used and its score",
+    "Other clinicians and suppliers in the care team",
+    "That the patient received the written schedule",
+    "Time and agreement for advance care planning",
+    "Any separate problem treated today"
+   ],
+   "basis": "42 CFR 410.15; CMS annual wellness visit page; USPSTF and ACIP as the basis of the schedule; Medicare 2024 volume"
+  },
+  {
+   "id": "family-medicine.well_child",
+   "name": "Well-child visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A baby, child or teenager comes for a routine checkup with growth, development and vaccines.",
+   "sections": [
+    {
+     "title": "Age and informant",
+     "as": "text",
+     "holds": "The child's age at the visit, and who came and gave the history."
+    },
+    {
+     "title": "Concerns and interval history",
+     "as": "text",
+     "holds": "Parent or child concerns, illnesses, and care since the last visit."
+    },
+    {
+     "title": "Birth and past history",
+     "as": "text",
+     "holds": "Birth history for a young child, past illnesses, operations, and family history."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "For what"
+     ],
+     "holds": "Each current medicine, supplement or over-the-counter product the doctor listed, one per row."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Nutrition, elimination and sleep",
+     "as": "text",
+     "holds": "Feeding or diet, stools and urine, and sleep."
+    },
+    {
+     "title": "Home, school and safety",
+     "as": "text",
+     "holds": "Family, child care or school, activity, screen time, exposures and safety; for a teenager also mood, substance use and sexual health, if discussed."
+    },
+    {
+     "title": "Growth and vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Weight, length or height, head size or body mass index, blood pressure and others given."
+    },
+    {
+     "title": "Development",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Milestones or finding"
+     ],
+     "holds": "Movement, hand skills, language, social and learning skills, as said."
+    },
+    {
+     "title": "Screenings",
+     "as": "table",
+     "columns": [
+      "Screen",
+      "Result"
+     ],
+     "holds": "Development, autism, mood, vision, hearing, lead, anemia and others done, with the tool named."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Vaccines given today",
+     "as": "table",
+     "columns": [
+      "Vaccine",
+      "Dose number",
+      "Route",
+      "Site",
+      "Manufacturer",
+      "Lot number"
+     ],
+     "holds": "Each vaccine given, one per row."
+    },
+    {
+     "title": "Vaccines given by and information sheet",
+     "as": "text",
+     "holds": "Who gave the vaccines, with title, the Vaccine Information Statement (VIS) edition and the date it was given, as said."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Guidance given",
+     "as": "list",
+     "holds": "Topics discussed with the family or teenager."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests, referrals, vaccines still due, and the next checkup."
+    }
+   ],
+   "ask": [
+    "Growth percentiles",
+    "The development screen used and its result",
+    "Vision and hearing results",
+    "Vaccine counseling and who agreed",
+    "Vaccines declined, with the reason",
+    "For a teenager: time spent alone with the clinician",
+    "Tobacco smoke at home",
+    "Who gave the vaccines, and the Vaccine Information Statement edition"
+   ],
+   "basis": "AAP Bright Futures 4th edition and periodicity schedule; CDC vaccination records page; NAMCS 2010 (infant and child check); BEACH (Australia)"
+  },
+  {
+   "id": "family-medicine.hospital_follow_up",
+   "name": "Hospital follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A patient is seen in the office soon after leaving a hospital or nursing facility, to take over care and check the medicines.",
+   "sections": [
+    {
+     "title": "Discharge details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Facility, admission and discharge dates, and where the patient went."
+    },
+    {
+     "title": "First contact after discharge",
+     "as": "text",
+     "holds": "The date of the first call or message, who made it, and what was covered."
+    },
+    {
+     "title": "Reason for stay and course",
+     "as": "text",
+     "holds": "Why the patient was in the hospital and what was done."
+    },
+    {
+     "title": "Since discharge",
+     "as": "text",
+     "holds": "Symptoms, recovery, function, and help at home."
+    },
+    {
+     "title": "Medication reconciliation",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change since the stay"
+     ],
+     "holds": "Each medicine now taken, marked new, changed or stopped as said."
+    },
+    {
+     "title": "Allergies",
+     "as": "text",
+     "holds": "Each allergy and its reaction. That there are none only if the doctor said so."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Each vital sign or body measurement given at this visit, with its unit."
+    },
+    {
+     "title": "Examination",
+     "as": "text",
+     "holds": "Each finding by body area or system, with sides and sizes as said. Only what was examined and said."
+    },
+    {
+     "title": "Results reviewed",
+     "as": "table",
+     "columns": [
+      "Test or record",
+      "Date",
+      "Result"
+     ],
+     "holds": "Discharge records and results, including those pending at discharge."
+    },
+    {
+     "title": "Assessment",
+     "as": "list",
+     "holds": "Each problem addressed, with its status and the doctor's impression, one at a time."
+    },
+    {
+     "title": "Services and follow-up",
+     "as": "table",
+     "columns": [
+      "Service or appointment",
+      "When",
+      "Status"
+     ],
+     "holds": "Home care, equipment, therapy, specialists and tests arranged or still needed."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Treatment, teaching, tests, and the next visit."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it covered, only when the doctor gives it."
+    }
+   ],
+   "ask": [
+    "The discharge date",
+    "The date of first contact, within two business days",
+    "That the medicines were reconciled, and on what date",
+    "How complex the decisions were",
+    "Results pending at discharge",
+    "Home services and equipment needed"
+   ],
+   "basis": "CMS MLN908628 transitional care management booklet (2025); PRSB eDischarge summary standard (UK)"
+  },
+  {
+   "id": "family-medicine.lesion_destruction",
+   "name": "Skin lesion destruction note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "Warts, keratoses or other skin lesions were frozen, burned or treated with a chemical; no tissue was sent.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis, symptoms or change that led to treatment."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, the risks discussed and the time-out, as said."
+    },
+    {
+     "title": "Lesions treated",
+     "as": "table",
+     "columns": [
+      "Count",
+      "Site and side",
+      "Type",
+      "Size",
+      "Method"
+     ],
+     "holds": "One row per lesion or group, with the count."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Preparation, anesthetic with drug and amount, freeze time and cycles or device, as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each problem and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Wound care, what to expect, and when to return."
+    }
+   ],
+   "ask": [
+    "How many lesions were treated",
+    "Site and side of each",
+    "The method",
+    "Why treatment was needed: pain, bleeding, growth or change",
+    "Consent"
+   ],
+   "basis": "Family Medicine 2019 (Poulin): ten most common office procedures; Noridian lesion destruction documentation page; Medicare benign lesion coverage policies"
+  },
+  {
+   "id": "family-medicine.joint_injection",
+   "name": "Joint injection note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A joint, bursa or tendon area was injected or drained with a needle in the office.",
+   "sections": [
+    {
+     "title": "Procedure",
+     "as": "text",
+     "holds": "Injection, drainage or both, with the joint or structure and the side."
+    },
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "The diagnosis, symptoms and treatment tried before."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, the risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Position, preparation, approach, needle, guidance used, and what was felt or seen."
+    },
+    {
+     "title": "Medicines injected",
+     "as": "table",
+     "columns": [
+      "Drug",
+      "Strength",
+      "Amount",
+      "Amount discarded",
+      "Lot number"
+     ],
+     "holds": "Each steroid, anesthetic or other product injected."
+    },
+    {
+     "title": "Fluid removed",
+     "as": "text",
+     "holds": "Amount, color and tests sent, if fluid was drawn."
+    },
+    {
+     "title": "Complications and response",
+     "as": "text",
+     "holds": "Pain relief, tolerance, and any problem with what was done."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Rest, ice, warning signs, glucose checks, and when to return."
+    }
+   ],
+   "ask": [
+    "The joint and side",
+    "Drug, strength and amount",
+    "Drug discarded from a single-dose vial",
+    "Ultrasound guidance and whether an image was saved",
+    "Treatment tried before",
+    "Date of the last injection in this joint",
+    "Consent and time-out"
+   ],
+   "basis": "Family Medicine 2019 (Poulin): ten most common office procedures; UCSF standardized joint injection procedure; Joint Commission time-out goal; Medicare 2024 volume"
+  },
+  {
+   "id": "family-medicine.skin_biopsy",
+   "name": "Skin biopsy note",
+   "kind": "procedure",
+   "coded": true,
+   "when": "A sample of a skin lesion was taken by shave, punch or small incision and sent to pathology; not a full excision with margins.",
+   "sections": [
+    {
+     "title": "Indication",
+     "as": "text",
+     "holds": "Why the lesion was sampled, and the diagnoses suspected."
+    },
+    {
+     "title": "Consent and time-out",
+     "as": "text",
+     "holds": "Consent, the risks discussed, site marking and the time-out, as said."
+    },
+    {
+     "title": "Lesions sampled",
+     "as": "table",
+     "columns": [
+      "Specimen",
+      "Site and side",
+      "Size",
+      "Appearance",
+      "Method"
+     ],
+     "holds": "One row per lesion, labeled as the specimen was sent."
+    },
+    {
+     "title": "Anesthesia",
+     "as": "text",
+     "holds": "The local anesthetic, its strength and amount."
+    },
+    {
+     "title": "Technique",
+     "as": "text",
+     "holds": "Preparation, instrument and punch size, depth, how bleeding was controlled, and closure with suture type."
+    },
+    {
+     "title": "Specimens",
+     "as": "text",
+     "holds": "What was sent, how many, and to which laboratory, as said."
+    },
+    {
+     "title": "Complications",
+     "as": "text",
+     "holds": "Each problem and what was done. That there were none only if the doctor said so."
+    },
+    {
+     "title": "Aftercare and follow-up",
+     "as": "list",
+     "holds": "Wound care, stitch removal, and how the patient will get the result."
+    }
+   ],
+   "ask": [
+    "Exact site and side of each lesion",
+    "Size of each lesion",
+    "Shave, punch or incision",
+    "How deep the sample went",
+    "Blood thinners",
+    "Whether a photograph was taken",
+    "Who tells the patient the result"
+   ],
+   "basis": "Family Medicine 2019 (Poulin): ten most common office procedures; Medicare skin lesion coverage policies; BEACH (Australia); Medicare 2024 volume"
+  }
+ ]
+}

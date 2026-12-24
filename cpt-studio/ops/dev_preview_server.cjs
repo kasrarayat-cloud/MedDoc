@@ -4,7 +4,7 @@
 // Serves studio/templates/studio/*.html rendered as plain HTML (only the template tags those files use are supported;
 // anything else fails loudly), the files in studio/static/studio/ (the PDF library's as its manifest lists them, with
 // exactly the headers the site sends for them, its own policy included), and a
-// mock of the customer JSON API (client contract customer-2026-12-19) backed by the hand-made customer fixtures in
+// mock of the customer JSON API (client contract customer-2026-12-24) backed by the hand-made customer fixtures in
 // tests/fixtures/customer/. Binds 127.0.0.1 on the port given as --port=N, else on the first free port in 9170-9179.
 // A decision names the coding review the page shows and a line of it, as the server takes it ({round, line, code,
 // action, acknowledgement, note}, and for an Undo the decision it undoes: {..., decision}): a round that is not the
@@ -1481,7 +1481,7 @@ async function handle(req, res) {
   // answers keep microphone=()), and its three files; the preview mocks none of Dictation's API
   if (req.method === 'GET' && url.pathname === '/dictation/') {
     const stub = { idle_seconds: 900, cap_seconds: 43200, warning_seconds: 120, session: '', preroll_ms: 400, postroll_ms: 300,
-      print_name: 'Dr Preview Synthetic', templates_json: JSON.stringify([{ id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', cues: [], lines: [] }]) };
+      print_name: 'Dr Preview Synthetic', library_json: '[]', lines_json: '[]' };
     return send(res, 200, renderTemplate(path.join('..', '..', '..', 'dictation', 'templates', 'dictation', 'page.html'), stub),
       { 'Content-Type': 'text/html; charset=utf-8', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()' });
   }

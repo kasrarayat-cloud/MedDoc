@@ -1,0 +1,1103 @@
+{
+ "schema": "dictation-library@1",
+ "specialty": "pediatrics",
+ "name": "Pediatrics",
+ "types": [
+  {
+   "id": "pediatrics.well_child_visit",
+   "name": "Well-child visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A routine preventive checkup of an infant, child or teen: growth, development, screening, vaccines and advice for age.",
+   "sections": [
+    {
+     "title": "Age and accompanying adult",
+     "as": "text",
+     "holds": "The child's age and who came to the visit."
+    },
+    {
+     "title": "Concerns and interval history",
+     "as": "text",
+     "holds": "Questions from the family or child, and illness or care since the last checkup."
+    },
+    {
+     "title": "Past, family and social history",
+     "as": "text",
+     "holds": "Updates to birth and medical history, family illness, home, child care and school."
+    },
+    {
+     "title": "Nutrition, elimination and sleep",
+     "as": "text",
+     "holds": "Feeding or diet, stool and urine, and sleep, as described."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with the dose as dictated and what it is for."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Growth and vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Weight, length or height, head size, body mass index, blood pressure and other vital signs, with percentiles when stated."
+    },
+    {
+     "title": "Development and behavior",
+     "as": "text",
+     "holds": "Milestones, school progress, behavior and mood, by history and observation."
+    },
+    {
+     "title": "Screening",
+     "as": "table",
+     "columns": [
+      "Screen",
+      "Tool or method",
+      "Result"
+     ],
+     "holds": "Development, autism, mood, vision, hearing, anemia, lead, lipids and others done at this age."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Vaccines given today",
+     "as": "table",
+     "columns": [
+      "Vaccine",
+      "Dose number",
+      "Manufacturer",
+      "Lot number",
+      "Site",
+      "Route"
+     ],
+     "holds": "Each vaccine given today. Any refused or postponed goes in the plan with the reason."
+    },
+    {
+     "title": "Assessment",
+     "as": "text",
+     "holds": "Growth, development and health for age, as the doctor states them, and any problem found."
+    },
+    {
+     "title": "Plan",
+     "as": "list",
+     "holds": "Tests, referrals, treatment and vaccines, by problem."
+    },
+    {
+     "title": "Guidance for age",
+     "as": "text",
+     "holds": "Safety, nutrition, behavior, oral health and other advice discussed."
+    },
+    {
+     "title": "Problems addressed separately",
+     "as": "text",
+     "holds": "Any illness or condition worked up beyond the checkup, with its own assessment and plan."
+    },
+    {
+     "title": "Next visit",
+     "as": "text",
+     "holds": "When the next checkup is due."
+    }
+   ],
+   "ask": [
+    "Growth percentiles, including body mass index",
+    "The name and score of each screening tool",
+    "Vaccine counseling and who gave it",
+    "Any vaccine refused and why",
+    "Dental home and fluoride",
+    "Any separate problem addressed at the same visit",
+    "Blood pressure when taken",
+    "Edition date of each vaccine information sheet, and who gave the vaccines"
+   ],
+   "basis": "AAP Bright Futures 4th edition and periodicity schedule; CDC child vaccine schedule; NCHS Data Brief 248; UK Healthy Child Programme; WHO growth standards"
+  },
+  {
+   "id": "pediatrics.sick_visit",
+   "name": "Pediatric sick visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A child is seen in the office for a new short illness or injury such as fever, cough, ear pain, sore throat, rash or vomiting.",
+   "sections": [
+    {
+     "title": "Chief complaint",
+     "as": "text",
+     "holds": "The main symptom and how long it has lasted."
+    },
+    {
+     "title": "Source of history",
+     "as": "text",
+     "holds": "Who came with the child and who gave the history."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "Onset, course, fever, fluids, urine, activity, treatment tried, and contact with sick people."
+    },
+    {
+     "title": "Relevant past history",
+     "as": "text",
+     "holds": "Conditions, birth history, earlier episodes and vaccine status that bear on this illness."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with the dose as dictated and what it is for."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, present or denied, as dictated."
+    },
+    {
+     "title": "Vital signs and weight",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Weight, temperature, pulse, breathing rate, oxygen level and blood pressure as taken."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "General appearance, hydration, and findings by body system, with the side."
+    },
+    {
+     "title": "Tests done in the office",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Rapid tests, urine tests and others done today."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Each diagnosis with its reasoning and treatment, including supportive care."
+    },
+    {
+     "title": "Medicines prescribed",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "How long"
+     ],
+     "holds": "Each new medicine as dictated."
+    },
+    {
+     "title": "Return precautions and follow-up",
+     "as": "text",
+     "holds": "Warning signs explained to the family, when to come back, and return to school or child care."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Today's weight, for dosing",
+    "Which side (ear, eye, limb)",
+    "Hydration and urine output",
+    "Vaccine status",
+    "Reason for an antibiotic, or for watching without one",
+    "Length of treatment",
+    "Return precautions given"
+   ],
+   "basis": "NAMCS pediatric fact sheets; AAP acute otitis media and other illness guidelines; CMS evaluation and management guidance; NICE feverish child guideline (UK)"
+  },
+  {
+   "id": "pediatrics.follow_up_visit",
+   "name": "Pediatric follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A known child returns to recheck an illness or manage a long-term condition such as asthma, eczema or constipation; not ADHD and not a checkup.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "The condition being followed."
+    },
+    {
+     "title": "Source of history",
+     "as": "text",
+     "holds": "Who came with the child and who gave the history."
+    },
+    {
+     "title": "Interval history",
+     "as": "text",
+     "holds": "Symptoms and control since the last visit, flares, urgent care, missed school, side effects and how treatment is taken."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Change today"
+     ],
+     "holds": "Each current medicine, and whether it was continued, started, stopped or changed today."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Growth and vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Weight, length or height, head size, body mass index, blood pressure and other vital signs, with percentiles when stated."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Results and control scores",
+     "as": "table",
+     "columns": [
+      "Test or tool",
+      "Result",
+      "Date"
+     ],
+     "holds": "Laboratory tests, lung function, and symptom scores with the tool named."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: control or status, reasoning and changes."
+    },
+    {
+     "title": "Education and school needs",
+     "as": "text",
+     "holds": "Technique or care taught, written plans given, and school forms or support."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and when to call sooner."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "How well the condition is controlled",
+    "Emergency visits, hospital stays and steroid courses since the last visit",
+    "Missed doses and technique",
+    "Growth since the last visit",
+    "School days missed",
+    "The written plan given"
+   ],
+   "basis": "NAMCS pediatric fact sheets (progress visit); NHLBI/EPR asthma guidance and GINA (international); CMS evaluation and management guidance"
+  },
+  {
+   "id": "pediatrics.newborn_admission_exam",
+   "name": "Newborn admission history and examination",
+   "kind": "visit",
+   "coded": true,
+   "when": "First hospital evaluation of a baby after birth: mother's pregnancy and labs, delivery, resuscitation and the full newborn examination.",
+   "sections": [
+    {
+     "title": "Birth details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Date and time of birth, gestational age, type of delivery, membrane rupture time, and birth order when a multiple."
+    },
+    {
+     "title": "Mother and pregnancy",
+     "as": "text",
+     "holds": "Mother's age, pregnancy history, care, illness, medicines and substance exposure."
+    },
+    {
+     "title": "Maternal laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result"
+     ],
+     "holds": "Blood type, group B streptococcus, hepatitis B, HIV, syphilis and others reported."
+    },
+    {
+     "title": "Labor and delivery",
+     "as": "text",
+     "holds": "Course of labor, fever, antibiotics given, fluid, complications and resuscitation."
+    },
+    {
+     "title": "Apgar scores",
+     "as": "table",
+     "columns": [
+      "Minute",
+      "Score"
+     ],
+     "holds": "Each score with the minute it was given."
+    },
+    {
+     "title": "Family and social history",
+     "as": "text",
+     "holds": "Inherited illness, siblings' newborn problems and the home."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Birth weight, length and head size."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Value"
+     ],
+     "holds": "Vital signs since birth with units."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings from head to toe, including eyes, palate, heart, pulses, abdomen, genitalia, hips, spine, skin and tone."
+    },
+    {
+     "title": "Feeding, urine and stool",
+     "as": "text",
+     "holds": "Feeding method and how it is going, first urine and stool."
+    },
+    {
+     "title": "Newborn results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Result",
+      "Age or time"
+     ],
+     "holds": "Baby's blood type, glucose, bilirubin and others."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Maturity and size for age, then each risk or problem with its plan."
+    },
+    {
+     "title": "Preventive care",
+     "as": "text",
+     "holds": "Vitamin K, eye medicine, vaccines or antibody given or declined, and screening planned."
+    }
+   ],
+   "ask": [
+    "Gestational age",
+    "Mother's group B streptococcus result and antibiotic timing",
+    "Mother's hepatitis B, HIV and syphilis results",
+    "Red reflex and hip examination",
+    "First urine and stool",
+    "Vitamin K, eye medicine and hepatitis B protection given or declined",
+    "Risk factors for jaundice"
+   ],
+   "basis": "AAP/ACOG perinatal care guidance; HCUP brief 299 (newborns lead child stays); NHS newborn and infant physical examination programme (UK)"
+  },
+  {
+   "id": "pediatrics.newborn_discharge_summary",
+   "name": "Newborn discharge summary",
+   "kind": "visit",
+   "coded": true,
+   "when": "A baby is leaving the hospital after birth; summarizes the birth, stay, discharge weight, bilirubin, screening results and first checkup.",
+   "sections": [
+    {
+     "title": "Stay details",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Detail"
+     ],
+     "holds": "Birth date and time, discharge date, age at discharge, gestational age and type of delivery."
+    },
+    {
+     "title": "Birth and maternal summary",
+     "as": "text",
+     "holds": "Pregnancy, maternal test results and delivery facts the next doctor needs."
+    },
+    {
+     "title": "Hospital course",
+     "as": "text",
+     "holds": "How the baby did, by problem if there were any, including treatment given."
+    },
+    {
+     "title": "Weight",
+     "as": "table",
+     "columns": [
+      "Date or age",
+      "Weight",
+      "Change from birth"
+     ],
+     "holds": "Birth and discharge weight and any between."
+    },
+    {
+     "title": "Bilirubin",
+     "as": "table",
+     "columns": [
+      "Age",
+      "Method",
+      "Level",
+      "Action"
+     ],
+     "holds": "Each bilirubin with the baby's age and what was done."
+    },
+    {
+     "title": "Feeding, urine and stool",
+     "as": "text",
+     "holds": "Method, how feeding is going and output before discharge."
+    },
+    {
+     "title": "Newborn screening",
+     "as": "table",
+     "columns": [
+      "Screen",
+      "Date",
+      "Result"
+     ],
+     "holds": "Blood spot, hearing by ear, and heart oxygen screening, with any repeat needed."
+    },
+    {
+     "title": "Vaccines and preventive medicines",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Date",
+      "Given or declined"
+     ],
+     "holds": "Hepatitis B, vitamin K, eye medicine, and antibody protection when used."
+    },
+    {
+     "title": "Procedures",
+     "as": "list",
+     "holds": "Each procedure with its date, such as circumcision."
+    },
+    {
+     "title": "Discharge examination",
+     "as": "text",
+     "holds": "Findings on the day of discharge."
+    },
+    {
+     "title": "Discharge diagnoses",
+     "as": "list",
+     "holds": "Newborn status and each problem."
+    },
+    {
+     "title": "Follow-up",
+     "as": "table",
+     "columns": [
+      "With",
+      "When",
+      "Purpose"
+     ],
+     "holds": "First checkup, weight or bilirubin checks, and referrals."
+    },
+    {
+     "title": "Results pending",
+     "as": "list",
+     "holds": "Tests not final at discharge and who will follow them."
+    },
+    {
+     "title": "Instructions to family",
+     "as": "text",
+     "holds": "Feeding, safe sleep, car seat, jaundice and other warning signs taught."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Time spent on discharge, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Discharge weight and change from birth",
+    "Last bilirubin with the age in hours",
+    "Hearing screen result for each ear",
+    "Heart oxygen screen result",
+    "Date of the blood spot screen",
+    "Hepatitis B vaccine given or declined",
+    "Date of the first checkup",
+    "Time spent on discharge"
+   ],
+   "basis": "AAP healthy term newborn stay and 2022 bilirubin guidance; HCUP brief 299; state newborn screening checklists; NHS newborn examination programme and PRSB (UK)"
+  },
+  {
+   "id": "pediatrics.adhd_visit",
+   "name": "ADHD evaluation and follow-up visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "The visit is about attention, hyperactivity or school behavior: rating scales, diagnosis, or checking and adjusting ADHD medicine.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "First evaluation or follow-up, and who raised the concern."
+    },
+    {
+     "title": "Source of history",
+     "as": "text",
+     "holds": "Who came with the child and who gave the history."
+    },
+    {
+     "title": "History",
+     "as": "text",
+     "holds": "Core symptoms, when they began, the settings affected, and change since the last visit."
+    },
+    {
+     "title": "School and home function",
+     "as": "text",
+     "holds": "Grades, behavior, friendships, homework, and school support in place."
+    },
+    {
+     "title": "Rating scales",
+     "as": "table",
+     "columns": [
+      "Scale",
+      "Completed by",
+      "Date",
+      "Result"
+     ],
+     "holds": "Each parent, teacher or self report scale with its score when stated."
+    },
+    {
+     "title": "Other conditions screened",
+     "as": "text",
+     "holds": "Mood, anxiety, learning, sleep, tics, substance use and safety."
+    },
+    {
+     "title": "Medical and family history",
+     "as": "text",
+     "holds": "Heart history in the child and family, mental health history, and other relevant illness."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Time given",
+      "Benefit",
+      "Side effects",
+      "Change today"
+     ],
+     "holds": "Current and tried ADHD medicines, and what was decided."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Growth and vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Weight, length or height, head size, body mass index, blood pressure and other vital signs, with percentiles when stated."
+    },
+    {
+     "title": "Physical and mental status examination",
+     "as": "text",
+     "holds": "Findings, including heart, tics, behavior and mood when examined."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "Diagnosis or status, type as stated, reasoning, medicine, behavior therapy and school steps."
+    },
+    {
+     "title": "Safety and monitoring",
+     "as": "text",
+     "holds": "Prescription monitoring check, safe storage, and side effects to watch for."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return and which forms to bring."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Scales from both home and school",
+    "Symptoms in more than one setting and age at onset",
+    "Height, weight, blood pressure and pulse",
+    "Family and personal heart history",
+    "Appetite, sleep and mood side effects",
+    "Prescription monitoring check",
+    "School plan or accommodations"
+   ],
+   "basis": "AAP 2019 ADHD guideline and process-of-care algorithm; HEDIS ADHD medicine follow-up; NICE NG87 (UK); rank is judgment"
+  },
+  {
+   "id": "pediatrics.new_patient_visit",
+   "name": "New patient pediatric visit",
+   "kind": "visit",
+   "coded": true,
+   "when": "A child is seen for the first time by this practice for a concern or to transfer care; a full history from birth is dictated, not a checkup alone.",
+   "sections": [
+    {
+     "title": "Reason for visit",
+     "as": "text",
+     "holds": "Why the child came and who referred them, if anyone."
+    },
+    {
+     "title": "Source of history",
+     "as": "text",
+     "holds": "Who came with the child and who gave the history."
+    },
+    {
+     "title": "History of present illness",
+     "as": "text",
+     "holds": "The story of the current concern."
+    },
+    {
+     "title": "Birth history",
+     "as": "text",
+     "holds": "Pregnancy, gestational age, delivery, birth weight and newborn problems."
+    },
+    {
+     "title": "Past medical and surgical history",
+     "as": "list",
+     "holds": "Conditions, hospital stays, operations and injuries."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with the dose as dictated and what it is for."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Vaccine history",
+     "as": "text",
+     "holds": "What has been received or is missing, and the record used."
+    },
+    {
+     "title": "Development and school",
+     "as": "text",
+     "holds": "Milestones, grade, progress and services."
+    },
+    {
+     "title": "Family history",
+     "as": "text",
+     "holds": "Illness in parents, siblings and close relatives."
+    },
+    {
+     "title": "Social history",
+     "as": "text",
+     "holds": "Household, custody, child care, smoke exposure and other needs."
+    },
+    {
+     "title": "Review of systems",
+     "as": "text",
+     "holds": "Symptoms asked about, present or denied, as dictated."
+    },
+    {
+     "title": "Growth and vital signs",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value",
+      "Percentile"
+     ],
+     "holds": "Weight, length or height, head size, body mass index, blood pressure and other vital signs, with percentiles when stated."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Findings by body system, only the systems examined."
+    },
+    {
+     "title": "Records and results reviewed",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Date",
+      "Result"
+     ],
+     "holds": "Outside notes and tests seen today."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem: reasoning, treatment, tests and referrals."
+    },
+    {
+     "title": "Follow-up",
+     "as": "text",
+     "holds": "When to return, including the next checkup."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Birth history and gestational age",
+    "Vaccine record and its source",
+    "Who has legal custody or may consent",
+    "Family history of early heart disease or inherited illness",
+    "Earlier doctors and records requested",
+    "Development and school services"
+   ],
+   "basis": "CMS evaluation and management guidance; NAMCS pediatric fact sheets; AAP Bright Futures; RCPCH/PRSB healthy child record standard (UK)"
+  },
+  {
+   "id": "pediatrics.hospital_progress_note",
+   "name": "Pediatric hospital progress note",
+   "kind": "visit",
+   "coded": true,
+   "when": "A child or newborn already in the hospital is seen on daily rounds: events, weight, fluids, examination and plan; not the admission or the discharge.",
+   "sections": [
+    {
+     "title": "Hospital day and reason for stay",
+     "as": "text",
+     "holds": "Age, hospital day and main reason for the stay."
+    },
+    {
+     "title": "Interval events",
+     "as": "text",
+     "holds": "Events since the last note, from the family, child and nurses."
+    },
+    {
+     "title": "Vital signs",
+     "as": "table",
+     "columns": [
+      "Vital sign",
+      "Current",
+      "Range last 24 hours"
+     ],
+     "holds": "Each vital sign with its unit, with oxygen or breathing support."
+    },
+    {
+     "title": "Weight, intake and output",
+     "as": "table",
+     "columns": [
+      "Item",
+      "Amount",
+      "Period"
+     ],
+     "holds": "Weight, fluids and feeds in, urine, stool and other losses, per weight when dictated so."
+    },
+    {
+     "title": "Physical examination",
+     "as": "text",
+     "holds": "Today's findings by body system, only the systems examined."
+    },
+    {
+     "title": "Laboratory results",
+     "as": "table",
+     "columns": [
+      "Test",
+      "Today",
+      "Previous",
+      "Unit"
+     ],
+     "holds": "Each result discussed, beside the earlier value when given."
+    },
+    {
+     "title": "Imaging, cultures and other studies",
+     "as": "text",
+     "holds": "New results and any study the doctor read personally."
+    },
+    {
+     "title": "Current hospital medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Day of therapy"
+     ],
+     "holds": "Active medicines as dictated, including fluids."
+    },
+    {
+     "title": "Assessment and plan",
+     "as": "list",
+     "holds": "One entry per problem or system: status, reasoning and today's plan."
+    },
+    {
+     "title": "Fluids, nutrition and access",
+     "as": "text",
+     "holds": "Diet or feeds, intravenous fluids, lines and tubes."
+    },
+    {
+     "title": "Family communication",
+     "as": "text",
+     "holds": "Who was present or updated and what was decided with them."
+    },
+    {
+     "title": "Disposition",
+     "as": "text",
+     "holds": "What must be reached before going home and the expected date."
+    },
+    {
+     "title": "Time",
+     "as": "text",
+     "holds": "Total time on the date of the visit and what it was spent on, only when the doctor states it."
+    }
+   ],
+   "ask": [
+    "Today's weight",
+    "Urine output",
+    "Oxygen or breathing support",
+    "Why hospital care is still needed",
+    "What must be met before discharge",
+    "Who in the family was updated"
+   ],
+   "basis": "HCUP brief 299; CMS evaluation and management guidance; 42 CFR 482.24; AoMRC/RCPCH hospital record standards (UK); rank is judgment"
+  },
+  {
+   "id": "pediatrics.sports_physical",
+   "name": "Sports preparticipation evaluation",
+   "kind": "visit",
+   "coded": true,
+   "when": "A child or teen is examined for clearance to play a sport or attend camp: heart questions, joint examination and an eligibility decision.",
+   "sections": [
+    {
+     "title": "Sport and level",
+     "as": "text",
+     "holds": "The sports or activity planned and the school year or level."
+    },
+    {
+     "title": "Medical history",
+     "as": "text",
+     "holds": "Conditions, operations, heat illness, and any earlier limit on sports."
+    },
+    {
+     "title": "Heart and family history",
+     "as": "text",
+     "holds": "Fainting, chest pain, breathlessness or palpitations with exercise, and early death or heart disease in the family."
+    },
+    {
+     "title": "Bone, joint and head injury history",
+     "as": "text",
+     "holds": "Earlier injuries, concussions with dates, and present symptoms."
+    },
+    {
+     "title": "Mental health and nutrition",
+     "as": "text",
+     "holds": "Mood screen, eating, weight concerns, supplements and menstrual history when asked."
+    },
+    {
+     "title": "Medications",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "Route",
+      "How often",
+      "Reason"
+     ],
+     "holds": "Each current medicine, with the dose as dictated and what it is for."
+    },
+    {
+     "title": "Allergies",
+     "as": "list",
+     "holds": "Each drug or other allergy with the reaction."
+    },
+    {
+     "title": "Measurements",
+     "as": "table",
+     "columns": [
+      "Measurement",
+      "Value"
+     ],
+     "holds": "Height, weight, blood pressure, pulse, and vision for each eye with or without correction."
+    },
+    {
+     "title": "Medical examination",
+     "as": "text",
+     "holds": "General findings, heart in more than one position, pulses, lungs, abdomen and skin, as examined."
+    },
+    {
+     "title": "Musculoskeletal examination",
+     "as": "table",
+     "columns": [
+      "Area",
+      "Right",
+      "Left"
+     ],
+     "holds": "Neck, back, shoulder, arm, hip, knee, ankle and foot as examined; findings on each side."
+    },
+    {
+     "title": "Eligibility decision",
+     "as": "text",
+     "holds": "Cleared, cleared with conditions or limits, or not cleared until something is done, as the doctor states."
+    },
+    {
+     "title": "Recommendations",
+     "as": "list",
+     "holds": "Further tests, rehabilitation, emergency medicines, and advice given."
+    },
+    {
+     "title": "Forms completed",
+     "as": "text",
+     "holds": "Which forms were signed and to whom they go."
+    }
+   ],
+   "ask": [
+    "Family history of sudden death or heart disease",
+    "Fainting or chest pain with exercise",
+    "Concussion history with dates",
+    "Blood pressure",
+    "Vision for each eye",
+    "The eligibility decision and any limits",
+    "Rescue inhaler or epinephrine carried"
+   ],
+   "basis": "Preparticipation evaluation consensus (AAP, AAFP, ACSM, AMSSM); AHA athlete heart screening elements; IOC periodic health evaluation (international)"
+  },
+  {
+   "id": "pediatrics.asthma_action_plan",
+   "name": "Asthma action plan",
+   "kind": "schedule",
+   "coded": false,
+   "when": "A written plan for the family or school: daily asthma medicines and what to give when symptoms start or become an emergency.",
+   "sections": [
+    {
+     "title": "Child and plan date",
+     "as": "text",
+     "holds": "Who the plan is for, its date, and when it will be reviewed."
+    },
+    {
+     "title": "Asthma severity and best peak flow",
+     "as": "text",
+     "holds": "Severity or control as the doctor states it, and personal best peak flow when used."
+    },
+    {
+     "title": "Triggers",
+     "as": "list",
+     "holds": "Each known trigger and how to avoid it."
+    },
+    {
+     "title": "Daily control medicines",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "How to take",
+      "How often"
+     ],
+     "holds": "What to take every day when well, including any spacer."
+    },
+    {
+     "title": "Before exercise",
+     "as": "table",
+     "columns": [
+      "Medication",
+      "Dose",
+      "When"
+     ],
+     "holds": "What to take before activity, when prescribed."
+    },
+    {
+     "title": "Action by zone",
+     "as": "table",
+     "columns": [
+      "Zone",
+      "Signs",
+      "Medication",
+      "Dose",
+      "How often",
+      "Next step"
+     ],
+     "holds": "What the family sees and does when well, when worsening and in an emergency."
+    },
+    {
+     "title": "Emergency instructions",
+     "as": "text",
+     "holds": "When to call the doctor and when to call emergency services."
+    },
+    {
+     "title": "School instructions",
+     "as": "text",
+     "holds": "Whether the child may carry and use the inhaler alone, and permission for school staff."
+    },
+    {
+     "title": "Contacts",
+     "as": "table",
+     "columns": [
+      "Who",
+      "Phone"
+     ],
+     "holds": "Doctor, parent and other emergency contacts."
+    }
+   ],
+   "ask": [
+    "Dose and number of puffs for each step",
+    "Spacer or mask",
+    "Personal best peak flow, if used",
+    "Permission to carry the inhaler at school",
+    "Who to call and at what number",
+    "The date to review the plan"
+   ],
+   "basis": "NHLBI/EPR asthma guidance; CDC action plan data; GINA written action plan guidance (international); rank is judgment"
+  }
+ ]
+}

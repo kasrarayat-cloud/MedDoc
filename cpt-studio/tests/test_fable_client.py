@@ -310,10 +310,8 @@ class AccountCodeTests(SimpleTestCase):
             with self.subTest(status=status, error_type=error_type, code=code):
                 self.assertEqual(client.count_hold_reason(status, error_type, code), reason)
 
-    def test_dictations_note_writer_keeps_release_4_5s_reading_of_the_spend_cap(self):
-        # Dictation's note sends share status_outcome (dictation/note/request.py) and are not in this release (R46-7):
-        # read without spend_cap, the spend cap's 429 is a rate limit, BUSY, as in release 4.5; the coder's own sends
-        # read it (LiveCoder.send passes spend_cap, held above as a quota hold)
+    def test_the_spend_cap_is_read_where_asked_and_every_other_reading_is_the_same(self):
+        # LiveCoder.send, which sends for the coder and for Dictation's agents (dictation.agents.steps), asks for it
         capped = spend_capped()
         self.assertEqual((client.status_outcome(capped).failure_kind, client.status_outcome(capped).hold), (BUSY, ''))
         self.assertEqual((client.status_outcome(capped, spend_cap=True).failure_kind,
