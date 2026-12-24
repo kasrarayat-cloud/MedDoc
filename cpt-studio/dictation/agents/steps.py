@@ -13,9 +13,10 @@ audit row, sent once, settled once.
 
 A step that gets no answer never loses what there is: without HEAR's the doctor chooses the kind; without WRITE's the
 dictation fails with its reason and can be tried again, or keeps the note it had; without CHECK's or FIX's the note is
-shown as it stands with what was found before, and says that it was not checked. An answer whose shape cannot be read,
-and a vendor too busy to answer, are tried once more by a second job (params `again`: why, which the agent is told);
-nothing else is ever sent again by itself.
+shown as it stands with what was found before, and says that it was not checked or not changed. What stopped the step is
+the dictation's `failure_kind` until the doctor's next act. An answer whose shape cannot be read, and a vendor too busy to
+answer, are tried once more by a second job (params `again`: why, which the agent is told); nothing else is ever sent
+again by itself.
 
 A doubt CHECK raised that only the doctor can settle ("unclear") goes with the note into its next draft until it is
 answered, and what the doctor decided is told to every later check and correction.
@@ -126,19 +127,18 @@ def _move(locked, state, failure_kind=''):
 
 
 def _without_answer(locked, job, kind):
-    """Where a dictation goes when ``job`` gave no answer (the module)."""
+    """Where a dictation goes when ``job`` gave no answer (the module); ``kind`` says why."""
     draft = compose.live_draft(locked)
     if draft is not None and job.kind != Job.PICK_TYPE:
         if job.kind == Job.WRITE_NOTE:  # the note it had stays, as the document it is
             locked.template_id, locked.template_version = draft.template_id, draft.template_version
             locked.template_sha256 = draft.template_sha256
             locked.save(update_fields=['template_id', 'template_version', 'template_sha256'])
-            return _move(locked, Dictation.REVIEW, kind)
-        if job.kind == Job.CHECK_NOTE:
+        elif job.kind == Job.CHECK_NOTE:
             current = compose.read(locked, draft)
             NoteEdit.objects.create(draft=draft, op={'op': 'check', 'state': 'failed', 'findings': current.waiting(),
                                                      'decided': current.decided})
-        return _move(locked, Dictation.REVIEW)
+        return _move(locked, Dictation.REVIEW, kind)
     if job.kind == Job.PICK_TYPE and kind != UNKNOWN:
         return _move(locked, Dictation.CHOOSING)
     return _move(locked, Dictation.FAILED, kind)

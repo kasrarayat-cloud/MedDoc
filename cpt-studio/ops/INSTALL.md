@@ -862,7 +862,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   one any of whose grants was ever revoked is refused unless the run passes
   `--regrant <name>` and the declaration approves it with the line
   `Approved: --regrant <name>` - as in **operators** - and the command is then
-  told `--regrant`), `issue-enrolment` and
+  told `--regrant`), `legal-hold` (**The legal hold**), `issue-enrolment` and
   `reset-second-factor` (`--username --reason-file --by`; each issues a new
   setup code, kept as **operators** keeps one), `require-password-change`
   (`--username` or `--all-human-accounts`, which the command is given as its
@@ -1004,7 +1004,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-12-24`), which the server pins (specification 3.6), so that
+  customer-2026-12-25`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1589,9 +1589,7 @@ same-revision `app` (lane S0's contract, S0-1, names `enforce` as the mode billi
   sends disabled while every switched-on practice still admits its doctors, and
   verify stays green - so it is refused, asked after `--billing`. Every re-run of
   `app` this file prescribes gives the modes the serving pair runs, with their
-  references: its last `app` receipt's `dictation_modes` - except the migrating
-  `app` of a restore from an older backup, which gives `disabled` to both, as it
-  gives `--coding-mode disabled` (**Restoring the database**).
+  references: its last `app` receipt's `dictation_modes`.
 - **Every other container runs billing `off`**: every one-shot of the app image
   (the migrate, the dispose step, `manage`, every in-image script). The two
   exceptions: `manage billing-grant` (below), whose one-shot is given the
@@ -2527,6 +2525,28 @@ from the server, by design. When the site itself is down, the existing
 `switch-back` returns the previous pair (**Switching back**); on the new
 server, a restore from backup.
 
+## The legal hold
+
+`--command legal-hold --hold on|off --workspace-id <id> --reason-file <file>
+--by <person>` sets or releases a practice's legal hold (`manage legal_hold`,
+`studio/legal_hold.py`), when counsel, a court or the practice itself says that
+its records must be kept. While it stands nothing of the practice is deleted:
+no recording and no unsigned dictation goes at its window, no doctor can
+discard one, the speech vendor's copies are not asked away, a file that no row
+names stays, `dispose` refuses its plan and its execution, and a replay of the
+ledger leaves its entries. The practice works on as before; its doctors read
+"Kept for now" where a deletion date stood, and its page on the console says it is held. Once it is
+released, what came due meanwhile goes at the next sweep. Every act is an
+append-only row with the person's name and the reason's sha256; the console's
+sign-in attempts and the throttle's counts, which are no practice's records,
+are deleted at their windows as always. A release without
+`studio/legal_hold.py` reads no hold and would delete what one keeps: `--hold
+on` is refused while such a pair serves, and while a practice is held so is
+every way back to one (**switch-back**, **rollback-app**): fix forward. A
+backup knows only the holds of its day: after a restore, before the pair is
+started, run again every act of this command since that backup (**Restoring
+the database**).
+
 ## Disposal, returns and the ledger (release 1, D1, D2)
 
 `dispose` and `export-workspace` are the application's commands (Lane 4 of
@@ -2575,18 +2595,21 @@ release 1), run only through `--phase manage`, never over HTTP:
   nothing (the database keeps every row the ledger is printed from); see
   **Known limits**;
 - `--dispose-step replay-ledger --ledger-file <file>` is,
-  on its own, a dry run that changes nothing (the receipt's `mode` says `dry
-  run`, and its summary never says done); with `--execute --approved-by
+  on its own, a dry run that changes nothing but the migrations it applies
+  first to a restored database (the receipt's `mode` says `dry run`, its
+  summary names them, and it never says done); with `--execute --approved-by
   <another person>` it re-applies the ledger after a database restore, so
   destroyed data stays destroyed - two different named people, as for a
   disposal (D14). A replay with `--execute` that ends with an entry needing a
-  person's decision - one whose commit's outcome was unknown, while nothing
-  else failed: the command exits 3 - is recorded so: the receipt's `mode` says
+  person's decision - one whose commit's outcome was unknown, or one of a
+  practice under a legal hold, while nothing else failed: the command exits 3 -
+  is recorded so: the receipt's `mode` says
   `needs a person's decision`, with the command's ids-only output, never done
   and never undone. Any other non-zero exit is a failure, its ids-only output
-  in the receipt too. The decision is made by
+  in the receipt too. Of an unknown outcome the decision is made by
   planning that scope again (`--dispose-step plan` for its workspace or
-  encounter) and executing that plan with two people. The ledger, like every
+  encounter) and executing that plan with two people; a held practice's
+  entry waits for a replay after the hold's release. The ledger, like every
   destruction certificate, holds ids, counts, digests, storage names (random
   ids) and the names of the two people, never a document's text or title, and
   a reason only as `sha256:` with the sha256 of its text as the DisposalEvent
@@ -2644,7 +2667,7 @@ it requires). It runs
 as the application's user with the files volume, the declaration passed as
 `--authorization-ref <declaration>@<commit>`. `--command export-workspace
 --workspace-id <id> --reason-file <file> --by <person>` writes one practice's
-documents and manifests into a new folder of its own: the installer makes
+documents, signed dictations and manifests into a new folder of its own: the installer makes
 `/var/lib/cpt-studio-exports/<id>-<UTC>/` for the application's user, mounts it
 at `/run/cpt-export`, and the command makes `--out /run/cpt-export/<id>-<UTC>`
 inside it (Lane 4's command refuses a folder that exists; the files volume is
@@ -2661,41 +2684,52 @@ disposal, replay the ledger before the site serves again: a dry run
 same with `--execute --approved-by <another person>`. The command refuses the
 replay while the worker runs or stopped less than two minutes ago - it reads
 the worker's last beat in the database, since a restored copy's queued coding
-would send documents the ledger destroyed - and, as every manage act, it needs
-this revision's migrations applied (`manage migrate --check`). One sequence
+would send documents the ledger destroyed. Every manage act needs this
+revision's migrations applied (`manage migrate --check`): on a dump from before
+them (the one taken before an install), `legal-hold` and the replay apply them
+themselves, while no pair runs - `app` would start one with them. One sequence
 serves both kinds of host (refutation round 3, installer-0):
 
 1. Stop the pair, never remove it, before the restore, so nothing runs on the
    restored copy: as root, first `docker stop cpt-studio-worker`, then
    `docker stop cpt-studio-web` - each waits its own stop timeout, the one the
    installer starts the container with (**What gets installed**; the worker
-   finishes the stage it is in and claims nothing new). A fresh server has no
-   pair (neither `cpt-studio-web` nor `cpt-studio-worker`) and nothing to
-   stop.
+   finishes the stage it is in and claims nothing new). After an install or a
+   switch-back that stopped half way, stop what it left running too:
+   `cpt-studio-web-next`, `cpt-studio-web-previous` and
+   `cpt-studio-worker-previous`. A fresh server has no pair (neither
+   `cpt-studio-web` nor `cpt-studio-worker`) and nothing to stop.
 2. Restore the database, and the files volume from the same backup.
 3. Wait two minutes after the worker stopped (on a fresh server, after the
    backup was taken): the restored database holds the worker's last beat.
-4. Replay: the dry run, then `--execute`. A stopped pair is read as above (its
-   revision must have disposal); with no pair at all the replay runs too,
-   since nothing serves.
+4. Set or release again, in their order, the legal holds of the time since the
+   backup (**The legal hold**; their declarations and the `manage-*` receipts
+   name them): the worker's first sweep would delete what a lost hold kept.
+   Then replay: the dry run, then `--execute`. It refuses while one of those
+   three containers exists: remove them by hand first (their data is in the
+   database and the files volume), and leave `app` for step 5, for it starts a
+   worker. If that leaves a `cpt-studio-worker` and no `cpt-studio-web`, remove
+   it too: alone it does not say what serves next, and both acts refuse. A
+   stopped pair is read as above (its revision must have disposal);
+   with no pair at all the replay runs too, since nothing serves. An entry of a
+   practice under a legal hold is left, the others are carried out, and the step
+   ends with exit 3 ("needs a person's decision"): what the restore brought
+   back of that practice stays, and its members see it, until the hold is
+   released and the ledger is replayed again.
 5. Start a pair. On the serving host rerun `app` with the `--coding-mode` (and
    `--authorization-ref`), the `--billing` and (release 4.2) the `--speech-mode` and `--note-mode` (and
    their references) it was installed with - its last `app` receipt's `dictation_modes` - with its web stopped, `app`
    replaces the pair on the port the vhost names - or start the stopped pair
-   as root: `docker start cpt-studio-web cpt-studio-worker`. On a fresh
+   as root: `docker start cpt-studio-web cpt-studio-worker`, but only if step 4
+   had no container to remove (else the vhost may name another port) and the
+   database has this revision's migrations: on a dump from before them on which
+   step 4 had nothing to run, only `app` applies them. On a fresh
    server, `app`, and only then `http-vhost`, `cert` and `ingress`, in that
    order: `ingress` writes the HTTPS stage, which opens the site (the HTTP
    stage only redirects). `https-vhost` republishes a stage that is already
    live and refuses on a fresh server (refutation round 4, installer-2).
 
-A backup from before this revision's migrations (the dump taken before an
-install) is replayed onto only once it is migrated, and only `app` migrates:
-`migrate --check` refuses the replay until then. Run that `app` with
-`--coding-mode disabled`, `--speech-mode disabled` and `--note-mode disabled`, so its worker sends nothing
-(Dictation's worker claims queued dictation work by itself; release 4.2) (and the `--billing` the site runs), then stop the pair at
-once as in step 1 and go on from step 3; on the serving host its web serves
-the restored copy in between (**Known limits**). The ledger's MAC is keyed by the
-application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
+The ledger's MAC is keyed by the application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore
 must keep the same secret key: with another key the ledger cannot be verified,
 and destroyed data could come back.
 
@@ -3038,12 +3072,6 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   the new server's). Acceptable only because the service is
   synthetic-only; real data would need an encrypted volume first.
 - The database has no scheduled backup in this release.
-- A restore from a backup older than this revision's migrations is migrated
-  only by `app`, which starts the pair: on the serving host its web serves the
-  restored copy - the documents the ledger destroyed among them - from that
-  `app` until the pair is stopped for the replay (with `--coding-mode
-  disabled`, and from release 4.2 `--speech-mode disabled --note-mode disabled`, nothing is sent), while on a fresh server nothing is served before
-  `ingress` (**Restoring the database**).
 - A refusal that quotes the re-grant approval line (`Approved: --regrant
   <name>`) inside a fence or a quote the installer's reader does not take for
   one - a fence of another length or character, a quote's lazy continuation,

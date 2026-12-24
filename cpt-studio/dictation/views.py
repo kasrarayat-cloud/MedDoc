@@ -36,7 +36,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 
 from studio import api as house_api
-from studio import audit, console, file_crypto, read_audit, request_meta
+from studio import audit, console, file_crypto, legal_hold, read_audit, request_meta
 from studio import customer as house_customer
 from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
@@ -109,6 +109,7 @@ SENTENCES = {
     'discard_while_sending': 'Transcribing. You can discard it when this ends.',
     'discard_while_writing': 'Writing the document. You can discard it when this ends.',
     'discard_while_picking': 'The kind of document is being heard from what you said. You can discard it when this ends.',
+    'discard_on_hold': 'Your practice must keep all its records for now, so nothing can be discarded.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
     'transcribe_again_not_now': 'This recording cannot be transcribed again now.',
@@ -421,10 +422,10 @@ def _type(dictation) -> dict:
             'name': compose.kind_of(dictation).name if dictation.template_id else ''}
 
 
-def _list_row(dictation) -> dict:
+def _list_row(dictation, held) -> dict:
     return {'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
             'template': _type(dictation),
-            'times': reads.times(dictation)}
+            'times': reads.times(dictation, held=held)}
 
 
 @read_audit.phi_read(read_audit.DICTATION_LIST)
@@ -444,10 +445,12 @@ def dictations(request):
     more = more or len(signed) > room
     shown = unsigned + signed[:room]
     try:
-        rows = [_list_row(item) for item in shown]
+        held = legal_hold.is_held(membership.workspace_id)
+        rows = [_list_row(item, held) for item in shown]
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
-    answer = {'dictations': rows, 'more': more, 'print_name': print_name_payload(membership, request.user)}
+    answer = {'dictations': rows, 'more': more, 'held': held,
+              'print_name': print_name_payload(membership, request.user)}
     ids = [row['id'] for row in rows]
     if not reads.list_seen_recently(request, membership.workspace_id, ids):
         _recorded(request, reads.LIST, membership.workspace_id, {'dictations': ids}, count=len(ids),
@@ -484,7 +487,8 @@ def _detail_payload(request, dictation) -> dict:
     """Everything the detail read answers (the contract's "detail"); printzone.ZoneUnavailable while the zone cannot
     load, raised before anything is recorded."""
     membership = request.dictation_membership
-    times = reads.times(dictation)
+    held = legal_hold.is_held(dictation.workspace_id)
+    times = reads.times(dictation, held=held)
     segments = [{'index': row['index'], 'size': row['size']}
                 for row in AudioSegment.objects.filter(dictation=dictation).order_by('index').values('index', 'size')]
     audio = None
@@ -506,7 +510,7 @@ def _detail_payload(request, dictation) -> dict:
         'template': _type(dictation),
         'choose_mode': dictation.choose_mode,
         'typed_as_started': {name: str((dictation.typed or {}).get(name, '')) for name in TYPED_FIELDS},
-        'times': times, 'segments': segments, 'audio': audio,
+        'times': times, 'held': held, 'segments': segments, 'audio': audio,
         # machine_sha256 (DICT-R-10, laneINT2/WALK-REPAIR.md): the machine transcript's digest again, under the key the
         # confirmation sends it back by, so the page's source never carries the bare word its hygiene scan refuses
         # (DS-32: the shared denylist's pattern on the page bundle)
@@ -982,18 +986,15 @@ def choose_type(request, dictation_id):
 # --- Discard (V1-D-22) ------------------------------------------------------------------------------------------------
 
 def discard(request, dictation_id):
-    """POST /api/dictations/<id>/discard (the contract's "discard"): under the dictation's lock, refused while a
-    transcription run of it is reserved or sending (V1-D-22: no deletion meets a send in flight) and for a signed note;
-    else removed at once by dictation.sweeps.discard (lane F2), in the same transaction."""
+    """POST /api/dictations/<id>/discard (the contract's "discard"): under the dictation's lock, refused for a signed
+    note; else dictation.sweeps.discard (lane F2) removes it at once, in the same transaction, or refuses: under a legal
+    hold, or while a run of it is reserved or sending (V1-D-22: no deletion meets a send in flight)."""
     membership = request.dictation_membership
     dictation = reads.scoped(request, dictation_id, kind=reads.DETAIL, route='discard')
     with transaction.atomic():
         locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
         if locked.signed_at is not None or locked.state == Dictation.SIGNED:
             _refuse(409, 'signed_not_discarded')
-        if DictationRun.objects.filter(dictation=locked, purpose=DictationRun.TRANSCRIBE,
-                                       state__in=(DictationRun.RESERVED, DictationRun.SENDING)).exists():
-            _refuse(409, 'discard_while_sending')
         try:
             gone = sweeps.discard(locked, request.user)
         except sweeps.DiscardRefused as refused:
@@ -1001,7 +1002,8 @@ def discard(request, dictation_id):
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
             _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
-                          sweeps.PICKING: 'discard_while_picking'}.get(refused.reason, 'discard_while_sending'))
+                          sweeps.PICKING: 'discard_while_picking',
+                          sweeps.LEGAL_HOLD: 'discard_on_hold'}.get(refused.reason, 'discard_while_sending'))
         # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what its sends cost
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk),
                      sends=gone['sends'])
@@ -1070,7 +1072,7 @@ def _signed_file(request, dictation_id, fmt):
     return dictation, row, data
 
 
-def _download(row, data):
+def download(row, data):
     response = HttpResponse(data, content_type=FILE_TYPES[row.fmt])
     fallback = f'note.{row.fmt}'
     response['Content-Disposition'] = f'attachment; filename="{house_customer.safe_name(row.download_name, fallback)}"'
@@ -1082,7 +1084,7 @@ def file_pdf(request, dictation_id):
     """GET /api/dictations/<id>/files/pdf: the PDF stored at signing, recorded as dictation.file before any byte."""
     dictation, row, data = _signed_file(request, dictation_id, NoteFile.PDF)
     _recorded(request, reads.FILE, dictation.workspace_id, reads.dictation_filters(dictation.pk, format=NoteFile.PDF))
-    return _download(row, data)
+    return download(row, data)
 
 
 @read_audit.phi_read(read_audit.DICTATION_FILE)
@@ -1090,7 +1092,7 @@ def file_docx(request, dictation_id):
     """GET /api/dictations/<id>/files/docx: the Word file stored at signing, recorded as dictation.file first."""
     dictation, row, data = _signed_file(request, dictation_id, NoteFile.DOCX)
     _recorded(request, reads.FILE, dictation.workspace_id, reads.dictation_filters(dictation.pk, format=NoteFile.DOCX))
-    return _download(row, data)
+    return download(row, data)
 
 
 # --- the name to print (V1-D-3) ---------------------------------------------------------------------------------------

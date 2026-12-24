@@ -1192,14 +1192,16 @@ class TheAgentsStepsInTheLoopTests(WorkerCase):
 
     def test_what_a_dead_workers_step_leaves(self):
         """A run that was sending may have reached the vendor: it waits for an operator and is never made again. Where a
-        note stands already it is shown, not checked; without a hearing the doctor chooses."""
+        note stands already it is shown, not checked, and why is kept for the page; without a hearing the doctor chooses."""
         expected = {
             (Job.PICK_TYPE, True): (dm.Dictation.FAILED, jobs.UNKNOWN_KIND),
             (Job.PICK_TYPE, False): (dm.Dictation.CHOOSING, ''),
             (Job.WRITE_NOTE, True): (dm.Dictation.FAILED, jobs.UNKNOWN_KIND),
             (Job.WRITE_NOTE, False): (dm.Dictation.FAILED, jobs.FAILED_KIND),
-            (Job.CHECK_NOTE, True): (dm.Dictation.REVIEW, ''), (Job.CHECK_NOTE, False): (dm.Dictation.REVIEW, ''),
-            (Job.FIX_NOTE, True): (dm.Dictation.REVIEW, ''), (Job.FIX_NOTE, False): (dm.Dictation.REVIEW, '')}
+            (Job.CHECK_NOTE, True): (dm.Dictation.REVIEW, jobs.UNKNOWN_KIND),
+            (Job.CHECK_NOTE, False): (dm.Dictation.REVIEW, jobs.FAILED_KIND),
+            (Job.FIX_NOTE, True): (dm.Dictation.REVIEW, jobs.UNKNOWN_KIND),
+            (Job.FIX_NOTE, False): (dm.Dictation.REVIEW, jobs.FAILED_KIND)}
         for (kind, sending), state in expected.items():
             with self.subTest(step=kind, sending=sending):
                 dictation, job, run = self.died(kind, sending)

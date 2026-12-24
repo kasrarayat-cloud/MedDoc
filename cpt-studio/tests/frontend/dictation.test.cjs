@@ -248,7 +248,7 @@ Object.assign(D.env, {
 function reset() {
   Object.assign(D.idle, { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null,
     timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null });
-  Object.assign(D.page, { shell: SHELL, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
+  Object.assign(D.page, { shell: { ...SHELL }, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
     leaving: false, outdated: false, poll: 0, startKey: '', starting: null, editingName: false,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
     late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0,
@@ -1690,6 +1690,35 @@ test('PAGE-5: a Discard made before the start answered discards the dictation th
   }
 });
 
+test('a Discard made before the start answered and refused then says that the recording was not kept', async () => {
+  const refusal = 'Your practice must keep all its records for now, so nothing can be discarded.';
+  for (const [status, said] of [[409, `${refusal} ${D.DISCARD_LOST_TEXT}`], [404, '']]) {  // gone already: nothing is lost
+    reset();
+    respond = (url, init) => {
+      if (url === '/api/dictations' && init.method === 'POST') return { hold: true };
+      if (url.endsWith('/discard')) return { status, body: { error: refusal } };
+      return { status: 200, body: url === '/api/dictations' ? { dictations: [] } : {} };
+    };
+    const screen = formDocument('ZZPATIENTZZ Held');
+    doc = screen.doc;
+    hash.value = '#new';
+    await D.route();
+    await chooseAndTick(screen.els);
+    await heldTake(FakeNode.made[0], 1.5);
+    click({ action: 'discard' });
+    await settle(12);
+    if (screen.els['#discardDialog'].open) {
+      click({ action: 'discard-go' });
+      await settle(12);
+    }
+    held.shift().release({ status: 201, body: { id: DICTATION_ID, state: 'recording' } });
+    await settle(30);
+    assert.equal(requests.filter(request => request.url === `/api/dictations/${DICTATION_ID}/discard`).length, 1, `${status}`);
+    assert.equal(D.page.notice || '', said, `${status}`);
+    D.endAll('test');
+  }
+});
+
 test('PAGE-8: Discard asks first; only the dialog\'s own Discard deletes, and Keep it sends nothing', async () => {
   reset();
   const detail = signable();
@@ -1781,8 +1810,8 @@ test('PAGE-7, FAIL-5: a failed dictation says why in its kind\'s own words and o
   const note = kind => failed(kind, { text: 'w' });
   assert.match(note('ceiling'), /This dictation has reached its limit, so nothing more can be written from it\./);
   assert.match(note('hold'), /Writing documents is paused on this installation\./);
-  assert.match(note('too_long'), /The document could not be finished because it became too long\. Try again, or discard it\./);
-  assert.match(note('declined'), /The document was not written from these words\. Try again, or discard it\./);
+  assert.match(note('too_long'), /The document could not be finished because it became too long\. Try again\./);
+  assert.match(note('declined'), /The document was not written from these words\. Try again\./);
   for (const kind of ['unavailable', 'hold', 'busy', 'unreadable', 'declined', 'too_long', 'failed', 'a kind of a later version']) {
     assert.match(note(kind), /data-action="try-again">Try again</, kind);
   }
@@ -3843,7 +3872,7 @@ async function opened(detail = needsYou()) {
   respond = (url, init) => {
     if (url === D.ACTIVITY_URL) return { status: 200, body: { idle_seconds: 900, cap_seconds: 36000, warning_seconds: 120, session: TAG } };
     if (init.method === 'POST') return flow.answer(url, init.body ? JSON.parse(init.body) : null);
-    if (url === '/api/dictations') return { status: 200, body: { dictations: [] } };
+    if (url === '/api/dictations') return { status: 200, body: { dictations: [], held: flow.held === true } };
     if (/\/audio\?part=/.test(url)) return { status: 200, bytes: new Uint8Array(96044), html: false };
     return { status: 200, body: structuredClone(flow.detail) };
   };
@@ -4152,8 +4181,206 @@ test('what was found before the last change goes to the agent that corrects, wit
   D.endAll('test');
 });
 
+test('a check or a change that was not made says why, where that helps, and the one that reached the limit is not offered again', async () => {
+  const drawn = (kind, step, review, waits = false) => dom(D.reviewView({ ...signable(review), failure_kind: kind,
+    processing: { job: { kind: step, state: 'failed' }, waits, responding: true } }, SHELL));
+  const unchecked = { can_sign: false, open: { check: ['failed'] }, check: { state: 'failed', compared: false, findings: [] } };
+  const earlier = { can_sign: false, open: { findings: ['F1'] }, asked: D.CORRECT_TEXT, check: { state: 'done', compared: false,
+    findings: [findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true })] } };
+  const names = ['Check again', 'Ask for it again', 'Have it corrected', 'Make the change', 'Write it as another kind', 'Write it again'];
+  const offered = root => names.filter(name => textsOf(root.all('button')).includes(name));
+  for (const [kind, why, again, noChange = why] of [['busy', 'The service was busy.', true], ['hold', 'This is paused on this installation.', true],
+    ['unavailable', 'This is not available right now.', true], ['declined', '', true],
+    ['ceiling', 'This dictation has reached its limit, so it cannot be checked for you.', false,
+      'This dictation has reached its limit, so changes can no longer be made for you. You can change the document yourself.']]) {
+    const check = drawn(kind, 'check_note', unchecked);
+    assert.equal(check.one('#checkBox p').text, ['The check of this document against your words was not made.', why,
+      again ? 'Have it checked again, or compare it with your words yourself.' : 'Compare it with your words yourself.'].filter(Boolean).join(' '));
+    assert.deepEqual(textsOf(check.all('#checkBox button')), [...(again ? ['Check again'] : []), 'I compared it myself']);
+    const change = drawn(kind, 'fix_note', earlier);
+    assert.deepEqual(textsOf(change.all('.notice p')), [`The change you asked for could not be made: ${D.CORRECT_TEXT}`, ...(noChange ? [noChange] : [])]);
+    // the limit is judged for each step: the other ones are offered, and each judges it for itself
+    assert.deepEqual(offered(check), names.filter(name => (again || name !== 'Check again') && !['Ask for it again', 'Have it corrected'].includes(name)), kind);
+    assert.deepEqual(offered(change), names.filter(name => name !== 'Check again' && (again || name.startsWith('Write'))), kind);
+    assert.deepEqual(offered(drawn(kind, 'fix_note', unchecked)).includes('Check again'), true, 'a change that did not fit says nothing of a check');
+    for (const root of [check, change]) assert.doesNotMatch(root.text, /could not be written again/, 'the document was not to be written anew');
+    // the reason belongs to the step it stopped: a change that failed says nothing of the check, nor the other way round
+    assert.deepEqual([...textsOf(drawn(kind, 'fix_note', unchecked).all('#checkBox p')), ...textsOf(drawn(kind, 'check_note', earlier).all('.notice p'))]
+      .filter(each => why && (each.includes(why) || each.includes(noChange) || each.includes('its limit'))), []);
+  }
+  // nobody asked for the agents' own correction, so no notice speaks of it: the box for a change says why it has no button
+  const own = drawn('ceiling', 'fix_note', { ...earlier, asked: '' });
+  assert.deepEqual([textsOf(own.all('.ask p')), textsOf(own.all('.ask button')), own.all('.notice').length],
+    [['This dictation has reached its limit, so changes can no longer be made for you. You can change the document yourself.'], [], 0]);
+  assert.deepEqual([textsOf(drawn('ceiling', 'fix_note', earlier).all('.ask p')), textsOf(drawn('busy', 'fix_note', { ...earlier, asked: '' }).all('.ask p'))], [[], []]);
+  assert.deepEqual(textsOf(drawn('', 'fix_note', earlier).all('.notice p')).length, 1, 'no reason once the doctor went on');
+  assert.equal(drawn('busy', 'fix_note', earlier, true).one(doing('goto', { to: 'askText' })), null, 'nor while a send waits');
+  D.endAll('test');
+});
+
+test('a document that reached the limit when it was asked for anew is not offered to be written again, only by hand', async () => {
+  const done = { check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
+  for (const [failure_kind, offered, said] of [['busy', ['Write it as another kind', 'Write it again'],
+      'You can also write it yourself: the words you confirmed become the document, and you go on from there.'],
+    ['ceiling', ['Write it again'], 'This dictation has reached its limit, so it cannot be written again for you. You can write it yourself.']]) {
+    const flow = await opened({ ...signable(done), failure_kind, processing: { job: { kind: 'write_note', state: 'failed' }, waits: false, responding: true } });
+    assert.match(flow.one('.notice').text, /It could not be written again\..*This is the document you had\./);
+    assert.deepEqual(textsOf(flow.all('button')).filter(words => words.startsWith('Write it')), offered);
+    press(flow, '#rewrite-again');
+    assert.equal(flow.all('.panel p').at(-1).text, said);
+    assert.deepEqual(textsOf(flow.all('.panel button')), [...(failure_kind === 'busy' ? ['Write it'] : []), 'Write it yourself', 'Keep this one']);
+    assert.ok(textsOf(flow.all('button')).includes('Make the change'), 'a change is another step, and judged by itself');
+    D.endAll('test');
+  }
+});
+
+test('a change sent whose answer was lost leaves its box once a document was made with it, and only then', async () => {
+  const words = 'Take the omeprazole line out';
+  const made = { asked: words, title: false, lines: ['N6'], gone: [], moved: false };
+  const checked = { check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
+  // one that came back is sent again, and one that was made is asked for once more
+  for (const before of [{ asked: words, changed: null }, { asked: '', changed: made }]) {
+    for (const reads of ['while it is made', 'once it was made', 'though it never arrived']) {
+      const flow = await opened(signable({ ...checked, ...before }));
+      type(flow, 'askText', words);
+      const review = flow.detail.review;
+      const finish = () => { flow.detail.state = 'review'; Object.assign(review, { asked: '', changed: made, draft: review.draft + 1 }); };
+      flow.answer = () => {
+        if (reads === 'while it is made') { flow.detail.state = 'writing'; review.asked = words; }
+        if (reads === 'once it was made') finish();
+        return 'offline';
+      };
+      press(flow, doing('ask'));
+      await settle(30);
+      if (reads === 'while it is made') {
+        finish();
+        timers.advance(12000);
+        await settle(30);
+      }
+      const name = `${before.asked ? 'sent again' : 'asked for once more'}, read ${reads}`;
+      const left = reads === 'though it never arrived';
+      // one that came back is kept by the server, so leaving the page loses nothing of it
+      assert.deepEqual([flow.one('#askText').text, asksToStay()], [left ? words : '', left && !before.asked], name);
+      press(flow, '#signButton');
+      assert.deepEqual([flow.signDialog.open, flow.said()], left ? [false, D.ASK_OPEN_TEXT] : [true, ''], name);
+      assert.equal(sent().length, 1, name);
+      D.endAll('test');
+    }
+  }
+});
+
+test('a change that came back leaves its box once it is made after all, from another window or by a request that came late', async () => {
+  const words = 'Take the omeprazole line out';
+  for (const late of [false, true]) {
+    const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+    const { review } = flow.detail;
+    if (late) {  // sent again: the connection drops, and the dictation is read before that request arrives
+      flow.answer = () => 'offline';
+      press(flow, doing('ask'));
+      await settle(30);
+    }
+    flow.answer = () => {
+      if (!late) {
+        Object.assign(review, { asked: '', revision: review.revision + 1 });  // the line is changed, and the change let go of
+        return { status: 200, body: {} };
+      }
+      flow.detail.state = 'writing';  // it arrives just before this Save
+      review.asked = words;
+      return { status: 409, body: { error: 'The document is being written.' } };
+    };
+    press(flow, doing('edit', { what: 'line', id: 'N4' }));
+    type(flow, 'edit0', 'Other words');
+    press(flow, doing('save-edit'));
+    await settle(30);
+    if (!late) assert.equal(flow.one('#askText').text, words, 'not made yet: it stays');
+    flow.detail.state = 'review';
+    Object.assign(review, { asked: '', changed: { asked: words, title: false, lines: [], gone: ['Omeprazole 20 mg daily'], moved: false }, draft: review.draft + 1, revision: 0 });
+    await at(`#d/${DICTATION_ID}`);
+    if (D.page.editing) press(flow, doing('cancel-edit'));
+    press(flow, '#signButton');
+    assert.deepEqual([flow.one('#askText').text, flow.signDialog.open], ['', true], late ? 'a request that came late' : 'another window');
+    D.endAll('test');
+  }
+});
+
+test('a change that came back stays in its box when the edit that lets go of it arrives after the dictation was read', async () => {
+  const words = 'Take the omeprazole line out';
+  const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+  flow.answer = () => 'offline';
+  press(flow, doing('edit', { what: 'line', id: 'N4' }));
+  type(flow, 'edit0', 'Other words');
+  press(flow, doing('save-edit'));
+  await settle(30);
+  Object.assign(flow.detail.review, { asked: '', revision: flow.detail.review.revision + 1 });  // it arrives now
+  await at(`#d/${DICTATION_ID}`);
+  if (D.page.editing) press(flow, doing('cancel-edit'));
+  press(flow, '#signButton');
+  assert.deepEqual([flow.one('#askText').text, flow.signDialog.open, flow.said('noteError')], [words, false, D.ASK_OPEN_TEXT]);
+  D.endAll('test');
+});
+
+test('a change asked for that could not be made stays in its box whatever the doctor does next, and Sign waits for it', async () => {
+  const asked = 'Take the omeprazole line out';
+  const failed = signable({ asked, check: { state: 'done', compared: false, findings: [findingOf('F1', 'unclear', 'N4', '', 'Which dose?', ['S3'], '', '')] } });
+  const acts = [['finding', flow => press(flow, doing('keep-line'))], ['line', flow => {
+    press(flow, doing('edit', { what: 'line', id: 'N4' }));
+    type(flow, 'edit0', 'Other words');
+    press(flow, doing('save-edit'));
+  }], ['write-again', flow => { press(flow, '#rewrite-again'); press(flow, doing('write-as')); }],
+  ['ask', flow => press(flow, doing('ask')), true]];
+  for (const [act, make, resent = false] of acts) {
+    for (const outdated of [false, true]) {
+      const flow = await opened(structuredClone(failed));
+      press(flow, '#signButton');
+      assert.deepEqual([flow.signDialog.open, flow.said('noteError')], [false, D.ASK_OPEN_TEXT], 'one that came back is not signed over');
+      flow.answer = () => {
+        // taken: the server lets go of it (an edit) or makes it anew (sent again); refused: the document was changed in another window
+        Object.assign(flow.detail.review, { asked: '', changed: resent && !outdated ? { asked, title: false, lines: ['N4'], gone: [], moved: false } : null,
+          check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
+        return outdated ? { status: 409, body: { error: 'The document changed.', error_code: 'changed' } } : { status: 200, body: {} };
+      };
+      make(flow);
+      await settle(20);
+      assert.equal(sent().length, 1, act);
+      if (D.page.editing) press(flow, doing('cancel-edit'));  // an edit that was refused stays open
+      const left = resent && !outdated ? '' : asked;
+      assert.equal(flow.one('#askText').text, left, `${act}, ${outdated}`);
+      press(flow, '#signButton');
+      assert.deepEqual([flow.signDialog.open, flow.said('noteError')], left ? [false, D.ASK_OPEN_TEXT] : [true, ''], act);
+      if (left) {
+        type(flow, 'askText', '');
+        press(flow, '#signButton');
+        assert.equal(flow.signDialog.open, true, 'emptied, it is let go of');
+      }
+      D.endAll('test');
+    }
+  }
+});
+
+test('a change asked for that could not be made stays in its box when what was found goes to be corrected', async () => {
+  const found = { can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false,
+    findings: [findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true })] } };
+  for (const [asked, typed, left] of [['Make the medicines a table', undefined, 'Make the medicines a table'], [D.CORRECT_TEXT, undefined, ''],
+    ['Make the medicines a table', 'Make the medicines a list', 'Make the medicines a list'], ['', undefined, '']]) {
+    const flow = await opened(signable({ ...found, asked }));
+    if (typed !== undefined) type(flow, 'askText', typed);
+    flow.answer = () => {
+      Object.assign(flow.detail.review, { asked: '', changed: { asked: D.CORRECT_TEXT, title: false, lines: ['N6'], gone: [], moved: false },
+        check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST });
+      return { status: 200, body: { state: 'writing' } };
+    };
+    press(flow, doing('correct'));
+    await settle(20);
+    assert.deepEqual(sent().map(([, body]) => body.op), [{ op: 'ask', text: D.CORRECT_TEXT }]);
+    assert.equal(flow.one('#askText').text, left);
+    press(flow, '#signButton');
+    assert.equal(flow.said(), left ? D.ASK_OPEN_TEXT : '', 'and Sign waits for it as for any words not sent');
+    D.endAll('test');
+  }
+});
+
 test('a document that could not be written again stands as it was, and why no new one came is said over it', async () => {
-  const flow = await opened({ ...signable(), failure_kind: 'busy' });
+  const flow = await opened({ ...signable(), failure_kind: 'busy', processing: { job: { kind: 'write_note', state: 'failed' }, responding: true } });
   const words = 'It could not be written again. Writing the document is busy. Try again in a few minutes. This is the document you had.';
   assert.equal(flow.one('.notice').text, words);
   assert.equal(flow.status.textContent, words, 'and it is said to a screen reader');
@@ -4534,22 +4761,82 @@ test('Sign names the signer, the document and where it goes, and sends the value
   D.endAll('test');
 });
 
+test('while the practice must keep all its records no screen offers Discard', () => {
+  const words = { transcript: { machine: null, doctor: { text: 'The cecum.' } }, failure_kind: 'failed' };
+  for (const held of [false, true]) {
+    const detail = { ...signable(), ...words, held };
+    for (const drawn of [D.dictateView({ ...SHELL, held }, { name: '' }), D.dictateView({ ...SHELL, held: !held }, { resume: detail }),
+      D.statusView(detail, 'Transcribing'), D.wordsView(detail, 'The cecum.', []), D.chooseView(detail, SHELL), D.failedView(detail, SHELL),
+      D.reviewView(detail, SHELL)]) {
+      assert.equal(dom(drawn).all('[data-action="discard"]').length, held ? 0 : 1, drawn.slice(0, 80));
+      assert.ok(!held || dom(drawn).all('[data-action="list"]').length === 1, `a way back: ${drawn.slice(0, 80)}`);
+    }
+  }
+  // nor does a sentence advise it: why something failed, with the words confirmed or not, and why a recording stopped
+  const failures = [...Object.keys(D.NOTE_FAILURES), ...Object.keys(D.TRANSCRIPTION_FAILURES), 'one-nobody-knows'];
+  for (const failure_kind of failures) {
+    for (const transcript of [words.transcript, { machine: null, doctor: null }]) {
+      const said = dom(D.failedView({ ...signable(), transcript, failure_kind, held: true }, SHELL)).text;
+      assert.doesNotMatch(said, /discard/i, failure_kind);
+    }
+  }
+  for (const sentence of [D.CAP_TEXT, D.FULL_TEXT]) assert.doesNotMatch(sentence, /discard/i);
+});
+
+test('a hold set or released since the page was loaded is known by the next read, of the list or of a dictation', async () => {
+  const flow = await opened();
+  const offered = async () => {
+    await at('#new');
+    return ['discard', 'list'].map(action => flow.all(doing(action)).length);
+  };
+  assert.deepEqual(await offered(), [1, 0]);
+  for (const [place, tell] of [[`#d/${DICTATION_ID}`, held => { flow.detail.held = held; }], ['', held => { flow.held = held; }]]) {
+    for (const held of [true, false]) {
+      tell(held);
+      await at(place);
+      assert.deepEqual(await offered(), held ? [0, 1] : [1, 0], `${place || 'the list'}, ${held}`);
+    }
+  }
+  D.endAll('test');
+});
+
+test('a hold set while a step runs takes Discard off its screen, and a refusal said there stays', async () => {
+  for (const [state, job, words] of [['transcribing', null, 'Transcribing. You can discard it when this ends.'],
+    ['writing', { kind: 'write_note', state: 'running' }, 'Writing the document. You can discard it when this ends.']]) {
+    const flow = await opened({ ...signable(), state, held: false, processing: { job, waits: false, responding: true } });
+    flow.answer = () => ({ status: 409, body: { error: words } });
+    press(flow, doing('discard'));
+    click({ action: 'discard-go' });
+    await settle(20);
+    assert.deepEqual([flow.all(doing('discard')).length, flow.said('statusError')], [1, words]);
+    flow.detail.held = true;
+    timers.advance(12000);
+    await settle(20);
+    assert.deepEqual([D.page.screen, flow.all(doing('discard')).length, flow.all(doing('list')).length, flow.said('statusError')], ['status', 0, 1, words], state);
+    D.endAll('test');
+  }
+});
+
 test('a letter and a schedule are said not to go to coding, before they are signed and after', () => {
   const words = type => D.signText(signable({ type }).review).split('PDF and Word. ')[1];
-  assert.equal(words(LETTER), 'A letter is not sent to coding.');
-  assert.equal(words({ ...LETTER, kind: 'schedule' }), 'A schedule is not sent to coding.');
-  assert.equal(words({ ...LETTER, kind: 'visit' }), 'This document is not sent to coding.');
+  const opened = ' Your practice opens it in CPT Studio, under Signed documents.';
+  assert.equal(words(LETTER), `A letter is not sent to coding.${opened}`);
+  assert.equal(words({ ...LETTER, kind: 'schedule' }), `A schedule is not sent to coding.${opened}`);
+  assert.equal(words({ ...LETTER, kind: 'visit' }), `This document is not sent to coding.${opened}`);
   assert.equal(words(COLONOSCOPY), 'It then goes to CPT coding.');
   const signed = (type, more = {}) => dom(D.signedView({ id: DICTATION_ID, state: 'signed', review: { signed: true, type },
     times: { signed: 'Signed 14 Jan 2027, 9:30 PM PST', deletion: 'The recording is deleted on 13 Feb 2027' }, coded_document: null, coding_waits: false, ...more }));
   const letter = signed(LETTER, { coding_waits: true });
   assert.equal(letter.one('h1').text, 'Referral or results letter');
   assert.equal(letter.one('.signed-at').text, 'Signed 14 Jan 2027, 9:30 PM PST');
-  assert.match(letter.text, /A letter is not sent to coding\.The recording is deleted on 13 Feb 2027\./);
+  assert.match(letter.text, /A letter is not sent to coding\. Your practice opens it in CPT Studio, under Signed documents\.The recording is deleted on 13 Feb 2027\./);
   assert.doesNotMatch(letter.text, /CPT coding|uploads/);
   assert.deepEqual(letter.all('.downloads a').map(link => [link.text, link.attr('href')]),
     [['Download PDF', `/api/dictations/${DICTATION_ID}/files/pdf`], ['Download Word', `/api/dictations/${DICTATION_ID}/files/docx`]]);
   // a coded one leads to its document in CPT Studio, or says that its coding waits for the practice's uploads
+  for (const type of [COLONOSCOPY, { id: 'an-earlier-release' }]) {  // the document made from it says so, whatever its kind does
+    assert.equal(signed(type, { coded_document: SECOND_ID }).one(`a[href="/#doc/${SECOND_ID}"]`).text, 'Sent to CPT coding: open it in CPT Studio');
+  }
   const coded = signed(COLONOSCOPY, { coded_document: SECOND_ID });
   assert.equal(coded.one(`a[href="/#doc/${SECOND_ID}"]`).text, 'Sent to CPT coding: open it in CPT Studio');
   const waiting = signed(COLONOSCOPY, { coding_waits: true });

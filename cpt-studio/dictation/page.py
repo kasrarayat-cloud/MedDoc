@@ -10,7 +10,8 @@ another practice's and a signed-out visitor's answers included, and CPT Studio's
 The shell holds no PHI: the page timer's seconds and the session's tag (request.cpt_page, studio/sessions.py), the
 library as this practice sees it (dictation.library.ordered: every type by name; the speaking cues of the practice's own
 specialties and of the general documents and schedules), the two lines of the Dictate screen, the doctor's own name to
-print, the two rolls' lengths and the worklet's address. Everything about a dictation reaches the page through
+print, whether the practice must keep all its records now (a legal hold: no Discard is offered), the two rolls' lengths
+and the worklet's address. Everything about a dictation reaches the page through
 Dictation's recorded API reads. The page keeps the site's Content-Security-Policy: playback decodes the fetched recording
 with the Web Audio API, so no media source is needed.
 """
@@ -19,6 +20,8 @@ import json
 from django.conf import settings
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import render
+
+from studio import legal_hold
 
 from . import access, library
 from .models import PrintName
@@ -64,6 +67,7 @@ def page(request):
                                    separators=(',', ':')),
         'lines_json': json.dumps(SPEAKING_LINES, ensure_ascii=False, separators=(',', ':')),
         'print_name': name or '',
+        'held': legal_hold.is_held(membership.workspace_id),
         'preroll_ms': settings.DICTATION_PREROLL_MS,
         'postroll_ms': settings.DICTATION_POSTROLL_MS,
     }

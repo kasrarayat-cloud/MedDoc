@@ -114,7 +114,7 @@ class PageTests(TestCase):
         html = response.content.decode('utf-8')
         for attribute in ('data-idle-seconds="', 'data-cap-seconds="', 'data-warning-seconds="', 'data-session="',
                           'data-preroll-ms="400"', 'data-postroll-ms="300"', 'data-library-json="[{&quot;slug&quot;:',
-                          'data-worklet="/static/dictation/dictation-worklet.js"'):
+                          'data-worklet="/static/dictation/dictation-worklet.js"', 'data-held=""'):
             self.assertEqual(html.count(attribute), 1, attribute)
         self.assertRegex(html, r'data-idle-seconds="\d+"')
         self.assertIn('data-print-name="Dr Page &lt;Synthetic&gt;"', html, 'the name to print, escaped')

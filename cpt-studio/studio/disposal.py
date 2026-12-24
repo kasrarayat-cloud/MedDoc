@@ -104,7 +104,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from psycopg import pq
 
-from . import console, jobs, models, session_store, sessions, storage
+from . import console, jobs, legal_hold, models, session_store, sessions, storage
 from .maintenance import hashed_signin_name
 from dictation import audio_store as dictation_store  # Dictation Studio (DS-8): its files, its tables, its queue
 from dictation import models as dictation_models
@@ -186,6 +186,8 @@ KEPT_MODELS = {
     dictation_models.VendorCopyDeletion: "V1-D-22: the queue of the speech vendor's copies holds ids only and is never "
                                          'deleted; the certificate counts its rows',
     dictation_models.VendorCopyDeletionDone: "V1-D-22: each queue row's done mark, kept with its row",
+    models.LegalHold: "the practice's legal holds, an operator's append-only acts holding ids, a person's name and the "
+                      "reason's sha256: kept as the audit rows are",
 }
 CANNOT_REACH = (
     "Anthropic's copies of what was sent for coding, until its 30-day retention ends, unless zero data retention was "
@@ -959,6 +961,9 @@ def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> li
     """Every reason ``scope`` cannot be destroyed now (the install check and the plan's age are the caller's).
     ``closed_required`` False: a replay's check before it starts, whose destruction closes the practice itself."""
     reasons = []
+    if legal_hold.is_held(scope.workspace_id):
+        reasons.append('The practice is under a legal hold: nothing of it is destroyed until the hold is released '
+                       '(legal-hold).')
     if closed_required and scope.kind == WORKSPACE and not models.Workspace.objects.filter(
             pk=scope.workspace_id, closed_at__isnull=False).exists():
         reasons.append('The practice was not closed first (dispose --close); its whole data is destroyed only after '
@@ -1045,8 +1050,9 @@ def _scope_of(event) -> Scope:
 
 YES, UNKNOWN = 'yes', 'unknown'  # counts['rows_destroyed'] of a run whose commit was attempted (see the module)
 # a replay item's status besides a stage: an 'unknown' entry a person must decide, or one decided or with nothing left;
-# a run stopped by an interrupt
+# a run stopped by an interrupt; an entry whose practice is under a legal hold, left for a replay after its release
 DECIDE, DECIDED, INTERRUPTED = 'needs a person\'s decision', 'decided', 'interrupted'
+HELD = 'kept: the practice is under a legal hold'
 # the DisposalEvent each destruction writes INSIDE its own transaction, before the commit: the commit proves the
 # deletion and its record together, or neither. 'completed' and 'failed' describe the file phase after it.
 COMMITTED = DisposalEvent.COMMITTED
@@ -1133,13 +1139,15 @@ def _close_accounts(workspace_id) -> dict:
     work - in another practice not yet destroyed, and no operator grant, is made unusable and inactive, its sessions
     ended and the names on its sign-in rows hashed. Destroyed: closed, with a completed disposal of the whole practice
     (a DisposalEvent 'completed' of scope 'workspace'). An open practice, or a closed one not yet destroyed - whose
-    reading stays on until then (D1 step 1) - keeps the account; the disposal of the last of them ends it."""
+    reading stays on until then (D1 step 1) - keeps the account, and so does one under a legal hold, whose records a
+    replay leaves; the disposal of the last of them ends it."""
     memberships = models.Membership.objects.filter(workspace_id=workspace_id)
     users = list(models.User.objects.filter(memberships__workspace_id=workspace_id).distinct().order_by('pk'))
     off = memberships.filter(active=True).update(active=False)
     destroyed = DisposalEvent.objects.filter(stage=DisposalEvent.COMPLETED, scope=WORKSPACE,
                                              workspace_id=OuterRef('workspace_id'))
-    standing = Q(workspace__closed_at__isnull=True) | ~Exists(destroyed)  # another practice not yet destroyed
+    standing = (Q(workspace__closed_at__isnull=True) | ~Exists(destroyed)  # another practice not yet destroyed
+                | Q(workspace_id__in=legal_hold.practices()))
     closed, kept, ended = [], 0, 0
     for user in users:
         elsewhere = models.Membership.objects.filter(standing, user_id=user.pk).exclude(
@@ -1344,6 +1352,7 @@ def destroy(scope, *, expected=None, holds_only=False, close=False, record=None)
     block, depth = transaction.atomic(), len(connection.atomic_blocks)
     try:
         with block:
+            legal_hold.lock_for_deleting()  # before any lock of a row: a hold being set waits for this, or is read below
             with connection.cursor() as cursor:  # whatever this session set before: the deletes rely on deferral
                 cursor.execute('SET CONSTRAINTS ALL DEFERRED')
             if scope.kind == WORKSPACE:
@@ -1813,7 +1822,9 @@ def replay(lines, *, execute_it=False, by='', approved_by='', authorization_ref=
     'committed' entry stands for it when its 'completed' or 'failed' entry is missing (the final event was never
     written), so a destruction that committed is carried out again whatever followed its commit. An undecided entry
     ('unknown') is listed and never carried out: status DECIDE, or DECIDED by its own run's 'committed' entry (its
-    commit did happen), by a later entry that carried out its scope, or when nothing of it remains. A whole-practice
+    commit did happen), by a later entry that carried out its scope, or when nothing of it remains. An entry whose
+    practice is under a legal hold is listed and left (HELD): what the restore brought back of it stays until the hold is
+    released and the ledger is replayed again, while the other practices' entries are carried out. A whole-practice
     entry destroys the practice again AS A WHOLE - any document added to the restored copy after the disposal too,
     counted as ``added`` - so after a restore the replay must run before the site is opened. An interrupt stops the
     replay too, and goes on carrying the report as ``disposal_report``: under the dispose command a stop signal is held
@@ -1846,6 +1857,8 @@ def replay(lines, *, execute_it=False, by='', approved_by='', authorization_ref=
             item['own_commit'] = bool(item['decided_by']) and item['decided_by'] == committed_of(entry)
             item['status'] = DECIDED if item['decided_by'] or not item['needed'] else DECIDE
             item['needed'] = False
+        elif item['needed'] and legal_hold.is_held(scope.workspace_id):
+            item['status'], item['needed'] = HELD, False
         items.append(item)
     missing = sum(not DisposalEvent.objects.filter(pk=entry['id']).exists() for entry in entries)
     if not execute_it:

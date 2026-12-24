@@ -1,6 +1,7 @@
 """D452: the PDF and the Word file of a signed, coded note are the practice's: every member downloads them from the coded
-document, recorded like any other read, and they go into its exports. What is not signed, and a letter or a schedule, stays
-the dictating doctor's. Through the real routes. Synthetic data only."""
+document, recorded like any other read, and they go into its exports. What is not signed stays the dictating doctor's; a
+signed document that is never coded opens on the practice's own page (tests/test_dictation_practice.py). Through the real
+routes. Synthetic data only."""
 from __future__ import annotations
 
 import hashlib

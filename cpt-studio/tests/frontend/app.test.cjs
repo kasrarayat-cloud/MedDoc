@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-24 (the
+// Unit tests for the customer page, studio/static/studio/app.js, over the customer contract customer-2026-12-25 (the
 // build specification, sections 6 and 7, with the fix passes' line identity: every code row is named by its line, a
 // decision names the line and the coding review the page shows, an Undo the decision it undoes and a download the
 // coding review its dialog was opened on) and its fixtures in tests/fixtures/customer.
@@ -275,7 +275,7 @@ test('every upload attempt carries a version-4 client key', () => {
 });
 
 test('the page names its build, and a 409 client_outdated is the update notice while other answers are plain sentences', () => {
-  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-24');
+  assert.equal(app.CLIENT_VERSION, 'customer-2026-12-25');
   assert.equal(app.CLIENT_HEADER, 'X-CPT-Studio-Client');
   assert.equal(app.isClientOutdated(409, { error_code: 'client_outdated' }), true);
   assert.equal(app.isClientOutdated(409, { error: 'x' }), false);
@@ -2851,7 +2851,7 @@ test('Approve opens the dialog with the session\'s statement; the approval posts
     assert.deepEqual(Object.keys(sent.body), ['round', 'line', 'code', 'action', 'acknowledgement', 'note']);
     const call = calls.find(item => item.method === 'POST');
     assert.deepEqual([call.headers['X-CSRFToken'], call.headers['X-CPT-Studio-Client'], call.headers['Content-Type'], call.credentials, call.cache],
-      ['token123', 'customer-2026-12-24', 'application/json', 'same-origin', 'no-store']);
+      ['token123', 'customer-2026-12-25', 'application/json', 'same-origin', 'no-store']);
     assert.equal(element('#reviewDialog').open, false);
   });
 });
@@ -5676,8 +5676,8 @@ function consoleTab({ dataset = {}, bus, answers, clock, name = 'tab' }) {
   };
   const listeners = {};
   class Channel {
-    constructor() { bus.push(this); }
-    postMessage(data) { for (const other of bus) if (other !== this && other.onmessage) other.onmessage({ data: JSON.parse(JSON.stringify(data)) }); }
+    constructor(channel) { this.channel = channel; bus.push(this); }
+    postMessage(data) { for (const other of bus) if (other !== this && other.channel === this.channel && other.onmessage) other.onmessage({ data: JSON.parse(JSON.stringify(data)) }); }
   }
   const sandbox = {
     document, console, BroadcastChannel: Channel, FormData: class { append() {} },
@@ -5728,6 +5728,38 @@ test('B5: the console\'s timer is armed at load, and a first ping answered 502 s
   assert.equal(tab.dialogs[0].querySelector('#idleTitle').textContent, 'You will be signed out in 2 minutes');
   await clock.advance(120 * 1000);  // 601 s
   assert.deepEqual([tab.form.submitted, tab.form.attributes.action, tab.main.children], [1, '/logout/?reason=idle', []]);
+});
+
+test('D452: the page of signed documents keeps the console\'s timer in the app\'s own words, on the channel of the app\'s tabs', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'dictation', 'templates', 'dictation', 'signed.html'), 'utf8');
+  const [, channel, idleText, capText] = html.match(/data-channel="([^"]+)" data-idle-text="([^"]+)" data-cap-text="([^"]+)"/);
+  assert.equal(channel, app.SESSION_CHANNEL);
+  const clock = consoleClock();
+  const bus = [];
+  const own = { ...CONSOLE_SECONDS, idleSeconds: '900', session: 'member-a', channel, idleText, capText };
+  const signed = consoleTab({ dataset: own, bus, answers: [{ status: 502, text: 'null' }], clock, name: 'signed' });
+  const operator = consoleTab({ dataset: CONSOLE_SECONDS, bus, answers: [], clock, name: 'operator' });
+  const heard = [];
+  bus.push({ channel, onmessage: event => heard.push(event.data) });  // a tab of the app
+  await clock.advance(1000);
+  assert.deepEqual(bus.slice(0, 2).map(tab => tab.channel), [channel, 'cpt-studio-console-session']);
+  // the app's tab moves this page's deadline, and an operator's page hears none of it
+  const at = clock.now + 1500 * 1000;
+  bus[0].onmessage({ data: { type: 'deadline', deadline: at, cap: at + 1e6, warningMs: 120000, session: 'member-a' } });
+  await clock.advance(1379 * 1000);
+  assert.equal(signed.dialogs.length, 0, 'past its own fifteen minutes, by the app\'s news');
+  await clock.advance(2 * 1000);
+  assert.equal(signed.dialogs[0].open, true);
+  assert.equal(signed.dialogs[0].querySelector('#idleText').textContent, idleText);
+  // and its end is every app tab's of the session
+  await clock.advance(120 * 1000);
+  assert.deepEqual([signed.form.submitted, signed.form.attributes.action, signed.main.children], [1, '/logout/?reason=idle', []]);
+  assert.deepEqual(heard.filter(item => item.type === 'signed-out').map(item => [item.reason, item.session]), [['idle', 'member-a']]);
+  assert.equal(operator.calls.filter(call => call.assign).length, 0);
+  // near the session's cap: the cap's own sentence
+  const capped = consoleTab({ dataset: { ...own, capSeconds: '100', session: 'member-b' }, bus: [], answers: [{ status: 502, text: 'null' }], clock });
+  await clock.advance(1000);
+  assert.equal(capped.dialogs[0].querySelector('#idleText').textContent, capText);
 });
 
 test('B5: a 401 in one console tab clears every tab of its session, and never adopts another session\'s deadline', async () => {

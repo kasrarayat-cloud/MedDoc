@@ -1178,16 +1178,32 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
-  stays the document until the new one is kept; only a note that was never written has failed. A send whose outcome is
-  not known waits for an operator: until they settle it the page offers nothing that would send (`processing.waits`),
-  and after it what it always does.
+  stays the document until the new one is kept; only a note that was never written has failed. The page says why
+  (`failure_kind`, until the doctor's next act), and offers a step the dictation's limit stopped no more. A send
+  whose outcome is not known waits for an operator: until they settle it the page offers nothing that would send
+  (`processing.waits`), and after it what it always does.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
   sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
   is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
-  exports; the recording, the words, an unsigned document and a document of a kind that is never coded (a letter, a
-  schedule and a few others) stay with the doctor who dictated.
+  exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -
+  stands on a page of its own, `/signed/` (`dictation/practice.py`): for every member and outside Dictation's gate, so it
+  opens while the practice's Dictation is off. The recording, the words and an unsigned document stay with the doctor
+  who dictated. When a practice leaves (D448), its export holds each signed dictation, coded or not, with its files, its
+  text, the words the doctor confirmed and the note as data (`dictation/export.py`); no recording, and of what is not
+  signed only the count.
+- *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
+  dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
+  (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
+  row names, not by a disposal or by its replay after a restore, not the speech vendor's copy; its doctors read that
+  their records are kept, and no Discard is offered. Whatever deletes takes one lock first, shared with every other
+  deletion, and the act that sets a hold takes it alone: a hold is answered once the deletions under way have ended, and
+  the next one reads it. Only a request already sent for the vendor's copy is not called back.
+- *Deleted, and gone* (`dictation/recording_key.py`): once stored files are sealed (`FILES_ENCRYPTION`, off today), each
+  recording has a key of its own, kept wrapped by its practice's. The key goes in the transaction that deletes the
+  recording, so what is left of the file on the disk opens no more. A signed document's files stay sealed with the
+  practice's key.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
   deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).
@@ -1284,7 +1300,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-24` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-25` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

@@ -29,10 +29,10 @@ from studio.models import ImmutableModel
 from tests import dictation_support as ds
 
 CHAIN = ['0001_access', '0002_dictation', '0003_dictation_author', '0004_print_name', '0005_signature', '0006_link',
-         '0007_choose_mode']
+         '0007_choose_mode', '0008_recording_key']
 APPEND_ONLY = {'DictationAccess', 'DictationHold', 'DictationHoldRelease', 'TranscriptVersion', 'NoteEdit',
                'NoteDecision', 'PrintName', 'NoteSignature', 'NoteFile', 'DictationLink', 'VendorCopyDeletion',
-               'VendorCopyDeletionDone'}
+               'VendorCopyDeletionDone', 'RecordingKey'}
 MUTABLE = {'Dictation', 'AudioSegment', 'DictationJob', 'DictationRun', 'NoteDraft'}
 UUID_KEYS = {'Dictation', 'DictationRun', 'NoteSignature', 'NoteFile'}
 MIGRATIONS = Path(__file__).resolve().parent.parent / 'dictation' / 'migrations'
@@ -43,7 +43,7 @@ def dictation_models():
 
 
 class MigrationChainTests(TestCase):
-    def test_the_chain_is_the_planned_seven_on_studio_0028(self):
+    def test_the_chain_is_the_planned_eight_on_studio_0028(self):
         files = sorted(path.stem for path in MIGRATIONS.glob('0*.py'))
         self.assertEqual(files, CHAIN)
         loader = MigrationLoader(None, ignore_no_migrations=True)
@@ -181,6 +181,7 @@ class ImmutableRowTests(TestCase):
             'DictationLink': None,
             'VendorCopyDeletion': queue,
             'VendorCopyDeletionDone': dm.VendorCopyDeletionDone.objects.create(queue=queue, http_status=200),
+            'RecordingKey': dm.RecordingKey.objects.create(dictation=self.dictation, wrapped_key=b'synthetic'),
         }
 
     def test_an_orm_update_or_delete_raises_and_one_raw_statement_deletes(self):
@@ -197,7 +198,7 @@ class ImmutableRowTests(TestCase):
                 type(row).objects.filter(pk=row.pk).update(created_at=row.created_at)
         # raw deletes, children first (every key is PROTECT)
         order = ['VendorCopyDeletionDone', 'VendorCopyDeletion', 'NoteFile', 'NoteDecision', 'NoteEdit',
-                 'DictationHoldRelease', 'DictationHold']
+                 'DictationHoldRelease', 'DictationHold', 'RecordingKey']
         with connection.cursor() as cursor:
             for name in order:
                 row = rows[name]

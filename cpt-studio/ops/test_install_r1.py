@@ -554,7 +554,8 @@ class ManageArgumentTests(unittest.TestCase):
             'revoke-operator', 'grant-operator', 'issue-enrolment', 'reset-second-factor', 'clear-signin-failures',
             'require-password-change', 'dispose', 'export-workspace', 'billing-grant',
             'dictation-access',  # Dictation Studio (DS-4): ops/test_install_dictation.py tests its act
-            'dictation-hold', 'dictation-reconcile']))  # Dictation (V1-D-10): ops/test_install_dictation_speech.py
+            'dictation-hold', 'dictation-reconcile',  # Dictation (V1-D-10): ops/test_install_dictation_speech.py
+            'legal-hold']))  # ops/test_install_dictation.py tests its act
         for command in ('provision', 'shell', 'migrate', 'flush', 'createsuperuser', 'grant_operator', 'loaddata'):
             with self.subTest(command=command):
                 self.assertIn('invalid choice', refused(*self.manage('--command', command, '--by', 'Ada Lovelace')))

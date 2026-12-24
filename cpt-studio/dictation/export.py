@@ -1,0 +1,52 @@
+"""A practice's signed dictations, as its export holds them when it leaves (studio.record_bundle.export_practice; D448).
+Each has a folder of its own, whether it was coded or not:
+
+    <reference>.pdf, .docx    the files printed at signing
+    signed-text.txt           the signed text, the one that is coded
+    confirmed-words.txt       what the doctor confirmed they had said
+    record.json               who signed what and when, and the note as data
+
+No recording is in it, and of a dictation that is not signed, which is its author's alone (D452), only the count.
+"""
+from __future__ import annotations
+
+from studio import customer
+
+from . import compose, sweeps
+from .models import Dictation, NoteFile, NoteSignature
+
+FORMAT = 'cpt-studio-signed-dictation@1'
+
+
+def signed(workspace):
+    """The signatures of ``workspace``, the oldest first."""
+    return (NoteSignature.objects.filter(dictation__workspace=workspace)
+            .select_related('dictation', 'draft__transcript', 'print_name', 'link__revision')
+            .prefetch_related('draft__edits').order_by('created_at', 'pk'))
+
+
+def unsigned(workspace) -> int:
+    """The dictations of ``workspace`` nobody signed; what is kept of a deleted one for a hold (sweeps.keep_holds) is none."""
+    return Dictation.objects.filter(workspace=workspace, signature__isnull=True).exclude(state=sweeps.HELD_ANCHOR).count()
+
+
+def record(signature) -> dict:
+    """What ``signature`` signed, as data: the header's fields as they were typed, and what was printed. Both None where
+    this release cannot read the draft (compose.signed): the files and the text hold it all the same."""
+    current, link = compose.signed(signature), getattr(signature, 'link', None)
+    return {'format': FORMAT, 'id': str(signature.dictation_id),
+            'document': str(link.revision.encounter_id) if link else None,  # the coded one made from it
+            'signed_by': signature.print_name.name, 'signed_at': customer.iso(signature.signed_at),
+            'fields': current.fields if current else None,
+            'note': compose.composition(current, signature.print_name.name) if current else None}
+
+
+def files(signature) -> list:
+    """[(name, bytes)] of ``signature``'s folder, record.json apart; studio.storage.OriginalCorrupted or OSError where a
+    stored file is not the one signed or cannot be read."""
+    held = []
+    for fmt in (NoteFile.PDF, NoteFile.DOCX):
+        row, data = customer.signed_file(signature, fmt)
+        held.append((customer.safe_name(row.download_name, f'note.{fmt}'), data))
+    return [*held, ('signed-text.txt', signature.text.encode('utf-8')),
+            ('confirmed-words.txt', signature.draft.transcript.text.encode('utf-8'))]

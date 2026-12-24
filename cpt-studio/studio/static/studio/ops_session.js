@@ -15,6 +15,8 @@
 //   to send what is typed (the cap cannot be moved); when it closes the focus goes back where it was;
 // - at the end the page is emptied and its sign-out form submitted to /logout/?reason=idle, or ?reason=expired at the
 //   cap. Without script, the <noscript> refresh of ops_base.html moves the page to the sign-in after the session's end.
+// The doctors' host has one page that loads it too (dictation/signed.html): its body names the channel of the app's tabs
+// (data-channel) and the warning's two sentences (data-idle-text, data-cap-text).
 (function consoleSession() {
   const PING = '/session/activity';
   const CHANNEL = 'cpt-studio-console-session';
@@ -72,7 +74,9 @@
 
   const form = document.querySelector('form[action="/logout/"]');
   if (!form) return;  // not a signed-in console page
-  const config = pageSession(document.body && document.body.dataset);
+  const own = (document.body && document.body.dataset) || {};
+  const config = pageSession(own);
+  const channelName = own.channel || CHANNEL;
   const watch = { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: false, checking: false,
     timer: 0, channel: null, gone: false, dialog: null, session: config.session, capClosed: 0, returnFocus: null };
 
@@ -93,7 +97,7 @@
       // fall through to the storage events
     }
     try {
-      window.localStorage.setItem(CHANNEL, JSON.stringify(data));
+      window.localStorage.setItem(channelName, JSON.stringify(data));
     } catch (error) {
       // no storage here: this tab keeps its own timer
     }
@@ -170,7 +174,7 @@
     const dialog = warning();
     const cap = capFirst();
     dialog.querySelector('#idleTitle').textContent = cap ? capWarningText(left) : warningText(left);
-    dialog.querySelector('#idleText').textContent = cap ? CAP_TEXT : IDLE_TEXT;
+    dialog.querySelector('#idleText').textContent = cap ? own.capText || CAP_TEXT : own.idleText || IDLE_TEXT;
     dialog.querySelector('#idleStay').hidden = cap;
     dialog.querySelector('#idleClose').hidden = !cap;
     if (dialog.open) return;
@@ -281,14 +285,14 @@
   }
 
   try {
-    watch.channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null;
+    watch.channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(channelName) : null;
     if (watch.channel) watch.channel.onmessage = event => receive(event.data);
   } catch (error) {
     watch.channel = null;
   }
   try {
     window.addEventListener('storage', event => {
-      if (event.key !== CHANNEL || !event.newValue) return;
+      if (event.key !== channelName || !event.newValue) return;
       try {
         receive(JSON.parse(event.newValue));
       } catch (error) {

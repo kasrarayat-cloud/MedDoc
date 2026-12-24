@@ -957,8 +957,8 @@ PHASE_ARGUMENTS = {
     'command': {'manage'}, 'username': {'manage'}, 'reason_file': {'manage'}, 'approved_by': {'manage'},
     'workspace_id': {'manage'}, 'encounter_id': {'manage'}, 'dispose_step': {'manage'}, 'plan_id': {'manage'},
     'all_human_accounts': {'manage'}, 'ledger_file': {'manage'}, 'execute': {'manage'},
-    # Dictation Studio (DS-4): dictation-access's on or off
-    'access': {'manage'},
+    # Dictation Studio (DS-4): dictation-access's on or off; legal-hold's
+    'access': {'manage'}, 'hold': {'manage'},
     # refutation round 1, installer-1's class: --address (clear-signin-failures') was refused by no other phase
     'address': {'manage'},
     # Dictation Studio (DS-21, lane W): the speech send's and the note writer's modes and authorities - app only, so a
@@ -1073,6 +1073,8 @@ def parse_args(argv=None):
     parser.add_argument('--run-id', help='manage dictation-reconcile: the run whose unknown outcome is settled (a UUID)')
     parser.add_argument('--access', choices=DICTATION_ACCESS_VALUES,
                         help='manage dictation-access: switch Dictation Studio on or off for --workspace-id (DS-4)')
+    parser.add_argument('--hold', choices=HOLD_VALUES,
+                        help='manage legal-hold: set or release the legal hold of --workspace-id')
     args = parser.parse_args(argv)
     problem = argument_problem(args)
     if problem:
@@ -1536,6 +1538,8 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'check-again',
                # the doctor writes the document themself, from the words they confirmed
                'by-hand',
+               # the practice's signed documents that no coded document holds (dictation/practice.py)
+               'signed',
                # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)
                'bulk', 'dates',
                # lane B's B2 (Auto mode, the lead's D777): the doctor's choice of an Auto dictation's note type
@@ -5801,7 +5805,7 @@ DICTATION_RECENT_SECONDS = 600  # SPEC 6.3: a segment in the last 10 minutes mea
 DICTATION_DELETE_TABLES = ('dictation_notedecision', 'dictation_noteedit', 'dictation_notedraft',
                            'dictation_transcriptversion', 'dictation_dictationholdrelease', 'dictation_dictationhold',
                            'dictation_dictationrun', 'dictation_dictationjob', 'dictation_audiosegment',
-                           'dictation_dictation')
+                           'dictation_recordingkey', 'dictation_dictation')
 DICTATION_APP_ROLE = DB_USER  # the role the web and the worker connect as (CPT_STUDIO_DB_USER)
 DICTATION_GRANTS = '''
 from django.db import connection
@@ -6747,15 +6751,64 @@ def disposal_counts(image_id, env_bytes) -> dict:
     return counts
 
 
+# A practice's legal hold is read by the revisions that have studio/legal_hold.py: an earlier one's sweeps, and its
+# doctors' Discard, would delete what a hold keeps. So no way back leads to one while a practice is held
+# (disposal_refusal, read in this revision's image), and none is set while such a pair serves (phase_manage).
+LEGAL_HOLD_FILES = (f'{APP}/studio/legal_hold.py',)
+LEGAL_HOLD_COUNT = '''
+from django.db import connection
+from studio import legal_hold, models
+# a database restored from a backup older than the holds has no table of them, so none stands
+there = models.LegalHold._meta.db_table in connection.introspection.table_names()
+print(ANSWER + json.dumps({'held': len(legal_hold.practices()) if there else 0}))
+'''
+
+
+def has_legal_hold(revision) -> bool:
+    """Whether ``revision`` reads the legal holds: its tree holds LEGAL_HOLD_FILES, read as has_disposal reads its."""
+    git = ['git', '-C', str(ROOT), 'cat-file', '-e']
+    if not SHA_RE.fullmatch(str(revision)) \
+            or run([*git, f'{revision}^{{commit}}'], check=False, quiet=True).returncode:
+        raise InstallError(f'Cannot tell whether {str(revision)[:40]!r} reads the legal holds: this checkout cannot '
+                           'read that revision. Nothing was decided on it.')
+    return all(run([*git, f'{revision}:{path}'], check=False, quiet=True).returncode == 0 for path in LEGAL_HOLD_FILES)
+
+
+def legal_holds(image_id, env_bytes) -> int:
+    """LEGAL_HOLD_COUNT in ``image_id`` (this revision's): how many practices are under a legal hold. An answer it cannot
+    judge raises, never read as none."""
+    answer = app_script(image_id, env_bytes, LEGAL_HOLD_COUNT, {}, what='Reading the legal holds')
+    held = answer.get('held') if isinstance(answer, dict) else None
+    if isinstance(held, bool) or not isinstance(held, int) or held < 0:
+        raise InstallError('The read of the legal holds gave no answer it could be judged by.',
+                           details={'answer': answer})
+    return held
+
+
+def legal_hold_refusal(image_id, env_bytes, target_revision) -> str:
+    """Why a way back to ``target_revision`` (None: not known) is refused while a practice is under a legal hold that
+    revision does not read; '' when it reads them, or none is held."""
+    if target_revision is not None and has_legal_hold(target_revision):
+        return ''
+    held = legal_holds(image_id, env_bytes)
+    if not held:
+        return ''
+    which = (f'revision {target_revision[:12]} does not read that' if target_revision is not None else
+             'the revision that runs next is not known and may not read that')
+    return (f'{held} practice(s) are under a legal hold, and {which}: it would delete what the hold keeps. Fix forward '
+            'instead: a revision with studio/legal_hold.py (ops/INSTALL.md, The legal hold)')
+
+
 def disposal_refusal(image_id, env_bytes, target_revision) -> tuple:
     """(the refusal, the counts) of a way back to ``target_revision`` - the revision that serves next, None when it is
-    not known - while a practice is closed or a document destroyed and that revision has no disposal: ('', None) when
-    it has disposal, ('', counts) when there is nothing to refuse on."""
+    not known - while a practice is closed or a document destroyed and that revision has no disposal, or while one is
+    under a legal hold it does not read (legal_hold_refusal): ('', None) when it has both, ('', counts) when there is
+    nothing to refuse on."""
     if target_revision is not None and has_disposal(target_revision):
-        return '', None
+        return legal_hold_refusal(image_id, env_bytes, target_revision), None
     counts = disposal_counts(image_id, env_bytes)
     if not counts['closed'] and not counts['destroyed']:
-        return '', counts
+        return legal_hold_refusal(image_id, env_bytes, target_revision), counts
     which = (f'revision {target_revision[:12]} has no disposal (its tree has no {DISPOSAL_FILES[0]})'
              if target_revision is not None else
              'the revision that runs next is not known (no parked pair names one) and one before release 1 has no '
@@ -10886,10 +10939,13 @@ MANAGE_COMMANDS = {
     # Dictation Studio (DS-4; SPEC 3.11): one practice's Dictation switched on or off (--access), one append-only row
     # (dictation/management/commands/dictation_access.py); the global switch is the DICTATION constant, never this
     'dictation-access': {'command': 'dictation_access', 'needs': ('workspace_id', 'access', 'reason_file', 'by')},
+    # one practice's legal hold set or released (--hold): while it stands nothing of the practice is deleted
+    # (studio/legal_hold.py)
+    'legal-hold': {'command': 'legal_hold', 'needs': ('workspace_id', 'hold', 'reason_file', 'by')},
 }
 MANAGE_ARGUMENTS = ('command', 'username', 'reason_file', 'by', 'review_by', 'approved_by', 'workspace_id',
                     'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute',
-                    'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access')
+                    'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold')
 # Release 4 (lane S0's contract, P2): what a grant may be - one of the bonus amounts and its reasons, as an operator's
 # bonus in the console may be (studio.billing BONUS_AMOUNTS and BONUS_REASONS' keys; refused before anything runs)
 GRANT_AMOUNTS = (800, 1600, 4000, 8000)
@@ -10898,6 +10954,7 @@ GRANT_REASONS = ('review_failed', 'service_down', 'welcome', 'goodwill')
 GRANT_MODES = ('record', 'enforce')
 DICTATION_ACCOUNTS = ('elevenlabs', 'anthropic')  # dictation-hold --account: Dictation's two vendor accounts
 DICTATION_ACCESS_VALUES = ('on', 'off')  # --access, dictation-access's only on-or-off argument
+HOLD_VALUES = ('on', 'off')  # --hold, legal-hold's
 # dispose's steps (Lane 4's command, D1): close the practice, plan (a dry run), execute a plan (run by one named person and
 # approved by another), print the ledger (the MAC-signed list of disposals, keyed by the application's SECRET_KEY), and
 # replay a ledger after a database restore, so destroyed data stays destroyed
@@ -10955,7 +11012,7 @@ def manage_problem(args) -> str:
             return f'--command {args.command} needs --{name.replace("_", "-")}.'
     for name in ('username', 'address', 'workspace_id', 'encounter_id', 'plan_id', 'review_by', 'approved_by',
                  'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute',
-                 'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access'):
+                 'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold'):
         value = getattr(args, name, None)
         if value not in (None, '') and name not in entry['needs'] and not allowed_extra(args.command, name):
             return f'--{name.replace("_", "-")} is not used by --command {args.command}.'
@@ -11116,6 +11173,32 @@ def install_in_progress() -> list:
             if inspect('container', name) is not None]
 
 
+# After a restore (ops/INSTALL.md, Restoring the database) two acts come before any pair runs: the legal holds set
+# again, since a worker's first sweep would delete what a lost one kept, and the ledger's replay, since a web would serve
+# what it destroyed. `app` starts that pair with its migrations, so on a dump from before them these two apply them
+# themselves, and only while nothing of CPT Studio runs.
+def before_a_pair(args) -> bool:
+    return args.command == 'legal-hold' or args.command == 'dispose' and args.dispose_step == 'replay-ledger'
+
+
+def running_pair() -> list:
+    """The containers of a pair that run now: under the canonical names, and an install's or switch-back's."""
+    return [name for name in (SERVICES['web'], SERVICES['worker'], INCOMING_WEB, SERVICES['web'] + '-previous',
+                              SERVICES['worker'] + '-previous')
+            if ((inspect('container', name) or {}).get('State') or {}).get('Running')]
+
+
+def migrate_restored(ctx, image_id, env) -> dict:
+    """This revision's migrations applied to a restored database, as app applies them (migrate_bounded), for the act's
+    receipt: {'attempts', 'log'}."""
+    done, output, attempts = migrate_bounded(image_id, env)
+    record = {'attempts': attempts, 'log': ctx.log('migrate', output)}
+    if done.returncode:
+        raise InstallError(f'Migrations failed (exit {done.returncode}); see {record["log"]}. The act was not run.',
+                           details={'migrate': record})
+    return record
+
+
 def serving_disposal_problem(*, replay=False, read=None) -> str:
     """'' when the pair under the canonical names - the one that serves, or serves once started: cpt-studio-web and
     cpt-studio-worker, running or stopped - has release 1's disposal, else why not (refutation round 2, switchback-0: a
@@ -11265,6 +11348,8 @@ def manage_argv(ctx, args, entry) -> list:
                 '--by', args.by]
     if args.command == 'dictation-access':  # DS-4: one practice, on or off, with its reason and the person
         return [*command, '--workspace-id', args.workspace_id, '--access', args.access, *reason, '--by', args.by]
+    if args.command == 'legal-hold':
+        return [*command, '--workspace-id', args.workspace_id, '--hold', args.hold, *reason, '--by', args.by]
     if args.command == 'export-workspace':
         # Lane 4's export_workspace writes into a folder it makes itself: a NEW subfolder of the mounted export
         # folder, never the mount point (which it refuses)
@@ -11504,9 +11589,12 @@ def phase_manage(ctx) -> dict:
     require_db()
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     pending = oneshot(image_id, ['manage', 'migrate', '--check'], env, timeout=120)
-    if pending.returncode:
+    running = running_pair() if pending.returncode and before_a_pair(args) else []
+    if pending.returncode and (not before_a_pair(args) or running):
         raise InstallError(f'This revision\'s migrations are not all applied (manage migrate --check exited '
-                           f'{pending.returncode}): run --phase app first. Nothing was run.')
+                           f'{pending.returncode}): run --phase app first'
+                           + (f', or, after a restore, stop what runs first: {", ".join(running)} (ops/INSTALL.md, '
+                              'Restoring the database)' if running else '') + '. Nothing was run.')
     environment = None
     if args.command == 'grant-operator':
         record_grant = grant_problem(ctx, image_id, env)
@@ -11552,10 +11640,21 @@ def phase_manage(ctx) -> dict:
         # only now, the reading above made: Lane 4's dispose refuses unless it is told no switch is in progress (this
         # phase holds the receipts' lock, so no install starts on them while it runs)
         environment = runtime_env('disabled', '') + ['-e', 'CPT_STUDIO_SWITCH_STATE=idle']
+    if args.command == 'legal-hold' and args.hold == 'on':  # with no pair at all it runs: a restore onto a fresh host
+        serving = {}
+        problem = serving_disposal_problem(replay=True, read=serving)
+        behind = [revision for revision in serving.values() if not problem and not has_legal_hold(revision)]
+        if problem or behind:
+            why = problem or f'revision {behind[0][:12]} serves, and it reads no legal hold'
+            raise InstallError(f'{why}: a hold would keep nothing. Nothing was recorded; install a revision with '
+                               'studio/legal_hold.py (--phase app), then run this again.')
     reason = read_reason_file(args.reason_file) if args.reason_file else None
     ledger = read_ledger_file(args.ledger_file) if getattr(args, 'ledger_file', None) else None
     record = {'command': args.command, 'by': args.by, 'username': args.username,
               'reason': ({'sha256': sha256(reason), 'bytes': len(reason)} if reason is not None else None)}
+    if pending.returncode:
+        act_timeout(600)  # a ceiling too low for the act refuses before the migrations, not after them
+        record['migrate'] = migrate_restored(ctx, image_id, env)
     if args.command == 'grant-operator':
         record['grant_check'] = record_grant
     if args.command == 'billing-grant':
@@ -11604,6 +11703,9 @@ def phase_manage(ctx) -> dict:
         if result is None:  # an answer a signal reached in its one-shot's leftover check is the act's (round 3)
             result = oneshot_answer_of(error)
         if result is None:  # the act gave no answer, or never ran: there is no record of it to keep
+            kept = getattr(error, 'details', None) or {}
+            if 'migrate' in record and isinstance(kept, dict):  # but there is one of the migrations before it
+                error.details = {**kept, 'migrate': record['migrate']}
             raise
         after_act = error
     finally:
@@ -11653,13 +11755,15 @@ def phase_manage(ctx) -> dict:
     if (result.returncode == DISPOSE_DECISION_EXIT and args.command == 'dispose'
             and args.dispose_step == 'replay-ledger' and args.execute):
         # Lane 4: a replay exits DISPOSE_DECISION_EXIT when an entry needs a person's decision - one whose commit's
-        # outcome was unknown - and nothing else failed. Never done, and never an installer failure: recorded so, with
-        # the command's ids-only output; a person decides by planning that scope again, with two people. Every other
-        # non-zero exit is the failure below, its ids-only output in the receipt too.
+        # outcome was unknown - or waits for a legal hold's release, and nothing else failed. Never done, and never an
+        # installer failure: recorded so, with the command's ids-only output, which names each; a person decides by
+        # planning that scope again, with two people. Every other non-zero exit is the failure below, its ids-only output
+        # in the receipt too.
         record['mode'] = DECISION_NEEDED
         return {**record, 'summary': f'dispose replay-ledger: {DECISION_NEEDED} (exit {result.returncode}): an entry '
                                      'whose outcome was unknown is left to a person - plan that scope again and '
-                                     'execute it with two people (ops/INSTALL.md, Disposal, returns and the ledger)'
+                                     'execute it with two people (ops/INSTALL.md, Disposal, returns and the ledger) - '
+                                     'or one of a practice under a legal hold, for a replay after its release'
                                      + redaction_summary(record.get('redacted'))}
     if result.returncode:
         raise InstallError(f'manage {entry["command"]} failed (exit {result.returncode}); see {record["log"]}.',
@@ -11672,14 +11776,16 @@ def phase_manage(ctx) -> dict:
                                        'verifies - print the ledger again once that is fixed (the database\'s own '
                                        'is unchanged)' if printed['redacted'] else ''))
     elif args.command == 'dispose' and record['mode'] == 'dry run':  # a dry run never reads as done
-        done = ('dry run, nothing was changed' + ('; to replay it, run again with --execute and --approved-by'
-                                                   if args.dispose_step == 'replay-ledger' else ''))
+        done = (f'dry run, nothing {"else " if "migrate" in record else ""}was changed'
+                + ('; to replay it, run again with --execute and --approved-by'
+                   if args.dispose_step == 'replay-ledger' else ''))
     elif args.command == 'dispose':
         done = record['mode']
     if record.get('stdout_cut'):
         done += f'; the receipt keeps the last {STDOUT_KEPT} of its {record["stdout_chars"]} characters of output'
     return {**record, 'summary': f'{args.command}' + (f' {args.dispose_step}' if args.command == 'dispose' else '')
-                                 + (f' {args.username}' if args.username else '') + f': {done}'
+                                 + (f' {args.username}' if args.username else '') + ': '
+                                 + ('this revision\'s migrations were applied; ' if 'migrate' in record else '') + done
                                  + (f'; the export is root-only in {EXPORTS_DIR}/{export}' if export else '')
                                  + redaction_summary(record.get('redacted'))}
 

@@ -4,8 +4,8 @@ transport all hand their answer to the same read() and transcript(), so the pars
 
 THE ONE REQUEST (SPEC:969-983; V1-D-7 one engine; V1-D-6 no key terms). `POST https://api.elevenlabs.io/v1/speech-to-text`,
 multipart: the fields of FIELDS in that order, then the file `dictation.wav` (`audio/wav`), the stored WAV as is. No
-`keyterms`; no `enable_logging` (the test account's form; Zero Retention Mode is the real-patient release's, V1-D-23's
-list). Never `transcript_edit`, `entity_redaction`, `entity_detection`, `webhook`, `source_url`, `cloud_storage_url`,
+`keyterms`. While settings.SYNTHETIC_ONLY is false the address asks for Zero Retention Mode (create_url), which the
+vendor grants an enterprise account alone. Never `transcript_edit`, `entity_redaction`, `entity_detection`, `webhook`, `source_url`, `cloud_storage_url`,
 `use_multi_channel`, `numbers_format`, `no_verbatim=true` or `diarize=true`, and nothing about the patient, the doctor,
 the practice or the document in any field, header or file name: build() is given the audio and the options and nothing
 else. The model is `scribe_v2_medical` and nothing else: build() refuses any other settings.SPEECH_ENGINE.
@@ -56,6 +56,7 @@ HOST = 'https://api.elevenlabs.io'
 CREATE_PATH = '/v1/speech-to-text'
 DELETE_PATH = '/v1/speech-to-text/transcripts/'
 CREATE_URL = HOST + CREATE_PATH
+ZERO_RETENTION_URL = CREATE_URL + '?enable_logging=false'
 FILE_FIELD, FILE_NAME, MEDIA_TYPE = 'file', 'dictation.wav', 'audio/wav'
 LANGUAGE = 'en'
 # The form fields, in the order the transport writes them (SPEC:969-983), every value as the multipart form carries it.
@@ -89,6 +90,11 @@ class Unreadable(Exception):
 
 # --- the request ---------------------------------------------------------------------------------------------------------
 
+def create_url() -> str:
+    """Where a recording is sent, read at call time: a real one only where the vendor keeps neither it nor its words."""
+    return CREATE_URL if settings.SYNTHETIC_ONLY is True else ZERO_RETENTION_URL
+
+
 def audio_of(data: bytes) -> contract.Audio:
     """The contract's Audio of one stored WAV, its length counted from its samples (AudioRefused for any other shape)."""
     info = audio.read_wav(data)
@@ -112,14 +118,15 @@ def build(recording: contract.Audio, options: contract.Options = contract.Option
         raise EngineRefused('The audio is not the one accepted WAV; nothing was built.') from None
     if info.frames != recording.frames:
         raise EngineRefused('The audio does not hold the frames it was measured at; nothing was built.')
+    url = create_url()
     stored = {
         'method': 'POST',
-        'url': CREATE_URL,
+        'url': url,
         'fields': [[name, value] for name, value in FIELDS],
         'file': {'field': FILE_FIELD, 'filename': FILE_NAME, 'media_type': MEDIA_TYPE, 'sha256': recording.sha256,
                  'bytes': len(data)},
     }
-    return contract.Request(method='POST', url=CREATE_URL, fields=FIELDS, file_field=FILE_FIELD, file_name=FILE_NAME,
+    return contract.Request(method='POST', url=url, fields=FIELDS, file_field=FILE_FIELD, file_name=FILE_NAME,
                             media_type=MEDIA_TYPE, data=data, model=MODEL, stored=stored,
                             sha256=contract.sha256_hex(contract.canonical(stored)))
 

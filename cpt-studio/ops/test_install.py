@@ -178,6 +178,24 @@ def _guarded_has_dictation(revision):
     return revision not in PRE_DICTATION_REVISIONS
 
 
+# A practice's legal hold: has_legal_hold reads a revision's tree as has_disposal does, and a way back to one that reads
+# no holds counts them in this revision's image (install.legal_holds). Under the guard every revision reads the holds
+# unless a test puts it in PRE_LEGAL_HOLD_REVISIONS, and the count answers LEGAL_HOLDS_ANSWER (none);
+# ops/test_install_dictation.py tests the two real ones.
+REAL_HAS_LEGAL_HOLD = install.has_legal_hold
+REAL_LEGAL_HOLDS = install.legal_holds
+PRE_LEGAL_HOLD_REVISIONS = set()
+LEGAL_HOLDS_ANSWER = 0
+
+
+def _guarded_has_legal_hold(revision):
+    return revision not in PRE_LEGAL_HOLD_REVISIONS
+
+
+def _guarded_legal_holds(image_id, env_bytes):
+    return LEGAL_HOLDS_ANSWER
+
+
 # Release 1 (A13): main() appends the phase's one-shot journal to the host's /var/log/cpt-studio through a root helper
 # at the end of every phase. Under the guard it is kept in JOURNALS_FLUSHED instead (the real flush, REAL_FLUSH_JOURNAL,
 # is tested on its own with its helper stood in for).
@@ -213,7 +231,8 @@ def guard_host():
                                    has_health_digest=_guarded_has_health_digest,
                                    has_session_policy=_guarded_has_session_policy,
                                    has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts,
-                                   has_billing=_guarded_has_billing, has_dictation=_guarded_has_dictation),
+                                   has_billing=_guarded_has_billing, has_dictation=_guarded_has_dictation,
+                                   has_legal_hold=_guarded_has_legal_hold, legal_holds=_guarded_legal_holds),
                mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': str(
                    2 * install.STOP_SECONDS['worker'] + install.WORKER_PHASE_MARGIN)})]
     for patcher in patches:

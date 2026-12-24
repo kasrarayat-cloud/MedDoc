@@ -505,6 +505,7 @@ class DiscardTests(DictationCase):
     """V1-D-22: no deletion meets a send in flight."""
 
     def test_a_discard_is_refused_while_a_transcription_run_is_reserved_or_sending_and_writes_nothing(self):
+        self.enterContext(mock.patch.object(sweeps, 'discard', REAL_DISCARD))
         for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
             with self.subTest(state=state):
                 dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
@@ -514,7 +515,6 @@ class DiscardTests(DictationCase):
                 self.assertRefusedWith(response, 409, 'discard_while_sending')
                 self.assertEqual(views.SENTENCES['discard_while_sending'],
                                  'Transcribing. You can discard it when this ends.')
-                self.assertEqual(self.discarded, [])
                 self.assertEqual(models.AuditEvent.objects.count(), events)
                 self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
 

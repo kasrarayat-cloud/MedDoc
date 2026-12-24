@@ -69,8 +69,18 @@ def walk(patterns, prefix=''):
             yield prefix + str(pattern.pattern), pattern.callback
 
 
+# what the practice reads of the documents its doctors signed (D452): for every member, a viewer too, and whatever becomes
+# of the switch, so these two views of Dictation's stand outside its gate, and no other (tests/test_dictation_practice.py)
+FOR_THE_PRACTICE = {'dictation.practice.index', 'dictation.practice.signed_file'}
+
+
+def name_of(callback) -> str:
+    return f"{getattr(callback, '__module__', '') or ''}.{getattr(callback, '__name__', '')}"
+
+
 def is_dictations(callback) -> bool:
-    return (getattr(callback, '__module__', '') or '').split('.')[0] == 'dictation'
+    name = name_of(callback)
+    return name.split('.')[0] == 'dictation' and name not in FOR_THE_PRACTICE
 
 
 CONVERTER = re.compile(r'<(?:(\w+):)?(\w+)>')
@@ -257,6 +267,11 @@ class RoutesAreGatedTests(GateCase):
         for pattern in PROBES:  # the probes are built the way lane A builds its routes
             self.assertIs(getattr(pattern.callback, access.GATE_MARK), pattern.callback)
 
+    def test_of_dictations_views_only_the_practices_two_stand_outside_the_gate(self):
+        outside = {name_of(callback) for _, callback in walk(get_resolver(settings.ROOT_URLCONF).url_patterns)
+                   if name_of(callback).startswith('dictation.') and getattr(callback, access.GATE_MARK, None) is not callback}
+        self.assertEqual(outside, FOR_THE_PRACTICE)
+
     def test_a_decorator_put_around_the_gate_loses_the_mark(self):
         """The control for the test above: api_view outside the gate copies the mark (functools.wraps) but it then
         names the inner wrapper, so the check refuses it."""
@@ -322,12 +337,13 @@ class OnForTests(TestCase):
         self.assertTrue(access.on_for(membership))  # SYNTHETIC_ONLY back on: owed items do not matter
 
     def test_owed_names_revision_fives_items(self):
-        """Two of its eleven are built: the doctor's own document, and the members' downloads of a coded note's files - what
-        is left of those is a document of a kind that is never coded."""
-        self.assertEqual(len(owed.OWED), 10)
-        self.assertEqual(len(set(owed.OWED)), 10)
-        for words in ('legal hold', 'dictation_export', 'key per recording', 'accuracy harness', 'kind that is never coded',
-                      'Zero Retention Mode', 'second factor', 'malware scan', 'pre-roll', 'moderate sedation'):
+        """Four of its eleven are built: the doctor's own document, the practice's way to every signed one, what is
+        signed in a leaving practice's export, and the legal hold. One is decided: a recording is not scanned for
+        malware (DA-13). The key per recording is built; its item now asks for the sealing that uses it."""
+        self.assertEqual(len(owed.OWED), 6)
+        self.assertEqual(len(set(owed.OWED)), 6)
+        for words in ('FILES_ENCRYPTION on', 'accuracy harness', 'Zero Retention Mode',
+                      'second factor', 'pre-roll', 'moderate sedation'):
             with self.subTest(item=words):
                 self.assertEqual(sum(words in item for item in owed.OWED), 1)
 

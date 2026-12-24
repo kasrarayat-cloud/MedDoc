@@ -121,9 +121,20 @@ def read(dictation, draft) -> Current:
     current = Current(draft=draft, kind=library.find(made['id']) or library.other(made['name'], made['kind']),
                       note=answer['note'], not_said=answer['not_said'], heard=answer['heard'],
                       fields={name: tidy(typed.get(name)) for name in FIELDS}, changed=answer.get('changed'))
-    for op in dm.NoteEdit.objects.filter(draft_id=draft.pk).order_by('id').values_list('op', flat=True):
-        apply(current, op)
+    for edit in draft.edits.all():
+        apply(current, edit.op)
     return current
+
+
+def signed(signature):
+    """What ``signature`` signed, or None where this release cannot read its draft: an earlier release's, or one holding
+    an act this release does not take. The signed files and text hold it all the same."""
+    if signature.draft.answer.get('schema') != notes.SCHEMA:
+        return None
+    try:
+        return read(signature.dictation, signature.draft)
+    except notes.Refused:
+        return None
 
 
 def field_acts(draft) -> list:

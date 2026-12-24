@@ -480,6 +480,9 @@ class DisposalReadTests(unittest.TestCase):
             self.assertEqual(install.disposal_refusal(IMAGE, b'', OLD), ('', {'closed': 0, 'destroyed': 0}))
 
 
+OTHER_PRACTICE = '00000000-0000-4000-8000-00000000001d'
+
+
 class DisposalCountsOnTheDatabaseTests(DatabaseTest):
     """DISPOSAL_COUNTS on real rows: a closed practice and a destroyed document's tombstone (rollback-1's input) are
     counted, through the base managers; open practices and live documents are not; counts only."""
@@ -497,6 +500,19 @@ class DisposalCountsOnTheDatabaseTests(DatabaseTest):
         self.assertEqual(after['closed'] - before['closed'], 1)
         self.assertEqual(after['destroyed'] - before['destroyed'], 1)
         self.assertIsNone(models.Encounter.objects.get(pk=kept.pk).destroyed_at)
+
+    def test_the_practices_under_a_legal_hold_are_counted(self):
+        from studio import models
+        before = run_in_image(install.LEGAL_HOLD_COUNT, {})['held']
+        for on, held in ((True, 1), (True, 1), (False, 0)):  # the latest act decides
+            models.LegalHold.objects.create(workspace_id=OTHER_PRACTICE, on=on, by='Synthetic Operator',
+                                            reason_sha256='0' * 64)
+            self.assertEqual(run_in_image(install.LEGAL_HOLD_COUNT, {}), {'held': before + held})
+        from django.db import connection
+        with connection.cursor() as cursor:  # a database restored from a backup older than the holds: none stands
+            cursor.execute('ALTER TABLE studio_legalhold RENAME TO studio_legalhold_away')
+            self.assertEqual(run_in_image(install.LEGAL_HOLD_COUNT, {}), {'held': 0})
+            cursor.execute('ALTER TABLE studio_legalhold_away RENAME TO studio_legalhold')
 
 
 class SwitchBackDisposalTests(TemporaryDirectoryTest):
@@ -625,7 +641,7 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
                          for role in ('web', 'worker')})
         return live
 
-    def run_phase(self, live, counts, pre_disposal=(OLD,)):
+    def run_phase(self, live, counts, pre_disposal=(OLD,), held=0):
         calls = []
 
         def fake_docker(*args, **kwargs):
@@ -653,7 +669,8 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
                                  stage_kinds_of=mock.Mock(return_value=list(install.COMMON_STAGE_KINDS)),
                                  app_script=coded, keep_container_log=mock.Mock(return_value={'kept': 0})), \
                 mock.patch.object(test_install, 'PRE_DISPOSAL_REVISIONS', set(pre_disposal)), \
-                mock.patch.object(test_install, 'DISPOSAL_COUNTS_ANSWER', counts):
+                mock.patch.object(test_install, 'DISPOSAL_COUNTS_ANSWER', counts), \
+                mock.patch.object(test_install, 'LEGAL_HOLDS_ANSWER', held):
             try:
                 return install.phase_rollback_app(ctx), None, calls
             except install.InstallError as error:
@@ -676,6 +693,17 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
                 details, error, calls = self.run_phase(self.containers(parked), counts, pre)
                 self.assertIsNone(error, error and str(error))
                 self.assertIn(('rm', '--force', 'web-aaaa'), calls)
+
+    def test_no_pair_is_removed_for_one_not_known_while_a_practice_is_under_a_legal_hold(self):
+        details, error, calls = self.run_phase(self.containers(), {'closed': 0, 'destroyed': 0}, held=1)
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn('1 practice(s) are under a legal hold', str(error))
+        self.assertIn('nothing was stopped or removed', str(error))
+        self.assertEqual(calls, [])
+        # a parked pair that reads the holds keeps them itself: nothing is asked
+        details, error, calls = self.run_phase(self.containers(OLD), {'closed': 0, 'destroyed': 0}, (), held=1)
+        self.assertIsNone(error, error and str(error))
+        self.assertIn(('rm', '--force', 'web-aaaa'), calls)
 
 
 # --- I3: a re-grant is named by a line of its own -----------------------------------------------------------------------
@@ -883,6 +911,7 @@ class ManageArgumentTests(unittest.TestCase):
                         # (ops/test_install_cms_facts.py and ops/test_install_icd10cm_tables.py hold them)
                         'cms_facts_dir', 'icd10cm_tables_dir',
                         'access',  # Dictation Studio (DS-4): dictation-access's on or off
+                        'hold',  # legal-hold's on or off
                         # Dictation (DS-21, V1-D-10): the speech and note modes and authorities; dictation-hold and
                         # dictation-reconcile's arguments
                         'speech_mode', 'speech_authorization_ref', 'note_mode', 'note_authorization_ref',

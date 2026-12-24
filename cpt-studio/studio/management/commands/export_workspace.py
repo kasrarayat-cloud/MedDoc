@@ -7,7 +7,8 @@ Writes one folder per document - its original, its converted PDF, every stored r
 manifest.json - and the practice's manifest in JSON and CSV (documents, codes, decisions with who and when, answers, the
 audit trail, the sha256 of every file; release 3, R3-17: the diagnoses with their official-list notes and decisions, and
 the answers found in the document with their passages, readings and acts), NOTICE.txt (release 3.1, R4-7: the AMA's
-line, which the manifest and every record.json carry too) and SHA256SUMS, into a folder that must not exist yet:
+line, which the manifest and every record.json carry too) and SHA256SUMS, into a folder that must not exist yet, and one
+folder per signed dictation (dictation.export: its files, its text, the words the doctor confirmed; no recording):
 made 0700, every file 0600, written once. One DisposalEvent 'exported' records the documents, the counts and the
 manifest's sha256. The output is counts and digests only, never a title or a file name. An export never stays without its record: one that fails, and one whose
 DisposalEvent cannot be written, is removed (record_bundle.discard_export) and the command says nothing was kept - or, when
@@ -57,7 +58,8 @@ class Command(BaseCommand):
                 stage=models.DisposalEvent.EXPORTED, scope=models.DisposalEvent.WORKSPACE, workspace_id=workspace.pk,
                 encounter_ids=summary['encounter_ids'],
                 counts={name: summary[name] for name in ('documents', 'destroyed', 'reports', 'decisions', 'answers',
-                                                         'audit_rows', 'diagnoses', 'found_answers')},
+                                                         'audit_rows', 'diagnoses', 'found_answers', 'dictations',
+                                                         'unsigned_dictations')},
                 files={'files': summary['files'], 'bytes': summary['bytes']},
                 manifest_digest=summary['manifest_sha256'], reason=reason, run_by=by, authorization_ref=authorization_ref)
         except BaseException as exc:
@@ -75,7 +77,9 @@ class Command(BaseCommand):
                           f'({summary["destroyed"]} destroyed earlier, listed only), {summary["reports"]} report(s), '
                           f'{summary["decisions"]} decision(s), {summary["answers"]} answer(s), {summary["diagnoses"]} '
                           f'diagnosis line(s), {summary["found_answers"]} answer(s) found in the document, '
-                          f'{summary["audit_rows"]} audit row(s); {summary["files"]} file(s), {summary["bytes"]} bytes; '
+                          f'{summary["dictations"]} signed dictation(s) ({summary["unsigned_dictations"]} not signed, '
+                          f'left out), {summary["audit_rows"]} audit row(s); {summary["files"]} file(s), '
+                          f'{summary["bytes"]} bytes; '
                           f'manifest sha256 '
                           f'{summary["manifest_sha256"]}. DisposalEvent {event.pk} (exported).')
         self.stdout.write('Deliver it through the termination runbook: encrypted, through a time-limited link, logged; '

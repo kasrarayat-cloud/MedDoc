@@ -30,7 +30,7 @@ installer's --phase manage with a committed declaration (A6); never an HTTP rout
         as a person's decision, and the person who decides to destroy it plans the same scope again and carries the
         plan out - the later entry that run writes is the one a replay carries out, and it marks the first decided.
         Exit status: 0 when everything was carried out; 3 (DECISION_EXIT) when the only thing left is an entry that
-        needs a person's decision; any other non-zero status for a real failure.
+        needs a person's decision or waits for a legal hold's release; any other non-zero status for a real failure.
 
 The reason is read from a file, never argv, and printed only as its digest (studio.disposal.reason_digest: in each
 certificate and ledger line; the DisposalEvent rows keep its text). Every line printed holds ids, counts, digests, fixed
@@ -295,7 +295,12 @@ class Command(BaseCommand):
             problems.append(f'{len(undecided)} ledger entr{"y needs" if len(undecided) == 1 else "ies need"} a person\'s '
                             f'decision ({", ".join(undecided)}): nothing of {"it" if len(undecided) == 1 else "them"} was '
                             'carried out again (see above).')
-        if problems:  # exit 3 when a decision is all that is left; any other failure is a failure (1)
+        kept = [item['entry'] for item in report['items'] if item['status'] == disposal.HELD]
+        if kept:
+            problems.append(f'{len(kept)} ledger entr{"y" if len(kept) == 1 else "ies"} ({", ".join(kept)}) of a practice '
+                            'under a legal hold: nothing of it was destroyed again. Replay the ledger again once the hold '
+                            'is released.')
+        if problems:  # exit 3 when a decision or a hold is all that is left; any other failure is a failure (1)
             raise CommandError(' '.join(problems), returncode=1 if failed else DECISION_EXIT)
 
     def _report(self, report, options):
@@ -308,7 +313,7 @@ class Command(BaseCommand):
                 self.stdout.write(f'Ledger entry {item["entry"]}: nothing of its scope exists in this database.')
                 continue
             remains = item['remains']
-            decision = item['status'] in (disposal.DECIDE, disposal.DECIDED)
+            decision = item['status'] in (disposal.DECIDE, disposal.DECIDED, disposal.HELD)
             self.stdout.write(f'Ledger entry {item["entry"]} ({item["scope"].label()}): rows '
                               f'{sum(remains["rows"].values())}, documents not destroyed {remains["documents_alive"]}, '
                               f'files {"not listable" if remains["files"] is None else remains["files"]}, memberships on '

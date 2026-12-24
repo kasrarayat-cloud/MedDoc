@@ -51,7 +51,9 @@ D572_MIGRATIONS = {'0030_workspace_added_specialties': 'workspace.added_specialt
                    '0031_codinground_specialty_check': 'codinground.specialty_check: nullable'}
 # Release 4.5 (the page check): one nullable column on one table after D572's, read safe with its one reason
 # (tests/test_pagecheck_migration.py pins its shape)
-R45_MIGRATIONS = {'0032_codinground_page_facts': 'codinground.page_facts: nullable'}
+R45_MIGRATIONS = {'0032_codinground_page_facts': 'codinground.page_facts: nullable',
+                  # the legal hold: one new table (tests/test_legal_hold.py)
+                  '0033_legal_hold': 'LegalHold: a new table no older revision reads'}
 BILLING_MODELS = ('BillingAccount', 'BillableDocument', 'LedgerEntry', 'MonthlyBill', 'FundsRequest')
 NEW_TABLE = ': a new table no older revision reads'
 ON_A_NEW_TABLE = ('a constraint on a table this migration creates', 'an index (writes are not refused)')
