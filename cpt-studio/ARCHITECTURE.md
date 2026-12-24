@@ -1196,7 +1196,10 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
-  row names, not by a disposal, not the speech vendor's copy; its doctors read that their records are kept.
+  row names, not by a disposal or by its replay after a restore, not the speech vendor's copy; its doctors read that
+  their records are kept, and no Discard is offered. Whatever deletes takes one lock first, shared with every other
+  deletion, and the act that sets a hold takes it alone: a hold is answered once the deletions under way have ended, and
+  the next one reads it.
 - *Deleted, and gone* (`dictation/recording_key.py`): once stored files are sealed (`FILES_ENCRYPTION`, off today), each
   recording has a key of its own, kept wrapped by its practice's. The key goes in the transaction that deletes the
   recording, so what is left of the file on the disk opens no more. A signed document's files stay sealed with the
