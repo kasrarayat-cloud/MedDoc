@@ -339,10 +339,10 @@ class OnForTests(TestCase):
     def test_owed_names_revision_fives_items(self):
         """Four of its eleven are built: the doctor's own document, the practice's way to every signed one, what is
         signed in a leaving practice's export, and the legal hold. One is decided: a recording is not scanned for
-        malware (DA-13)."""
+        malware (DA-13). The key per recording is built; its item now asks for the sealing that uses it."""
         self.assertEqual(len(owed.OWED), 6)
         self.assertEqual(len(set(owed.OWED)), 6)
-        for words in ('key per recording', 'accuracy harness', 'Zero Retention Mode',
+        for words in ('FILES_ENCRYPTION on', 'accuracy harness', 'Zero Retention Mode',
                       'second factor', 'pre-roll', 'moderate sedation'):
             with self.subTest(item=words):
                 self.assertEqual(sum(words in item for item in owed.OWED), 1)

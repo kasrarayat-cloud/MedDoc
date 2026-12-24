@@ -69,3 +69,6 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   unsigned dictation's windows, a doctor's Discard, the speech vendor's copy, a file no row names, and the disposal of a document or of the
   practice. It is set and released only by a declared act of the installer, each a row that stays, and the console shows it. A practice that
   is held works on as before, and its doctors are told that their records are kept.
+- *DA-15. A recording has a key of its own, and its deletion destroys the key* (V1-D-11). It is built and sleeps: stored files are not
+  sealed yet (`FILES_ENCRYPTION` is off; its key belongs on the server first, and an older release could not read a sealed file). The owed
+  item now asks for that switch.

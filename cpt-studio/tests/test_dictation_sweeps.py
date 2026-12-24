@@ -511,6 +511,14 @@ class AppRoleTests(SweepCase):
         self.assertEqual(counts['expired'], 1)
         self.assertFalse(dm.Dictation.objects.filter(pk__in=[self.discarded.pk, self.expired.pk]).exists())
 
+    def test_with_it_the_audio_sweep_deletes_a_recordings_key_as_the_app(self):
+        signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED, now=NOW - 31 * DAY, signed_at=NOW - 31 * DAY)
+        dm.RecordingKey.objects.create(dictation=signed, wrapped_key=b'synthetic')
+        self.as_role(grant=True)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(sweeps.run(NOW)['audio_deleted'], 1)
+        self.assertFalse(dm.RecordingKey.objects.exists())
+
     def test_without_it_the_raw_delete_is_refused_and_nothing_changes(self):
         self.as_role(grant=False)
         with self.assertRaises(ProgrammingError), transaction.atomic():

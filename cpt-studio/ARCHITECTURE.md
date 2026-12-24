@@ -1196,6 +1196,10 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
   (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
   row names, not by a disposal, not the speech vendor's copy; its doctors read that their records are kept.
+- *Deleted, and gone* (`dictation/recording_key.py`): once stored files are sealed (`FILES_ENCRYPTION`, off today), each
+  recording has a key of its own, kept wrapped by its practice's. The key goes in the transaction that deletes the
+  recording, so what is left of the file on the disk opens no more. A signed document's files stay sealed with the
+  practice's key.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
   deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).

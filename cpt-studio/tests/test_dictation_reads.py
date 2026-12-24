@@ -22,7 +22,7 @@ from django.conf import settings
 from django.db import DatabaseError
 from django.test import RequestFactory, override_settings
 
-from dictation import audio_store, reads, views
+from dictation import audio_store, reads, recording_key, views
 from dictation import models as dm
 from studio import file_crypto, models, read_audit, request_meta
 from tests import dictation_support as ds
@@ -345,7 +345,7 @@ class SealedFileTestMixin:
         dm.Dictation.objects.filter(pk=dictation.pk).update(wav_name=saved.name, wav_sha256=saved.sha256,
                                                           wav_size=saved.size)
         on_disk = self.stored_bytes(saved.name)
-        self.assertEqual(on_disk.startswith(file_crypto.MAGIC), self.encryption == 'on')
+        self.assertEqual(on_disk.startswith(recording_key.MAGIC), self.encryption == 'on')
         self.assertEqual(on_disk == data, self.encryption == 'off')
         parts = [self.client.get(f'/api/dictations/{dictation.pk}/audio?part={n}') for n in (0, 1)]
         self.assertEqual([part.status_code for part in parts], [200, 200], parts[0].content[:200])
@@ -368,7 +368,7 @@ class SealedFileTestMixin:
         data = pcm(4000)
         self.assertEqual(self.segment(dictation, 1, data).status_code, 201)
         row = dm.AudioSegment.objects.get(dictation=dictation)
-        self.assertEqual(self.stored_bytes(row.stored_name).startswith(file_crypto.MAGIC), self.encryption == 'on')
+        self.assertEqual(self.stored_bytes(row.stored_name).startswith(recording_key.MAGIC), self.encryption == 'on')
         self.assertEqual(audio_store.read_segment(dictation, row.stored_name, row.sha256), data)
 
 

@@ -126,6 +126,16 @@ class AudioSegment(models.Model):
         constraints = [models.UniqueConstraint(fields=['dictation', 'index'], name='dictation_one_segment_index')]
 
 
+class RecordingKey(ImmutableModel):
+    """The key one dictation's recording - its segments and its WAV - is sealed with (dictation.recording_key), kept only
+    wrapped by the practice's own key. Made at the recording's first seal, so none exists while FILES_ENCRYPTION is off;
+    deleted with the recording, after which nothing left of it opens. No constraint in the database names the dictation:
+    a release that does not know this table still deletes one."""
+    dictation = models.OneToOneField(Dictation, on_delete=models.PROTECT, db_constraint=False, related_name='+')
+    wrapped_key = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class DictationJob(models.Model):
     """A unit of the dictation loop's work: `transcribe` (join, send, parse: dictation.worker), or one step of the note's
     agents (dictation.agents.steps): `pick_type` hears which document it is, `write_note` writes it, `check_note` checks

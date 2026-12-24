@@ -66,6 +66,7 @@ SWEEP_TABLES = (
     (dm.DictationRun, 'dictation'),
     (dm.DictationJob, 'dictation'),
     (dm.AudioSegment, 'dictation'),
+    (dm.RecordingKey, 'dictation'),
     (dm.Dictation, ''),
 )
 TABLES = SIGNED_TABLES + SWEEP_TABLES
@@ -230,8 +231,8 @@ def discard(dictation, by):
 
 def _delete_audio(pk, now, cut) -> str:
     """The audio sweep of one signed dictation: 'deleted', 'legal_hold', or 'skipped' (locked by another, no longer due,
-    or a send in flight). Its rows stay; its segments' and WAV's files go after the commit; queue rows for its speech
-    runs."""
+    or a send in flight). Its rows stay but the recording's key, whose going makes this an erase
+    (dictation.recording_key); its segments' and WAV's files go after the commit; queue rows for its speech runs."""
     with transaction.atomic():
         locked = (dm.Dictation.objects.select_for_update(skip_locked=True, of=('self',)).select_related('workspace')
                   .filter(pk=pk, signed_at__isnull=False, signed_at__lte=cut, audio_deleted_at__isnull=True).first())
@@ -242,6 +243,7 @@ def _delete_audio(pk, now, cut) -> str:
         copies = queue_vendor_copies([pk], dm.VendorCopyDeletion.SWEEP)
         dm.Dictation.objects.filter(pk=pk).update(audio_deleted_at=now, wav_name='')
         segments = dm.AudioSegment.objects.filter(dictation_id=pk, removed_at__isnull=True).update(removed_at=now)
+        delete_rows(dm.RecordingKey, 'dictation', [pk])
         audit.record(locked.workspace, 'dictation.audio_deleted', dictation=str(pk), segments=segments,
                      vendor_copies_queued=copies)
         _unlink_after_commit(audio_store.remove_audio, locked.workspace_id, pk)

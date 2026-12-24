@@ -7,9 +7,10 @@ suffix: .pcm a segment, .wav the recording, .pdf and .docx a signed note's files
 followed, mode 0600, fsync, the bytes read back and checked. Every folder on the way is opened from the one above it
 with O_NOFOLLOW (studio.storage._read_bytes' way), so a link put anywhere in the path is refused, never followed.
 
-Sealing (V1-D-11). Every write is sealed while FILES_ENCRYPTION is on (studio.file_crypto.seal, for the practice, with
-the kind, the dictation and the name as associated data); every read is opened by the blob's own format, never by the
-switch: is_sealed(blob), then open_sealed, else the plain bytes - CPT Studio's own mixed mode, so a file stored before
+Sealing (V1-D-11). Every write is sealed while FILES_ENCRYPTION is on, with the kind, the dictation and the name as
+associated data: a recording with a key of its own (dictation.recording_key), which goes when the recording is deleted, a
+signed document's file with the practice's (studio.file_crypto). Every read is opened by the blob's own format, never by
+the switch: is_sealed(blob), then open_sealed, else the plain bytes - CPT Studio's own mixed mode, so a file stored before
 release 1b turns sealing on still opens after it, and a sealed one opens with the switch off. The sha256 a row records is
 always the plaintext's, checked after opening; a download serves the opened file, never the stored bytes.
 
@@ -39,6 +40,8 @@ from pathlib import Path
 from django.conf import settings
 
 from studio import file_crypto
+
+from . import recording_key
 
 SEGMENT, WAV, PDF, DOCX = '.pcm', '.wav', '.pdf', '.docx'
 AUDIO_SUFFIXES = (SEGMENT, WAV)
@@ -183,12 +186,14 @@ def _read_bytes(folder_fd, name) -> bytes:
 
 def _opened(workspace_id, dictation_id, name, blob) -> bytes:
     """The plaintext of a stored blob, chosen by the blob's own format (V1-D-11): is_sealed, then open_sealed for the
-    practice and the record the name is; otherwise the bytes as stored. Never by the FILES_ENCRYPTION switch."""
-    if not file_crypto.is_sealed(blob):
-        return blob
+    practice and the record the name is, with the recording's key or the practice's as the format says; otherwise the
+    bytes as stored. Never by the FILES_ENCRYPTION switch."""
+    practice, dictation = _uuid_text(workspace_id, 'practice'), _uuid_text(dictation_id, 'dictation')
+    aad = _aad(_kind_of(name), dictation_id, name)
     try:
-        return file_crypto.open_sealed(_uuid_text(workspace_id, 'practice'), blob,
-                                       _aad(_kind_of(name), dictation_id, name))
+        if recording_key.is_sealed(blob):
+            return recording_key.open_sealed(practice, dictation, blob, aad)
+        return file_crypto.open_sealed(practice, blob, aad) if file_crypto.is_sealed(blob) else blob
     except file_crypto.KeyUnavailable:
         raise StoreRefused('no_key') from None
     except file_crypto.NotAuthentic:
@@ -224,7 +229,9 @@ def _store(dictation, suffix, data) -> StoredFile:
     _checked_name(name, (suffix,))
     blob = data
     if file_crypto.enabled():
-        blob = file_crypto.seal(_uuid_text(workspace_id, 'practice'), data, _aad(_kind_of(name), dictation_id, name))
+        practice, aad = _uuid_text(workspace_id, 'practice'), _aad(_kind_of(name), dictation_id, name)
+        blob = (recording_key.seal(practice, _uuid_text(dictation_id, 'dictation'), data, aad)
+                if suffix in AUDIO_SUFFIXES else file_crypto.seal(practice, data, aad))
     folder = _dictation_dir(workspace_id, dictation_id, create=True)
     try:
         try:

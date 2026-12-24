@@ -5805,7 +5805,7 @@ DICTATION_RECENT_SECONDS = 600  # SPEC 6.3: a segment in the last 10 minutes mea
 DICTATION_DELETE_TABLES = ('dictation_notedecision', 'dictation_noteedit', 'dictation_notedraft',
                            'dictation_transcriptversion', 'dictation_dictationholdrelease', 'dictation_dictationhold',
                            'dictation_dictationrun', 'dictation_dictationjob', 'dictation_audiosegment',
-                           'dictation_dictation')
+                           'dictation_recordingkey', 'dictation_dictation')
 DICTATION_APP_ROLE = DB_USER  # the role the web and the worker connect as (CPT_STUDIO_DB_USER)
 DICTATION_GRANTS = '''
 from django.db import connection

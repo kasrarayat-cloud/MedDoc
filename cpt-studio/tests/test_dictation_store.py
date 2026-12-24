@@ -22,6 +22,7 @@ from django.core import checks
 from django.test import TestCase, override_settings
 
 from dictation import audio_store as store
+from dictation import recording_key
 from studio import file_crypto
 from tests import dictation_support as ds
 
@@ -36,6 +37,8 @@ KINDS = {
     'pdf': (lambda d, data: store.store_note_file(d, 'pdf', data), store.read_note_file, PDF_BYTES),
     'docx': (lambda d, data: store.store_note_file(d, 'docx', data), store.read_note_file, DOCX_BYTES),
 }
+# a recording is sealed with a key of its own, a signed document's file with the practice's
+SEALERS = {'segment': recording_key, 'wav': recording_key, 'pdf': file_crypto, 'docx': file_crypto}
 
 
 def kek_text():
@@ -200,9 +203,10 @@ class SealedStoreTests(StoreCase):
             with self.subTest(kind=kind):
                 stored = put(self.dictation, data)
                 on_disk = self.path(self.dictation, stored).read_bytes()
-                self.assertTrue(file_crypto.is_sealed(on_disk))
+                sealer = SEALERS[kind]
+                self.assertTrue(sealer.is_sealed(on_disk))
                 self.assertNotIn(data[:24], on_disk)
-                self.assertEqual(len(on_disk), file_crypto.HEADER_BYTES + len(data) + file_crypto.TAG_BYTES)
+                self.assertEqual(len(on_disk), sealer.HEADER_BYTES + len(data) + sealer.TAG_BYTES)
                 self.assertEqual(stored.sha256, hashlib.sha256(data).hexdigest())  # the plaintext's
                 self.assertEqual(get(self.dictation, stored.name, stored.sha256), data)
 
@@ -249,7 +253,7 @@ class OpenedByFormatTests(StoreCase):
         self.pin('on')
         for kind, (item, get, data) in stored.items():
             with self.subTest(kind=kind):
-                self.assertFalse(file_crypto.is_sealed(self.path(self.dictation, item).read_bytes()))
+                self.assertFalse(SEALERS[kind].is_sealed(self.path(self.dictation, item).read_bytes()))
                 self.assertEqual(get(self.dictation, item.name, item.sha256), data)
 
     def test_a_file_sealed_with_the_switch_on_opens_with_it_off(self):
@@ -258,7 +262,7 @@ class OpenedByFormatTests(StoreCase):
         self.pin('off')
         for kind, (item, get, data) in stored.items():
             with self.subTest(kind=kind):
-                self.assertTrue(file_crypto.is_sealed(self.path(self.dictation, item).read_bytes()))
+                self.assertTrue(SEALERS[kind].is_sealed(self.path(self.dictation, item).read_bytes()))
                 self.assertEqual(get(self.dictation, item.name, item.sha256), data)
 
     def test_a_sealed_file_with_no_key_is_refused_never_served_sealed(self):
