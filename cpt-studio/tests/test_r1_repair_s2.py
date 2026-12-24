@@ -675,6 +675,9 @@ class LockOrderStatementTests(TestCase):
         store[sessions.PENDING_SIGN_IN_KEY] = pending_data(member)[sessions.PENDING_SIGN_IN_KEY]
         found = statements(store.save)  # a link added to a session already written
         self.assert_locked_before(found, SESSION_WRITE)
+        store['counted'] = 2
+        found = statements(store.save)  # the link of a session that waits stands, yet another copy may take it away first
+        self.assert_locked_before(found, SESSION_WRITE)
 
     def test_a_delete_of_a_linked_session_and_a_sign_ins_cycle_key_take_the_lock_before_the_old_row(self):
         operator = f.user('s2-cycle-operator')

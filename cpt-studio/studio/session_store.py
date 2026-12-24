@@ -43,12 +43,13 @@ SessionStore, set as SESSION_ENGINE (cptstudio/settings.py):
             that time.
   the async methods run the synchronous ones (one implementation; this site's web is synchronous).
 
-The lock order (repair round 2, records-0 and records-1): every store write that adds a link for an account, every delete
-of a session that has links, and every end of an account's sessions (end_account_sessions, the cap) first takes the row
-lock of each account involved (lock_accounts: SELECT ... FOR NO KEY UPDATE on the user rows, in id order) before any
-session row is written or deleted - so every such transaction meets the account first, as a password change, which
-updates the account's row before it ends the other sessions, already does; NO KEY UPDATE, so a row written with a foreign
-key to the account (its KEY SHARE) is never blocked. Sessions are deleted in session key order.
+The lock order (repair round 2, records-0 and records-1): every store write that adds a link for an account or saves a
+session that waits on one, every delete of a session that has links, and every end of an account's sessions
+(end_account_sessions, the cap) first takes the row lock of each account involved (lock_accounts: SELECT ... FOR NO KEY
+UPDATE on the user rows, in id order) before any session row is written or deleted - so every such transaction meets the
+account first, as a password change, which updates the account's row before it ends the other sessions, already does; NO
+KEY UPDATE, so a row written with a foreign key to the account (its KEY SHARE) is never blocked. Sessions are deleted in
+session key order.
 
 end_account_sessions(account, keep_session_key=None)  studio.sessions.end_sessions: the account's live sessions read from
     its links, each one's data read again before it is deleted through the store, and the account's links whose session
@@ -331,10 +332,13 @@ class SessionStore(db.SessionStore):
         if self.session_key is None:
             return self.create()
         with transaction.atomic(using=self._using()):
-            # the accounts a new link names are locked before the session's row is written (the lock order)
+            # the accounts a new link names are locked before the session's row is written (the lock order); so is one the
+            # session waits on although its link stands: another copy of the session may take that link away before this
+            # row is written, and it would be new then
             named = account_links(self._get_session(no_load=must_create))
-            adding = named if must_create or not named else named - set(links_of_key(self.session_key))
-            lock_accounts(account for _, account in adding)
+            standing = set() if must_create or not named else set(links_of_key(self.session_key))
+            lock_accounts(account for kind, account in named
+                          if (kind, account) not in standing or kind in (PENDING, SETUP))
             super().save(must_create=must_create)
             sync_links(self.session_key, self._cpt_links)
 
