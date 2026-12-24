@@ -676,10 +676,11 @@ def sealing_copies(names) -> set:
 
 def scope_files(scope) -> list:
     """Every file in scope, by storage name, sorted: the files its rows name, those a failed run of this scope left
-    (leftover_names), a sealing run's copy of any of them, and for a whole practice every entry of its folder (an upload that failed before release 1 can
-    have left one no row names). Refused - nothing is destroyed that the command does not understand - for an entry of
-    the folder that is not a regular file, and for any name outside the practice's own folder: a row of one practice that
-    names another's file is a corrupted or crafted row, and the other practice's file is never destroyed for it."""
+    (leftover_names), a sealing run's copy of any of them (sealing_copies), and for a whole practice every entry of its
+    folder (an upload that failed before release 1 can have left one no row names). Refused - nothing is destroyed that
+    the command does not understand - for an entry of the folder that is not a regular file, and for any name outside
+    the practice's own folder: a row of one practice that names another's file is a corrupted or crafted row, and the
+    other practice's file is never destroyed for it."""
     names = named_in_scope(scope) | leftover_names(scope)
     names |= sealing_copies(names)
     foreign = [name for name in names if not own_file(scope.workspace_id, name)]

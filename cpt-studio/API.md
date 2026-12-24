@@ -1111,7 +1111,9 @@ unchanged by it.
 The stored export, byte for byte, as an attachment with its format's content type (a PDF, an Excel file, or the TXT
 and CSV of earlier releases), `Cache-Control: no-store` and no hash header; `404` outside the caller's workspaces. An
 export is never made again on download: one made from an earlier round, or before a later decision - or before release
-3.1's AMA line, which it then does not carry -, is served exactly as it was made and listed with `current: false`.
+3.1's AMA line, which it then does not carry -, is served exactly as it was made and listed with `current: false`. One
+stored sealed that does not open answers `409`, as a stored file does ([`ARCHITECTURE.md`](ARCHITECTURE.md) 5.1; none is
+sealed today).
 
 ### `GET /api/members` (owners only)
 
