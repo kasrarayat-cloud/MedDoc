@@ -37,6 +37,7 @@ def record(signature) -> dict:
     return {'format': FORMAT, 'id': str(signature.dictation_id),
             'document': str(link.revision.encounter_id) if link else None,  # the coded one made from it
             'signed_by': signature.print_name.name, 'signed_at': customer.iso(signature.signed_at),
+            'passkey': str(signature.passkey_id) if signature.passkey_id else None,  # the one they approved it with
             'fields': current.fields if current else None,
             'note': compose.composition(current, signature.print_name.name) if current else None}
 

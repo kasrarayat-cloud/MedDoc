@@ -12,8 +12,10 @@ row), locks it, and answers ids, states, counts and sha256 values only (DS-D-41)
     by-hand      {template, draft, revision}  the doctor's confirmed words themselves as the document, which they go on
                                         with: no agent and no send, so nothing that stops the writer stops the doctor
     check-again  {draft}                the check made once more
-    sign         {draft, revision, shown_sha256}  signs exactly the note the page drew, prints both files and hands the
-                                        text on to coding, all in one transaction or nothing
+    sign-options {draft, revision, shown_sha256}  what the browser needs to ask the doctor's passkey for this drawing
+    sign         {draft, revision, shown_sha256, passkey}  signs exactly the note the page drew, prints both files and
+                                        hands the text on to coding, all in one transaction or nothing. ``passkey`` is
+                                        the passkey's answer, null where a signature asks for none (dictation.passkeys)
 
 No route here sends anything: an agent's step is a job the dictation loop runs.
 """
@@ -37,7 +39,7 @@ from studio import audit, file_crypto, storage
 from studio.api import UNSTORABLE
 from studio.fable.document import canonical_text
 
-from . import audio_store, compose, handoff, library, printzone, reads
+from . import audio_store, compose, handoff, library, passkeys, printzone, reads, views_passkeys
 from . import models as dm
 from .agents import note as notes
 from .render import note_document, note_docx, note_pdf, note_text
@@ -317,18 +319,49 @@ def _discard_files(stored):
             log.error('a note file of a refused signature could not be removed (%s)', type(failed).__name__)
 
 
-@require_POST
-def sign(request, dictation_id):
-    """POST /api/dictations/<id>/sign {draft, revision, shown_sha256}: sign the note the page drew, print both files and
-    hand the signed text to CPT Studio's coding."""
-    _probed(request, dictation_id, 'sign')
-    shown = _payload(request, draft=int, revision=int, shown_sha256=str)
+def _shown(request, **kinds):
+    """The drawing the page names, and what else ``kinds`` has it send; 400 otherwise."""
+    shown = _payload(request, draft=int, revision=int, shown_sha256=str, **kinds)
     if not _SHA256.fullmatch(shown['shown_sha256']):
         raise house_api.ApiError(400, SHAPE)
+    return shown
+
+
+@require_POST
+def sign_options(request, dictation_id):
+    """POST /api/dictations/<id>/sign-options {draft, revision, shown_sha256}: what the browser needs to ask the doctor's
+    passkey for this drawing's signature; refused as Sign is while the note cannot be signed as it is drawn. Null for
+    the drawing that is signed already, by a Sign whose answer was lost: nothing is asked, and Sign answers it again."""
+    _probed(request, dictation_id, 'sign-options')
+    views_passkeys.counted(request)
+    shown = _shown(request)
+    with transaction.atomic():
+        dictation = _own(request, dictation_id)
+        if _signature(dictation, shown) is not None:
+            return JsonResponse({'options': None})
+        _ready(dictation, request.dictation_membership, request.user, shown)
+    try:
+        return JsonResponse({'options': passkeys.to_sign(request, dictation, shown)})
+    except passkeys.Refused as why:
+        raise views_passkeys.refused(why) from None
+
+
+@require_POST
+def sign(request, dictation_id):
+    """POST /api/dictations/<id>/sign {draft, revision, shown_sha256, passkey}: sign the note the page drew, print both
+    files and hand the signed text to CPT Studio's coding."""
+    dictation = _probed(request, dictation_id, 'sign')
+    shown = _shown(request, passkey=(dict, type(None)))
     membership = request.dictation_membership
     # counted against the upload limit, so dictation is no way around it (outside the transaction)
     house_api._limited(request, house_api.UPLOAD_MEMBER_SCOPE, request.user.pk, settings.UPLOAD_LIMIT_PER_MEMBER,
                        workspace_id=membership.workspace_id)
+    passkey = None
+    if dictation.state != dm.Dictation.SIGNED:  # a signed one is only answered again
+        try:
+            passkey = passkeys.signed_with(request, dictation, shown)
+        except passkeys.Refused as why:
+            raise views_passkeys.refused(why) from None
     stored, committing = [], False
     try:
         if file_crypto.enabled():
@@ -339,7 +372,7 @@ def sign(request, dictation_id):
             with suppress(storage.StoreKeyUnavailable):
                 storage.seal_record(membership.workspace_id, 'key', b'')
         with transaction.atomic():
-            answer = _sign(request, dictation_id, membership, shown, stored)
+            answer = _sign(request, dictation_id, membership, shown, stored, passkey)
             committing = True  # the block's last statement: whatever raises from here is the commit
     except Exception as failed:
         if committing:
@@ -355,36 +388,51 @@ def sign(request, dictation_id):
 
 
 def _ready(dictation, membership, user, shown):
-    """(the note the page drew, the PrintName row it is signed under) when nothing keeps it from being signed."""
+    """(the note the page drew, the PrintName row it is signed under, what prints of it, its lines) when nothing keeps it
+    from being signed."""
     _waits(dictation)
     if dictation.attested_at is None or dictation.attested_by_id != user.pk:
         raise _refused(ATTESTATION, 'attestation')
     # the draft and the revision too: what the printed words do not show - the insurance, whether it is coded - signs
     # as it was drawn
     current, row = _drawn(dictation, shown['draft'], shown['revision']), compose.print_name(membership)
-    still = compose.open_items(current, row.name if row is not None else '', user.get_username())
+    still = compose.open_items(current, row.name if row is not None else '', user.get_username(), passkeys.asked(user))
     if 'name' in still:
         raise _refused(NAME_TO_PRINT, 'name_to_print')
     if still:
         raise _refused(OPEN_ITEMS, 'open', open=sorted(still))
-    return current, row
-
-
-def _sign(request, dictation_id, membership, shown, stored) -> dict:
-    dictation = _own(request, dictation_id)
-    if dictation.state == dm.Dictation.SIGNED:
-        signature = dm.NoteSignature.objects.get(dictation_id=dictation.pk)
-        # another tab signed another drawing: never "Signed" over a text not shown
-        if (signature.draft_id, signature.shown_sha256) != (shown['draft'], shown['shown_sha256']):
-            raise _refused(CHANGED, 'changed')
-        return _answer(dictation, signature)
-    current, print_name = _ready(dictation, membership, request.user, shown)
-    composed = compose.composition(current, print_name.name)
+    composed = compose.composition(current, row.name)
     if note_text.shown_digest(composed) != shown['shown_sha256']:
         raise _refused(CHANGED, 'changed')
     identity, body = note_text.shown(composed)
     if set(identity).intersection(body):
         raise _refused(IDENTITY_LINE, 'identity')
+    return current, row, composed, body
+
+
+def _signature(dictation, shown):
+    """The signature of ``dictation``, which must be of the drawing the page names (another tab signed another: never
+    "Signed" over a text not shown, nor over an insurance shown and changed since); None while it is not signed."""
+    if dictation.state != dm.Dictation.SIGNED:
+        return None
+    signature = dm.NoteSignature.objects.get(dictation_id=dictation.pk)
+    current = compose.signed(signature)
+    if current is None or (current.draft.pk, current.revision, signature.shown_sha256) != (
+            shown['draft'], shown['revision'], shown['shown_sha256']):
+        raise _refused(CHANGED, 'changed')
+    return signature
+
+
+def _sign(request, dictation_id, membership, shown, stored, passkey) -> dict:
+    dictation = _own(request, dictation_id)
+    signature = _signature(dictation, shown)
+    if signature is not None:
+        return _answer(dictation, signature)
+    current, print_name, composed, body = _ready(dictation, membership, request.user, shown)
+    try:
+        passkeys.still_stands(request.user, passkey)
+    except passkeys.Refused as why:
+        raise views_passkeys.refused(why) from None
     signed_at = timezone.now()
     try:
         printzone.stamp(signed_at)
@@ -392,7 +440,8 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
         raise _refused(printzone.ZONE_UNAVAILABLE, 'zone') from None
     # not saved yet: its id names the note (the reference both files print), its time is the signature line's
     signature = dm.NoteSignature(id=uuid.uuid4(), dictation=dictation, draft=current.draft, print_name=print_name,
-                                 signed_by=request.user, signed_at=signed_at, shown_sha256=shown['shown_sha256'])
+                                 signed_by=request.user, signed_at=signed_at, shown_sha256=shown['shown_sha256'],
+                                 passkey=passkey)
     document = note_document.build(composed, signature)
     text = note_text.render(document)
     try:
@@ -433,7 +482,8 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.SIGNED, failure_kind='', signed_at=signed_at,
                                                         last_change_at=signed_at)
     names = {'actor': request.user, 'dictation': str(dictation.pk), 'signature': str(signature.pk)}
-    audit.record(membership.workspace, 'dictation.signed', files=len(files), **names)
+    audit.record(membership.workspace, 'dictation.signed', files=len(files), **names,
+                 **({'passkey': str(passkey.pk)} if passkey is not None else {}))
     if revision is not None:
         audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter,
                      revision=str(revision.pk), **names)

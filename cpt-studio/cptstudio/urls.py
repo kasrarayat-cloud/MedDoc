@@ -73,6 +73,7 @@ urlpatterns = [
     path('ops/people/<uuid:user_id>/password', console.reset_password),
     path('ops/people/<uuid:user_id>/access', console.set_access),
     path('ops/people/<uuid:user_id>/unlock', console.unlock_sign_in),  # R1: B1
+    path('ops/people/<uuid:user_id>/passkeys', console.remove_passkeys),
     path('ops/workspaces', console.workspaces),
     path('ops/workspaces/new', console.create_workspace),
     path('ops/workspaces/<uuid:workspace_id>', console.workspace_page),

@@ -212,6 +212,8 @@ def discard(dictation, by):
             raise DiscardRefused(NOT_AUTHOR)
         if locked.signed_at is not None or locked.state == dm.Dictation.SIGNED:
             raise DiscardRefused(SIGNED)
+        if legal_hold.is_held(locked.workspace_id):  # first: what ends when a send ends is not promised under a hold
+            raise DiscardRefused(LEGAL_HOLD)
         if in_flight([locked.pk]):
             purposes = set(dm.DictationRun.objects.filter(dictation_id=locked.pk, state__in=IN_FLIGHT)
                            .values_list('purpose', flat=True))
@@ -219,8 +221,6 @@ def discard(dictation, by):
                                  else PICKING if dm.DictationRun.PICK_TYPE in purposes else WRITING)
         if locked.state == HELD_ANCHOR:
             raise DiscardRefused(GONE)
-        if legal_hold.is_held(locked.workspace_id):
-            raise DiscardRefused(LEGAL_HOLD)
         cancelled = dm.DictationJob.objects.filter(dictation_id=locked.pk, state=dm.DictationJob.QUEUED).count()
         copies = queue_vendor_copies([locked.pk], dm.VendorCopyDeletion.DISCARD)
         kept = keep_holds(locked, timezone.now())

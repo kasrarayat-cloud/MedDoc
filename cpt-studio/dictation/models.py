@@ -349,6 +349,8 @@ class NoteSignature(ImmutableModel):
     text_sha256 = models.CharField(max_length=64)
     shown_sha256 = models.CharField(max_length=64)
     signed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    # the doctor's passkey that approved this drawing (dictation.passkeys); null where the signature asked for none
+    passkey = models.ForeignKey('studio.SecondFactorCredential', on_delete=models.PROTECT, null=True, related_name='+')
     signed_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
 

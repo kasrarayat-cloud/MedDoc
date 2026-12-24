@@ -275,6 +275,24 @@ class DictationTests(SweepCase):
         self.assertIs(client.get(f'/api/dictations/{mine.pk}').json()['held'], False)
         self.assertEqual(client.post(f'/api/dictations/{mine.pk}/discard').status_code, 200)
 
+    @override_settings(DICTATION='on')
+    def test_a_hold_is_said_before_a_send_under_way_whose_end_would_change_nothing(self):
+        client = ds.doctor_client(self.doctor)
+        mine = ds.dictation(self.membership, state=dm.Dictation.WRITING)
+        for purpose, sentence in ((dm.DictationRun.TRANSCRIBE, sweeps.SENDING), (dm.DictationRun.PICK_TYPE, sweeps.PICKING),
+                                  (dm.DictationRun.WRITE_NOTE, sweeps.WRITING)):
+            for state in sweeps.IN_FLIGHT:
+                with self.subTest(purpose=purpose, state=state):
+                    run = ds.speech_run(mine, state=state)
+                    dm.DictationRun.objects.filter(pk=run.pk).update(purpose=purpose)
+                    said = [client.post(f'/api/dictations/{mine.pk}/discard').json()['error']]
+                    hold(self.ws)
+                    said.append(client.post(f'/api/dictations/{mine.pk}/discard').json()['error'])
+                    self.assertEqual(said, [sweeps.DISCARD_REFUSALS[each] for each in (sentence, sweeps.LEGAL_HOLD)])
+                    hold(self.ws, on=False)
+                    dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.FAILED)
+        self.assertTrue(dm.Dictation.objects.filter(pk=mine.pk).exists())
+
     @override_settings(DICTATION_VENDOR_DELETE='delete')
     def test_the_vendors_copy_of_a_held_practice_waits_too(self):
         other, sender = ds.practice(), fake.FakeTransport()
@@ -374,3 +392,26 @@ class ReplayTests(RepairCase, TestCase):
         hold(self.ws, on=False)
         self.assertIsNone(self.replay(ledger)[1])
         self.assertEqual(destroyed(), [True, True])
+
+    def test_a_member_of_both_keeps_their_account_while_one_is_held(self):
+        self.seed()
+        for workspace in (self.ws, self.other_ws):
+            self.assertIsNone(self.carry_out(self.close_and_plan(workspace))[1])
+        ledger = self.ledger_file()
+        self.forget_the_ledger()
+        # as the backup had it: both closed, neither destroyed, their member with an account
+        models.Membership.objects.filter(user=self.reviewer).update(active=True)
+        self.reviewer.is_active = True
+        self.reviewer.set_password('synthetic-pass-123!')
+        self.reviewer.save(update_fields=['is_active', 'password'])
+        hold(self.ws)
+
+        def account():
+            self.reviewer.refresh_from_db()
+            return self.reviewer.is_active, self.reviewer.has_usable_password()
+        self.replay(ledger)
+        self.assertEqual(account(), (True, True))
+        self.assertTrue(models.Membership.objects.get(user=self.reviewer, workspace=self.ws).active)
+        hold(self.ws, on=False)
+        self.assertIsNone(self.replay(ledger)[1])
+        self.assertEqual(account(), (False, False))

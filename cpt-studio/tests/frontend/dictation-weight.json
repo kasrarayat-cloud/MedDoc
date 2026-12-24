@@ -1,16 +1,16 @@
 {
-  "about": "The size gates of Dictation's static files: each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (what collectstatic serves; tests/test_dictation_assets.py) and node's gzip at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate moves only in the open, with this record and a reason. Measured on 2026-12-24 because the page now draws the document its agents write and check: the old review is gone, so dictation.js is smaller; dictation.css is larger by the document's own rules (its lines, table, editors and steps). dictation-worklet.js is unchanged.",
+  "about": "The size gates of Dictation's static files: each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (what collectstatic serves; tests/test_dictation_assets.py) and node's gzip at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate moves only in the open, with this record and a reason. Measured on 2026-12-24 because the page now sets up a doctor's passkey and asks for it at every signature, and since the last measure says when a practice's records are held and why a change came back: dictation.js and dictation.css are larger by those screens and words. dictation-worklet.js is unchanged.",
   "files": {
     "dictation.js": {
       "measured": {
-        "raw": 180715,
-        "whitenoise_gzip": 53321,
-        "node_gzip9": 53450
+        "raw": 204988,
+        "whitenoise_gzip": 60663,
+        "node_gzip9": 60815
       },
       "gate": {
-        "raw": 198787,
-        "whitenoise_gzip": 58654,
-        "node_gzip9": 58795
+        "raw": 225487,
+        "whitenoise_gzip": 66730,
+        "node_gzip9": 66897
       }
     },
     "dictation-worklet.js": {
@@ -27,14 +27,14 @@
     },
     "dictation.css": {
       "measured": {
-        "raw": 15413,
-        "whitenoise_gzip": 4781,
-        "node_gzip9": 4779
+        "raw": 16238,
+        "whitenoise_gzip": 4992,
+        "node_gzip9": 4994
       },
       "gate": {
-        "raw": 16955,
-        "whitenoise_gzip": 5260,
-        "node_gzip9": 5257
+        "raw": 17862,
+        "whitenoise_gzip": 5492,
+        "node_gzip9": 5494
       }
     }
   }

@@ -249,11 +249,12 @@ function reset() {
   Object.assign(D.idle, { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null,
     timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null });
   Object.assign(D.page, { shell: { ...SHELL }, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
-    leaving: false, outdated: false, poll: 0, startKey: '', starting: null, editingName: false,
+    leaving: false, outdated: false, poll: 0, startKey: '', starting: null,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
     late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0,
     givenBack: new Set(), finishingKeys: new Set(), statusSaid: null, heldPress: 0, boxes: 0,
-    editing: null, rewriting: '', typed: {}, said: '', out: new Map(), aside: new Map() });
+    editing: null, rewriting: '', typed: {}, typedName: undefined, said: '', out: new Map(), aside: new Map(), asking: null, toSign: '', passkeys: '' });
+  D.env.credentials = () => undefined;
   timers.list = [];
   requests.length = 0;
   held.length = 0;
@@ -1686,6 +1687,35 @@ test('PAGE-5: a Discard made before the start answered discards the dictation th
       `${lost ? 'its answer lost' : 'its answer late'}: the started dictation is discarded`);
     assert.notEqual(D.page.dictationId, DICTATION_ID);
     assert.equal(uploads().length, 0, 'none of the discarded take is sent');
+    D.endAll('test');
+  }
+});
+
+test('a Discard made before the start answered and refused then says that the recording was not kept', async () => {
+  const refusal = 'Your practice must keep all its records for now, so nothing can be discarded.';
+  for (const [status, said] of [[409, `${refusal} ${D.LEFT_NOT_KEPT_TEXT}`], [404, '']]) {  // gone already: nothing is lost
+    reset();
+    respond = (url, init) => {
+      if (url === '/api/dictations' && init.method === 'POST') return { hold: true };
+      if (url.endsWith('/discard')) return { status, body: { error: refusal } };
+      return { status: 200, body: url === '/api/dictations' ? { dictations: [] } : {} };
+    };
+    const screen = formDocument('ZZPATIENTZZ Held');
+    doc = screen.doc;
+    hash.value = '#new';
+    await D.route();
+    await chooseAndTick(screen.els);
+    await heldTake(FakeNode.made[0], 1.5);
+    click({ action: 'discard' });
+    await settle(12);
+    if (screen.els['#discardDialog'].open) {
+      click({ action: 'discard-go' });
+      await settle(12);
+    }
+    held.shift().release({ status: 201, body: { id: DICTATION_ID, state: 'recording' } });
+    await settle(30);
+    assert.equal(requests.filter(request => request.url === `/api/dictations/${DICTATION_ID}/discard`).length, 1, `${status}`);
+    assert.equal(D.page.notice || '', said, `${status}`);
     D.endAll('test');
   }
 });
@@ -3515,8 +3545,8 @@ test('ATTACK N4: a Discard refused after he left its screen - the take it let go
   const live = String(screen.els['#status']?.textContent || '');
   void ('LENS-C N4: dictation stays:', model.rows.has(DICTATION_ID), '| pieces stored:', row.segments.size,
     '| screen:', page_screen(), '| shown:', JSON.stringify(shown), '| live region:', JSON.stringify(live));
-  assert.ok(shown.some(line => line.includes('What you recorded since it last reached the server was not kept.')),
-    'the refused Discard says what it let go');
+  assert.ok(shown.some(line => line.includes('What you recorded for the dictation you left since it last reached the server was not kept.')),
+    'the refused Discard says what it let go, and of which dictation');
   D.endAll('test');
 });
 function page_screen() {
@@ -4240,6 +4270,56 @@ test('a change sent whose answer was lost leaves its box once a document was mad
   }
 });
 
+test('a change that came back leaves its box once it is made after all, from another window or by a request that came late', async () => {
+  const words = 'Take the omeprazole line out';
+  for (const late of [false, true]) {
+    const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+    const { review } = flow.detail;
+    if (late) {  // sent again: the connection drops, and the dictation is read before that request arrives
+      flow.answer = () => 'offline';
+      press(flow, doing('ask'));
+      await settle(30);
+    }
+    flow.answer = () => {
+      if (!late) {
+        Object.assign(review, { asked: '', revision: review.revision + 1 });  // the line is changed, and the change let go of
+        return { status: 200, body: {} };
+      }
+      flow.detail.state = 'writing';  // it arrives just before this Save
+      review.asked = words;
+      return { status: 409, body: { error: 'The document is being written.' } };
+    };
+    press(flow, doing('edit', { what: 'line', id: 'N4' }));
+    type(flow, 'edit0', 'Other words');
+    press(flow, doing('save-edit'));
+    await settle(30);
+    if (!late) assert.equal(flow.one('#askText').text, words, 'not made yet: it stays');
+    flow.detail.state = 'review';
+    Object.assign(review, { asked: '', changed: { asked: words, title: false, lines: [], gone: ['Omeprazole 20 mg daily'], moved: false }, draft: review.draft + 1, revision: 0 });
+    await at(`#d/${DICTATION_ID}`);
+    if (D.page.editing) press(flow, doing('cancel-edit'));
+    press(flow, '#signButton');
+    assert.deepEqual([flow.one('#askText').text, flow.signDialog.open], ['', true], late ? 'a request that came late' : 'another window');
+    D.endAll('test');
+  }
+});
+
+test('a change that came back stays in its box when the edit that lets go of it arrives after the dictation was read', async () => {
+  const words = 'Take the omeprazole line out';
+  const flow = await opened(signable({ asked: words, changed: null, check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST }));
+  flow.answer = () => 'offline';
+  press(flow, doing('edit', { what: 'line', id: 'N4' }));
+  type(flow, 'edit0', 'Other words');
+  press(flow, doing('save-edit'));
+  await settle(30);
+  Object.assign(flow.detail.review, { asked: '', revision: flow.detail.review.revision + 1 });  // it arrives now
+  await at(`#d/${DICTATION_ID}`);
+  if (D.page.editing) press(flow, doing('cancel-edit'));
+  press(flow, '#signButton');
+  assert.deepEqual([flow.one('#askText').text, flow.signDialog.open, flow.said('noteError')], [words, false, D.ASK_OPEN_TEXT]);
+  D.endAll('test');
+});
+
 test('a change asked for that could not be made stays in its box whatever the doctor does next, and Sign waits for it', async () => {
   const asked = 'Take the omeprazole line out';
   const failed = signable({ asked, check: { state: 'done', compared: false, findings: [findingOf('F1', 'unclear', 'N4', '', 'Which dose?', ['S3'], '', '')] } });
@@ -4675,11 +4755,646 @@ test('Sign names the signer, the document and where it goes, and sends the value
   };
   click({ action: 'sign-go' });
   await settle(20);
-  assert.deepEqual(sent(), [['sign', { draft: 2, revision: 5, shown_sha256: DIGEST }]]);
+  assert.deepEqual(sent(), [['sign', { draft: 2, revision: 5, shown_sha256: DIGEST, passkey: null }]]);
   assert.deepEqual(bodyProblems('sign', sent()[0][1]), []);
   assert.equal(D.page.screen, 'signed');
   assert.equal(flow.status.textContent, 'Signed');
   D.endAll('test');
+});
+
+// --- passkeys -----------------------------------------------------------------------------------------------------------------
+// The browser's own passkeys as the page meets them: each question it is asked waits here until the test answers it, and
+// ends when the page takes it back.
+const letters = (...bytes) => Buffer.from(bytes).toString('base64url');
+const KEY_ID = [251, 255, 190, 1];  // base64url writes it with - and _, unpadded
+function passkeyBrowser() {
+  const asked = [];
+  const ask = act => ({ publicKey, signal }) => new Promise((resolve, reject) => {
+    const end = name => reject(Object.assign(new Error(name), { name }));
+    signal.addEventListener('abort', () => end('AbortError'));
+    const response = act === 'get' ? { authenticatorData: [7, 8], signature: [9], userHandle: null }
+      : { attestationObject: [7, 8, 9], getTransports: () => ['internal'] };
+    const bytes = Object.fromEntries(Object.entries({ ...response, clientDataJSON: [5, 6] })
+      .map(([name, value]) => [name, Array.isArray(value) ? Uint8Array.from(value).buffer : value]));
+    asked.push({ act, publicKey, signal, end, use: () => resolve({ id: letters(...KEY_ID), rawId: Uint8Array.from(KEY_ID).buffer,
+      type: 'public-key', authenticatorAttachment: 'platform', response: bytes }) });
+  });
+  D.env.credentials = () => ({ get: ask('get'), create: ask('create') });
+  return asked;
+}
+const ANSWERED = { id: letters(...KEY_ID), rawId: letters(...KEY_ID), type: 'public-key', authenticatorAttachment: 'platform' };
+const USED = { ...ANSWERED, response: { clientDataJSON: letters(5, 6), authenticatorData: letters(7, 8), signature: letters(9) } };
+const MADE = { ...ANSWERED, response: { clientDataJSON: letters(5, 6), attestationObject: letters(7, 8, 9), transports: ['internal'] } };
+const TO_USE = { challenge: letters(1, 2, 3), rpId: 'cpt.quillmd.com', userVerification: 'required', allowCredentials: [{ id: letters(...KEY_ID), type: 'public-key' }] };
+const TO_MAKE = { challenge: letters(4), rp: { id: 'cpt.quillmd.com', name: 'CPT Studio' }, user: { id: letters(250, 0), name: 'doctor', displayName: 'doctor' },
+  excludeCredentials: [{ id: letters(...KEY_ID), type: 'public-key' }], attestation: 'none' };
+const PHONE = { id: SECOND_ID, label: 'Office <computer>', added: 'Set up on 14 Jan 2027', used: 'Not used yet' };
+
+// the server behind the passkeys' screen: what the account has, and an answer to each of its requests
+async function atPasskeys(have = [], asked = '') {
+  const flow = await opened(signable());
+  flow.mine = { passkeys: have, asked };
+  const serve = respond;
+  flow.read = () => ({ status: 200, body: structuredClone(flow.mine) });
+  respond = (url, init) => (url === '/api/dictation-passkeys' && init.method === 'GET' ? flow.read() : serve(url, init));
+  flow.answer = (url, body) => {
+    if (url.endsWith('/options')) return { status: 200, body: flow.mine.passkeys.length && !body.passkey ? { ask: 'get', options: TO_USE } : { ask: 'create', options: TO_MAKE } };
+    flow.mine = { passkeys: [...flow.mine.passkeys, PHONE], asked: 'use' };
+    return { status: 200, body: structuredClone(flow.mine) };
+  };
+  flow.browser = passkeyBrowser();
+  await at('#passkeys');
+  return flow;
+}
+
+test('the name being typed is in its box on every screen that has one, until it is saved', async () => {
+  const leaving = () => D.onBeforeUnload({ preventDefault() {} });
+  const box = flow => flow.one('#printName')?.attr('value');
+  const flow = await opened(signable({ can_sign: false, shown_sha256: '', open: { name: ['unset'] } }));
+  D.page.printName = '';
+  await at('#new');
+  type(flow, 'printName', 'Dr Synthetic Signer');
+  await at('');
+  assert.equal(leaving(), '', 'not saved: the browser asks before the page is closed');
+  await at('#new');
+  assert.equal(box(flow), 'Dr Synthetic Signer');
+  // a dictation opened that another window has discarded takes nothing of it away
+  const serve = respond;
+  respond = (url, init) => (url === `/api/dictations/${OTHER_ID}` ? { status: 404, body: { error: 'not_found' } } : serve(url, init));
+  await at(`#d/${OTHER_ID}`);
+  assert.deepEqual([flow.one('h1').text, leaving()], ['Dictation removed', '']);
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(box(flow), 'Dr Synthetic Signer');
+  // saved, and the screen left before the answer came
+  flow.answer = () => ({ hold: true });
+  press(flow, doing('save-name'));
+  await at('');
+  heldOut(url => url.endsWith('print-name')).release({ status: 200, body: {} });
+  await settle(20);
+  assert.deepEqual([D.page.printName, leaving()], ['Dr Synthetic Signer', undefined]);
+  // another name instead of it: a document opened meanwhile, which asks for none, takes nothing away
+  await at('#new');
+  assert.deepEqual([flow.one('#printName'), flow.one('#signerName').text], [null, 'Dr Synthetic Signer']);
+  press(flow, doing('change-name'));
+  await at('');
+  await at('#new');
+  assert.deepEqual([box(flow), leaving()], ['Dr Synthetic Signer', undefined]);
+  type(flow, 'printName', 'Dr S. Signer');
+  flow.detail = signable();
+  await at(`#d/${DICTATION_ID}`);
+  await at('#new');
+  assert.deepEqual([box(flow), leaving()], ['Dr S. Signer', '']);
+  D.endAll('test');
+  assert.equal(leaving(), undefined, 'wiped with the session');
+});
+
+test('the bytes of a passkey go to the browser and back unchanged, whatever they are', () => {
+  for (const bytes of [[], [0], [255, 254], [251, 239, 190, 63], [...Array(256).keys()]]) {
+    const id = Buffer.from(bytes).toString('base64url');
+    const [{ id: carried, type }] = D.forBrowser({ challenge: id, allowCredentials: [{ id, type: 'public-key' }] }).allowCredentials;
+    assert.deepEqual([[...carried], type], [bytes, 'public-key']);
+    assert.equal(D.forServer({ id, rawId: Uint8Array.from(bytes).buffer, type: 'public-key', response: { clientDataJSON: new ArrayBuffer(1) } }).rawId, id);
+  }
+});
+
+test('the first passkey is set up with the password: the browser makes it from the server\'s options, and its answer is kept under the name given', async () => {
+  const flow = await atPasskeys();
+  assert.deepEqual([flow.one('h1').text, flow.one('#passkeyPassword').attr('type'), flow.one('#passkeyPassword').attr('autocomplete'), flow.one('#passkeyName').attr('value')],
+    ['Your passkeys', 'password', 'current-password', 'This computer']);
+  assert.deepEqual([flow.all('.rows li').length, flow.one(doing('list')).text], [0, 'Your dictations']);
+  type(flow, 'passkeyPassword', 'synthetic-pass');
+  type(flow, 'passkeyName', 'Office computer');
+  press(flow, doing('add-passkey'));
+  press(flow, doing('add-passkey'));  // pressed again while it is being set up
+  assert.equal(flow.said('passkeysError'), D.SETTING_UP_TEXT);
+  await settle(20);
+  assert.deepEqual(flow.browser.map(({ act }) => act), ['create']);
+  const { publicKey } = flow.browser[0];
+  assert.deepEqual([[...publicKey.challenge], [...publicKey.user.id], publicKey.user.name, publicKey.rp, [...publicKey.excludeCredentials[0].id]],
+    [[4], [250, 0], 'doctor', TO_MAKE.rp, KEY_ID]);
+  assert.equal(JSON.stringify(D.page.typed), '{}', 'the password is kept nowhere');
+  flow.browser[0].use();
+  await settle(20);
+  assert.deepEqual(sent(), [['options', { password: 'synthetic-pass', passkey: null }], ['dictation-passkeys', { credential: MADE, label: 'Office computer' }]]);
+  assert.deepEqual([...bodyProblems('passkey_options', sent()[0][1]), ...bodyProblems('passkey_add', sent()[1][1])], []);
+  assert.deepEqual([textsOf(flow.all('.rows li')), textsOf(flow.all('.notice')), flow.said('passkeysError'), flow.status.textContent],
+    [['Office <computer>Set up on 14 Jan 2027Not used yet'], [D.PASSKEY_DONE_TEXT], '', D.PASSKEY_DONE_TEXT]);
+  assert.equal(flow.one('#passkeyPassword'), null, 'the password sets up no second one');
+  assert.match(textsOf(flow.all('.note')).join(' '), /add your phone there first\..* If you lose a device, ask CPT Studio to remove your passkeys\./);
+  D.endAll('test');
+});
+
+test('the next passkey is made only once one the doctor has was used, and Enter sets one up as the button does', async () => {
+  const flow = await atPasskeys([PHONE], 'use');
+  assert.equal(flow.one('#passkeyPassword'), null);
+  D.onKeyDown({ key: 'Enter', target: { id: 'passkeyName', tagName: 'INPUT' } });
+  await settle(20);
+  assert.deepEqual([flow.browser.map(({ act }) => act), [...flow.browser[0].publicKey.challenge], [...flow.browser[0].publicKey.allowCredentials[0].id]], [['get'], [1, 2, 3], KEY_ID]);
+  flow.browser[0].use();
+  await settle(20);
+  flow.browser[1].use();
+  await settle(20);
+  assert.deepEqual(sent(), [['options', { password: null, passkey: null }], ['options', { password: null, passkey: USED }],
+    ['dictation-passkeys', { credential: MADE, label: 'This computer' }]]);
+  assert.equal(flow.all('.rows li').length, 2);
+  D.endAll('test');
+});
+
+test('a passkey that was not made is said in words, what was typed stays, and the next try works', async () => {
+  const ways = [['closed by the doctor', flow => flow.browser[0].end('NotAllowedError'), D.NOT_SET_UP_TEXT],
+    ['one of this device is there', flow => flow.browser[0].end('InvalidStateError'), D.HAS_ONE_TEXT],
+    ['refused by the server', flow => { flow.answer = () => ({ status: 409, body: { error: 'That is not your password.' } }); flow.browser[0].use(); }, 'That is not your password.'],
+    ['the line went', flow => { flow.answer = () => 'offline'; flow.browser[0].use(); }, D.UNANSWERED_TEXT],
+    ['the line stays away', flow => { flow.answer = flow.read = () => 'offline'; flow.browser[0].use(); }, /connection/]];
+  for (const [name, end, words] of ways) {
+    const flow = await atPasskeys();
+    type(flow, 'passkeyPassword', 'synthetic-pass');
+    press(flow, doing('add-passkey'));
+    await settle(20);
+    const { answer, read } = flow;
+    end(flow);
+    await settle(20);
+    (words instanceof RegExp ? assert.match : assert.equal)(flow.said('passkeysError'), words, name);
+    assert.deepEqual([flow.one('#passkeyPassword').attrs.value, flow.all('.rows li').length], ['synthetic-pass', 0], name);
+    Object.assign(flow, { answer, read });
+    press(flow, doing('add-passkey'));
+    await settle(20);
+    flow.browser[1].use();
+    await settle(20);
+    assert.equal(flow.all('.rows li').length, 1, name);
+    D.endAll('test');
+  }
+  const flow = await atPasskeys();
+  D.env.credentials = () => undefined;
+  press(flow, doing('add-passkey'));
+  await settle(20);
+  assert.equal(flow.said('passkeysError'), D.NO_PASSKEYS_TEXT);
+  D.endAll('test');
+});
+
+test('after a refusal the screen shows the account\'s passkeys as they are now, with the name typed kept', async () => {
+  // CPT Studio removed them while the screen was open: the password is asked for, and its box is there
+  const refusal = 'Type your password to set up your first passkey.';
+  const removed = await atPasskeys([PHONE], 'use');
+  const { answer } = removed;
+  removed.mine = { passkeys: [], asked: 'set_up' };
+  removed.answer = () => ({ status: 409, body: { error: refusal, details: { refusal: 'password' } } });
+  type(removed, 'passkeyName', 'Home "2" <computer>');
+  press(removed, doing('add-passkey'));
+  await settle(20);
+  assert.deepEqual([removed.said('passkeysError'), removed.all('.rows li').length, removed.one('#passkeyPassword').attr('type'), removed.one('#passkeyName').attr('value')],
+    [refusal, 0, 'password', 'Home "2" <computer>']);
+  type(removed, 'passkeyPassword', 'synthetic-pass');
+  removed.answer = answer;
+  press(removed, doing('add-passkey'));
+  await settle(20);
+  removed.browser[0].use();
+  await settle(20);
+  assert.deepEqual([sent().at(-1)[1].label, removed.all('.rows li').length, removed.said('passkeysError')], ['Home "2" <computer>', 1, '']);
+  D.endAll('test');
+  // kept, its answer lost: it stands on the screen, and the words send the doctor to the list
+  const lost = await atPasskeys();
+  const serve = lost.answer;
+  lost.answer = (url, body) => (serve(url, body) && url.endsWith('/options') ? serve(url, body) : 'offline');
+  press(lost, doing('add-passkey'));
+  await settle(20);
+  lost.browser[0].use();
+  await settle(20);
+  assert.deepEqual([textsOf(lost.all('.rows li')).length, lost.one('#passkeyPassword'), lost.said('passkeysError')], [1, null, D.UNANSWERED_TEXT]);
+  // a refusal that is one is said over the new drawing too, which another window made one longer
+  lost.mine = { passkeys: [PHONE, { ...PHONE, label: 'Another window' }], asked: 'use' };
+  lost.answer = () => ({ status: 429, body: { error: 'rate_limited' } });
+  press(lost, doing('add-passkey'));
+  await settle(20);
+  assert.deepEqual([lost.all('.rows li').length, /Too many requests/.test(lost.said('passkeysError'))], [2, true]);
+  D.endAll('test');
+  // not kept, though the list is longer than it was, for another window set one up meanwhile: the same words
+  const unkept = await atPasskeys([PHONE], 'use');
+  const ask = unkept.answer;
+  unkept.answer = (url, body) => {
+    if (body.passkey) unkept.mine = { passkeys: [{ ...PHONE, used: 'Last used 14 Jan 2027, 11:42 AM PST' }, { ...PHONE, label: 'Another window' }], asked: 'use' };
+    return url.endsWith('/options') ? ask(url, body) : 'offline';
+  };
+  press(unkept, doing('add-passkey'));
+  await settle(20);
+  unkept.browser[0].use();
+  await settle(20);
+  unkept.browser[1].use();
+  await settle(20);
+  assert.deepEqual([unkept.browser.map(({ act }) => act), unkept.all('.rows li').length, unkept.said('passkeysError')], [['get', 'create'], 2, D.UNANSWERED_TEXT]);
+  assert.match(unkept.one('.rows li').text, /Last used 14 Jan 2027/);
+  D.endAll('test');
+});
+
+test('the screen left while a passkey is being set up and opened again shows what came of it', async () => {
+  const refusal = { status: 409, body: { error: 'That took too long. Try again.', details: { refusal: 'passkey_expired' } } };
+  for (const [last, made, how, words] of [['/options', 0, null, ''], ['/dictation-passkeys', 1, null, ''],  // left before the browser asks; left while it is kept
+    // refused or never answered once the browser has made one, that is said; before, nothing came of it
+    ['/options', 0, refusal, ''], ['/options', 0, 'offline', ''], ['/dictation-passkeys', 1, refusal, refusal.body.error],
+    ['/dictation-passkeys', 1, 'offline', D.UNANSWERED_TEXT]]) {
+    const flow = await atPasskeys();
+    const { answer } = flow;
+    flow.answer = (url, body) => (url.endsWith(last) ? { hold: true } : answer(url, body));
+    press(flow, doing('add-passkey'));
+    await settle(20);
+    if (made) flow.browser[0].use();
+    await settle(20);
+    await at('');
+    await at('#passkeys');
+    press(flow, doing('add-passkey'));
+    assert.deepEqual([flow.said('passkeysError'), flow.all('.rows li').length], [D.SETTING_UP_TEXT, 0]);
+    heldOut(url => url.endsWith(last)).release(how ?? answer(last, sent().at(-1)[1]));
+    await settle(20);
+    assert.deepEqual([flow.said('passkeysError'), flow.all('.rows li').length, flow.browser.length, D.page.out.size], [words, how ? 0 : made, made, 0], `${last} ${words}`);
+    D.endAll('test');
+  }
+  // it fails before the screen opened again is drawn: said once it is
+  const flow = await atPasskeys();
+  const { answer, read } = flow;
+  flow.answer = (url, body) => (url.endsWith('/options') ? answer(url, body) : { hold: true });
+  press(flow, doing('add-passkey'));
+  await settle(20);
+  flow.browser[0].use();
+  await settle(20);
+  await at('');
+  flow.read = () => ({ hold: true });
+  hash.value = '#passkeys';
+  D.route();
+  await settle(20);
+  heldOut((url, method) => method === 'POST').release(refusal);
+  await settle(20);
+  assert.equal(flow.one('#passkeysError'), null);
+  heldOut(url => url.endsWith('/dictation-passkeys')).release(read());
+  heldOut(url => url.endsWith('/dictation-passkeys')).release(read());
+  await settle(20);
+  assert.deepEqual([flow.said('passkeysError'), D.page.out.size], [refusal.body.error, 0]);
+  // left for the list before it fails, or while the passkeys are read again: the list says and shows nothing of it
+  for (const late of ['POST', 'GET']) {
+    Object.assign(flow, { answer, read, mine: { passkeys: [], asked: '' } });
+    await at('#passkeys');
+    press(flow, doing('add-passkey'));
+    await settle(20);
+    flow.answer = () => (late === 'POST' ? { hold: true } : refusal);
+    flow.read = () => ({ hold: true });
+    flow.browser.at(-1).use();
+    await settle(20);
+    await at('');
+    flow.mine = { passkeys: [PHONE], asked: 'use' };
+    heldOut((url, method) => method === late && url.endsWith('/dictation-passkeys')).release(late === 'POST' ? refusal : read());
+    await settle(20);
+    assert.deepEqual([D.page.screen, flow.said('listError'), flow.one('#passkeysTitle'), D.page.out.size], ['list', '', null, 0], late);
+  }
+  D.endAll('test');
+});
+
+test('the browser\'s question ends with its screen, and with the sign-out warning; it is never asked over another box', async () => {
+  for (const have of [[], [PHONE]]) {
+    const left = await atPasskeys(have);
+    press(left, doing('add-passkey'));
+    await settle(20);
+    await at('');
+    assert.equal(left.browser[0].signal.aborted, true);
+    left.browser[0].use();
+    await settle(20);
+    assert.deepEqual([sent().length, D.page.screen, left.said('listError')], [1, 'list', ''], 'nothing more is sent, and nothing said elsewhere');
+    D.endAll('test');
+    const warned = await atPasskeys(have);
+    press(warned, doing('add-passkey'));
+    await settle(20);
+    await warnByTimer();
+    assert.deepEqual([warned.browser[0].signal.aborted, warned.idleDialog.open, warned.said('passkeysError')], [true, true, D.NOT_SET_UP_TEXT]);
+    D.endAll('test');
+    const answered = await atPasskeys(have);
+    press(answered, doing('add-passkey'));
+    await settle(20);
+    answered.browser[0].use();
+    await at('');  // in the same moment
+    assert.deepEqual([sent().length, D.page.screen], [1, 'list']);
+    D.endAll('test');
+    const late = await atPasskeys(have);
+    const { answer } = late;
+    late.answer = () => ({ hold: true });
+    press(late, doing('add-passkey'));
+    await settle(20);
+    await warnByTimer();
+    late.answer = answer;
+    heldOut(url => url.endsWith('/options')).release(answer('/options', { passkey: null }));
+    await settle(20);
+    assert.deepEqual([late.browser.length, late.said('passkeysError')], [0, D.NOT_SET_UP_TEXT]);
+    D.endAll('test');
+    const gone = await atPasskeys(have);
+    gone.answer = () => ({ hold: true });
+    press(gone, doing('add-passkey'));
+    await settle(20);
+    await at('');  // before the server's answer
+    heldOut(url => url.endsWith('/options')).release(answer('/options', { passkey: null }));
+    await settle(20);
+    assert.deepEqual([gone.browser.length, D.page.screen, gone.said('listError')], [0, 'list', '']);
+    D.endAll('test');
+  }
+});
+
+test('the password leaves with the passkeys\' screen, which takes no Enter while the next one loads', async () => {
+  const flow = await atPasskeys([PHONE]);
+  const password = element({ type: 'password', value: 'synthetic-pass' });
+  doc = { ...flow.screen.doc, querySelectorAll: selector => (selector === 'input, textarea' ? [password] : flow.screen.doc.querySelectorAll(selector)) };
+  hash.value = '';
+  const leaving = D.route();
+  assert.equal(password.value, '');
+  D.onKeyDown({ key: 'Enter', target: { id: 'passkeyName', tagName: 'INPUT' } });
+  await leaving;
+  await settle(20);
+  assert.deepEqual([sent(), flow.browser.length, D.page.screen], [[], 0, 'list']);
+  D.endAll('test');
+});
+
+test('passkeys that cannot be read are said in the server\'s words, and an ended session draws nothing', async () => {
+  for (const [status, screen] of [[503, 'message'], [401, 'passkeys']]) {
+    const flow = await opened(signable());
+    const serve = respond;
+    respond = (url, init) => (url === '/api/dictation-passkeys' ? { status, body: { error: 'Not just now.' } } : serve(url, init));
+    await at('#passkeys');
+    const drawn = flow.screen.main.innerHTML;
+    assert.deepEqual([D.page.screen, /Not just now\./.test(drawn), drawn === ''], [screen, status === 503, status === 401]);
+    D.endAll('test');
+  }
+});
+
+test('an answer about passkeys that comes once the doctor is elsewhere draws nothing there', async () => {
+  const flow = await atPasskeys([PHONE]);
+  await at('');
+  const serve = respond;
+  respond = (url, init) => (url === '/api/dictation-passkeys' && init.method === 'GET' ? { hold: true } : serve(url, init));
+  hash.value = '#passkeys';
+  const opening = D.route();
+  await settle(20);
+  await at('');
+  heldOut(url => url === '/api/dictation-passkeys').release({ status: 200, body: flow.mine });
+  await opening;
+  await settle(20);
+  assert.deepEqual([D.page.screen, flow.all('#passkeysTitle').length], ['list', 0], 'the list of them');
+  D.endAll('test');
+  const made = await atPasskeys();
+  const { answer } = made;
+  made.answer = url => (url.endsWith('/options') ? answer(url, {}) : { hold: true });
+  press(made, doing('add-passkey'));
+  await settle(20);
+  made.browser[0].use();
+  await settle(20);
+  await at('');
+  heldOut(url => url === '/api/dictation-passkeys').release(answer('/api/dictation-passkeys', {}));
+  await settle(20);
+  assert.deepEqual([D.page.screen, made.all('#passkeysTitle').length], ['list', 0], 'the one just made');
+  D.endAll('test');
+});
+
+test('a signature that asks for a passkey is signed with the one used for that very drawing', async () => {
+  const flow = await opened(signable({ passkey: 'use' }));
+  flow.browser = passkeyBrowser();
+  press(flow, '#signButton');
+  assert.match(flow.signText.textContent, /It then goes to CPT coding\. Your browser asks for your passkey when you press Sign\.$/);
+  flow.answer = url => {
+    if (url.endsWith('/sign-options')) return { status: 200, body: { options: TO_USE } };
+    Object.assign(flow.detail, { state: 'signed', review: { signed: true, signature: 'x', type: COLONOSCOPY } });
+    return { status: 200, body: { state: 'signed' } };
+  };
+  click({ action: 'sign-go' });
+  await settle(20);
+  assert.deepEqual([flow.browser.map(({ act }) => act), flow.one('#signButton').text], [['get'], 'Signing…']);
+  press(flow, '#line-N1');
+  assert.deepEqual([flow.said(), flow.one('.editor')], [D.SIGNING_TEXT, null], 'nothing else is done meanwhile');
+  flow.browser[0].use();
+  await settle(20);
+  const drawn = { draft: 2, revision: 5, shown_sha256: DIGEST };
+  assert.deepEqual(sent(), [['sign-options', drawn], ['sign', { ...drawn, passkey: USED }]]);
+  assert.deepEqual([...bodyProblems('sign_options', sent()[0][1]), ...bodyProblems('sign', sent()[1][1])], []);
+  assert.equal(D.page.screen, 'signed');
+  D.endAll('test');
+});
+
+test('a Sign whose answer was lost is answered by the next one, which asks for no passkey, and says nothing against it', async () => {
+  const flow = await opened(signable({ passkey: 'use' }));
+  flow.browser = passkeyBrowser();
+  const signed = { ...flow.detail, state: 'signed', review: { signed: true, signature: 'x', type: COLONOSCOPY } };
+  const serve = respond;
+  let offline = false;
+  respond = (url, init) => (offline ? 'offline' : serve(url, init));
+  flow.answer = url => {
+    if (url.endsWith('/sign-options')) return { status: 200, body: { options: flow.detail === signed ? null : TO_USE } };
+    if (flow.detail !== signed) Object.assign(flow, { detail: signed }), offline = true;
+    return offline ? 'offline' : { status: 200, body: { state: 'signed' } };
+  };
+  press(flow, '#signButton');
+  click({ action: 'sign-go' });
+  await settle(20);
+  flow.browser[0].use();
+  await settle(20);
+  assert.match(flow.said(), /could not be reached/);
+  offline = false;
+  press(flow, '#signButton');
+  click({ action: 'sign-go' });
+  await settle(20);
+  const drawn = { draft: 2, revision: 5, shown_sha256: DIGEST };
+  assert.deepEqual(sent().slice(2), [['sign-options', drawn], ['sign', { ...drawn, passkey: null }]]);
+  assert.deepEqual([flow.browser.length, D.page.screen, flow.said('signedError')], [1, 'signed', '']);
+  D.endAll('test');
+  // the read after it lost too: the box opened to press Sign again closes once a later read shows that it is signed
+  for (const box of ['signDialog', 'discardDialog']) {
+    const later = await opened(signable());
+    const behind = respond;
+    let away = false;
+    respond = (url, init) => (away ? 'offline' : behind(url, init));
+    later.answer = () => { Object.assign(later, { detail: signed }), away = true; return 'offline'; };
+    press(later, '#signButton');
+    click({ action: 'sign-go' });
+    await settle(20);
+    away = false;
+    press(later, box === 'signDialog' ? '#signButton' : doing('discard'));
+    assert.equal(later[box].open, true);
+    timers.advance(60000);
+    await settle(20);
+    assert.deepEqual([D.page.screen, later[box].open, D.page.signing, D.page.discarding], ['signed', false, null, null], box);
+    click({ action: 'sign-go' });
+    await warnByTimer();
+    assert.deepEqual([later.idleDialog.open, later.said('signedError'), sent().length], [true, '', 1], box);
+    D.endAll('test');
+  }
+  // the question closed over a document that another window signed meanwhile: "nothing was signed" would be untrue
+  const elsewhere = await opened(signable({ passkey: 'use' }));
+  elsewhere.browser = passkeyBrowser();
+  elsewhere.answer = () => ({ status: 200, body: { options: TO_USE } });
+  press(elsewhere, '#signButton');
+  click({ action: 'sign-go' });
+  await settle(20);
+  elsewhere.detail = signed;
+  elsewhere.browser[0].end('NotAllowedError');
+  await settle(20);
+  assert.deepEqual([D.page.screen, elsewhere.said('signedError')], ['signed', '']);
+  D.endAll('test');
+});
+
+test('while the browser asks for the passkey no earlier read draws the document anew under its question', async () => {
+  for (const out of [false, true]) {  // the read again after a failed one still to come, and already out
+    const flow = await opened(signable({ passkey: 'use' }));
+    flow.browser = passkeyBrowser();
+    const serve = respond;
+    respond = () => 'offline';
+    press(flow, '#line-N1');
+    type(flow, 'edit0', 'Another line');
+    click({ action: 'save-edit' });
+    await settle(20);
+    click({ action: 'cancel-edit' });
+    respond = (url, init) => (out && (init.method || 'GET') === 'GET' ? { hold: true } : serve(url, init));
+    if (out) timers.advance(60000);
+    await settle(20);
+    assert.equal(held.length, out ? 1 : 0);
+    flow.answer = () => ({ status: 200, body: { options: TO_USE } });
+    const title = flow.one('h1').text;
+    press(flow, '#signButton');
+    click({ action: 'sign-go' });
+    await settle(20);
+    flow.detail = { ...flow.detail, review: { ...flow.detail.review, type: { ...COLONOSCOPY, name: 'Another title' }, revision: 6 } };
+    respond = serve;
+    if (out) held[0].release({ status: 200, body: flow.detail });
+    timers.advance(60000);
+    await settle(20);
+    assert.deepEqual([flow.browser.at(-1).signal.aborted, flow.one('h1').text], [false, title], `the read ${out ? 'out' : 'to come'}`);
+    flow.browser.at(-1).end('NotAllowedError');
+    await settle(20);
+    assert.equal(flow.one('h1').text, 'Another title', 'its own read draws it');
+    D.endAll('test');
+  }
+});
+
+test('a page signed out in another window asks for nothing more and draws nothing that was still out', async () => {
+  const drawn = [];
+  for (const act of ['asking', 'the question\'s options out', 'a read out']) {
+    const flow = await opened(signable({ passkey: 'use' }));
+    flow.browser = passkeyBrowser();
+    flow.answer = () => (act === 'asking' ? { status: 200, body: { options: TO_USE } } : { hold: true });
+    const serve = respond;
+    if (act === 'a read out') {
+      respond = (url, init) => (url.endsWith(DICTATION_ID) ? { hold: true } : serve(url, init));
+      D.openDictation(DICTATION_ID);
+    } else {
+      press(flow, '#signButton');
+      click({ action: 'sign-go' });
+    }
+    await settle(20);
+    const before = requests.length;
+    D.receiveSession({ type: 'signed-out', reason: 'expired', session: TAG });
+    for (const one of held.splice(0)) one.release({ status: 200, body: act === 'a read out' ? flow.detail : { options: TO_USE } });
+    await settle(20);
+    drawn.push([requests.length - before, flow.screen.main.innerHTML, D.page.dictation, flow.browser.filter(({ signal }) => !signal.aborted).length]);
+    assert.equal(assigned.length, 1, act);
+    D.endAll('test');
+  }
+  assert.deepEqual(drawn, Array(3).fill([0, '', null, 0]));
+});
+
+test('without the passkey nothing is signed and the page says why, and the next Sign asks again', async () => {
+  const ways = [['closed by the doctor', async flow => flow.browser[0].end('NotAllowedError'), D.NOT_USED_TEXT],
+    ['the sign-out warning', async flow => {
+      await warnByTimer();
+      assert.deepEqual([flow.browser[0].signal.aborted, flow.idleDialog.open, flow.said()], [true, true, D.NOT_USED_TEXT]);
+      click({ action: 'stay-signed-in' });
+      await settle(10);
+      timers.advance(1000);
+    }, D.NOT_USED_TEXT],
+    ['the server\'s refusal', async flow => { flow.answer = () => ({ status: 409, body: { error: 'Your passkey was removed.' } }); flow.browser[0].use(); }, 'Your passkey was removed.']];
+  for (const [name, end, words] of ways) {
+    const flow = await opened(signable({ passkey: 'use' }));
+    flow.browser = passkeyBrowser();
+    const answer = () => ({ status: 200, body: { options: TO_USE } });
+    flow.answer = answer;
+    press(flow, '#signButton');
+    click({ action: 'sign-go' });
+    await settle(20);
+    await end(flow);
+    await settle(20);
+    assert.deepEqual([flow.said(), flow.one('#signButton').text], [words, 'Sign'], name);
+    flow.answer = answer;
+    press(flow, '#signButton');
+    click({ action: 'sign-go' });
+    await settle(20);
+    assert.equal(flow.browser.length, 2, name);
+    D.endAll('test');
+  }
+  // the screen left while it is asked, and the document opened again: neither signs, whatever the browser answers late
+  const left = await opened(signable({ passkey: 'use' }));
+  left.browser = passkeyBrowser();
+  left.answer = () => ({ status: 200, body: { options: TO_USE } });
+  press(left, '#signButton');
+  click({ action: 'sign-go' });
+  await settle(20);
+  await at('');
+  left.browser[0].use();
+  await at(`#d/${DICTATION_ID}`);
+  await settle(20);
+  assert.deepEqual([left.browser[0].signal.aborted, sent().map(([route]) => route), left.one('#signButton').text], [true, ['sign-options'], 'Sign']);
+  D.endAll('test');
+});
+
+test('a document that waits for the first passkey leads to setting it up and back, with everything typed there kept', async () => {
+  const flow = await atPasskeys();
+  flow.detail = signable({ can_sign: false, shown_sha256: '', passkey: 'set_up', open: { passkey: ['set_up'] } });
+  await at(`#d/${DICTATION_ID}`);
+  assert.deepEqual([textsOf(flow.all('#stillOpen li')), flow.one('#signButton').attr('disabled')], [['Your passkey, set up once'], '']);
+  type(flow, 'askText', 'Move the plan up');
+  press(flow, doing('passkeys'));
+  assert.equal(hash.value, '#passkeys');
+  await at('#passkeys');
+  click({ action: 'passkeys' });  // a double click's second click may come once the screen is on its way
+  assert.equal(flow.one(doing('open', { id: DICTATION_ID })).text, 'Back to the document');
+  type(flow, 'passkeyPassword', 'synthetic-pass');
+  press(flow, doing('add-passkey'));
+  await settle(20);
+  flow.browser[0].use();
+  await settle(20);
+  assert.deepEqual(flow.all('.button.primary').map(each => each.text), ['Back to the document'], 'the way on');
+  flow.detail = signable({ passkey: 'use' });
+  press(flow, doing('open'));
+  assert.equal(hash.value, `#d/${DICTATION_ID}`);
+  await at(hash.value);
+  assert.deepEqual([flow.one('#askText').text, flow.one('#signButton').attr('disabled'), flow.one('#stillOpen')], ['Move the plan up', null, null]);
+  D.endAll('test');
+  // a line still open in its box is saved or closed first
+  const typing = await opened(signable({ can_sign: false, shown_sha256: '', passkey: 'set_up', open: { passkey: ['set_up'] } }));
+  press(typing, '#line-N1');
+  type(typing, 'edit0', 'Not yet saved');
+  press(typing, doing('passkeys'));
+  assert.deepEqual([typing.said(), hash.value, typing.one('#edit0').attrs.value ?? typing.one('#edit0').text], [D.EDIT_OPEN_TEXT, `#d/${DICTATION_ID}`, 'Not yet saved']);
+  D.endAll('test');
+  // the name to print, typed and not saved, waits there too, until one is set
+  const naming = await atPasskeys();
+  naming.detail = signable({ can_sign: false, shown_sha256: '', passkey: 'set_up', open: { name: ['unset'], passkey: ['set_up'] } });
+  D.page.printName = '';
+  await at(`#d/${DICTATION_ID}`);
+  type(naming, 'printName', 'Dr Synthetic Signer');
+  press(naming, doing('passkeys'));
+  await at(hash.value);
+  await at(`#d/${DICTATION_ID}`);
+  const leaving = () => D.onBeforeUnload({ preventDefault() {} });
+  assert.deepEqual([naming.one('#printName').attr('value'), leaving()], ['Dr Synthetic Signer', '']);
+  naming.detail = signable({ passkey: 'use' });  // set in another window
+  await D.openDictation(DICTATION_ID);
+  assert.deepEqual([naming.one('#printName'), leaving()], [null, undefined]);
+  D.endAll('test');
+  // from the list it leads back to the list, whatever document was open before
+  const again = await atPasskeys();
+  again.detail = signable({ can_sign: false, shown_sha256: '', passkey: 'set_up', open: { passkey: ['set_up'] } });
+  await at(`#d/${DICTATION_ID}`);
+  press(again, doing('passkeys'));
+  await at(hash.value);
+  await at('');
+  press(again, doing('passkeys'));
+  await at(hash.value);
+  assert.deepEqual([D.page.screen, again.all(doing('open')).length, again.all(doing('list')).length], ['passkeys', 0, 1]);
+  D.endAll('test');
+  // a document whose signature asks for one leads there as well: another computer may hold none
+  for (const [passkey, ways] of [['use', ['Your passkeys']], ['', []]]) {
+    assert.deepEqual(textsOf(dom(D.reviewView(signable({ passkey }), SHELL)).all('.bar [data-action="passkeys"]')), ways, passkey);
+  }
 });
 
 test('while the practice must keep all its records no screen offers Discard', () => {
@@ -4719,6 +5434,23 @@ test('a hold set or released since the page was loaded is known by the next read
     }
   }
   D.endAll('test');
+});
+
+test('a hold set while a step runs takes Discard off its screen, and a refusal said there stays', async () => {
+  for (const [state, job, words] of [['transcribing', null, 'Transcribing. You can discard it when this ends.'],
+    ['writing', { kind: 'write_note', state: 'running' }, 'Writing the document. You can discard it when this ends.']]) {
+    const flow = await opened({ ...signable(), state, held: false, processing: { job, waits: false, responding: true } });
+    flow.answer = () => ({ status: 409, body: { error: words } });
+    press(flow, doing('discard'));
+    click({ action: 'discard-go' });
+    await settle(20);
+    assert.deepEqual([flow.all(doing('discard')).length, flow.said('statusError')], [1, words]);
+    flow.detail.held = true;
+    timers.advance(12000);
+    await settle(20);
+    assert.deepEqual([D.page.screen, flow.all(doing('discard')).length, flow.all(doing('list')).length, flow.said('statusError')], ['status', 0, 1, words], state);
+    D.endAll('test');
+  }
 });
 
 test('a letter and a schedule are said not to go to coding, before they are signed and after', () => {
@@ -4769,7 +5501,7 @@ test('the Sign box signs the drawing it was opened on or nothing: not one drawn 
   press(flow, '#signButton');
   click({ action: 'sign-go' });
   await settle(20);
-  assert.deepEqual(sent().at(-1), ['sign', { draft: 2, revision: 6, shown_sha256: OTHER_DIGEST }], 'the way on: read it again, and press Sign');
+  assert.deepEqual(sent().at(-1), ['sign', { draft: 2, revision: 6, shown_sha256: OTHER_DIGEST, passkey: null }], 'the way on: read it again, and press Sign');
   D.endAll('test');
   // each of the three values names the drawing: another draft or revision that would print alike is another drawing too
   for (const more of [{ draft: 3 }, { revision: 6 }, { shown_sha256: OTHER_DIGEST }]) {

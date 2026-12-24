@@ -30,7 +30,7 @@ class PageBrowserTests(walk.LiveDictation):
         self.assertEqual(result['said'], [f'noteError: {SIGNING}'])
         self.assertFalse(result['typing'], 'its boxes take no typing that the next drawing would lose')
         self.assertEqual((result['boxes'], result['posts']), ([False, False], ['sign']), 'no second Sign, no Discard')
-        self.assertEqual(result['body'], {'draft': 2, 'revision': 5, 'shown_sha256': 'a' * 64})
+        self.assertEqual(result['body'], {'draft': 2, 'revision': 5, 'shown_sha256': 'a' * 64, 'passkey': None})
         self.assertEqual(result['title'], 'Colonoscopy')
 
     def test_a_refused_discard_gives_back_what_was_typed_in_an_open_box(self):

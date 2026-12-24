@@ -29,7 +29,9 @@ every credential row records its relying-party id)
         anything is checked, so a replayed response, or the same response sent from two copies of the session at once,
         meets no challenge; verify_authentication_response checks the challenge, the relying-party id, the origin, the
         stored public key and the signature counter, and a response made inside another origin's frame (crossOrigin) is
-        refused.
+        refused. Both, and the registration below, serve another party too (Party: a host, its origin, whether the
+        person is checked at each use), with the challenge bound to a text and kept in the database alone: the passkeys
+        doctors sign documents with (dictation.passkeys).
     complete_sign_in(request, user, state)  only then, and only when its attempt is still second_factor_pending and
         becomes signed_in in one UPDATE, login() runs (a new session key; studio.sessions writes the admin door, the
         times and the reference) and the session gets SESSION_SECOND_FACTOR_AT.
@@ -68,6 +70,7 @@ from __future__ import annotations
 import functools
 import hashlib
 from contextlib import contextmanager
+from dataclasses import dataclass
 import json
 import math
 import re
@@ -214,6 +217,7 @@ LABEL_CHARS = 60  # SecondFactorCredential.label
 TRANSPORTS = frozenset(item.value for item in AuthenticatorTransport)
 REMOVED_BY_RESET = 'reset on the server'
 REMOVED_BY_OPERATOR = 'removed by the operator'
+REMOVED_ON_CONSOLE = 'removed on the console'
 MAX_RESPONSE_CHARS = 64 * 1024  # a key's response, as JSON: far more than any authenticator sends
 CHALLENGE_PURPOSE = 'webauthn_challenge'  # OneTimeToken.purpose of a challenge's single use (a plain column)
 SETUP_CLAIM_PURPOSE = 'operator_setup_claim'  # OneTimeToken.purpose of a setup a session claimed with its code
@@ -223,6 +227,10 @@ CREDENTIAL_ID = re.compile(r'[A-Za-z0-9_-]{1,1400}')
 
 class Refused(Exception):
     """A second-factor step refused, with the sentence the operator reads."""
+
+
+class Expired(Refused):
+    """The challenge is no longer there: used, too old, or made for something else."""
 
 
 NOT_VERIFIED = 'The security key could not be verified. Try again.'
@@ -240,9 +248,29 @@ def _now():
     return timezone.now()
 
 
-def active_keys(user):
-    """The account's keys for this relying party that were not removed, oldest first."""
-    return SecondFactorCredential.objects.filter(user=user, rp_id=settings.WEBAUTHN_RP_ID,
+@dataclass(frozen=True)
+class Party:
+    """Whom keys are made for, WebAuthn's relying party: one host, exactly; the one origin its pages have; the name the
+    browser shows; and whether every use of a key checks the person as well (a fingerprint, a face or a PIN)."""
+    rp_id: str
+    origin: str
+    name: str
+    person: bool = False
+
+    @property
+    def verification(self):
+        return UserVerificationRequirement.REQUIRED if self.person else UserVerificationRequirement.PREFERRED
+
+
+def console() -> Party:
+    """The operators' keys: the admin host's, and what every function below means when it is given no party. The
+    doctors' passkeys, which sign documents, are another's (dictation.passkeys)."""
+    return Party(settings.WEBAUTHN_RP_ID, settings.WEBAUTHN_ORIGIN, settings.WEBAUTHN_RP_NAME)
+
+
+def active_keys(user, party=None):
+    """The account's keys for ``party`` that were not removed, oldest first."""
+    return SecondFactorCredential.objects.filter(user=user, rp_id=(party or console()).rp_id,
                                                  removed_at__isnull=True).order_by('created_at', 'pk')
 
 
@@ -251,10 +279,13 @@ def _descriptor(key):
     return PublicKeyCredentialDescriptor(id=base64url_to_bytes(key.credential_id), transports=transports or None)
 
 
-def _flow(request, purpose) -> str:
+def _flow(request, purpose, bound='') -> str:
     """What a challenge is bound to besides its account and its purpose: the pending sign-in's reference (SIGN_IN), the
-    enrolment's claim (ENROL), else the signed-in session's sign-in reference (STEP_UP, ADD); '' when there is none."""
+    enrolment's claim (ENROL), else the signed-in session's sign-in reference (STEP_UP, ADD); '' when there is none.
+    With ``bound``, the signed-in session's sign-in reference and ``bound`` itself."""
     session = request.session
+    if bound:
+        return f'{session.get(request_meta.SESSION_SIGN_IN_REF) or ""}\n{bound}'
     if purpose in (SIGN_IN, ENROL):
         state = session.get(PENDING if purpose == SIGN_IN else ENROLMENT)
         return str(state.get('ref' if purpose == SIGN_IN else 'claim') or '') if isinstance(state, dict) else ''
@@ -268,40 +299,51 @@ def _challenge_digest(user, purpose, flow, challenge) -> str:
                                       purpose.encode('ascii'), flow.encode('utf-8'), challenge])).hexdigest()
 
 
-def _store_challenge(request, user, purpose, challenge):
+def _store_challenge(request, user, purpose, challenge, bound=''):
     """The session keeps the challenge (CHALLENGE); the database keeps its single use, as a OneTimeToken of
-    CHALLENGE_PURPOSE that _take_challenge uses up. The account's used or expired challenges are deleted: they open
-    nothing, and they are not records."""
+    CHALLENGE_PURPOSE that _use_up uses up. The account's used or expired challenges are deleted: they open nothing,
+    and they are not records.
+
+    ``bound``: what the challenge is for beyond its purpose, a text the page and the server both know (the very drawing
+    a doctor signs). Such a challenge is not kept in the session: every request of a page saves its session whole, and
+    of two at the same moment - a click's own ping beside it - one could lose it. The key's answer names the challenge
+    it signed, and its single use is found only under everything it was made for."""
     now = _now()
     OneTimeToken.objects.filter(user=user, purpose=CHALLENGE_PURPOSE).filter(
         Q(used_at__isnull=False) | Q(revoked_at__isnull=False) | Q(expires_at__lte=now)).delete()
     OneTimeToken.objects.create(user=user, purpose=CHALLENGE_PURPOSE, created_by=purpose,
-                                token_sha256=_challenge_digest(user, purpose, _flow(request, purpose), challenge),
+                                token_sha256=_challenge_digest(user, purpose, _flow(request, purpose, bound), challenge),
                                 expires_at=now + timedelta(seconds=settings.SECOND_FACTOR_PENDING_SECONDS))
-    request.session[CHALLENGE] = {'c': bytes_to_base64url(challenge), 'at': request_meta.epoch_seconds(),
-                                  'for': purpose, 'u': str(user.pk)}
+    if not bound:
+        request.session[CHALLENGE] = {'c': bytes_to_base64url(challenge), 'at': request_meta.epoch_seconds(),
+                                      'for': purpose, 'u': str(user.pk)}
+
+
+def _use_up(request, user, purpose, challenge, bound=''):
+    """The challenge's single use, taken with one UPDATE ... WHERE used_at IS NULL, or Expired: used already, too old, or
+    made for another account, purpose, sign-in or ``bound``. Called outside any transaction a refusal rolls back."""
+    now = _now()
+    used = OneTimeToken.objects.filter(
+        token_sha256=_challenge_digest(user, purpose, _flow(request, purpose, bound), challenge), user=user,
+        purpose=CHALLENGE_PURPOSE, used_at__isnull=True, revoked_at__isnull=True, expires_at__gt=now).update(used_at=now)
+    if used != 1:
+        raise Expired(NO_CHALLENGE)
 
 
 def _take_challenge(request, user, purpose) -> bytes:
-    """The session's challenge for ``user`` and ``purpose``, used up, or Refused. It is taken out of the session, and its
-    single use is taken in the database with one UPDATE ... WHERE used_at IS NULL, before the response is even read: of
-    two requests that loaded the same session at the same moment, one gets the challenge and the other is refused, and a
-    response that is refused, or that fails in any other way, has used it up all the same (refutation r2, finding 1).
-    It is called outside any transaction a refusal rolls back."""
+    """The session's challenge for ``user`` and ``purpose``, used up, or Expired. It is taken out of the session, and its
+    single use is taken in the database (_use_up), before the response is even read: of two requests that loaded the same
+    session at the same moment, one gets the challenge and the other is refused, and a response that is refused, or that
+    fails in any other way, has used it up all the same (refutation r2, finding 1)."""
     stored = request.session.pop(CHALLENGE, None)
     if not isinstance(stored, dict) or stored.get('for') != purpose or stored.get('u') != str(user.pk):
-        raise Refused(NO_CHALLENGE)
+        raise Expired(NO_CHALLENGE)
     at = stored.get('at')
     age = request_meta.epoch_seconds() - at if isinstance(at, int) and not isinstance(at, bool) else -1
     if not 0 <= age <= settings.SECOND_FACTOR_PENDING_SECONDS or not isinstance(stored.get('c'), str):
-        raise Refused(NO_CHALLENGE)
+        raise Expired(NO_CHALLENGE)
     challenge = base64url_to_bytes(stored['c'])
-    now = _now()
-    used = OneTimeToken.objects.filter(
-        token_sha256=_challenge_digest(user, purpose, _flow(request, purpose), challenge), user=user,
-        purpose=CHALLENGE_PURPOSE, used_at__isnull=True, revoked_at__isnull=True, expires_at__gt=now).update(used_at=now)
-    if used != 1:
-        raise Refused(NO_CHALLENGE)
+    _use_up(request, user, purpose, challenge)
     return challenge
 
 
@@ -327,42 +369,55 @@ def parse_response(raw) -> dict:
     return data
 
 
-def _refuse_cross_origin(data):
-    """A response made inside a frame of another origin (clientDataJSON crossOrigin) is refused: the console is never
-    framed (frame-ancestors 'none')."""
+def _client_data(data):
+    """What the browser says was signed (clientDataJSON), or Refused. A response made inside a frame of another origin
+    (its crossOrigin) is refused: neither page that asks for a key is ever framed (frame-ancestors 'none')."""
     try:
         client = parse_client_data_json(base64url_to_bytes(data['response']['clientDataJSON']))
     except Exception:  # noqa: BLE001 - unreadable client data verifies nothing
         raise Refused(NOT_VERIFIED) from None
     if client.cross_origin:
         raise Refused(NOT_VERIFIED)
+    return client
 
 
-def authentication_options(request, user, purpose) -> dict:
+def _response(request, user, raw, purpose, bound):
+    """(the key's response, the challenge it must have signed), the challenge used up whatever the response is: the
+    session's before the response is read, a ``bound`` one as soon as a response made in no other page's frame has named
+    it."""
+    challenge = None if bound else _take_challenge(request, user, purpose)
+    data = parse_response(raw)
+    client = _client_data(data)
+    if bound:
+        challenge = client.challenge
+        _use_up(request, user, purpose, challenge, bound)
+    return data, challenge
+
+
+def authentication_options(request, user, purpose, party=None, bound='') -> dict:
     """The options of a signed challenge for ``user``'s own keys (navigator.credentials.get), as JSON data."""
-    challenge = secrets.token_bytes(32)
-    options = generate_authentication_options(rp_id=settings.WEBAUTHN_RP_ID, challenge=challenge,
-                                              allow_credentials=[_descriptor(key) for key in active_keys(user)],
-                                              user_verification=UserVerificationRequirement.PREFERRED)
-    _store_challenge(request, user, purpose, challenge)
+    party, challenge = party or console(), secrets.token_bytes(32)
+    options = generate_authentication_options(rp_id=party.rp_id, challenge=challenge,
+                                              allow_credentials=[_descriptor(key) for key in active_keys(user, party)],
+                                              user_verification=party.verification)
+    _store_challenge(request, user, purpose, challenge, bound)
     return json.loads(options_to_json(options))
 
 
-def verify_key(request, user, raw, purpose):
-    """``user``'s key that signed the session's challenge, its counter and last use updated, or Refused. The challenge
-    is taken out first, so it serves one response whatever that response is."""
-    challenge = _take_challenge(request, user, purpose)
-    data = parse_response(raw)
-    _refuse_cross_origin(data)
+def verify_key(request, user, raw, purpose, party=None, bound=''):
+    """``user``'s key that signed the challenge, its counter and last use updated, or Refused. The challenge serves one
+    response whatever that response is (_response)."""
+    party = party or console()
+    data, challenge = _response(request, user, raw, purpose, bound)
     with transaction.atomic():
-        key = active_keys(user).select_for_update().filter(credential_id=data['id']).first()
+        key = active_keys(user, party).select_for_update().filter(credential_id=data['id']).first()
         if key is None:  # another account's key, a removed one, or one made for another relying party
             raise Refused(NOT_VERIFIED)
         try:
             verified = verify_authentication_response(
-                credential=data, expected_challenge=challenge, expected_rp_id=settings.WEBAUTHN_RP_ID,
-                expected_origin=settings.WEBAUTHN_ORIGIN, credential_public_key=bytes(key.public_key),
-                credential_current_sign_count=key.sign_count, require_user_verification=False)
+                credential=data, expected_challenge=challenge, expected_rp_id=party.rp_id,
+                expected_origin=party.origin, credential_public_key=bytes(key.public_key),
+                credential_current_sign_count=key.sign_count, require_user_verification=party.person)
         except Exception:  # noqa: BLE001 - whatever does not verify is refused, never a 500
             raise Refused(NOT_VERIFIED) from None
         if verified.credential_id != base64url_to_bytes(key.credential_id):
@@ -381,49 +436,53 @@ def clean_label(text) -> str:
     return label or 'Security key'
 
 
-def registration_options(request, user, purpose) -> dict:
+def registration_options(request, user, purpose, party=None, bound='') -> dict:
     """The options of a new key for ``user`` (navigator.credentials.create), as JSON data; the account's keys are
-    excluded, so one authenticator is never registered twice."""
-    challenge = secrets.token_bytes(32)
+    excluded, so one authenticator is never registered twice. A key whose use checks the person is asked for as a
+    passkey, which the person's own devices share, under a handle of its own: a device keeps one passkey for a site and
+    a handle, so under the account's own one that the server then refuses (asked for in another window) would take the
+    place of the one it kept, and nobody could sign. Nothing reads a handle back."""
+    party, challenge = party or console(), secrets.token_bytes(32)
     options = generate_registration_options(
-        rp_id=settings.WEBAUTHN_RP_ID, rp_name=settings.WEBAUTHN_RP_NAME, user_name=user.get_username(),
-        user_id=user.pk.bytes, user_display_name=user.display_name or user.get_username(), challenge=challenge,
+        rp_id=party.rp_id, rp_name=party.name, user_name=user.get_username(),
+        user_id=secrets.token_bytes(32) if party.person else user.pk.bytes,
+        user_display_name=user.display_name or user.get_username(), challenge=challenge,
         attestation=AttestationConveyancePreference.NONE,
-        authenticator_selection=AuthenticatorSelectionCriteria(resident_key=ResidentKeyRequirement.DISCOURAGED,
-                                                               user_verification=UserVerificationRequirement.PREFERRED),
-        exclude_credentials=[_descriptor(key) for key in active_keys(user)])
-    _store_challenge(request, user, purpose, challenge)
+        authenticator_selection=AuthenticatorSelectionCriteria(
+            resident_key=ResidentKeyRequirement.PREFERRED if party.person else ResidentKeyRequirement.DISCOURAGED,
+            user_verification=party.verification),
+        exclude_credentials=[_descriptor(key) for key in active_keys(user, party)])
+    _store_challenge(request, user, purpose, challenge, bound)
     return json.loads(options_to_json(options))
 
 
-def checked_registration(request, user, raw, label, purpose) -> dict:
-    """The new key that answered the session's challenge, checked but not stored yet (store_key stores it), or Refused.
-    The challenge is used up first (_take_challenge), so this runs outside the transaction that stores the key."""
-    challenge = _take_challenge(request, user, purpose)
-    data = parse_response(raw)
-    _refuse_cross_origin(data)
+def checked_registration(request, user, raw, label, purpose, party=None, bound='') -> dict:
+    """The new key that answered the challenge, checked but not stored yet (store_key stores it), or Refused. The
+    challenge is used up first (_response), so this runs outside the transaction that stores the key."""
+    party = party or console()
+    data, challenge = _response(request, user, raw, purpose, bound)
     label = clean_label(label)
     try:
         verified = verify_registration_response(credential=data, expected_challenge=challenge,
-                                                expected_rp_id=settings.WEBAUTHN_RP_ID,
-                                                expected_origin=settings.WEBAUTHN_ORIGIN,
-                                                require_user_verification=False)
+                                                expected_rp_id=party.rp_id, expected_origin=party.origin,
+                                                require_user_verification=party.person)
     except Exception:  # noqa: BLE001
         raise Refused(NOT_VERIFIED) from None
     credential_id = bytes_to_base64url(verified.credential_id)
     if len(credential_id) > SecondFactorCredential._meta.get_field('credential_id').max_length:
         raise Refused(NOT_VERIFIED)
     transports = data['response'].get('transports')
-    transports = [item for item in transports if item in TRANSPORTS][:8] if isinstance(transports, list) else []
+    transports = [item for item in transports if isinstance(item, str) and item in TRANSPORTS][:8] if isinstance(
+        transports, list) else []
     return {'label': label, 'credential_id': credential_id, 'public_key': verified.credential_public_key,
             'sign_count': verified.sign_count, 'transports': transports, 'aaguid': str(verified.aaguid or '')[:36]}
 
 
-def store_key(user, checked):
+def store_key(user, checked, party=None):
     """Store for ``user`` the key checked_registration answered, or Refused when that authenticator is already set up."""
     if SecondFactorCredential.objects.filter(credential_id=checked['credential_id']).exists():
         raise Refused('This security key is already set up.')
-    return SecondFactorCredential.objects.create(user=user, rp_id=settings.WEBAUTHN_RP_ID, **checked)
+    return SecondFactorCredential.objects.create(user=user, rp_id=(party or console()).rp_id, **checked)
 
 
 def remove_key(user, key_id):
@@ -733,12 +792,14 @@ def refresh(request):
 
 
 def reset(user, by, code=None):
-    """The server's reset of an operator's lost factor (B2, item 7): every key removed, every unused recovery code voided,
-    every session ended, a new setup code issued. (counts, the OneTimeToken, the code as shown)."""
+    """The server's reset of an operator's lost factor (B2, item 7): every key removed - the passkeys the account signs
+    documents with, if it has any, among them - every unused recovery code voided, every session ended, a new setup code
+    issued. (counts, the OneTimeToken, the code as shown)."""
     now = _now()
     with transaction.atomic():
         session_store.lock_accounts([user.pk])  # the account first: the lock order (studio.session_store)
-        removed = active_keys(user).update(removed_at=now, removed_reason=REMOVED_BY_RESET)
+        removed = SecondFactorCredential.objects.filter(user=user, removed_at__isnull=True).update(
+            removed_at=now, removed_reason=REMOVED_BY_RESET)
         voided = SecondFactorRecoveryCode.objects.filter(user=user, used_at__isnull=True).update(used_at=now)
         ended = sessions.end_sessions(user)
         token, shown = issue_setup_code(user, by, code)

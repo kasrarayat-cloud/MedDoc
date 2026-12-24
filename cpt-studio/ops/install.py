@@ -1556,6 +1556,8 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'check-again',
                # the doctor writes the document themself, from the words they confirmed
                'by-hand',
+               # the passkey a doctor signs with (dictation/passkeys.py), and the console's removal of a person's
+               'dictation-passkeys', 'sign-options', 'passkeys',
                # the practice's signed documents that no coded document holds (dictation/practice.py)
                'signed',
                # the bulk upload (studio/bulk_api.py: GET /api/bulk and POST /api/bulk/dates)
