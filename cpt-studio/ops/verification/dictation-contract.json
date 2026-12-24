@@ -55,7 +55,8 @@
     "deletion": {
       "unsigned": "'Deleted on <day month> if not signed', the print-zone date of last_change_at plus DICTATION_UNSIGNED_KEEP_DAYS of elapsed time: 'Deleted on 13 Feb if not signed'",
       "signed, recording kept": "'The recording is deleted on <day month year>', the print-zone date of signed_at plus DICTATION_AUDIO_KEEP_DAYS of elapsed time: 'The recording is deleted on 13 Feb 2027'",
-      "signed, recording deleted": "'The recording was deleted on <day month year>', the print-zone date of audio_deleted_at"
+      "signed, recording deleted": "'The recording was deleted on <day month year>', the print-zone date of audio_deleted_at",
+      "the practice under a legal hold": "'Kept for now: your practice must keep all its records', in place of the first two: nothing is deleted while the hold stands"
     },
     "example": "a note signed at 21:30 America/Los_Angeles on 14 Jan 2027 (05:30 UTC on 15 Jan) reads 'Signed 14 Jan 2027, 9:30 PM PST' and 'The recording is deleted on 13 Feb 2027'; the stored value's own UTC date would give 14 Feb"
   },
@@ -242,8 +243,8 @@
       "name": "discard", "method": "POST", "path": "/api/dictations/<id>/discard", "view": "dictation.views.discard", "owner": "A", "contract": true,
       "request": {"content_type": "application/json or none", "keys": {}},
       "answer": {"status": [200], "keys": {"id": "string", "discarded": "boolean"}},
-      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"], [409, "discard_while_picking"]],
-      "writes": "under the dictation's lock: refused, writing nothing, while a run of it is reserved or sending (a transcription: discard_while_sending; the hearing agent's: discard_while_picking; any other agent's: discard_while_writing); else dictation.sweeps.discard(dictation, user) and one AuditEvent dictation.discarded {dictation, sends: what each cost}. A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (dictation.sweeps.keep_holds)"
+      "refusals": [[409, "signed_not_discarded"], [409, "discard_while_sending"], [409, "discard_while_writing"], [409, "discard_while_picking"], [409, "discard_on_hold"]],
+      "writes": "under the dictation's lock: refused, writing nothing, while a run of it is reserved or sending (a transcription: discard_while_sending; the hearing agent's: discard_while_picking; any other agent's: discard_while_writing) and while the practice is under a legal hold (discard_on_hold); else dictation.sweeps.discard(dictation, user) and one AuditEvent dictation.discarded {dictation, sends: what each cost}. A dictation one of whose runs set a vendor hold that still stands is discarded too: its runs, scrubbed to ids, counts and hashes, and its holds move to a hold anchor until the hold is released (dictation.sweeps.keep_holds)"
     },
     {
       "name": "print_name", "method": "POST", "path": "/api/dictation-print-name", "view": "dictation.views.print_name", "owner": "A", "contract": true,
@@ -308,6 +309,7 @@
     "discard_while_sending": "Transcribing. You can discard it when this ends.",
     "discard_while_writing": "Writing the document. You can discard it when this ends.",
     "discard_while_picking": "The kind of document is being heard from what you said. You can discard it when this ends.",
+    "discard_on_hold": "Your practice must keep all its records for now, so nothing can be discarded.",
     "start_key_required": "The recording must name the dictation it was made for. Reload the page.",
     "start_key_other": "This recording was made for another dictation, so it was not stored. Reload the page.",
     "transcribe_again_not_now": "This recording cannot be transcribed again now.",

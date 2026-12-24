@@ -862,7 +862,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   one any of whose grants was ever revoked is refused unless the run passes
   `--regrant <name>` and the declaration approves it with the line
   `Approved: --regrant <name>` - as in **operators** - and the command is then
-  told `--regrant`), `issue-enrolment` and
+  told `--regrant`), `legal-hold` (**The legal hold**), `issue-enrolment` and
   `reset-second-factor` (`--username --reason-file --by`; each issues a new
   setup code, kept as **operators** keeps one), `require-password-change`
   (`--username` or `--all-human-accounts`, which the command is given as its
@@ -2527,6 +2527,28 @@ from the server, by design. When the site itself is down, the existing
 `switch-back` returns the previous pair (**Switching back**); on the new
 server, a restore from backup.
 
+## The legal hold
+
+`--command legal-hold --hold on|off --workspace-id <id> --reason-file <file>
+--by <person>` sets or releases a practice's legal hold (`manage legal_hold`,
+`studio/legal_hold.py`), when counsel, a court or the practice itself says that
+its records must be kept. While it stands nothing of the practice is deleted:
+no recording and no unsigned dictation goes at its window, no doctor can
+discard one, the speech vendor's copies are not asked away, a file that no row
+names stays, and `dispose` refuses its plan, its execution and a replay of the
+ledger. The practice works on as before; its doctors read "Kept for now" where
+a deletion date stood, and its page on the console says it is held. Once it is
+released, what came due meanwhile goes at the next sweep. Every act is an
+append-only row with the person's name and the reason's sha256; the console's
+sign-in attempts and the throttle's counts, which are no practice's records,
+are deleted at their windows as always. A release without
+`studio/legal_hold.py` reads no hold and would delete what one keeps: `--hold
+on` is refused while such a pair serves, and while a practice is held so is
+every way back to one (**switch-back**, **rollback-app**): fix forward. A
+backup knows only the holds of its day: after a restore, before the pair is
+started, run again every act of this command since that backup (**Restoring
+the database**).
+
 ## Disposal, returns and the ledger (release 1, D1, D2)
 
 `dispose` and `export-workspace` are the application's commands (Lane 4 of
@@ -2675,8 +2697,11 @@ serves both kinds of host (refutation round 3, installer-0):
 2. Restore the database, and the files volume from the same backup.
 3. Wait two minutes after the worker stopped (on a fresh server, after the
    backup was taken): the restored database holds the worker's last beat.
-4. Replay: the dry run, then `--execute`. A stopped pair is read as above (its
-   revision must have disposal); with no pair at all the replay runs too,
+4. Set or release again, in their order, the legal holds of the time since the
+   backup (**The legal hold**; their declarations and the `manage-*` receipts
+   name them): the worker's first sweep would delete what a lost hold kept.
+   Then replay: the dry run, then `--execute`. A stopped pair is read as above
+   (its revision must have disposal); with no pair at all the replay runs too,
    since nothing serves.
 5. Start a pair. On the serving host rerun `app` with the `--coding-mode` (and
    `--authorization-ref`), the `--billing` and (release 4.2) the `--speech-mode` and `--note-mode` (and

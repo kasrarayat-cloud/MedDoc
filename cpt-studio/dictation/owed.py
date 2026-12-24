@@ -11,7 +11,6 @@ These are descriptions for the operator, compared with nothing: no product decis
 """
 
 OWED = (
-    'the legal hold (V1-D-10)',
     'the key per recording, which makes a deletion a cryptographic erase (V1-D-11)',
     'the accuracy harness and its re-run on the pinned model (DS-33)',
     'Zero Retention Mode seen to work on the vendor\'s enterprise account: every speech send asks for it once real '

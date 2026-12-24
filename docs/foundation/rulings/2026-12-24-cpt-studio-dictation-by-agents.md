@@ -65,3 +65,7 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   as a file of any kind: CPT Studio writes its own header before the samples, sends them to the speech service, and returns them to
   the doctor who made them alone, as bytes their browser plays as sound. A scanner reads file formats, and there is none to read. The scan
   of uploaded documents (D5) is another question and still open.
+- *DA-14. A practice's legal hold stops every deletion of its records* (the design's V1-D-10), not Dictation's alone: the recording's and the
+  unsigned dictation's windows, a doctor's Discard, the speech vendor's copy, a file no row names, and the disposal of a document or of the
+  practice. It is set and released only by a declared act of the installer, each a row that stays, and the console shows it. A practice that
+  is held works on as before, and its doctors are told that their records are kept.

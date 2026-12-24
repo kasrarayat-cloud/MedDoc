@@ -480,6 +480,9 @@ class DisposalReadTests(unittest.TestCase):
             self.assertEqual(install.disposal_refusal(IMAGE, b'', OLD), ('', {'closed': 0, 'destroyed': 0}))
 
 
+OTHER_PRACTICE = '00000000-0000-4000-8000-00000000001d'
+
+
 class DisposalCountsOnTheDatabaseTests(DatabaseTest):
     """DISPOSAL_COUNTS on real rows: a closed practice and a destroyed document's tombstone (rollback-1's input) are
     counted, through the base managers; open practices and live documents are not; counts only."""
@@ -497,6 +500,14 @@ class DisposalCountsOnTheDatabaseTests(DatabaseTest):
         self.assertEqual(after['closed'] - before['closed'], 1)
         self.assertEqual(after['destroyed'] - before['destroyed'], 1)
         self.assertIsNone(models.Encounter.objects.get(pk=kept.pk).destroyed_at)
+
+    def test_the_practices_under_a_legal_hold_are_counted(self):
+        from studio import models
+        before = run_in_image(install.LEGAL_HOLD_COUNT, {})['held']
+        for on, held in ((True, 1), (True, 1), (False, 0)):  # the latest act decides
+            models.LegalHold.objects.create(workspace_id=OTHER_PRACTICE, on=on, by='Synthetic Operator',
+                                            reason_sha256='0' * 64)
+            self.assertEqual(run_in_image(install.LEGAL_HOLD_COUNT, {}), {'held': before + held})
 
 
 class SwitchBackDisposalTests(TemporaryDirectoryTest):
@@ -883,6 +894,7 @@ class ManageArgumentTests(unittest.TestCase):
                         # (ops/test_install_cms_facts.py and ops/test_install_icd10cm_tables.py hold them)
                         'cms_facts_dir', 'icd10cm_tables_dir',
                         'access',  # Dictation Studio (DS-4): dictation-access's on or off
+                        'hold',  # legal-hold's on or off
                         # Dictation (DS-21, V1-D-10): the speech and note modes and authorities; dictation-hold and
                         # dictation-reconcile's arguments
                         'speech_mode', 'speech_authorization_ref', 'note_mode', 'note_authorization_ref',

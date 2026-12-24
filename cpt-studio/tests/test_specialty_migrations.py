@@ -69,8 +69,9 @@ class MigrationShapeTests(SimpleTestCase):
                 expected = '0029_r4_billing' if index == 0 else names[index - 1]
                 self.assertEqual([item.elts[1].value for item in dependencies.elts], [expected])
         leaves = sorted(path.stem for path in (ROOT / 'studio' / 'migrations').glob('0*.py'))
-        # the two in a row, followed only by release 4.5's page check (tests/test_pagecheck_migration.py): one leaf
-        self.assertEqual(leaves[leaves.index(names[0]):], [*names, '0032_codinground_page_facts'])
+        # the two in a row, followed only by release 4.5's page check (tests/test_pagecheck_migration.py) and the legal
+        # hold (tests/test_legal_hold.py): one leaf
+        self.assertEqual(leaves[leaves.index(names[0]):], [*names, '0032_codinground_page_facts', '0033_legal_hold'])
 
 
 class SwitchBackTests(TestCase):

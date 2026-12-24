@@ -36,7 +36,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 
 from studio import api as house_api
-from studio import audit, console, file_crypto, read_audit, request_meta
+from studio import audit, console, file_crypto, legal_hold, read_audit, request_meta
 from studio import customer as house_customer
 from studio import jobs as house_jobs
 from studio.fable.document import canonical_text
@@ -109,6 +109,7 @@ SENTENCES = {
     'discard_while_sending': 'Transcribing. You can discard it when this ends.',
     'discard_while_writing': 'Writing the document. You can discard it when this ends.',
     'discard_while_picking': 'The kind of document is being heard from what you said. You can discard it when this ends.',
+    'discard_on_hold': 'Your practice must keep all its records for now, so nothing can be discarded.',
     'start_key_required': 'The recording must name the dictation it was made for. Reload the page.',
     'start_key_other': 'This recording was made for another dictation, so it was not stored. Reload the page.',
     'transcribe_again_not_now': 'This recording cannot be transcribed again now.',
@@ -421,10 +422,10 @@ def _type(dictation) -> dict:
             'name': compose.kind_of(dictation).name if dictation.template_id else ''}
 
 
-def _list_row(dictation) -> dict:
+def _list_row(dictation, held) -> dict:
     return {'id': str(dictation.pk), 'state': dictation.state, 'failure_kind': dictation.failure_kind,
             'template': _type(dictation),
-            'times': reads.times(dictation)}
+            'times': reads.times(dictation, held=held)}
 
 
 @read_audit.phi_read(read_audit.DICTATION_LIST)
@@ -444,7 +445,8 @@ def dictations(request):
     more = more or len(signed) > room
     shown = unsigned + signed[:room]
     try:
-        rows = [_list_row(item) for item in shown]
+        held = legal_hold.is_held(membership.workspace_id)
+        rows = [_list_row(item, held) for item in shown]
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
     answer = {'dictations': rows, 'more': more, 'print_name': print_name_payload(membership, request.user)}
@@ -484,7 +486,7 @@ def _detail_payload(request, dictation) -> dict:
     """Everything the detail read answers (the contract's "detail"); printzone.ZoneUnavailable while the zone cannot
     load, raised before anything is recorded."""
     membership = request.dictation_membership
-    times = reads.times(dictation)
+    times = reads.times(dictation, held=legal_hold.is_held(dictation.workspace_id))
     segments = [{'index': row['index'], 'size': row['size']}
                 for row in AudioSegment.objects.filter(dictation=dictation).order_by('index').values('index', 'size')]
     audio = None
@@ -1001,7 +1003,8 @@ def discard(request, dictation_id):
             if refused.reason in (sweeps.NOT_AUTHOR, sweeps.GONE):
                 raise Http404() from None
             _refuse(409, {sweeps.SIGNED: 'signed_not_discarded', sweeps.WRITING: 'discard_while_writing',
-                          sweeps.PICKING: 'discard_while_picking'}.get(refused.reason, 'discard_while_sending'))
+                          sweeps.PICKING: 'discard_while_picking',
+                          sweeps.LEGAL_HOLD: 'discard_on_hold'}.get(refused.reason, 'discard_while_sending'))
         # the one dictation.discarded row of the act (the contract: lane A writes it; ACC-4), with what its sends cost
         audit.record(membership.workspace, 'dictation.discarded', actor=request.user, dictation=str(dictation.pk),
                      sends=gone['sends'])

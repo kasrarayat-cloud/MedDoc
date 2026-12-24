@@ -1192,6 +1192,10 @@ Synthetic patients only, until `dictation/owed.py` is empty.
   who dictated. When a practice leaves (D448), its export holds each signed dictation, coded or not, with its files, its
   text, the words the doctor confirmed and the note as data (`dictation/export.py`); no recording, and of what is not
   signed only the count.
+- *What is deleted, and when it is not* (`dictation/sweeps.py`): the recording 30 days after signing, an unsigned
+  dictation 30 days after its last change, what a doctor discards at once. A practice under a legal hold
+  (`studio/legal_hold.py`, set and released only by a ruled act of the installer) loses nothing: not here, not a file no
+  row names, not by a disposal, not the speech vendor's copy; its doctors read that their records are kept.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
   deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).

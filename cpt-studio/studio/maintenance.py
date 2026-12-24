@@ -51,7 +51,7 @@ from django.db import connection, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef
 from django.utils import timezone
 
-from . import billing, bulk, jobs, models, rate, security_events, session_store, storage
+from . import billing, bulk, jobs, legal_hold, models, rate, security_events, session_store, storage
 
 log = logging.getLogger(__name__)
 
@@ -142,10 +142,12 @@ def scan_orphan_files(*, now=None, min_age_seconds=ORPHAN_MIN_AGE_SECONDS):
 
 def remove_orphan_files(orphans) -> dict:
     """Remove the orphans a scan found (scan_orphan_files), each folder synced once a file of it went; one that no
-    longer is an orphan - a row names it now - is kept. {'deleted', 'failed'}."""
+    longer is an orphan - a row names it now - is kept, and so is one of a practice under a legal hold.
+    {'deleted', 'failed'}."""
     counts, named, removed = {'deleted': 0, 'failed': 0}, named_files(), set()
+    held = {str(pk) for pk in legal_hold.practices()}
     for storage_name in orphans:
-        if storage_name in named:
+        if storage_name in named or storage_name.split('/', 1)[0] in held:
             continue
         try:
             if storage.delete_stored(storage_name):

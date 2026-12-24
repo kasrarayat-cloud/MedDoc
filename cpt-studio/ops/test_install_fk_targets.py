@@ -59,6 +59,8 @@ D572 = {
 R45 = {
     '0032_codinground_page_facts': (set(), {'codinground'}, set()),
 }
+# The legal hold: one new table of plain ids, and nothing locked
+LEGAL_HOLD = {'0033_legal_hold': ({'legalhold'}, set(), set())}
 
 
 def setUpModule():
@@ -202,7 +204,7 @@ class ForeignKeyTargetTests(unittest.TestCase):
         self.assertEqual(problems(found), {})
         # the control: the rule read lane A's migrations, and each locks what it is pinned to
         older = release_2_models(found)
-        for name, (made, release_2, idle) in {**LANE_A, **D572, **R45}.items():
+        for name, (made, release_2, idle) in {**LANE_A, **D572, **R45, **LEGAL_HOLD}.items():
             with self.subTest(migration=name):
                 created, locked, unread = locks(found[name])
                 self.assertEqual((created, locked & older, locked - older, unread), (made, release_2, idle, []))
@@ -263,7 +265,7 @@ class ForeignKeyTargetTests(unittest.TestCase):
     def test_each_migration_follows_the_newest_before_it(self):
         found = sources()
         names = sorted(found)
-        for name in (*LANE_A, *D572, *R45):
+        for name in (*LANE_A, *D572, *R45, *LEGAL_HOLD):
             with self.subTest(migration=name):
                 self.assertEqual(dependencies(found[name]), [('studio', names[names.index(name) - 1])])
         # one leaf: no two migrations after release 2's last name the same parent

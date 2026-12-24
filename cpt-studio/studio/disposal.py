@@ -104,7 +104,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from psycopg import pq
 
-from . import console, jobs, models, session_store, sessions, storage
+from . import console, jobs, legal_hold, models, session_store, sessions, storage
 from .maintenance import hashed_signin_name
 from dictation import audio_store as dictation_store  # Dictation Studio (DS-8): its files, its tables, its queue
 from dictation import models as dictation_models
@@ -186,6 +186,8 @@ KEPT_MODELS = {
     dictation_models.VendorCopyDeletion: "V1-D-22: the queue of the speech vendor's copies holds ids only and is never "
                                          'deleted; the certificate counts its rows',
     dictation_models.VendorCopyDeletionDone: "V1-D-22: each queue row's done mark, kept with its row",
+    models.LegalHold: "the practice's legal holds, an operator's append-only acts holding ids, a person's name and the "
+                      "reason's sha256: kept as the audit rows are",
 }
 CANNOT_REACH = (
     "Anthropic's copies of what was sent for coding, until its 30-day retention ends, unless zero data retention was "
@@ -959,6 +961,9 @@ def refusals(scope, names=None, *, holds_only=False, closed_required=True) -> li
     """Every reason ``scope`` cannot be destroyed now (the install check and the plan's age are the caller's).
     ``closed_required`` False: a replay's check before it starts, whose destruction closes the practice itself."""
     reasons = []
+    if legal_hold.is_held(scope.workspace_id):
+        reasons.append('The practice is under a legal hold: nothing of it is destroyed until the hold is released '
+                       '(legal-hold).')
     if closed_required and scope.kind == WORKSPACE and not models.Workspace.objects.filter(
             pk=scope.workspace_id, closed_at__isnull=False).exists():
         reasons.append('The practice was not closed first (dispose --close); its whole data is destroyed only after '

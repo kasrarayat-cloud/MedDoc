@@ -79,7 +79,7 @@ from django.db import IntegrityError, close_old_connections, connection, transac
 from django.db.models import Case, OuterRef, Q, Subquery, Value, When
 from django.utils import timezone
 
-from studio import audit, security_events
+from studio import audit, legal_hold, security_events
 from studio import jobs as house_jobs
 from studio import models as house
 
@@ -622,7 +622,7 @@ def drain_vendor_copies(engine, *, now=None, limit=DRAIN_BATCH, between=None) ->
     if engine is None or not getattr(engine, 'can_delete', False):
         return {'mode': 'delete', 'sent': 0, 'done': 0}
     rows = list(dm.VendorCopyDeletion.objects.filter(account=Run.ELEVENLABS, no_id=False, done__isnull=True)
-                .exclude(transcription_id='').order_by('id')[:limit])
+                .exclude(transcription_id='').exclude(workspace_id__in=legal_hold.practices()).order_by('id')[:limit])
     sent = done = 0
     for row in rows:
         try:

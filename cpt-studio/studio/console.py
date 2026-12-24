@@ -62,7 +62,8 @@ from django.utils import timezone
 
 from dictation import jobs as dictation_jobs
 
-from . import audit, dates, jobs, models, paging, read_audit, security_events, session_store, specialty, spend
+from . import audit, dates, jobs, legal_hold, models, paging, read_audit, security_events, session_store
+from . import specialty, spend
 from .fable import pricing
 from .management.commands import provision
 from .operator import _methods as methods
@@ -405,6 +406,7 @@ def _workspace_context(workspace, **extra) -> dict:
     from . import billing_console  # here, not at the top: studio.billing_console reads this module (lane BS's)
     return _context('workspaces', workspace=workspace, rows=membership_rows(workspace.memberships.all(), operator_ids()),
                     documents=workspace.encounters.filter(destroyed_at__isnull=True).count(),
+                    legal_hold=legal_hold.is_held(workspace.pk),
                     # D572: the practice's specialties, named on the lead line, and their card - from the row as read
                     specialty_label=specialty.label(workspace), specialties=specialty.workspace_card(workspace),
                     # release 4 (lane S0's slot; lane BS's fragment ops_billing_card.html): the Billing card, or None

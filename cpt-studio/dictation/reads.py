@@ -148,11 +148,14 @@ def signed_text(dictation):
     return f'Signed {printzone.stamp(dictation.signed_at)}'
 
 
-def deletion_text(dictation) -> str:
+def deletion_text(dictation, *, held=False) -> str:
     """The date the sweep deletes what the doctor would lose, in the print zone: an unsigned dictation whole, 30 days
     (DICTATION_UNSIGNED_KEEP_DAYS) after its last change ('Deleted on 13 Feb if not signed'); a signed note's recording,
     30 days (DICTATION_AUDIO_KEEP_DAYS) after signing ('The recording is deleted on 13 Feb 2027'), or the day it was
-    deleted ('The recording was deleted on 13 Feb 2027'). Each is printzone.deletion_day's date of the moment itself."""
+    deleted ('The recording was deleted on 13 Feb 2027'). Each is printzone.deletion_day's date of the moment itself.
+    ``held``: the practice is under a legal hold, so what is there stays and no date is named."""
+    if held and dictation.audio_deleted_at is None:
+        return 'Kept for now: your practice must keep all its records'
     if dictation.signed_at is None:
         day = printzone.deletion_day(dictation.last_change_at, settings.DICTATION_UNSIGNED_KEEP_DAYS)
         return f'Deleted on {day.rsplit(" ", 1)[0]} if not signed'
@@ -161,7 +164,8 @@ def deletion_text(dictation) -> str:
     return f'The recording is deleted on {printzone.deletion_day(dictation.signed_at, settings.DICTATION_AUDIO_KEEP_DAYS)}'
 
 
-def times(dictation) -> dict:
+def times(dictation, *, held=False) -> dict:
     """The three times a list row and the detail show; printzone.ZoneUnavailable while the zone cannot load."""
     printzone.zone()  # refuses first, before any text is made, while the zone's data cannot be loaded
-    return {'started': started_text(dictation), 'signed': signed_text(dictation), 'deletion': deletion_text(dictation)}
+    return {'started': started_text(dictation), 'signed': signed_text(dictation),
+            'deletion': deletion_text(dictation, held=held)}

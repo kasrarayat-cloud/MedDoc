@@ -30,6 +30,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
+import test_install  # noqa: E402
 from test_install import TemporaryDirectoryTest, guard_host, release_host  # noqa: E402
 from test_install_harness import AppWorld, app_args  # noqa: E402
 from test_install_r1 import ManageWorld, refused  # noqa: E402
@@ -389,6 +390,88 @@ class DictationAccessActTests(TemporaryDirectoryTest):
         self.assertIn('access', install.MANAGE_ARGUMENTS)
         self.assertEqual(install.PHASE_ARGUMENTS['access'], {'manage'})
         self.assertEqual(install.DICTATION_ACCESS_VALUES, ('on', 'off'))
+
+
+class LegalHoldActTests(TemporaryDirectoryTest):
+    """--phase manage --command legal-hold (studio/legal_hold.py), as dictation-access above; and no release that reads
+    no hold serves while one stands."""
+    ACT = ('--command', 'legal-hold', '--workspace-id', WORKSPACE, '--reason-file', 'REASON', '--by', 'Ada Lovelace')
+
+    def test_a_hold_is_not_set_while_a_release_that_reads_none_serves(self):
+        with mock.patch.object(test_install, 'PRE_LEGAL_HOLD_REVISIONS', {OTHER}):
+            for serving in ({'web': OTHER, 'worker': OTHER}, {'web': REVISION, 'worker': OTHER}):
+                world = ManageWorld(self.tmp, serving=serving)
+                with self.assertRaisesRegex(install.InstallError, f'{OTHER[:12]} serves.*Nothing was recorded'):
+                    world.run(*self.ACT, '--hold', 'on')
+                self.assertEqual(world.acts(), [])
+            world.run(*self.ACT, '--hold', 'off')
+            self.assertEqual(len(world.acts()), 1)
+            world = ManageWorld(self.tmp, serving={})  # no pair at all: a restore onto a fresh host
+            world.run(*self.ACT, '--hold', 'on')
+            self.assertEqual(len(world.acts()), 1)
+
+    def test_no_way_back_to_a_release_that_reads_none_while_one_stands(self):
+        def way_back(target, answer):
+            with mock.patch.object(install, 'app_script', return_value=answer) as script, \
+                    mock.patch.object(test_install, 'PRE_LEGAL_HOLD_REVISIONS', {OTHER}):
+                refusal, counts = install.disposal_refusal(IMAGE, b'', target)
+            return refusal, counts, [call.args[2] for call in script.call_args_list]
+        read = [install.LEGAL_HOLD_COUNT]
+        refusal, counts, scripts = way_back(OTHER, {'held': 2})
+        self.assertIn(f'2 practice(s) are under a legal hold, and revision {OTHER[:12]} does not read that', refusal)
+        self.assertEqual((counts, scripts), (None, read))
+        refusal, counts, scripts = way_back(None, {'held': 1})  # with nothing closed or destroyed
+        self.assertIn('the revision that runs next is not known and may not read that', refusal)
+        self.assertEqual((counts, scripts), ({'closed': 0, 'destroyed': 0}, read))
+        self.assertEqual(way_back(OTHER, {'held': 0}), ('', None, read))
+        self.assertEqual(way_back(REVISION, {'held': 2}), ('', None, []))  # it reads them: nothing is asked
+        for answer in ({}, {'held': None}, {'held': True}, {'held': -1}, {'held': '1'}, [], None):
+            with self.subTest(answer=answer), self.assertRaisesRegex(install.InstallError, 'could be judged by'):
+                way_back(OTHER, answer)
+
+    def test_which_release_reads_them_is_read_from_its_tree(self):
+        def git(commit, file):
+            def run(argv, **kwargs):
+                self.assertEqual(argv[:5], ['git', '-C', str(install.ROOT), 'cat-file', '-e'])
+                return SimpleNamespace(returncode=commit if argv[5].endswith('^{commit}') else file)
+            return run
+        real, paths = test_install.REAL_HAS_LEGAL_HOLD, install.LEGAL_HOLD_FILES
+        for file, reads in ((0, True), (128, False)):
+            with mock.patch.object(install, 'run', git(0, file)):
+                self.assertIs(real(REVISION), reads)
+        for commit, revision in ((128, REVISION), (0, 'abc')):
+            with mock.patch.object(install, 'run', git(commit, 0)), \
+                    self.assertRaisesRegex(install.InstallError, 'cannot read'):
+                real(revision)
+        self.assertEqual(paths, ('cpt-studio/studio/legal_hold.py',))
+        self.assertTrue((APP_ROOT.parent / paths[0]).is_file())
+
+    def test_on_and_off_each_run_the_command_once_with_its_reason_as_a_ram_only_file(self):
+        reason = b'Letter of counsel, matter 9001: keep every record of the synthetic practice.\n'
+        for value in ('on', 'off'):
+            with self.subTest(hold=value):
+                world = ManageWorld(self.tmp)
+                details = world.run(*self.ACT, '--hold', value, reason=reason)
+                self.assertEqual(world.acts(), [['manage', 'legal_hold', '--workspace-id', WORKSPACE, '--hold', value,
+                                                 '--reason-file', '/run/cpt-manage/reason', '--by', 'Ada Lovelace']])
+                self.assertEqual(details['reason'], {'sha256': hashlib.sha256(reason).hexdigest(),
+                                                     'bytes': len(reason)})
+                self.assertNotIn('9001', json.dumps(details))
+
+    def test_the_act_needs_its_four_arguments_and_the_hold_is_its_own(self):
+        base = ('--phase', 'manage', '--command', 'legal-hold', '--workspace-id', WORKSPACE, '--reason-file',
+                '/srv/reason.txt', '--by', 'Ada Lovelace')
+        self.assertIn('needs --hold', refused(*base))
+        self.assertIn('invalid choice', refused(*base, '--hold', 'maybe'))
+        self.assertIn('needs --workspace-id', refused(*base[:4], *base[6:], '--hold', 'on'))
+        self.assertIn('needs --reason-file', refused(*base[:6], *base[8:], '--hold', 'on'))
+        self.assertIn('needs --by', refused(*base[:8], '--hold', 'on'))
+        self.assertIn('names a role', refused(*base[:-2], '--by', 'operator', '--hold', 'on'))
+        self.assertIn('--access is not used by --command legal-hold', refused(*base, '--hold', 'on', '--access', 'on'))
+        self.assertIn('--hold is not used by --command dictation-access', refused(
+            *base[:3], 'dictation-access', *base[4:], '--access', 'on', '--hold', 'on'))
+        self.assertIn('--hold is not used by --phase app', refused('--phase', 'app', '--coding-mode', 'disabled',
+                                                                   '--hold', 'on'))
 
 
 if __name__ == '__main__':

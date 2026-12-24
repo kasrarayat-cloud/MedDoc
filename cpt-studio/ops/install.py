@@ -957,8 +957,8 @@ PHASE_ARGUMENTS = {
     'command': {'manage'}, 'username': {'manage'}, 'reason_file': {'manage'}, 'approved_by': {'manage'},
     'workspace_id': {'manage'}, 'encounter_id': {'manage'}, 'dispose_step': {'manage'}, 'plan_id': {'manage'},
     'all_human_accounts': {'manage'}, 'ledger_file': {'manage'}, 'execute': {'manage'},
-    # Dictation Studio (DS-4): dictation-access's on or off
-    'access': {'manage'},
+    # Dictation Studio (DS-4): dictation-access's on or off; legal-hold's
+    'access': {'manage'}, 'hold': {'manage'},
     # refutation round 1, installer-1's class: --address (clear-signin-failures') was refused by no other phase
     'address': {'manage'},
     # Dictation Studio (DS-21, lane W): the speech send's and the note writer's modes and authorities - app only, so a
@@ -1073,6 +1073,8 @@ def parse_args(argv=None):
     parser.add_argument('--run-id', help='manage dictation-reconcile: the run whose unknown outcome is settled (a UUID)')
     parser.add_argument('--access', choices=DICTATION_ACCESS_VALUES,
                         help='manage dictation-access: switch Dictation Studio on or off for --workspace-id (DS-4)')
+    parser.add_argument('--hold', choices=HOLD_VALUES,
+                        help='manage legal-hold: set or release the legal hold of --workspace-id')
     args = parser.parse_args(argv)
     problem = argument_problem(args)
     if problem:
@@ -6749,15 +6751,54 @@ def disposal_counts(image_id, env_bytes) -> dict:
     return counts
 
 
+# A practice's legal hold is read by the revisions that have studio/legal_hold.py: an earlier one's sweeps, and its
+# doctors' Discard, would delete what a hold keeps. So no way back leads to one while a practice is held
+# (disposal_refusal, read in this revision's image), and none is set while such a pair serves (phase_manage).
+LEGAL_HOLD_FILES = (f'{APP}/studio/legal_hold.py',)
+LEGAL_HOLD_COUNT = '''
+from studio import legal_hold
+print(ANSWER + json.dumps({'held': len(legal_hold.practices())}))
+'''
+
+
+def has_legal_hold(revision) -> bool:
+    """Whether ``revision`` reads the legal holds: its tree holds LEGAL_HOLD_FILES, read as has_disposal reads its."""
+    git = ['git', '-C', str(ROOT), 'cat-file', '-e']
+    if not SHA_RE.fullmatch(str(revision)) \
+            or run([*git, f'{revision}^{{commit}}'], check=False, quiet=True).returncode:
+        raise InstallError(f'Cannot tell whether {str(revision)[:40]!r} reads the legal holds: this checkout cannot '
+                           'read that revision. Nothing was decided on it.')
+    return all(run([*git, f'{revision}:{path}'], check=False, quiet=True).returncode == 0 for path in LEGAL_HOLD_FILES)
+
+
+def legal_hold_refusal(image_id, env_bytes, target_revision) -> str:
+    """Why a way back to ``target_revision`` (None: not known) is refused while a practice is under a legal hold that
+    revision does not read; '' when it reads them, or none is held."""
+    if target_revision is not None and has_legal_hold(target_revision):
+        return ''
+    answer = app_script(image_id, env_bytes, LEGAL_HOLD_COUNT, {}, what='Reading the legal holds')
+    held = answer.get('held') if isinstance(answer, dict) else None
+    if isinstance(held, bool) or not isinstance(held, int) or held < 0:
+        raise InstallError('The read of the legal holds gave no answer it could be judged by.',
+                           details={'answer': answer})
+    if not held:
+        return ''
+    which = (f'revision {target_revision[:12]} does not read that' if target_revision is not None else
+             'the revision that runs next is not known and may not read that')
+    return (f'{held} practice(s) are under a legal hold, and {which}: it would delete what the hold keeps. Fix forward '
+            'instead: a revision with studio/legal_hold.py (ops/INSTALL.md, The legal hold)')
+
+
 def disposal_refusal(image_id, env_bytes, target_revision) -> tuple:
     """(the refusal, the counts) of a way back to ``target_revision`` - the revision that serves next, None when it is
-    not known - while a practice is closed or a document destroyed and that revision has no disposal: ('', None) when
-    it has disposal, ('', counts) when there is nothing to refuse on."""
+    not known - while a practice is closed or a document destroyed and that revision has no disposal, or while one is
+    under a legal hold it does not read (legal_hold_refusal): ('', None) when it has both, ('', counts) when there is
+    nothing to refuse on."""
     if target_revision is not None and has_disposal(target_revision):
-        return '', None
+        return legal_hold_refusal(image_id, env_bytes, target_revision), None
     counts = disposal_counts(image_id, env_bytes)
     if not counts['closed'] and not counts['destroyed']:
-        return '', counts
+        return legal_hold_refusal(image_id, env_bytes, target_revision), counts
     which = (f'revision {target_revision[:12]} has no disposal (its tree has no {DISPOSAL_FILES[0]})'
              if target_revision is not None else
              'the revision that runs next is not known (no parked pair names one) and one before release 1 has no '
@@ -10888,10 +10929,13 @@ MANAGE_COMMANDS = {
     # Dictation Studio (DS-4; SPEC 3.11): one practice's Dictation switched on or off (--access), one append-only row
     # (dictation/management/commands/dictation_access.py); the global switch is the DICTATION constant, never this
     'dictation-access': {'command': 'dictation_access', 'needs': ('workspace_id', 'access', 'reason_file', 'by')},
+    # one practice's legal hold set or released (--hold): while it stands nothing of the practice is deleted
+    # (studio/legal_hold.py)
+    'legal-hold': {'command': 'legal_hold', 'needs': ('workspace_id', 'hold', 'reason_file', 'by')},
 }
 MANAGE_ARGUMENTS = ('command', 'username', 'reason_file', 'by', 'review_by', 'approved_by', 'workspace_id',
                     'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute',
-                    'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access')
+                    'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold')
 # Release 4 (lane S0's contract, P2): what a grant may be - one of the bonus amounts and its reasons, as an operator's
 # bonus in the console may be (studio.billing BONUS_AMOUNTS and BONUS_REASONS' keys; refused before anything runs)
 GRANT_AMOUNTS = (800, 1600, 4000, 8000)
@@ -10900,6 +10944,7 @@ GRANT_REASONS = ('review_failed', 'service_down', 'welcome', 'goodwill')
 GRANT_MODES = ('record', 'enforce')
 DICTATION_ACCOUNTS = ('elevenlabs', 'anthropic')  # dictation-hold --account: Dictation's two vendor accounts
 DICTATION_ACCESS_VALUES = ('on', 'off')  # --access, dictation-access's only on-or-off argument
+HOLD_VALUES = ('on', 'off')  # --hold, legal-hold's
 # dispose's steps (Lane 4's command, D1): close the practice, plan (a dry run), execute a plan (run by one named person and
 # approved by another), print the ledger (the MAC-signed list of disposals, keyed by the application's SECRET_KEY), and
 # replay a ledger after a database restore, so destroyed data stays destroyed
@@ -10957,7 +11002,7 @@ def manage_problem(args) -> str:
             return f'--command {args.command} needs --{name.replace("_", "-")}.'
     for name in ('username', 'address', 'workspace_id', 'encounter_id', 'plan_id', 'review_by', 'approved_by',
                  'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute',
-                 'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access'):
+                 'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold'):
         value = getattr(args, name, None)
         if value not in (None, '') and name not in entry['needs'] and not allowed_extra(args.command, name):
             return f'--{name.replace("_", "-")} is not used by --command {args.command}.'
@@ -10988,6 +11033,8 @@ def manage_problem(args) -> str:
             return address_problem(args.address)
     if args.command == 'dictation-access' and getattr(args, 'access', None) not in DICTATION_ACCESS_VALUES:
         return '--access must be on or off.'
+    if args.command == 'legal-hold' and getattr(args, 'hold', None) not in HOLD_VALUES:
+        return '--hold must be on or off.'
     if args.command == 'require-password-change' and bool(args.username) == bool(args.all_human_accounts):
         return '--command require-password-change needs --username or --all-human-accounts (D22), not both.'
     if args.command == 'billing-grant':
@@ -11267,6 +11314,8 @@ def manage_argv(ctx, args, entry) -> list:
                 '--by', args.by]
     if args.command == 'dictation-access':  # DS-4: one practice, on or off, with its reason and the person
         return [*command, '--workspace-id', args.workspace_id, '--access', args.access, *reason, '--by', args.by]
+    if args.command == 'legal-hold':
+        return [*command, '--workspace-id', args.workspace_id, '--hold', args.hold, *reason, '--by', args.by]
     if args.command == 'export-workspace':
         # Lane 4's export_workspace writes into a folder it makes itself: a NEW subfolder of the mounted export
         # folder, never the mount point (which it refuses)
@@ -11554,6 +11603,14 @@ def phase_manage(ctx) -> dict:
         # only now, the reading above made: Lane 4's dispose refuses unless it is told no switch is in progress (this
         # phase holds the receipts' lock, so no install starts on them while it runs)
         environment = runtime_env('disabled', '') + ['-e', 'CPT_STUDIO_SWITCH_STATE=idle']
+    if args.command == 'legal-hold' and args.hold == 'on':  # with no pair at all it runs: a restore onto a fresh host
+        serving = {}
+        problem = serving_disposal_problem(replay=True, read=serving)
+        behind = [revision for revision in serving.values() if not problem and not has_legal_hold(revision)]
+        if problem or behind:
+            why = problem or f'revision {behind[0][:12]} serves, and it reads no legal hold'
+            raise InstallError(f'{why}: a hold would keep nothing. Nothing was recorded; install a revision with '
+                               'studio/legal_hold.py (--phase app), then run this again.')
     reason = read_reason_file(args.reason_file) if args.reason_file else None
     ledger = read_ledger_file(args.ledger_file) if getattr(args, 'ledger_file', None) else None
     record = {'command': args.command, 'by': args.by, 'username': args.username,

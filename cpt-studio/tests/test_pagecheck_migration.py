@@ -44,7 +44,7 @@ class MigrationShapeTests(SimpleTestCase):
             self.assertNotEqual(refused, source())
             self.assertFalse(install.migration_verdict(refused)['safe'])
 
-    def test_it_adds_one_nullable_column_to_one_table_after_0031_and_is_the_leaf(self):
+    def test_it_adds_one_nullable_column_to_one_table_after_0031(self):
         tree = ast.parse(source())
         operations = next(node.value.elts for node in ast.walk(tree) if isinstance(node, ast.Assign)
                           and getattr(node.targets[0], 'id', None) == 'operations')
@@ -60,7 +60,7 @@ class MigrationShapeTests(SimpleTestCase):
                             and getattr(node.targets[0], 'id', None) == 'dependencies')
         self.assertEqual([item.elts[1].value for item in dependencies.elts], ['0031_codinground_specialty_check'])
         leaves = sorted(path.stem for path in (ROOT / 'studio' / 'migrations').glob('0*.py'))
-        self.assertEqual(leaves[-1], NAME)
+        self.assertEqual(leaves[leaves.index(NAME):], [NAME, '0033_legal_hold'])  # tests/test_legal_hold.py's
 
 
 class SwitchBackTests(TestCase):

@@ -1585,6 +1585,20 @@ class FileKey(models.Model):
     destroyed_at = models.DateTimeField(null=True, blank=True)
 
 
+class LegalHold(ImmutableModel):
+    """A practice's legal hold, one append-only row per act of `manage.py legal_hold`: its latest row decides
+    (studio.legal_hold), no row means none. `by` is the person who ran the act; the reason stays with the act, its
+    sha256 here. A plain practice id, as FileKey's: adding this table locks no table a running pair writes."""
+    workspace_id = models.UUIDField(db_index=True)
+    on = models.BooleanField()
+    by = models.CharField(max_length=120)
+    reason_sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+
 class SessionAccountLink(models.Model):
     """One way a session names an account (refutation round 1 of release 1, avail-0; migration 0018): signed in as it, or
     waiting on it - a checked password waiting for its key at the admin door, a setup under way. Written by the site's
