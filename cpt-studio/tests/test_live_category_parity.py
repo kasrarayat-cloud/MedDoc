@@ -5,7 +5,9 @@ neurosurgery, orthopedic-surgery, vascular-surgery-vein, bariatrics-weight-loss,
 surface is main 78d6f6b0's for the same round. Each is rendered here twice - by main 78d6f6b0's own modules
 (tests/support/main_78d6f6b0.py: vendored, each pinned by its git blob id) and by this branch's - and compared:
 - the draft and the approved PDF (their format labels included), the approved report's Excel file, record.json, the
-  document's bundle (its zip, built in memory) and the practice export (every file of it): byte for byte;
+  document's bundle (its zip, built in memory) and the practice export (every file of it): byte for byte - the export
+  once Dictation Studio's part is set aside (without_dictation: its table and the manifest's two keys, which say here
+  that the practice has none);
 - the API's payload of the document (customer.encounter_json, which GET /api/encounters/<id> serves as JsonResponse) and
   the code rows that GET serves: byte for byte once the three keys the contract lists on every code row - anesthesia,
   second_check_anesthesia and base_units, each null on these rows - are set aside. That is the strongest equivalent the
@@ -54,8 +56,10 @@ anesthesia round (AnesthesiaReportStateTests).
 Synthetic data only; nothing is sent.
 """
 import copy
+import hashlib
 import importlib
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -197,6 +201,26 @@ def theirs():
 
 def files_of(root: Path) -> dict:
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in sorted(root.rglob('*')) if path.is_file()}
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def without_dictation(test, files: dict) -> dict:
+    """The files of a practice export as they would stand without Dictation Studio's part (dictation.export): its table,
+    the manifest's two keys, and that table among the files listed and summed - each asserted to hold no dictation."""
+    out, manifest = dict(files), json.loads(files['manifest.json'])
+    test.assertEqual(out.pop('dictations.csv').splitlines(), [b'id,folder,title,signed_by,signed_at,document'])
+    test.assertEqual((manifest.pop('dictations'), manifest.pop('unsigned_dictations')), ([], 0))
+    listed = [row for row in manifest['files'] if row['path'] != 'dictations.csv']
+    test.assertEqual(len(listed), len(manifest['files']) - 1)
+    out['manifest.json'] = record_bundle._json_bytes({**manifest, 'files': listed})
+    sums = files['SHA256SUMS'].decode('utf-8').splitlines(keepends=True)
+    kept = [line for line in sums if line != f"{sha(files['dictations.csv'])}  dictations.csv\n"]
+    test.assertEqual(len(kept), len(sums) - 1)
+    out['SHA256SUMS'] = ''.join(kept).replace(sha(files['manifest.json']), sha(out['manifest.json'])).encode('utf-8')
+    return out
 
 
 def pdf_text(data: bytes) -> str:
@@ -357,8 +381,13 @@ class LiveCategoryParityTests(LiveCategoryCase):
         with tempfile.TemporaryDirectory() as parent:
             mine = record_bundle.export_practice(ws, Path(parent) / 'branch', now=NOW)
             main_ = main.module('record_bundle').export_practice(ws, Path(parent) / 'main', now=NOW)
+            written, theirs_ = files_of(Path(parent) / 'branch'), files_of(Path(parent) / 'main')
+            ours_ = without_dictation(self, written)
+            counted = lambda files: (len(files), sum(map(len, files.values())), sha(files['manifest.json']))
+            self.assertEqual((mine['files'], mine['bytes'], mine['manifest_sha256']), counted(written))
+            mine.update(zip(('files', 'bytes', 'manifest_sha256'), counted(ours_)))
+            self.assertEqual((mine.pop('dictations'), mine.pop('unsigned_dictations')), (0, 0))
             self.assertEqual(mine, main_)
-            ours_, theirs_ = files_of(Path(parent) / 'branch'), files_of(Path(parent) / 'main')
             self.assertEqual(sorted(ours_), sorted(theirs_))
             self.assertGreaterEqual(len([name for name in theirs_ if name.endswith('/record.json')]), documents)
             for name, data in theirs_.items():
