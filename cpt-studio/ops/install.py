@@ -3614,18 +3614,27 @@ def files_key_flags() -> list[str]:
             '-e', f'{FILES_KEY["file_env"]}={FILES_KEY["mounted"]}']
 
 
+def not_the_key_file(kind) -> str:
+    """What stands in the place of the key of the stored files and is no file (``kind``, as helper_stat tells it), and
+    what to do: no owner and no mode makes a file of it, and through a link they would change the file it leads to."""
+    what = {'dir': 'a directory', 'link': 'a symbolic link'}.get(kind, 'a device, a pipe or a socket')
+    return (f'{FILES_KEY["target"]} is {what}, not the key\'s file itself: move it aside (mv) and put the key\'s file '
+            'in its place (ops/INSTALL.md, The key of the stored files)')
+
+
 def files_key_installed(*, judged=True) -> bool:
     """Whether this host has the key of the stored files, as --phase files-key leaves it. One that is there with another
-    owner or mode is refused: the containers could not read it, or somebody else could. Not ``judged`` it is no key:
-    what a phase asks that may start a pair without one (phase_switch_back)."""
+    owner or mode, or is no file, is refused: the containers could not read it, or somebody else could. Not ``judged``
+    it is no key: what a phase asks that may start a pair without one (phase_switch_back)."""
     found = helper_stat([FILES_KEY['target']])[FILES_KEY['target']]
     if not found['exists']:
         return False
     as_made = found == {'exists': True, 'kind': 'file', 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}
     if judged and not as_made:
-        raise InstallError(f'{FILES_KEY["target"]} is there, but not as a {APP_UID}:{APP_UID} 0400 file: chown '
-                           f'{APP_UID}:{APP_UID} and chmod 0400 make it one (ops/INSTALL.md, The key of the stored '
-                           'files); nothing was started.', details={'files_key': found})
+        wrong = (not_the_key_file(found['kind']) if found['kind'] != 'file' else
+                 f'{FILES_KEY["target"]} is there, but not as a {APP_UID}:{APP_UID} 0400 file: chown '
+                 f'{APP_UID}:{APP_UID} and chmod 0400 make it one (ops/INSTALL.md, The key of the stored files)')
+        raise InstallError(f'{wrong}; nothing was started.', details={'files_key': found})
     return as_made
 
 
@@ -8321,7 +8330,10 @@ def phase_files_key(ctx) -> dict:
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     run_helper(H_ETC_DIR, {}, mounts=['type=bind,src=/etc,dst=/host-etc'])
     target = PurePosixPath(FILES_KEY['target'])
-    if not helper_stat([str(target)])[str(target)]['exists']:
+    stood = helper_stat([str(target)])[str(target)]
+    if stood['exists'] and stood['kind'] != 'file':
+        raise InstallError(f'{not_the_key_file(stood["kind"])}. Nothing was made.', details={'files_key': stood})
+    if not stood['exists']:
         unopened = sealed_files(image_id, env)['unopened']
         if unopened:
             raise InstallError(f'The stored files of {unopened} practice(s) are sealed with a key that is not on this '
@@ -9478,9 +9490,12 @@ def phase_switch_back(ctx) -> dict:
     # F1: nor is the earlier pair started without the key it needs. A revision that reads no sealed file is given it
     # only when it may need it: Dictation's own sealed files, which it does read. Otherwise its pair starts as its own
     # installer starts it, whose verify takes no bind in a web, and the host's file is not judged: nothing is given it.
+    # One that seals what it stores is started with a key or not at all, whatever stands sealed yet.
     sealed = sealed_files(image_id, env, files_key=files_key_installed(judged=False))
     files_key = (sealed['keys'] > 0 or reads_sealed_files(prev_revision)) and files_key_installed()
-    refusal = files_key_refusal(sealed, files_key, files_key and revision_seals(prev_revision))
+    seals = revision_seals(prev_revision)
+    refusal = files_key_refusal(sealed, files_key, seals) or (
+        sealing_refusal(files_key) if seals and not files_key else '')
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.')
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,

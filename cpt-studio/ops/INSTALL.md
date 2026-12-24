@@ -392,8 +392,10 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   image, as the containers will, and must come to the same fingerprint. Where the
   file is there already the phase refuses, leaves the key as it is and names its
   fingerprint, that of a safe copy put back by hand too (**The key of the stored
-  files**, below). A run that died after the link left the key a second name: the
-  phase takes that name away, and touches no byte of the key.
+  files**, below). A directory or a symbolic link in its place is refused too, and
+  is to be moved aside: no `chown` or `chmod` makes the key's file of it. A run
+  that died after the link left the key a second name: the phase takes that name
+  away, and touches no byte of the key.
 - **app** (live mode) first checks the coder's credentials
   (`--coding-mode live`) before anything changes: its copy in `/etc/cpt-studio/` must be
   the 10150:10150 0400 file the secrets phase writes (a missing source leaves
@@ -491,11 +493,13 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   **The key of the stored files** (F1): a `/etc/cpt-studio/files-kek.env` that is
   not the 10150:10150 0400 file `files-key` makes is refused before anything
   changes, with the two commands that make it one (`chown 10150:10150` and
-  `chmod 0400`). After the counts, and before anything is started or stopped,
-  `app` reads in this revision's image what stands sealed and whether the host's
-  file holds a key at all. It refuses while something stands sealed and the host
-  has no key, or one that does not open every practice's own, and while the
-  host's file holds none and a practice has a file key or this revision seals.
+  `chmod 0400`); a directory or a symbolic link there is to be moved aside (`mv`),
+  and the key's file put in its place. After the counts, and before anything is
+  started or stopped, `app` reads in this revision's image what stands sealed and
+  whether the host's file holds a key at all. It refuses while something stands
+  sealed and the host has no key, or one that does not open every practice's own,
+  and while the host's file holds none and a practice has a file key or this
+  revision seals.
   A revision that seals what it stores (`FILES_ENCRYPTION` `'on'` in its
   `cptstudio/settings.py`) is also refused until the host has the key and the web
   and the worker it replaces read sealed files and were started with it: when a
@@ -1794,11 +1798,13 @@ in this revision's image - `switch-back` and `rollback-app` refuse such a
 revision, starting and stopping nothing, as they do one without disposal: its
 members could open none of those files, and nothing could be coded from them.
 The way on is a fix forward. A `switch-back` is refused too, as `app` is, while
-something is sealed and the host does not have the key that opens it. The earlier
-pair is given the host's key when its revision reads sealed files, or when any
-practice has a file key: an earlier revision with Dictation reads Dictation's own
-sealed files. Only then is the host's file judged, its owner and mode as by
-`app`: whatever stands there, a pair that is given no key starts without it.
+something is sealed and the host does not have the key that opens it; and, sealed
+or not, to a revision that seals what it stores while the host has no key: its
+web could take no upload, and its worker would not start. The earlier pair is
+given the host's key when its revision reads sealed files, or when any practice
+has a file key: an earlier revision with Dictation reads Dictation's own sealed
+files. Only then is the host's file judged, its owner and mode as by `app`:
+whatever stands there, a pair that is given no key starts without it.
 
 **Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
 refutation round 1, rollback-1). Once the release after release 4, which ships
@@ -2703,12 +2709,13 @@ this order:
   same fingerprint again;
 - last `shred -u copy.env`: no copy of the key stays on this server.
 
-A file there that holds another key, or none, opens none of these files: it is
-moved aside first (`mv`, never `shred`), and then the host has none. Never make a
-new key for files that are sealed already. `files-key` refuses to while the
-database holds a practice's key and the host has none, but it cannot know of a
-database that is restored after it; `app` and `switch-back` refuse a key that
-does not open every practice's own, starting and stopping nothing.
+A file there that holds another key, or none, opens none of these files, and
+neither does a directory or a symbolic link: it is moved aside first (`mv`, never
+`shred`), and then the host has none. Never make a new key for files that are
+sealed already. `files-key` refuses to while the database holds a practice's key
+and the host has none, but it cannot know of a database that is restored after
+it; `app` and `switch-back` refuse a key that does not open every practice's own,
+starting and stopping nothing.
 
 **Who holds it.** The web and the worker, read-only, from the `app` that
 follows the making; and the one-shots that open stored files, those of
