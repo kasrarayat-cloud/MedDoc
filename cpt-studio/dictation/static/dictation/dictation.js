@@ -1651,9 +1651,9 @@ function findingView(detail, finding) {
 
 // Whether someone of CPT Studio must look at a send of this dictation before anything more can be sent of it.
 const sendWaits = detail => detail?.processing?.waits === true;
-// Whether this step of the document that stands gave no answer, and why, until the doctor's next act.
-const stoppedAt = (detail, step) => Boolean(text(detail.failure_kind)) && detail.processing?.job?.kind === step;
-const whyStopped = (detail, step) => (stoppedAt(detail, step) && STOPPED[detail.failure_kind]) || '';
+// Why the latest step gave no answer about the document that stands, until the doctor's next act.
+const lastStep = detail => detail.processing?.job?.kind;
+const whyStopped = (detail, step) => (lastStep(detail) === step && STOPPED[detail.failure_kind]) || '';
 const atLimit = detail => detail.failure_kind === 'ceiling';
 
 // What the check against the doctor's words left for the doctor to decide, or that nothing is left.
@@ -1891,7 +1891,7 @@ const noteFailure = detail => whyFailed(NOTE_FAILURES, detail) || NOTE_FAILURES.
 // is theirs to keep: nothing is said here of discarding it. A check or a change that was not made says so in its own place.
 function keptWords(detail) {
   const why = noteFailure(detail)[0].replace(', or discard it.', '.');
-  return text(detail.failure_kind) && !['check_note', 'fix_note'].some(step => stoppedAt(detail, step))
+  return text(detail.failure_kind) && !['check_note', 'fix_note'].includes(lastStep(detail))
     ? `It could not be written again. ${why} This is the document you had.` : '';
 }
 
