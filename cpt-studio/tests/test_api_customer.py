@@ -776,7 +776,7 @@ def r2_25_release_1_encounter_json(encounter, membership, *, now=None) -> dict:
         'notes': c.notes_json(round_),
         'readiness': c.readiness(round_, current),
         'reports': c.reports_json(encounter, round_),
-        'activity': c.activity_json(encounter),
+        'activity': c.activity_json(encounter, dictated=False),  # release 1 knew no dictated note, and asked for none
     }
 
 
