@@ -14,11 +14,11 @@ from __future__ import annotations
 from unittest import mock
 
 from django.db import transaction
-from django.test import Client, TestCase, override_settings
+from django.test import Client, override_settings
 
 from dictation import handoff
 from dictation import models as dm
-from studio import jobs, models, specialty, state
+from studio import jobs, models, state
 from studio.fable import client as fable_client
 from tests import dictation_support as ds
 from tests import test_dictation_handoff as h

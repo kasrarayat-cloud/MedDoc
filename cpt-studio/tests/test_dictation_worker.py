@@ -11,7 +11,6 @@ lists them; they must run unskipped at the integration).
 Mutations killed here: W-5's worker half, W-6, W-10 (one proof per settle site), W-11, W-12, W-13.
 """
 import io
-import json
 import logging
 import signal
 import tempfile
@@ -19,7 +18,6 @@ import threading
 import time
 import uuid
 from datetime import timedelta
-from pathlib import Path
 from unittest import mock
 
 import httpx2

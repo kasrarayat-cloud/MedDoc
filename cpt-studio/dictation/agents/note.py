@@ -173,7 +173,8 @@ def _told(note) -> list:
 
 def difference(before, after) -> dict:
     """What ``after`` says otherwise than ``before``: whether its title does; the ids of its lines and rows that did not
-    stand under their heading and columns in these words; and the words that stand nowhere in it any more."""
+    stand under their heading and columns in these words; the words that stand nowhere in it any more; and, where none of
+    these says anything, whether its lines were moved or parted otherwise."""
     was = Counter((section['title'], said(section, item)) for section, item in lines(before))
     now = Counter(said(section, item) for section, item in lines(after))
     new, gone = [], []
@@ -189,7 +190,8 @@ def difference(before, after) -> dict:
             now[one] -= 1
         else:
             gone.append(one)
-    return {'title': before['title'] != after['title'], 'lines': new, 'gone': gone}
+    changed = {'title': before['title'] != after['title'], 'lines': new, 'gone': gone}
+    return {**changed, 'moved': not any(changed.values()) and _told(before) != _told(after)}
 
 
 # --- the checker's findings ---------------------------------------------------------------------------------------------
@@ -369,9 +371,9 @@ def edited(note, op, number) -> dict:
         try:
             titles = _columns(op.get('cells'))
         except Unreadable:
-            raise Refused('text') from None
+            raise Refused('columns') from None
         if len(titles) != len(section['columns']):
-            raise Refused('text')
+            raise Refused('columns')
         section['columns'] = titles
     elif act == 'line':
         section, group, index = _place(note, op.get('id'))

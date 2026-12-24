@@ -169,15 +169,15 @@ class TheDoctorsEditsTests(ReviewCase):
         for op in ({'op': 'line', 'id': 'N2', 'cells': ['Rectum']}, {'op': 'line', 'id': 'N2', 'cells': 'Rectum'},
                    {'op': 'line', 'id': 'N1', 'text': 'x' * 2001}, {'op': 'line', 'id': 'N2', 'text': 'Rectum'},
                    {'op': 'title', 'text': ' '}, {'op': 'heading', 'section': 'T1', 'text': 'x' * 161},
-                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape']},
-                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'size']},
-                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', ' ']},
-                   {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'x' * 81]},
-                   {'op': 'columns', 'section': 'T1', 'cells': ['Site', 'Size']}, {'op': 'columns', 'section': 'T2', 'cells': 'Site'},
                    {'op': 'add', 'section': 'T1', 'text': ''}, {'op': 'field', 'field': 'place_of_service', 'value': 'x' * 201},
                    {'op': 'field', 'field': 'surgeon', 'value': 'x'}, {'op': 'ask', 'text': ' '}):
             with self.subTest(op):
                 self.assert_refused(self.one(dictation, op), 'text')
+        for section, cells in (('T2', ['Site', 'Size', 'Shape']), ('T2', ['Site', 'Size', 'Shape', 'size']),
+                               ('T2', ['Site', 'Size', 'Shape', ' ']), ('T2', ['Site', 'Size', 'Shape', 'x' * 81]),
+                               ('T1', ['Site', 'Size']), ('T2', 'Site')):
+            with self.subTest(cells):
+                self.assert_refused(self.one(dictation, {'op': 'columns', 'section': section, 'cells': cells}), 'columns')
         self.assertEqual(dm.NoteEdit.objects.count(), rows)
 
     def test_what_is_typed_is_canonical_single_spaced_text(self):
@@ -351,6 +351,15 @@ class TheCheckersFindingsTests(ReviewCase):
         self.assertEqual(([one['answered'] for one in after['check']['findings']], after['can_sign']),
                          (['used', 'used', 'edited'], True))
 
+    def test_a_doubt_about_a_heading_ends_with_the_doctors_new_heading(self):
+        doubt = {**self.NO_FIX, 'kind': 'unclear', 'line': 'T3', 'note': 'Is this the plan?', 'do': '', 'fix': ''}
+        dictation = self.found(doubt, {**doubt, 'line': 'T2', 'note': 'Is the second column the size?'})
+        after = self.act(dictation, {'op': 'heading', 'section': 'T2', 'text': 'Polyps removed'})
+        self.assertEqual(after['open'], {'findings': ['F1', 'F2']})
+        after = self.act(dictation, {'op': 'heading', 'section': 'T3', 'text': 'Follow-up'})
+        self.assertEqual(([one['answered'] for one in after['check']['findings']], after['open']),
+                         (['edited', ''], {'findings': ['F2']}))
+
     def test_new_column_titles_leave_a_heading_that_is_wrong_open(self):
         dictation = self.found({**self.NO_FIX, 'line': 'T2', 'note': 'They were lesions.', 'do': 'replace', 'fix': 'Lesions'})
         after = self.act(dictation, {'op': 'columns', 'section': 'T2', 'cells': ['Site', 'Size', 'Shape', 'Removal']})
@@ -451,12 +460,23 @@ class AskedForInWordsTests(ReviewCase):
         self.assertNotIn(a.DOUBT['note'], read)  # only the doctor can settle it
         after = self.review(dictation)
         self.assertEqual(after['changed'], {'asked': ask, 'title': False, 'lines': ['N2'],
-                                            'gone': ['Screening, average risk.']})
+                                            'gone': ['Screening, average risk.'], 'moved': False})
         self.assertEqual(said(after)[1], ('N2', 'Warfarin stopped.', 'agent'))  # an agent wrote it: the page shows it
         self.assertEqual({field['name']: field['value'] for field in after['fields']}['place_of_service'],
                          'Synthetic Other Center')
         self.assertEqual([one['note'] for one in after['check']['findings']], [a.DOUBT['note']], 'still asked')
         self.assertEqual(after['asked'], '')
+
+    def test_a_change_that_only_moves_lines_is_named_and_told_to_the_checker(self):
+        dictation = self.in_review()
+        ask = 'Put the plan first.'
+        moved = a.note(sections=[a.note()['sections'][-1], *a.note()['sections'][:-1]])
+        with a.answering({a.FIX: [moved], a.CHECK: [a.NOTHING_WRONG]}) as sender:
+            self.assertEqual(self.one(dictation, {'op': 'ask', 'text': ask}).status_code, 200)
+            a.loop()
+        self.assertEqual(self.review(dictation)['changed'],
+                         {'asked': ask, 'title': False, 'lines': [], 'gone': [], 'moved': True})
+        self.assertIn(f'- Asked in writing: {ask}', sender.read_by(a.CHECK)[0])
 
     def test_a_change_that_could_not_be_made_leaves_the_note_and_says_so(self):
         dictation = self.in_review()

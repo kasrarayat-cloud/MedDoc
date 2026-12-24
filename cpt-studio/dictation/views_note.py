@@ -47,6 +47,7 @@ NOT_NOW = 'This document cannot be changed now.'
 CHANGED = 'The document has changed since this page was drawn. Look at it again.'
 CHANGED_SINCE = 'The document was changed since this page was drawn, so this change was not made. Look at it again.'
 REFUSED = {'text': 'This text cannot be kept. Type it again, shorter or without that character.',
+           'columns': f'Give every column a title of its own, at most {notes.COLUMN_CHARS} characters long.',
            'gone': 'That line is no longer in the document. Look at it again.',
            'unknown': SHAPE}
 OPEN_ITEMS = 'Something in the document still waits for you before you can sign.'

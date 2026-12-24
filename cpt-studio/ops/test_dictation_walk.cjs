@@ -1,15 +1,15 @@
 'use strict';
 // Dictation Studio's browser walk (DS-30; revision 5's V1-D-12 (b); the build plan's gate G7): a HOST gate, never CI (CI
 // has no browser). The integration lane first runs it whole, on the test stack with every lane merged, fake speech and
-// hand-written replayed note answers (D-DB-26), under Dictation's quiet hold so load cannot drop frames.
+// hand-written replayed agents' answers (D-DB-26), under Dictation's quiet hold so load cannot drop frames.
 //
 //   node ops/test_dictation_walk.cjs --self-test
 //       the scoring alone, on synthetic signals in a temporary folder: no browser, no server
 //   node ops/test_dictation_walk.cjs
 //       the walk; its settings come from the environment (nothing has a default that reaches a real host):
 //       DICTATION_WALK_BASE_URL     the test stack, http://127.0.0.1:<port> (a secure context for the microphone)
-//       DICTATION_WALK_CREDENTIALS  a JSON file {"username", "password"}: the synthetic doctor, Dictation on for his
-//                                   synthetic practice
+//       DICTATION_WALK_CREDENTIALS  a JSON file {"username", "password"}: the synthetic doctor, Dictation on for
+//                                   their synthetic practice
 //       DICTATION_WALK_WHOLE        a clean WAV (one of D454's synthetic voices) for the whole case
 //       DICTATION_WALK_EDGE         a clean WAV and DICTATION_WALK_EDGE_ANSWER, its stored answer (word times read as
 //                                   numbers only, never its text), for the edge case
@@ -29,8 +29,9 @@
 // 3. The edge case: a clean WAV cut at word times so a word begins at its first sample and another ends at its last; the
 //    press 200 ms after the clip's first sample and the release 200 ms before its last; the stored WAV must hold the whole
 //    clip, its first and last words' stretches each above PASS_LINE, its duration within 1% of the clip's.
-// 4. The three steps to the end on the first case's dictation: transcribe (fake), confirm, review, act on every entry,
-//    sign (replayed note answer), download both files, and find the document in CPT Studio's list.
+// 4. The steps to the end on the first case's dictation: transcribe (fake), confirm, the document written and checked
+//    (replayed agents' answers), an answer to everything the check found, sign, both files downloaded, and the document
+//    found in CPT Studio's list.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -564,11 +565,12 @@ async function record(playwright, baseURL, credentials, wav, { pressMs, holdMs, 
 async function toTheEnd(page, id) {
   await page.goto(`/dictation/#d/${id}`);
   await page.click('[data-action="confirm-words"]');
-  await waitFor(page, id, ['review']);
-  await page.goto(`/dictation/#d/${id}`);
+  await waitFor(page, id, ['review']);  // the loop's agents wrote it, checked it and corrected what they found
+  await page.reload();
+  await page.waitForSelector('#docTitle');
   for (let round = 0; round < 200; round++) {
     if (await page.locator('#signButton:not([disabled])').count()) break;
-    const next = page.locator('[data-action="decide"], [data-action="answer"]:not([data-text])').first();
+    const next = page.locator('[data-action="use-fix"], [data-action="keep-line"], [data-action="compared"]').first();
     if (!(await next.count())) throw new Error('Sign stays off and nothing is left to act on');
     await next.click();
     await page.waitForLoadState('networkidle');

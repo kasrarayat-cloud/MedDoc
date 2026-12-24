@@ -33,8 +33,11 @@ a{color:var(--link)}
 
 /* the screens */
 .main{max-width:980px;margin:0 auto;padding:24px var(--pad) 40px;outline:none}
+/* a word longer than its line breaks, wherever it stands: only a table's cells keep their width, and scroll */
+.screen,.dialog{overflow-wrap:anywhere}
 .screen{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:24px;box-shadow:var(--shadow)}
 .screen-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1:focus{outline:none}
 h1{font:500 clamp(1.45rem,2.4vw,1.9rem)/1.2 var(--serif);letter-spacing:-.01em;margin:0 0 12px}
 h2{font-size:1.0625rem;font-weight:600;margin:20px 0 8px}
 h3{font-size:.9375rem;font-weight:600;margin:16px 0 4px;letter-spacing:.02em}
@@ -45,8 +48,11 @@ h3{font-size:.9375rem;font-weight:600;margin:16px 0 4px;letter-spacing:.02em}
 .button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .button.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}
 .button:disabled{opacity:.45;cursor:not-allowed}
-.link{font:inherit;border:0;background:none;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0 4px}
+.link{font:inherit;border:0;background:none;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0 4px;min-height:40px}
+/* the act a card suggests, among its others; the one primary button stays the screen's */
+.button.strong{border-color:var(--accent);background:var(--soft)}
 .actions,.choices{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.choices{margin-top:10px}
 .choices .button{white-space:normal;max-width:100%;text-align:left;padding:8px 16px}
 
 .rows{list-style:none;margin:0;padding:0}
@@ -74,10 +80,14 @@ fieldset.typed legend{font-weight:600;padding:0 6px}
 .talk[aria-pressed="true"]{background:var(--bad-ink);border-color:var(--bad-ink);color:var(--paper)}
 .talk:disabled{opacity:.45;cursor:not-allowed}
 .clock{font-variant-numeric:tabular-nums;color:var(--muted)}
-.cues ol{margin:4px 0;padding-left:22px}
+.cues:not(:empty){margin:12px 0;padding:4px 16px;border-radius:10px;background:var(--soft)}
+.cues p{margin:8px 0}
 
 .form-error{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--bad-bg);color:var(--bad-ink);font-weight:600}
 .progress{font-size:1.15rem}
+.steps{margin:16px 0;padding-left:24px;color:var(--muted)}
+.steps li{padding:5px 0 5px 4px}
+.steps .now{color:var(--ink);font-size:1.0625rem}
 .refusal{font-weight:600}
 
 .words{line-height:2.1}
@@ -85,38 +95,96 @@ fieldset.typed legend{font-weight:600;padding:0 6px}
 .word:hover,.word:focus-visible{background:var(--soft)}
 .word.typed{text-decoration:underline dotted}
 
-.draft-notice{color:var(--muted)}
-.note-lines{border:1px solid var(--line);border-radius:var(--r-s);padding:12px 16px;margin:12px 0;background:var(--raised)}
-.note-line{margin:4px 0}
-/* D609: a fixed line the doctor chose by one click is marked as his; Sign's line check, while it is out */
-.chosen{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid var(--edge);border-radius:var(--r-s);color:var(--muted);font-size:.75rem}
-.checking{padding:8px 12px;border-radius:var(--r-s);background:var(--info-bg);color:var(--info-ink)}
-/* the sign repair (DICT-R-4): a line is shown with every space as it is signed - an item's indent, a doubled space -
-   and a blank line takes its height */
-.line-text{white-space:pre-wrap}
-.note-line.blank{min-height:1em}
-.note-line.identity,.note-line.header{color:var(--ink);font-weight:600}
-.line-actions{white-space:nowrap}
-.held{color:var(--warn-ink);font-size:.85rem;margin-left:6px}
-/* lane B's B1 (BUILD-PLAN 3.7): a table section's rows as one table, as its files print it - thin rules, no fill */
-.note-table{border-collapse:collapse;margin:4px 0 8px}
-.note-table th,.note-table td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
-.note-table .side>*{border-top:2px solid var(--line)}
+/* the document: a printed page on the screen, every line of it opening its own editor in its place */
+html{scroll-padding:80px 0 24px}
+.waiting .screen{animation:waiting .2s .5s both}
+@keyframes waiting{to{opacity:.6}}
+.quiet,.kind .subtitle{color:var(--muted);margin:0}
+.kind{display:flex;align-items:center;gap:0 12px;flex-wrap:wrap}
+.kind .link,.notice>.link,.paper section>.link{margin-left:-4px}
+.document .form-error{position:sticky;top:68px;z-index:10}
+.notice{margin:14px 0;padding:12px 16px;border:1px solid var(--warn-ink);border-left-width:4px;border-radius:var(--r-s);background:var(--warn-bg)}
+.notice.info{border-color:var(--info-ink);background:var(--info-bg)}
+.notice p,.panel p,.fix p{margin:6px 0}
+.notice h2{margin:0 0 4px}
+.notice ul{margin:4px 0;padding-left:20px}
+.panel{margin:12px 0;padding:8px 16px 16px;border:1px solid var(--edge);border-radius:var(--r-s);background:var(--raised)}
+.panel .field{max-width:440px}
 
-.not-in-note{border-top:1px solid var(--line);margin-top:18px}
-.entries{padding-left:22px}
-.entry{margin:10px 0}
-.entry-line{margin:0}
-s.set-aside{color:var(--bad-ink);text-decoration:line-through;text-decoration-thickness:2px}
-.entry-meta{margin:2px 0;font-size:.875rem;color:var(--muted)}
-.entry-open{color:var(--warn-ink);font-weight:600}
-.entry-done{color:var(--ok-ink);font-weight:600}
-.entry.done .choices{display:none}
+.findings{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.finding{padding:12px 16px 14px;border:1px solid var(--line);border-left:4px solid var(--warn-ink);border-radius:var(--r-s);background:var(--raised)}
+.finding-note{margin:0;font-weight:600}
+.said{margin:8px 0;font-size:.9375rem}
+.said p,.said ul{margin:0;padding:0;list-style:none}
+.said p,.fix>p:first-child{color:var(--muted);font-size:.875rem}
+.fix{margin:8px 0}
+.fix-words{font-family:var(--serif);font-size:1.0625rem}
 
-.items ul{padding-left:20px}
-.fit,.ask{border:1px solid var(--warn-ink);border-left-width:4px;border-radius:var(--r-s);padding:12px 16px;background:var(--warn-bg);color:var(--ink);margin:12px 0}
-.note-type{border:1px solid var(--line);border-radius:var(--r-s);padding:8px 16px;margin:12px 0}
-.before-sign ul{padding-left:20px}
+.tag{display:inline-block;padding:0 8px;border:1px solid currentColor;border-radius:10px;color:var(--muted);font:500 .75rem/1.6 var(--sans);letter-spacing:0;text-transform:none;vertical-align:.1em}
+.tag.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.tag.info{background:var(--info-bg);color:var(--info-ink)}
+
+.paper{margin:8px 0 20px;padding:clamp(16px,4vw,44px);border:1px solid var(--line);border-radius:4px;background:var(--raised);box-shadow:var(--shadow);font:400 1.0625rem/1.65 var(--serif)}
+.paper .button,.paper .link,.paper .editor,.paper .empty,.paper .heard,.note-fields dt{font-family:var(--sans)}
+.paper .link{font-size:.875rem}
+.paper .empty{font-size:.9375rem}
+.note-fields{margin:0 0 20px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.note-fields>div{display:grid;grid-template-columns:190px 1fr;gap:0 16px;align-items:baseline}
+.note-fields dt{color:var(--muted);font-size:.875rem}
+.note-fields dd{margin:0}
+.note-fields dd:not(:has(.editor))::before{content:"";display:inline-block;height:40px;vertical-align:middle}
+.note-fields .editor label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.heard{font-size:.9375rem}
+.heard .button{min-height:40px;padding:0 12px}
+.paper h2{margin:0 0 6px;text-align:center;font:500 1.5rem/1.3 var(--serif)}
+.paper h3{margin:18px 0 2px;font:600 .9375rem/1.4 var(--serif);letter-spacing:.06em}
+.heading{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:6px;margin:0 -6px;min-height:40px;border-radius:6px;text-align:inherit;cursor:text}
+.paragraph{margin:0 0 10px}
+.note-list{margin:0 0 10px;padding-left:28px}
+.line{border-radius:4px;padding:3px 2px;cursor:text;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.note-list .line{display:block;min-height:40px;padding:6px}
+.line:hover,.heading:hover,tr[data-action]:hover>td{background:var(--soft)}
+.line:focus,.finding:focus,.paper section:focus,.notice:focus,.quiet:focus,tr:focus{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+
+.table-scroll{overflow-x:auto;container-type:inline-size;margin:4px 0}
+.table-scroll table{width:100%;border-collapse:separate;border-spacing:0;font:400 .9375rem/1.45 var(--serif)}
+.table-scroll th,.table-scroll td{min-width:88px;max-width:340px;padding:9px 12px 9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:break-word}
+.table-scroll thead tr>*{border-bottom-color:var(--edge)}
+.table-scroll th{font-weight:600}
+.table-scroll tr[data-action]{cursor:text}
+.table-scroll .tag{display:table;margin-top:4px}
+.table-scroll .tag.warn,.table-scroll .tag.info{white-space:nowrap}
+.table-scroll .tag.long{white-space:normal}
+.table-scroll .row-edit{position:sticky;right:0;min-width:0;width:1%;padding:0;background:var(--raised);box-shadow:-10px 0 10px -2px var(--raised)}
+.table-scroll .row-editor{max-width:none;padding:0}
+.row-editor .editor{position:sticky;left:0;width:100cqi}
+
+.editor{margin:8px 0;padding:4px 14px 14px;border:1px solid var(--focus);border-radius:var(--r-s);background:var(--paper);font-size:.9375rem;line-height:1.5}
+.row-editor .editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 12px}
+.row-editor .editor>:not(.field){grid-column:1/-1}
+.editor .field{margin:8px 0}
+.editor .actions{margin-top:10px}
+
+.not-said{color:var(--muted)}
+.not-said ul{margin:0;padding-left:20px}
+.ask .field{margin-top:0}
+.ask .field label{font-weight:400}
+.bar{margin:24px -24px -24px;padding:12px 24px 16px;border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r);background:var(--paper)}
+.bar .actions{margin-top:0}
+.bar #signButton{min-width:110px;margin-left:auto}
+.still-open{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+.still-open p,.still-open ul{margin:0;padding:0}
+.still-open ul{display:flex;flex-wrap:wrap;gap:0 4px;list-style:none}
+@media (min-width:641px) and (min-height:640px){
+  html{scroll-padding-bottom:150px}
+  .bar{position:sticky;bottom:0;z-index:5}
+}
+@media (max-width:640px){
+  .note-fields>div{grid-template-columns:1fr}
+  .note-fields>div+div{margin-top:8px}
+  .bar{margin:20px -18px -18px;padding:12px 18px 18px}
+  .bar .button,.choices .button{flex:1 1 auto}
+}
 
 .downloads{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -131,14 +199,3 @@ dialog.dialog{width:min(560px,calc(100% - 32px));max-height:calc(100vh - 32px);o
   .screen{padding:18px}
   dialog.dialog{padding:18px}
 }
-/* D811 (2): a row item's part of the dictation, the words the note leaves out marked; the row it prints beside; MARKED */
-.part-words,.part-row{margin:.3rem 0}
-.part-words mark.left-out{background:#fff1b8;color:inherit;padding:0 .15em;border-radius:2px}
-.part-row-text{font-family:inherit;font-weight:600}
-.item .marked{color:#9a3412;margin-right:.35em}
-.entry-in-item{margin:.2rem 0;color:#475569}
-/* lane B's B6c (D833 (B-4)): beside each table, his dictation with each row's words marked with its number */
-.table-dictation{margin:4px 0 12px;padding:6px 12px;border-left:3px solid var(--edge);background:var(--soft)}
-.table-dictation p{margin:.25rem 0}
-mark.row-words{background:var(--info-bg);color:var(--info-ink);padding:0 .15em;border-radius:2px;border:1px solid var(--info-ink)}
-.row-tag{font-weight:600;font-size:.75rem}

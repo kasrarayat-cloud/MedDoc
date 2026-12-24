@@ -279,12 +279,13 @@ class EditedTests(SimpleTestCase):
         eyes = {'title': 'Eyes', 'as': 'table', 'columns': ['Test', 'Right eye', 'Left eye'], 'rows': [
             {'cells': ['Cataract', 'Dense', '']}, {'cells': ['Cataract', 'Dense', '']}, {'cells': ['Pressure', '31', '14']}]}
         before = note_of(eyes, text('Return in a week.'))
-        same = {'title': False, 'lines': [], 'gone': []}
+        same = {'title': False, 'lines': [], 'gone': [], 'moved': False}
         dense, pressure = 'Test: Cataract; Right eye: Dense', 'Test: Pressure; Right eye: 31; Left eye: 14'
         rows = eyes['rows']
         for label, sections, title, changed in (
                 ('nothing', (eyes, text('Return in a week.')), 'Note', same),
-                ('the order', (text('Return in a week.'), eyes), 'Note', same),
+                ('the order', (text('Return in a week.'), eyes), 'Note', {**same, 'moved': True}),
+                ('the order and the title', (text('Return in a week.'), eyes), 'Eye visit', {**same, 'title': True}),
                 ('the title', (eyes, text('Return in a week.')), 'Eye visit', {**same, 'title': True}),
                 ('a value in the other eye', ({**eyes, 'rows': [rows[0], {'cells': ['Cataract', '', 'Dense']}, rows[2]]},
                                               text('Return in a week.')), 'Note', {**same, 'lines': ['N2'], 'gone': [dense]}),

@@ -1,162 +1,94 @@
 'use strict';
-// Dictation Studio's sign repair (DICT-R-4, DICT-R-5): the page's own code - the shipped dictation.js, required as is -
-// driven over one real detail answer, for tests/test_dictation_sign_path.py, as tests/frontend/row_text.cjs drives
-// app.js for release 2's search test. It reads one JSON object on stdin:
-//   {"detail": <GET /api/dictations/<id>'s answer>, "dataset": <the page shell's body data-* attributes>, "action": A}
-// and writes one JSON object on stdout. A is one of:
-//   {"kind": "draw"}   -> {"lines": [each line's text as the page reads back what it drew (its own drawnLines: a line's
-//                         drawn text; a table row's line rebuilt from the cells and column titles it drew, lane B's T8),
-//                         or null when what it drew cannot be read as the note's lines], "tables": [each table the review
-//                         screen draws, read from its markup: {"titles": [its column headers' texts], "numbers": [its
-//                         row headers' texts, lane B's B6e: D843 (C)], "rows": [[each row's cells' words, in its
-//                         order]]}], "buttons": [{"dataset": {...}, "label": "..."} for every
-//                         button the review screen draws], "count": openCount(review), "sign_box": signBoxText(review)}
-//   {"kind": "click", "dataset": {...}, "typed": "..."}
-//                      -> the page's own click on a button with that dataset (and, when the click opens a box, the
-//                         typed words then its Save): {"requests": [{"url", "method", "headers", "body"} for every
-//                         request it sent but the detail read it then makes], "ask": [entry ids] or null}
-//   {"kind": "digest"} -> {"body": the sign request's body as the page builds it (signGo), sent or not}
-//   {"kind": "signed"} -> {"html": signedView(detail)}
-//   {"kind": "swap-cells", "line": n, "cells": [a, b]}
-//                      -> lane B's T8 (N12): the drawn row of review line n with its cells a and b drawn swapped (a
-//                         value drawn under another column), then the page's own Sign and its box's Sign: {"swapped":
-//                         whether the drawing held those two cells, "drawn": drawnNote(review) over that drawing, or
-//                         null, "requests": [...], "error": the note's error box's words}
-//   {"kind": "edit-then-sign", "dataset": {...}, "typed": "..."}
-//                      -> the review repair's ID-1 and PAGE-2: the page's own click on that Edit button, the typed
-//                         words left in its box unsaved, then Sign and the dialog's Sign: {"requests": [...], "lines":
-//                         [the line texts then drawn], "sign_disabled": the drawn Sign button's disabled attribute,
-//                         "box": the box's words, "error": the note's error box's words}
-// The document is the page's own drawing (tests/frontend/mini_dom.cjs over what the page last drew into #main), so the
-// page reads back exactly what it drew: its Sign hashes the drawn lines (drawnNote), never the payload's.
-// Every request is answered 200 here (a POST with {}, the detail read with the detail given): the Python test sends
-// each recorded request to the real server itself and reads the next detail from it. Synthetic data only; nothing is
-// written anywhere.
-const fs = require('fs');
-const path = require('path');
+/*
+ * What the server answers for a document in review, as small objects copied from its real answers (synthetic). The page's
+ * node tests (dictation.test.cjs) and its browser scenarios (dictation_page_browser.cjs) draw these same documents.
+ */
+const ID = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f';
+const DIGEST = 'a'.repeat(64);
+const COLONOSCOPY = { id: 'gi.colonoscopy', name: 'Colonoscopy', kind: 'procedure', coded: true, auto: true, sure: true };
+const LETTER = { id: 'general.letter', name: 'Referral or results letter', kind: 'letter', coded: false, auto: false, sure: true };
 
-const D = require(path.join(__dirname, '..', '..', 'dictation', 'static', 'dictation', 'dictation.js'));
-const { dom } = require(path.join(__dirname, 'mini_dom.cjs'));
+const lineOf = (id, words, from, more = {}) => ({ id, text: words, from, by: 'agent', para: false, ...more });
+const rowOf = (id, cells, from) => ({ id, cells, from, by: 'agent' });
+const sectionOf = (id, title, as, more = {}) => ({ id, title, heading: title.toUpperCase(), as, lines: [], columns: [], rows: [], ...more });
+const fieldOf = (name, label, value, more = {}) => ({ name, label, value, shown: value, required: false, problem: '', heard: '', heard_shown: '', ...more });
+const saidOf = (label, words, start, end) => ({ label, text: words, start_ms: start, end_ms: end });
+const findingOf = (id, kind, section, line, note, said, act, fix, more = {}) => (
+  { id, kind, section, line, after: '', note, said, do: act, fix, answered: '', earlier: false, ...more });
 
-const DECODED = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#x60;': '`' };
-const decode = value => value.replace(/&(?:amp|lt|gt|quot|#x27|#x60);/g, entity => DECODED[entity]);
-
-function buttonsOf(html) {
-  return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attributes, label]) => {
-    const dataset = {};
-    for (const [, name, value] of attributes.matchAll(/\bdata-([a-z]+)="([^"]*)"/g)) dataset[name] = decode(value);
-    return { dataset, label: decode(label.replace(/<[^>]*>/g, '')) };
-  });
-}
-
-async function settle(rounds = 12) {
-  for (let i = 0; i < rounds; i++) await new Promise(resolve => setImmediate(resolve));
-}
-
-async function main() {
-  const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-  const detail = input.detail;
-  const requests = [];
-  const box = { value: '', focus() {} };
-  // the drawn page: #main's markup, parsed again at every draw; an element as the page reads one (its text, its
-  // disabled and hidden state, the error box's words); a selector mini_dom does not read finds nothing
-  let root = dom('');
-  const shown = { error: '' };
-  const main = { html: '', set innerHTML(html) { this.html = String(html); root = dom(this.html); }, get innerHTML() { return this.html; } };
-  const wrap = element => (element ? {
-    get textContent() { return element.text; },
-    set textContent(value) { if (element.attrs.id === 'noteError') shown.error = String(value); },
-    get disabled() { return element.attr('disabled') !== null; }, set disabled(value) { if (value) element.attrs.disabled = ''; else delete element.attrs.disabled; },
-    hidden: element.attr('hidden') !== null, focus() {}, setAttribute() {},
-    // an element's own scoped query, as a browser's (release 4.5, D958: the page reads a cell's drawn bold run back)
-    querySelector(selector) { try { return wrap(element.one(selector)); } catch { return null; } },
-  } : null);
-  const find = selector => { try { return root.all(selector); } catch { return []; } };
-  const doc = { cookie: '', querySelector: selector => (selector === '#lineEdit' ? box : selector === '#main' ? main : wrap(find(selector)[0])),
-    querySelectorAll: selector => find(selector).map(wrap) };
-  Object.assign(D.env, {
-    fetch: (url, init = {}) => {
-      const method = init.method || 'GET';
-      requests.push({ url, method, headers: { ...(init.headers || {}) }, body: init.body === undefined ? null : init.body });
-      return Promise.resolve({
-        status: 200, ok: true, redirected: false, url,
-        headers: { get: name => (String(name).toLowerCase() === 'content-type' ? 'application/json' : null) },
-        json: async () => (method === 'GET' ? detail : {}),
-        arrayBuffer: async () => new ArrayBuffer(0),
-      });
+// A colonoscopy report that waits for its doctor: a table, four things to check, and a date of birth and a referring
+// clinician not typed but heard in the words.
+function needsYou() {
+  return {
+    id: ID, state: 'review', failure_kind: '', client_key: '7c9e6679-7425-40de-944b-e07fc1f90ae7', choose_mode: 'auto',
+    template: { id: 'gi.colonoscopy', version: 1, name: 'Colonoscopy' },
+    times: { started: '14 Jan 2027, 9:02 PM PST', signed: null, deletion: 'Deleted on 13 Feb if not signed' },
+    audio: { parts: 1, bytes: 96044, ms: 3000 }, files: { pdf: false, docx: false }, coded_document: null, coding_waits: false,
+    processing: { job: { kind: 'check_note', state: 'succeeded' }, responding: true },
+    transcript: { machine: null, machine_sha256: 'c'.repeat(64), doctor: { text: 'as said', segments: [
+      saidOf('S1', 'Screening colonoscopy, average risk.', 0, 900), saidOf('S2', 'Six millimeter polyp in the ascending colon, cold snare.', 1000, 2000),
+      saidOf('S3', 'Repeat in three years.', null, null), saidOf('S4', 'Doctor Rivera sent her.', 2100, 2600)] } },
+    review: {
+      schema: 'dictation-review@1', dictation: ID, signed: false, draft: 2, revision: 5,
+      type: { ...COLONOSCOPY, sure: false }, print_name: 'Dr Synthetic Signer', clinician: 'Endoscopist',
+      fields: [fieldOf('patient', 'Patient', 'ZZPATIENTZZ Synthetic', { required: true }),
+        fieldOf('date_of_birth', 'Date of birth', '', { required: true, problem: 'date', heard: '1970-01-31', heard_shown: '31 Jan 1970' }),
+        fieldOf('date_of_service', 'Date of service', '2027-01-14', { required: true, shown: '14 Jan 2027' }),
+        fieldOf('place_of_service', 'Place of service', 'Synthetic Endoscopy Center'),
+        fieldOf('referring_clinician', 'Referring clinician', '', { heard: 'Dr Rivera', heard_shown: 'Dr Rivera' }),
+        fieldOf('insurance', 'Insurance', 'commercial')],
+      note: { title: 'Colonoscopy Report', sections: [
+        sectionOf('T1', 'Indication', 'text', { lines: [lineOf('N1', 'Average-risk screening.', ['S1']), lineOf('N2', 'No symptoms.', ['S1']),
+          lineOf('N3', 'She tolerated it well.', [], { para: true })] }),
+        sectionOf('T2', 'Polyps', 'table', { columns: ['Location', 'Size', 'Removal'],
+          rows: [rowOf('N4', ['Ascending colon', '16 mm', 'Cold snare'], ['S2'])], lines: [lineOf('N5', 'It was retrieved.', ['S2'])] }),
+        sectionOf('T3', 'Plan', 'list', { lines: [lineOf('N6', 'Repeat colonoscopy in three years.', ['S3']),
+          lineOf('N7', 'Start omeprazole 20 mg daily.', [])] })] },
+      not_said: ['Withdrawal time'], changed: null, asked: '',
+      check: { state: 'done', compared: false, findings: [
+        findingOf('F1', 'changed', 'T2', 'N4', 'The polyp was said to be 6 mm; the row says 16 mm.', ['S2'], 'replace', ['Ascending colon', '6 mm', 'Cold snare']),
+        findingOf('F2', 'added', 'T3', 'N7', 'Omeprazole was not said.', [], 'remove', ''),
+        findingOf('F3', 'missing', 'T3', '', 'You said Doctor Rivera sent her; the document does not say it.', ['S4'], 'add', 'Referred by Dr. Rivera.'),
+        findingOf('F4', 'unclear', 'T3', 'N6', 'Was it three years?', ['S3'], '', '')] },
+      open: { fields: ['date_of_birth'], findings: ['F1', 'F2', 'F3', 'F4'] }, can_sign: false, shown_sha256: '',
     },
-    document: () => doc, setTimeout: () => 0, clearTimeout: () => {}, listen: () => {},
-    storage: () => null, BroadcastChannel: () => null,
-  });
-  D.page.shell = D.readShell(input.dataset || {});
-  D.page.dictation = detail;
-  D.page.dictationId = detail.id;
-  D.page.screen = 'note';
-  main.innerHTML = D.noteView(D.page.shell, detail, D.page);  // the screen as the page drew it
-  const action = input.action || {};
-  const review = detail.review || {};
-  let out;
-  if (action.kind === 'draw') {
-    const html = D.noteView(D.page.shell, detail, D.page);
-    out = {
-      // the page's own reading of its drawing (a page before T8 reads it by its drawnNote, whose lines are each a span)
-      lines: typeof D.drawnLines === 'function' ? D.drawnLines(review) : (D.drawnNote(review)?.split('\n') ?? null),
-      tables: find('#noteLines table').map(table => ({ titles: table.all('th[scope="col"]').map(th => th.text),
-        numbers: table.all('th[scope="row"]').map(th => th.text),
-        rows: table.all('tbody tr').map(row => row.all('.cell-text').map(span => span.text)) })),
-      buttons: buttonsOf(html), count: D.openCount(review), sign_box: D.signBoxText(review),
-      // release 4.5 (D958): the digest the page's Sign carries of this drawing - its drawn note and its bold runs
-      digest: D.textDigest((typeof D.signedText === 'function' ? D.signedText(review) : D.drawnNote(review)) ?? ''),
-    };
-  } else if (action.kind === 'click') {
-    // the Sign box's own Sign is clicked as the doctor reaches it: Sign opens the box first (its Sign signs the drawing
-    // the box named, and nothing without it: SG-1, PA-8 of the review repair's own attack)
-    if (action.dataset && action.dataset.action === 'sign-go') {
-      D.onClick({ target: { closest: () => ({ dataset: { action: 'sign' } }) } });
-      await settle();
-    }
-    D.onClick({ target: { closest: () => ({ dataset: action.dataset }) } });
-    await settle();
-    if (D.page.editing && typeof action.typed === 'string') {
-      box.value = action.typed;
-      D.onClick({ target: { closest: () => ({ dataset: { action: 'save-line' } }) } });
-      await settle();
-    }
-    out = { requests: requests.filter(request => request.method !== 'GET'), ask: D.page.ask ? D.page.ask.entries.map(entry => entry.id) : null };
-  } else if (action.kind === 'digest') {
-    // release 4.5 (D958): what the page signs - the drawn note and its bold runs (signedText) - on a page that has it
-    const signed = typeof D.signedText === 'function' ? D.signedText(review) : D.drawnNote(review);
-    out = { body: JSON.stringify({ shown_sha256: D.textDigest(signed ?? D.shownText(review)) }) };
-  } else if (action.kind === 'edit-then-sign') {
-    D.onClick({ target: { closest: () => ({ dataset: action.dataset }) } });
-    await settle();
-    box.value = String(action.typed ?? '');  // typed, never saved
-    for (const step of ['sign', 'sign-go']) {
-      D.onClick({ target: { closest: () => ({ dataset: { action: step } }) } });
-      await settle();
-    }
-    const sign = find('#signButton')[0];
-    out = { requests: requests.filter(request => request.method !== 'GET'), lines: find('#noteLines .line-text').map(el => el.text),
-      sign_disabled: sign ? sign.attr('disabled') !== null : null, box: box.value, error: shown.error };
-  } else if (action.kind === 'signed') {
-    out = { html: D.signedView(detail) };
-  } else if (action.kind === 'swap-cells') {
-    const spans = find(`#noteLines tr[data-line="${action.line}"] .cell-text`);
-    const [a, b] = (action.cells || []).map(at => spans[at]);
-    const swapped = Boolean(a && b && a !== b);
-    if (swapped) [a.children, b.children] = [b.children, a.children];  // the drawing changed under the page
-    for (const step of ['sign', 'sign-go']) {
-      D.onClick({ target: { closest: () => ({ dataset: { action: step } }) } });
-      await settle();
-    }
-    out = { swapped, drawn: D.drawnNote(review), requests: requests.filter(request => request.method !== 'GET'), error: shown.error };
-  } else {
-    throw new Error('an action this driver does not know');
-  }
-  process.stdout.write(JSON.stringify(out));
+  };
 }
 
-main().catch(error => {
-  process.stderr.write(String(error && error.stack ? error.stack : error));
-  process.exit(1);
-});
+// The same document with nothing left to do.
+function signable(review = {}) {
+  const detail = needsYou();
+  for (const finding of detail.review.check.findings) finding.answered = 'kept';
+  Object.assign(detail.review.fields[1], { value: '1970-01-01', shown: '1 Jan 1970', problem: '' });
+  Object.assign(detail.review, { open: {}, can_sign: true, shown_sha256: DIGEST, type: COLONOSCOPY }, review);
+  return detail;
+}
+
+// A dictated letter: one section, which prints without a heading.
+function letter() {
+  return signable({ type: LETTER, note: { title: 'Letter', sections: [
+    sectionOf('T1', '', 'text', { lines: [lineOf('N1', 'Dear Dr. Rivera,', ['S1']), lineOf('N2', 'Thank you for sending her.', ['S4'], { para: true })] })] } });
+}
+
+// A document with everything on it at once: findings of every sort, marks, problems, a change that was made, one that was
+// not, and a kept document after a failed one.
+function crowded() {
+  const detail = needsYou();
+  const { review } = detail;
+  detail.failure_kind = 'busy';
+  review.check.findings.push(
+    findingOf('F5', 'misplaced', 'T3', 'N1', 'It belongs to the plan.', ['S1'], 'move', '', { after: 'N6', earlier: true }),
+    findingOf('F6', 'changed', '', 'title', 'Another title was said.', [], 'replace', 'Endoscopy Report'),
+    findingOf('F7', 'unclear', 'T3', 'T3', 'Which plan?', [], '', ''),
+    findingOf('F8', 'unclear', 'T2', 'T2', 'Is the second column the size?', ['S2'], '', ''));
+  Object.assign(review, {
+    asked: 'Make it a table', changed: { asked: 'Move the plan up', title: true, lines: ['N1'], gone: ['A line that went.'], moved: false },
+    open: { ...review.open, name: ['unset'], findings: review.check.findings.map(finding => finding.id),
+      problems: [{ code: 'character', part: 'title', section: '', line: '', what: 'GRINNING FACE' },
+        { code: 'character', part: 'heading', section: 'T1', line: '', what: 'GRINNING FACE' },
+        { code: 'character', part: 'columns', section: 'T2', line: '', what: 'GRINNING FACE' },
+        { code: 'too_wide', part: 'line', section: 'T2', line: 'N4', what: 'Longword' }] } });
+  return detail;
+}
+
+module.exports = { ID, DIGEST, COLONOSCOPY, LETTER, lineOf, rowOf, sectionOf, fieldOf, saidOf, findingOf, needsYou, signable, letter, crowded };

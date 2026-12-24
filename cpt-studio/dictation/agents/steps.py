@@ -32,7 +32,6 @@ import time
 from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, Decimal
 
-import anthropic
 from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
@@ -382,7 +381,7 @@ def _store(job, dictation, run_, transcript, kind, made, *, checks, before=None)
         found, decided = before.doubts() + [dict(one, earlier=True) for one in before.wrong()], before.decided
         if before.asked:
             made['changed'] = {'asked': before.asked, **note.difference(before.note, made['note'])}
-            if any(made['changed'][part] for part in ('title', 'lines', 'gone')):
+            if any(made['changed'][part] for part in ('title', 'lines', 'gone', 'moved')):
                 decided = [*decided, f'Asked in writing: {before.asked}']
     stored = {'schema': note.SCHEMA, 'type': {'id': kind.id, 'name': kind.name, 'kind': kind.kind, 'coded': kind.coded,
                                               'specialty': kind.specialty}, **made}

@@ -1481,7 +1481,7 @@ async function handle(req, res) {
   // answers keep microphone=()), and its three files; the preview mocks none of Dictation's API
   if (req.method === 'GET' && url.pathname === '/dictation/') {
     const stub = { idle_seconds: 900, cap_seconds: 43200, warning_seconds: 120, session: '', preroll_ms: 400, postroll_ms: 300,
-      print_name: 'Dr Preview Synthetic', templates_json: JSON.stringify([{ id: 'gi.colonoscopy', version: 1, title: 'Colonoscopy', cues: [], lines: [] }]) };
+      print_name: 'Dr Preview Synthetic', library_json: '[]', lines_json: '[]' };
     return send(res, 200, renderTemplate(path.join('..', '..', '..', 'dictation', 'templates', 'dictation', 'page.html'), stub),
       { 'Content-Type': 'text/html; charset=utf-8', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()' });
   }

@@ -186,7 +186,8 @@ def _changed(current, note, line, *, corrected=False, columns=False) -> None:
             continue
         if corrected and (line in left or line in titles or line == notes.TITLE):
             one.update({'do': '', 'fix': '', 'after': ''})
-        elif line not in titles or (one['do'] == notes.REPLACE) != columns:  # a heading's own finding, or its columns'
+        # of a section, it is about the heading where that would be replaced or no table stands, else about the columns
+        elif line not in titles or (one['do'] == notes.REPLACE or not named[line]) != columns:
             one['answered'] = 'edited'
 
 
