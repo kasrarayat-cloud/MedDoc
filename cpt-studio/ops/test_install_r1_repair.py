@@ -636,7 +636,7 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
                          for role in ('web', 'worker')})
         return live
 
-    def run_phase(self, live, counts, pre_disposal=(OLD,)):
+    def run_phase(self, live, counts, pre_disposal=(OLD,), held=0):
         calls = []
 
         def fake_docker(*args, **kwargs):
@@ -650,6 +650,8 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
             if body == install.END_EVERY_SESSION:  # repair round 2, sessions-2: no pair parked, or one before the
                 calls.append(('end_sessions', params['to_revision']))  # session policy: ended before the removal
                 return {'ended': 1, 'event': EVENT_ID}
+            if body == install.LEGAL_HOLD_COUNT:
+                return {'held': held}
             assert body == install.CODING_MADE, body[:60]
             return {'coding': {'encounters': [], 'created': [], 'rounds': 0, 'answers': 0,
                                'decisions': {'approve': 0, 'reject': 0, 'revoke': 0}, 'approved': 0,
@@ -687,6 +689,17 @@ class RollbackRemovalDisposalTests(TemporaryDirectoryTest):
                 details, error, calls = self.run_phase(self.containers(parked), counts, pre)
                 self.assertIsNone(error, error and str(error))
                 self.assertIn(('rm', '--force', 'web-aaaa'), calls)
+
+    def test_no_pair_is_removed_for_one_not_known_while_a_practice_is_under_a_legal_hold(self):
+        details, error, calls = self.run_phase(self.containers(), {'closed': 0, 'destroyed': 0}, held=1)
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn('1 practice(s) are under a legal hold', str(error))
+        self.assertIn('nothing was stopped or removed', str(error))
+        self.assertEqual(calls, [])
+        # a parked pair that reads the holds keeps them itself: nothing is asked
+        details, error, calls = self.run_phase(self.containers(OLD), {'closed': 0, 'destroyed': 0}, (), held=1)
+        self.assertIsNone(error, error and str(error))
+        self.assertIn(('rm', '--force', 'web-aaaa'), calls)
 
 
 # --- I3: a re-grant is named by a line of its own -----------------------------------------------------------------------
