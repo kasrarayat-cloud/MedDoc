@@ -9,6 +9,7 @@ read (studio.operator.operator_view).
     POST /ops/people/<user>/role            the role of one of the person's memberships: owner, reviewer or viewer
     POST /ops/people/<user>/password        a new password for the person: answered once
     POST /ops/people/<user>/access          the person's access off or on again (the account's is_active)
+    POST /ops/people/<user>/passkeys        the passkeys the person signs documents with removed (a device was lost)
     GET  /ops/workspaces                    every workspace with its specialty, people and documents; the create form
     POST /ops/workspaces/new                a workspace for a specialty that exists
     GET  /ops/workspaces/<workspace>        one workspace's people, with the same acts, and the add form for it
@@ -61,6 +62,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from dictation import jobs as dictation_jobs
+from dictation import passkeys
 
 from . import audit, dates, jobs, legal_hold, models, paging, read_audit, security_events, session_store
 from . import specialty, spend
@@ -70,7 +72,7 @@ from .operator import _methods as methods
 from .operator import _see_other as see_other
 from .operator import operator_view
 # release 1, B2 step 5: the acts that change who can see what ask for the key again (studio.second_factor)
-from .second_factor import requires_recent_second_factor
+from .second_factor import REMOVED_ON_CONSOLE, requires_recent_second_factor
 # end_sessions, the refusal it answers and the stores it can end live in studio.sessions (release 1, RELEASE-1-SPEC
 # 3.3), so every lane can end sessions without the console; imported back, so console.end_sessions and console.Refused
 # are those
@@ -118,6 +120,7 @@ DONE = {
     'specialty-added': specialty.ADDED_DONE,
     'specialty-removed': specialty.REMOVED_DONE,
     'unlocked': 'The sign-in delay was cleared. The person can sign in again at once.',
+    'passkeys': 'The passkeys were removed. The person sets up a new one with their password before they sign again.',
 }
 # Release 1, C3 (ADM-14 (7)): every act that changes access asks who at the practice requested it - the practice's
 # contact or a ticket reference, never patient details - and stores it on the act's audit row.
@@ -195,6 +198,7 @@ EVENT_LABELS = {
     # - or, release 5.1 (R51-6, R51-7), lines held for a person with nothing read again
     'quotes.checked': 'Quotes read again from the page images, or lines held for a person',
     'operator.signin_cleared': 'Sign-in delay cleared',
+    'operator.passkeys_removed': 'Passkeys for signing removed',
     # release 1: the practice's own acts (C4) and a report asked for again (C5)
     'member.access_off': 'Access turned off by an owner',
     'member.access_on': 'Access turned on by an owner',
@@ -232,6 +236,7 @@ EVENT_LABELS = {
     'dictation.speech_sending': 'Dictation sent for transcription',
     'dictation.speech_finished': 'Dictation transcription ended',
     'dictation.transcript_confirmed': 'Dictation words confirmed',
+    'dictation.passkey_added': 'Passkey for signing set up',
     'dictation.type_heard': 'Dictation note type heard in what was said',
     'dictation.type_chosen': 'Dictation note type chosen by the doctor',
     'dictation.note_counting': 'Dictated note: token count requested',
@@ -315,9 +320,12 @@ def membership_rows(queryset, operators) -> list:
     """One row per membership, with the roles its form offers: an automated agent is never offered Owner (unless it
     already is one), as set_role refuses it (refutation r1, data-7)."""
     rows = []
-    for item in queryset.select_related('user', 'workspace', 'workspace__category').order_by(
-            'workspace__name', 'workspace_id', 'user__username', 'pk'):
+    items = list(queryset.select_related('user', 'workspace', 'workspace__category').order_by(
+        'workspace__name', 'workspace_id', 'user__username', 'pk'))
+    keys = passkeys.held({item.user_id for item in items})
+    for item in items:
         rows.append({'membership': item, 'person': item.user, 'workspace': item.workspace,
+                     'passkeys': keys.get(item.user_id, 0),
                      # REPAIR-1, TEN-2: every specialty the practice codes, from the row as read (no statement)
                      'specialty_label': specialty.label(item.workspace),
                      'role_label': ROLES.get(item.role, item.role), 'operator': item.user_id in operators,
@@ -1574,3 +1582,29 @@ def unlock_sign_in(request, user_id):
     except Refused as exc:
         return _refused(request, exc, _back(request, memberships)[1])
     return see_other(f'{_back(request, memberships)[0]}?done=unlocked')
+
+
+@operator_view
+@methods('POST')
+@requires_recent_second_factor()
+def remove_passkeys(request, user_id):
+    """Remove every passkey the person signs documents with (dictation.passkeys), as when a device is lost: the next is
+    set up with the password. Each keeps its row, which its signatures name. A SecurityEvent passkey.removed, and an
+    audit row in each of their workspaces with who at the practice asked for it; refused when there is none."""
+    person = _person(user_id)
+    memberships = []
+    try:
+        with transaction.atomic():
+            person = _locked_person(person)
+            memberships = _changeable(person)
+            requested_by = _requested_by(request)
+            removed = passkeys.keys(person).update(removed_at=timezone.now(), removed_reason=REMOVED_ON_CONSOLE)
+            if not removed:
+                raise Refused('The person has no passkey now: nothing was changed.', 409)
+            security_events.record('passkey.removed', actor=request.user, subject=person, keys=removed)
+            for workspace in _workspaces_of(memberships):
+                audit.record(workspace, 'operator.passkeys_removed', actor=request.user, user=str(person.pk),
+                             username=person.username, requested_by=requested_by, keys=removed)
+    except Refused as exc:
+        return _refused(request, exc, _back(request, memberships)[1])
+    return see_other(f'{_back(request, memberships)[0]}?done=passkeys')

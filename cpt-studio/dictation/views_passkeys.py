@@ -1,0 +1,124 @@
+"""Setting up the passkeys a doctor signs with (dictation.passkeys). Behind the gate, as every Dictation route.
+
+    passkeys  GET   {passkeys: [{id, label, created_at, last_used_at}], asked}: the doctor's own, and what signing asks
+              POST  {credential, label}  keeps the one the browser just made, and answers the same
+    options   POST  {password, passkey}  what the browser needs to make one, once the doctor has shown it is they: by
+                    their password while the account has none, else by a passkey it has, which is asked for first
+
+What the browser makes is kept only beside the passkeys it was asked for beside (_beside): one asked for on the password
+alone is never the account's second, and none is kept once CPT Studio removed the one that vouched for it.
+"""
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import transaction
+from django.http import JsonResponse
+
+from studio import api as house_api
+from studio import audit, security_events, sessions
+from studio import second_factor as factor
+from studio.customer import iso
+from studio.views import password_refusal
+
+from . import passkeys as rules
+
+SCOPE = 'dictation.passkeys'
+MOST = 10  # an account's passkeys at once
+ADD, CONFIRM = 'passkey_add', 'passkey_confirm'  # what a challenge is for (second_factor)
+LABEL = 'Passkey'  # when none is typed
+
+SHAPE = 'The request could not be read. Reload the page and try again.'
+PASSWORD = 'Type your password to set up your first passkey.'
+KNOWN = 'That passkey is already set up.'
+FULL = f'An account can have {MOST} passkeys at most. Ask CPT Studio to remove the ones you have.'
+
+
+def refused(why):
+    """A Refused of the rules as the page is answered."""
+    return house_api.ApiError(409, why.message, refusal=why.why)
+
+
+def counted(request):
+    """Every ask that makes or checks a challenge counts against the doctor's own limit."""
+    house_api._limited(request, SCOPE, request.user.pk, settings.DICTATION_PASSKEY_LIMIT_PER_MEMBER,
+                       workspace_id=request.dictation_membership.workspace_id)
+
+
+def _payload(request, **kinds):
+    """The request's JSON object holding exactly ``kinds``' keys, each of one of its types; 400 otherwise."""
+    data = house_api._payload(request)
+    if set(data) != set(kinds) or any(type(data[key]) not in kind for key, kind in kinds.items()):
+        raise house_api.ApiError(400, SHAPE)
+    return data
+
+
+def _beside(user) -> str:
+    """The passkeys the account has now, as a new one's challenges are bound to them."""
+    return 'beside:' + ','.join(sorted(str(pk) for pk in rules.keys(user).values_list('pk', flat=True)))
+
+
+def _mine(user) -> JsonResponse:
+    return JsonResponse({'passkeys': [{'id': str(key.pk), 'label': key.label, 'created_at': iso(key.created_at),
+                                       'last_used_at': iso(key.last_used_at)} for key in rules.keys(user)],
+                         'asked': rules.asked(user)})
+
+
+def passkeys(request):
+    """GET and POST /api/dictation-passkeys (the module)."""
+    try:
+        if request.method == 'POST':
+            _keep(request)
+    except rules.Refused as why:
+        raise refused(why) from None
+    return _mine(request.user)
+
+
+def _keep(request):
+    counted(request)
+    data = _payload(request, credential=(dict,), label=(str,))
+    user, beside = request.user, _beside(request.user)
+    try:
+        label = factor.clean_label(data['label'].strip() or LABEL)
+    except factor.Refused:
+        raise house_api.ApiError(400, SHAPE) from None
+    with rules.worded():
+        made = factor.checked_registration(request, user, data['credential'], label, ADD, rules.party(), beside)
+    with transaction.atomic():
+        # the account first (studio.session_store's lock order), which whoever removes its passkeys locks too: under it
+        # this session still stands, and so do the passkeys this one was asked for beside
+        if not sessions.act_still_stands(request, user):
+            raise rules.Refused(sessions.SESSION_ENDED, 'session_ended')
+        if _beside(user) != beside:
+            raise rules.Refused(rules.EXPIRED, 'passkey_expired')
+        try:
+            key = factor.store_key(user, made, rules.party())
+        except factor.Refused:
+            raise rules.Refused(KNOWN, 'passkey_known') from None
+        security_events.record('passkey.added', actor=user, subject=user, request=request, key=key.pk,
+                               keys=rules.keys(user).count())
+        for membership in user.memberships.select_related('workspace').order_by('created_at', 'pk'):
+            audit.record(membership.workspace, 'dictation.passkey_added', actor=user, passkey=str(key.pk))
+
+
+def options(request):
+    """POST /api/dictation-passkeys/options (the module)."""
+    counted(request)
+    data = _payload(request, password=(str, type(None)), passkey=(dict, type(None)))
+    user, party, beside = request.user, rules.party(), _beside(request.user)
+    have = rules.keys(user).count()
+    try:
+        if have >= MOST:
+            raise rules.Refused(FULL, 'passkeys_full')
+        if not have:
+            refusal = PASSWORD if data['password'] is None else password_refusal(user, data['password'])
+            if refusal:
+                raise rules.Refused(refusal, 'password')
+        elif data['passkey'] is None:
+            return JsonResponse({'ask': 'get', 'options': factor.authentication_options(request, user, CONFIRM, party,
+                                                                                         beside)})
+        else:
+            with rules.worded():
+                factor.verify_key(request, user, data['passkey'], CONFIRM, party, beside)
+    except rules.Refused as why:
+        raise refused(why) from None
+    return JsonResponse({'ask': 'create', 'options': factor.registration_options(request, user, ADD, party, beside)})

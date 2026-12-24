@@ -113,6 +113,8 @@ NO_PHI_ROUTES = {
     'studio.console.reset_password': f'{ACT} (the new one-time password; a refusal records a practice\'s page first)',
     'studio.console.set_access': f'{ACT} (a refusal answering a practice\'s page records that read first)',
     'studio.console.unlock_sign_in': f'{ACT} (a sign-in delay cleared; B1)',
+    'studio.console.remove_passkeys': f'{ACT} (the passkeys a person signs documents with removed; a refusal answering '
+                                      'a practice\'s page records that read first)',
     'studio.console.workspaces': 'the practices with their counts: no document',
     'studio.console.create_workspace': ACT,
     # D572: a specialty added to or removed from a practice (studio.specialty.change)
@@ -147,7 +149,12 @@ NO_PHI_ROUTES = {
     'dictation.views_note.write_again': f'{ACT} (the note queued to be written again; ids and the state)',
     'dictation.views_note.by_hand': f'{ACT} (the doctor\'s confirmed words made the document; ids and the state)',
     'dictation.views_note.check_again': f'{ACT} (one more check of the note queued; ids and the state)',
+    'dictation.views_note.sign_options': 'the challenge a signature\'s passkey answers: random bytes and the ids of the '
+                                         'doctor\'s own passkeys, never the note',
     'dictation.views_note.sign': f'{ACT} (the note signed and handed to coding; ids, counts and sha256 values)',
+    'dictation.views_passkeys.passkeys': 'the doctor\'s own passkeys - the names they gave them and when each was made '
+                                         'and used - and one more kept: no document',
+    'dictation.views_passkeys.options': 'the challenge of a passkey being set up: random bytes and ids',
 }
 STUB_COMMENT = re.compile(r'# R1 stub: Lane (\d) replaces this \(([A-Z]\d+)\)\n')
 R4_STUB_COMMENT = re.compile(r'# R4 stub: lane ([A-Z]{2}) replaces this\n')

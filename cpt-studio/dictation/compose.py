@@ -29,7 +29,7 @@ from studio import customer, physician_pdf
 from studio import models as house_models
 from studio.fable.document import canonical_text
 
-from . import library
+from . import library, passkeys
 from . import models as dm
 from .agents import note as notes
 from .render import note_document, note_pdf, note_text
@@ -349,15 +349,17 @@ def print_findings(note) -> list:
             for one in problems(note)]
 
 
-def open_items(current, name, username) -> dict:
+def open_items(current, name, username, asks='') -> dict:
     """What still keeps the note from being signed, {} when nothing does: the header's fields, what cannot print, the
-    findings with no answer, a check that was not made, the name to print."""
+    findings with no answer, a check that was not made, the name to print, a passkey to set up first (``asks``, what a
+    signature asks of the doctor: passkeys.asked)."""
     items = {'fields': [one for one in FIELDS if field_problem(one, current.fields[one])],
              'problems': problems(current.note), 'findings': [one['id'] for one in current.findings
                                                               if not one['answered']],
              'check': [] if current.checked == 'done' or current.compared else [current.checked or 'none'],
              'name': [name_problem(name, username)] if name_problem(name, username) else [],
-             'empty': [] if current.note['sections'] else ['note']}
+             'empty': [] if current.note['sections'] else ['note'],
+             'passkey': [asks] if asks == passkeys.SET_UP else []}
     return {part: found for part, found in items.items() if found}
 
 
@@ -442,7 +444,8 @@ def review_payload(dictation) -> dict | None:
         user_id=dictation.author_id, workspace_id=dictation.workspace_id).first()
     row = print_name(membership)
     name = row.name if row is not None else ''
-    still = open_items(current, name, membership.user.get_username() if membership is not None else '')
+    asks = passkeys.asked(membership.user) if membership is not None else ''
+    still = open_items(current, name, membership.user.get_username() if membership is not None else '', asks)
     kind, heard = draft.answer['type'], heard_type(dictation)
     auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
     remark = _remark(current)
@@ -460,5 +463,5 @@ def review_payload(dictation) -> dict | None:
         'not_said': [remark(one) for one in current.not_said], 'changed': current.changed, 'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
                   'findings': [_finding(current, one, remark) for one in current.findings]},
-        'open': still, 'can_sign': not still,
+        'open': still, 'can_sign': not still, 'passkey': asks,
         'shown_sha256': '' if still else note_text.shown_digest(composition(current, name))}
