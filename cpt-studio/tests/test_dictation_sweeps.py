@@ -381,8 +381,8 @@ class DiscardTests(SweepCase):
 
 
 class AutoSweepTests(SweepCase):
-    """Lane B's B2, step A6 (Auto mode: the lead's D777; BUILD-PLAN 4.6). A read of an Auto dictation's note type in
-    flight (a pick_type run reserved or sending, dictation.note.pick) refuses Discard as every send in flight does - in
+    """An agent hearing an Auto dictation's document (a pick_type run reserved or sending, dictation.agents.steps)
+    refuses Discard as every send in flight does - in
     words of its own, never the speech words that are said for a transcription alone (ACC-3) - and once it has ended
     Discard takes the dictation at once. An Auto dictation stores template '' / 0 / '' until its type is read or chosen,
     which a hold anchor stores too (keep_holds): its mode and its state tell them apart, so it is never taken for one -
@@ -422,7 +422,7 @@ class AutoSweepTests(SweepCase):
                 self.assertEqual(refused.exception.message,
                                  'The note type is being chosen from what you said. You can discard it when this ends.')
                 self.assertEqual(refused.exception.reason, sweeps.PICKING)
-                for other in (sweeps.SENDING, sweeps.WRITING, sweeps.CHECKING, sweeps.CHECK_SENDING):
+                for other in (sweeps.SENDING, sweeps.WRITING):
                     self.assertNotEqual(refused.exception.message, sweeps.DISCARD_REFUSALS[other])
                 self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
                 self.assertEqual(self.files(dictation), files)
@@ -436,7 +436,6 @@ class AutoSweepTests(SweepCase):
                 self.assertFalse(self.folder(dictation).exists())
 
     def test_an_auto_dictation_is_never_taken_for_a_hold_anchor(self):
-        from dictation.note import pick
         for state in (dm.Dictation.WRITING, dm.Dictation.CHOOSING):
             with self.subTest(dictation=state):
                 dictation = self.auto(state)
@@ -452,7 +451,7 @@ class AutoSweepTests(SweepCase):
                                   anchor.template_version, anchor.typed),
                                  (None, sweeps.HELD_ANCHOR, dm.Dictation.DOCTOR, '', 0, {}))
                 self.assertTrue(jobs.standing_holds(dm.DictationRun.ANTHROPIC).filter(pk=hold.pk).exists())
-                self.assertFalse(pick._waiting(anchor), 'no read of a type ever reads an anchor')
+                self.assertFalse(anchor.jobs.exists(), 'no step is ever queued for an anchor')
 
     def test_an_auto_dictation_at_its_window_is_swept_never_skipped_as_an_anchor(self):
         due = self.auto(dm.Dictation.CHOOSING, now=NOW - 31 * DAY)

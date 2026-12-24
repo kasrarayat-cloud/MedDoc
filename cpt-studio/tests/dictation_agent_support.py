@@ -60,9 +60,9 @@ def wrong_note():
     return made
 
 
-def outcome(text, *, stop='end_turn'):
+def outcome(text, *, stop='end_turn', model=steps.OPUS):
     return fable_client.message_outcome(
-        {'id': 'msg_synthetic', 'type': 'message', 'role': 'assistant', 'model': steps.OPUS,
+        {'id': 'msg_synthetic', 'type': 'message', 'role': 'assistant', 'model': model,
          'content': [{'type': 'thinking', 'thinking': ''}, {'type': 'text', 'text': text}], 'stop_reason': stop,
          'usage': {'input_tokens': 4000, 'output_tokens': 1500}}, sent=True)
 
@@ -92,7 +92,8 @@ class Sender:
             raise given
         if isinstance(given, fable_client.Outcome):
             return given
-        return outcome(given if isinstance(given, str) else 'I read both.\n' + json.dumps(given))
+        return outcome(given if isinstance(given, str) else 'I read both.\n' + json.dumps(given),
+                       model=request.params['model'])
 
     def read_by(self, step):
         return [text for name, text in self.sent if name == step]

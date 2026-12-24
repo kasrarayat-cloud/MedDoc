@@ -18,6 +18,7 @@ from django.core.management import call_command
 from django.test import RequestFactory, override_settings
 from django.utils import timezone
 
+from dictation import library
 from dictation import models as dm
 from dictation import views
 from studio import api as house_api
@@ -30,7 +31,7 @@ from tests.test_frontend import PLAIN_STATIC
 
 
 def auto_body(**changes) -> dict:
-    """An Auto start as the page sends it (lane B's B2, BUILD-PLAN 4.1): auto true and no template id or version."""
+    """An Automatic start as the page sends it: auto true and no template id or version."""
     body = {'client_key': str(uuid.uuid4()), 'auto': True, 'typed': typed(), 'synthetic_attestation': True}
     body.update(changes)
     return body
@@ -91,8 +92,9 @@ class StartTests(DictationCase):
             ('no version', start_body(template_version=None), 400, 'template_required'),
             ('version as text', start_body(template_version='1'), 400, 'template_required'),
             ('version as a boolean', start_body(template_version=True), 400, 'template_required'),
-            ('a template not enabled', start_body(template_id='gi.flexsig'), 400, 'template_unavailable'),
-            ('a version not enabled', start_body(template_version=2), 400, 'template_unavailable'),
+            ('a type the library does not hold', start_body(template_id='gi.colonoscopy'), 400, 'template_unavailable'),
+            ('the hearing agent\'s other', start_body(template_id='other'), 400, 'template_unavailable'),
+            ('another version', start_body(template_version=2), 400, 'template_unavailable'),
             ('no client key', start_body(client_key=None), 400, 'client_key_required'),
             ('a client key not a UUID', start_body(client_key='key-1'), 400, 'client_key_required'),
             ('typed not an object', start_body(typed=['ZZPATIENTZZ']), 400, 'typed_unreadable'),
@@ -124,14 +126,14 @@ class StartTests(DictationCase):
         self.assertEqual((response.status_code, response.json()['error']), (400, 'Send the request as JSON.'))
         self.assertNothingWritten(before)
 
-    def test_a_template_record_that_does_not_name_its_sha256_is_never_started(self):
-        before = self.counts()
-        with mock.patch('dictation.library.enabled_templates', lambda category: [{'id': 'gi.colonoscopy', 'version': 1}]):
-            self.assertRefusedWith(self.post_json('/api/dictations', start_body()), 400, 'template_unavailable')
-        with mock.patch('dictation.library.enabled_templates',
-                        lambda category: [{'id': 'gi.colonoscopy', 'version': 1, 'sha256': 'not-a-sha'}]):
-            self.assertRefusedWith(self.post_json('/api/dictations', start_body()), 400, 'template_unavailable')
-        self.assertNothingWritten(before)
+    def test_any_document_of_the_library_whatever_the_practices_specialty(self):
+        for type_id in ('anesthesia.general_anesthesia_record', 'general.letter', 'schedules.tapering_schedule'):
+            with self.subTest(type=type_id):
+                response = self.post_json('/api/dictations', start_body(template_id=type_id))
+                self.assertEqual(response.status_code, 201, response.content)
+                made = dm.Dictation.objects.get(pk=response.json()['id'])
+                self.assertEqual((made.template_id, made.template_version, made.template_sha256),
+                                 (type_id, 1, library.find(type_id).sha256))
 
     def test_the_name_to_print_unset_blank_the_username_or_failing_refuses_the_start(self):
         """V1-D-3 and A-7: the start reads the name in force (the membership's latest PrintName row) and applies every
@@ -175,14 +177,10 @@ class StartTests(DictationCase):
 
 
 class AutoStartTests(DictationCase):
-    """Lane B's B2, step A4 (Auto mode: the lead's D777; BUILD-PLAN 4.1, 5.2). An Auto start names no note type: the page
-    sends auto true and no template, and the server stores template '' / 0 / '' and choose_mode auto, audited
-    dictation.started with auto. A repeat of the page's start answers it, before and after its type is picked; every
-    refusal of today's start but the template's holds for it; a start by hand keeps every refusal it had (StartTests,
-    unchanged) and is never answered by an Auto dictation of the same key. Each test names the bad shape it fails on: an
-    Auto start refused or stored as a doctor's choice; one that also names a type accepted; a refusal of an Auto start
-    that writes a row; a repeat compared by a type the pick stored since; a start by hand answered with an Auto
-    dictation. Fails first on cf5e8154f (X1, before A4): an Auto start is refused 'template_required'."""
+    """An Automatic start names no type: the page sends auto true and no template, and the server stores template
+    '' / 0 / '' and choose_mode auto, audited dictation.started with auto. A repeat of the page's start answers it, before
+    and after its type is heard; every refusal of the start but the type's holds for it; a start by hand is never
+    answered by an Automatic dictation of the same key."""
 
     def counts(self):
         return {'dictations': dm.Dictation.objects.count()}
@@ -272,12 +270,12 @@ class AutoStartTests(DictationCase):
             self.assertRefusedWith(self.post_json('/api/dictations', auto_body()), 503, 'zone_unavailable')
         self.assertNothingWritten(before)
 
-    def test_a_repeat_answers_the_auto_dictation_before_and_after_its_type_is_picked(self):
+    def test_a_repeat_answers_the_auto_dictation_before_and_after_its_type_is_heard(self):
         body = auto_body()
         made = self.post_json('/api/dictations', body).json()
         again = self.post_json('/api/dictations', body)
         self.assertEqual((again.status_code, again.json()), (200, made))
-        # its type stored since (the two reads agreed, dictation.note.pick): the page's repeat is still that start
+        # its type stored since: the page's repeat is still that start
         dm.Dictation.objects.filter(pk=made['id']).update(template_id=COLONOSCOPY['id'], template_version=1,
                                                           template_sha256=COLONOSCOPY['sha256'],
                                                           state=dm.Dictation.WRITING)

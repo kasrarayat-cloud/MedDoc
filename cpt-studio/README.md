@@ -30,9 +30,9 @@ The coding model's decision is final apart from the human: no code holds, drops,
   constant.
 - Show CPT descriptors: no CPT edition is licensed, so the page shows the code, units, modifiers and the coding review's
   reason.
-- Resend a paid request automatically, with one exception: Dictation's note stage writes an EMPTY note answer again
-  once, by itself, never a second time, inside the dictation's limit `DICTATION_CEILING_USD` (D700;
-  `dictation/note/stage.py`; ARCHITECTURE.md section 2, rule 2). An outcome that may have reached the vendor is
+- Resend a paid request automatically, with one exception: a step of Dictation's note whose answer could not be read, or
+  whose vendor was busy, is asked once more, never a third time, inside the dictation's limit `DICTATION_CEILING_USD`
+  (`dictation/agents/steps.py`; ARCHITECTURE.md section 2, rule 2). An outcome that may have reached the vendor is
   recorded unknown, and its round is not resumed or retried, by anyone, until an operator has reconciled it.
 - Spend past a document's limit: before each send, what the revision has already cost plus the send's worst case -
   every attempt it may make, from the API's own count of its input tokens - must fit

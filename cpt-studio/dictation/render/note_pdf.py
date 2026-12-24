@@ -1,51 +1,37 @@
-"""The PDF of a signed note, note-pdf@3 (lane R; SPEC 3.8, DS-25 as revision 5 shrinks it; V1-D-3, V1-D-19, V1-D-26;
-lane B's table sections, BUILD-PLAN 3.8 and T5; release 4.5's bold value marks and side emphasis, the lead's D958).
+"""The PDF of a signed note, note-pdf@4.
 
 render(document) gives the PDF's bytes, drawn from the note document alone (note_document.verified first: with the print
 zone unavailable no bytes are returned). ReportLab, pinned (requirements.txt), on the physician PDF's own fonts and
 helpers, imported and never edited: register_fonts, markup (which escapes every string for paragraph markup and draws
-what the body font lacks in the fallback font), and the font names. Every printed string passed N11's printable rule in
+what the body font lacks in the fallback font), and the font names. Every printed string passed the printable rule in
 note_document, so markup's filters change nothing in it and the PDF prints exactly the signed words.
 
-- US Letter, 0.75-inch margins, one column, no fills, no image (no logo: V1-D-3), black text (a note is filed and
-  faxed).
-- Page 1: the letterhead (Workspace.name), the title, the identity lines (patient, date of birth: V1-D-19's, with every
-  [Edit] applied), the header lines, then the body: each section's heading in capitals, its items (a numbered section's
-  numbers drawn as text), each paragraph as written; the signature line last.
-- A table section holding a row (version 2) is one ReportLab Table (_table): its heading, drawn as every heading is,
-  across the table's first row; the column titles as its header row in the semibold face, drawn again at the top of
-  each later page the table runs on (the heading is not); each row's cells in column order, each exactly the cell's
-  words as one wrapped paragraph of the body's size (a word too wide for its column printed smaller, never split:
-  LOSS-3 of B1's refutation, word_sizes), an empty cell drawn empty; thin rules (TABLE_RULE) above and
-  below the header row, between the rows and the columns and below the last row on each page, no fill; its columns by
-  note_document.column_widths, the table exactly as wide as the column of text - then its items. A heading is kept with
-  what follows it (keepWithNext), which would carry a whole table that does not fit the rest of a page on to the next;
-  inside the table the heading is kept with the column titles and the first row alone, and the rows that fit stay. A
-  section holding no row prints its heading and items as any section. How a table splits across pages was measured on
-  ReportLab 4.5.1 (the build log's S3): a row taller than its frame raises LayoutError unless the table splits within
-  the row, and ReportLab's own splitInRow then draws the header row again under rows already on the page; so _Table
-  moves a row that fits a page whole to the next page and splits within a row only one that cannot fit a page, which
-  then prints across pages, every word in its order - a row too tall for a page never stops a Sign. A note without a
-  table prints exactly as version 1 printed it.
-- Version 3 (the lead's D958; note_document's STRONG): a cell's bold run - note_document.cell_pieces, the one split -
-  is drawn in the semibold face (house.BODY_SEMI) by an explicit face around its words, so a run the fallback font
-  draws still nests inside it; the joining words keep the body's face and size. Its words are measured in the face
-  they print in (word_sizes and too_wide take the run), so a bold word too wide for its column prints smaller exactly
-  as a regular one does, and lane N prints a cell plain where its bold words would fit at no size. A row whose first
-  cell has a bold run (note_document.rule_above: a leg said on its own that opens it) has a heavier rule above it
-  (SIDE_RULE), drawn on its own row line, so it falls where the row starts on any page. A note with no bold run prints
-  exactly as version 2 printed it, byte for byte.
+- US Letter, 0.75-inch margins, one column, no fills, no image, black text (a note is filed and faxed).
+- Page 1: the letterhead (Workspace.name), the title, the identity lines (patient, date of birth), the header lines, then
+  the body: each section's heading in capitals, its table, its paragraphs (their numbers drawn as text); the signature
+  line last.
+- A table is one ReportLab Table (_table): its heading, drawn as every heading is, across the table's first row; the
+  column titles as its header row in the semibold face, drawn again at the top of each later page the table runs on (the
+  heading is not); each row's cells in column order, each exactly the cell's words as one wrapped paragraph of the body's
+  size; a word too wide for its column printed smaller, never split (_fitted); an empty cell drawn empty; thin rules
+  (TABLE_RULE) above and below the header row, between the rows and the columns and below the last row on each page, no
+  fill; its columns by note_document.column_widths, the table exactly as wide as the column of text. A heading is kept
+  with what follows it (keepWithNext), which would carry a whole table that does not fit the rest of a page on to the
+  next; inside the table the heading is kept with the column titles and the first row alone, and the rows that fit stay.
+  How a table splits across pages was measured on ReportLab 4.5.1: a row taller than its frame raises LayoutError unless
+  the table splits within the row, and ReportLab's own splitInRow then draws the header row again under rows already on
+  the page; so _Table moves a row that fits a page whole to the next page and splits within a row only one that cannot fit
+  a page, which then prints across pages, every word in its order - a row too tall for a page never stops a Sign.
 - From page 2, a running header: the identity lines, then the title and the date of service. It is wrapped, never
   shortened: a long name prints whole.
 - The footer of every page: the note's reference, its version and the print zone's date of the signing; "Synthetic data
   - Not for clinical use" while the practice is synthetic-only; the mark "QuillMD Dictation Studio"; "Page n of N".
 - Deterministic: ReportLab's invariant mode, and the PDF's own date is the signing moment in the print zone with its
   offset ("D:20270114213000-08'00'"), never the clock and never UTC; its /ID is seeded by that moment too, never by
-  SOURCE_DATE_EPOCH. Metadata: title "Clinical note", author, creator
-  and producer "QuillMD Dictation Studio", no patient data.
+  SOURCE_DATE_EPOCH. Metadata: title "Clinical note", author, creator and producer "QuillMD Dictation Studio", no patient
+  data.
 - At most 30 pages: the first of two passes counts them, and a note of 31 or more is refused (TooManyPages) before any
-  byte is returned, so nothing is stored - the counting pass stops at page 31. There is no preview mode; over_cap is
-  the counting pass alone, which lane N reads before Sign for a table note (LOSS-2 of B1's refutation).
+  byte is returned, so nothing is stored - the counting pass stops at page 31. There is no preview mode.
 """
 from __future__ import annotations
 
@@ -65,7 +51,7 @@ from studio import physician_pdf as house
 from .. import printzone
 from . import note_document
 
-VERSION = 'note-pdf@3'
+VERSION = 'note-pdf@4'
 MAX_PAGES = 30
 PAGE_WIDTH, PAGE_HEIGHT = letter  # 612 x 792 points
 MARGIN = 54  # 0.75 inch
@@ -76,20 +62,18 @@ RUNNING_GAP = 12  # between the running header's rule and the body on pages 2 on
 NUMBER_INDENT = 26  # a numbered item's text, right of its number
 INK = colors.black
 METADATA_TITLE = 'Clinical note'
-# A table (BUILD-PLAN 3.8): its rules as thin as the column's other rules (points); a cell's text CELL_SIDE points from
+# A table: its rules as thin as the column's other rules (points); a cell's text CELL_SIDE points from
 # its sides, CELL_TOP from the rule above it and CELL_BOTTOM from the rule below; its heading's row as far from what is
 # above and below it as a heading paragraph is (the heading style's spaceBefore and spaceAfter)
 TABLE_RULE = 0.6
-# version 3 (D958): the heavier rule above a row whose first cell opens with a bold run (note_document.rule_above)
-SIDE_RULE = 1.5
 CELL_SIDE = 4
 CELL_TOP = 2
 CELL_BOTTOM = 3
 HEADING_BEFORE = 11
 HEADING_AFTER = 2
-# LOSS-3 of B1's refutation: a word wider than its cell's column prints smaller - the largest half point down to
-# MIN_CELL_SIZE at which it fits - and is never split across lines (so never across a page, and a word holding a digit
-# never at all); a word that fits at no size down to MIN_CELL_SIZE is lane N's must-act item before Sign (too_wide)
+# A word wider than its column prints smaller - the largest half point down to MIN_CELL_SIZE at which it fits - and is
+# never split across lines, so a number is never read as two; a cell's word that fits at no size is the doctor's to
+# shorten before Sign (too_wide, dictation.compose.problems)
 CELL_SIZE = 10
 MIN_CELL_SIZE = 6
 SIZE_STEP = 0.5
@@ -135,10 +119,9 @@ def _styles() -> dict:
         # the hanging indent holds a number up to "999." (21.2 points in the body font) clear of its text
         'item': _style('item', house.BODY, 10, 14, spaceAfter=2, leftIndent=NUMBER_INDENT, bulletIndent=0,
                        bulletFontName=house.BODY, bulletFontSize=10),
-        'more': _style('more', house.BODY, 10, 14, spaceAfter=2, leftIndent=NUMBER_INDENT),
         'signature': _style('signature', house.BODY, 10, 14, spaceBefore=16),
         'running': _style('running', house.BODY, 8, 10.5),
-        # a table's heading, its column titles and its cells (version 2): the heading's face and size, its spacing the
+        # a table's heading, its column titles and its cells: the heading's face and size, its spacing the
         # padding of its row; the body's size, no space between paragraphs in a cell
         'table_heading': _style('table_heading', house.BODY_SEMI, 10, 13),
         'column': _style('column', house.BODY_SEMI, 10, 14),
@@ -166,8 +149,7 @@ class _Pages:
 
     def __call__(self, canv, doc):
         if self.total is None and canv.getPageNumber() > MAX_PAGES:
-            # the counting pass stops at the page past the cap (LOSS-2 of B1's refutation: lane N counts a table note's
-            # pages before Sign, so a note far past the cap costs a cap's worth of layout, never its whole length)
+            # the counting pass stops at the page past the cap: a note far past it costs a cap's worth of layout
             raise TooManyPages()
         house.register_fonts()
         document = self.document
@@ -252,86 +234,54 @@ def cell_width(columns: int, index: int) -> float:
     return note_document.column_widths(int(CONTENT_WIDTH), columns)[index] - 2 * CELL_SIDE
 
 
-def _word_width(word: str, size: float, font: str = house.BODY) -> float:
-    return Paragraph(house.markup(word, font), _style('measure', font, size, size)).minWidth()
+def _word_width(text: str, size: float, font: str) -> float:
+    """The width of the widest word of ``text`` in ``font`` at ``size``."""
+    return Paragraph(house.markup(text, font), _style('measure', font, size, size)).minWidth()
 
 
-def _faces(text: str, strong) -> list:
-    """Each word of a cell's ``text`` (note_document.cell_words) with the face it prints in: the body's, and the
-    semibold face for the words of its bold run ``strong`` (None: none) - version 3, D958."""
-    return [(word, house.BODY_SEMI if strong is not None and strong[0] <= at <= strong[1] else house.BODY)
-            for at, word in enumerate(note_document.cell_words(text))]
+def too_wide(text: str, columns: int, index: int) -> str:
+    """The first word of a cell's ``text`` that fits its column (the ``index``-th of ``columns``) at no size down to
+    MIN_CELL_SIZE, or '': the doctor shortens it before Sign, so render never meets one."""
+    width = cell_width(columns, index)
+    return next((word for word in text.split(' ') if _word_width(word, MIN_CELL_SIZE, house.BODY) > width), '')
 
 
-def word_sizes(text: str, width: float, strong=None):
-    """LOSS-3: [(word, size)], each word of a cell's ``text`` (its words joined by one space: BP-4, or as he typed it)
-    with the size it prints at in a column ``width`` points wide - CELL_SIZE when it fits, else the largest half point
-    down to MIN_CELL_SIZE at which it fits - or None when a word fits at no size down to MIN_CELL_SIZE (lane N's
-    must-act item before Sign). A cell whose words all fit is measured once and printed exactly as before. With
-    ``strong`` (version 3, D958: the cell's bold run (i, j)) each word is measured in the face it prints in - its run's
-    in the semibold face - so a bold word is never measured narrower than it prints."""
-    if strong is None:
-        words = text.split(' ')
-        if _word_width(text, CELL_SIZE) <= width:  # the widest word of the cell fits: nothing changes
-            return [(word, CELL_SIZE) for word in words]
-        faced = [(word, house.BODY) for word in words]
-    else:
-        faced = _faces(text, strong)
-        if all(_word_width(word, CELL_SIZE, font) <= width for word, font in faced):
-            return [(word, CELL_SIZE) for word, _ in faced]
-    sized = []
-    for word, font in faced:
+def _fitted(text: str, width: float, style) -> Paragraph | None:
+    """``text`` in ``style`` in a column ``width`` points wide: whole when its words fit; else each word too wide for it
+    at the largest half point at which it fits, none split. None when a word fits at no size."""
+    if _word_width(text, CELL_SIZE, style.fontName) <= width:
+        return _p(text, style)
+    words = []
+    for word in text.split(' '):
         size = CELL_SIZE
-        while _word_width(word, size, font) > width:
+        while _word_width(word, size, style.fontName) > width:
             size -= SIZE_STEP
             if size < MIN_CELL_SIZE:
                 return None
-        sized.append((word, size))
-    return sized
+        marked = house.markup(word, style.fontName)
+        words.append(marked if size == CELL_SIZE else f'<font size="{size:g}">{marked}</font>')
+    return Paragraph(' '.join(words), style)
 
 
-def too_wide(text: str, columns: int, index: int, strong=None) -> str:
-    """The first word of a cell's ``text`` that fits its column (the ``index``-th of ``columns``) at no size down to
-    MIN_CELL_SIZE, or '' - lane N's must-act item before Sign (LOSS-3), so render never meets one. With ``strong``
-    (version 3: its bold run) each word measured in the face it prints in."""
-    width = cell_width(columns, index)
-    if word_sizes(text, width, strong) is not None:
-        return ''
-    return next(word for word, font in _faces(text, strong) if _word_width(word, MIN_CELL_SIZE, font) > width)
-
-
-def _cell(text: str, width: float, styles, strong=None):
-    """A cell's paragraph: exactly as before when its words fit; else each word too wide printed at its size
-    (word_sizes), none split. A word that fits at no size is refused (lane N's too_wide item stands before Sign).
-    Version 3 (D958): a cell with a bold run ``strong`` draws its pieces (note_document.cell_pieces) word by word, the
-    run's words in the semibold face by an explicit face around each (so a fallback run nests inside it) and every word
-    at its size; the joining words in the body's face. A cell with no run is drawn exactly as version 2 drew it."""
-    sizes = word_sizes(text, width, strong)
-    if sizes is None:
+def _cell(text: str, width: float, styles) -> Paragraph:
+    made = _fitted(text, width, styles['cell'])
+    if made is None:
         raise note_document.NotPrintable('a word too wide for its column')
-    if strong is None:
-        if all(size == CELL_SIZE for _, size in sizes):
-            return _p(text, styles['cell'])
-        return Paragraph(' '.join(house.markup(word, house.BODY) if size == CELL_SIZE
-                                  else f'<font size="{size:g}">{house.markup(word, house.BODY)}</font>'
-                                  for word, size in sizes), styles['cell'])
-    drawn = []
-    for (word, size), (_, font) in zip(sizes, _faces(text, strong)):
-        attributes = (f' face="{font}"' if font != house.BODY else '') + (f' size="{size:g}"' if size != CELL_SIZE
-                                                                          else '')
-        marked = house.markup(word, font)
-        drawn.append(f'<font{attributes}>{marked}</font>' if attributes else marked)
-    return Paragraph(' '.join(drawn), styles['cell'])
+    return made
+
+
+def _column_title(text: str, width: float, styles) -> Paragraph:
+    """A column title is never refused: one whose word fits at no size breaks."""
+    return _fitted(text, width, styles['column']) or _p(text, styles['column'])
 
 
 def _table(section, styles) -> Table:
-    """A table section's table (the module): its heading's row, the column titles' row, then each Row's cells (version
-    3: each with its bold run, and a heavier rule above each row note_document.rule_above names)."""
+    """A section's table (the module): its heading's row, the column titles' row, then each row's cells."""
     width = len(section.columns)
-    heading = [_p(section.heading, styles['table_heading'])] + [[] for _ in range(width - 1)]
-    head = [_p(title, styles['column']) for title in section.columns]
-    rows = [[_cell(text, cell_width(width, at), styles, row.strong[at] if row.strong else None) if text else []
-             for at, text in enumerate(row.cells)] for row in section.rows]
+    heading = [_p(section.heading, styles['table_heading']) if section.heading else []] + [[] for _ in range(width - 1)]
+    head = [_column_title(title, cell_width(width, at), styles) for at, title in enumerate(section.columns)]
+    rows = [[_cell(text, cell_width(width, at), styles) if text else [] for at, text in enumerate(row)]
+            for row in section.rows]
     # repeatRows (1,): the column titles' row alone is drawn again on each page; ReportLab splits the table neither
     # before nor in it, so the heading stays with the column titles and the first row
     table = _Table([heading, head] + rows, colWidths=note_document.column_widths(int(CONTENT_WIDTH), width),
@@ -358,11 +308,6 @@ def _table(section, styles) -> Table:
         # itself (INNERGRID across the split, its _splitLineCmds) but not a split within a row, and it carries only
         # these 'inrow' rows' commands into every later part of the table ('splitlast' reaches the first part alone)
         ('LINEBELOW', (0, 'inrowsplitstart'), (-1, 'inrowsplitstart'), TABLE_RULE, INK),
-    ] + [
-        # version 3 (D958): the heavier rule above a row a leg said on its own opens (note_document.rule_above) - the
-        # table's row k + 2, after its heading's row and the column titles' row
-        ('LINEABOVE', (0, number + 2), (-1, number + 2), SIDE_RULE, INK)
-        for number, row in enumerate(section.rows) if note_document.rule_above(row)
     ]))
     return table
 
@@ -376,18 +321,13 @@ def _story(document, styles) -> list:
     story += [_p(line.printed, styles['line']) for line in document.header]
     story += [Spacer(1, 6), _Rule(space_before=2, space_after=4)]
     for section in document.sections:
-        if isinstance(section, note_document.TableSection) and section.rows:
+        if section.rows:
             story.append(_table(section, styles))  # its heading in its first row (the module)
         else:
-            story.append(_p(section.heading, styles['heading']))
-        for item in section.items:
-            for index, paragraph in enumerate(item.paragraphs):
-                if not item.number:
-                    story.append(_p(paragraph.text, styles['body']))
-                elif index == 0:
-                    story.append(_p(paragraph.text, styles['item'], bulletText=item.number))
-                else:
-                    story.append(_p(paragraph.text, styles['more']))
+            story.append(_p(section.heading, styles['heading']) if section.heading else Spacer(1, HEADING_BEFORE))
+        for number, text in enumerate(section.items, 1):
+            story.append(_p(text, styles['item'], bulletText=f'{number}.') if section.numbered
+                         else _p(text, styles['body']))
     story.append(_p(document.signature_line, styles['signature']))
     return story
 
@@ -410,17 +350,6 @@ def _build(document, total) -> tuple:
                           PageTemplate(id='later', frames=[later], onPage=_Pages(document, styles, total, True))])
     doc.build(_story(document, styles), canvasmaker=_canvas_maker(_pdf_date(document.signed_at)))
     return buffer.getvalue(), doc.page
-
-
-def over_cap(document) -> bool:
-    """Whether ``document`` would print on more than MAX_PAGES pages: render's own counting pass, stopped at the page
-    past the cap; no bytes are made. Lane N reads it before Sign (LOSS-2 of B1's refutation: a table note too long to
-    print is a must-act item, never a refusal at Sign)."""
-    try:
-        _build(note_document.verified(document), None)
-    except TooManyPages:
-        return True
-    return False
 
 
 def render(document) -> bytes:

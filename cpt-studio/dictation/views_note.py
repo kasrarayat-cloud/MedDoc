@@ -227,17 +227,15 @@ def write_again(request, dictation_id):
 
 # --- Sign -----------------------------------------------------------------------------------------------------------------
 
-def _signed_text_problem(text, lines, document, name) -> str:
-    """'' when the coding text is exactly what the page showed less its identity lines, then the one signature line
+def _signed_text_problem(text, body, document, name) -> str:
+    """'' when the coding text is exactly what the page showed under its identity lines, then the one signature line
     naming the signer, canonical and storable; else a fixed code. The renderer makes it so; this reads it back."""
     if not isinstance(text, str) or not text or canonical_text(text) != text or UNSTORABLE.search(text):
         return 'text'
     signed = document.signature_line
     if not signed or '\n' in signed or name not in signed:
         return 'signature_line'
-    if text != '\n'.join([line.text for line in lines if line.kind != note_text.IDENTITY] + [signed]):
-        return 'not_shown_text'
-    return ''
+    return '' if text == '\n'.join([*body, signed]) else 'not_shown_text'
 
 
 def _answer(dictation, signature) -> dict:
@@ -318,9 +316,8 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     composed = compose.composition(current, print_name.name)
     if note_text.shown_digest(composed) != shown:
         raise _refused(CHANGED, 'changed')
-    lines = note_text.shown_lines(composed)
-    identity = {line.text for line in lines if line.kind == note_text.IDENTITY}
-    if any(line.text in identity for line in lines if line.kind != note_text.IDENTITY):
+    identity, body = note_text.shown(composed)
+    if set(identity).intersection(body):
         raise _refused(IDENTITY_LINE, 'identity')
     signed_at = timezone.now()
     try:
@@ -338,7 +335,7 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
         raise _refused(TOO_LONG, 'too_long') from None
     if len(text) > settings.MAX_PASTE_CHARS:
         raise _refused(TOO_LONG, 'too_long')
-    problem = _signed_text_problem(text, lines, document, print_name.name)
+    problem = _signed_text_problem(text, body, document, print_name.name)
     if problem:
         raise _SignFailed(problem)
     files = []

@@ -28,10 +28,10 @@ NO_OWNER = 'dictation.coding_no_owner'
 NOTHING = {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0}
 
 
-def waiting(membership, *, hours=3):
+def waiting(membership, *, hours=3, **more):
     """A note ``membership``'s doctor signed ``hours`` ago whose coding waits (no document yet)."""
     signed_at = timezone.now() - timedelta(hours=hours)
-    return ds.dictation(membership, state=dm.Dictation.SIGNED, now=signed_at, signed_at=signed_at)
+    return ds.dictation(membership, state=dm.Dictation.SIGNED, now=signed_at, signed_at=signed_at, **more)
 
 
 def made(membership, *, days_ago):
@@ -157,12 +157,10 @@ class DepartedDoctorTests(TestCase):
         closed_note = waiting(closed_member)
         house.Membership.objects.filter(pk=closed_member.pk).update(active=False)
         # a departed doctor's letter is never coded (D562): no hand-off under the owner, and none waits for want of one
-        letter = ds.dictation(self.member, state=dm.Dictation.SIGNED, template_id='general.letter',
-                              signed_at=timezone.now() - timedelta(hours=2))
+        letter = waiting(self.member, template_id='general.letter')
         ownerless = ds.practice()
         _ownerless_doctor, ownerless_member = ds.reviewer(ownerless)
-        ownerless_letter = ds.dictation(ownerless_member, state=dm.Dictation.SIGNED, template_id='general.letter',
-                                        signed_at=timezone.now() - timedelta(hours=2))
+        ownerless_letter = waiting(ownerless_member, template_id='general.letter')
         house.Membership.objects.filter(pk__in=(self.member.pk, ownerless_member.pk)).update(active=False)
         for _tick in range(2):
             self.assertEqual(handoff.hand_off_waiting(timezone.now()), NOTHING)

@@ -2,8 +2,8 @@
 
 A note is {'title', 'sections': [{'id': 'T1', 'title', 'as', 'columns', 'rows', 'lines'}]}. A row is {'id': 'N4',
 'cells', 'from', 'by'}, a line {'id': 'N5', 'text', 'from', 'by', 'para'}: `from` names the dictation's lines it was
-written from, `by` is 'agent' or 'doctor', `para` begins a new paragraph. A table's rows print before its lines. Ids are
-given here, in print order.
+written from, `by` is 'agent' or 'doctor', `para` begins a new paragraph. A table's rows print before its lines. A
+section's title may be '' (a letter's): no heading prints. Ids are given here, in print order.
 
 Checks of shape only: an answer whose shape cannot be read is Unreadable and is asked for once more. White space is made
 single spaces, and nothing else in an agent's words is ever changed. The doctor's edits are append-only acts
@@ -84,8 +84,7 @@ def read_note(value, said) -> dict:
     for raw in _list(value.get('sections'), 'the sections'):
         raw = _object(raw, 'a section')
         form = raw.get('as') if raw.get('as') in FORMS else 'text'
-        section = {'id': f'T{len(sections) + 1}', 'title': words(raw.get('title', ''), HEADING_CHARS, 'a heading',
-                                                                  needed=True),
+        section = {'id': f'T{len(sections) + 1}', 'title': words(raw.get('title', ''), HEADING_CHARS, 'a heading'),
                    'as': form, 'columns': [], 'rows': [], 'lines': []}
         if form == 'table':
             section['columns'] = [words(item, COLUMN_CHARS, 'a column', needed=True)
@@ -156,8 +155,9 @@ def read_findings(value, note, said) -> list:
         raw = _object(raw, 'a finding')
         if raw.get('kind') not in FINDING_KINDS:
             raise Unreadable('a finding is of no known kind')
-        line = raw.get('line') if raw.get('line') in where else ''
-        section = where[line][0] if line else held.get(raw.get('section'))
+        line, section = (one if isinstance(one, str) else '' for one in (raw.get('line'), raw.get('section')))
+        line = line if line in where else ''
+        section = where[line][0] if line else held.get(section)
         found.append({'id': f'F{len(found) + 1}', 'kind': raw['kind'], 'line': line,
                       'section': section['id'] if section else '', 'said': _sources(raw.get('said'), said)[0],
                       'note': words(raw.get('note', ''), FINDING_CHARS, 'a finding', needed=True),
@@ -264,7 +264,9 @@ def edited(note, op, number) -> dict:
         content = _content(section, group, op)
         if not content or len(lines(note)) >= MAX_LINES:
             raise Refused('text')
-        item = {'id': f'D{number}', **content, 'from': op.get('from', []), 'by': DOCTOR, **({'para': False} if group == 'lines' else {})}
+        item = {'id': f'D{number}', **content, 'from': op.get('from', []), 'by': DOCTOR}
+        if group == 'lines':
+            item['para'] = False
         after = [index for index, one in enumerate(section[group]) if one['id'] == op.get('after')]
         section[group].insert(after[0] + 1 if after else len(section[group]), item)
     else:

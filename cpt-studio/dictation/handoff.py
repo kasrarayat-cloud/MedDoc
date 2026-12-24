@@ -13,7 +13,7 @@ the same text makes it:
    later lines are indented by spaces), at most MAX_PASTE_CHARS, and equal to the signature's text with its sha256 (N13
    starts here).
 3. The parties are the signing ones: the signature is the dictation's; the signer is the dictating doctor (DS-D-21), the
-   membership his, active, in the dictation's practice, and one that may dictate (a person, never the review agent:
+   membership theirs, active, in the dictation's practice, and one that may dictate (a person, never the review agent:
    dictation.access.may_dictate, D-DB-7).
 4. service_date and insurance are the ones lane N passes from N12's composition, with every [Edit] applied (V1-D-19),
    never the typed form as started: a date (or "YYYY-MM-DD", read as the API reads an upload's) or '' for none, and one
@@ -45,15 +45,15 @@ lane N composed them (coding_context); intake writes its billable row as for any
 
 A LETTER AND A SCHEDULE ARE NEVER CODED (D562, D1304), ON EVERY PATH TO THE HAND-OFF. Whether a note is coded is what its
 signed draft says it was written as (its answer's `type`: signed_type), stored when it was written and never changed, so
-the page, the sign view, the waiting pass and the departed doctor's pass read one fact. hand_off itself refuses a note that is not
-coded (HandOffRefused 'not_coded', writing nothing), and a draft that does not say is not coded: no note is handed off
-on a guess. The waiting pass selects by the same fact in SQL (_coded_signed).
+the page, the sign view, the waiting pass and the departed doctor's pass read one fact. hand_off itself refuses a note
+that is not coded (HandOffRefused 'not_coded', writing nothing), and a draft that does not say is not coded: no note is
+handed off on a guess. The waiting pass selects by the same fact in SQL (_coded_signed).
 
 A DEPARTED DOCTOR'S NOTE IS STILL CODED (the lead's ruling, D584; laneINT2/MERGE-TEMPLATES.md). A signed note whose coding
-waits and whose doctor is no longer an active member of its practice who may dictate (access.may_dictate: he left, his
-membership or his account was turned off, or he is a viewer now) is handed off under the practice's longest-standing
+waits and whose doctor is no longer an active member of its practice who may dictate (access.may_dictate: they left, the
+membership or the account was turned off, or they are a viewer now) is handed off under the practice's longest-standing
 active owner as the requester (longest_standing_owner: an owner membership that may dictate - active, a person's active
-account - the earliest made, by created_at and then id), the original signer recorded beside it: the signature stays his
+account - the earliest made, by created_at and then id), the original signer recorded beside it: the signature stays theirs
 (its signed_by, the signature line in the text), and the dictation.handed_off row names both by id (requester, signer:
 ids, which the console keeps for the operator's record and never shows beside an event, studio.console.DETAIL_KEYS).
 It is charged like any upload, under the same billing rules: intake bills the practice, and while its uploads are paused
@@ -154,7 +154,7 @@ def _departed_parties(dictation, signature, membership, user):
     if user is None or dictation.author_id is None or signature.signed_by_id != dictation.author_id:
         raise HandOffRefused('not_the_dictating_doctor')
     if access.may_dictate(own_membership(dictation)):
-        raise HandOffRefused('doctor_may_dictate')  # he has not departed: the hand-off is his own
+        raise HandOffRefused('doctor_may_dictate')  # the doctor has not departed: the hand-off is theirs
     owner = longest_standing_owner(dictation.workspace_id)
     if owner is None or membership is None or membership.pk != owner.pk or membership.user_id != user.pk:
         raise HandOffRefused('not_the_owner')
@@ -176,7 +176,7 @@ def longest_standing_owner(workspace_id):
 
 
 def requester(dictation) -> tuple:
-    """(membership, departed): whom a waiting note's hand-off is made under - its doctor's own membership while he may
+    """(membership, departed): whom a waiting note's hand-off is made under - its doctor's own membership while they may
     dictate (departed False); else, D584, the practice's longest-standing active owner (departed True), None when the
     practice has no active owner."""
     own = own_membership(dictation)
@@ -289,7 +289,7 @@ def coding_context(dictation, signature) -> tuple:
 
 
 def _able_doctor():
-    """The dictating doctor's membership while he may dictate: access.may_dictate's rule, the one requester() and _parties
+    """The dictating doctor's membership while they may dictate: access.may_dictate's rule, the one requester() and _parties
     read, in SQL (tests/test_dictation_repair.py holds the two readers to each other)."""
     return studio_models.Membership.objects.filter(
         user_id=OuterRef('author_id'), workspace_id=OuterRef('workspace_id'), active=True,
@@ -307,7 +307,7 @@ def _able_owner():
 
 def waiting_notes():
     """The signed notes whose coding waits (no DictationLink) and can be handed off now but for billing: the practice
-    open, the note one that is coded (_coded_signed), and a requester - the dictating doctor while he may dictate, else
+    open, the note one that is coded (_coded_signed), and a requester - the dictating doctor while they may dictate, else
     (D584) the practice's
     longest-standing active owner. A closed practice's note, or one whose doctor may no longer dictate in a practice
     with no active owner (ownerless_notes), waits outside the pass and is handed off once that changes."""
@@ -334,7 +334,7 @@ def hand_off_waiting(now=None, *, limit=WAITING_BATCH) -> dict:
     """One pass of the dictation loop (FAIL-1): the signed notes whose coding waits (waiting_notes), practice by
     practice - the practice whose oldest waiting note was signed first goes first - and in each oldest signed first,
     each handed off in a transaction of its own under its dictation's lock (skip_locked): its signature's own text, its
-    requester (requester(): its doctor, or D584's longest-standing active owner when he may no longer dictate), its
+    requester (requester(): its doctor, or D584's longest-standing active owner when they may no longer dictate), its
     coding_context, while billing admits it. Billing's pause holds every note of its practice,
     so a practice's first note that waits ends that practice's turn, nothing written; a refusal or a failure is logged by
     its fixed code or its type and tried again at a later tick. Each practice tries at most ``limit`` notes a tick and the

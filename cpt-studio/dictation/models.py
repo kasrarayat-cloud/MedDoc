@@ -247,7 +247,7 @@ class DictationHoldRelease(ImmutableModel):
 
 class TranscriptVersion(ImmutableModel):
     """A transcript, stored once (SPEC 3.5): `machine` as the vendor answered (from `run`), shown character for
-    character, never cleaned; `doctor` as he confirmed it, canonical, segmented again. `sha256` is of its canonical
+    character, never cleaned; `doctor` as the doctor confirmed it, canonical, segmented again. `sha256` is of its canonical
     JSON. `counts` holds counts only (words changed, plays), never text."""
     MACHINE, DOCTOR = 'machine', 'doctor'
     dictation = models.ForeignKey(Dictation, on_delete=models.PROTECT, related_name='transcripts')

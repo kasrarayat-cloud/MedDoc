@@ -20,8 +20,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
+from studio import customer, physician_pdf
 from studio import models as house_models
-from studio import physician_pdf
 from studio.fable.document import canonical_text
 
 from . import library
@@ -38,6 +38,7 @@ REQUIRED = ('patient', *DATES)
 CLINICIAN = 'Clinician'  # the signer's line: a surgeon's, a therapist's and a dietitian's note alike
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 FIELD_CHARS, NAME_CHARS = 200, 120
+TYPE_KEYS = ('id', 'name', 'kind', 'coded')  # what the page is told of the type a note is written as
 _ISO = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
 
@@ -81,14 +82,19 @@ def live_draft(dictation):
     return dm.NoteDraft.objects.filter(dictation_id=dictation.pk, replaced_at__isnull=True).order_by('-id').first()
 
 
+def heard_type(dictation) -> dict:
+    """What the hearing agent answered for ``dictation``: {'type', 'name', 'kind', 'sure'}, {} without an answer."""
+    return (dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.PICK_TYPE,
+                                           state=dm.DictationJob.SUCCEEDED).order_by('-id')
+            .values_list('result', flat=True).first()) or {}
+
+
 def kind_of(dictation):
     """The type ``dictation`` is written as: the library's, or the hearing agent's own for a document no type fits."""
     kind = library.find(dictation.template_id)
     if kind is not None:
         return kind
-    heard = (dm.DictationJob.objects.filter(dictation_id=dictation.pk, kind=dm.DictationJob.PICK_TYPE,
-                                            result__type=library.OTHER).order_by('-id')
-             .values_list('result', flat=True).first()) or {}
+    heard = heard_type(dictation)
     return library.other(heard.get('name'), heard.get('kind'))
 
 
@@ -150,7 +156,8 @@ def apply(current, op) -> None:
 
 
 def correction(found) -> dict | None:
-    """The edit a finding's own correction makes, or None when it names none."""
+    """The edit a finding's own correction makes, or None when it names none. Only what was left out is ever added: a
+    correction of a line that could not be found would stand beside the wrong line."""
     fix, line = found['fix'], found['line']
     content = {'cells' if isinstance(fix, list) else 'text': fix}
     if line and fix:
@@ -158,7 +165,7 @@ def correction(found) -> dict | None:
     if line:
         return {'op': 'remove', 'id': line} if found['kind'] == notes.ADDED else None
     return {'op': 'add', 'section': found['section'], 'from': found['said'], **content} \
-        if fix and found['section'] else None
+        if fix and found['section'] and found['kind'] == notes.MISSING else None
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------
@@ -275,40 +282,31 @@ def _paragraphs(lines) -> list:
     return groups
 
 
+def _printed(section) -> dict:
+    """A section as it prints: a list of two lines or more numbered, a line a paragraph; other lines joined into
+    paragraphs, each after its table."""
+    rows, lines = section['rows'], section['lines']
+    numbered = section['as'] == 'list' and not rows and len(lines) > 1
+    return {'title': section['title'], 'numbered': numbered, 'columns': section['columns'] if rows else [],
+            'rows': [row['cells'] for row in rows],
+            'items': [' '.join(one['text'] for one in group)
+                      for group in ([[line] for line in lines] if numbered else _paragraphs(lines))]}
+
+
 def composition(current, name) -> dict:
-    """What note_document.build prints (its contract): the header, then each section as paragraphs, a numbered list or a
-    table whose rows come first."""
+    """What note_document.build prints (its contract): the lines above the note, then its sections."""
     fields = current.fields
 
     def line(key, label=None, text=None):
         return {'key': key, 'label': label or LABELS[key], 'text': shown(key, fields[key]) if text is None else text}
 
-    def item(lines):
-        return {'blocks': [{'kind': note_document.SENTENCE, 'text': one['text']} for one in lines]}
+    def if_said(key):
+        return [line(key)] if fields[key].strip() else []
 
-    sections = []
-    for section in current.note['sections']:
-        rows, lines = section['rows'], section['lines']
-        made = {'key': section['id'], 'title': section['title']}
-        if section['as'] == 'list' and len(lines) > 1:
-            made.update(shape='numbered', items=[item([one]) for one in lines])
-        else:
-            made.update(shape='paragraphs', items=[item(group) for group in _paragraphs(lines)])
-        if rows:
-            keys = [f'C{number}' for number in range(1, len(section['columns']) + 1)]
-            made.update(shape=note_document.TABLE, columns=[{'key': key, 'title': title} for key, title in
-                                                            zip(keys, section['columns'])],
-                        items=[{'row': True, 'blocks': [
-                            {'kind': note_document.SENTENCE, 'text': cell, 'column': key}
-                            for key, cell in zip(keys, row['cells']) if cell]} for row in rows] + made['items'])
-        sections.append(made)
-    return {'print_title': current.note['title'],
-            'identity_lines': [line('patient'), line('date_of_birth')],
-            'header_lines': [line('date_of_service'),
-                             *([line('place_of_service')] if fields['place_of_service'].strip() else []),
-                             line('endoscopist', CLINICIAN, name),
-                             *([line('referring_clinician')] if fields['referring_clinician'].strip() else [])],
-            'sections': sections}
+    return {'title': current.note['title'], 'identity': [line('patient'), line('date_of_birth')],
+            'header': [line('date_of_service'), *if_said('place_of_service'), line('clinician', CLINICIAN, name),
+                       *if_said('referring_clinician')],
+            'sections': [_printed(section) for section in current.note['sections']]}
 
 
 def print_name(membership):
@@ -318,12 +316,20 @@ def print_name(membership):
 
 # --- the review page ------------------------------------------------------------------------------------------------------
 
+def _remark(draft):
+    """How the page shows what an agent says beside the note (a finding's sentence, what was not said): naming no vendor or
+    model, as nothing a customer reads does (studio.customer.shown) - except where the doctor's own words hold such a
+    name (a Dr. Claude Martin). The note, a finding's correction and the doctor's words are never changed."""
+    said = draft.transcript.text
+    return customer.shown if customer.shown(said) == said else str
+
+
 def review_payload(dictation) -> dict | None:
-    """What the page draws of the note: None before one exists; for a signed dictation its signature's id only."""
+    """What the page draws of the note: None before one exists; of a signed one only its signature's id and its type."""
     if dictation.state == dm.Dictation.SIGNED:
-        signature = dm.NoteSignature.objects.filter(dictation_id=dictation.pk).only('id').first()
-        return {'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': True,
-                'signature': str(signature.pk) if signature is not None else ''}
+        signature = dm.NoteSignature.objects.select_related('draft').get(dictation_id=dictation.pk)
+        return {'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': True, 'signature': str(signature.pk),
+                'type': {key: signature.draft.answer['type'][key] for key in TYPE_KEYS}}
     draft = live_draft(dictation)
     if draft is None:
         return None
@@ -333,18 +339,22 @@ def review_payload(dictation) -> dict | None:
     row = print_name(membership)
     name = row.name if row is not None else ''
     still = open_items(current, name, membership.user.get_username() if membership is not None else '')
-    auto = dictation.choose_mode == dm.Dictation.AUTO
+    kind, heard = draft.answer['type'], heard_type(dictation)
+    auto = heard.get('type') == kind['id']  # heard in what was said, not chosen by the doctor
+    remark = _remark(draft)
     return {
         'schema': REVIEW_SCHEMA, 'dictation': str(dictation.pk), 'signed': False, 'draft': draft.pk,
         'revision': current.revision,
-        'type': {**{key: draft.answer['type'][key] for key in ('id', 'name', 'kind', 'coded')}, 'auto': auto},
+        'type': {**{key: kind[key] for key in TYPE_KEYS}, 'auto': auto, 'sure': not auto or heard.get('sure') is True},
         'print_name': name, 'clinician': CLINICIAN,
         'fields': [{'name': key, 'label': LABELS[key], 'value': current.fields[key], 'required': key in REQUIRED,
                     'shown': shown(key, current.fields[key]), 'problem': field_problem(key, current.fields[key]),
                     'heard': current.heard.get(key, '')
                     if current.heard.get(key, '') != current.fields[key] else ''} for key in FIELDS],
-        'note': current.note, 'not_said': current.not_said, 'changed': current.changed, 'asked': current.asked,
+        'note': current.note, 'not_said': [remark(one) for one in current.not_said], 'changed': current.changed,
+        'asked': current.asked,
         'check': {'state': current.checked, 'compared': current.compared,
-                  'findings': [dict(one, usable=correction(one) is not None) for one in current.findings]},
+                  'findings': [dict(one, note=remark(one['note']), usable=correction(one) is not None)
+                               for one in current.findings]},
         'open': still, 'can_sign': not still,
         'shown_sha256': '' if still else note_text.shown_digest(composition(current, name))}

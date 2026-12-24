@@ -28,12 +28,14 @@ from django.db import DatabaseError, connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from dictation import audio_store, jobs, sweeps, worker
+from dictation import audio_store, compose, jobs, sweeps, worker
 from dictation import models as dm
+from dictation.agents import steps
 from dictation.speech import client, contract, elevenlabs, fake, transport
 from studio import file_crypto
 from studio import jobs as house_jobs
 from studio import models as house
+from tests import dictation_agent_support as agents
 from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
 from tests.support import coding
@@ -737,12 +739,10 @@ class TickTests(WorkerCase):
         with mock.patch.object(worker, 'mark_stale', return_value={'jobs': 0, 'orphans': 0}) as stale, \
                 mock.patch.object(worker, 'drain_vendor_copies', return_value={'mode': 'hold'}) as drain:
             counts = self.tick(fake.FakeTransport(), claims=False)
-        # the waiting hand-offs (FAIL-1 of the review repair: none here) run between the stale sweep and the drain; then
-        # (D622) the end of every check no thread took up within its bound (none here); then (lane B's B6l, the owner's
-        # D894 (ii)) a table check lost with its job queued once more (none here)
+        # the waiting hand-offs (FAIL-1 of the review repair: none here) run between the stale sweep and the drain
         self.assertEqual(counts, {'sweeps': {}, 'stale': {'jobs': 0, 'orphans': 0},
                                   'handoffs': {'handed_off': 0, 'waiting': 0, 'closed': 0, 'refused': 0},
-                                  'checks': 0, 'lost_checks': 0, 'drain': {'mode': 'hold'}})
+                                  'drain': {'mode': 'hold'}})
         stale.assert_called_once()
         drain.assert_called_once()
 
@@ -1107,7 +1107,7 @@ class SwitchedOffWorkNeverHeadsTheClaimTests(TestCase):
     on_for still decides each claim. Fails first on a9405df8 (laneINT2/merge-main/ff3): the claim answered None."""
 
     def queue(self, membership, kind, *, ago):
-        state = dm.Dictation.REVIEW if kind == dm.DictationJob.CHECK_LINES else dm.Dictation.TRANSCRIBING
+        state = dm.Dictation.WRITING if kind == dm.DictationJob.CHECK_NOTE else dm.Dictation.TRANSCRIBING
         dictation = ds.dictation(membership, state=state)
         job = dm.DictationJob.objects.create(dictation=dictation, kind=kind, state=dm.DictationJob.QUEUED, params={},
                                              requested_by=membership.user)
@@ -1115,7 +1115,7 @@ class SwitchedOffWorkNeverHeadsTheClaimTests(TestCase):
         return job
 
     def test_twenty_queued_jobs_of_a_switched_off_practice_never_stall_another_practices_younger_work(self):
-        for kind in (dm.DictationJob.TRANSCRIBE, dm.DictationJob.CHECK_LINES):
+        for kind in (dm.DictationJob.TRANSCRIBE, dm.DictationJob.CHECK_NOTE):
             with self.subTest(kind=kind):
                 dm.DictationJob.objects.all().delete()
                 off_practice = ds.practice('Synthetic practice switched off')
@@ -1145,7 +1145,7 @@ class SwitchedOffWorkNeverHeadsTheClaimTests(TestCase):
         practice = ds.practice('Synthetic practice switched off, then closed')
         _user, member = ds.reviewer(practice)
         queued = [self.queue(member, kind, ago=600 - n) for n, kind in enumerate(
-            (dm.DictationJob.TRANSCRIBE, dm.DictationJob.TRANSCRIBE, dm.DictationJob.CHECK_LINES))]
+            (dm.DictationJob.TRANSCRIBE, dm.DictationJob.TRANSCRIBE, dm.DictationJob.CHECK_NOTE))]
         ds.set_access(practice, False)
         disposal.close(practice.pk, by='Synthetic Operator', reason=reason)
         self.assertIsNone(worker.claim_next(), 'nothing of it is claimed')
@@ -1156,269 +1156,84 @@ class SwitchedOffWorkNeverHeadsTheClaimTests(TestCase):
         self.assertEqual(event.stage, 'planned', 'the disposal is planned: no queued work holds it back')
 
 
-@override_settings(NOTE_MODE='replay')
-class AutoPickInTheLoopTests(WorkerCase):
-    """Lane B's B2, step A3 (Auto mode: the lead's D777; BUILD-PLAN 4.6, 5.2): Auto's pick read (dictation.note.pick) in
-    the dictation loop. Each test names the bad shape it fails on: a pick_type job the loop cannot run ("names no
-    dictation stage"), or whose record it drops; a pick job that dies leaving its dictation `writing` for ever (the
-    dictation is `writing` throughout its reads: STAGE_STATE); a queued pick behind older transcriptions and note
-    writing (the doctor waits at "Writing the note" for one short read) or ahead of a check of a doctor's lines (D622);
-    a pick run the stale sweep leaves sending, or a dictation it leaves waiting. And the identity of every other job: a
-    write_note or check_lines job's result is what it was. Replayed answers only (NOTE_MODE replay over a folder of this
-    test's own); synthetic data only. Fails first on A2's head: the loop names no stage for a pick_type job."""
-    TEXTS = ['Colonoscopy for screening, average risk.', 'The colonoscope was advanced to the cecum.']
-    QUOTE = 'Colonoscopy for screening'
+class TheAgentsStepsInTheLoopTests(WorkerCase):
+    """The four steps of a note (dictation.agents.steps) as jobs of the dictation loop: the order they are claimed in, and
+    what a worker that died while one of them ran leaves. A step ends its own job in the transaction that stores what it
+    made and queues the next, so a job still `running` after a restart had stored nothing."""
 
-    def setUp(self):
-        super().setUp()
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(override_settings(NOTE_REPLAY_DIR=folder))
-        self.folder = Path(folder)
-
-    def auto(self, membership=None):
-        """An Auto dictation waiting for its type (`writing`, no type stored), its words confirmed."""
-        membership = membership or self.membership
-        made = ds.dictation(membership, state=dm.Dictation.WRITING, template_id='', template_version=0)
-        dm.Dictation.objects.filter(pk=made.pk).update(template_sha256='', choose_mode=dm.Dictation.AUTO)
-        rows = [{'label': f'S{at}', 'text': text} for at, text in enumerate(self.TEXTS, 1)]
-        dm.TranscriptVersion.objects.create(dictation=made, kind=dm.TranscriptVersion.DOCTOR, text=' '.join(self.TEXTS),
-                                            segments=rows, sha256=ds.sha(' '.join(self.TEXTS)),
-                                            created_by=membership.user)
-        made.refresh_from_db()
-        return made
-
-    def queued(self, dictation, kind, *, ago=0, params=None):
-        job = Job.objects.create(dictation=dictation, kind=kind, requested_by=dictation.author, params=params or {})
+    def queued(self, dictation, kind, *, ago=0):
+        job = Job.objects.create(dictation=dictation, kind=kind, requested_by=dictation.author)
         Job.objects.filter(pk=job.pk).update(created_at=self.now - timedelta(seconds=ago))
-        return Job.objects.get(pk=job.pk)
+        return job
 
-    def answer(self, dictation, read, first):
-        """The replayed answer of read ``read`` of ``dictation``'s type, stored by its request's sha256."""
-        from dictation.note import pick, stage
-        request, _types = pick.for_pick(dictation, stage.confirmed_transcript(dictation), read)
-        text = json.dumps({'first': first, 'second': '', 'quote': self.QUOTE})
-        message = {'id': 'msg_synthetic_pick', 'type': 'message', 'role': 'assistant', 'model': 'claude-fable-5-2',
-                   'content': [{'type': 'text', 'text': text}], 'stop_reason': 'end_turn', 'stop_sequence': None,
-                   'usage': {'input_tokens': 0, 'output_tokens': 0}}
-        (self.folder / f'{request.sha256}.json').write_text(json.dumps(message), encoding='utf-8')
-
-    def test_the_loop_runs_both_reads_keeps_each_record_and_then_claims_the_write_they_queued(self):
-        from dictation.note import pick
-        dictation = self.auto()
-        self.answer(dictation, 1, 'gi.colonoscopy')
-        self.answer(dictation, 2, 'gi.colonoscopy')
-        first = self.queued(dictation, Job.PICK_TYPE)
-        claimed = worker.claim_next(self.now)
-        self.assertEqual(claimed.pk, first.pk)
-        self.assertEqual(worker.run_job(claimed, now=self.now), Job.SUCCEEDED)
-        first.refresh_from_db()
-        self.assertEqual((first.state, first.error, first.result[pick.OUTCOME], first.result[pick.FIRST]),
-                         (Job.SUCCEEDED, '', pick.READ_AGAIN, 'gi.colonoscopy'), 'its record kept as its result')
-        second = worker.claim_next(self.now)
-        self.assertEqual((second.kind, second.params[pick.READ]), (Job.PICK_TYPE, 2))
-        self.assertEqual(worker.run_job(second, now=self.now), Job.SUCCEEDED)
-        second.refresh_from_db()
-        self.assertEqual(second.result[pick.OUTCOME], pick.PICKED)
-        dictation.refresh_from_db()
-        self.assertEqual((dictation.state, dictation.template_id, dictation.template_version),
-                         (dm.Dictation.WRITING, 'gi.colonoscopy', 2))
-        write = worker.claim_next(self.now)
-        self.assertEqual((write.kind, write.params), (Job.WRITE_NOTE, {'template_id': 'gi.colonoscopy',
-                                                                        'template_version': 2}))
-        self.assertEqual(list(Run.objects.filter(dictation=dictation).values_list('purpose', 'state', 'sent')),
-                         [(Run.PICK_TYPE, Run.SUCCEEDED, False)] * 2, 'replayed: nothing sent, nothing billed')
-
-    def test_a_pick_job_that_ends_unexpectedly_fails_its_dictation_never_leaves_it_writing(self):
-        self.assertEqual(worker.STAGE_STATE[Job.PICK_TYPE], dm.Dictation.WRITING)
-        dictation = self.auto()
-        job = self.queued(dictation, Job.PICK_TYPE)
-        claimed = worker.claim_next(self.now)
-        with mock.patch('dictation.note.pick.pick_type', side_effect=RuntimeError('synthetic: the read broke')), \
-                self.assertLogs('dictation.worker', 'ERROR'):
-            self.assertEqual(worker.run_job(claimed, now=self.now), Job.FAILED)
-        job.refresh_from_db()
-        dictation.refresh_from_db()
-        self.assertEqual((job.state, job.error), (Job.FAILED, worker.UNEXPECTED_ERROR.format(kind=Job.PICK_TYPE)))
-        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.FAILED, jobs.FAILED_KIND))
-
-    def test_a_queued_pick_is_claimed_after_a_check_of_lines_and_ahead_of_older_work(self):
+    def test_a_check_and_a_correction_are_claimed_first_then_a_hearing_then_the_rest_oldest_first(self):
         _user, other = ds.reviewer(self.workspace, name_to_print='Dr Other Synthetic')
         transcribe = self.queued(ds.dictation(other, state=dm.Dictation.TRANSCRIBING), Job.TRANSCRIBE, ago=900)
         write = self.queued(ds.dictation(other, state=dm.Dictation.WRITING), Job.WRITE_NOTE, ago=600)
-        picked = self.queued(self.auto(), Job.PICK_TYPE, ago=60)  # older than the check: the check still comes first
-        check = self.queued(ds.dictation(other, state=dm.Dictation.REVIEW), Job.CHECK_LINES, ago=30)
-        self.assertEqual([worker.claim_next(self.now).pk for _ in range(4)],
-                         [check.pk, picked.pk, transcribe.pk, write.pk])
-        # the control: with no pick queued the claim is as it was - a check first, then oldest first
-        Job.objects.all().delete()
-        transcribe = self.queued(ds.dictation(other, state=dm.Dictation.TRANSCRIBING), Job.TRANSCRIBE, ago=900)
-        write = self.queued(ds.dictation(other, state=dm.Dictation.WRITING), Job.WRITE_NOTE, ago=600)
-        check = self.queued(ds.dictation(other, state=dm.Dictation.REVIEW), Job.CHECK_LINES, ago=30)
-        self.assertEqual([worker.claim_next(self.now).pk for _ in range(3)], [check.pk, transcribe.pk, write.pk])
+        hear = self.queued(ds.dictation(other, state=dm.Dictation.WRITING), Job.PICK_TYPE, ago=300)
+        check = self.queued(ds.dictation(other, state=dm.Dictation.WRITING), Job.CHECK_NOTE, ago=60)
+        fix = self.queued(ds.dictation(other, state=dm.Dictation.WRITING), Job.FIX_NOTE, ago=30)
+        self.assertEqual([worker.claim_next(self.now).pk for _ in range(5)],
+                         [check.pk, fix.pk, hear.pk, transcribe.pk, write.pk])
 
-    def test_the_stale_sweep_settles_a_pick_run_as_a_note_run_and_fails_its_dictation(self):
-        started = self.now - timedelta(seconds=worker.STALE_JOB_SECONDS + 5)
-        settled = {}
-        for name, state in (('sending', Run.SENDING), ('reserved', Run.RESERVED)):
-            dictation = self.auto()
-            job = Job.objects.create(dictation=dictation, kind=Job.PICK_TYPE, state=Job.RUNNING, started_at=started,
-                                     requested_by=self.user)
-            run = jobs.reserve_run(dictation, Run.PICK_TYPE, 0, job=job)
-            if state == Run.SENDING:
-                jobs.mark_sending(run, sent=True)
-            settled[name] = (dictation, job, run)
-        self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 2)
-        expected = {'sending': (Run.UNKNOWN, worker.IN_FLIGHT_SENDING, Job.UNKNOWN, jobs.UNKNOWN_KIND),
-                    'reserved': (Run.NOT_SENT, worker.IN_FLIGHT_RESERVED, Job.FAILED, jobs.FAILED_KIND)}
-        for name, (dictation, job, run) in settled.items():
-            with self.subTest(run=name):
-                run.refresh_from_db()
-                job.refresh_from_db()
-                dictation.refresh_from_db()
-                self.assertEqual((run.state, run.error, job.state, dictation.state, dictation.failure_kind),
-                                 (expected[name][0], expected[name][1], expected[name][2], dm.Dictation.FAILED,
-                                  expected[name][3]))
-        self.assertFalse(Copy.objects.exists(), 'a pick run, a note send, is never a speech copy')
+    def died(self, kind, sending, *, minutes=16):
+        """A step of ``kind`` a dead worker left running ``minutes`` ago, its run ``sending`` or only reserved."""
+        started = self.now - timedelta(minutes=minutes)
+        if kind in (Job.CHECK_NOTE, Job.FIX_NOTE):
+            dictation = agents.in_review(self.membership)
+            dm.Dictation.objects.filter(pk=dictation.pk).update(state=dm.Dictation.WRITING)
+        else:
+            dictation = agents.confirmed(self.membership, kind=None if kind == Job.PICK_TYPE else agents.COLONOSCOPY,
+                                         queue=False)
+        job = Job.objects.create(dictation=dictation, kind=kind, state=Job.RUNNING, started_at=started,
+                                 requested_by=self.user)
+        run = jobs.reserve_run(dictation, kind, 0, job=job)
+        if sending:
+            jobs.mark_sending(run, sent=True)
+        return dictation, job, run
 
-    def test_a_write_note_or_check_jobs_result_is_as_it_was(self):
-        """The identity of the loop's other jobs: their stages' outcomes are recorded as before - the job's state and
-        error, and no result - whatever a pick's record does."""
-        from dictation.note import linecheck, stage
-        for kind, target in ((Job.WRITE_NOTE, 'dictation.note.stage.write_note'),
-                             (Job.CHECK_LINES, 'dictation.note.linecheck.check_lines')):
-            with self.subTest(kind=kind):
-                dictation = ds.dictation(self.membership, state=dm.Dictation.WRITING)
-                job = self.queued(dictation, kind)
-                Job.objects.filter(pk=job.pk).update(state=Job.RUNNING, started_at=self.now)
-                job.refresh_from_db()
-                outcome = stage.NoteOutcome(state=Job.SUCCEEDED, run_id='synthetic-run', draft_id=7)
-                with mock.patch(target, return_value=outcome):
-                    self.assertEqual(worker.run_job(job, now=self.now), Job.SUCCEEDED)
-                job.refresh_from_db()
-                self.assertEqual((job.state, job.error, job.result), (Job.SUCCEEDED, '', {}))
-                failed = stage.NoteOutcome(state=Job.FAILED, failure_kind='busy', error=linecheck.ERRORS['busy'])
-                again = self.queued(ds.dictation(self.membership, state=dm.Dictation.WRITING), kind)
-                Job.objects.filter(pk=again.pk).update(state=Job.RUNNING, started_at=self.now)
-                again.refresh_from_db()
-                with mock.patch(target, return_value=failed):
-                    self.assertEqual(worker.run_job(again, now=self.now), Job.FAILED)
-                again.refresh_from_db()
-                self.assertEqual((again.state, again.error, again.result), (Job.FAILED, linecheck.ERRORS['busy'], {}))
+    def test_what_a_dead_workers_step_leaves(self):
+        """A run that was sending may have reached the vendor: it waits for an operator and is never made again. Where a
+        note stands already it is shown, not checked; without a hearing the doctor chooses."""
+        expected = {
+            (Job.PICK_TYPE, True): (dm.Dictation.FAILED, jobs.UNKNOWN_KIND),
+            (Job.PICK_TYPE, False): (dm.Dictation.CHOOSING, ''),
+            (Job.WRITE_NOTE, True): (dm.Dictation.FAILED, jobs.UNKNOWN_KIND),
+            (Job.WRITE_NOTE, False): (dm.Dictation.FAILED, jobs.FAILED_KIND),
+            (Job.CHECK_NOTE, True): (dm.Dictation.REVIEW, ''), (Job.CHECK_NOTE, False): (dm.Dictation.REVIEW, ''),
+            (Job.FIX_NOTE, True): (dm.Dictation.REVIEW, ''), (Job.FIX_NOTE, False): (dm.Dictation.REVIEW, '')}
+        for (kind, sending), state in expected.items():
+            with self.subTest(step=kind, sending=sending):
+                dictation, job, run = self.died(kind, sending)
+                self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 1)
+                for row in (dictation, job, run):
+                    row.refresh_from_db()
+                self.assertEqual((dictation.state, dictation.failure_kind), state)
+                self.assertEqual((run.state, run.error, job.state),
+                                 (Run.UNKNOWN, worker.IN_FLIGHT_SENDING, Job.UNKNOWN) if sending else
+                                 (Run.NOT_SENT, worker.IN_FLIGHT_RESERVED, Job.FAILED))
+                self.assertFalse(dictation.jobs.filter(state__in=(Job.QUEUED, Job.RUNNING)).exists())
+                if kind == Job.CHECK_NOTE:
+                    self.assertEqual(compose.read(dictation, compose.live_draft(dictation)).checked, 'failed')
+                self.assertFalse(Copy.objects.filter(run_id=run.pk).exists(), 'never a speech copy to delete')
 
+    def test_a_young_step_and_one_this_process_runs_are_left_alone(self):
+        _dictation, job, _run = self.died(Job.WRITE_NOTE, True, minutes=5)
+        self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 0)
+        Job.objects.filter(pk=job.pk).update(started_at=self.now - timedelta(minutes=16))
+        with worker._live(job.pk):
+            self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 0)
+        self.assertEqual(worker.mark_stale(now=self.now)['jobs'], 1)
 
-@override_settings(NOTE_MODE='replay')
-class APickEndAppliedOutlivesADeadWorkerTests(WorkerCase):
-    """B2's repair, MONEY-1 (the lead's D795; refute-b2's MONEY-1, confirmed MEDIUM). A read of an Auto dictation's note
-    type applies its end - read 2 queued, or the type stored and its write queued, or the doctor asked - in ONE
-    transaction that also writes the job's record (dictation.note.pick._apply); the loop marks the job just after. A
-    worker that dies between the two leaves the job `running` with its record, and the restart's stale sweep then failed
-    the dictation (worker._abandon): a read paid for and its clean pick thrown away, the doctor sent to Try again. Now a
-    pick job whose record holds its end is ended as that end ended it, and its dictation is left as the end left it;
-    a pick job that died before its end (no record) still fails its dictation, as a dead note job does. Each test names
-    the bad shape it fails on: the dictation failed although its read ended (read 2 never runs, or the stored type's
-    write is cancelled), or a dead read with no end left `writing` for ever. Replayed answers only; synthetic data."""
-    TEXTS = AutoPickInTheLoopTests.TEXTS
-    QUOTE = AutoPickInTheLoopTests.QUOTE
-    auto = AutoPickInTheLoopTests.auto
-    queued = AutoPickInTheLoopTests.queued
-    answer = AutoPickInTheLoopTests.answer
-
-    def setUp(self):
-        super().setUp()
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(override_settings(NOTE_REPLAY_DIR=folder))
-        self.folder = Path(folder)
-
-    def dies_after_its_end(self, outcome):
-        """The loop claims the next job - a pick - and runs its stage alone: the end is applied with its record, and the
-        worker is gone before run_job marks the job, so the job is left `running` (nothing of this test's is live)."""
-        from dictation.note import pick
-        claimed = worker.claim_next(self.now)
-        self.assertEqual(claimed.kind, Job.PICK_TYPE)
-        pick.pick_type(claimed, now=self.now)
-        claimed.refresh_from_db()
-        self.assertEqual((claimed.state, claimed.result.get(pick.OUTCOME)), (Job.RUNNING, outcome))
-        return claimed
-
-    def restart(self):
-        """The worker's restart: its startup sweep, the loop's own first pass (no job of this test's is live)."""
-        self.assertEqual(worker._live_ids(), set())
-        return worker.mark_stale(now=self.now, startup=True)
-
-    def test_m1_read_ones_clean_pick_then_a_dead_worker_read_two_still_runs_and_picks(self):
-        from dictation.note import pick
-        dictation = self.auto()
-        self.answer(dictation, 1, 'gi.colonoscopy')
-        self.answer(dictation, 2, 'gi.colonoscopy')
-        self.queued(dictation, Job.PICK_TYPE)
-        first = self.dies_after_its_end(pick.READ_AGAIN)
-        self.assertEqual(self.restart()['jobs'], 1)
-        first.refresh_from_db()
+    def test_the_restart_after_a_step_that_had_ended_goes_on_with_the_next(self):
+        """The step's end, what it made and the next step's job are one transaction: a worker that dies right after it
+        leaves nothing to repair, and nothing is asked twice."""
+        dictation = agents.confirmed(self.membership, kind=None)
+        with agents.answering({agents.HEAR: [agents.heard()], agents.WRITE: [agents.note()],
+                               agents.CHECK: [agents.NOTHING_WRONG]}) as sender:
+            steps.run(worker.claim_next(self.now))  # the step alone: the loop dies before it looks at the job again
+            self.assertEqual(worker.mark_stale(now=self.now, startup=True), {'jobs': 0, 'orphans': 0})
+            self.assertEqual(agents.loop(), [(agents.WRITE, Job.SUCCEEDED), (agents.CHECK, Job.SUCCEEDED)])
         dictation.refresh_from_db()
-        self.assertEqual((dictation.state, dictation.failure_kind, dictation.template_id), (dm.Dictation.WRITING, '', ''),
-                         'read 1 ended cleanly: its dictation is never failed')
-        self.assertEqual((first.state, first.error, first.result[pick.OUTCOME]), (Job.SUCCEEDED, '', pick.READ_AGAIN),
-                         'the job ends as its end ended it, its record kept')
-        second = worker.claim_next(self.now)
-        self.assertEqual((second.kind, second.params[pick.READ], second.params[pick.NAMED]),
-                         (Job.PICK_TYPE, 2, 'gi.colonoscopy'), 'read 2, which read 1 queued, runs')
-        self.assertEqual(worker.run_job(second, now=self.now), Job.SUCCEEDED)
-        dictation.refresh_from_db()
-        self.assertEqual((dictation.state, dictation.template_id, dictation.template_version),
-                         (dm.Dictation.WRITING, 'gi.colonoscopy', 2))
-        write = worker.claim_next(self.now)
-        self.assertEqual((write.kind, write.params), (Job.WRITE_NOTE, {'template_id': 'gi.colonoscopy',
-                                                                        'template_version': 2}))
-        self.assertEqual(Run.objects.filter(dictation=dictation, purpose=Run.PICK_TYPE).count(), 2,
-                         'two reads, each sent once: nothing read again')
-
-    def test_m2_two_reads_agreed_then_a_dead_worker_the_stored_types_write_still_runs(self):
-        from dictation.note import pick
-        dictation = self.auto()
-        self.answer(dictation, 1, 'gi.colonoscopy')
-        self.answer(dictation, 2, 'gi.colonoscopy')
-        self.queued(dictation, Job.PICK_TYPE)
-        self.assertEqual(worker.run_job(worker.claim_next(self.now), now=self.now), Job.SUCCEEDED)
-        second = self.dies_after_its_end(pick.PICKED)
-        self.assertEqual(self.restart()['jobs'], 1)
-        second.refresh_from_db()
-        dictation.refresh_from_db()
-        self.assertEqual((dictation.state, dictation.failure_kind, dictation.template_id, dictation.template_version),
-                         (dm.Dictation.WRITING, '', 'gi.colonoscopy', 2), 'the two reads agreed: nothing failed')
-        self.assertEqual((second.state, second.error, second.result[pick.OUTCOME]), (Job.SUCCEEDED, '', pick.PICKED))
-        write = worker.claim_next(self.now)
-        self.assertEqual((write.kind, write.state, write.params),
-                         (Job.WRITE_NOTE, Job.RUNNING, {'template_id': 'gi.colonoscopy', 'template_version': 2}),
-                         'the write the pick queued is claimed, never cancelled')
-
-    def test_a_read_that_put_the_choice_to_him_then_a_dead_worker_is_ended_and_he_chooses(self):
-        """The doctor asked (read 1 named none), then the worker died: the job is ended as the read ended it, the
-        dictation waits at "Choose the note type" and his choice is not refused by a job left running. (A pin: the
-        sweep failed nothing here before either - the dictation is not `writing` - but a job left running would keep
-        Choose the note type refused for ever.)"""
-        from dictation.note import pick
-        dictation = self.auto()
-        self.answer(dictation, 1, '')
-        self.queued(dictation, Job.PICK_TYPE)
-        first = self.dies_after_its_end(pick.CHOOSING)
-        self.assertEqual(self.restart()['jobs'], 1)
-        first.refresh_from_db()
-        dictation.refresh_from_db()
-        self.assertNotEqual(first.state, Job.RUNNING)
-        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.CHOOSING, ''))
-        self.assertFalse(Job.objects.filter(dictation=dictation, state__in=(Job.QUEUED, Job.RUNNING)).exists())
-
-    def test_the_control_a_pick_job_that_died_before_its_end_still_fails_its_dictation(self):
-        """A pick job claimed and never ended (no record: the worker died before the read's end was applied) fails its
-        dictation at the restart, as a dead note job does - never left `writing` with nothing queued."""
-        from dictation.note import pick
-        dictation = self.auto()
-        self.queued(dictation, Job.PICK_TYPE)
-        claimed = worker.claim_next(self.now)
-        self.assertEqual(claimed.result, {})
-        self.assertEqual(self.restart()['jobs'], 1)
-        claimed.refresh_from_db()
-        dictation.refresh_from_db()
-        self.assertEqual(claimed.state, Job.FAILED)
-        self.assertNotIn(pick.OUTCOME, claimed.result)
-        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.FAILED, jobs.FAILED_KIND))
+        self.assertEqual(([step for step, _text in sender.sent], dictation.state),
+                         ([agents.HEAR, agents.WRITE, agents.CHECK], dm.Dictation.REVIEW))

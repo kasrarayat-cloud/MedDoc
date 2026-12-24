@@ -5,7 +5,7 @@ tests/test_dictation_api.py.
 
 Every view is reached only through dictation/urls.py, wrapped as dictation.access.dictation_view(require_*(
 studio.api.api_view(view))) - the gate outermost - so a body runs only for a signed-in doctor for whom
-dictation.access.on_for holds; ``request.dictation_membership`` is his membership. Three rules hold everywhere:
+dictation.access.on_for holds; ``request.dictation_membership`` is their membership. Three rules hold everywhere:
 - A route that names a dictation answers only the doctor who started it (dictation.reads.scoped, DS-D-36): another
   doctor's, another practice's and a missing dictation are the same 404, with a refused row when it exists.
 - Every act answers ids, states, counts and sha256 values only (DS-D-41): never a typed field, a transcript, a sentence
@@ -255,7 +255,7 @@ def name_in_force_problem(membership, user):
 
 
 def print_name_payload(membership, user) -> dict:
-    """The doctor's name to print in force, for his own recorded reads: whether one is set, the name, and whether it
+    """The doctor's name to print in force, for their own recorded reads: whether one is set, the name, and whether it
     may print."""
     row = name_in_force(membership)
     if row is None or not row.name.strip():
@@ -429,7 +429,7 @@ def _list_row(dictation) -> dict:
 
 @read_audit.phi_read(read_audit.DICTATION_LIST)
 def dictations(request):
-    """GET: the doctor's own dictations (the contract's "list"), unsigned first then signed, at most LIST_ROWS, with his
+    """GET: the doctor's own dictations (the contract's "list"), unsigned first then signed, at most LIST_ROWS, with their
     name to print; recorded as dictation.list naming the dictations shown, before the answer - at most one row a minute
     per sign-in for the same dictations in the same order (dictation.reads.list_seen_recently). POST: start()."""
     membership = request.dictation_membership
@@ -1098,7 +1098,7 @@ def file_docx(request, dictation_id):
 
 def print_name(request):
     """POST /api/dictation-print-name (the contract's "print_name"): the doctor's own name to print, stored in its
-    normalised form after every rule, as an append-only PrintName row of his membership; the same name again writes
+    normalised form after every rule, as an append-only PrintName row of their membership; the same name again writes
     nothing. Refused for an automated agent (D-DB-7; the gate already refuses one). Answers ids only."""
     membership = request.dictation_membership
     if request.user.actor_kind != User.HUMAN:

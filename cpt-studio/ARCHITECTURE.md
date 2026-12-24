@@ -45,66 +45,11 @@ of another specialty has exactly (ops/INSTALL.md, provision).
 
 1. **The coding model's decision is final apart from the human.** No code holds, drops, downgrades or upgrades a code
    the coding step returned. The only glue logic is the combination of the two reads (5.3) and display hygiene (5.10).
-2. **No automatic resend of a paid request, with one exception: Dictation's (D700).** The SDK client retries nothing
+2. **No automatic resend of a paid request, with one exception: Dictation's.** The SDK client retries nothing
    (`max_retries=0`); a round reuses a read it already paid for; an outcome that may have reached the vendor is
-   `unknown`, and no one may resume or retry its round until an operator has reconciled it (5.4). The one exception:
-   Dictation's note stage (`dictation/note/stage.py`, step 10) writes an EMPTY note answer again once, by itself - a
-   succeeded answer whose review would hold no sentence and no set-aside entry, for a confirmed transcript with words,
-   in the note type the writer finds it fits - through ONE queued write_note job that meets every guard of a send, only
-   when it fits `DICTATION_CEILING_USD`, and never a second time; it is audited (`dictation.note_empty_retry`) and both
-   runs count in the dictation's spend. A set-aside entry the review locates - a word or a mark of punctuation, such as
-   "..." - is one it shows on its list (under its reason: Filler for one set aside as filler), so that answer is stored
-   with empty_note, as every answer was before D700. The write again is sent in the text form (D734): the same request
-   without `output_config.format` (its effort kept), the answer schema written into the system text instead, and its
-   answer - its one text block, one surrounding code fence stripped at most - read by the same reader and checks (and
-   by that reader against the template too, as the format held every first send's answer to it). Why:
-   under the json_schema format the writer sometimes ends its turn right after thinking, and the format then closes the
-   answer as the minimal valid JSON, an EMPTY note (in about 20-40% of sends, at every effort and with every
-   instruction tried; without the format 16 of 16 sends wrote the full note). The first send is unchanged; the ceiling
-   the write again must fit at its queueing is its own text-form request's, counted as any send's.
-   Not a resend either (the lead's D777): Auto mode's second read of a dictation's note type
-   (`dictation/note/pick.py`) is a read planned before any send - its own `pick_type` job and its own request (the
-   types listed reversed, an odd list's middle type two places on, so no type stands where it stood and no two neighbours stay neighbours in the same order) - queued by the first read's job only after that read succeeded, was settled and
-   named one type with its quote found in the dictation; never after an unknown, failed or unread first read, and
-   never a third. Each read meets every guard of a send, sends once and counts in the dictation's spend.
-   TWO NAMED EXCEPTIONS BY THE OWNER'S D889 (lane B's B6k: "then add it", by his standing D568 - independent reads that
-   must agree, a Fable referee for their disagreements, a person only where the referee is unsure): a TABLE note's draft
-   is stored with one `check_table` job queued in the same transaction (`dictation/note/labels.py`), which sends the TABLE
-   CHECKER's read - note-blind: the template's table definitions and the same letter-labelled dictation the writer read,
-   never the note - ONCE, and, only for the cells whose printed copy it disagrees with, ONE REFEREE read; each its own
-   request, never a resend of another, each meeting every guard of a send (the switch and the doctor, the holds, the
-   live gate, an unknown run, a send in flight, the free count with its audit row first, the ceiling), sent once and
-   counted in the dictation's spend - the writer's send reserving the checker's worst case with its own - and neither
-   sent again automatically but by the owner's D894 below; a Write it again in the same note type reuses a valid checker
-   read of the same words, sending nothing. AND ONE NAMED RE-SEND BY THE OWNER'S D894 (lane B's B6l: "do your
-   recommend" - the checker run again once automatically, about $0.06-0.12 a note, over the doctor confirming every row
-   by eye): a checker read that was made and failed (declined, too long, unreadable, failed) is sent ONCE more in the same
-   job, and so is a failed referee read; and a table draft whose check was LOST (its job ended with no record: a
-   switch-back to release 4.3 and back, a crash of the dictation loop) gets its check queued ONCE more, never twice for
-   one draft and never once an act of the doctor's stands on it. Each re-send meets every guard of a send again (the
-   switch and the doctor, the holds, the live gate, the free count with its audit row first, the ceiling with ITS worst
-   case - no re-send when it would not fit) and is never made over an unknown outcome (reconciled first); never a second
-   re-send. Only when the one re-check also fails, or cannot be sent, is each row (or each disputed cell) left for the
-   doctor to check: fail-closed. Lane B's B6n (round 15): a referee read is reused as the checker's read is - a valid
-   read of exactly the same disputes, from the model asked, is never sent again (a lost check's job queued once more
-   included); a read counts toward the one re-check only when it was sent; a re-send is recorded as sent only once it
-   was, and one a guard refused is recorded as refused (`resend_refused`, its own audit row); and the lost check's
-   re-queue reads, at the ceiling, the worst case its send will reserve (recorded on the job queued with the draft).
-   Lane B's B6o (round 16): an attempt that sent nothing (its reservation or its mark failed) is neither a failed read
-   nor the one re-send - it is tried once more, unsaid; a re-send is said sent or refused from what its own send
-   returned; and the lost check's re-queue asks room only for what its job will send (a valid read it reuses, the
-   checker's or the referee's, reserves nothing).
-   PARKED, as it ships (the lead's D833 (B), lane B's B6c and B6d): a table note's rows are checked by the doctor's eye
-   against his dictation drawn beside each table, and `dictation.note.checks.AUTOMATIC_ROW_CHECK` is False - so neither
-   narrow read below is made, the AI reads of a table note are the note writer's and, since the owner's D889, the table
-   checker's and its referee's above, and the check before Sign reads the note's fixed lines alone (release 4.2's
-   request). With that gate on (only the parked check's own tests), ordered by the
-   lead and named here so the rule says what the code does (R5-READS-5): a table note's narrow read that was not made (not
-   sent, refused, declined, or an answer that is not a full read) is sent ONCE more at once - D818 (D)'s row-start read,
-   made by Sign's check, and the lead's D828 labelling read of a table note's dictation (`dictation/note/labels.py`), made
-   when the draft is written and once more at Sign. The second send is the same request; it meets every guard again first
-   (the switch and the doctor, the holds, the live gate, an unknown run, a send in flight, the ceiling - so a refused read
-   is not sent twice), it is never made after an unknown outcome, and never a third time in that job; each send counts in
+   `unknown`, and no one may resume or retry its round until an operator has reconciled it (5.4). The one exception: a step
+   of Dictation's note (5.14) whose answer could not be read, or whose vendor was busy, is asked ONCE more by itself, as a
+   job of its own under every guard of a send, never a third time and never after an unknown outcome; both runs count in
    the dictation's spend.
 3. **Never fabricate.** No descriptor text (none is licensed), confidence figure or source that the system does not
    hold. A field of the wrong shape is dropped from display, never corrected.
@@ -1203,6 +1148,28 @@ acts are `POST /api/bulk/dates`'s confirm, leave out and read again - and, on a 
 back (the lead's D820 Q2) - one document an act. `GET /api/bulk` without a batch serves no document: how many of the
 practice's wait for a person's date, and the person's batches going; the documents list's status filter takes
 `needs_date` (Need your date) and `left_out` (Left out).
+
+### 5.14 Dictation Studio (`dictation/`; ruling DA-1 to DA-6, D1304)
+
+A doctor holds a button and speaks; the speech service writes the words; the doctor confirms them; agents write the note;
+the doctor reviews, corrects and signs it; the signed text is coded as if it had been pasted (`dictation/handoff.py`).
+Synthetic patients only, until `dictation/owed.py` is empty.
+
+- *The agents judge; the code carries.* Four steps, one job and one send each (`dictation/agents/steps.py`): HEAR which
+  document this is (only when the doctor chose no type), WRITE it, CHECK every line against the confirmed words, FIX what
+  the check found, then CHECK once more. Their instructions are `dictation/agents/instructions.py`, their models one
+  table (`steps.AGENTS`). No code reads what was said: an answer is taken as a note only in its form
+  (`dictation/agents/note.py`), and one of another form is asked for once more.
+- *The library* (`dictation/library.py`, `dictation/notetypes/*.json`): for each of 51 specialties the ten documents
+  doctors make most, with the general documents and schedules every practice shares - each an outline of what it usually
+  holds, its tables' columns included, which the writer leaves out where nothing was said. Any doctor may dictate any of
+  them, and a document no type fits is written under the name it was heard as.
+- *The review* (`dictation/compose.py`, `dictation/views_note.py`): a draft never changes. Every act of the doctor's and
+  every check is an appended `NoteEdit`, replayed over the draft each time it is read. The check's findings are the
+  doctor's to answer, by its correction, an edit or keeping the line. The page signs by the sha256 of what it drew, and
+  the server signs only that text.
+- *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
+  to make, a correction not made leaves its findings open; only a note that was never written has failed.
 
 ## 6. Security
 

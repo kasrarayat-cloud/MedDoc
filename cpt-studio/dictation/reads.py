@@ -6,7 +6,7 @@ SPEC 3.3 and 3.10, DS-13, DS-D-36; revision 5's V1-D-3).
   dictations it showed, in order. A row is written before any byte is served, or the read answers 503 with the house's
   sentence and serves nothing (record()).
 - scoped(): the only way a Dictation view reaches a dictation by its id. A dictation answers only the doctor who
-  started it, in the practice his sign-in serves (DS-D-36): another doctor's, another practice's and a missing one are
+  started it, in the practice their sign-in serves (DS-D-36): another doctor's, another practice's and a missing one are
   the same 404, and when the dictation exists a refused row is written first, so probing shows in the reads.
 - detail_seen_recently(): the detail writes at most one row a minute per sign-in and dictation, polled or read back after
   an act (SPEC 3.10): the house's own helper serves member.detail alone. list_seen_recently(): the list the same, for

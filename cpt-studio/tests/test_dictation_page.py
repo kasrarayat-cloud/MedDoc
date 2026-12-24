@@ -5,8 +5,8 @@
   signed-out visitor each get exactly what an unknown URL gets, and never ``microphone=(self)``;
 - the page alone sets ``Permissions-Policy: camera=(), microphone=(self), geolocation=()``; CPT Studio's own shell keeps
   ``microphone=()``; the page keeps the site's Content-Security-Policy and no-store;
-- the shell carries the page timer's seconds, the enabled templates as the Dictate screen shows them and the doctor's
-  own name to print, and no PHI;
+- the shell carries the page timer's seconds, the library as this practice's picker shows it and the doctor's own name to
+  print, and no PHI;
 - CPT Studio's sidebar shows the link only when the gate would admit the member, and a member who is not admitted gets a
   shell byte-identical to one without the link.
 
@@ -24,7 +24,8 @@ from django.http import Http404
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path
 
-from dictation import access, page as dictation_page
+from dictation import access, library
+from dictation import page as dictation_page
 from studio.access import SecurityHeadersMiddleware
 from tests import dictation_support as ds
 
@@ -37,26 +38,11 @@ urlpatterns = [
 
 MICROPHONE_ON = 'camera=(), microphone=(self), geolocation=()'
 MICROPHONE_OFF = 'camera=(), microphone=(), geolocation=()'
-DICTATE_LINES = ['One procedure per dictation. Both in one session? Dictate each as its own note.',
-                 'Two procedures in one session? Give the sedation times in one note only, and say so in the other.']
-TEMPLATES = [
-    {'schema': 'dictation-template@1', 'id': 'gi.colonoscopy', 'version': 1, 'title': 'Colonoscopy',
-     'print_title': 'Colonoscopy Report', 'typed_fields': ['patient'], 'dictate_lines': DICTATE_LINES,
-     'sections': [{'key': 'procedure', 'title': 'Procedure', 'speak': 'Say the procedure.', 'instruct': 'WRITER-ONLY'},
-                  {'key': 'findings', 'title': 'Findings', 'speak': 'Each finding: where, what, size.'}]},
-    {'schema': 'dictation-template@1', 'id': 'gi.egd', 'version': 1, 'title': 'Upper endoscopy',
-     'print_title': 'Upper Endoscopy Report', 'typed_fields': ['patient'], 'dictate_lines': DICTATE_LINES,
-     'sections': [{'key': 'findings', 'title': 'Findings',
-                   'speak': 'Each finding: the organ and where, what, size, grade, what you did.'}]},
-]
 
 
 @override_settings(ROOT_URLCONF='tests.test_dictation_page', STORAGES=PLAIN_STATIC, DICTATION='on')
 class PageTests(TestCase):
     def setUp(self):
-        patcher = mock.patch('dictation.library.enabled_templates', return_value=TEMPLATES)
-        patcher.start()
-        self.addCleanup(patcher.stop)
         self.practice = ds.practice()
         self.doctor, self.membership = ds.reviewer(self.practice, name_to_print='Dr Page <Synthetic>')
 
@@ -122,45 +108,36 @@ class PageTests(TestCase):
         self.assertEqual(response.status_code, 405)
         self.assertNotEqual(response.get('Permissions-Policy'), MICROPHONE_ON)
 
-    def test_the_shell_carries_the_timer_the_templates_and_the_name_and_no_phi(self):
+    def test_the_shell_carries_the_timer_the_lines_and_the_name_and_no_phi(self):
         ds.dictation(self.membership, state='review')
         response = self.signed_in(self.doctor).get('/dictation/')
         html = response.content.decode('utf-8')
         for attribute in ('data-idle-seconds="', 'data-cap-seconds="', 'data-warning-seconds="', 'data-session="',
-                          'data-preroll-ms="400"', 'data-postroll-ms="300"',
+                          'data-preroll-ms="400"', 'data-postroll-ms="300"', 'data-library-json="[{&quot;slug&quot;:',
                           'data-worklet="/static/dictation/dictation-worklet.js"'):
-            self.assertIn(attribute, html)
+            self.assertEqual(html.count(attribute), 1, attribute)
         self.assertRegex(html, r'data-idle-seconds="\d+"')
         self.assertIn('data-print-name="Dr Page &lt;Synthetic&gt;"', html, 'the name to print, escaped')
-        shown = response.context['templates_json']
-        self.assertIn('"id":"gi.colonoscopy"', shown)
-        self.assertIn('"title":"Upper endoscopy"', shown)
-        for line in DICTATE_LINES:
-            self.assertIn(line, shown)
-        self.assertIn('Each finding: the organ and where, what, size, grade, what you did.', shown)
-        self.assertNotIn('WRITER-ONLY', shown, 'what the writer is told never reaches the page')
-        self.assertNotIn('Colonoscopy Report', shown)
-        for typed in ds.TYPED.values():
-            self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')
+        self.assertEqual(json.loads(response.context['lines_json']), list(dictation_page.SPEAKING_LINES))
+        self.assertIn('data-lines-json="[&quot;Begin by saying what this is: a visit note, ', html)
+        for name, typed in ds.TYPED.items():
+            if name != 'insurance':  # one of four fixed words, 'commercial', which the library's names use too
+                self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')
 
-    def test_the_shell_carries_autos_two_fixed_lines(self):
-        """Lane B's B2, A7 (BUILD-PLAN 2.2; the lead's D777): the Dictate screen in Auto - a dictation with no note type
-        yet - shows two fixed lines, the page's own and no template's: begin with the kind of note, one note per
-        dictation; never say the patient's name or date of birth (today that warning is template data only, and the lines
-        every offered type shares are none). The shell carries them (data-auto-lines-json), and nothing else is added
-        to it: no typed field, no PHI."""
-        self.assertEqual(dictation_page.AUTO_LINES, (
-            'Begin by saying what kind of note this is. One note per dictation: a second procedure or visit is dictated '
-            'as its own note.',
-            "Never say the patient's name or date of birth: they are typed above."))
-        ds.dictation(self.membership, state='review')
-        response = self.signed_in(self.doctor).get('/dictation/')
-        html = response.content.decode('utf-8')
-        self.assertEqual(json.loads(response.context['auto_lines_json']), list(dictation_page.AUTO_LINES))
-        self.assertIn('data-auto-lines-json="[&quot;Begin by saying what kind of note this is.', html)
-        self.assertEqual(html.count('data-auto-lines-json='), 1)
-        for typed in ds.TYPED.values():
-            self.assertNotIn(typed, html, 'no typed field of any dictation is in the shell')
+    def test_the_picker_holds_every_type_and_the_cues_of_the_practices_own(self):
+        shown = json.loads(self.signed_in(self.doctor).get('/dictation/').context['library_json'])
+        self.assertEqual([group['slug'] for group in shown[:3]], ['gastroenterology', *library.SHARED])
+        self.assertEqual([group['own'] for group in shown], [True] * 3 + [False] * (len(shown) - 3))
+        self.assertEqual([kind['id'] for group in shown for kind in group['types']],
+                         [kind.id for _slug, _name, types in library.ordered(('gastroenterology',)) for kind in types])
+        self.assertEqual(len({kind['id'] for group in shown for kind in group['types']}), len(library.types()))
+        for group in shown:
+            for kind in group['types']:
+                found = library.find(kind['id'])
+                cues = {'sections': [section['title'] for section in found.sections],
+                        'ask': list(found.ask)} if group['own'] else {}
+                self.assertEqual(kind, {'id': found.id, 'version': found.version, 'name': found.name, 'kind': found.kind,
+                                        'coded': found.coded, **cues})
 
     def test_the_page_loads_one_same_origin_script_and_no_inline_code(self):
         html = self.signed_in(self.doctor).get('/dictation/').content.decode('utf-8')
@@ -244,33 +221,3 @@ class ReleaseFourTokensTests(SimpleTestCase):
         for block in ('device', 'switch'):
             self.assertEqual(set(page[block]), {name for name in house[block] if name in page['light']},
                              f'the {block} dark block sets exactly the page\'s names release 4 darkens')
-
-
-class ARowRunsEndIsDrawnBeyondColourTests(ReleaseFourTokensTests):
-    """Lane B's B6d (the lead's D838 (E), round 6's R6-VIEW-3; WCAG 2.2 SC 1.4.1 and 1.4.11): beside each table, where a
-    row's run of words ends is drawn by more than colour - each run boxed by a solid border, a shape a forced-colours
-    mode keeps (it paints a border in its own colour, where it drops a background or a box shadow) - and that border has
-    3:1 against both colours it touches, the panel's and the mark's own, in the light theme and both dark ones."""
-    test_the_page_s_tokens_are_release_4s = None  # its parent's test, run once there
-
-    def declarations(self, css, selector):
-        match = re.search(r'(?:^|\n|\})' + re.escape(selector) + r'\{([^}]*)\}', css)
-        self.assertIsNotNone(match, f'no rule {selector}')
-        return dict(part.split(':', 1) for part in match.group(1).split(';') if ':' in part)
-
-    def test_each_run_is_boxed_by_a_border_of_three_to_one_against_the_panel_and_the_mark_in_every_theme(self):
-        from tests.test_frontend import contrast
-        path = Path(settings.BASE_DIR) / 'dictation' / 'static' / 'dictation' / 'dictation.css'
-        css = path.read_text(encoding='utf-8')
-        mark = self.declarations(css, 'mark.row-words')
-        panel = self.declarations(css, '.table-dictation')
-        self.assertRegex(mark.get('border', ''), r'^[1-9][0-9]*px solid var\(--[\w-]+\)$', 'a solid border on every side')
-        self.assertNotIn('forced-color-adjust', css, 'forced colours paint the border in their own colour')
-        border = re.search(r'var\((--[\w-]+)\)', mark['border']).group(1)
-        inside = re.fullmatch(r'var\((--[\w-]+)\)', mark['background']).group(1)
-        outside = re.fullmatch(r'var\((--[\w-]+)\)', panel['background']).group(1)
-        for block, tokens in self.tokens(path).items():
-            values = {**self.tokens(path)['light'], **tokens}
-            for touches in (inside, outside):
-                with self.subTest(block=block, touches=touches):
-                    self.assertGreaterEqual(contrast(values[border], values[touches]), 3.0)

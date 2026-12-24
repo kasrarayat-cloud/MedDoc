@@ -128,8 +128,8 @@ NO_PHI_ROUTES = {
     # Dictation Studio (DS-10; lane A routes them, dictation/urls.py, behind dictation.access's gate): every act answers
     # ids, states, counts and sha256 values only (DS-D-41; tests/test_dictation_api.py's canary); text reaches the page
     # only through the recorded reads above
-    'dictation.page.page': 'Dictation Studio\'s page shell (lane P): the page timer and the enabled templates\' ids, '
-                           'titles and speaking cues, no PHI; every dictation it shows comes through the recorded reads',
+    'dictation.page.page': 'Dictation Studio\'s page shell (lane P): the page timer and the library\'s types and speaking '
+                           'cues, no PHI; every dictation it shows comes through the recorded reads',
     'dictation.views.segments': f'{ACT} (a piece of the recording stored; it answers its id, index, size and sha256)',
     'dictation.views.finish': f'{ACT} (the recording closed and its transcription queued; ids, counts and a sha256)',
     'dictation.views.transcript': f'{ACT} (the confirmed words stored and the note queued; ids, counts and a sha256)',
@@ -140,10 +140,10 @@ NO_PHI_ROUTES = {
                                    'the state)',
     'dictation.views.print_name': f'{ACT} (the doctor\'s own name to print stored; it answers the row\'s id, never the '
                                   'name)',
-    'dictation.views_note.note_edit': f'{ACT} (lane N: the doctor\'s edits and resolutions appended; ids and counts)',
-    'dictation.views_note.write_again': f'{ACT} (lane N: a new note run queued; ids and counts)',
-    'dictation.views_note.check_lines': f'{ACT} (lane N, D609: the check of the chosen fixed lines queued; ids and states)',
-    'dictation.views_note.sign': f'{ACT} (lane N: the note signed and handed to coding; ids, counts and sha256 values)',
+    'dictation.views_note.note_edit': f'{ACT} (the doctor\'s act on the note appended; ids and counts)',
+    'dictation.views_note.write_again': f'{ACT} (the note queued to be written again; ids and the state)',
+    'dictation.views_note.check_again': f'{ACT} (one more check of the note queued; ids and the state)',
+    'dictation.views_note.sign': f'{ACT} (the note signed and handed to coding; ids, counts and sha256 values)',
 }
 STUB_COMMENT = re.compile(r'# R1 stub: Lane (\d) replaces this \(([A-Z]\d+)\)\n')
 R4_STUB_COMMENT = re.compile(r'# R4 stub: lane ([A-Z]{2}) replaces this\n')

@@ -11,19 +11,13 @@ as a literal inside a collection.
 Its positive controls: the scan must have read every module under dictation/ (so a scan that reads nothing cannot pass),
 and a planted (45380, 45385, 45388) and a planted (12240, 15840), each in a module under a copy of dictation/, must
 fail it, with a planted dict and a planted list of code strings beside them.
-
-Lane B's B2, step A2 (Auto mode: the lead's D777, D568, D679; BUILD-PLAN 4.2, 5.2): Auto's pick read,
-dictation/note/pick.py, holds no literal collection of words - no tuple, list or set holding a string with a letter in
-it, and no dict keyed by one - the shapes a word list, or a table that maps words to a note type, takes. The type is
-Fable's read; the module's code is plumbing and guards on ids, so the only strings a collection of it may hold are the
-names its request and its answer schema are built of, read from a request and a schema the module itself builds, never
-retyped here. Its positive controls: the module as it is passes, the scan having read its keyed dicts; and a planted
-word tuple, a planted table keyed by words, a planted set of one word and a planted f-string list each fail it.
 """
 from __future__ import annotations
 
 import ast
+import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -36,11 +30,12 @@ from tests.test_no_rule_engine import code_number
 
 DICTATION = Path(settings.BASE_DIR) / 'dictation'
 # Modules every Dictation tree has from lane F's contract commit on: the scan must have read each of them.
-KNOWN = ('access.py', 'apps.py', 'library.py', 'models.py', 'note/prompt.py', 'note/request.py', 'note/stage.py',
-         'note/schema.py', 'printzone.py', 'views.py', 'worker.py')
+KNOWN = ('access.py', 'agents/instructions.py', 'agents/note.py', 'agents/steps.py', 'apps.py', 'compose.py', 'library.py',
+         'models.py', 'printzone.py', 'views.py', 'views_note.py', 'worker.py')
+CODE = re.compile(r'\b(?:\d{5}|[A-Z]\d{4}|\d{4}[A-Z])\b')  # the shape of a CPT or an HCPCS code
 PLANTED = {
     'planted_tools.py': 'COLD_FORCEPS_SNARE_ABLATION = (45380, 45385, 45388)\n',
-    'note/planted_pair.py': 'import os\n\n\nPAIR = (12240, 15840)\n',
+    'agents/planted_pair.py': 'import os\n\n\nPAIR = (12240, 15840)\n',
     'planted_table.py': 'TOOL_CODES = {"cold forceps": 45380}\n',
     'planted_strings.py': 'def codes():\n    return ["45385", "45388"]\n',
 }
@@ -94,7 +89,7 @@ class NoCodeTableInDictationTests(SimpleTestCase):
             (copy / name).write_text(source, encoding='utf-8')
         found, scanned = code_tables(copy)
         self.assertTrue(set(PLANTED) <= set(scanned))
-        self.assertEqual(sorted(found), sorted(['planted_tools.py:1', 'note/planted_pair.py:4', 'planted_table.py:1',
+        self.assertEqual(sorted(found), sorted(['planted_tools.py:1', 'agents/planted_pair.py:4', 'planted_table.py:1',
                                                'planted_strings.py:2']))
 
     def test_the_scan_uses_the_house_tests_own_code_number(self):
@@ -109,77 +104,15 @@ class NoCodeTableInDictationTests(SimpleTestCase):
                 self.assertEqual(code_number(ast.Constant(literal)), is_code)
 
 
-PICK = DICTATION / 'note' / 'pick.py'
-PLANTED_WORDS = {
-    'a word tuple': "WORDS = ('colonoscopy', 'polyp')\n",
-    'a table keyed by words': "TABLE = {'polyp': 'gi.colonoscopy'}\n",
-    'a set of one word': "SEEN = {'cecum'}\n",
-    'an f-string list': "MARKS = [f'{SEEN} snare']\n",
-}
-
-
-def worded(node) -> bool:
-    """A string literal - plain, or an f-string's own text - holding a letter: a word, or words."""
-    if isinstance(node, ast.Constant):
-        return isinstance(node.value, str) and any(character.isalpha() for character in node.value)
-    if isinstance(node, ast.JoinedStr):
-        return any(worded(part) for part in node.values)
-    return False
-
-
-def word_lists(source: str, structure: set) -> tuple:
-    """([LINE of each tuple, list or set display holding a worded literal, and of each dict display keyed by a worded
-    literal that is not one of ``structure``], how many dict displays keyed by ``structure``'s names alone it read)."""
-    found, keyed = [], 0
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, (ast.Tuple, ast.List, ast.Set)) and any(worded(item) for item in node.elts):
-            found.append(node.lineno)
-        elif isinstance(node, ast.Dict):
-            keys = [key for key in node.keys if key is not None and worded(key)]
-            if any(not isinstance(key, ast.Constant) or key.value not in structure for key in keys):
-                found.append(node.lineno)
-            elif keys:
-                keyed += 1
-    return found, keyed
-
-
-def keys_of(value) -> set:
-    """Every object key anywhere in ``value``."""
-    if isinstance(value, dict):
-        return set(value).union(*(keys_of(item) for item in value.values()))
-    if isinstance(value, list):
-        return set().union(*(keys_of(item) for item in value))
-    return set()
-
-
-class ThePickHoldsNoWordListTests(SimpleTestCase):
-    def structure(self) -> set:
-        """The names the pick's own request and answer schema are built of: the request it sends (its text form), the
-        json_schema form that text form is made from, and the schema it makes, for two made-up types over one made-up
-        segment (never a list retyped here)."""
-        from types import SimpleNamespace
-
-        from dictation.note import pick
-        section = SimpleNamespace(title='Findings')
-        types = tuple(SimpleNamespace(id=f'synthetic.type_{at}', kind='visit', title='A synthetic type',
-                                      print_title='Synthetic Type', sections=(section,)) for at in (1, 2))
-        segments = [{'label': 'S1', 'text': 'Made-up words.'}]
-        sent, formed = pick.build(types, segments), pick.schema_form(types, segments)
-        schema = pick.answer_schema(tuple(item.id for item in types))
-        return keys_of(sent.params) | keys_of(formed.params) | keys_of(schema)
-
-    def test_the_pick_holds_no_tuple_list_set_or_dict_of_words(self):
-        structure = self.structure()
-        self.assertLessEqual({'model', 'messages', 'output_config', 'properties', 'enum'}, structure)
-        found, keyed = word_lists(PICK.read_text(encoding='utf-8'), structure)
-        self.assertEqual(found, [], 'a collection of words in dictation/note/pick.py (lines)')
-        self.assertGreaterEqual(keyed, 3, 'the scan read the module\'s request and schema dicts')
-
-    def test_each_planted_word_list_fails_the_scan(self):
-        structure = self.structure()
-        source = PICK.read_text(encoding='utf-8')
-        lines = source.count('\n')
-        for name, planted in PLANTED_WORDS.items():
-            with self.subTest(planted=name):
-                found, _keyed = word_lists(source + planted, structure)
-                self.assertEqual(found, [lines + 1])
+class NoCodeInTheLibraryTests(SimpleTestCase):
+    def test_no_document_of_the_library_holds_a_billing_code(self):
+        """The writer reads a type's outline: a code in it would reach a note, and the AMA's codes are licensed. Only a
+        file's ``basis``, which no agent reads, names its sources' numbers."""
+        read = 0
+        for path in sorted((DICTATION / 'notetypes').glob('*.json')):
+            for kind in json.loads(path.read_text(encoding='utf-8'))['types']:
+                self.assertTrue(kind.pop('basis'))
+                self.assertIsNone(CODE.search(json.dumps(kind)), (path.name, kind['id']))
+                read += 1
+        self.assertGreaterEqual(read, 500)
+        self.assertTrue(CODE.search('removed (45385)') and CODE.search('J1100') and CODE.search('0421T'))

@@ -8,11 +8,9 @@ dictation.access.on_for reads it - recording the person who ran it (--by: a pers
 studio.management.commands.grant_operator.named_person reads it) and the sha256 of the reason file's bytes (the reason
 itself stays with the act; it never enters the database), and one SecurityEvent dictation.access_set with ids only.
 
-Refused, writing nothing: a practice that does not exist; --access on for a closed practice, or for a practice whose
-specialty has no template library (a folder dictation/library/<specialty>/ holding a released template file
-'<id>@<version>.json'; gastroenterology first), the general set's folder dictation/library/general/ counting for every
-specialty, since every category is offered it (D562; dictation.library.offered); an empty or unreadable reason file; a
---by that is missing or names a role.
+Refused, writing nothing: a practice that does not exist; --access on for a closed practice; an empty or unreadable
+reason file; a --by that is missing or names a role. Any practice may be switched on, whatever its specialties: the
+library holds documents for every one of them and any doctor may dictate any of them (dictation.library; D1304).
 --access off is refused for nothing but a missing practice: switching a practice off is always allowed.
 
 What it prints is ids, states and counts, and the items Dictation still owes its real-patient release
@@ -20,47 +18,20 @@ What it prints is ids, states and counts, and the items Dictation still owes its
 member whatever this row says. The global switch is reported through dictation.access.global_on, its one reader.
 """
 import hashlib
-import re
 import uuid
 from pathlib import Path
 
-from django.apps import apps
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from dictation import access, owed
-from dictation.library import GENERAL
 from dictation.models import DictationAccess
 from studio import security_events
 from studio.management.commands.grant_operator import named_person, reason_from
 from studio.models import Workspace
 
 ACCESS_VALUES = ('on', 'off')
-# A released template's file name in a specialty's folder (lane T's library: dictation/library/<specialty>/): its id,
-# '@', its version, '.json'. A shape, compared with nothing else.
-TEMPLATE_FILE_RE = re.compile(r'[a-z0-9][a-z0-9_.-]*@[0-9]+\.json')
-SLUG_RE = re.compile(r'[a-z0-9][a-z0-9-]*')  # a specialty's slug as provisioning writes them: one plain folder name
-
-
-def library_dir() -> Path:
-    """Dictation's template library (lane T's data files), found from the app's own folder."""
-    return Path(apps.get_app_config('dictation').path) / 'library'
-
-
-def _holds_a_release(folder) -> bool:
-    """Whether ``folder`` is a plain folder (no link) holding at least one released template file."""
-    if not folder.is_dir() or folder.is_symlink():
-        return False
-    return any(TEMPLATE_FILE_RE.fullmatch(path.name) and path.is_file() for path in folder.iterdir())
-
-
-def has_library(slug) -> bool:
-    """Whether the specialty ``slug`` has a template library: its own folder, or the general set's, which every
-    category is offered (D562), holds at least one released template file."""
-    if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
-        return False
-    return _holds_a_release(library_dir() / slug) or _holds_a_release(library_dir() / GENERAL)
 
 
 class Command(BaseCommand):
@@ -96,9 +67,6 @@ class Command(BaseCommand):
             if on and workspace.closed_at is not None:
                 raise CommandError(f'Practice {workspace.pk} is closed: Dictation is not switched on for a closed '
                                    'practice; nothing was recorded.')
-            if on and not any(has_library(slug) for slug in access.specialties(workspace)):  # DESIGN 9.3 (b)
-                raise CommandError(f'Practice {workspace.pk} is of a specialty Dictation has no templates for yet; '
-                                   'nothing was recorded.')
             previous = (DictationAccess.objects.filter(workspace=workspace).order_by('-id')
                         .values_list('on', flat=True).first())
             row = DictationAccess.objects.create(workspace=workspace, on=on, by=by,

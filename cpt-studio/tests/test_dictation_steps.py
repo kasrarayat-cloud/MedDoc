@@ -47,8 +47,8 @@ class TheWholePathTests(StepsCase):
         self.assertEqual((current.checked, current.findings, current.coded), ('done', [], True))
         self.assertEqual([line['id'] for _section, line in a_lines(current)], ['N1', 'N2', 'N3', 'N4'])
         self.assertEqual([run.purpose for run in Run.objects.order_by('created_at')], [a.HEAR, a.WRITE, a.CHECK])
-        self.assertTrue(all(run.sent and run.cost_units and run.requested_model == steps.OPUS
-                            for run in Run.objects.all()))
+        self.assertTrue(all(run.sent and run.cost_units and run.requested_model == run.returned_model
+                            == steps.AGENTS[run.purpose].model for run in Run.objects.all()))
         self.assertEqual(list(AuditEvent.objects.filter(event__startswith='dictation.').order_by('created_at')
                               .values_list('event', flat=True)),
                          ['dictation.note_counting', 'dictation.note_sending', 'dictation.note_finished',
@@ -236,11 +236,13 @@ class ASendTests(StepsCase):
             request = steps.request_of(agent, 'x')
             self.assertLess(steps.pricing.send_worst_case_usd(40_000, request), 3, step)
 
-    def test_the_request_names_its_effort_and_its_fallback(self):
+    def test_the_request_names_its_model_its_effort_and_its_fallback(self):
+        self.assertEqual({step: agent.model for step, agent in steps.AGENTS.items()},
+                         {a.HEAR: steps.HAIKU, a.WRITE: steps.OPUS, a.CHECK: steps.OPUS, a.FIX: steps.OPUS})
         for agent in steps.AGENTS.values():
             params = steps.request_of(agent, 'x').params
-            self.assertEqual((params['model'], params['output_config']), (steps.OPUS, {'effort': agent.effort}))
-            self.assertIn('fallbacks', params)
+            self.assertEqual((params['model'], params['output_config']), (agent.model, {'effort': agent.effort}))
+            self.assertEqual('fallbacks' in params, agent.model != steps.HAIKU)  # the small model has none
             self.assertNotIn('tools', params)
             self.assertNotIn('format', params['output_config'])  # the text form: a schema's answers ended empty (D734)
 

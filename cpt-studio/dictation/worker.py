@@ -45,8 +45,8 @@ running job no thread of this process runs, older than STALE_JOB_SECONDS (every 
 worker process runs), has its runs settled - `sending` to `unknown` with its no_id row (a speech run), `reserved` to
 `not_sent` - and its dictation, still in the stage's state, failed; but a transcribe job whose speech run already
 SUCCEEDED (the answer paid for and stored, the transcript not yet) is queued again instead, and the stage reuses that
-answer, never resending it (FAIL-6 of the review repair; the coder's MONEY-2 rule); a run left `sending` or `reserved` older than
-STALE_RUNNING_SECONDS with no running job of its dictation started before it is settled the same way.
+answer, never resending it (FAIL-6 of the review repair; the coder's MONEY-2 rule); a run left `sending` or `reserved`
+older than STALE_RUNNING_SECONDS with no running job of its dictation started before it is settled the same way.
 
 THE DRAIN (V1-D-22): only while DICTATION_VENDOR_DELETE is `delete`, and only for queue rows that name a transcription
 id (never a no_id row) with no done row: one DELETE each, a few a tick; a confirming answer (200, 204, or 404: the

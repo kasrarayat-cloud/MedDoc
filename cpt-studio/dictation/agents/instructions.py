@@ -12,7 +12,8 @@ HEAR = '''A doctor has dictated something to be made into one medical document. 
 You get the kinds of document this practice makes most, each with a line on when it is used, then every other kind by name, then the dictation.
 
 - The doctor often says it at the start ("this is a colonoscopy report", "letter to the primary care doctor", "a taper schedule for prednisone"). What the doctor calls it decides, even where another kind would also hold the content.
-- Otherwise judge by what was done, for whom, and what the document is for. Choose the most specific kind that fits. Where two fit equally, choose the practice's own.
+- A dictation worded as a letter, with a greeting ("Dear Dr. ...") or a closing ("sincerely"), is a letter, whatever it tells.
+- Otherwise judge by what was done, for whom, and what the document is for. A visit in which something small was also done is a visit; a procedure told by itself is that procedure. Choose the most specific kind that fits. Where two fit equally, choose the practice's own.
 - If no kind fits, answer "other" and give the document its usual name and its kind: visit, procedure, report, letter or schedule. A name says what the document is, never who the patient is.
 
 Answer with this JSON object and nothing else:
@@ -30,6 +31,7 @@ _NOTE_RULES = '''What the document may say
 How it is arranged
 - The outline is a guide, not a form to fill. Use the sections something was said for, in the outline's order, and leave the others out entirely. Rename a section, or add one, where the dictation needs it.
 - "text" is for sentences that read as one paragraph; "para": true on a line starts a new paragraph. "list" is for separate short items, such as diagnoses or the steps of a plan. "table" is for several things described by the same details, such as polyps, medications, spinal levels, the measurements of two eyes, results over time, or a schedule of doses or visits: one row each, 2 to 7 columns, with the columns that fit what was said, in this document and any other, whether or not the outline shows a table there. Keep a cell to a few words. Leave a cell "" when nothing was said for it. What a table's row says is not said again in a sentence.
+- A letter reads as a letter, not as a form: the addressee, the greeting, the paragraphs in the order the doctor dictated them, the closing. Its outline says what to look for, not how to divide it: put the whole letter in one "text" section whose title is "", which prints no heading. Use headings or a table in a letter only where the doctor asks for them, or where such a document is usually a divided form or report (a certification, an order, a narrative report).
 - Plain, complete clinical sentences in the usual style of such a document, with the doctor's own clinical words. One statement to a line. No Markdown, and no bullet or number at the start of a line.
 - Letters, digits and ordinary punctuation only. Write a symbol as a word or in plain characters (mcg, degrees, >=).
 - The page itself prints the patient's name, the date of birth, the dates, the doctor's name and the signature. Leave them out, except a greeting or a name inside a letter, as the doctor dictated it.
@@ -128,7 +130,7 @@ def printed(note) -> str:
     out = [f"Title: {note['title']}"]
     for section in note['sections']:
         table = section['as'] == 'table'
-        out.append(f"[{section['id']}] {section['title']} ({section['as']}"
+        out.append(f"[{section['id']}] {section['title'] or 'no heading'} ({section['as']}"
                    + (f": {' ; '.join(section['columns'])}" if table else '') + ')')
         for row in section['rows']:
             cells = ' ; '.join(f'{title}: {cell or "(empty)"}' for title, cell in zip(section['columns'], row['cells']))

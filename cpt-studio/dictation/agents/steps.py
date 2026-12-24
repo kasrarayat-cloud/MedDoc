@@ -7,7 +7,7 @@ The dictation is `writing` throughout. A step stores what it made, ends its own 
 transaction under the dictation's lock (_ending), so a worker that dies never leaves half a step and nothing is sent
 twice: a job sends once.
 
-Each send keeps the house's discipline (dictation.jobs): the doctor's own job with Dictation on for him now, no hold, the
+Each send keeps the house's discipline (dictation.jobs): the doctor's own job with Dictation still on for them, no hold, the
 live gate, the free token count, the worst case inside the dictation's ceiling, the run reserved, marked sending with its
 audit row, sent once, settled once.
 
@@ -55,6 +55,7 @@ Job, Run = DictationJob, DictationRun
 VERSION = 'dictation-agents@1'  # DictationRun.adapter_version: raised with each change of an instruction or an agent
 BUSY_SECONDS = 15  # the wait before a busy vendor is asked once more
 OPUS = 'claude-opus-5-6'
+HAIKU = 'claude-haiku-5-5'
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,8 @@ class Agent:
     model: str = OPUS
 
 
-AGENTS = {Job.PICK_TYPE: Agent(instructions.HEAR, 'low', 8_000),
+# HEAR reads the whole library and answers one name: the small model hears it as well at a fortieth of the price (D1305)
+AGENTS = {Job.PICK_TYPE: Agent(instructions.HEAR, 'low', 8_000, HAIKU),
           Job.WRITE_NOTE: Agent(instructions.WRITE, 'high', 32_000),
           Job.CHECK_NOTE: Agent(instructions.CHECK, 'high', 24_000),
           Job.FIX_NOTE: Agent(instructions.FIX, 'medium', 32_000)}
@@ -238,8 +240,8 @@ def request_of(agent, content) -> fable_client.Request:
 
 
 def _allowed(job, dictation, mode) -> bool:
-    """The doctor's own job, Dictation on for him now and, live, the live gate: synthetic patients only, attested by him,
-    under the owner's recorded go (NOTE_AUTHORIZATION_REF)."""
+    """The doctor's own job, Dictation still on for them and, live, the live gate: synthetic patients only, attested by the
+    doctor, under the owner's recorded go (NOTE_AUTHORIZATION_REF)."""
     author = dictation.author_id
     if author is None or job.requested_by_id != author:
         return False

@@ -12,9 +12,10 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
   copies still open: the no_id rows (read, never written here) and the rows waiting under 'hold' or not yet confirmed
   under 'delete' (V1-D-22). Returns the counts.
 - discard(dictation, by): the doctor's Discard (SPEC 3.3; V1-D-22). It locks the dictation (select_for_update, as
-  studio.jobs._locked does; the dictation's row alone, never its practice's) and refuses, writing nothing (DiscardRefused, which lane A answers 409), while a run of it is
-  reserved or sending - a speech run, as V1-D-22 writes, and a note run too, whose ledger row a deletion would take away
-  - for a signed dictation (it became a document) and for anyone but its author; else it deletes the dictation at once,
+  studio.jobs._locked does; the dictation's row alone, never its practice's) and refuses, writing nothing
+  (DiscardRefused, which dictation.views answers 409), while a run of it is reserved or sending - a speech run, as
+  V1-D-22 writes, and a note run too, whose ledger row a deletion would take away - for a signed dictation (it became a
+  document) and for anyone but its author; else it deletes the dictation at once,
   which cancels a queued send (its job row goes with it). The act's one dictation.discarded audit row is lane A's (the
   contract; ACC-4 of the review repair). Each send in flight refuses in its own words (ACC-3): the reading of the kind of
   document as PICKING, any other agent's send as WRITING, never the speech words.
