@@ -329,12 +329,15 @@ def _shown(request, **kinds):
 @require_POST
 def sign_options(request, dictation_id):
     """POST /api/dictations/<id>/sign-options {draft, revision, shown_sha256}: what the browser needs to ask the doctor's
-    passkey for this drawing's signature; refused as Sign is while the note cannot be signed as it is drawn."""
+    passkey for this drawing's signature; refused as Sign is while the note cannot be signed as it is drawn. Null for
+    the drawing that is signed already, by a Sign whose answer was lost: nothing is asked, and Sign answers it again."""
     _probed(request, dictation_id, 'sign-options')
     views_passkeys.counted(request)
     shown = _shown(request)
     with transaction.atomic():
         dictation = _own(request, dictation_id)
+        if _signature(dictation, shown) is not None:
+            return JsonResponse({'options': None})
         _ready(dictation, request.dictation_membership, request.user, shown)
     try:
         return JsonResponse({'options': passkeys.to_sign(request, dictation, shown)})
@@ -399,13 +402,21 @@ def _ready(dictation, membership, user, shown):
     return current, row, composed, body
 
 
+def _signature(dictation, shown):
+    """The signature of ``dictation``, which must be of the drawing the page names (another tab signed another: never
+    "Signed" over a text not shown); None while it is not signed."""
+    if dictation.state != dm.Dictation.SIGNED:
+        return None
+    signature = dm.NoteSignature.objects.get(dictation_id=dictation.pk)
+    if (signature.draft_id, signature.shown_sha256) != (shown['draft'], shown['shown_sha256']):
+        raise _refused(CHANGED, 'changed')
+    return signature
+
+
 def _sign(request, dictation_id, membership, shown, stored, passkey) -> dict:
     dictation = _own(request, dictation_id)
-    if dictation.state == dm.Dictation.SIGNED:
-        signature = dm.NoteSignature.objects.get(dictation_id=dictation.pk)
-        # another tab signed another drawing: never "Signed" over a text not shown
-        if (signature.draft_id, signature.shown_sha256) != (shown['draft'], shown['shown_sha256']):
-            raise _refused(CHANGED, 'changed')
+    signature = _signature(dictation, shown)
+    if signature is not None:
         return _answer(dictation, signature)
     current, print_name, composed, body = _ready(dictation, membership, request.user, shown)
     try:

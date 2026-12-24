@@ -31,7 +31,8 @@ class PasskeysBrowserTests(walk.LiveDictation):
                                          'rows': 1, 'asks_password': False})
         self.assertEqual(shown['again'], ['passkeysError: This device already holds a passkey of yours.'])
         self.assertTrue(shown['box'].endswith('Your browser asks for your passkey when you press Sign.'))
-        unused = 'noteError: Your passkey was not used, so nothing was signed. Press Sign to try again.'
+        unused = ('noteError: Your passkey was not used, so nothing was signed. Press Sign to try again. If this computer '
+                  'has none of your passkeys, open “Your passkeys” below.')
         self.assertEqual(shown['unchecked'], {'said': [unused], 'can_sign': True})
         self.assertEqual(shown['signed'], 'Colonoscopy report')
 

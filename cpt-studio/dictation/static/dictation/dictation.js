@@ -575,27 +575,31 @@ async function call(path, { method = 'GET', json, body, headers: extra = {}, pol
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(json);
   }
-  let response;
+  let response = null;
+  let isJson = false;
+  let data = null;
   try {
-    response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store' });
+    if (!idle.gone) response = await env.fetch(path, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store' });
+    isJson = (response?.headers?.get?.('Content-Type') || '').includes('application/json');
+    if (isJson) data = await response.json().catch(() => null);
   } catch {
-    throw new ApiError(OFFLINE_TEXT, 0);
+    // no answer came: said below
   }
-  const isJson = (response.headers?.get?.('Content-Type') || '').includes('application/json');
+  // signed out, here or in another window, before it was sent or while it was out: the wiped page draws nothing of it
+  if (idle.gone) throw new ApiError(SIGNED_OUT_TEXT, 401);
+  if (!response) throw new ApiError(OFFLINE_TEXT, 0);
   if (response.status === 401 || (response.redirected && String(response.url || '').includes('/login'))) {
-    const answer = isJson ? await response.json().catch(() => null) : null;
-    sessionEnded(signedOutReason(answer));
+    sessionEnded(signedOutReason(data));
     throw new ApiError(SIGNED_OUT_TEXT, 401);
   }
-  return { response, isJson };
+  return { response, isJson, data };
 }
 
 // One call to a Dictation route or the session ping: a 401 ends the page (every tab is told), a forced password change
 // goes to the account page, an old build is told to reload, the gate's own 404 (Dictation switched off for this
 // account) and a 404 of the dictation itself are ends of the wipe list. An act's answer may be empty; a read must be JSON.
 async function api(path, options = {}) {
-  const { response, isJson } = await call(path, options);
-  const data = isJson ? await response.json().catch(() => null) : null;
+  const { response, isJson, data } = await call(path, options);
   if (response.status === 403 && data?.error === 'password_change_required') {
     goToAccount();
     throw new ApiError('Choose a new password to continue.', 403, data);
@@ -621,9 +625,8 @@ async function api(path, options = {}) {
 
 // A part of the stored recording, as bytes (V1-D-4); never cached (every Dictation answer is no-store).
 async function apiBytes(path) {
-  const { response, isJson } = await call(path);
+  const { response, isJson, data } = await call(path);
   if (!response.ok) {
-    const data = isJson ? await response.json().catch(() => null) : null;
     if (response.status === 404 && !isJson) studioGone();
     else if (response.status === 404) dictationGone(dictationOf(path));
     throw new ApiError(errorText(response.status, data), response.status, data);
@@ -1515,7 +1518,7 @@ function wordsView(detail, typedText, machine) {
 
 // The doctor's passkeys, and the way to set one up: the first with the account's password, each next with one they have.
 // Nobody removes one here: whoever holds a lost device could otherwise do so too.
-function passkeysView(answer, done = false) {
+function passkeysView(answer, { done = false, name = 'This computer' } = {}) {
   const mine = items(answer?.passkeys);
   const row = ({ label, added, used }) => `<li class="row signed-row"><span class="row-title">${escapeHtml(label)}</span>`
     + `<span class="row-time">${escapeHtml(added)}</span><span class="row-time">${escapeHtml(used)}</span></li>`;
@@ -1529,7 +1532,7 @@ function passkeysView(answer, done = false) {
     + `<h2>${mine.length ? 'Another device' : 'Set up a passkey'}</h2>`
     + (mine.length ? `<p class="note">${PASSKEY_NEXT_TEXT}</p>`
       : `<div class="field"><label for="passkeyPassword">Your password</label><input id="passkeyPassword" type="password" autocomplete="current-password"></div>`)
-    + `<div class="field"><label for="passkeyName">A name for this device</label><input id="passkeyName" type="text" maxlength="${DEVICE_CHARS}" ${inputAttrs()} value="This computer"></div>`
+    + `<div class="field"><label for="passkeyName">A name for this device</label><input id="passkeyName" type="text" maxlength="${DEVICE_CHARS}" ${inputAttrs()} value="${escapeHtml(name)}"></div>`
     + `<div class="actions">${button('add-passkey', mine.length ? 'Add a passkey' : 'Set up a passkey', { look: done && page.toSign ? 'button' : 'button primary' })}</div>`
     + (mine.length ? `<p class="note">${PASSKEY_LOST_TEXT}</p>` : '') + '</section>';
 }
@@ -1560,12 +1563,12 @@ const DATE_PART_TEXT = 'Type the whole date, or cancel.';
 const EDIT_LOST_TEXT = 'The part you were changing is no longer there, so your change was not kept. You had typed:';
 // passkeys: the browser asks for one, or makes one, and this page says what came of it
 const PASSKEYS_TEXT = 'A passkey is your fingerprint, your face or a PIN on a device you own. Once you have one, every signature asks for it, so nobody else can sign at your computer.';
-const PASSKEY_NEXT_TEXT = 'Your browser asks for a passkey you have first, then makes the new one.';
+const PASSKEY_NEXT_TEXT = 'Your browser asks for a passkey you have first, then makes the new one. If yours is only on another computer, add your phone there first. Your browser can then use the phone here.';
 const PASSKEY_LOST_TEXT = 'If you lose a device, ask CPT Studio to remove your passkeys. Then set up a new one here.';
 const PASSKEY_DONE_TEXT = 'Your passkey is set up. Every signature asks for it now.';
 const SETTING_UP_TEXT = 'Your passkey is being set up. Answer your browser\'s question.';
 const NOT_SET_UP_TEXT = 'Your browser did not finish, so no passkey was set up. Try again.';
-const NOT_USED_TEXT = 'Your passkey was not used, so nothing was signed. Press Sign to try again.';
+const NOT_USED_TEXT = 'Your passkey was not used, so nothing was signed. Press Sign to try again. If this computer has none of your passkeys, open “Your passkeys” below.';
 const HAS_ONE_TEXT = 'This device already holds a passkey of yours.';
 const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in desktop Chrome or Edge.';
 const DEVICE_CHARS = 60;
@@ -1931,6 +1934,7 @@ function barView(shell, detail) {
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
     + '<div class="actions">' + (detail.audio ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
+    + (review.passkey === 'use' ? button('passkeys', 'Your passkeys', { look: 'link' }) : '')
     + `<button type="button" class="button${review.can_sign && calm ? ' primary' : ''}" id="signButton" data-action="sign"${review.can_sign ? '' : ' disabled aria-describedby="stillOpen"'}>`
     + `${page.out.get(detail.id) === SIGNING_TEXT ? 'Signing…' : 'Sign'}</button></div></div>`;
 }
@@ -2056,6 +2060,7 @@ const page = {
   editing: null, rewriting: '', typed: {}, said: '', out: new Map(),
   aside: new Map(),  // what was typed for each dictation and not sent when its screen was left (leaveScreen, route)
   asking: null,  // the browser's question about a passkey while it is open, so that whatever ends its screen ends it too
+  passkeys: '',  // the passkeys on the screen, as the server answered them
   toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
 };
 
@@ -3179,9 +3184,9 @@ async function saveName() {
     await api(PRINT_NAME_URL, { method: 'POST', json: { name } });
     page.printName = name;
     page.editingName = false;
+    page.typed.printName = undefined;
     if (field) field.value = '';
     if (page.screen === 'note') {  // set to sign the document on the screen: what keeps it from being signed is read again
-      page.typed.printName = undefined;
       openDictation(page.dictationId);
       return;
     }
@@ -3279,9 +3284,10 @@ function unsaved(editing = page.editing) {
   return Boolean(editing) && !editing.saved && editing.value.some((words, at) => words !== editing.was[at]);
 }
 
-// Whether something typed for a dictation has not been sent: in its open editor, as a change to ask for, or in its words.
+// Whether something typed for a dictation has not been sent: in its open editor, as a change to ask for, as the name to
+// print, or in its words.
 function unsent({ editing, typed }) {
-  return unsaved(editing) || Boolean(text(typed.askText).trim()) || typed.fixText !== undefined;
+  return unsaved(editing) || [typed.askText, typed.printName].some(words => Boolean(text(words).trim())) || typed.fixText !== undefined;
 }
 
 // What the document now holds where an editor stands, one text for each box; null once that place is gone.
@@ -3326,6 +3332,7 @@ function keepTyped(detail) {
   const { review, state } = detail;
   const confirmed = text(detail.transcript?.doctor?.text);
   const lost = [];
+  if (!review?.open?.name) typed.printName = undefined;  // set since, or asked for no more: its box is gone
   if (typed.asking && holdsAsked(review, typed.asking)) {
     if (plain(typed.askText) === plain(typed.asking.words)) typed.askText = undefined;
     typed.asking = undefined;
@@ -3416,6 +3423,8 @@ async function send(route, json, { words = SAVING_TEXT, done = null, focus = nul
     Object.assign(page.typed, { askText: asked, asking: { words: asked, draft: dictation.review.draft, kept: true } });
   }
   page.out.set(id, words);
+  stopPolling();  // an earlier read, still to come or still out, draws nothing meanwhile: every act reads again itself
+  page.reads += 1;
   hold();
   try {
     let refused = null;
@@ -3432,7 +3441,10 @@ async function send(route, json, { words = SAVING_TEXT, done = null, focus = nul
     page.out.set(id, SAVING_TEXT);  // answered: it holds back the next act only until the dictation is read again
     if (!page.outdated) await openDictation(id);
     if (page.nav !== here) return;
-    if (refused && !(outcomeUnknown(refused) && standing(page.dictation) !== standing(dictation))) say(refused.message);
+    // not said: an answer that was lost, once the dictation has moved on; a passkey not used, once another window signed
+    const over = refused?.status < 0 ? page.dictation?.state === 'signed'
+      : outcomeUnknown(refused) && standing(page.dictation) !== standing(dictation);
+    if (refused && !over) say(refused.message);
     else if (focus && here === nav && page.screen === 'note' && page.dictation !== dictation) focusFirst(focus(page.dictation.review));
   } finally {
     page.out.delete(id);
@@ -3641,7 +3653,23 @@ async function approved(id, drawn, asks) {
   if (asks !== 'use') return { ...drawn, passkey: null };
   const { nav } = page;
   const { options } = await api(`${API}/${id}/sign-options`, { method: 'POST', json: drawn });
-  return { ...drawn, passkey: await askBrowser('get', options, nav, NOT_USED_TEXT) };
+  // none: this drawing is signed already, by a Sign whose answer was lost, and Sign answers that signature again
+  return { ...drawn, passkey: options && await askBrowser('get', options, nav, NOT_USED_TEXT) };
+}
+
+function drawPasskeys(mine, options) {
+  page.passkeys = JSON.stringify(mine);
+  page.said = '';
+  draw(passkeysView(mine, options));
+}
+
+// After a refusal the account's passkeys may not be those on the screen: CPT Studio removed them, another window set one
+// up, or the answer that kept one was lost. Then the screen is drawn as they are now; whether it was.
+async function passkeysAgain(nav) {
+  const mine = page.nav === nav ? await api(PASSKEYS_URL).catch(() => null) : null;
+  if (!mine || page.nav !== nav || JSON.stringify(mine) === page.passkeys) return false;
+  drawPasskeys(mine, { name: $('#passkeyName')?.value });
+  return true;
 }
 
 async function showPasskeys() {
@@ -3650,7 +3678,7 @@ async function showPasskeys() {
   page.dictationId = '';
   try {
     const mine = await api(PASSKEYS_URL);
-    if (page.nav === nav) draw(passkeysView(mine));
+    if (page.nav === nav) drawPasskeys(mine);
   } catch (error) {
     if (page.nav === nav && error.status !== 401 && error.status !== 404) {
       page.screen = 'message';
@@ -3676,13 +3704,18 @@ async function addPasskey() {
     }
     const mine = await post('', { credential: await askBrowser('create', next.options, nav, NOT_SET_UP_TEXT), label });
     if (page.nav !== nav) return;
-    page.said = '';
-    draw(passkeysView(mine, true));
+    drawPasskeys(mine, { done: true });
     announce(PASSKEY_DONE_TEXT);
   } catch (error) {
-    if (page.nav === nav && error.status !== 401 && error.status !== 404) say(error.message);
+    if (error.status === 401 || error.status === 404) return;
+    const moved = await passkeysAgain(nav);
+    if (page.nav === nav && !(moved && outcomeUnknown(error))) say(error.message);
   } finally {
     page.out.delete(PASSKEYS_PATH);
+    if (page.nav !== nav && page.screen === 'passkeys') {  // left and opened again meanwhile: it shows what came of this
+      say('');
+      passkeysAgain(page.nav);
+    }
   }
 }
 
@@ -3822,7 +3855,7 @@ function onClick(event) {
     if (!editorHolds()) go('');
   }
   else if (action === 'passkeys') {
-    if (editorHolds()) return;
+    if (page.screen === 'passkeys' || editorHolds()) return;  // the second click of a double click: already on the way
     page.toSign = page.screen === 'note' ? page.dictationId : '';
     go(PASSKEYS_PATH);
   } else if (action === 'add-passkey') addPasskey();

@@ -439,11 +439,14 @@ def clean_label(text) -> str:
 def registration_options(request, user, purpose, party=None, bound='') -> dict:
     """The options of a new key for ``user`` (navigator.credentials.create), as JSON data; the account's keys are
     excluded, so one authenticator is never registered twice. A key whose use checks the person is asked for as a
-    passkey, which the person's own devices share."""
+    passkey, which the person's own devices share, under a handle of its own: a device keeps one passkey for a site and
+    a handle, so under the account's own one that the server then refuses (asked for in another window) would take the
+    place of the one it kept, and nobody could sign. Nothing reads a handle back."""
     party, challenge = party or console(), secrets.token_bytes(32)
     options = generate_registration_options(
         rp_id=party.rp_id, rp_name=party.name, user_name=user.get_username(),
-        user_id=user.pk.bytes, user_display_name=user.display_name or user.get_username(), challenge=challenge,
+        user_id=secrets.token_bytes(32) if party.person else user.pk.bytes,
+        user_display_name=user.display_name or user.get_username(), challenge=challenge,
         attestation=AttestationConveyancePreference.NONE,
         authenticator_selection=AuthenticatorSelectionCriteria(
             resident_key=ResidentKeyRequirement.PREFERRED if party.person else ResidentKeyRequirement.DISCOURAGED,

@@ -116,6 +116,12 @@ class SettingOneUpTests(PasskeyCase):
         row.refresh_from_db()
         self.assertEqual(answer.json()['passkeys'][0]['used'], f'Last used {printzone.stamp(row.last_used_at)}')
 
+    def test_two_asked_for_at_once_are_two_to_a_device(self):
+        """It keeps one passkey for a site and a handle: under one handle, the second window's would take the first's place
+        there, though the server keeps the first."""
+        handles = {self.options(PASSWORD).json()['options']['user']['id'] for _ in range(2)}
+        self.assertEqual(len(handles | {second_factor.bytes_to_base64url(self.user.pk.bytes)}), 3)
+
     def test_no_password_or_a_wrong_one_makes_none(self):
         for typed, said in ((None, views_passkeys.PASSWORD), ('wrong-password-123', WRONG_CURRENT)):
             with self.subTest(typed=typed):
@@ -290,7 +296,14 @@ class SigningWithOneTests(PasskeyCase):
         made = self.phone.assertion(self.challenge(dictation))
         first, again = self.signs(dictation, made, shown), self.signs(dictation, made, shown)
         self.assertEqual((first.status_code, again.status_code, again.json()), (200, 200, first.json()))
-        self.assertEqual(dm.NoteSignature.objects.count(), 1)
+        # the page that lost the answer asks for the passkey again: there is nothing to ask, for this drawing alone
+        challenges = house.OneTimeToken.objects.count()
+        answer = self.asks(dictation, shown)
+        self.assertEqual((answer.status_code, answer.json()), (200, {'options': None}))
+        self.assertEqual(answer_problems(answer.json(), 'sign_options'), [])
+        self.assertEqual(self.signs(dictation, None, shown).json(), first.json())
+        self.assert_refused(self.asks(dictation, {**shown, 'shown_sha256': ds.sha('else')}), 'changed')
+        self.assertEqual((dm.NoteSignature.objects.count(), house.OneTimeToken.objects.count()), (1, challenges))
 
     def test_without_one_nothing_is_signed(self):
         dictation = self.in_review()
