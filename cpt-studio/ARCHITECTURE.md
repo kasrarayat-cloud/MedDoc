@@ -1185,6 +1185,15 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
   sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
   is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
+- *A signature is the doctor's own act* (V1-D-11; `dictation/passkeys.py`): once real patients are allowed, every Sign
+  asks for a passkey (WebAuthn) that checks the person: a fingerprint, a face or a PIN. Before that it asks from the day
+  the doctor has set one up, and once that one was removed the next is set up first. The question is bound to the
+  drawing on the screen, its draft, revision and text, and serves once, so what a passkey approved signs that text and
+  no other; the signature keeps which passkey it was. The first is set up with the account's password, each next one
+  with a passkey the account has (`dictation/views_passkeys.py`). Nobody removes one there: whoever holds a lost device
+  could too. The operator removes a person's passkeys on the console, or resets the whole account on the server. They
+  are WebAuthn keys of the doctors' own host (`settings.SIGNING_RP_ID`), kept beside the console's and checked by the
+  same code (`studio/second_factor.py`): none opens the console, and none of the console's signs a document.
 - *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
   every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
   exports. A signed document that no coded one holds - a letter, a schedule, a few others, a note whose coding waits -
@@ -1300,7 +1309,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-12-25` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-12-26` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

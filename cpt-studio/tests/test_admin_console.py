@@ -1154,6 +1154,7 @@ class StepUpTests(AdminCase):
             (f'/ops/people/{self.viewer.pk}/access', {'access': 'off', 'scope': 'everywhere'}),
             ('/ops/workspaces/new', {'name': 'Step Up Partners', 'category': str(self.neuro.pk)}),
             (f'/ops/people/{self.viewer.pk}/unlock', {}),
+            (f'/ops/people/{self.viewer.pk}/passkeys', {}),
         ]
 
     def test_an_act_six_minutes_after_the_key_goes_to_the_step_up_and_changes_nothing(self):
@@ -1189,7 +1190,8 @@ class RequestedByTests(AdminCase):
                 (f'/ops/people/{self.viewer.pk}/access', {'access': 'off', 'membership': str(member.pk)}),
                 (f'/ops/people/{self.viewer.pk}/access', {'access': 'off', 'scope': 'everywhere'}),
                 ('/ops/workspaces/new', {'name': 'Asked Partners', 'category': str(self.neuro.pk)}),
-                (f'/ops/people/{self.viewer.pk}/unlock', {})]  # clearing a delay changes who can sign in
+                (f'/ops/people/{self.viewer.pk}/unlock', {}),  # clearing a delay changes who can sign in
+                (f'/ops/people/{self.viewer.pk}/passkeys', {})]
         before = self.counts()
         for url, body in acts:
             for answer in ('', '   ', '​', '---'):

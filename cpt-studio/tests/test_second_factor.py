@@ -90,6 +90,7 @@ class Authenticator:
         self.rp_id = rp_id or settings.WEBAUTHN_RP_ID
         self.origin = origin or settings.WEBAUTHN_ORIGIN
         self.sign_count = 0
+        self.person = UV  # it checks the person too, by a PIN or a fingerprint; 0 when it does not
 
     @property
     def id(self):
@@ -105,7 +106,7 @@ class Authenticator:
 
     def register(self, options, *, origin=None, rp_id=None, cross_origin=False):
         client = self._client('webauthn.create', options['challenge'], origin, cross_origin)
-        data = (hashlib.sha256((rp_id or self.rp_id).encode()).digest() + bytes([UP | UV | AT])
+        data = (hashlib.sha256((rp_id or self.rp_id).encode()).digest() + bytes([UP | self.person | AT])
                 + self.sign_count.to_bytes(4, 'big') + bytes(16) + len(self.credential_id).to_bytes(2, 'big')
                 + self.credential_id + self.public_key())
         attestation = cbor2.dumps({'fmt': 'none', 'attStmt': {}, 'authData': data})
@@ -116,7 +117,8 @@ class Authenticator:
     def assertion(self, options, *, origin=None, rp_id=None, count=None, cross_origin=False, signer=None):
         self.sign_count = self.sign_count + 1 if count is None else count
         client = self._client('webauthn.get', options['challenge'], origin, cross_origin)
-        data = hashlib.sha256((rp_id or self.rp_id).encode()).digest() + bytes([UP | UV]) + self.sign_count.to_bytes(4, 'big')
+        data = (hashlib.sha256((rp_id or self.rp_id).encode()).digest() + bytes([UP | self.person])
+                + self.sign_count.to_bytes(4, 'big'))
         signature = (signer or self.key).sign(data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
         return {'id': self.id, 'rawId': self.id, 'type': 'public-key', 'authenticatorAttachment': 'cross-platform',
                 'clientExtensionResults': {},

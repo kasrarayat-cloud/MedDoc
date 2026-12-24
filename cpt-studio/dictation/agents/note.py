@@ -14,6 +14,7 @@ this module.
 from __future__ import annotations
 
 import copy
+import itertools
 import re
 import textwrap
 from collections import Counter
@@ -304,12 +305,15 @@ def corrected(note, found, number=0):
     return after if told(after) != told(note) else None
 
 
-def with_doubts(found, doubts) -> list:
-    """``found`` with every earlier one of ``doubts``, but one it raises of the same line in the same words, all numbered
-    anew: only the doctor ends a doubt."""
+def with_doubts(found, doubts, first=1) -> list:
+    """``found``, numbered from ``first`` on, with every earlier one of ``doubts``: only the doctor ends a doubt, and it keeps
+    its number while it waits, for the edit they may have open from it answers it by that number. One raised again of the
+    same line in the same words is the same doubt."""
     raised = {(one['line'], one['note']) for one in found}
-    return [dict(one, id=f'F{number}') for number, one in enumerate(
-        (*found, *(one for one in doubts if (one['line'], one['note']) not in raised)), 1)]
+    waiting = {(one['line'], one['note']): one['id'] for one in doubts}
+    numbers = itertools.count(first)
+    return [*(dict(one, id=waiting.pop((one['line'], one['note']), None) or f'F{next(numbers)}') for one in found),
+            *(one for one in doubts if (one['line'], one['note']) not in raised)]
 
 
 def carried(found, before, after) -> list:

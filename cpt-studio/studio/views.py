@@ -264,7 +264,7 @@ ACCOUNT_CHECKS_SCOPE = 'account.password_check'
 ACCOUNT_CHECKS_LIMIT = 10
 WRONG_CURRENT = 'The current password is not correct.'
 TOO_MANY_WRONG = 'Too many wrong passwords. Wait {wait} and try again.'
-TOO_MANY_CHECKS = 'Too many tries to change the password. Wait {wait} and try again.'
+TOO_MANY_CHECKS = 'Too many tries with the password. Wait {wait} and try again.'
 NOT_THE_SAME = 'The two new passwords are not the same.'
 SAME_AS_BEFORE = 'Choose a new password that is not the one you have now.'
 OPERATOR_ON_CONSOLE = ('A platform operator changes this password on the console\'s own account page, with the security '
@@ -279,15 +279,31 @@ def _wrong_passwords(user):
     return rate.count(ACCOUNT_SCOPE, user.pk, since=since)
 
 
+def password_refusal(user, typed, apart='') -> str:
+    """Why ``typed`` is not taken as ``user``'s current password, '' when it is. The place among the window's
+    SIGNIN_USER_DELAY_AFTER wrong current passwords is taken before any hashing, in one atomic hit (throttle.reserve),
+    so guesses sent in parallel from one session never get more checks than that (refutation r2, finding 10); a right
+    current password gives its place back. Every one that comes as far as the hasher also takes a place among the
+    account's ACCOUNT_CHECKS_LIMIT checks of the window, in the same way, and keeps it whatever comes of it, so once they
+    are used up it is refused before any hashing, and one member of any role cannot keep the web workers hashing
+    (refutation of the integrated release, avail-1). One refused before the hasher takes none. ``apart`` names a page
+    whose places are counted by themselves, so what is typed there takes none of the account page's."""
+    wrong, checks = ACCOUNT_SCOPE + apart, ACCOUNT_CHECKS_SCOPE + apart
+    if not throttle.reserve(wrong, user.pk, settings.SIGNIN_USER_DELAY_AFTER):
+        return TOO_MANY_WRONG.format(wait=throttle.wait_words(settings.SIGNIN_WINDOW_SECONDS))
+    if not throttle.reserve(checks, user.pk, ACCOUNT_CHECKS_LIMIT):
+        throttle.give_back(wrong, user.pk)  # refused before the hasher: no wrong password to count
+        return TOO_MANY_CHECKS.format(wait=throttle.wait_words(settings.SIGNIN_WINDOW_SECONDS))
+    if not user.check_password(typed):
+        return WRONG_CURRENT  # its place stays: it is this wrong password's count
+    throttle.give_back(wrong, user.pk)
+    return ''
+
+
 def _change_password(request, user):
-    """Change ``user``'s password from the account page's form; the refusal sentence, or '' once changed. The place
-    among the window's SIGNIN_USER_DELAY_AFTER wrong current passwords is taken before any hashing, in one atomic hit
-    (throttle.reserve), so guesses sent in parallel from one session never get more checks than that (refutation r2,
-    finding 10); a right current password gives its place back. Every post that comes as far as the hasher also takes a
-    place among the account's ACCOUNT_CHECKS_LIMIT checks of the window, in the same way, and keeps it whatever its
-    outcome - a right password with two new ones that differ, the old one again, one the validators refuse, a change
-    made - so once they are used up the page refuses before any hashing, and one member of any role cannot keep the
-    web workers hashing (refutation of the integrated release, avail-1). A post refused before the hasher takes none.
+    """Change ``user``'s password from the account page's form; the refusal sentence, or '' once changed. The current
+    password is checked, counted and bounded by password_refusal: a right one with two new ones that differ, the old one
+    again or one the validators refuse has used up a check of the window too.
 
     The change and its records are one transaction (release 1 repair round 1, failclosed-0): the new password, the
     other sessions ended, this session's new key, the SecurityEvent password.changed and the AuditEvent of each
@@ -297,17 +313,12 @@ def _change_password(request, user):
     before anything else is touched. The transaction begins with sessions.act_still_stands (the account's lock, then
     this session still live): a change whose own session an end of the account's sessions ended meanwhile is refused
     (sessions.SESSION_ENDED) and changes nothing - it never writes that session again under a new key."""
-    if not throttle.reserve(ACCOUNT_SCOPE, user.pk, settings.SIGNIN_USER_DELAY_AFTER):
-        return TOO_MANY_WRONG.format(wait=throttle.wait_words(settings.SIGNIN_WINDOW_SECONDS))
-    if not throttle.reserve(ACCOUNT_CHECKS_SCOPE, user.pk, ACCOUNT_CHECKS_LIMIT):
-        throttle.give_back(ACCOUNT_SCOPE, user.pk)  # refused before the hasher: no wrong password to count
-        return TOO_MANY_CHECKS.format(wait=throttle.wait_words(settings.SIGNIN_WINDOW_SECONDS))
     current = request.POST.get('current_password', '')
     new = request.POST.get('new_password', '')
     again = request.POST.get('new_password_again', '')
-    if not user.check_password(current):
-        return WRONG_CURRENT  # its place stays: it is this wrong password's count
-    throttle.give_back(ACCOUNT_SCOPE, user.pk)
+    refusal = password_refusal(user, current)
+    if refusal:
+        return refusal
     if new != again:
         return NOT_THE_SAME
     if new == current:

@@ -75,3 +75,13 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
 - *DA-15. A recording has a key of its own, and its deletion destroys the key* (V1-D-11). It is built and sleeps: stored files are not
   sealed yet (`FILES_ENCRYPTION` is off; its key belongs on the server first, and an older release could not read a sealed file). The owed
   item now asks for that switch.
+
+**Added 2026-12-24, with the pull request that asks for a passkey at signing.**
+
+- *DA-16. A doctor approves each signature with a passkey* (the design's V1-D-11). Every use checks the person by a fingerprint, a face
+  or a PIN, so a computer left open signs nothing. Once real patients are allowed, every signature asks for one. While only made-up patients
+  are taken, it asks from the day the doctor sets one up, and goes on asking after CPT Studio removed it: the next one is set up first. What
+  is approved is the very text on the screen, once. The first is set up with the account's password, each next one with a passkey the account
+  has, ten at most; the doctor removes none themself, because whoever holds a lost device could too, and CPT Studio's console removes all
+  of a person's by a recorded act, while what they signed still names the passkey. It is asked for at a signature alone, not at the sign-in
+  (D402 stays open).

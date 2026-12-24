@@ -413,7 +413,7 @@ def _check(job, dictation):
     draft, current = _draft_of(job, dictation)
     _run, answer = _ask(job, dictation, transcript, instructions.check_text(
         current.kind, texts, current.note, current.not_said, current.decided, [one['note'] for one in current.doubts()]))
-    found = note.with_doubts(note.read_findings(answer, current.note, _labels(texts)), current.doubts())
+    found = note.with_doubts(note.read_findings(answer, current.note, _labels(texts)), current.doubts(), current.last + 1)
     wrong = [one for one in found if one['kind'] != note.UNCLEAR]
     correct = job.params.get('checks', 1) > 1 and bool(wrong or compose.problems(current.note))
     with _ending(job) as locked:

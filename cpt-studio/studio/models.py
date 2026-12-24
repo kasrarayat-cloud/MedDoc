@@ -1499,8 +1499,8 @@ class RateWindow(models.Model):
 
 class SecondFactorCredential(models.Model):
     """A WebAuthn credential - a security key or a passkey - of an account (release 1, B2). ``rp_id`` records the
-    relying party it was made for (settings.WEBAUTHN_RP_ID, the admin host exactly), so keys for another host can be
-    added later without a migration. A removed key keeps its row (``removed_at``)."""
+    relying party it was made for: the admin host exactly for an operator's (settings.WEBAUTHN_RP_ID), the doctors' for a
+    passkey they sign documents with (settings.SIGNING_RP_ID). A removed key keeps its row (``removed_at``)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.PROTECT, related_name='second_factor_credentials')
     rp_id = models.CharField(max_length=253)

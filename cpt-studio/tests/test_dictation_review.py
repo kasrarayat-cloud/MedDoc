@@ -77,7 +77,8 @@ class ReviewCase(TestCase):
     def sign(self, dictation, shown=None, **drawn):
         """Sign on the page as it is drawn now, or with the digest ``shown`` or another draft or revision."""
         drawn = drawn if set(drawn) == {'draft', 'revision'} else {**self.drawn(dictation), **drawn}
-        return self.post(dictation, 'sign', {**drawn, 'shown_sha256': shown or self.review(dictation)['shown_sha256']})
+        return self.post(dictation, 'sign', {**drawn, 'shown_sha256': shown or self.review(dictation)['shown_sha256'],
+                                             'passkey': None})
 
     def again(self, dictation, template, **drawn):
         return self.post(dictation, 'write-again', {'template': template, **self.drawn(dictation), **drawn})
@@ -395,6 +396,24 @@ class TheCheckersFindingsTests(ReviewCase):
         after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': ['Ascending colon', '16 mm', 'Sessile ', 'Cold snare']})
         self.assertEqual((said(after)[1], after['open']), (('N2', ['Ascending colon', '16 mm', 'Sessile', 'Cold snare'], 'agent'),
                                                            {'findings': ['F1']}))
+
+    def test_an_older_page_answers_no_finding_of_a_newer_check(self):
+        """Two windows: the doctor opens the wrong size in one and has the document checked again in the other. What the
+        first one then saves, or keeps, names its own finding and never the newer check's about the same row. A doubt that
+        waits on is the same one in both, so the edit opened from it answers it."""
+        dictation, row = self.found(a.WRONG_SIZE), ['Ascending colon', '6 mm', 'Sessile', 'Cold snare']
+        shape = {**self.NO_FIX, 'kind': 'unclear', 'line': 'N2', 'note': 'Sessile or pedunculated?'}
+        # a check that finds nothing gives no number back; a doubt keeps its own, said again or not
+        for checks, ids in (([], []), ([shape], ['F2']), ([], ['F2']), ([a.WRONG_SIZE, shape], ['F3', 'F2'])):
+            with self.subTest(ids=ids), a.answering({a.CHECK: [{'findings': checks}]}):
+                self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code, 200)
+                self.assertEqual(a.loop(), [(a.CHECK, Job.SUCCEEDED)])
+                self.assertEqual(self.review(dictation)['open'], {'findings': ids} if ids else {})
+                self.assert_refused(self.one(dictation, {'op': 'finding', 'id': 'F1', 'as': 'kept'}), 'gone')
+        after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': row, 'finding': 'F1'})
+        self.assertEqual((said(after)[1], after['open']), (('N2', row, 'doctor'), {'findings': ['F3', 'F2']}))
+        after = self.act(dictation, {'op': 'line', 'id': 'N2', 'cells': [*row[:2], 'Pedunculated', row[3]], 'finding': 'F2'})
+        self.assertEqual(([one['answered'] for one in after['check']['findings']], after['open']), (['', 'edited'], {'findings': ['F3']}))
 
     def test_a_second_finding_about_a_tables_heading_waits_for_the_heading(self):
         heading = {**self.NO_FIX, 'line': 'T2', 'note': 'They were lesions.', 'do': 'replace', 'fix': 'Lesions'}
@@ -865,12 +884,14 @@ class SignTests(ReviewCase):
         self.act(dictation, {'op': 'field', 'field': 'patient', 'value': 'ZZPATIENTZZ Other'})
         self.assert_refused(self.sign(dictation, older), 'changed')
         self.assert_refused(self.sign(dictation, ds.sha('something else')), 'changed')
-        drawn = {**self.drawn(dictation), 'shown_sha256': older}
-        for body in ({}, {'shown_sha256': older}, {**drawn, 'shown_sha256': older.upper()}, {**drawn, 'text': 'x'},
-                     {**drawn, 'shown_sha256': 1}, {**drawn, 'revision': None}, {**drawn, 'draft': str(drawn['draft'])}):
+        drawn = {**self.drawn(dictation), 'shown_sha256': older, 'passkey': None}
+        without = {key: drawn[key] for key in ('draft', 'revision', 'shown_sha256')}
+        for body in ({}, {'shown_sha256': older}, without, {**drawn, 'passkey': 'x'}, {**drawn, 'text': 'x'},
+                     {**drawn, 'shown_sha256': older.upper()}, {**drawn, 'shown_sha256': 1}, {**drawn, 'revision': None},
+                     {**drawn, 'draft': str(drawn['draft'])}):
             self.assertEqual(self.post(dictation, 'sign', body).status_code, 400, body)
         self.assert_nothing_signed(dictation)
-        drawn = {**self.drawn(dictation), 'shown_sha256': self.review(dictation)['shown_sha256']}
+        drawn = {**self.drawn(dictation), 'shown_sha256': self.review(dictation)['shown_sha256'], 'passkey': None}
         first, second = self.post(dictation, 'sign', drawn), self.post(dictation, 'sign', drawn)
         self.assertEqual((first.status_code, second.status_code, second.json()), (200, 200, first.json()))
         self.assert_refused(self.post(dictation, 'sign', {**drawn, 'shown_sha256': older}), 'changed')
@@ -966,7 +987,7 @@ class SignTests(ReviewCase):
             with transaction.atomic(*given, **more):
                 yield
             raise OperationalError('synthetic: the connection closed at the commit')
-        drawn = {**self.drawn(dictation), 'shown_sha256': self.review(dictation)['shown_sha256']}
+        drawn = {**self.drawn(dictation), 'shown_sha256': self.review(dictation)['shown_sha256'], 'passkey': None}
         with mock.patch.object(views_note, 'transaction', SimpleNamespace(atomic=lost)), \
                 self.assertLogs('dictation.views_note', 'ERROR') as logged:
             answer = self.post(dictation, 'sign', drawn)
@@ -983,7 +1004,8 @@ class SignTests(ReviewCase):
         other = ds.doctor_client(colleague)
         for route, body in (('note', {'draft': 1, 'revision': 0, 'op': {'op': 'compared'}}), ('check-again', {'draft': 1}),
                             ('write-again', {'template': a.LETTER, 'draft': 1, 'revision': 0}),
-                            ('sign', {'draft': 1, 'revision': 0, 'shown_sha256': '0' * 64})):
+                            ('sign-options', {'draft': 1, 'revision': 0, 'shown_sha256': '0' * 64}),
+                            ('sign', {'draft': 1, 'revision': 0, 'shown_sha256': '0' * 64, 'passkey': None})):
             with self.subTest(route):
                 answer = other.post(f'/api/dictations/{dictation.pk}/{route}', json.dumps(body),
                                     content_type='application/json')

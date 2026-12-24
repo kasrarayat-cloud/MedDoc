@@ -226,6 +226,11 @@ STAFF_PASSWORD_UNUSED_SECONDS = 72 * 60 * 60
 WEBAUTHN_RP_ID = ADMIN_HOST
 WEBAUTHN_ORIGIN = 'https://' + ADMIN_HOST
 WEBAUTHN_RP_NAME = 'CPT Studio console'
+# The passkeys doctors sign documents with (V1-D-11; dictation.passkeys): bound to the doctors' own host, so none of them
+# opens the console and no key of the console signs a document.
+SIGNING_RP_ID = 'cpt.quillmd.com'
+SIGNING_ORIGIN = 'https://' + SIGNING_RP_ID
+SIGNING_RP_NAME = 'CPT Studio'
 SECOND_FACTOR_PENDING_SECONDS = 5 * 60
 SECOND_FACTOR_STEP_UP_SECONDS = 5 * 60
 SECOND_FACTOR_ATTEMPTS = 5
@@ -264,6 +269,9 @@ BUNDLE_LIMIT_PER_MEMBER = (10, 10 * 60)
 # Dictation Studio (DS-11): (requests, per seconds) - one doctor's segment uploads, counted in the scope
 # dictation.segments; one segment every 15 seconds of pressed audio is 40 in ten minutes, so this leaves three times that.
 DICTATION_SEGMENT_LIMIT_PER_MEMBER = (120, 600)
+# ... and one doctor's asks about passkeys (dictation.passkeys: a challenge to sign, a new one's steps), in the scope
+# dictation.passkeys: twice the signatures of the same window (UPLOAD_LIMIT_PER_MEMBER).
+DICTATION_PASSKEY_LIMIT_PER_MEMBER = (60, 600)
 BUNDLE_MAX_BYTES = 24 * 1024 * 1024
 
 # E3: the converter service's socket, which the installer mounts, and whether a Word conversion must go through it (a
