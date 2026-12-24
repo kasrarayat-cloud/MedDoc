@@ -248,6 +248,18 @@ SPEECH = {'name': 'elevenlabs', 'source': f'{PROVIDER_SOURCES}/speech-elevenlabs
 NOTE = {'mode_env': 'CPT_STUDIO_NOTE_MODE', 'ref_env': 'CPT_STUDIO_NOTE_AUTHORIZATION_REF'}
 SPEECH_MODES = ('disabled', 'live')  # --speech-mode: never fake or replay on an install
 NOTE_MODES = ('disabled', 'live')  # --note-mode: never replay on an install
+# The key of the stored files (F1; studio/file_crypto.py): every practice's own file key is sealed with it. Made once, by
+# --phase files-key (H_FILES_KEY), as the one line FILES_KEY['name']=<32 random bytes, base64> of a file beside the other
+# protected ones: 10150:10150 0400, as a credentials copy, in ETC_DIR, which root alone enters. The WEB and the WORKER
+# each bind it read-only - both open stored files - and so does a one-shot that opens them; the converter never does,
+# and on a host without it every container starts exactly as before (files_key_installed). A receipt names the key by
+# its fingerprint alone: the first 16 hex digits of sha256(``prefix`` + the 32 bytes).
+FILES_KEY = {'target': f'{ETC_DIR}/files-kek.env', 'mounted': '/run/cpt-studio/files-kek.env',
+             'file_env': 'CPT_STUDIO_FILES_KEK_FILE', 'name': 'CPT_STUDIO_FILES_KEK', 'prefix': 'cpt-studio-files-kek:'}
+# Once files are sealed (seals_files), what a one-shot that opens none is told in place of the key: the settings then
+# silence the system check that asks for it (studio.E101), which would refuse its command. Whatever needs the key fails
+# as ever.
+FILES_KEY_NOT_GIVEN = 'CPT_STUDIO_FILES_KEY_NOT_GIVEN'
 # Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
 # container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT - and, from
 # D572, the specialty check's switch (SPECIALTY_CHECK), a sixth written the same way (release 4.1's CMS_FACTS the
@@ -966,6 +978,8 @@ PHASE_ARGUMENTS = {
     'speech_mode': {'app'}, 'speech_authorization_ref': {'app'}, 'note_mode': {'app'},
     'note_authorization_ref': {'app'},
     'account': {'manage'}, 'release': {'manage'}, 'run_id': {'manage'},
+    # the sealing of what is stored (F1): seal-stored-files' --write and --limit
+    'write': {'manage'}, 'limit': {'manage'},
 }
 
 
@@ -1054,7 +1068,8 @@ def parse_args(argv=None):
     parser.add_argument('--execute', action='store_true', default=None,
                         help='manage dispose --dispose-step replay-ledger: replay it (without: a dry run that changes '
                              'nothing); needs --approved-by')
-    parser.add_argument('--workspace-id', help='manage dispose, export-workspace: the practice (a UUID)')
+    parser.add_argument('--workspace-id', help='manage dispose, export-workspace: the practice (a UUID); '
+                                               'seal-stored-files: one practice alone')
     parser.add_argument('--encounter-id', help='manage dispose --dispose-step plan: one document (a UUID)')
     parser.add_argument('--dispose-step', choices=DISPOSE_STEPS, help='manage dispose: the step')
     parser.add_argument('--ledger-file', help='manage dispose --dispose-step replay-ledger: the ledger to replay')
@@ -1075,6 +1090,9 @@ def parse_args(argv=None):
                         help='manage dictation-access: switch Dictation Studio on or off for --workspace-id (DS-4)')
     parser.add_argument('--hold', choices=HOLD_VALUES,
                         help='manage legal-hold: set or release the legal hold of --workspace-id')
+    parser.add_argument('--write', action='store_true', default=None,
+                        help='manage seal-stored-files: seal the plain files (without: a count that changes nothing)')
+    parser.add_argument('--limit', type=int, help='manage seal-stored-files --write: seal at most this many files')
     args = parser.parse_args(argv)
     problem = argument_problem(args)
     if problem:
@@ -2012,6 +2030,61 @@ else:
     R = {'state': 'created', 'files': found}
     if any(found[name] != expected[name] for name in expected):
         R = {'error': 'secrets were written but their ownership or mode is wrong'}
+print(json.dumps(R, sort_keys=True))
+'''
+
+# The key of the stored files (FILES_KEY; phase_files_key), made once: one that is there, or a staged one an interrupted
+# run left, is never replaced or removed. It is staged beside its name, fsynced, read back and linked onto the name, so
+# the name holds a whole key or none. The key never leaves the helper; its fingerprint does - of one that is there
+# already too, read as the application reads it, which is how a safe copy put back by hand is checked.
+H_FILES_KEY = '''
+T = '/target'
+path, staged = os.path.join(T, P['file']), os.path.join(T, '.' + P['file'] + '.new')
+
+def facts():
+    i = os.lstat(path)
+    return {'regular': stat.S_ISREG(i.st_mode), 'uid': i.st_uid, 'gid': i.st_gid, 'mode': oct(stat.S_IMODE(i.st_mode))}
+
+def fingerprint():
+    try:
+        lines = [line for line in read(path).decode('utf-8').splitlines()
+                 if line.strip() and not line.lstrip().startswith('#')]
+        pairs = [line.partition('=') for line in lines]
+        [value] = [value for name, _, value in pairs if name == P['name']]
+        key = base64.b64decode(value.strip(), validate=True)
+    except (OSError, ValueError):
+        return None
+    if len(key) != 32 or not all(separator for _, separator, _ in pairs):
+        return None
+    return hashlib.sha256(P['prefix'].encode() + key).hexdigest()[:16]
+
+if os.path.lexists(path):
+    found = facts()
+    R = {'state': 'present', 'file': found, 'fingerprint': fingerprint() if found['regular'] else None,
+         'leftover': os.path.lexists(staged)}
+elif os.path.lexists(staged):
+    R = {'state': 'staged'}
+else:
+    line = (P['name'] + '=' + base64.b64encode(secrets.token_bytes(32)).decode() + '\\n').encode()
+    fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fchown(fd, P['uid'], P['uid'])
+        os.fchmod(fd, 0o400)
+        view = memoryview(line)
+        while view:
+            view = view[os.write(fd, view):]
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    if read(staged) != line:
+        R = {'error': 'the new key did not read back as it was written; it was not put in place'}
+    else:
+        os.link(staged, path)
+        os.unlink(staged)
+        d = os.open(T, os.O_RDONLY | os.O_DIRECTORY)
+        os.fsync(d)
+        os.close(d)
+        R = {'state': 'created', 'file': facts(), 'fingerprint': fingerprint()}
 print(json.dumps(R, sort_keys=True))
 '''
 
@@ -3527,6 +3600,25 @@ def speech_mount() -> str:
     return f'type=bind,src={SPEECH["target"]},dst={SPEECH["mounted"]},readonly'
 
 
+def files_key_flags() -> list[str]:
+    """The docker run arguments that give a container the key of the stored files (FILES_KEY): the file, read-only, and
+    the setting that names it."""
+    return ['--mount', f'type=bind,src={FILES_KEY["target"]},dst={FILES_KEY["mounted"]},readonly',
+            '-e', f'{FILES_KEY["file_env"]}={FILES_KEY["mounted"]}']
+
+
+def files_key_installed() -> bool:
+    """Whether this host has the key of the stored files, as --phase files-key leaves it. One that is there with another
+    owner or mode is refused: the containers could not read it, or somebody else could."""
+    found = helper_stat([FILES_KEY['target']])[FILES_KEY['target']]
+    if not found['exists']:
+        return False
+    if found != {'exists': True, 'kind': 'file', 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}:
+        raise InstallError(f'{FILES_KEY["target"]} is there, but not as a {APP_UID}:{APP_UID} 0400 file (ops/INSTALL.md, '
+                           'The key of the stored files); nothing was started.', details={'files_key': found})
+    return True
+
+
 def worker_credential_mounts(participants: list[str] | tuple[str, ...], interpreter: bool,
                              coder: bool = False, note: bool = False, speech: bool = False) -> list[str]:
     """The credentials binds of a worker - or of a one-shot in its layout - that holds the files of ``participants``
@@ -3639,6 +3731,25 @@ def billing_figures(source: str | None = None) -> dict[str, str]:
                                'nothing was started.')
         figures[f'CPT_STUDIO_{name}'] = value
     return figures
+
+
+def seals_files(source: str | None = None) -> bool:
+    """Whether this revision seals what it stores: the FILES_ENCRYPTION its cptstudio/settings.py assigns, 'on' or 'off',
+    read with ast as coding_figures reads the coder's figures (``source``: that file's text, read from SETTINGS_SOURCE
+    when not given). InstallError when it is not assigned so, once: nobody can say, so nothing is started."""
+    text = source if source is not None else SETTINGS_SOURCE.read_text(encoding='utf-8')
+    given = [getattr(node.value, 'value', None) for node in ast.parse(text).body if isinstance(node, ast.Assign)
+             and any(getattr(target, 'id', None) == 'FILES_ENCRYPTION' for target in node.targets)]
+    if given not in (['off'], ['on']):
+        raise InstallError('cptstudio/settings.py does not assign FILES_ENCRYPTION \'off\' or \'on\', once: whether this '
+                           'revision seals stored files is not known. Nothing was started.')
+    return given == ['on']
+
+
+def files_key_not_given() -> list[str]:
+    """The -e flags of a container of this image that is given no key of the stored files (FILES_KEY_NOT_GIVEN); none
+    while files are not sealed."""
+    return ['-e', f'{FILES_KEY_NOT_GIVEN}=1'] if seals_files() else []
 
 
 def billing_mode(args) -> str:
@@ -3772,11 +3883,13 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
 
 
 def service_args(role, image_id, revision, provider_mode, authorization_ref, participants=None, *, name=None,
-                 port=WEB_PORT, interpreter=None, coding=None, billing=None, price=None, dictation=None, models=None):
+                 port=WEB_PORT, interpreter=None, coding=None, billing=None, price=None, dictation=None, models=None,
+                 files_key=False):
     """docker run arguments for a long-running role; secrets arrive on stdin as an env-file. ``participants`` maps each
     harness participant to its mode (disabled when not given), ``interpreter`` is the interpreter's and ``coding`` the
     Fable coder's (each disabled when not given). A web is named ``name`` (the incoming web of a blue/green install:
-    INCOMING_WEB) and publishes 127.0.0.1:``port``; every other argument is the same."""
+    INCOMING_WEB) and publishes 127.0.0.1:``port``; every other argument is the same. ``files_key``: this host has the
+    key of the stored files, and either role is given it (FILES_KEY)."""
     live = provider_mode == 'live'
     modes = {name: (participants or {}).get(name) or 'disabled' for name in PARTICIPANTS}
     interpreting = interpreter or 'disabled'
@@ -3793,6 +3906,7 @@ def service_args(role, image_id, revision, provider_mode, authorization_ref, par
                               interpreter=interpreting, coding=coder, billing=billing, price=price,
                               **({'dictation': dictation} if dictation else {}),
                               **({'models': models} if models else {}))
+    environment += files_key_flags() if files_key else []
     if role == 'web':
         # The path, never the file (service_problems refuses a bind in a web). runtime_env gives every container the
         # same flags, and this revision's web reads none of these paths: only the worker sends, and the web never even
@@ -3864,14 +3978,16 @@ ONESHOT_STOP_SECONDS = 10
 
 def oneshot(image_id, command, env_bytes, *, mounts=(), user=f'{APP_UID}:{APP_UID}', timeout=600,
             network=None, credentials=False, participant_files=(), environment=None, interpreter_file=False,
-            coding_file=False, what=None, by='', speech_file=False):
+            coding_file=False, what=None, by='', speech_file=False, files_key=False):
     """A --rm container of the app image with provider calls disabled - Corti's, every participant's, the
     interpreter's (design/FINAL.md 13) and the Fable coder's - unless ``environment`` gives its -e flags; returns the
     completed process. ``credentials``, ``participant_files`` (participant names), ``interpreter_file`` and
     ``coding_file`` mount those credentials files read-only at the worker's paths, each file once
-    (worker_credential_mounts). Release 1 (A13): it runs with no log driver, so each run is one line of the one-shot
-    journal - ``what`` (a fixed label: app_script's, the manage phase's command name; else the command's own words
-    without a value, oneshot_label), its exit code and ``by`` (a --by name) - never an argument's value or the output."""
+    (worker_credential_mounts); ``files_key`` gives it the key of the stored files, for a command that opens them
+    (files_key_flags; without it: files_key_not_given). Release 1 (A13): it runs with no log driver, so each run is one
+    line of the one-shot journal - ``what`` (a fixed label: app_script's, the manage phase's command name; else the
+    command's own words without a value, oneshot_label), its exit code and ``by`` (a --by name) - never an argument's
+    value or the output."""
     name = f'cpt-studio-oneshot-{secrets.token_hex(8)}'
     if credentials:
         mounts = [*mounts, f'type=bind,src={CORTI_TARGET},dst={CREDENTIALS_IN_CONTAINER},readonly']
@@ -3881,6 +3997,7 @@ def oneshot(image_id, command, env_bytes, *, mounts=(), user=f'{APP_UID}:{APP_UI
         environment = runtime_env('disabled', '', credentials=credentials, files=participant_files,
                                   interpreter_file=interpreter_file, coding_file=coding_file,
                                   **({'speech_file': True} if speech_file else {}))
+    environment = [*environment, *(files_key_flags() if files_key else files_key_not_given())]
     argv = [DOCKER, 'run', '--rm', '--name', name, '--pull=never', '--network', network or NETWORK,
             '--no-healthcheck', '--log-driver=none', '--label', f'{LABEL}=1', '--label', f'{ROLE_LABEL}=oneshot',
             *hardening('768m', 128, '256m', user=user), '--env-file', '/dev/stdin', *environment,
@@ -4699,19 +4816,23 @@ print(ANSWER + json.dumps(answer))
 '''
 
 
-def app_script(image_id, env_bytes, body, params, *, what, timeout=180, mounts=(), user=None) -> dict:
+def app_script(image_id, env_bytes, body, params, *, what, timeout=180, mounts=(), user=None, files_key=False) -> dict:
     """Run ``body`` in a one-shot container of ``image_id`` (provider disabled) and return its ANSWER line's JSON.
-    ``mounts`` and ``user`` are the one-shot's (the operators phase mounts RAM-only password files it owns)."""
+    ``mounts`` and ``user`` are the one-shot's (the operators phase mounts RAM-only password files it owns), and so is
+    ``files_key``: a failure of one that held the key keeps none of its output."""
     payload = base64.b64encode(json.dumps(params).encode()).decode()
     source = APP_SCRIPT_PRELUDE.format(payload=payload, answer=APP_SCRIPT_ANSWER) + body
     extra = {'mounts': list(mounts)} if mounts else {}
     if user:
         extra['user'] = user
+    if files_key:
+        extra['files_key'] = True
     result = oneshot(image_id, ['manage', 'shell', '-c', source], env_bytes, timeout=timeout, what=what, **extra)
     answers = [line for line in result.stdout.decode('utf-8', 'replace').splitlines()
                if line.startswith(APP_SCRIPT_ANSWER)]
     if result.returncode or len(answers) != 1:
-        raise InstallError(f'{what} failed (exit {result.returncode}).', output=result.stderr[-2048:])
+        raise InstallError(f'{what} failed (exit {result.returncode}).',
+                           output=b'' if files_key else result.stderr[-2048:])
     return json.loads(answers[0][len(APP_SCRIPT_ANSWER):])
 
 
@@ -4919,6 +5040,15 @@ def db_statement_logging(attempts=10, interval=0.5) -> dict:
                        details={'shown': shown})
 
 
+FILES_KEY_BIND = (FILES_KEY['target'], FILES_KEY['mounted'], False)  # as binds_of reads the key's read-only bind
+
+
+def binds_of(container) -> list:
+    """A container's bind mounts, each as (source, destination, whether it is writable)."""
+    return [(mount.get('Source'), mount.get('Destination'), mount.get('RW'))
+            for mount in container.get('Mounts') or [] if mount.get('Type') == 'bind']
+
+
 def service_problems(container, role, image_id, port=None) -> list:
     """What makes ``container`` not the hardened ``role`` of ``image_id``; a web must publish exactly 127.0.0.1:
     ``port`` (any one of WEB_PORTS when ``port`` is None). Release 1 (A7) adds the role 'converter' (converter_problems:
@@ -4952,9 +5082,9 @@ def service_problems(container, role, image_id, port=None) -> list:
         problems.append('unexpected published ports')
     # Only the worker holds a credentials file, read-only (HARNESS.md 8): the live Fable coder's (CODER) - or, in an
     # earlier revision's pair, Corti's, a live participant's and the live interpreter's (design/FINAL.md 13, D14). A web
-    # holds none, whatever it is configured for.
-    binds = [(mount.get('Source'), mount.get('Destination'), mount.get('RW'))
-             for mount in container.get('Mounts') or [] if mount.get('Type') == 'bind']
+    # holds none, whatever it is configured for. The key of the stored files is no provider's credential, and either
+    # role may hold it, read-only (FILES_KEY_BIND); the converter holds no bind at all (converter_problems).
+    binds = [bind for bind in binds_of(container) if bind != FILES_KEY_BIND]
     allowed = ({(CODER['target'], CODER['mounted']), (CORTI_TARGET, CREDENTIALS_IN_CONTAINER),
                 (INTERPRETER['target'], INTERPRETER['mounted']), (SPEECH['target'], SPEECH['mounted'])}
                | {(spec['target'], spec['mounted']) for spec in PARTICIPANTS.values()})
@@ -6159,7 +6289,7 @@ def put_back_states(closed, older_image, image_id, env_bytes) -> dict:
 
 
 def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *,
-                     interpreter=None, coding=None, billing=None, dictation=None) -> dict:
+                     interpreter=None, coding=None, billing=None, dictation=None, files_key=False) -> dict:
     """Replace the web and worker (``participants``: each harness participant's mode, disabled when not given;
     ``interpreter``: the interpreter's, and ``coding``: the Fable coder's, each disabled when not given) the way
     replacement_plan reads the host - after migrate, as before, and right before anything is started or stopped (a
@@ -6174,6 +6304,7 @@ def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref,
     interpreting.update({'coding': coding} if (coding or 'disabled') != 'disabled' else {})
     interpreting.update({'billing': billing} if (billing or 'off') != 'off' else {})  # release 4
     interpreting.update({'dictation': dictation} if dictation_live(dictation) else {})  # DS-21
+    interpreting.update({'files_key': True} if files_key else {})  # F1
     if plan['mode'] == 'blue-green':
         preflight = require_receipt(ctx, 'preflight')
         services = switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants,
@@ -6185,7 +6316,7 @@ def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref,
 
 
 def swap_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *,
-                  port=WEB_PORT, interpreter=None, coding=None, billing=None, dictation=None) -> dict:
+                  port=WEB_PORT, interpreter=None, coding=None, billing=None, dictation=None, files_key=False) -> dict:
     """The swap of a host where nothing is served through the vhost (replacement_plan's 'fresh'). Park
     the old pair, start the new pair, its web on 127.0.0.1:``port`` (``participants``: each harness participant's
     mode, disabled when not given); on any failure stop what was started, close every stage it left open
@@ -6225,7 +6356,8 @@ def swap_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, pa
                                               participants, port=port, interpreter=interpreter,
                                               **({'coding': coding} if coding else {}),
                                               **({'billing': billing} if billing else {}),
-                                              **({'dictation': dictation} if dictation else {})),
+                                              **({'dictation': dictation} if dictation else {}),
+                                              **({'files_key': True} if files_key else {})),
                    input=env_bytes, quiet=True)
             # WEB_PORT is wait_service's own default, and is left to it (callers' stand-ins keep its three arguments)
             started[role] = wait_service(role, ctx.revision, image_id, **({'port': port} if port != WEB_PORT else {}))
@@ -6764,14 +6896,20 @@ print(ANSWER + json.dumps({'held': len(legal_hold.practices()) if there else 0})
 '''
 
 
-def has_legal_hold(revision) -> bool:
-    """Whether ``revision`` reads the legal holds: its tree holds LEGAL_HOLD_FILES, read as has_disposal reads its."""
+def tree_holds(revision, files, what) -> bool:
+    """Whether the tree of ``revision`` holds each of ``files``, read as has_disposal reads its: how it is known that the
+    revision ``what``. One this checkout cannot read raises."""
     git = ['git', '-C', str(ROOT), 'cat-file', '-e']
     if not SHA_RE.fullmatch(str(revision)) \
             or run([*git, f'{revision}^{{commit}}'], check=False, quiet=True).returncode:
-        raise InstallError(f'Cannot tell whether {str(revision)[:40]!r} reads the legal holds: this checkout cannot '
-                           'read that revision. Nothing was decided on it.')
-    return all(run([*git, f'{revision}:{path}'], check=False, quiet=True).returncode == 0 for path in LEGAL_HOLD_FILES)
+        raise InstallError(f'Cannot tell whether {str(revision)[:40]!r} {what}: this checkout cannot read that '
+                           'revision. Nothing was decided on it.')
+    return all(run([*git, f'{revision}:{path}'], check=False, quiet=True).returncode == 0 for path in files)
+
+
+def has_legal_hold(revision) -> bool:
+    """Whether ``revision`` reads the legal holds: its tree holds LEGAL_HOLD_FILES."""
+    return tree_holds(revision, LEGAL_HOLD_FILES, 'reads the legal holds')
 
 
 def legal_holds(image_id, env_bytes) -> int:
@@ -6799,16 +6937,110 @@ def legal_hold_refusal(image_id, env_bytes, target_revision) -> str:
             'instead: a revision with studio/legal_hold.py (ops/INSTALL.md, The legal hold)')
 
 
+# The stored files' sealing (F1). Whether an original or a report stands sealed is told by the bytes themselves, and how many
+# practices' file keys this host's key does not open by trying each (studio/sealing.py: sealed_now, unopened_keys), in
+# this revision's image, on the files volume mounted read-only. A revision without studio/sealing.py reads only plain
+# originals and reports.
+SEALED_FILES_FILES = (f'{APP}/studio/sealing.py',)
+SEALED_FILES = '''
+from django.db import connection
+from studio import models, sealing
+# before the first migrate, and in a database restored from a backup older than the keys, there is no table of them:
+# nothing here is sealed with one
+there = models.FileKey._meta.db_table in connection.introspection.table_names()
+print(ANSWER + json.dumps({**sealing.sealed_now(), 'unopened': len(sealing.unopened_keys())} if there
+                          else {'originals': False, 'reports': False, 'unopened': 0}))
+'''
+SEALED_FILES_SECONDS = 600  # it reads the first bytes of every stored file when none is sealed
+
+
+def reads_sealed_files(revision) -> bool:
+    """Whether ``revision`` reads sealed originals and reports: its tree holds SEALED_FILES_FILES."""
+    return tree_holds(revision, SEALED_FILES_FILES, 'reads sealed files')
+
+
+def sealed_files(image_id, env_bytes, *, files_key=False) -> dict:
+    """SEALED_FILES in ``image_id`` (this revision's), with the host's key when it has one (``files_key``): {'originals',
+    'reports'}, whether one of either stands sealed, and 'unopened', how many practices' file keys that key does not open
+    (without a key: every one that stands). An answer it cannot judge raises, never read as none."""
+    answer = app_script(image_id, env_bytes, SEALED_FILES, {}, what='Reading which stored files are sealed',
+                        timeout=SEALED_FILES_SECONDS, mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'],
+                        **({'files_key': True} if files_key else {}))
+    found = answer if isinstance(answer, dict) else {}
+    kinds, unopened = {name: found.get(name) for name in ('originals', 'reports')}, found.get('unopened')
+    if not all(isinstance(sealed, bool) for sealed in kinds.values()) or isinstance(unopened, bool) \
+            or not isinstance(unopened, int) or unopened < 0:
+        raise InstallError('The read of which stored files are sealed gave no answer it could be judged by.',
+                           details={'answer': answer})
+    return {**kinds, 'unopened': unopened}
+
+
+def sealed_files_refusal(image_id, env_bytes, target_revision) -> str:
+    """Why a way back to ``target_revision`` (None: not known) is refused while a sealed original or report stands that
+    revision could not read; '' when it reads them, or none is sealed."""
+    if target_revision is not None and reads_sealed_files(target_revision):
+        return ''
+    found = sealed_files(image_id, env_bytes)
+    sealed = ' and '.join(name for name in ('originals', 'reports') if found[name])
+    if not sealed:
+        return ''
+    which = (f'revision {target_revision[:12]} cannot read them' if target_revision is not None else
+             'the revision that runs next is not known and may not read them')
+    return (f'stored {sealed} are sealed, and {which}: a member could open none of them there, and no document could be '
+            'coded from them. Fix forward instead: a revision with studio/sealing.py (ops/INSTALL.md, The key of the '
+            'stored files)')
+
+
+def files_key_refusal(image_id, env_bytes, files_key) -> str:
+    """Why no pair is started on this host: something stored is sealed, and its key (``files_key``: whether it has one)
+    is not there, or is not the one the files were sealed with; '' when nothing is sealed or the key opens it all."""
+    found = sealed_files(image_id, env_bytes, files_key=files_key)
+    back = "Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)"
+    if files_key and found['unopened']:
+        return (f'{FILES_KEY["target"]} does not open the file keys of {found["unopened"]} practice(s): it is not the key '
+                f'their files were sealed with. {back}')
+    if not files_key and any(found.values()):
+        return f'stored files are sealed, and the key that opens them is not on this host ({FILES_KEY["target"]}). {back}'
+    return ''
+
+
+def sealing_refusal(files_key) -> str:
+    """Why nothing may be sealed on this host yet: it has no key (``files_key``), or the pair that serves - or serves
+    again when a replacement is undone - could not read a sealed file: a revision without studio/sealing.py, or a
+    container started before there was a key. '' with no pair at all."""
+    if not files_key:
+        return f'there is no key to seal with ({FILES_KEY["target"]}): run --phase files-key first'
+    for role in ('web', 'worker'):
+        container = inspect('container', SERVICES[role])
+        if container is None:
+            continue
+        revision = labels_of(container).get(REVISION_LABEL) if owned(container, role) else None
+        if not SHA_RE.fullmatch(str(revision or '')):
+            return f'which revision {SERVICES[role]} runs is not known, so neither is whether it reads a sealed file'
+        if not reads_sealed_files(revision):
+            return f'{SERVICES[role]} is revision {revision[:12]}, which reads no sealed file: install a later one first'
+        if FILES_KEY_BIND not in binds_of(container):
+            return (f'{SERVICES[role]} was started without the key and could not read a sealed file: run --phase app of '
+                    f'its revision, {revision[:12]}, again first')
+    return ''
+
+
+def unread_refusal(image_id, env_bytes, target_revision) -> str:
+    """Why ``target_revision`` may not serve next for what it would not read: a legal hold, or a sealed file."""
+    return (legal_hold_refusal(image_id, env_bytes, target_revision)
+            or sealed_files_refusal(image_id, env_bytes, target_revision))
+
+
 def disposal_refusal(image_id, env_bytes, target_revision) -> tuple:
     """(the refusal, the counts) of a way back to ``target_revision`` - the revision that serves next, None when it is
     not known - while a practice is closed or a document destroyed and that revision has no disposal, or while one is
-    under a legal hold it does not read (legal_hold_refusal): ('', None) when it has both, ('', counts) when there is
-    nothing to refuse on."""
+    under a legal hold, or a stored file is sealed, that it does not read (unread_refusal): ('', None) when it reads all
+    three, ('', counts) when there is nothing to refuse on."""
     if target_revision is not None and has_disposal(target_revision):
-        return legal_hold_refusal(image_id, env_bytes, target_revision), None
+        return unread_refusal(image_id, env_bytes, target_revision), None
     counts = disposal_counts(image_id, env_bytes)
     if not counts['closed'] and not counts['destroyed']:
-        return legal_hold_refusal(image_id, env_bytes, target_revision), counts
+        return unread_refusal(image_id, env_bytes, target_revision), counts
     which = (f'revision {target_revision[:12]} has no disposal (its tree has no {DISPOSAL_FILES[0]})'
              if target_revision is not None else
              'the revision that runs next is not known (no parked pair names one) and one before release 1 has no '
@@ -7257,7 +7489,7 @@ def stop_incoming_web() -> str:
 
 
 def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *, preflight,
-                    plan, interpreter=None, coding=None, billing=None, dictation=None) -> dict:
+                    plan, interpreter=None, coding=None, billing=None, dictation=None, files_key=False) -> dict:
     """The blue/green replacement (replacement_plan's 'blue-green'): the serving web is never stopped before the switch
     is verified and drained.
 
@@ -7310,7 +7542,8 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
                                           name=INCOMING_WEB, port=idle, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
                                           **({'billing': billing} if billing else {}),
-                                          **({'dictation': dictation} if dictation else {})),
+                                          **({'dictation': dictation} if dictation else {}),
+                                          **({'files_key': True} if files_key else {})),
                input=env_bytes, quiet=True)
         started['web'] = wait_service('web', ctx.revision, image_id, name=INCOMING_WEB, port=idle)
         record['smoke'] = smoke_web(idle, admin=serves_admin_host(ctx.revision))
@@ -7327,7 +7560,8 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
                                           participants, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
                                           **({'billing': billing} if billing else {}),
-                                          **({'dictation': dictation} if dictation else {})), input=env_bytes,
+                                          **({'dictation': dictation} if dictation else {}),
+                                          **({'files_key': True} if files_key else {})), input=env_bytes,
                quiet=True)
         started['worker'] = wait_service('worker', ctx.revision, image_id)
         step('S5')
@@ -8035,6 +8269,58 @@ def phase_secrets(ctx) -> dict:
                        'never left the helper' + (f'; {legacy["note"]}' if legacy['state'] == 'present' else '')}
 
 
+# What the application reads as the key of the stored files, by its fingerprint alone (FILES_KEY['prefix'])
+FILES_KEY_READ = '''
+import hashlib
+from studio import file_crypto
+print(ANSWER + json.dumps({'fingerprint': hashlib.sha256(P['prefix'].encode() + file_crypto.key_encryption_key())
+                           .hexdigest()[:16]}))
+'''
+
+
+def phase_files_key(ctx) -> dict:
+    """Make the key of the stored files (FILES_KEY; H_FILES_KEY), once: before anything is sealed, and with time for the
+    owner to take the safe copy (ops/INSTALL.md, The key of the stored files). Refused when there is one - naming its
+    fingerprint, so this is also how a safe copy put back by hand is checked - and while a practice's file key stands
+    that was sealed with a key now gone, since a new one would open none of its files. The application then reads it as
+    the containers will, and must find the same one. No container has it until --phase app starts the pair again."""
+    image_id = installed_image(ctx)
+    require_db()
+    env = read_protected_env(APP_ENV, APP_ENV_KEYS)
+    run_helper(H_ETC_DIR, {}, mounts=['type=bind,src=/etc,dst=/host-etc'])
+    target = PurePosixPath(FILES_KEY['target'])
+    if not helper_stat([str(target)])[str(target)]['exists']:
+        unopened = sealed_files(image_id, env)['unopened']
+        if unopened:
+            raise InstallError(f'The stored files of {unopened} practice(s) are sealed with a key that is not on this '
+                               "host, and a new one would open none of them: put the owner's safe copy back "
+                               '(ops/INSTALL.md, The key of the stored files). Nothing was made.')
+    made = run_helper(H_FILES_KEY, {'file': target.name, 'name': FILES_KEY['name'], 'prefix': FILES_KEY['prefix'],
+                                    'uid': APP_UID}, mounts=[f'type=bind,src={ETC_DIR},dst=/target'], sensitive=True)
+    staged = target.with_name(f'.{target.name}.new')
+    if made['state'] == 'staged':
+        raise InstallError(f'An earlier run stopped before its key was in place, and left {staged}, which nothing was '
+                           'ever sealed with: remove it by hand, then run this phase again. Nothing was made.',
+                           details={'files_key': made})
+    if made['state'] == 'present':
+        holds = (f'the key with the fingerprint {made["fingerprint"]}' if made['fingerprint'] else
+                 'no key the application could read')
+        as_made = made['file'] == {'regular': True, 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}
+        raise InstallError(f'{target} is there already and holds {holds}: a key is made once and never replaced, since '
+                           'every file sealed with it is read with it alone. Nothing was changed.'
+                           + ('' if as_made else f' It is not a {APP_UID}:{APP_UID} 0400 file, and --phase app refuses it.')
+                           + (f' {staged}, which an interrupted run left, can be removed by hand.' if made['leftover']
+                              else ''), details={'files_key': made})
+    read = app_script(image_id, env, FILES_KEY_READ, {'prefix': FILES_KEY['prefix']},
+                      what='Reading the new key as the application does', files_key=True)
+    if read != {'fingerprint': made['fingerprint']}:
+        raise InstallError(f'{target} was made, but the application read another key from it; nothing uses it yet.',
+                           details={'files_key': made, 'read': read})
+    return {'files_key': made,
+            'summary': f'the key of the stored files is made, fingerprint {made["fingerprint"]}; now the owner\'s safe copy '
+                       '(ops/INSTALL.md, The key of the stored files); --phase app starts the pair with it'}
+
+
 # --- migrations ----------------------------------------------------------------------
 # The app phase migrates while the previous pair still runs (it replaces the pair afterwards), a failed replacement
 # restores that pair on the migrated schema, rollback-app hands an older pair the rows, and no migration is ever
@@ -8563,8 +8849,8 @@ def phase_image(ctx) -> dict:
         raise InstallError('The built image does not carry the revision, label, user and release it must.')
     smoke = ['run', '--rm', '--pull=never', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
              '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--no-healthcheck']
-    check = docker(*smoke, '-e', 'CPT_STUDIO_SECRET_KEY=image-smoke-check-only', image['Id'], 'manage', 'check',
-                   '--fail-level', 'ERROR', check=False, timeout=120)
+    check = docker(*smoke, '-e', 'CPT_STUDIO_SECRET_KEY=image-smoke-check-only', *files_key_not_given(), image['Id'],
+                   'manage', 'check', '--fail-level', 'ERROR', check=False, timeout=120)
     # Loading the WSGI application runs the middleware, which reads every static
     # file: as the image's own user on a read-only root, exactly as the web role.
     # Release 2 (R2-4, R2-5): it also warms the web - both URLconfs with every view,
@@ -8900,6 +9186,7 @@ def phase_app(ctx) -> dict:
     check_credential_files('disabled', [], coding=mode,
                            **({'speech': dictation['speech'], 'note': dictation['note']}
                               if dictation_live(dictation) else {}))
+    files_key = files_key_installed()
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     check_credential_parsing(image_id, env, 'disabled', [], coding=mode,
                              **({'speech': dictation['speech'], 'note': dictation['note']}
@@ -8930,9 +9217,16 @@ def phase_app(ctx) -> dict:
                                                                             'unrunnable_stages': unrunnable})
     # Amendment 1, 9.5: the install counts, read-only, before the switch, printed into this receipt - never a refusal.
     counts = install_counts(image_id, env)
+    # F1: no pair without the key of the files it is to open; and none that seals new ones while the pair it replaces,
+    # which comes back when the replacement fails, could not open them
+    refusal = files_key_refusal(image_id, env, files_key) or (sealing_refusal(files_key) if seals_files() else '')
+    if refusal:
+        raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}. Nothing was started or stopped.',
+                           details={'files_key': files_key, 'install_counts': counts, 'migrate_attempts': attempts})
     try:
         result = _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnable, v1, counts,
-                                   **({'dictation': dictation} if dictation_live(dictation) else {}))
+                                   **({'dictation': dictation} if dictation_live(dictation) else {}),
+                                   **({'files_key': True} if files_key else {}))
     except InstallError as error:  # the receipt of a failure after the read carries the counts too
         if error.details is None or isinstance(error.details, dict):
             error.details = {**(error.details or {}), 'install_counts': counts, 'migrate_attempts': attempts}
@@ -8940,7 +9234,8 @@ def phase_app(ctx) -> dict:
     return {**result, 'migrate_attempts': attempts}  # each attempt's output is in migrate_log
 
 
-def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnable, v1, counts, dictation=None) -> dict:
+def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnable, v1, counts, dictation=None,
+                      files_key=False) -> dict:
     """phase_app once the target is known to hold no design v1 row and the install counts are read: the replacement
     and the recompute of the stored list states, as they always were."""
     # The coder's mode is named only when it is not the default, as swap_services leaves WEB_PORT to wait_service: a
@@ -8952,9 +9247,12 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     services = replace_services(ctx, image_id, env, 'disabled', reference, None,
                                 **({'coding': mode} if mode != 'disabled' else {}),
                                 **({'billing': billed} if billed != 'off' else {}),
-                                **({'dictation': dictation} if dictation_live(dictation) else {}))
+                                **({'dictation': dictation} if dictation_live(dictation) else {}),
+                                **({'files_key': True} if files_key else {}))
     if left is not None:
         services['parked_retired'] = left
+    if files_key:  # the pair holds the key of the stored files: said in the receipt of either outcome below
+        services['files_key'] = True
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
     # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the seven settings the new pair was started with, by environment name,
@@ -9120,6 +9418,7 @@ def phase_switch_back(ctx) -> dict:
                            'nothing to switch back from; nothing was changed.', details={'plan': plan})
     preflight = require_receipt(ctx, 'preflight')
     check_credential_files(mode, live, interpreter, coding)
+    files_key = files_key_installed()
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     check_credential_parsing(prev_image, env, mode, live, interpreter, coding)
     since = replaced_since(ctx, entry)  # D59, D82: the touched filter's since, read once for every check of this phase
@@ -9140,11 +9439,15 @@ def phase_switch_back(ctx) -> dict:
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.',
                            details={'disposal': disposed})
+    refusal = files_key_refusal(image_id, env, files_key)  # F1: nor is the earlier pair started without the key
+    if refusal:
+        raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.')
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
                                     preflight=preflight, plan=plan, interpreter=interpreter, reads=reads,
                                     touched_since=since, **({'coding': coding} if coding != 'disabled' else {}),
                                     **({'billing': billed, 'price': price} if billed != 'off' else {}),
-                                    **({'models': models} if models else {}))
+                                    **({'models': models} if models else {}),
+                                    **({'files_key': True} if files_key else {}))
     availability = services.get('availability') or {}
     note = (services.get('not_carried_back') or {}).get('note')
     # named as the coder is, only when it is not off (release 4), so a switch-back to release 3 reads as before
@@ -9276,7 +9579,7 @@ def replaced_since(ctx, entry) -> dt.datetime:
 
 def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, provider_mode, authorization_ref,
                          participants, *, preflight, plan, interpreter=None, reads=None, touched_since=None,
-                         coding=None, billing=None, price=None, models=None) -> dict:
+                         coding=None, billing=None, price=None, models=None, files_key=False) -> dict:
     """The switch in reverse, never stopping the serving web first:
 
       B2  start the previous revision's web, INCOMING_WEB, on the idle port; health_ok for ITS revision; smoke_web
@@ -9339,6 +9642,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     # billing on, at ``price``, the earlier revision's own (revision_billing_figures), which the env records too
     record['billing'] = {'mode': billing or 'off', 'given': getattr(ctx.args, 'billing', None) is not None,
                          'env': billing_settings_env(billing, price)}
+    record.update({'files_key': True} if files_key else {})  # F1: B2's web and B8's worker hold the key
     reached = [None]
 
     def step(name):
@@ -9369,7 +9673,8 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
                                           participants, name=INCOMING_WEB, port=idle, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
                                           **({'billing': billing, 'price': price} if billing else {}),
-                                          **({'models': models} if models else {})),
+                                          **({'models': models} if models else {}),
+                                          **({'files_key': True} if files_key else {})),
                input=env_bytes, quiet=True)
         started['web'] = wait_service('web', prev_revision, prev_image, name=INCOMING_WEB, port=idle)
         record['smoke'] = smoke_web(idle, admin=serves_admin_host(prev_revision))
@@ -9428,7 +9733,8 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
                                           participants, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
                                           **({'billing': billing, 'price': price} if billing else {}),
-                                          **({'models': models} if models else {})), input=env_bytes, quiet=True)
+                                          **({'models': models} if models else {}),
+                                          **({'files_key': True} if files_key else {})), input=env_bytes, quiet=True)
         started['worker'] = wait_service('worker', prev_revision, prev_image)
         step('B9')
         try:
@@ -10942,10 +11248,14 @@ MANAGE_COMMANDS = {
     # one practice's legal hold set or released (--hold): while it stands nothing of the practice is deleted
     # (studio/legal_hold.py)
     'legal-hold': {'command': 'legal_hold', 'needs': ('workspace_id', 'hold', 'reason_file', 'by')},
+    # the files and reports stored before files were sealed (F1), counted, or with --write sealed: of every practice, or
+    # of --workspace-id's alone (studio/sealing.py)
+    'seal-stored-files': {'command': 'seal_stored_files', 'needs': ('by',), 'files': True},
 }
 MANAGE_ARGUMENTS = ('command', 'username', 'reason_file', 'by', 'review_by', 'approved_by', 'workspace_id',
                     'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute',
-                    'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold')
+                    'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold', 'write',
+                    'limit')
 # Release 4 (lane S0's contract, P2): what a grant may be - one of the bonus amounts and its reasons, as an operator's
 # bonus in the console may be (studio.billing BONUS_AMOUNTS and BONUS_REASONS' keys; refused before anything runs)
 GRANT_AMOUNTS = (800, 1600, 4000, 8000)
@@ -11012,7 +11322,7 @@ def manage_problem(args) -> str:
             return f'--command {args.command} needs --{name.replace("_", "-")}.'
     for name in ('username', 'address', 'workspace_id', 'encounter_id', 'plan_id', 'review_by', 'approved_by',
                  'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute',
-                 'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold'):
+                 'amount_cents', 'bonus_reason', 'account', 'release', 'run_id', 'access', 'hold', 'write', 'limit'):
         value = getattr(args, name, None)
         if value not in (None, '') and name not in entry['needs'] and not allowed_extra(args.command, name):
             return f'--{name.replace("_", "-")} is not used by --command {args.command}.'
@@ -11059,6 +11369,8 @@ def manage_problem(args) -> str:
                     '--release the act reads the holds and changes nothing).')
     if args.command == 'dictation-reconcile' and not UUID_RE.fullmatch(getattr(args, 'run_id', None) or ''):
         return '--run-id must be a lowercase UUID.'
+    if getattr(args, 'limit', None) is not None and (args.limit < 1 or not args.write):
+        return '--limit is a whole number of files, at least 1, and goes with --write.'
     if args.command == 'dispose':
         step = args.dispose_step
         if step not in DISPOSE_STEPS:
@@ -11108,7 +11420,8 @@ def allowed_extra(command, name) -> bool:
             ('dispose', 'approved_by'), ('dispose', 'reason_file'), ('dispose', 'ledger_file'),
             ('grant-operator', 'regrant'), ('dispose', 'execute'), ('clear-signin-failures', 'username'),
             ('clear-signin-failures', 'address'), ('dictation-hold', 'release'),
-            ('dictation-hold', 'reason_file')}.__contains__((command, name))
+            ('dictation-hold', 'reason_file'), ('seal-stored-files', 'workspace_id'), ('seal-stored-files', 'write'),
+            ('seal-stored-files', 'limit')}.__contains__((command, name))
 
 
 def address_problem(text) -> str:
@@ -11379,6 +11692,10 @@ def manage_argv(ctx, args, entry) -> list:
         return [*command, '--account', args.account]
     if args.command == 'dictation-reconcile':
         return [*command, '--run-id', args.run_id, *reason, '--by', args.by]
+    if args.command == 'seal-stored-files':  # F1: without --write a count, which names nobody
+        scope = ['--workspace-id', args.workspace_id] if args.workspace_id else []
+        limit = ['--limit', str(args.limit)] if args.limit is not None else []
+        return [*command, *scope, *(['--write', '--by', args.by, *limit] if args.write else [])]
     raise InstallError(f'--command {args.command} has no command line here.')
 
 
@@ -11648,6 +11965,15 @@ def phase_manage(ctx) -> dict:
             why = problem or f'revision {behind[0][:12]} serves, and it reads no legal hold'
             raise InstallError(f'{why}: a hold would keep nothing. Nothing was recorded; install a revision with '
                                'studio/legal_hold.py (--phase app), then run this again.')
+    # F1: an act that opens stored files holds their key, when this host has one
+    files_key = files_key_installed() if entry.get('files') else False
+    counting = args.command == 'seal-stored-files' and not args.write
+    if args.command == 'seal-stored-files' and args.write:
+        busy = install_in_progress()
+        refusal = (f'an install or switch-back is in progress ({", ".join(busy)}), and its undo could start a pair that '
+                   'reads no sealed file' if busy else sealing_refusal(files_key))
+        if refusal:
+            raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}. Nothing was sealed.')
     reason = read_reason_file(args.reason_file) if args.reason_file else None
     ledger = read_ledger_file(args.ledger_file) if getattr(args, 'ledger_file', None) else None
     record = {'command': args.command, 'by': args.by, 'username': args.username,
@@ -11687,14 +12013,16 @@ def phase_manage(ctx) -> dict:
                 mounts.append(ram.add('ledger', ledger, f'{MANAGE_MOUNT}/ledger'))
             if files:
                 ram.give()  # 0600 in 0700, the application's uid's for the act alone
-                # a disposal deletes files (read-write); an export reads them and writes its own folder - as the
-                # application's user, whose files they are
-                mounts.append(f'type=volume,src={FILES_VOLUME},dst={STATE_DIR}' + (',readonly' if export else ''))
+                # a disposal deletes files and a sealing replaces them (read-write); an export and a sealing's count read
+                # them, and an export writes its own folder - as the application's user, whose files they are
+                mounts.append(f'type=volume,src={FILES_VOLUME},dst={STATE_DIR}'
+                              + (',readonly' if export or counting else ''))
                 if export:
                     mounts.append(f'type=bind,src={EXPORTS_DIR}/{export},dst={EXPORT_MOUNT}')
                 result = oneshot(image_id, argv, env, mounts=mounts, timeout=act_timeout(3600),
                                  what=f'manage {entry["command"]}', by=args.by,
-                                 **({'environment': environment} if environment else {}))
+                                 **({'environment': environment} if environment else {}),
+                                 **({'files_key': True} if files_key else {}))
             else:
                 result = oneshot(image_id, argv, env, mounts=mounts, user=f'{os.getuid()}:{os.getgid()}',
                                  timeout=act_timeout(600), what=f'manage {entry["command"]}', by=args.by,
@@ -11781,6 +12109,8 @@ def phase_manage(ctx) -> dict:
                    if args.dispose_step == 'replay-ledger' else ''))
     elif args.command == 'dispose':
         done = record['mode']
+    elif counting:
+        done = 'counted; nothing was written'
     if record.get('stdout_cut'):
         done += f'; the receipt keeps the last {STDOUT_KEPT} of its {record["stdout_chars"]} characters of output'
     return {**record, 'summary': f'{args.command}' + (f' {args.dispose_step}' if args.command == 'dispose' else '')
@@ -13397,7 +13727,8 @@ def phase_rollback_vhost(ctx) -> dict:
 
 PHASES = {
     'preflight': phase_preflight, 'secrets': phase_secrets, 'image': phase_image, 'db': phase_db,
-    'converter': phase_converter, 'app': phase_app, 'reference': phase_reference, 'icd10cm': phase_icd10cm,
+    'converter': phase_converter, 'files-key': phase_files_key, 'app': phase_app, 'reference': phase_reference,
+    'icd10cm': phase_icd10cm,
     'cms-facts': phase_cms_facts, 'icd10cm-tables': phase_icd10cm_tables,
     'passages': phase_passages, 'license-note': phase_license_note,
     'provision': phase_provision, 'operators': phase_operators, 'manage': phase_manage,

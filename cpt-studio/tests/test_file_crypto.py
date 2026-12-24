@@ -5,17 +5,21 @@ here is made by the test and lives in its temporary folder or its patched enviro
 from __future__ import annotations
 
 import base64
+import io
 import os
 import tempfile
 from pathlib import Path
 from unittest import mock
 
 from django.core import checks
+from django.core.management import call_command
+from django.core.management.base import SystemCheckError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from studio import file_crypto, models
 from tests.support import coding as f
+from tests.test_r1_foundation import load_settings
 
 DATA = b'%PDF-1.7\n% a synthetic original, sealed and opened by the file_crypto tests\n%%EOF\n'
 AAD = 'original:synthetic-storage-name.pdf'
@@ -193,3 +197,18 @@ class SystemCheckTests(TestCase):
                 self.assertIn('studio.E101', [error.id for error in checks.run_checks(tags=[checks.Tags.security])])
                 os.environ[file_crypto.KEK_NAME] = kek_text()
                 self.assertEqual(file_crypto.check_files_key(), [])
+
+    def test_a_one_shot_told_it_was_given_no_key_runs_and_still_seals_nothing_without_one(self):
+        # ops/install.py's files_key_not_given: the check would refuse a migrate, which opens no stored file
+        self.assertEqual(load_settings().SILENCED_SYSTEM_CHECKS, [])
+        told = load_settings(CPT_STUDIO_FILES_KEY_NOT_GIVEN='1').SILENCED_SYSTEM_CHECKS
+        self.assertEqual(told, ['studio.E101'])
+        ws = f.workspace()
+        with mock.patch.dict(os.environ), override_settings(FILES_ENCRYPTION='on', FILES_KEK_FILE=''):
+            os.environ.pop(file_crypto.KEK_NAME, None)
+            with self.assertRaisesRegex(SystemCheckError, 'studio.E101'):
+                call_command('check', stdout=io.StringIO(), stderr=io.StringIO())
+            with override_settings(SILENCED_SYSTEM_CHECKS=told):
+                call_command('check', stdout=io.StringIO(), stderr=io.StringIO())
+                with self.assertRaises(file_crypto.KeyUnavailable):
+                    file_crypto.seal(ws.pk, DATA, AAD)

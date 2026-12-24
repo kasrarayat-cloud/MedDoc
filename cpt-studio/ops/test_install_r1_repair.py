@@ -912,6 +912,7 @@ class ManageArgumentTests(unittest.TestCase):
                         'cms_facts_dir', 'icd10cm_tables_dir',
                         'access',  # Dictation Studio (DS-4): dictation-access's on or off
                         'hold',  # legal-hold's on or off
+                        'write', 'limit',  # seal-stored-files' (ops/test_install_files_key.py)
                         # Dictation (DS-21, V1-D-10): the speech and note modes and authorities; dictation-hold and
                         # dictation-reconcile's arguments
                         'speech_mode', 'speech_authorization_ref', 'note_mode', 'note_authorization_ref',

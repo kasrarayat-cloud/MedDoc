@@ -271,13 +271,17 @@ BUNDLE_MAX_BYTES = 24 * 1024 * 1024
 CONVERTER_SOCKET = _env('CONVERTER_SOCKET', '')
 CONVERTER_REQUIRED = _flag('CONVERTER_REQUIRED')
 
-# F1 (OWNER DECISION D16): originals, converted PDFs and report PDFs sealed with their practice's own key - built, and
-# off. Turning it on is a release, never an environment flip: a revision older than release 1 cannot read a sealed file,
-# so it is turned on only where no switch-back to one can be needed (the new server). The key-encryption key is
-# CPT_STUDIO_FILES_KEK, from the protected environment file FILES_KEK_FILE names or from the process environment, never
-# from the database (studio.file_crypto).
+# F1 (OWNER DECISION D16): every stored file - originals, converted PDFs, reports, Dictation's own - sealed with its
+# practice's own key: built, wired everywhere, and off. A sealed one is read whatever the switch says. Turning it on is a
+# release, never an environment flip: a revision without studio/sealing.py cannot read a sealed original or report, and
+# the installer refuses a way back to one while any is sealed (ops/INSTALL.md, The key of the stored files). The
+# key-encryption key is CPT_STUDIO_FILES_KEK, from the protected environment file FILES_KEK_FILE names or from the process
+# environment, never from the database (studio.file_crypto).
 FILES_ENCRYPTION = 'off'
 FILES_KEK_FILE = _env('FILES_KEK_FILE', '')
+# Once it is on, studio.E101 refuses every command without the key, and a one-shot that opens no stored file is given
+# none: the installer says so to it, and only that check is silenced. Whatever then needs the key fails on its own.
+SILENCED_SYSTEM_CHECKS = ['studio.E101'] if _flag('FILES_KEY_NOT_GIVEN') else []
 # D5 (OWNER DECISION D18): the malware scan of uploads, built for release 1b, and clamd's socket when it runs.
 MALWARE_SCAN = 'off'
 CLAMD_SOCKET = _env('CLAMD_SOCKET', '')
