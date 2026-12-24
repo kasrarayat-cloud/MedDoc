@@ -140,7 +140,7 @@ const SCENARIOS = {
   // The document with everything on it at once and a letter without headings, at a desktop's width and a phone's
   async layout(tab) {
     const result = {};
-    for (const [name, make] of [['crowded', crowded], ['letter', letter]]) {
+    for (const [name, make] of [['plain', signable], ['crowded', crowded], ['letter', letter]]) {
       await tab.unrouteAll();
       await tab.goto('about:blank');
       const detail = make();

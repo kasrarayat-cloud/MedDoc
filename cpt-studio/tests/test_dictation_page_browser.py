@@ -41,6 +41,7 @@ class PageBrowserTests(walk.LiveDictation):
     def test_the_document_fits_a_desktop_and_a_phone_and_a_letter_prints_without_a_heading(self):
         result = self.scenario('layout')
         self.assertEqual({name: each['wide'] for name, each in result.items() if each['wide']}, {})
+        self.assertEqual(result['plain_360']['scrolls'], [False], 'a table of three columns stands whole on a phone')
         self.assertEqual(result['crowded_360']['scrolls'], [True], 'the wide table scrolls in its own box')
         self.assertEqual([heading.split()[0] for heading in result['crowded_1280']['headings']],
                          ['INDICATION', 'POLYPS', 'PLAN'])

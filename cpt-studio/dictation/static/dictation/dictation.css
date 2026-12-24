@@ -184,6 +184,9 @@ html{scroll-padding:80px 0 24px}
   .note-fields>div+div{margin-top:8px}
   .bar{margin:20px -18px -18px;padding:12px 18px 18px}
   .bar .button,.choices .button{flex:1 1 auto}
+  /* a table of three columns stands whole beside its Edit links; a wider one scrolls */
+  .table-scroll table{font-size:.875rem}
+  .table-scroll th,.table-scroll td{min-width:48px;padding:9px 8px 9px 4px}
 }
 
 .downloads{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
