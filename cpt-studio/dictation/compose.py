@@ -230,6 +230,7 @@ def _changed(current, note, line, *, used=None, answers='', columns=False) -> No
                         for section in before['sections']
                         if named.get(section['id'], section['columns']) != section['columns']]
     after_used = used is None  # a line of the doctor's own stands before all that is still to be put in at its place
+    moved = used['line'] if used and used['do'] == notes.MOVE else ''
     for one in current.findings:
         after_used = after_used or one is used
         if one['answered']:
@@ -242,7 +243,7 @@ def _changed(current, note, line, *, used=None, answers='', columns=False) -> No
         if columns and one['section'] == line and isinstance(one['fix'], list):
             one.update({'do': '', 'fix': '', 'after': ''})  # its cells were made for the titles as they were
         if one['do'] in (notes.ADD, notes.MOVE):
-            one['after'] = notes.settled(one, before, note, later=after_used)
+            one['after'] = notes.settled(one, before, note, later=after_used, moved=moved)
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import hashlib
 import itertools
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 from django.test import SimpleTestCase
@@ -466,19 +467,51 @@ class AHeadingBeforeOrAfterACorrectionTests(SimpleTestCase):
                 if found['line'] == gone['id']:
                     continue
                 out, use = {'op': 'remove', 'id': gone['id']}, {'op': 'finding', 'id': 'F1', 'as': 'used'}
-                first, then = (self.after(note, found, acts) for acts in ((out, use), (use, out)))
+                first, then = (self.after(note, [found], acts) for acts in ((out, use), (use, out)))
                 if first is not None:
                     made += 1
                     self.assertEqual(first, then, (shapes, found, gone['id']))
                 elif found['section'] != section['id'] or len(section['rows']) + len(section['lines']) > 1:
                     nothing += 1
-                    self.assertEqual((found['do'], self.after(note, found, (out,))), ('move', then), (shapes, found, gone['id']))
-        self.assertGreater((made, nothing), (6_000, 200))
+                    self.assertEqual((found['do'], self.after(note, [found], (out,))), ('move', then), (shapes, found, gone['id']))
+        self.assertGreater(made, 6_000)
+        self.assertGreater(nothing, 200)
 
-    def after(self, note, found, acts):
-        """``note``, in which the check found ``found``, after the doctor's ``acts``; None where one of them has nothing to do."""
+    def test_two_lines_for_one_place_stand_in_the_order_they_were_found_whichever_is_put_in_first(self):
+        """Every two corrections that put a line in at one place: a new line, one of the same part or one of the other."""
+        kinds = Counter()
+        for shapes in itertools.product(self.SHAPES, repeat=2):
+            note, spots = self.document(shapes), {}
+            for found in self.corrections(note):
+                if found['do'] in ('add', 'move'):
+                    row = not self.words(note, found).endswith('.')
+                    group = next([item['id'] for item in section['rows' if row else 'lines']] for section in note['sections']
+                                 if section['id'] == found['section'])
+                    at = 0 if found['after'] == found['section'] else group.index(found['after']) + 1 if found['after'] else len(group)
+                    spots.setdefault((found['section'], row, at), []).append(found)
+            for first, second in (two for spot in spots.values() for two in itertools.permutations(spot, 2)):
+                if first['line'] and first['line'] == second['line']:
+                    continue
+                other_fix = {'Put in.': 'Put in too.', '': ''}.get(str(second['fix']), ['Put in too', '2 mm'])
+                second = {**second, 'id': 'F2', 'fix': other_fix}
+                use = [{'op': 'finding', 'id': each, 'as': 'used'} for each in ('F1', 'F2')]
+                made, other = (self.after(note, [first, second], acts) for acts in (use, use[::-1]))
+                self.assertEqual(made, other, (shapes, first, second))
+                stand = [words for part in made[1:] for words in (*(cells[0] for cells in part[2]), *itertools.chain(*part[4]))]
+                self.assertEqual(stand[stand.index(self.words(note, first)) + 1], self.words(note, second), (shapes, first, second))
+                kinds[first['do'], second['do']] += 1
+        self.assertGreater(min(kinds[one] for one in itertools.product(('add', 'move'), repeat=2)), 100, kinds)
+
+    def words(self, note, found) -> str:
+        """The first words of what ``found`` puts in: a line's end with a full stop, a row's do not."""
+        item = next((item for _section, item in notes.lines(note) if item['id'] == found['line']), {})
+        put_in = found['fix'] or item.get('cells') or item['text']
+        return put_in if isinstance(put_in, str) else put_in[0]
+
+    def after(self, note, findings, acts):
+        """``note``, in which the check found ``findings``, after the doctor's ``acts``; None where one of them has nothing to do."""
         current = compose.Current(draft=None, kind=None, note=note, not_said=[], heard={}, fields={})
-        compose.apply(current, {'op': 'check', 'state': 'done', 'findings': [dict(found)], 'decided': []})
+        compose.apply(current, {'op': 'check', 'state': 'done', 'findings': [dict(one) for one in findings], 'decided': []})
         try:
             for act in acts:
                 compose.apply(current, act)

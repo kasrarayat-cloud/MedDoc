@@ -4048,7 +4048,7 @@ test('a correction says what it does and where: the title, a heading, a line mov
     [findingOf('F1', 'misplaced', 'T3', 'N2', 'n', [], 'move', ''), ['To move under “Plan”, at the end:', 'No symptoms.'], 'Use the correction', 'line-N2'],
     [findingOf('F1', 'misplaced', 'T1', 'N6', 'n', [], 'move', 'Repeat in three years.', { after: 'N1' }),
       ['To move under “Indication”, after “Average-risk screening.”:', 'Repeat in three years.'], 'Use the correction', 'line-N6'],
-    [findingOf('F1', 'misplaced', 'T3', 'N4', 'n', [], 'move', ''), ['To move under “Plan”, at the end:', 'Ascending colon', '16 mm', 'Cold snare'], 'Use the correction', 'line-N4'],
+    [findingOf('F1', 'misplaced', 'T3', 'N4', 'n', [], 'move', ''), ['To move under “Plan”, at the end of the table:', 'Ascending colon', '16 mm', 'Cold snare'], 'Use the correction', 'line-N4'],
     // nothing it names can be changed by hand: it is kept, and shown where it stands
     [findingOf('F1', 'unclear', 'T1', '', 'n', [], '', ''), [], null, 'section-T1'], [findingOf('F1', 'unclear', '', '', 'n', [], '', ''), [], null, undefined],
   ];
@@ -4082,6 +4082,16 @@ test('a correction says what it does and where: the title, a heading, a line mov
   // a table's last row too, for a line of text under it
   detail.review.note.sections[0] = sectionOf('T1', '', 'table', { columns: ['Site', 'Size'], rows: [rowOf('N1', ['Cecum', '4 mm'], ['S1']), rowOf('N2', ['Rectum', '6 mm'], ['S1'])] });
   assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To add after “Rectum, 6 mm”:');
+  // the last part, with a table and what may stand under it: a row's place is one of the table's, a line's is under it
+  const under = lines => ({ title: 'Letter', sections: [{ ...detail.review.note.sections[0], lines }] });
+  for (const [lines, fix, after, words] of [
+    [[lineOf('N3', 'Both removed.', ['S1'])], ['Sigmoid', '3 mm'], '', 'at the end of the table'], [[], ['Sigmoid', '3 mm'], 'T1', 'before the first row'],
+    [[lineOf('N3', 'Both removed.', ['S1'])], 'No bleeding.', 'T1', 'before the first line'], [[], 'No bleeding.', 'T1', 'under the table'],
+    [[lineOf('N3', 'Both removed.', ['S1'])], 'No bleeding.', '', 'at the end']]) {
+    detail.review.note = under(lines);
+    detail.review.check.findings = [findingOf('F1', 'missing', 'T1', '', 'n', [], 'add', fix, { after })];
+    assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, `To add ${words}:`);
+  }
   D.endAll('test');
 });
 
@@ -5047,7 +5057,7 @@ test('while someone must look at a send first, nothing that would send is offere
   // what was typed there and not sent is still there to be emptied: Sign waits for that
   type(kept, 'askText', 'Move the plan to the top');
   press(kept, '#signButton');
-  assert.equal(kept.said('noteError'), D.ASK_OPEN_TEXT);
+  assert.equal(kept.said('noteError'), D.ASK_WAITS_TEXT);
   type(kept, 'askText', '');
   press(kept, '#signButton');
   assert.equal(kept.signDialog.open, true);

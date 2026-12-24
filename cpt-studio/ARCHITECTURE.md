@@ -1187,7 +1187,7 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
   speech and the agents over the range, one dictation, and each practice since the start. A dictation discarded, or
   deleted unsigned at its window, still counts: that act's audit row keeps what each send cost (`sweeps.sent_records`).
-  What a disposal destroys leaves the page, as its coding costs do.
+  One that a disposal destroys counts no more, as its coding does not.
 
 ## 6. Security
 

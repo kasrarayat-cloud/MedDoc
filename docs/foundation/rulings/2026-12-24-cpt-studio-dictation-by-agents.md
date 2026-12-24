@@ -46,5 +46,5 @@ Made-up patients only, until every item of `cpt-studio/dictation/owed.py` is don
   document, each download recorded. A letter, a schedule and the other kinds that are never coded become no coded document and still open
   for their doctor alone; that is an item of `cpt-studio/dictation/owed.py`.
 - *DA-9. What Dictation costs is shown* on the operator's Spending page, apart from what coding costs, and stays there when a dictation is
-  discarded or deleted. What an operator destroys (`studio/disposal.py`: a document, or a whole practice) leaves the page with what it cost,
-  as the coding of a document always has.
+  discarded or deleted. One that an operator destroys (`studio/disposal.py`, with its document or its whole practice) does not count any
+  more, as the coding of a destroyed document never has.

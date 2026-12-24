@@ -321,17 +321,19 @@ def stands_at(found, note) -> str:
     return found['after'] or (_beside(found, note) or [''])[-1]
 
 
-def settled(found, before, after, *, later) -> str:
+def settled(found, before, after, *, later, moved='') -> str:
     """The `after` of the waiting correction ``found`` once the note ``before`` has become ``after``: two lines put in at
     one place keep the order they were found in (``later``: ``found`` is the second of them), and one whose place was
-    behind a line that has gone stands where that line stood. A line that moves is never its own place."""
+    behind a line that has gone stands where that line stood. A line that moves is never its own place, and ``moved``, the
+    line a correction moved just now, was put in where it stands, wherever it stood."""
     was, now = ([one for one in _beside(found, note) if one != found['line']] for note in (before, after))
+    put_in = [one for one in now if one not in was or one == moved]
     line = found['after']
     if not line:  # the end: before a line put in there that was found after it
-        return now[-2] if not later and now[1:] and now[-1] not in was else ''
+        return now[-2] if not later and now[1:] and now[-1] in put_in else ''
     if line in now:
         behind = now[now.index(line) + 1:][:1]
-        return behind[0] if later and behind and behind[0] not in was else line
+        return behind[0] if later and behind and behind[0] in put_in else line
     return next((one for one in reversed(was[:was.index(line)] if line in was else []) if one in now), '')
 
 

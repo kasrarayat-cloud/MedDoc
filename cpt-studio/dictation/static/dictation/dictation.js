@@ -1515,6 +1515,7 @@ const WORDS_LOST_TEXT = 'The words were already confirmed, so what you typed sin
 const WIDE_TEXT = 'This table is wider than the screen. Move it sideways to read every column.';
 const EDIT_OPEN_TEXT = 'Save or cancel the change you are making first.';
 const ASK_OPEN_TEXT = 'You wrote a change to ask for and did not send it. Send it or empty that box, then sign.';
+const ASK_WAITS_TEXT = 'You wrote a change to ask for, and it cannot be sent yet. Empty that box, then sign.';
 const ASK_EMPTY_TEXT = 'Write what should change first.';
 const DATE_PART_TEXT = 'Type the whole date, or cancel.';
 const EDIT_LOST_TEXT = 'The part you were changing is no longer there, so your change was not kept. You had typed:';
@@ -1594,14 +1595,15 @@ const gridView = (name, titles, body) => `<div class="wide" hidden>${WIDE_TEXT}<
 const titleCells = (columns, tags = '') => columns.map((title, at) => `<th scope="col" data-cell="${at}">${escapeHtml(title)}${at ? '' : tags}</th>`).join('');
 
 // Where a correction puts a line or a `row`, in words; a long line it comes after is named by its beginning. The section's
-// own id is the place before its first line; the end of a part without a title is named by what stands last in it.
+// own id is the place before its first line or row; the end of a part without a title is named by what stands last in it.
 function whereTo(review, { section: id, after }, row) {
   const section = sectionOf(review, id);
   const title = text(section?.title);
   const last = after || title || section === sectionsOf(review).at(-1) ? null : (row ? items(section?.rows) : linesOf(section)).at(-1);
   const line = wordsOf(lineOf(review, after)?.line || last);
   const named = line.length > 70 ? `${line.slice(0, 60).replace(/\s+\S*$/, '')}…` : line;
-  return (title ? ` under “${title}”,` : '') + (line ? ` after “${named}”` : after ? ' before the first line' : ' at the end');
+  const first = row ? ' before the first row' : items(section?.lines).length ? ' before the first line' : ' under the table';
+  return (title ? ` under “${title}”,` : '') + (line ? ` after “${named}”` : after ? first : ` at the end${row ? ' of the table' : ''}`);
 }
 
 // What a finding's correction does (`do`): it takes a line away, or it replaces, adds or moves one, drawn as it would
@@ -3457,7 +3459,7 @@ function askSign() {
   const { review } = page.dictation;
   if (!review.can_sign || waits(page.dictationId) || editorHolds(true)) return;
   if (text(page.typed.askText).trim()) {
-    say(ASK_OPEN_TEXT);
+    say(sendWaits(page.dictation) ? ASK_WAITS_TEXT : ASK_OPEN_TEXT);
     focusFirst(['askText']);
     return;
   }
@@ -3787,7 +3789,7 @@ if (typeof module === 'object' && module.exports) {
     talkDown, talkUp, finishDictation, sendFinish, discardDictation, confirmWords, onClick, onChange, onInput, onKeyDown,
     onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE, saveName, canArm, clearTyped, CANNOT_RECORD_TEXT,
     durationText, TYPED_FIELDS, THEME_COOKIE, startTheme, storedOf, resumeOf, machineWords, showWords, dictationTitle,
-    WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
+    WAITS_TEXT, ASK_WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
     newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo, somethingToDiscard, discardLate, adoptId,
     transcribeAgain, pauseInFlight, NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn,
     LEFT_NOT_KEPT_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, finishingOf, openBox, closeActs,
