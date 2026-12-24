@@ -36,13 +36,14 @@ def kek_text() -> str:
 
 
 class Sealing:
-    """Mixin: the switch pinned (``switch``; turn() pins it again) and one key source, a key made here."""
+    """Mixin: the switch pinned (``switch``; turn() pins it again) and one key source, a key made here - before the set-up
+    of the case it is mixed into stores anything."""
     switch = 'on'
 
     def setUp(self):
-        super().setUp()
         self.kek(kek_text())
         self.turn(self.switch)
+        super().setUp()
 
     def turn(self, switch):
         override = override_settings(FILES_ENCRYPTION=switch, FILES_KEK_FILE='')

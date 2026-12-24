@@ -88,7 +88,8 @@ from datetime import timezone as dt_timezone
 from django.db import models as db_models, transaction
 from django.utils import timezone
 
-from . import audit, bulk, customer, decisions, file_crypto, jobs, models, physician_report, physician_xlsx, state
+from . import audit, bulk, customer, decisions, jobs, models, physician_report, physician_xlsx, state
+from . import file_crypto
 from .storage import OriginalCorrupted, StoreKeyUnavailable, is_sealed, open_record, seal_record
 
 Round, Export = models.CodingRound, models.ExportArtifact

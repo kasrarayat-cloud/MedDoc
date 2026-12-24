@@ -96,7 +96,8 @@ from django.utils import timezone
 
 from dictation import export as dictation_export
 
-from . import ama, customer, exports, models, state
+from . import ama, customer, models, state
+from . import exports
 from .storage import read_own_original
 
 FORMAT = 'cpt-studio-record-bundle@1'

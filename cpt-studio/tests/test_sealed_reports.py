@@ -142,6 +142,7 @@ class SealedReportTests(ReportCase):
         self.assertEqual(self.download(again.json()).content, content)
 
     def test_without_a_key_no_report_is_stored_and_the_member_is_told_so(self):
+        keys = list(models.FileKey.objects.values())  # the document's own: it was stored sealed
         for text in (None, 'not base64!'):
             self.kek(text)
             for kind, fmt, sentence in (('draft', 'pdf', exports.PDF_NOT_MADE), ('approved', 'xlsx', exports.XLSX_NOT_MADE)):
@@ -149,7 +150,8 @@ class SealedReportTests(ReportCase):
                     refused = self.export(kind, fmt)
                 self.assertEqual((refused.status_code, refused.json()['error']), (503, sentence))
                 self.assertIn('StoreKeyUnavailable', logged.output[0])
-        self.assertFalse(Export.objects.exists() or models.FileKey.objects.exists())
+        self.assertFalse(Export.objects.exists())
+        self.assertEqual(list(models.FileKey.objects.values()), keys)
         self.assertFalse(models.AuditEvent.objects.filter(event=customer.EXPORT_MADE).exists())
 
     def test_a_report_that_does_not_open_answers_as_a_changed_file_and_is_not_recorded(self):
