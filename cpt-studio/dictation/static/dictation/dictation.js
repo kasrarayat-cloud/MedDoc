@@ -19,7 +19,7 @@
 // drawn; nothing builds code from a string.
 
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-12-25';
+const CLIENT_VERSION = 'customer-2026-12-26';
 const POLL_HEADER = 'X-CPT-Poll';
 const ACTIVITY_URL = '/session/activity';
 const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute
@@ -31,6 +31,8 @@ const RETRY_MS = 15000;
 const PAGE_PATH = '/dictation/';
 const API = '/api/dictations';
 const PRINT_NAME_URL = '/api/dictation-print-name';
+const PASSKEYS_URL = '/api/dictation-passkeys';
+const PASSKEYS_PATH = '#passkeys';
 
 const OUTPUT_RATE = 16000;
 const SAMPLES_PER_MS = OUTPUT_RATE / 1000;
@@ -165,6 +167,7 @@ const env = {
   hash: () => String(globalThis.location?.hash || ''),
   setHash: value => { globalThis.location.hash = value; },
   document: () => (typeof document === 'undefined' ? null : document),
+  credentials: () => (globalThis.PublicKeyCredential ? globalThis.navigator?.credentials : undefined),
   listen: (type, handler) => globalThis.addEventListener?.(type, handler),
 };
 
@@ -1401,7 +1404,7 @@ function listView(data) {
   const group = (title, entries, empty) => `<h2>${title}</h2>`
     + (entries.length ? `<ul class="rows">${entries.map(row).join('')}</ul>` : `<p class="empty">${empty}</p>`);
   return '<section class="screen" aria-labelledby="listTitle"><div class="screen-head"><h1 id="listTitle" tabindex="-1">Your dictations</h1>'
-    + '<button type="button" class="button primary" data-action="new">New dictation</button></div>'
+    + `<div>${button('passkeys', 'Your passkeys', { look: 'link' })} ${button('new', 'New dictation', { look: 'button primary' })}</div></div>`
     + '<p class="form-error" id="listError" role="alert" hidden></p>'
     + group('To finish', open, 'Nothing to finish.') + group('Signed', signed, 'No signed documents yet.') + '</section>';
 }
@@ -1509,6 +1512,27 @@ function wordsView(detail, typedText, machine) {
     + '<button type="button" class="button primary" data-action="confirm-words">Confirm the words</button></div></section>';
 }
 
+// The doctor's passkeys, and the way to set one up: the first with the account's password, each next with one they have.
+// Nobody removes one here: whoever holds a lost device could otherwise do so too.
+function passkeysView(answer, done = false) {
+  const mine = items(answer?.passkeys);
+  const row = ({ label, added, used }) => `<li class="row signed-row"><span class="row-title">${escapeHtml(label)}</span>`
+    + `<span class="row-time">${escapeHtml(added)}</span><span class="row-time">${escapeHtml(used)}</span></li>`;
+  const back = page.toSign ? button('open', 'Back to the document', { look: done ? 'button primary' : 'link', data: { id: page.toSign } })
+    : button('list', 'Your dictations', { look: 'link' });
+  return '<section class="screen" aria-labelledby="passkeysTitle"><div class="screen-head">'
+    + `<h1 id="passkeysTitle" tabindex="-1">Your passkeys</h1>${back}</div>`
+    + '<p class="form-error" id="passkeysError" role="alert" hidden></p>'
+    + (done ? `<div class="notice info"><p>${PASSKEY_DONE_TEXT}</p></div>` : '')
+    + `<p>${PASSKEYS_TEXT}</p>` + (mine.length ? `<ul class="rows">${mine.map(row).join('')}</ul>` : '')
+    + `<h2>${mine.length ? 'Another device' : 'Set up a passkey'}</h2>`
+    + (mine.length ? `<p class="note">${PASSKEY_NEXT_TEXT}</p>`
+      : `<div class="field"><label for="passkeyPassword">Your password</label><input id="passkeyPassword" type="password" autocomplete="current-password"></div>`)
+    + `<div class="field"><label for="passkeyName">A name for this device</label><input id="passkeyName" type="text" maxlength="${DEVICE_CHARS}" ${inputAttrs()} value="This computer"></div>`
+    + `<div class="actions">${button('add-passkey', mine.length ? 'Add a passkey' : 'Set up a passkey', { look: done && page.toSign ? 'button' : 'button primary' })}</div>`
+    + (mine.length ? `<p class="note">${PASSKEY_LOST_TEXT}</p>` : '') + '</section>';
+}
+
 function messageView(title, words) {
   return `<section class="screen" aria-labelledby="messageTitle"><h1 id="messageTitle" tabindex="-1">${escapeHtml(title)}</h1>`
     + `<p>${escapeHtml(words)}</p><p class="form-error" id="messageError" role="alert" hidden></p>`
@@ -1533,6 +1557,17 @@ const ASK_EMPTY_TEXT = 'Write what should change first.';
 const CORRECT_TEXT = 'Correct what the check found.';
 const DATE_PART_TEXT = 'Type the whole date, or cancel.';
 const EDIT_LOST_TEXT = 'The part you were changing is no longer there, so your change was not kept. You had typed:';
+// passkeys: the browser asks for one, or makes one, and this page says what came of it
+const PASSKEYS_TEXT = 'A passkey is your fingerprint, your face or a PIN on a device you own. Once you have one, every signature asks for it, so nobody else can sign at your computer.';
+const PASSKEY_NEXT_TEXT = 'Your browser asks for a passkey you have first, then makes the new one.';
+const PASSKEY_LOST_TEXT = 'If you lose a device, ask CPT Studio to remove your passkeys. Then set up a new one here.';
+const PASSKEY_DONE_TEXT = 'Your passkey is set up. Every signature asks for it now.';
+const SETTING_UP_TEXT = 'Your passkey is being set up. Answer your browser\'s question.';
+const NOT_SET_UP_TEXT = 'Your browser did not finish, so no passkey was set up. Try again.';
+const NOT_USED_TEXT = 'Your passkey was not used, so nothing was signed. Press Sign to try again.';
+const HAS_ONE_TEXT = 'This device already holds a passkey of yours.';
+const NO_PASSKEYS_TEXT = 'This browser cannot use a passkey. Open Dictation Studio in desktop Chrome or Edge.';
+const DEVICE_CHARS = 60;
 const REDRAWN_TEXT = 'The document changed while the Sign box was open, so nothing was signed. Read it again, then press Sign.';
 const READY_TEXT = 'The document is ready. Read it, then sign.';
 const CODING_WAITS_TEXT = 'Your practice\'s uploads are paused. Coding starts when uploads start again.';
@@ -1878,11 +1913,13 @@ function openItems(review) {
     ...(open.check ? [['The check against your words', 'checkBox']] : []),
     ...(problem ? [[`${problems.length ? `${problems.length + 1} places` : UNPRINTABLE[problem.part]} cannot be printed`, problemAt(problem)]] : []),
     ...(open.name ? [['Your name as it prints', 'printName']] : []),
+    ...(open.passkey ? [['Your passkey, set up once', PASSKEYS_PATH]] : []),
     ...(open.empty ? [['The document is empty', 'rewrite-again']] : []),
   ];
 }
 
-const wayTo = ([words, to]) => `<li>${typeof to === 'string' ? button('goto', words, { look: 'link', data: { to } })
+const wayTo = ([words, to]) => `<li>${to === PASSKEYS_PATH ? button('passkeys', words, { look: 'link' })
+  : typeof to === 'string' ? button('goto', words, { look: 'link', data: { to } })
   : button('edit', words, { look: 'link', data: { what: to.what, id: to.id } })}</li>`;
 
 function barView(shell, detail) {
@@ -1969,7 +2006,7 @@ function codingWords(type) {
 function signText(review) {
   const shown = name => text(items(review.fields).find(field => field.name === name)?.shown);
   return `You sign as ${text(review.print_name)}. The document: ${text(review.type?.name)}, for ${shown('patient')}, born ${shown('date_of_birth')}. `
-    + `It is printed as PDF and Word. ${codingWords(review.type)}`;
+    + `It is printed as PDF and Word. ${codingWords(review.type)}${review.passkey === 'use' ? ' Your browser asks for your passkey when you press Sign.' : ''}`;
 }
 
 // The signed document: every time and date is the server's text, drawn as sent (`times.signed`, `times.deletion`).
@@ -2017,6 +2054,8 @@ const page = {
   // in its other boxes, by their ids; the sentence in its box; the one request out for each dictation and its words (send)
   editing: null, rewriting: '', typed: {}, said: '', out: new Map(),
   aside: new Map(),  // what was typed for each dictation and not sent when its screen was left (leaveScreen, route)
+  asking: null,  // the browser's question about a passkey while it is open, so that whatever ends its screen ends it too
+  toSign: '',  // the dictation whose signature waits for the passkey the doctor sets up
 };
 
 function newForm(detail = null) {
@@ -2132,8 +2171,7 @@ function endAll(reason, { pauses = true } = {}) {
     page.aside.clear();
   }
   page.form = null;
-  page.signing = null;
-  page.discarding = null;
+  closeActs();
   dropPlayer();
   page.dictation = null;
   page.words = [];
@@ -2267,7 +2305,7 @@ function leaveScreen() {
   // a box asked on the screen being left closes: its Sign or its Discard would act on whatever is drawn next (PA-8)
   closeActs();
   quietRecorder('left-screen');
-  if (page.screen === 'dictate') clearTyped();
+  if (page.screen === 'dictate' || page.screen === 'passkeys') clearTyped();
   page.form = null;
   page.screen = '';
 }
@@ -2283,6 +2321,7 @@ async function route() {
   const hash = env.hash();
   const match = /^#d\/([0-9a-f-]{36})$/.exec(hash);
   if (hash === '#new') return showDictate(null);
+  if (hash === PASSKEYS_PATH) return showPasskeys();
   if (match && UUID.test(match[1])) {
     const nav = page.nav;
     const id = match[1];
@@ -2907,7 +2946,7 @@ function sendFinish(id, stored, capture, startKey = '') {
 }
 
 // Each screen's own box for a refusal (a Discard is offered on every screen but the signed one).
-const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError',
+const ERROR_BOXES = { note: 'noteError', words: 'wordsError', status: 'statusError', failed: 'failedError', passkeys: 'passkeysError',
   signed: 'signedError', list: 'listError', message: 'messageError', dictate: 'dictateError', choose: 'chooseError' };
 
 // Whether a Discard here would delete anything: any screen of a dictation, or a Dictate screen whose dictation was
@@ -3365,8 +3404,8 @@ function waits(id) {
 // One request about this dictation at a time, from the press until what came of it is drawn. Answered or refused, the
 // dictation is read again and drawn as it now stands; a request whose answer was lost is not said to have failed over a
 // dictation that has moved on since. Once the doctor went elsewhere nothing is drawn, unless it is this same dictation
-// opened again: that screen then shows what the request did. `done` ends what was typed for it, wherever the doctor is
-// now; `focus` names where they go on.
+// opened again: that screen then shows what the request did. `json` may be a function that asks for what is sent; `done`
+// ends what was typed for it, wherever the doctor is now; `focus` names where they go on.
 async function send(route, json, { words = SAVING_TEXT, done = null, focus = null } = {}) {
   const id = page.dictationId;
   const { nav, dictation } = page;
@@ -3380,7 +3419,7 @@ async function send(route, json, { words = SAVING_TEXT, done = null, focus = nul
   try {
     let refused = null;
     try {
-      await api(`${API}/${id}/${route}`, { method: 'POST', json });
+      await api(`${API}/${id}/${route}`, { method: 'POST', json: typeof json === 'function' ? await json() : json });
     } catch (error) {
       refused = error;
     }
@@ -3554,7 +3593,96 @@ function signGo() {
   const sign = $('#signButton');
   if (sign) sign.textContent = 'Signing…';
   announce('Signing…');
-  return send('sign', asked.drawn, { words: SIGNING_TEXT });
+  return send('sign', () => approved(asked.id, asked.drawn, review.passkey), { words: SIGNING_TEXT });
+}
+
+// --- passkeys ----------------------------------------------------------------------------------------------------------------
+// The browser keeps them and asks for them; this page carries the server's question to it and its answer back, every byte
+// string as base64url letters on the way. The server alone judges the answer.
+const bytesOf = letters => Uint8Array.from(atob(letters.replace(/-/g, '+').replace(/_/g, '/')), letter => letter.charCodeAt(0));
+const lettersOf = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function forBrowser(options) {
+  const keys = list => items(list).map(key => ({ ...key, id: bytesOf(key.id) }));
+  return { ...options, challenge: bytesOf(options.challenge),
+    ...(options.user ? { user: { ...options.user, id: bytesOf(options.user.id) }, excludeCredentials: keys(options.excludeCredentials) }
+      : { allowCredentials: keys(options.allowCredentials) }) };
+}
+
+function forServer({ id, rawId, type, authenticatorAttachment, response }) {
+  const held = ['clientDataJSON', 'attestationObject', 'authenticatorData', 'signature', 'userHandle'].filter(name => response[name]);
+  return { id, rawId: lettersOf(rawId), type, authenticatorAttachment: authenticatorAttachment || null,
+    response: { ...Object.fromEntries(held.map(name => [name, lettersOf(response[name])])),
+      ...(response.getTransports ? { transports: response.getTransports() } : {}) } };
+}
+
+// The browser asks the doctor to use a passkey (`act` get) or to make one (create), and its answer comes as the server
+// reads it. `not` is said when they closed the question or something ended it: the screen it was asked on was left, or the
+// sign-out warning opened over it. It is never asked on another screen, nor over another box.
+async function askBrowser(act, options, nav, not) {
+  const credentials = env.credentials();
+  if (!credentials) throw new ApiError(NO_PASSKEYS_TEXT, -1);
+  if (page.nav !== nav || dialogOpen()) throw new ApiError(not, -1);
+  const asking = page.asking = new AbortController();
+  try {
+    const answer = await credentials[act]({ publicKey: forBrowser(options), signal: asking.signal });
+    if (!asking.signal.aborted) return forServer(answer);
+  } catch (error) {
+    if (error?.name === 'InvalidStateError') throw new ApiError(HAS_ONE_TEXT, -1);
+  } finally {
+    if (page.asking === asking) page.asking = null;
+  }
+  throw new ApiError(not, -1);
+}
+
+// What a Sign sends: the drawing, and the passkey that approves this very drawing where a signature asks for one.
+async function approved(id, drawn, asks) {
+  if (asks !== 'use') return { ...drawn, passkey: null };
+  const { nav } = page;
+  const { options } = await api(`${API}/${id}/sign-options`, { method: 'POST', json: drawn });
+  return { ...drawn, passkey: await askBrowser('get', options, nav, NOT_USED_TEXT) };
+}
+
+async function showPasskeys() {
+  const { nav } = page;
+  page.screen = 'passkeys';
+  page.dictationId = '';
+  try {
+    const mine = await api(PASSKEYS_URL);
+    if (page.nav === nav) draw(passkeysView(mine));
+  } catch (error) {
+    if (page.nav === nav && error.status !== 401 && error.status !== 404) {
+      page.screen = 'message';
+      draw(messageView('Your passkeys', error.message));
+    }
+  }
+}
+
+// Sets one up: the server is shown that it is the doctor, by the password or by a passkey they have, and only then says
+// what the browser needs to make the new one.
+async function addPasskey() {
+  if (waits(PASSKEYS_PATH)) return;
+  const { nav } = page;
+  const label = text($('#passkeyName')?.value);
+  const post = (path, json) => api(`${PASSKEYS_URL}${path}`, { method: 'POST', json });
+  say('');
+  announce(SETTING_UP_TEXT);
+  page.out.set(PASSKEYS_PATH, SETTING_UP_TEXT);
+  try {
+    let next = await post('/options', { password: $('#passkeyPassword')?.value || null, passkey: null });
+    if (next.ask === 'get') {
+      next = await post('/options', { password: null, passkey: await askBrowser('get', next.options, nav, NOT_SET_UP_TEXT) });
+    }
+    const mine = await post('', { credential: await askBrowser('create', next.options, nav, NOT_SET_UP_TEXT), label });
+    if (page.nav !== nav) return;
+    page.said = '';
+    draw(passkeysView(mine, true));
+    announce(PASSKEY_DONE_TEXT);
+  } catch (error) {
+    if (page.nav === nav && error.status !== 401 && error.status !== 404) say(error.message);
+  } finally {
+    page.out.delete(PASSKEYS_PATH);
+  }
 }
 
 // "Try again" of a transcription that failed (FAIL-5; SPEC 3.4: busy is offered as Try again, a new run): lane A's
@@ -3656,8 +3784,10 @@ function justClosed() {
   return idle.closedAt !== null && env.now() - idle.closedAt < CLICK_THROUGH_MS;
 }
 
-// The Sign or Discard box closes and what it asked is cancelled: the sentence of what was cancelled, or ''
+// The Sign or Discard box closes and what it asked is cancelled: the sentence of what was cancelled, or ''. The browser's
+// question about a passkey ends too, and whoever asked it says so (askBrowser).
 function closeActs() {
+  page.asking?.abort();
   const cancelled = page.signing ? SIGN_COVERED_TEXT : page.discarding ? DISCARD_COVERED_TEXT : '';
   Object.assign(page, { signing: null, discarding: null });
   for (const box of [$('#signDialog'), $('#discardDialog')]) if (box?.open) box.close();
@@ -3666,7 +3796,7 @@ function closeActs() {
 
 // The acts a click may make while the screen in #main is one being left (its next one still loading): going elsewhere,
 // and the boxes and notices outside #main, which check their own screen. Every other act is the drawn screen's (PA-1).
-const ANY_TIME_ACTS = new Set(['new', 'list', 'open', 'discard-go', 'discard-cancel', 'sign-go', 'sign-cancel',
+const ANY_TIME_ACTS = new Set(['new', 'list', 'passkeys', 'open', 'discard-go', 'discard-cancel', 'sign-go', 'sign-cancel',
   'stay-signed-in', 'idle-close', 'reload']);
 
 function onClick(event) {
@@ -3690,6 +3820,11 @@ function onClick(event) {
   else if (action === 'list') {
     if (!editorHolds()) go('');
   }
+  else if (action === 'passkeys') {
+    if (editorHolds()) return;
+    page.toSign = page.screen === 'note' ? page.dictationId : '';
+    go(PASSKEYS_PATH);
+  } else if (action === 'add-passkey') addPasskey();
   else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
   else if (action === 'change-name') {
     page.editingName = true;
@@ -3771,6 +3906,8 @@ function documentKey(event) {
 // but a text box, and never as a click on another button (Finish, Discard).
 function onKeyDown(event) {
   if (documentKey(event)) return;
+  if (event.key === 'Enter' && !event.isComposing && !event.repeat && ['passkeyPassword', 'passkeyName'].includes(event.target?.id)
+    && page.drawnNav === page.nav) addPasskey();
   if (!isSpace(event) || page.screen !== 'dictate' || !page.recorder?.armed || spaceIsOwn(event.target)) return;
   event.preventDefault?.();
   if (!event.repeat) talkDown();
@@ -3867,6 +4004,8 @@ if (typeof module === 'object' && module.exports) {
     // the kinds of document, and the document
     AUTO, AUTO_TITLE, typeSelect, typeOf, typeChosen, stepsOf, reviewView, chooseView, failedView, signedView, signText,
     openItems, startEdit, saveEdit, closeEditor, send, askSign, signGo, SAVING_TEXT, SIGNING_TEXT, DISCARDING_TEXT,
+    passkeysView, addPasskey, forBrowser, forServer, PASSKEY_DONE_TEXT, SETTING_UP_TEXT, NOT_SET_UP_TEXT, NOT_USED_TEXT,
+    HAS_ONE_TEXT, NO_PASSKEYS_TEXT,
     CONFIRMING_TEXT, WORDS_LOST_TEXT, EDIT_OPEN_TEXT, EDIT_LOST_TEXT, DATE_PART_TEXT, ASK_OPEN_TEXT, ASK_EMPTY_TEXT, CORRECT_TEXT, REDRAWN_TEXT, PICK_FIRST_TEXT, CODING_WAITS_TEXT,
   };
 }

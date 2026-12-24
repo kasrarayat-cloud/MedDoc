@@ -50,7 +50,7 @@ function needsYou() {
         findingOf('F2', 'added', 'T3', 'N7', 'Omeprazole was not said.', [], 'remove', ''),
         findingOf('F3', 'missing', 'T3', '', 'You said Doctor Rivera sent her; the document does not say it.', ['S4'], 'add', 'Referred by Dr. Rivera.'),
         findingOf('F4', 'unclear', 'T3', 'N6', 'Was it three years?', ['S3'], '', '')] },
-      open: { fields: ['date_of_birth'], findings: ['F1', 'F2', 'F3', 'F4'] }, can_sign: false, shown_sha256: '',
+      open: { fields: ['date_of_birth'], findings: ['F1', 'F2', 'F3', 'F4'] }, can_sign: false, shown_sha256: '', passkey: '',
     },
   };
 }

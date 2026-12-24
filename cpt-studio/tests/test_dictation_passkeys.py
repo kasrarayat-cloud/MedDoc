@@ -8,14 +8,17 @@ from datetime import timedelta
 from unittest import mock
 
 from django.conf import settings
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from dictation import export, owed, passkeys, views_passkeys
+from dictation import export, owed, passkeys, printzone, views_passkeys
 from dictation import models as dm
 from studio import models as house
 from studio import second_factor
 from studio.views import WRONG_CURRENT
+from tests import dictation_agent_support as a
 from tests import dictation_support as ds
 from tests.test_admin_console import AdminCase, page
 from tests.test_dictation_api import answer_problems, shape_problems
@@ -79,14 +82,17 @@ class SettingOneUpTests(PasskeyCase):
         asked = answer.json()['options']
         self.assertEqual((asked['rp'], asked['user']['name'], asked['excludeCredentials']),
                          ({'id': 'cpt.quillmd.com', 'name': 'CPT Studio'}, self.user.username, []))
-        self.assertEqual((asked['authenticatorSelection']['userVerification'], asked['attestation']), ('required', 'none'))
+        self.assertEqual((asked['authenticatorSelection']['userVerification'],
+                          asked['authenticatorSelection']['residentKey'], asked['attestation']),
+                         ('required', 'preferred', 'none'))
         phone = device()
         answer = self.add(phone.register(asked), '  Office   computer ')
         self.assertEqual(answer.status_code, 200, answer.content[:300])
         row = self.rows().get()
         self.assertEqual((row.label, row.credential_id, row.rp_id), ('Office computer', phone.id, 'cpt.quillmd.com'))
         self.assertEqual(answer.json(), {'asked': 'use', 'passkeys': [
-            {'id': str(row.pk), 'label': 'Office computer', 'created_at': mock.ANY, 'last_used_at': None}]})
+            {'id': str(row.pk), 'label': 'Office computer', 'added': f'Set up on {printzone.day(row.created_at)}',
+             'used': 'Not used yet'}]})
         self.assertEqual(answer.json(), self.client.get(URL).json())
         event = house.SecurityEvent.objects.get(event='passkey.added')
         self.assertEqual((event.actor_id, event.subject_id, event.data), (self.user.pk, self.user.pk,
@@ -106,7 +112,8 @@ class SettingOneUpTests(PasskeyCase):
         self.assertEqual([one['id'] for one in answer.json()['options']['excludeCredentials']], [phone.id])
         answer = self.add(device().register(answer.json()['options']))
         self.assertEqual([one['label'] for one in answer.json()['passkeys']], ['Office computer', 'Passkey'])
-        self.assertIsNotNone(answer.json()['passkeys'][0]['last_used_at'])
+        row.refresh_from_db()
+        self.assertEqual(answer.json()['passkeys'][0]['used'], f'Last used {printzone.stamp(row.last_used_at)}')
 
     def test_no_password_or_a_wrong_one_makes_none(self):
         for typed, said in ((None, views_passkeys.PASSWORD), ('wrong-password-123', WRONG_CURRENT)):
@@ -133,6 +140,17 @@ class SettingOneUpTests(PasskeyCase):
         self.assertEqual(self.add(phone.register(mine)).status_code, 200)
         self.assert_refused(self.add(other.register(theirs)), 'passkey_expired')
         self.assertEqual(self.rows().get().credential_id, phone.id)
+
+    def test_of_two_kept_at_the_same_moment_the_second_is_refused(self):
+        made, checked = device().register(self.options(PASSWORD).json()['options']), second_factor.checked_registration
+
+        def meanwhile(*given):
+            answer = checked(*given)
+            added(self.user)
+            return answer
+        with mock.patch.object(second_factor, 'checked_registration', meanwhile):
+            self.assert_refused(self.add(made), 'passkey_expired')
+        self.assertEqual(self.rows().count(), 1)
 
     def test_none_is_kept_once_the_one_that_vouched_for_it_was_removed(self):
         phone, row = added(self.user)
@@ -197,6 +215,13 @@ class SettingOneUpTests(PasskeyCase):
             self.assert_refused(self.add(device().register(asked)), 'session_ended')
         self.assertFalse(self.rows().exists())
 
+    def test_none_is_kept_while_no_time_can_be_shown(self):
+        asked = self.options(PASSWORD).json()['options']
+        with override_settings(DICTATION_PRINT_TIME_ZONE='Synthetic/Nowhere'):
+            for answer in (self.client.get(URL), self.add(device().register(asked))):
+                self.assertEqual((answer.status_code, answer.json()['error']), (503, printzone.ZONE_UNAVAILABLE))
+        self.assertFalse(self.rows().exists())
+
     def test_every_ask_counts_against_the_doctors_own_limit(self):
         colleague, _ = ds.reviewer(self.practice)
         with override_settings(DICTATION_PASSKEY_LIMIT_PER_MEMBER=(2, 600)):
@@ -221,8 +246,12 @@ class SigningWithOneTests(PasskeyCase):
         asked = self.challenge(dictation)
         self.assertEqual(([one['id'] for one in asked['allowCredentials']], asked['userVerification'], asked['rpId']),
                          ([self.phone.id], 'required', 'cpt.quillmd.com'))
-        answer = self.signs(dictation, self.phone.assertion(asked))
+        made, shown = self.phone.assertion(asked), self.shown(dictation)
+        with CaptureQueriesContext(connection) as statements:
+            answer = self.signs(dictation, made, shown)
         self.assertEqual(answer.status_code, 200, answer.content[:300])
+        self.assertEqual(sum('"studio_secondfactorcredential"' in one['sql'] and one['sql'].endswith('FOR NO KEY UPDATE')
+                             for one in statements), 1, 'it cannot be removed while the note is being signed')
         signature = dm.NoteSignature.objects.get()
         self.assertEqual(signature.passkey, self.key)
         [event] = house.AuditEvent.objects.filter(event='dictation.signed')
@@ -275,6 +304,28 @@ class SigningWithOneTests(PasskeyCase):
         self.assertEqual(self.signs(dictation, self.phone.assertion(self.challenge(dictation))).status_code, 200)
         self.assertEqual(self.signs(other, self.phone.assertion(self.challenge(other))).status_code, 200)
 
+    def test_what_it_approved_is_the_whole_drawing_in_the_same_sign_in(self):
+        dictation = self.in_review()
+
+        def written_again():
+            with a.answering({a.WRITE: [a.note()], a.CHECK: [a.NOTHING_WRONG]}):
+                self.assertEqual(self.again(dictation, a.COLONOSCOPY).status_code, 200)
+                a.loop()
+        # another draft in the same words; the insurance, which the printed words do not show; the name it is signed
+        # under, which is no change of the note
+        for change in (written_again,
+                       lambda: self.act(dictation, {'op': 'field', 'field': 'insurance', 'value': 'medicare'}),
+                       lambda: ds.print_name(self.membership, 'Dr Another Synthetic')):
+            before, made = self.shown(dictation), self.phone.assertion(self.challenge(dictation))
+            change()
+            self.assertEqual(len(before.items() ^ self.shown(dictation).items()), 2, 'one part of the drawing changed')
+            self.assert_refused(self.signs(dictation, made), 'passkey_expired')
+        # another sign-in of the same doctor
+        shown, made = self.shown(dictation), self.phone.assertion(self.challenge(dictation))
+        self.assert_refused(self.send(f'/api/dictations/{dictation.pk}/sign', {**shown, 'passkey': made},
+                                      ds.doctor_client(self.user)), 'passkey_expired')
+        self.assertEqual(self.signs(dictation, made, shown).status_code, 200)
+
     def test_the_newest_asked_for_and_the_one_before_it_each_sign_their_own(self):
         """Two windows with two notes: asking in one takes nothing from the other."""
         one, two = self.in_review(), self.in_review()
@@ -297,7 +348,7 @@ class SigningWithOneTests(PasskeyCase):
         dictation = self.in_review()
         made = self.phone.assertion(self.challenge(dictation))
         self.rows().update(removed_at=timezone.now())
-        self.assert_refused(self.signs(dictation, made), 'passkey_gone')
+        self.assert_refused(self.signs(dictation, made), 'passkey_not_verified')
         self.assert_refused(self.asks(dictation), 'passkey_gone')
         added(self.user)  # another stands: the removed one's answer is no answer of it
         made = self.phone.assertion(self.challenge(dictation))
@@ -357,26 +408,14 @@ class WhenRealPatientsAreAllowedTests(PasskeyCase):
                          ('set_up', {'passkey': ['set_up']}, False, ''))
         shown = {**self.drawn(self.dictation), 'shown_sha256': '0' * 64}
         self.assert_refused(self.asks(self.dictation, shown), 'open')
-        for passkey in (None, {}):
-            answer = self.signs(self.dictation, passkey, shown)
-            self.assert_refused(answer, 'passkey_first')
+        for passkey, why in ((None, 'open'), ({}, 'passkey_not_verified')):
+            self.assert_refused(self.signs(self.dictation, passkey, shown), why)
         self.assert_nothing_signed(self.dictation)
         phone = device()
         self.assertEqual(self.add(phone.register(self.options(PASSWORD).json()['options'])).json()['asked'], 'use')
         review = self.review(self.dictation)
         self.assertEqual((review['passkey'], review['open'], review['can_sign']), ('use', {}, True))
         self.assertEqual(self.signs(self.dictation, phone.assertion(self.challenge(self.dictation))).status_code, 200)
-
-    def test_the_way_the_note_is_signed_never_lets_one_through_without_it(self):
-        """Even past the first look: the signing transaction reads what a signature asks for itself."""
-        shown = {**self.drawn(self.dictation), 'shown_sha256': '0' * 64}
-        with mock.patch.object(passkeys, 'signed_with', return_value=None):
-            self.assert_refused(self.signs(self.dictation, None, shown), 'open')
-        added(self.user)
-        shown = self.shown(self.dictation)
-        with mock.patch.object(passkeys, 'signed_with', return_value=None):
-            self.assert_refused(self.signs(self.dictation, None, shown), 'passkey')
-        self.assert_nothing_signed(self.dictation)
 
 
 class RemovedOnTheConsoleTests(AdminCase):

@@ -34,7 +34,6 @@ class Refused(Exception):
 
 EXPIRED = 'That took too long, or another window of yours asked at the same time. Try again.'
 NOT_VERIFIED = 'The passkey could not be verified. Try again.'
-FIRST = 'A signature needs your passkey, and you have none yet. Set one up, then sign.'
 NEEDED = 'Your passkey is needed to sign. Press Sign again.'
 GONE = 'Your passkey was removed since this page was drawn. Look at the page again.'
 
@@ -84,24 +83,17 @@ def to_sign(request, dictation, shown) -> dict:
 
 
 def signed_with(request, dictation, shown):
-    """The doctor's passkey that approved this very drawing, None where a signature asks for none, or Refused. Outside
-    any transaction: whatever comes of it, the answer has served once."""
-    asks = asked(request.user)
-    if asks == SET_UP:
-        raise Refused(FIRST, 'passkey_first')
+    """The doctor's passkey that approved this very drawing, or Refused; None where the page sent none, which the signing
+    transaction judges (still_stands). Outside any transaction: whatever comes of it, the answer has served once."""
     if shown['passkey'] is None:
-        if asks:
-            raise Refused(NEEDED, 'passkey')
         return None
-    if not asks:
-        raise Refused(GONE, 'passkey_gone')
     with worded():
         return factor.verify_key(request, request.user, shown['passkey'], SIGN, party(), _drawing(dictation, shown))
 
 
 def still_stands(user, key):
-    """Inside the signing transaction, once more: ``key`` was not removed since it was checked, and cannot be before the
-    transaction ends; or, with no key, a signature still asks for none. Refused otherwise."""
+    """Inside the signing transaction: ``key`` was not removed since it was checked, and cannot be before the transaction
+    ends; or, with no key, a signature asks for none. Refused otherwise."""
     if key is None:
         if asked(user):
             raise Refused(NEEDED, 'passkey')

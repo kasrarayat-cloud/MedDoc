@@ -1,6 +1,6 @@
 """Setting up the passkeys a doctor signs with (dictation.passkeys). Behind the gate, as every Dictation route.
 
-    passkeys  GET   {passkeys: [{id, label, created_at, last_used_at}], asked}: the doctor's own, and what signing asks
+    passkeys  GET   {passkeys: [{id, label, added, used}], asked}: the doctor's own, in words, and what signing asks
               POST  {credential, label}  keeps the one the browser just made, and answers the same
     options   POST  {password, passkey}  what the browser needs to make one, once the doctor has shown it is they: by
                     their password while the account has none, else by a passkey it has, which is asked for first
@@ -17,10 +17,10 @@ from django.http import JsonResponse
 from studio import api as house_api
 from studio import audit, security_events, sessions
 from studio import second_factor as factor
-from studio.customer import iso
 from studio.views import password_refusal
 
 from . import passkeys as rules
+from . import printzone
 
 SCOPE = 'dictation.passkeys'
 MOST = 10  # an account's passkeys at once
@@ -57,20 +57,23 @@ def _beside(user) -> str:
     return 'beside:' + ','.join(sorted(str(pk) for pk in rules.keys(user).values_list('pk', flat=True)))
 
 
-def _mine(user) -> JsonResponse:
-    return JsonResponse({'passkeys': [{'id': str(key.pk), 'label': key.label, 'created_at': iso(key.created_at),
-                                       'last_used_at': iso(key.last_used_at)} for key in rules.keys(user)],
-                         'asked': rules.asked(user)})
+def _in_words(key) -> dict:
+    return {'id': str(key.pk), 'label': key.label, 'added': f'Set up on {printzone.day(key.created_at)}',
+            'used': f'Last used {printzone.stamp(key.last_used_at)}' if key.last_used_at else 'Not used yet'}
 
 
 def passkeys(request):
     """GET and POST /api/dictation-passkeys (the module)."""
     try:
+        printzone.zone()  # refuses first, before anything is kept, while no time can be shown
         if request.method == 'POST':
             _keep(request)
     except rules.Refused as why:
         raise refused(why) from None
-    return _mine(request.user)
+    except printzone.ZoneUnavailable:
+        raise house_api.ApiError(503, printzone.ZONE_UNAVAILABLE) from None
+    return JsonResponse({'passkeys': [_in_words(key) for key in rules.keys(request.user)],
+                         'asked': rules.asked(request.user)})
 
 
 def _keep(request):
