@@ -163,6 +163,15 @@ class KeyMadeOnceTests(TemporaryDirectoryTest):
         self.assertIn('did not read back', self.make(fake)['error'])
         self.assertFalse(self.key.exists())
 
+    def test_a_key_that_took_the_name_meanwhile_is_never_replaced(self):
+        other, fake = os.urandom(32), FakeOwnership()
+        fake.fsync = lambda fd: self.key.write_bytes(key_line(other))  # put there as this one was being written
+        with self.assertRaises(FileExistsError):
+            self.make(fake)
+        self.assertEqual(self.key.read_bytes(), key_line(other))
+        after = self.make()
+        self.assertEqual((after['state'], after['fingerprint'], after['leftover']), ('present', fingerprint(other), True))
+
     def test_whatever_stands_under_the_name_is_left_as_it_is_and_a_link_is_never_followed(self):
         key, elsewhere = os.urandom(32), self.tmp / 'elsewhere.env'
         elsewhere.write_bytes(key_line(key))

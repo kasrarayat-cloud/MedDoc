@@ -298,6 +298,26 @@ class SealTests(StoredCase, TestCase):
         self.assertNotIn('limit of', out)
         self.assertSealed(made, reads)
 
+    def test_a_dictations_file_goes_only_after_its_copy_was_opened_and_synced(self):
+        """What is on the disk at the rename, and the folder synced after it: audio_store.seal_in_place, as
+        tests/test_sealed_files.py holds of storage.seal_in_place."""
+        made, real = self.practice(), os.replace
+        dictation = dm.Dictation.objects.get(pk=made.dictation.pk)
+        for kind in ('segment', 'recording', 'note'):
+            path, seen = made.paths[kind], []
+            plain = path.read_bytes()
+
+            def replace(copy, name, **folders):
+                seen.append(((path.parent / name).read_bytes(), (path.parent / copy).read_bytes(), synced.call_count))
+                return real(copy, name, **folders)
+            with self.subTest(kind), mock.patch.object(audio_store.os, 'fsync', wraps=os.fsync) as synced, \
+                    mock.patch.object(audio_store.os, 'replace', side_effect=replace):
+                self.assertIs(audio_store.seal_in_place(dictation, path.name, hashlib.sha256(plain).hexdigest()), True)
+                ((old, new, syncs),) = seen
+                self.assertEqual((old, path.read_bytes()), (plain, new))
+                self.assertNotIn(SENTENCE, new)
+                self.assertEqual((syncs, synced.call_count), (1, 2))  # the copy before the rename, the folder after it
+
     def test_a_text_file_that_begins_as_a_sealed_one_does_is_plain_and_is_sealed(self):
         user = f.user()
         encounter = f.encounter(ds.practice(), user)

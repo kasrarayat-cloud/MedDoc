@@ -106,6 +106,7 @@ class KeyDestroyedTests(SealedPracticeCase, TestCase):
         completed = Event.objects.get(stage=Event.COMPLETED)
         self.assertEqual(completed.counts['file_key'], 'destroyed')
         self.assertIn(disposal.FILE_KEY_LINES['destroyed'], output)
+        self.assertIn(FileKey, disposal.KEPT_MODELS)  # its row stays; no path leads there, so test_disposal cannot miss it
         (tables,), _ = vacuum.call_args
         self.assertEqual(set(tables) - set(disposal.touched_tables(disposal.workspace_scope(self.ws.pk))), {KEY_TABLE})
         with self.assertRaises(file_crypto.KeyUnavailable):  # the key-encryption key is still here
