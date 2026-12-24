@@ -226,7 +226,7 @@
       "name": "sign_options", "method": "POST", "path": "/api/dictations/<id>/sign-options", "view": "dictation.views_note.sign_options", "owner": "N", "contract": true,
       "request": {"content_type": "application/json", "keys": {"draft": "integer: review.draft of the detail the page drew", "revision": "integer: review.revision of it", "shown_sha256": "string: review.shown_sha256 of it, 64 lower-case hex; no other key"}},
       "answer": {"status": [200], "keys": {"options": {"map": "any", "nullable": true}}},
-      "refused": "as sign refuses the same drawing, and passkey_gone when the doctor has no passkey; 429 over the doctor's own limit (settings.DICTATION_PASSKEY_LIMIT_PER_MEMBER)",
+      "refused": "as sign refuses the same drawing (state, attestation, draft, name_to_print, open, changed, identity: what only printing it tells is sign's), and passkey_gone when the doctor has no passkey; 429 over the doctor's own limit (settings.DICTATION_PASSKEY_LIMIT_PER_MEMBER)",
       "writes": "one challenge, bound to this dictation's drawing, which one Sign of that drawing uses up; it stands for settings.SECOND_FACTOR_PENDING_SECONDS, one asked for before it too. options: what navigator.credentials.get takes as publicKey, its bytes base64url; userVerification required. options null, and nothing written, for the drawing that is signed already: sign then answers its signature, with passkey null"
     },
     {

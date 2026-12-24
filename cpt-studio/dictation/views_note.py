@@ -404,11 +404,13 @@ def _ready(dictation, membership, user, shown):
 
 def _signature(dictation, shown):
     """The signature of ``dictation``, which must be of the drawing the page names (another tab signed another: never
-    "Signed" over a text not shown); None while it is not signed."""
+    "Signed" over a text not shown, nor over an insurance shown and changed since); None while it is not signed."""
     if dictation.state != dm.Dictation.SIGNED:
         return None
     signature = dm.NoteSignature.objects.get(dictation_id=dictation.pk)
-    if (signature.draft_id, signature.shown_sha256) != (shown['draft'], shown['shown_sha256']):
+    current = compose.signed(signature)
+    if current is None or (current.draft.pk, current.revision, signature.shown_sha256) != (
+            shown['draft'], shown['revision'], shown['shown_sha256']):
         raise _refused(CHANGED, 'changed')
     return signature
 

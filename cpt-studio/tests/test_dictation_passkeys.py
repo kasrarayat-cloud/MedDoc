@@ -305,6 +305,18 @@ class SigningWithOneTests(PasskeyCase):
         self.assert_refused(self.asks(dictation, {**shown, 'shown_sha256': ds.sha('else')}), 'changed')
         self.assertEqual((dm.NoteSignature.objects.count(), house.OneTimeToken.objects.count()), (1, challenges))
 
+    def test_an_earlier_drawing_of_the_same_words_is_not_answered_as_signed(self):
+        """The insurance is not printed: a page that still shows the older one is told, never "Signed"."""
+        dictation = self.in_review()
+        older = self.shown(dictation)
+        self.act(dictation, {'op': 'field', 'field': 'insurance', 'value': 'medicare'})
+        shown = self.shown(dictation)
+        self.assertEqual((older['draft'], older['shown_sha256']), (shown['draft'], shown['shown_sha256']))
+        self.assertEqual(self.signs(dictation, self.phone.assertion(self.challenge(dictation)), shown).status_code, 200)
+        self.assert_refused(self.asks(dictation, older), 'changed')
+        self.assert_refused(self.signs(dictation, None, older), 'changed')
+        self.assertEqual(self.signs(dictation, None, shown).status_code, 200)
+
     def test_without_one_nothing_is_signed(self):
         dictation = self.in_review()
         self.assert_refused(self.signs(dictation, None), 'passkey')

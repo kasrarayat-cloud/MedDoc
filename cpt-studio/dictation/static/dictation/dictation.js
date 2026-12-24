@@ -1966,7 +1966,7 @@ function reviewView(detail, shell = page.shell) {
     + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}, notAgain(detail))
     + (review.by_hand ? '<div class="notice info"><p>You are writing this document yourself. It starts as the words you confirmed. Change any line, or add a heading above it.</p></div>' : '')
     + changeView(detail)
-    + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typed.printName ?? page.printName, true)}</div></div>` : '')
+    + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typedName ?? page.printName, true)}</div></div>` : '')
     + checkView(detail)
     + `<p class="note">Choose any line below to change it.</p><div class="paper">${fieldsView(detail)}${noteBody(detail)}</div>`
     + (not.length ? `<section class="not-said" aria-labelledby="notSaidTitle"><h2 id="notSaidTitle">You did not say</h2><ul>${not.map(words => `<li>${escapeHtml(words)}</li>`).join('')}</ul></section>` : '')
@@ -2049,8 +2049,9 @@ function finishingOf(form) {
 // counts under its own id (PA-3).
 const page = {
   shell: null, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
-  leaving: false, outdated: false, poll: 0, startKey: '', starting: null, editingName: false,
-  printName: '', chosen: '', plays: 0, onCap: null, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
+  leaving: false, outdated: false, poll: 0, startKey: '', starting: null,
+  printName: '', typedName: undefined,  // the doctor's name, and what is typed for it and not saved, on whatever screen
+  chosen: '', plays: 0, onCap: null, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
   late: [], drawnNav: 0, signing: null, discarding: null,
   notice: '', refused: new Map(),  // a loss to say; the dictations with a refused piece
   reads: 0, finishingKeys: new Set(),  // R3AP-2: the latest detail read; R3AP-5: the dictations whose Finish is out
@@ -2181,7 +2182,7 @@ function endAll(reason, { pauses = true } = {}) {
   dropPlayer();
   page.dictation = null;
   page.words = [];
-  Object.assign(page, { editing: null, rewriting: '', typed: {}, said: '' });
+  Object.assign(page, { editing: null, rewriting: '', typed: {}, typedName: undefined, said: '' });
   clearTyped();
   draw('');
   for (const dialog of $$('dialog')) if (dialog.open) dialog.close();
@@ -2442,6 +2443,7 @@ async function openDictation(id, { poll = false } = {}) {
     page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS);
     return;
   }
+  if (state === 'signed') closeActs();  // a box to sign or to discard it would say what is not so
   // anything else needs the doctor: a failed dictation, or one in review whose document this release cannot read
   page.screen = { signed: 'signed', choosing: 'choose' }[state] || 'failed';
   draw({ signed: signedView, choosing: chooseView }[state]?.(detail) || failedView(detail));
@@ -2485,7 +2487,7 @@ function showDictate(detail) {
   page.form = newForm(detail);  // this screen's one dictation: every recorder made here records for it alone (PAGE-1)
   if (detail) adoptPaused(page.form);
   page.chosen = detail ? text(detail.template?.id) : AUTO;
-  draw(dictateView(page.shell, { resume: detail, name: page.printName, editingName: page.editingName, chosen: page.chosen }));
+  draw(dictateView(page.shell, { resume: detail, name: page.typedName ?? page.printName, editingName: page.typedName !== undefined, chosen: page.chosen }));
   lockForm(page.form, Boolean(detail));  // a new screen's boxes are its own, open until its own start (PG2-7)
   sayPauses(page.form);
   maybeArm();
@@ -3182,9 +3184,7 @@ async function saveName() {
   const name = String(field?.value || '').normalize('NFC').replace(/\s+/gu, ' ').trim();
   try {
     await api(PRINT_NAME_URL, { method: 'POST', json: { name } });
-    page.printName = name;
-    page.editingName = false;
-    page.typed.printName = undefined;
+    Object.assign(page, { printName: name, typedName: undefined });
     if (field) field.value = '';
     if (page.screen === 'note') {  // set to sign the document on the screen: what keeps it from being signed is read again
       openDictation(page.dictationId);
@@ -3284,11 +3284,12 @@ function unsaved(editing = page.editing) {
   return Boolean(editing) && !editing.saved && editing.value.some((words, at) => words !== editing.was[at]);
 }
 
-// Whether something typed for a dictation has not been sent: in its open editor, as a change to ask for, as the name to
-// print, or in its words.
+// Whether something typed for a dictation has not been sent: in its open editor, as a change to ask for, or in its words.
 function unsent({ editing, typed }) {
-  return unsaved(editing) || [typed.askText, typed.printName].some(words => Boolean(text(words).trim())) || typed.fixText !== undefined;
+  return unsaved(editing) || Boolean(text(typed.askText).trim()) || typed.fixText !== undefined;
 }
+
+const nameUnsaved = () => Boolean(text(page.typedName).trim()) && page.typedName !== page.printName;
 
 // What the document now holds where an editor stands, one text for each box; null once that place is gone.
 function wordsAt(review, { what, id, section, cells }) {
@@ -3332,7 +3333,7 @@ function keepTyped(detail) {
   const { review, state } = detail;
   const confirmed = text(detail.transcript?.doctor?.text);
   const lost = [];
-  if (!review?.open?.name) typed.printName = undefined;  // set since, or asked for no more: its box is gone
+  if (!page.printName && review && !review.open?.name) page.typedName = undefined;  // another window set the first one
   if (typed.asking && holdsAsked(review, typed.asking)) {
     if (plain(typed.askText) === plain(typed.asking.words)) typed.askText = undefined;
     typed.asking = undefined;
@@ -3664,12 +3665,13 @@ function drawPasskeys(mine, options) {
 }
 
 // After a refusal the account's passkeys may not be those on the screen: CPT Studio removed them, another window set one
-// up, or the answer that kept one was lost. Then the screen is drawn as they are now; whether it was.
+// up, or the answer that kept one was lost. Then the screen is drawn as they are now; whether there is one more.
 async function passkeysAgain(nav) {
   const mine = page.nav === nav ? await api(PASSKEYS_URL).catch(() => null) : null;
   if (!mine || page.nav !== nav || JSON.stringify(mine) === page.passkeys) return false;
+  const had = items(JSON.parse(page.passkeys).passkeys).length;
   drawPasskeys(mine, { name: $('#passkeyName')?.value });
-  return true;
+  return items(mine.passkeys).length > had;
 }
 
 async function showPasskeys() {
@@ -3708,8 +3710,8 @@ async function addPasskey() {
     announce(PASSKEY_DONE_TEXT);
   } catch (error) {
     if (error.status === 401 || error.status === 404) return;
-    const moved = await passkeysAgain(nav);
-    if (page.nav === nav && !(moved && outcomeUnknown(error))) say(error.message);
+    const kept = await passkeysAgain(nav);
+    if (page.nav === nav && !(kept && outcomeUnknown(error))) say(error.message);
   } finally {
     page.out.delete(PASSKEYS_PATH);
     if (page.nav !== nav && page.screen === 'passkeys') {  // left and opened again meanwhile: it shows what came of this
@@ -3861,7 +3863,7 @@ function onClick(event) {
   } else if (action === 'add-passkey') addPasskey();
   else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
   else if (action === 'change-name') {
-    page.editingName = true;
+    page.typedName = page.printName;
     const holder = $('#signerHolder');
     if (holder) holder.innerHTML = signerView(page.printName, true);
   } else if (action === 'save-name') saveName();
@@ -3910,11 +3912,12 @@ function onChange(event) {
 }
 
 // What is typed for a dictation is kept in the page's state as it is typed, so no redraw of the screen can lose it.
-const KEPT_BOXES = new Set(['askText', 'newType', 'printName']);
+const KEPT_BOXES = new Set(['askText', 'newType']);
 function onInput(event) {
   const { id, value, dataset } = event.target || {};
   if (page.drawnNav !== page.nav) return;  // a screen being left takes no typing (hold)
   if (dataset?.edit !== undefined && page.editing) page.editing.value[Number(dataset.edit)] = value;
+  else if (id === 'printName') page.typedName = value;
   else if (KEPT_BOXES.has(id)) page.typed[id] = value;
   else if (id === 'fixText') {
     page.typed.fixText = value === heardText(page.dictation) ? undefined : value;
@@ -3960,10 +3963,10 @@ function onKeyUp(event) {
   talkUp();
 }
 
-// FAIL-2: leaving the page while it still holds audio the server has not stored, or something typed for a dictation and not
-// sent, asks first (the browser's own dialog).
+// FAIL-2: leaving the page while it still holds audio the server has not stored, or something typed and not sent, asks
+// first (the browser's own dialog).
 function onBeforeUnload(event) {
-  if (!unsentAudio() && ![page, ...page.aside.values()].some(unsent)) return undefined;
+  if (!unsentAudio() && !nameUnsaved() && ![page, ...page.aside.values()].some(unsent)) return undefined;
   event.preventDefault?.();
   if (event) event.returnValue = true;  // Chrome and Edge before 119 ask only for a truthy returnValue
   return '';

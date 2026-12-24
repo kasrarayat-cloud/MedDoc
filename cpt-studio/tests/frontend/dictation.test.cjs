@@ -249,11 +249,11 @@ function reset() {
   Object.assign(D.idle, { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null,
     timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null });
   Object.assign(D.page, { shell: { ...SHELL }, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
-    leaving: false, outdated: false, poll: 0, startKey: '', starting: null, editingName: false,
+    leaving: false, outdated: false, poll: 0, startKey: '', starting: null,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
     late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0,
     givenBack: new Set(), finishingKeys: new Set(), statusSaid: null, heldPress: 0, boxes: 0,
-    editing: null, rewriting: '', typed: {}, said: '', out: new Map(), aside: new Map(), asking: null, toSign: '', passkeys: '' });
+    editing: null, rewriting: '', typed: {}, typedName: undefined, said: '', out: new Map(), aside: new Map(), asking: null, toSign: '', passkeys: '' });
   D.env.credentials = () => undefined;
   timers.list = [];
   requests.length = 0;
@@ -4806,6 +4806,42 @@ async function atPasskeys(have = [], asked = '') {
   return flow;
 }
 
+test('the name being typed is in its box on every screen that has one, until it is saved', async () => {
+  const leaving = () => D.onBeforeUnload({ preventDefault() {} });
+  const box = flow => flow.one('#printName')?.attr('value');
+  const flow = await opened(signable({ can_sign: false, shown_sha256: '', open: { name: ['unset'] } }));
+  D.page.printName = '';
+  await at('#new');
+  type(flow, 'printName', 'Dr Synthetic Signer');
+  await at('');
+  assert.equal(leaving(), '', 'not saved: the browser asks before the page is closed');
+  await at('#new');
+  assert.equal(box(flow), 'Dr Synthetic Signer');
+  await at(`#d/${DICTATION_ID}`);
+  assert.equal(box(flow), 'Dr Synthetic Signer');
+  // saved, and the screen left before the answer came
+  flow.answer = () => ({ hold: true });
+  press(flow, doing('save-name'));
+  await at('');
+  heldOut(url => url.endsWith('print-name')).release({ status: 200, body: {} });
+  await settle(20);
+  assert.deepEqual([D.page.printName, leaving()], ['Dr Synthetic Signer', undefined]);
+  // another name instead of it: a document opened meanwhile, which asks for none, takes nothing away
+  await at('#new');
+  assert.deepEqual([flow.one('#printName'), flow.one('#signerName').text], [null, 'Dr Synthetic Signer']);
+  press(flow, doing('change-name'));
+  await at('');
+  await at('#new');
+  assert.deepEqual([box(flow), leaving()], ['Dr Synthetic Signer', undefined]);
+  type(flow, 'printName', 'Dr S. Signer');
+  flow.detail = signable();
+  await at(`#d/${DICTATION_ID}`);
+  await at('#new');
+  assert.deepEqual([box(flow), leaving()], ['Dr S. Signer', '']);
+  D.endAll('test');
+  assert.equal(leaving(), undefined, 'wiped with the session');
+});
+
 test('the bytes of a passkey go to the browser and back unchanged, whatever they are', () => {
   for (const bytes of [[], [0], [255, 254], [251, 239, 190, 63], [...Array(256).keys()]]) {
     const id = Buffer.from(bytes).toString('base64url');
@@ -4918,12 +4954,29 @@ test('after a refusal the screen shows the account\'s passkeys as they are now, 
   lost.browser[0].use();
   await settle(20);
   assert.deepEqual([textsOf(lost.all('.rows li')).length, lost.one('#passkeyPassword'), lost.said('passkeysError')], [1, null, '']);
-  // a refusal that is one is said over the new drawing too
-  lost.mine = { passkeys: [], asked: '' };
+  // a refusal that is one is said over the new drawing too, which another window made one longer
+  lost.mine = { passkeys: [PHONE, { ...PHONE, label: 'Another window' }], asked: 'use' };
   lost.answer = () => ({ status: 429, body: { error: 'rate_limited' } });
   press(lost, doing('add-passkey'));
   await settle(20);
-  assert.deepEqual([lost.all('.rows li').length, /Too many requests/.test(lost.said('passkeysError'))], [0, true]);
+  assert.deepEqual([lost.all('.rows li').length, /Too many requests/.test(lost.said('passkeysError'))], [2, true]);
+  D.endAll('test');
+  // not kept, though the list reads otherwise: the passkey they have was used for it, and that is said
+  const unkept = await atPasskeys([PHONE], 'use');
+  const ask = unkept.answer;
+  unkept.answer = (url, body) => {
+    if (body.passkey) unkept.mine = { passkeys: [{ ...PHONE, used: 'Last used 14 Jan 2027, 11:42 AM PST' }], asked: 'use' };
+    return url.endsWith('/options') ? ask(url, body) : 'offline';
+  };
+  press(unkept, doing('add-passkey'));
+  await settle(20);
+  unkept.browser[0].use();
+  await settle(20);
+  unkept.browser[1].use();
+  await settle(20);
+  assert.deepEqual([unkept.browser.map(({ act }) => act), unkept.all('.rows li').length], [['get', 'create'], 1]);
+  assert.match(unkept.one('.rows li').text, /Last used 14 Jan 2027/);
+  assert.match(unkept.said('passkeysError'), /could not be reached/);
   D.endAll('test');
 });
 
@@ -5098,6 +5151,27 @@ test('a Sign whose answer was lost is answered by the next one, which asks for n
   assert.deepEqual(sent().slice(2), [['sign-options', drawn], ['sign', { ...drawn, passkey: null }]]);
   assert.deepEqual([flow.browser.length, D.page.screen, flow.said('signedError')], [1, 'signed', '']);
   D.endAll('test');
+  // the read after it lost too: the box opened to press Sign again closes once a later read shows that it is signed
+  for (const box of ['signDialog', 'discardDialog']) {
+    const later = await opened(signable());
+    const behind = respond;
+    let away = false;
+    respond = (url, init) => (away ? 'offline' : behind(url, init));
+    later.answer = () => { Object.assign(later, { detail: signed }), away = true; return 'offline'; };
+    press(later, '#signButton');
+    click({ action: 'sign-go' });
+    await settle(20);
+    away = false;
+    press(later, box === 'signDialog' ? '#signButton' : doing('discard'));
+    assert.equal(later[box].open, true);
+    timers.advance(60000);
+    await settle(20);
+    assert.deepEqual([D.page.screen, later[box].open, D.page.signing, D.page.discarding], ['signed', false, null, null], box);
+    click({ action: 'sign-go' });
+    await warnByTimer();
+    assert.deepEqual([later.idleDialog.open, later.said('signedError'), sent().length], [true, '', 1], box);
+    D.endAll('test');
+  }
   // the question closed over a document that another window signed meanwhile: "nothing was signed" would be untrue
   const elsewhere = await opened(signable({ passkey: 'use' }));
   elsewhere.browser = passkeyBrowser();
