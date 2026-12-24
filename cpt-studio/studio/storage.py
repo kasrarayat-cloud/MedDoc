@@ -19,8 +19,14 @@ release 1's ruled clean-ups: a practice's disposal (studio.disposal, D1), an upl
 (studio.intake, D3) and the orphan sweep (studio.maintenance, D3). Every path they take is resolved inside the store, so
 nothing outside ORIGINALS_DIR is ever touched.
 
-Encryption of stored files (F1's wiring into store_original and read_original) is release 1b: nothing here seals or
-opens a file (studio.file_crypto stays unused in release 1).
+Sealing (F1; studio.file_crypto). While FILES_ENCRYPTION is on, store_original writes the bytes sealed with the
+practice's own key, for the record 'original:<storage name>'; while it is off it writes them plain, as it always did. A
+read never asks the switch: the file's own bytes decide, the recorded sha256 first - bytes that match it are the file as
+it was uploaded, whatever they begin with -, then the sealed format, opened and its plaintext's sha256 compared. So
+plain and sealed files stand side by side, and each reads with the switch on or off. The sha256 and the size a row
+records, and the upload limit, are always the plaintext's; what a disposal lists (file_digest) is the file as it lies on
+the disk. A key that cannot be had is StoreKeyUnavailable, an OSError: nothing is stored, or the file cannot be read now -
+never that it was changed. seal_in_place seals a file stored before (studio.sealing calls it).
 """
 import hashlib
 import os
@@ -33,6 +39,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from . import file_crypto
 from .fable import formats
 
 # Release 4.6 (R46-F): beside a PDF, a Word file (.docx) and a text file, the common formats studio.fable.formats
@@ -61,6 +68,12 @@ READ_CHUNK = 1024 * 1024
 
 class OriginalCorrupted(Exception):
     pass
+
+
+class StoreKeyUnavailable(OSError):
+    """A stored file can be neither sealed nor opened now, for want of its key (studio.file_crypto.KeyUnavailable): no
+    key-encryption key or another one, or the practice's own key missing or destroyed. An OSError, as a disk that does
+    not answer is: whoever says "try again" for that says it for this, and nobody says the file was changed."""
 
 
 class StoreRefused(Exception):
@@ -95,15 +108,65 @@ def media_type_for(filename: str, data: bytes) -> str:
     return ALLOWED_SUFFIXES[suffix]
 
 
+def _record(path: Path) -> tuple:
+    """(the practice's id, the record) a stored file is sealed for: 'original:' and its storage name, read from its path
+    (<store>/<practice>/<name>), so a sealed file put under another name, or in another practice's folder, does not
+    open."""
+    return path.parent.name, f'original:{path.parent.name}/{path.name}'
+
+
+def seal_record(workspace_id, record, data) -> bytes:
+    """``data`` sealed for the practice's ``record`` (a stored file's, or a report's: studio.exports);
+    StoreKeyUnavailable without a key."""
+    try:
+        return file_crypto.seal(workspace_id, data, record)
+    except file_crypto.KeyUnavailable as exc:
+        raise StoreKeyUnavailable(str(exc)) from None
+
+
+def open_record(workspace_id, record, blob) -> bytes:
+    """What ``blob`` holds, opened as the practice's ``record``: StoreKeyUnavailable without its key, OriginalCorrupted
+    for bytes that were changed or sealed for another record."""
+    try:
+        return file_crypto.open_sealed(workspace_id, blob, record)
+    except file_crypto.KeyUnavailable as exc:
+        raise StoreKeyUnavailable(str(exc)) from None
+    except file_crypto.NotAuthentic:
+        raise OriginalCorrupted('What is stored does not open: it was changed, or sealed for another record.') from None
+
+
 def _read_back(path: Path) -> bytes:
     """The stored bytes as the read-back check reads them (a seam the tests use to make the check fail)."""
     return path.read_bytes()
 
 
+def _write_once(at: Path, blob: bytes, digest: str, *, sealed_for: Path | None):
+    """Write ``blob`` at ``at`` - 0600, exclusive create, fsync -, read it back and compare its sha256 with ``digest``;
+    a sealed one (``sealed_for``: the stored file it is sealed for) is opened first, so the plaintext is what is
+    compared. A write or a check that fails removes the file it wrote before raising (D3)."""
+    fd = os.open(at, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, 'wb') as handle:
+            handle.write(blob)
+            handle.flush()
+            os.fsync(handle.fileno())
+        stored = _read_back(at)
+        if sealed_for is not None:
+            stored = open_record(*_record(sealed_for), stored)
+        if hashlib.sha256(stored).hexdigest() != digest:
+            raise OriginalCorrupted('Stored original does not match the uploaded bytes.')
+    except BaseException:
+        at.unlink(missing_ok=True)
+        raise
+
+
 def store_original(workspace_id, data: bytes, filename: str):
     """Write ``data`` once; return (storage_name, sha256, size). A write or a read-back check that fails removes the
     file it wrote before raising (D3), so a failed store leaves nothing behind. The name carries ``filename``'s suffix
-    only when it is one of STORED_SUFFIXES (release 4.6: any other is stored under the bare name - R46-SEC-1)."""
+    only when it is one of STORED_SUFFIXES (release 4.6: any other is stored under the bare name - R46-SEC-1). While
+    files are sealed, ``data`` is sealed before anything is written, so a key that fails (StoreKeyUnavailable) leaves no
+    file; a practice's first seal makes its key in the caller's transaction, which names the file, so neither stands
+    without the other."""
     if len(data) == 0:
         raise ValidationError('The file is empty.')
     if len(data) > settings.MAX_UPLOAD_BYTES:
@@ -112,26 +175,12 @@ def store_original(workspace_id, data: bytes, filename: str):
     suffix = suffix if suffix in STORED_SUFFIXES else ''
     digest = hashlib.sha256(data).hexdigest()
     folder = _root() / str(workspace_id)
-    folder.mkdir(mode=0o700, exist_ok=True)
     name = f'{secrets.token_hex(24)}{suffix}'
     path = folder / name
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, 'wb') as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
-    try:
-        stored = _read_back(path)
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
-    if hashlib.sha256(stored).hexdigest() != digest:
-        path.unlink(missing_ok=True)
-        raise OriginalCorrupted('Stored original does not match the uploaded bytes.')
+    sealing = file_crypto.enabled()
+    blob = seal_record(*_record(path), data) if sealing else data
+    folder.mkdir(mode=0o700, exist_ok=True)
+    _write_once(path, blob, digest, sealed_for=path if sealing else None)
     return f'{workspace_id}/{name}', digest, len(data)
 
 
@@ -214,18 +263,30 @@ def _read_bytes(path: Path) -> bytes:
         return handle.read()
 
 
-def _verified(path: Path, sha256) -> bytes:
+def _as_recorded(path: Path, sha256) -> tuple:
+    """(the bytes of the stored file at ``path`` as they were uploaded, whether the file is sealed): the bytes as stored
+    when their sha256 is the recorded one - a text file may begin as a sealed one does -, else what a sealed file holds,
+    its own sha256 compared; OriginalCorrupted for anything else, StoreKeyUnavailable for a sealed file with no key."""
     data = _read_bytes(path)
-    if hashlib.sha256(data).hexdigest() != sha256:
-        raise OriginalCorrupted('Stored original no longer matches its recorded sha256.')
-    return data
+    if hashlib.sha256(data).hexdigest() == sha256:
+        return data, False
+    if file_crypto.is_sealed(data):
+        data = open_record(*_record(path), data)
+        if hashlib.sha256(data).hexdigest() == sha256:
+            return data, True
+    raise OriginalCorrupted('Stored original no longer matches its recorded sha256.')
+
+
+def _verified(path: Path, sha256) -> bytes:
+    return _as_recorded(path, sha256)[0]
 
 
 def read_original(source_file) -> bytes:
     """The bytes of a stored file - a SourceFile, or anything with ``storage_name`` and ``sha256`` - checked against its
-    sha256. OriginalCorrupted, before any byte is read, for a name that is not one the store writes or leads through a
-    symbolic link or out of its folder (_checked_path), and when the bytes no longer match; OSError when the file is
-    missing or cannot be read. It reads any practice's file: a reader acting for one practice uses read_own_original."""
+    sha256, a sealed file opened first (_as_recorded). OriginalCorrupted, before any byte is read, for a name that is not
+    one the store writes or leads through a symbolic link or out of its folder (_checked_path), and when the bytes no
+    longer match or do not open; OSError when the file is missing or cannot be read, and StoreKeyUnavailable, one, when
+    its key cannot be had. It reads any practice's file: a reader acting for one practice uses read_own_original."""
     try:
         path = _checked_path(_named(source_file.storage_name))
     except StoreRefused:
@@ -241,6 +302,44 @@ def read_own_original(workspace_id, source_file) -> bytes:
     except StoreRefused:
         raise OriginalCorrupted('A stored file lies outside its practice\'s folder.') from None
     return _verified(path, source_file.sha256)
+
+
+# --- a file stored before files were sealed (studio.sealing) ------------------------------------------------------------
+
+SEALING_SUFFIX = '.sealing'
+
+
+def sealing_copy(storage_name) -> str:
+    """The name of the copy seal_in_place writes beside the stored file ``storage_name`` until it takes the file's place.
+    No row names it and no read takes it (STORAGE_NAME_RE). One that a run which died left is removed by the next run,
+    by the orphan sweep once it is an hour old, and with its file by a disposal."""
+    return f'{storage_name}{SEALING_SUFFIX}'
+
+
+def seal_in_place(workspace_id, source_file) -> bool:
+    """Seal one of the practice's own stored files that is still plain: True when it was, False for one sealed already.
+    Whatever read_own_original refuses is refused here, and the file left as it is. The sealed copy is written beside it,
+    read back, opened and its plaintext compared with the recorded sha256; only then does it take the file's name, in
+    one rename, and the folder is synced. So the name holds the old file or the new one at every moment, and both read.
+    The caller holds the locks, and has COMMITTED the practice's key (studio.sealing.make_key): a key that rolled back,
+    or died with its transaction, after the rename would leave a file that nothing opens."""
+    try:
+        path = own_path(workspace_id, getattr(source_file, 'storage_name', None))
+    except StoreRefused:
+        raise OriginalCorrupted('A stored file lies outside its practice\'s folder.') from None
+    data, sealed = _as_recorded(path, source_file.sha256)
+    if sealed:
+        return False
+    copy, blob = path.with_name(sealing_copy(path.name)), seal_record(*_record(path), data)
+    copy.unlink(missing_ok=True)  # left by a run that died: the file itself still stands
+    _write_once(copy, blob, source_file.sha256, sealed_for=path)
+    try:
+        os.replace(copy, path)
+    except BaseException:
+        copy.unlink(missing_ok=True)
+        raise
+    sync_folder(path.parent)
+    return True
 
 
 # --- release 1: finding and removing stored files (D1 disposal, D3 clean-up) ------------------------------------------
