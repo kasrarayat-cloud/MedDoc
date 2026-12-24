@@ -1090,13 +1090,16 @@ def _dictation_sends():
     row, and once its dictation was discarded, or deleted unsigned at its window, from that act's audit row."""
     runs = (dictation_jobs.Run.objects.filter(sent=True).select_related('dictation__workspace')
             .only(*dictation_jobs.SENT_FIELDS, 'dictation__workspace__name').order_by('created_at', 'pk'))
+    read = set()
     for run in runs.iterator(chunk_size=500):
+        read.add(str(run.dictation_id))
         yield run.dictation.workspace, str(run.dictation_id), dictation_jobs.sent_record(run)
     gone = (models.AuditEvent.objects.filter(event__in=('dictation.discarded', 'dictation.expired'))
             .select_related('workspace').only('data', 'workspace__name').order_by('created_at', 'pk'))
     for event in gone.iterator(chunk_size=500):
-        for record in event.data.get('sends', ()):
-            yield event.workspace, event.data['dictation'], record
+        if event.data.get('dictation') not in read:  # one that went between the two reads is counted by now
+            for record in event.data.get('sends', ()):
+                yield event.workspace, event.data['dictation'], record
 
 
 def dictation_spending(first_day, range_label) -> dict:

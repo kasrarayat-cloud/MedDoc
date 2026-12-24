@@ -368,6 +368,22 @@ class AHeadingPutInAboveALineTests(ReviewCase):
         self.assertEqual([(section['title'], [line['text'] for line in section['lines']]) for section in after['note']['sections']],
                          [('Colon', ['At the beginning.', 'The cecum was normal.', 'There was a 6 mm polyp.', 'At the end.'])])
 
+    def test_a_line_whose_place_the_doctor_took_out_stays_where_it_stands(self):
+        """The refutation's own case: used, the correction put a statement of the right knee behind the left one's."""
+        for heading in ('Examination', ''):
+            with self.subTest(heading=heading):
+                dictation = self.found([(heading, 'There is no effusion.', 'Right knee: full range of motion.',
+                                         'Left knee: tender at the joint line.')], {
+                    'kind': 'misplaced', 'line': 'N1', 'do': 'move', 'section': 'T1', 'after': 'N2', 'note': 'It was said of the right knee.'})
+                self.assertEqual(self.review(dictation)['check']['findings'][0]['do'], 'move')
+                finding, = self.act(dictation, {'op': 'remove', 'id': 'N2'})['check']['findings']
+                self.assertEqual((finding['do'], finding['answered']), ('', ''), 'it stands there already: still asked, nothing to move')
+                self.assertEqual(self.one(dictation, {'op': 'finding', 'id': 'F1', 'as': 'used'}).status_code, 409)
+                self.act(dictation, {'op': 'finding', 'id': 'F1', 'as': 'kept'})
+                self.assertEqual(self.sign(dictation).status_code, 200)
+                text = dm.NoteSignature.objects.get(dictation=dictation).text
+                self.assertLess(text.index('There is no effusion.'), text.index('Left knee'))
+
     def test_the_next_check_is_told_of_it(self):
         dictation = self.in_review()
         with a.answering({a.CHECK: [a.NOTHING_WRONG]}) as sender:
@@ -439,6 +455,37 @@ class AHeadingBeforeOrAfterACorrectionTests(SimpleTestCase):
                 else:
                     self.assertEqual(*made, (shapes, found, line))
         self.assertGreater(compared, 2_000)
+
+    def test_the_same_document_whether_a_line_is_taken_out_before_or_after(self):
+        """Any other line the doctor takes out: used after that, a correction makes the document it would have made before, or
+        there is nothing left to make: its part went with that line, or what it asks for stands there already."""
+        made = nothing = 0
+        for shapes in itertools.product(self.SHAPES, repeat=2):
+            note = self.document(shapes)
+            for found, (section, gone) in itertools.product(self.corrections(note), notes.lines(note)):
+                if found['line'] == gone['id']:
+                    continue
+                out, use = {'op': 'remove', 'id': gone['id']}, {'op': 'finding', 'id': 'F1', 'as': 'used'}
+                first, then = (self.after(note, found, acts) for acts in ((out, use), (use, out)))
+                if first is not None:
+                    made += 1
+                    self.assertEqual(first, then, (shapes, found, gone['id']))
+                elif found['section'] != section['id'] or len(section['rows']) + len(section['lines']) > 1:
+                    nothing += 1
+                    self.assertEqual((found['do'], self.after(note, found, (out,))), ('move', then), (shapes, found, gone['id']))
+        self.assertGreater((made, nothing), (6_000, 200))
+
+    def after(self, note, found, acts):
+        """``note``, in which the check found ``found``, after the doctor's ``acts``; None where one of them has nothing to do."""
+        current = compose.Current(draft=None, kind=None, note=note, not_said=[], heard={}, fields={})
+        compose.apply(current, {'op': 'check', 'state': 'done', 'findings': [dict(found)], 'decided': []})
+        try:
+            for act in acts:
+                compose.apply(current, act)
+        except notes.Refused as refused:
+            self.assertEqual(str(refused), 'gone')
+            return None
+        return notes.told(current.note)
 
 
 class ThePagesLimitsTests(SimpleTestCase):

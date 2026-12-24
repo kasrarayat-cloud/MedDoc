@@ -904,9 +904,9 @@ def transcript(request, dictation_id):
         _refuse(400, 'plays_unreadable')
     if house_api.UNSTORABLE.search(text):
         _refuse(400, 'words_unstorable')
-    if len(text) > TRANSCRIPT_CHARS:
-        _refuse(400, 'words_too_long')
     confirmed = canonical_text(text)
+    if max(len(text), len(confirmed)) > TRANSCRIPT_CHARS:  # the form that is kept can be longer than what was typed
+        _refuse(400, 'words_too_long')
     if not confirmed.split():
         _refuse(400, 'words_required')
     if any(ch in LINE_ENDS for ch in confirmed):

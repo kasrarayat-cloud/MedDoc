@@ -4079,6 +4079,9 @@ test('a correction says what it does and where: the title, a heading, a line mov
   detail.review.note.sections.push(sectionOf('T2', 'Plan', 'text', { lines: [lineOf('N9', 'See her in a year.', ['S3'])] }));
   detail.review.check.findings[0].after = '';
   assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To add after “Thank you for sending her.”:');
+  // a table's last row too, for a line of text under it
+  detail.review.note.sections[0] = sectionOf('T1', '', 'table', { columns: ['Site', 'Size'], rows: [rowOf('N1', ['Cecum', '4 mm'], ['S1']), rowOf('N2', ['Rectum', '6 mm'], ['S1'])] });
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To add after “Rectum, 6 mm”:');
   D.endAll('test');
 });
 
@@ -5022,6 +5025,41 @@ test('while someone must look at a send first, nothing that would send is offere
     assert.deepEqual(textsOf(box(false).all('button')), [words, 'I compared it myself']);
     assert.doesNotMatch(box(false).text, /still looking/);
   }
+  // whatever the failure is called, of the words or of the recording: the interrupted send comes first
+  for (const [rows, doctor] of [[D.NOTE_FAILURES, { text: 'w' }], [D.TRANSCRIPTION_FAILURES, null]]) {
+    const failure = (kind, waits) => {
+      const root = dom(D.failedView({ ...needsYou(), state: 'failed', failure_kind: kind, review: null, transcript: { machine: null, doctor }, processing: processing(waits) }, SHELL));
+      return [root.one('.refusal').text, ...textsOf(root.all('.actions button')).filter(name => name === 'Try again')];
+    };
+    for (const kind of Object.keys(rows)) assert.deepEqual(failure(kind, true), [rows.unknown[0]], kind);
+    for (const kind of ['unknown', 'reconcile']) assert.deepEqual(failure(kind, false), [rows.settled[0], 'Try again'], kind);
+    assert.deepEqual(failure('busy', false), [rows.busy[0], 'Try again']);
+  }
+  assert.match(D.TRANSCRIPTION_FAILURES.settled[0], /That has been looked at since\. Try again\.$/);
+  // over a document, and where the kind is chosen: what the doctor can do themself stays
+  const review = waits => ({ ...signable({ asked: 'Move the plan to the top' }), processing: processing(waits) });
+  const names = flow => textsOf(flow.all('button'));
+  const open = await opened(review(false));
+  for (const name of ['Write it as another kind', 'Ask for it again', 'Make the change', 'Write it again']) assert.ok(names(open).includes(name), name);
+  const kept = await opened(review(true));
+  assert.deepEqual(['Write it as another kind', 'Ask for it again', 'Make the change'].filter(name => names(kept).includes(name)), []);
+  assert.ok(kept.one('.ask').text.endsWith(D.WAITS_TEXT));
+  // what was typed there and not sent is still there to be emptied: Sign waits for that
+  type(kept, 'askText', 'Move the plan to the top');
+  press(kept, '#signButton');
+  assert.equal(kept.said('noteError'), D.ASK_OPEN_TEXT);
+  type(kept, 'askText', '');
+  press(kept, '#signButton');
+  assert.equal(kept.signDialog.open, true);
+  assert.match(kept.one('.notice').text, /The change you asked for could not be made: Move the plan to the top$/);
+  assert.ok(!Object.hasOwn(kept.one('#signButton').attrs, 'disabled'), 'it can be signed all the same');
+  press(kept, '#rewrite-again');
+  assert.deepEqual(textsOf(kept.all('.panel button')), ['Write it yourself', 'Keep this one']);
+  assert.ok(kept.one('.panel').text.includes(D.WAITS_TEXT));
+  const choose = waits => dom(D.chooseView({ ...needsYou(), state: 'choosing', processing: processing(waits) }, SHELL));
+  assert.deepEqual(textsOf(choose(true).all('button')), ['Your dictations', 'Discard', 'Write it yourself']);
+  assert.ok(choose(true).text.includes(D.WAITS_TEXT));
+  assert.deepEqual(textsOf(choose(false).all('button')), ['Your dictations', 'Discard', 'Write it yourself', 'Write it']);
   D.endAll('test');
 });
 

@@ -104,6 +104,7 @@ const TRANSCRIPTION_FAILURES = {
   unreadable: ['The transcript could not be read. Record the dictation again.', false],
   unknown: ['Transcription was interrupted, and whether it finished is not known. It can be tried again once it has been checked.', true],
   reconcile: ['Transcription was interrupted, and whether it finished is not known. It can be tried again once it has been checked.', true],
+  settled: ['Transcription was interrupted. That has been looked at since. Try again.', true],  // an `unknown` one, once it was
   failed: ['Transcription did not finish. Try again.', true],
   unavailable: ['Transcription is not available right now.', true],
   storage: ['The recording could not be read back. Record it again.', false],
@@ -1505,6 +1506,7 @@ function messageView(title, words) {
 const PICK_FIRST_TEXT = 'Choose the kind of document first.';
 const AGAIN_TEXT = 'It is written anew from your words. The changes you made to this one are lost.';
 const BY_HAND_TEXT = 'You can also write it yourself: the words you confirmed become the document, and you go on from there.';
+const WAITS_TEXT = 'CPT Studio is still looking at an earlier step of this dictation, so nothing more can be written for you yet. Go on with it yourself, or come back later.';
 const SAVING_TEXT = 'Your last change is still being saved. Wait a moment, then try again.';
 const SIGNING_TEXT = 'This document is being signed. Wait for the signature to finish.';
 const DISCARDING_TEXT = 'This dictation is being discarded.';
@@ -1596,7 +1598,7 @@ const titleCells = (columns, tags = '') => columns.map((title, at) => `<th scope
 function whereTo(review, { section: id, after }, row) {
   const section = sectionOf(review, id);
   const title = text(section?.title);
-  const last = after || title || section === sectionsOf(review).at(-1) ? null : items(row ? section?.rows : section?.lines).at(-1);
+  const last = after || title || section === sectionsOf(review).at(-1) ? null : (row ? items(section?.rows) : linesOf(section)).at(-1);
   const line = wordsOf(lineOf(review, after)?.line || last);
   const named = line.length > 70 ? `${line.slice(0, 60).replace(/\s+\S*$/, '')}…` : line;
   return (title ? ` under “${title}”,` : '') + (line ? ` after “${named}”` : after ? ' before the first line' : ' at the end');
@@ -1631,13 +1633,16 @@ function findingView(detail, finding) {
     + (to ? button('goto', 'Show it', { look: 'link', data: { to } }) : '') + '</div></li>';
 }
 
+// Whether someone of CPT Studio must look at a send of this dictation before anything more can be sent of it.
+const sendWaits = detail => detail?.processing?.waits === true;
+
 // What the check against the doctor's words left for the doctor to decide, or that nothing is left.
 function checkView(detail) {
   const review = detail.review;
   const open = openFindings(review);
   const made = review.check?.state === 'done';
   const first = review.by_hand && !review.check?.state;
-  const waits = detail.processing?.waits === true;  // nothing can be sent yet
+  const waits = sendWaits(detail);
   return (made || review.check?.compared ? '' : '<section class="notice" id="checkBox" tabindex="-1" aria-labelledby="checkBoxTitle">'
       + `<h2 id="checkBoxTitle">Not checked against your words</h2><p>${waits ? 'CPT Studio is still looking at an earlier step of this dictation, so the document cannot be checked for you yet. Compare it with your words yourself, or come back later.'
         : first ? 'When the document is ready, have it checked against your words, or compare it with them yourself.'
@@ -1650,16 +1655,16 @@ function checkView(detail) {
 }
 
 // The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`).
-function rewriteView(shell, type) {
+function rewriteView(shell, type, waits) {
   return '<div class="panel">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>` + typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type })
-    + (page.rewriting === 'again' ? `<p>${escapeHtml(BY_HAND_TEXT)}</p>` : '')
-    + '<div class="actions">' + button('write-as', 'Write it', { look: page.editing ? 'button' : 'button primary' })
+    + (page.rewriting === 'again' ? `<p>${escapeHtml(waits ? WAITS_TEXT : BY_HAND_TEXT)}</p>` : '')
+    + '<div class="actions">' + (waits ? '' : button('write-as', 'Write it', { look: page.editing ? 'button' : 'button primary' }))
     + (page.rewriting === 'again' ? button('by-hand', 'Write it yourself') : '')
     + button('rewrite', 'Keep this one', { data: { as: '' } }) + '</div></div>';
 }
 
-function typeView(shell, type) {
-  const other = page.rewriting === 'other' ? rewriteView(shell, type)
+function typeView(shell, type, waits) {
+  const other = waits ? '' : page.rewriting === 'other' ? rewriteView(shell, type)
     : button('rewrite', 'Write it as another kind', { look: 'link', data: { as: 'other' }, id: 'rewrite-other' });
   if (type.auto && type.sure === false) {
     return `<div class="notice"><p>We were not sure what kind of document this is. It was written as: <strong>${escapeHtml(text(type.name))}</strong>.</p>${other}</div>`;
@@ -1668,10 +1673,10 @@ function typeView(shell, type) {
 }
 
 // What came of a change the doctor asked for: made (its lines are marked below, those that went are listed), or not.
-function changeView(review) {
+function changeView(review, waits) {
   if (text(review.asked)) {
     return `<div class="notice"><p>The change you asked for could not be made: <q>${escapeHtml(review.asked)}</q></p>`
-      + button('goto', 'Ask for it again', { look: 'link', data: { to: 'askText' } }) + '</div>';
+      + (waits ? '' : button('goto', 'Ask for it again', { look: 'link', data: { to: 'askText' } })) + '</div>';
   }
   if (!review.changed) return '';
   const { moved } = review.changed;
@@ -1840,7 +1845,7 @@ function barView(shell, detail) {
   const review = detail.review;
   const open = openItems(review);
   const calm = !page.editing && !page.rewriting;  // one primary button in view: an open editor's or panel's own comes first
-  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review.type) : '')
+  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review.type, sendWaits(detail)) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
     + '<div class="actions">' + (detail.audio ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + button('discard', 'Discard')
@@ -1848,11 +1853,14 @@ function barView(shell, detail) {
     + `${page.out.get(detail.id) === SIGNING_TEXT ? 'Signing…' : 'Sign'}</button></div></div>`;
 }
 
-// What stopped the writer, and whether Try again is offered: once someone has looked at a send whose end nobody knew, it is.
-function noteFailure({ failure_kind: kind, processing }) {
-  const settled = (kind === 'unknown' || kind === 'reconcile') && processing?.waits === false;
-  return NOTE_FAILURES[settled ? 'settled' : text(kind)] || NOTE_FAILURES.failed;
+// What stopped a step, by its rows, and whether Try again is offered: never while a send must be looked at first, and once
+// someone has looked at one whose end nobody knew, it is.
+function whyFailed(rows, detail) {
+  if (sendWaits(detail)) return [rows.unknown[0], false];
+  const kind = text(detail?.failure_kind);
+  return rows[(kind === 'unknown' || kind === 'reconcile') && detail?.processing?.waits === false ? 'settled' : kind];
 }
+const noteFailure = detail => whyFailed(NOTE_FAILURES, detail) || NOTE_FAILURES.failed;
 
 // The doctor asked for the document to be written again and no new one could be made: why, over the one they had, which
 // is theirs to keep: nothing is said here of discarding it.
@@ -1867,35 +1875,35 @@ function reviewView(detail, shell = page.shell) {
   const kept = keptWords(detail);
   return '<section class="screen document" aria-labelledby="noteTitle"><p class="form-error" id="noteError" role="alert" hidden></p>'
     + `<div class="screen-head"><h1 id="noteTitle" tabindex="-1">${escapeHtml(text(review.type?.name))}</h1>${button('list', 'Your dictations', { look: 'link' })}</div>`
-    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {})
+    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}, sendWaits(detail))
     + (review.by_hand ? '<div class="notice info"><p>You are writing this document yourself. It starts as the words you confirmed. Change any line, or add a heading above it.</p></div>' : '')
-    + changeView(review)
+    + changeView(review, sendWaits(detail))
     + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typed.printName ?? page.printName, true)}</div></div>` : '')
     + checkView(detail)
     + `<p class="note">Choose any line below to change it.</p><div class="paper">${fieldsView(detail)}${noteBody(detail)}</div>`
     + (not.length ? `<section class="not-said" aria-labelledby="notSaidTitle"><h2 id="notSaidTitle">You did not say</h2><ul>${not.map(words => `<li>${escapeHtml(words)}</li>`).join('')}</ul></section>` : '')
     + '<section class="ask" aria-labelledby="askTitle"><h2 id="askTitle">Ask for a change</h2><div class="field">'
     + '<label for="askText">Say what should change, for example “Move the plan to the top” or “Make the medicines a table”.</label>'
-    + `<textarea id="askText" rows="2" maxlength="${MOST.line}" ${inputAttrs()}>${escapeHtml(page.typed.askText ?? text(review.asked))}</textarea></div>${button('ask', 'Make the change')}</section>`
+    + `<textarea id="askText" rows="2" maxlength="${MOST.line}" ${inputAttrs()}>${escapeHtml(page.typed.askText ?? text(review.asked))}</textarea></div>`
+    + (sendWaits(detail) ? `<p>${escapeHtml(WAITS_TEXT)}</p>` : button('ask', 'Make the change')) + '</section>'
     + barView(shell, detail) + '</section>';
 }
 
 function chooseView(detail, shell = page.shell) {
   return '<section class="screen" aria-labelledby="chooseTitle"><h1 id="chooseTitle" tabindex="-1">Which kind of document is this?</h1>'
     + '<p class="note">We could not tell for certain from what you said. It is written as the kind you choose.</p>'
-    + typeSelect(shell, 'newType', { chosen: page.typed.newType }) + `<p class="note">${escapeHtml(BY_HAND_TEXT)}</p>`
+    + typeSelect(shell, 'newType', { chosen: page.typed.newType }) + `<p class="note">${escapeHtml(sendWaits(detail) ? WAITS_TEXT : BY_HAND_TEXT)}</p>`
     + '<p class="form-error" id="chooseError" role="alert" hidden></p><div class="actions">' + button('list', 'Your dictations')
-    + button('discard', 'Discard') + button('by-hand', 'Write it yourself') + button('choose-type', 'Write it', { look: 'button primary' }) + '</div></section>';
+    + button('discard', 'Discard') + button('by-hand', 'Write it yourself') + (sendWaits(detail) ? '' : button('choose-type', 'Write it', { look: 'button primary' })) + '</div></section>';
 }
 
 // A dictation that failed: before its words were confirmed the recording could not be transcribed, after it the document
 // could not be written, and whatever stopped the writer the doctor may write it themself. One whose kind was never known is
 // written as the kind the doctor chooses here.
 function failedView(detail, shell = page.shell) {
-  const kind = text(detail?.failure_kind);
   const written = Boolean(detail?.transcript?.doctor);
   const [sentence, again] = written ? noteFailure(detail)
-    : TRANSCRIPTION_FAILURES[kind] || ['This recording could not be transcribed. Discard it, and dictate again.', false];
+    : whyFailed(TRANSCRIPTION_FAILURES, detail) || ['This recording could not be transcribed. Discard it, and dictate again.', false];
   const pick = written && !text(detail.template?.id);
   return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle" tabindex="-1">${escapeHtml(dictationTitle(detail))}</h1>`
     + `<p class="refusal" role="status">${escapeHtml(sentence)}</p>` + (pick ? typeSelect(shell, 'newType', { chosen: page.typed.newType }) : '')
@@ -3779,7 +3787,7 @@ if (typeof module === 'object' && module.exports) {
     talkDown, talkUp, finishDictation, sendFinish, discardDictation, confirmWords, onClick, onChange, onInput, onKeyDown,
     onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE, saveName, canArm, clearTyped, CANNOT_RECORD_TEXT,
     durationText, TYPED_FIELDS, THEME_COOKIE, startTheme, storedOf, resumeOf, machineWords, showWords, dictationTitle,
-    TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
+    WAITS_TEXT, TYPED_CHARS, ERROR_BOXES, FULL_TEXT, UNSENT_TEXT, SENT_AGAIN_TEXT, DISCARD_TEXT, TRANSCRIPTION_FAILURES, NOTE_FAILURES,
     newForm, quietRecorder, unsentAudio, onBeforeUnload, askDiscard, discardGo, somethingToDiscard, discardLate, adoptId,
     transcribeAgain, pauseInFlight, NOT_KEPT_TEXT, liveRecorders, startRefused, spaceIsOwn, dialogOpen, playOn,
     LEFT_NOT_KEPT_TEXT, tellLoss, sayPauses, refusalOf, DISCARD_LOST_TEXT, finishingOf, openBox, closeActs,

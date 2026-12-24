@@ -614,6 +614,9 @@ class TranscriptTests(DictationCase):
             (self.confirm('Word\x00word'), 400, 'words_unstorable'),
             (self.confirm('Word \ud800 word'), 400, 'words_unstorable'),
             (self.confirm('x' * (views.TRANSCRIPT_CHARS + 1)), 400, 'words_too_long'),
+            # what was typed and what is kept are both counted: a letter can be three in the canonical form, or half
+            (self.confirm('\ufb2c' * (views.TRANSCRIPT_CHARS // 3 + 1)), 400, 'words_too_long'),
+            (self.confirm('e\u0301' * (views.TRANSCRIPT_CHARS // 2 + 1)), 400, 'words_too_long'),
             (self.confirm(' \n\t '), 400, 'words_required'),
             (self.confirm('Words.', plays=-1), 400, 'plays_unreadable'),
             (self.confirm('Words.', plays=True), 400, 'plays_unreadable'),

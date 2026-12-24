@@ -169,6 +169,16 @@ class DictationSpendingTests(ConsoleCase):
         self.assertFalse(Run.objects.exists())
         self.assertEqual(self.everything(), before)
 
+    def test_a_dictation_discarded_between_the_two_reads_is_counted_once(self):
+        gone = self.dictation(ds.practice('Synthetic practice'))
+        self.sent(gone, Run.TRANSCRIBE, 2)
+        self.sent(gone, Run.WRITE_NOTE, 9)
+        reading = console._dictation_sends()
+        read = [next(reading), next(reading)]
+        self.deleted(gone, 'discarded')
+        self.assertEqual([*read, *reading], read)
+        self.assertEqual(len(list(console._dictation_sends())), 2, 'and from its audit row the next time')
+
     def test_the_practice_s_own_export_never_says_what_its_sends_cost(self):
         practice = ds.practice('Synthetic practice')
         for how in ('discarded', 'expired'):
