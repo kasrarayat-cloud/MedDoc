@@ -212,7 +212,8 @@ def record_json(encounter, membership, *, now=None) -> dict:
 # --- the files of a document --------------------------------------------------------------------------------------------
 
 def document_files(encounter, *, every_report=False) -> list:
-    """[(path in the bundle, bytes)] of ``encounter``'s files: its original (the pasted text for a paste), the converted
+    """[(path in the bundle, bytes)] of ``encounter``'s files: its original (the pasted text for a paste, and a dictated
+    note's signed PDF and Word file), the converted
     PDF of a Word document, and the latest report PDF (with ``every_report``, every stored export as stored). Every stored
     file is read through storage.read_own_original for the document's practice: storage.OriginalCorrupted - before any
     byte is read - for a name that is not one of that practice's own stored files (another practice's, a '..' path, a
@@ -233,6 +234,10 @@ def document_files(encounter, *, every_report=False) -> list:
         pasted = customer.view_content(encounter)  # a paste is viewed as its text: the document itself
         if pasted is not None:
             files.append(('original/pasted-text.txt', pasted[0]))
+        link = customer.signed_note(encounter)
+        for fmt in ('pdf', 'docx') if link is not None else ():  # a dictated note, as it was signed
+            row, data = customer.signed_file(link, fmt)
+            files.append((f'original/{customer.safe_name(row.download_name, f"note.{fmt}")}', data))
     exports = Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
     if not every_report:
         exports = exports.filter(fmt='pdf')[:1]

@@ -824,7 +824,8 @@ round).
   each."; the API's
   refusal of the PDF made of one reads "The Word file could not be read." (`.doc`), "The RTF file could not be read.",
   "The OpenDocument file could not be read." or "The photo or scan could not be read.".
-- `document`: `original_url` is an upload's download (null for a paste); `view_url` is the in-page view (`?view=1`);
+- `document`: `original_url` is an upload's download (null for a paste; a dictated note's, whose `name` is "Dictated
+  note", is the note as signed); `view_url` is the in-page view (`?view=1`);
   for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it) -
   and from release 4.6 for every other upload made into a PDF alike (an old Word, RTF or OpenDocument file, a photo or
   scan), each with its own `media_type`.
@@ -1072,7 +1073,8 @@ The approved report lists only the lines whose current decision is an approval a
 
 ### `GET /api/encounters/<id>/original` and `?view=1`
 
-Without `view`: the upload as an attachment, exactly as stored (`404` for a paste) - except a Word document, whose
+Without `view`: the upload as an attachment, exactly as stored (`404` for a paste; for a dictated note the PDF printed
+when it was signed, and with `?format=original` its Word file, for every member of the practice) - except a Word document, whose
 download is the PDF its coding review read, the file the in-page view shows (release 1, C6). The Word file itself comes
 only with `?format=original`, which the page asks for after warning that it can contain links and embedded content; a
 Word document with no converted PDF yet answers the plain download `409` with `details.original_url`, and serves its

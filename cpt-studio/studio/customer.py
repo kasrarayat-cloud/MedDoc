@@ -85,19 +85,22 @@ from typing import NamedTuple, Optional
 
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db import DatabaseError, connection, transaction
-from django.db.models import (BooleanField, Case, CharField, Count, ExpressionWrapper, F, Func, IntegerField, JSONField,
-                              Max, OuterRef, Q, Subquery, Value, When)
+from django.db.models import (BooleanField, Case, CharField, Count, Exists, ExpressionWrapper, F, Func, IntegerField,
+                              JSONField, Max, OuterRef, Q, Subquery, Value, When)
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast, Collate, Lower
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from . import ama, bulk, decisions, jobs, models, pagecheck, paging, request_meta, specialty, state
+from dictation import audio_store as dictation_store  # a signed note's own files (D452)
+from dictation import models as dictation_models
+
+from . import ama, bulk, decisions, file_crypto, jobs, models, pagecheck, paging, request_meta, specialty, state
 from .fable import CONVERT, DOCUMENT
 from .fable import quotecheck as fable_quotecheck
 from .fable import result as fable_result
 from .reference import base_units as anesthesia_base_units
-from .storage import ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, read_own_original
+from .storage import ALLOWED_SUFFIXES, CONVERTED_TYPES, WORD_TYPES, OriginalCorrupted, read_own_original
 
 Round, Revision, Export = models.CodingRound, models.SourceRevision, models.ExportArtifact
 PDF, DOCX, TEXT = ALLOWED_SUFFIXES['.pdf'], ALLOWED_SUFFIXES['.docx'], ALLOWED_SUFFIXES['.txt']
@@ -911,8 +914,33 @@ def original_file(encounter):
     return encounter.files.order_by('uploaded_at', 'pk').first()
 
 
+DICTATED = 'Dictated note'  # what a document made from a signed dictation is called
+
+
+def signed_note(encounter):
+    """The signed dictation a pasted document was made from (dictation.handoff: its DictationLink, with the dictation), or
+    None for any other document."""
+    return (dictation_models.DictationLink.objects.select_related('dictation')
+            .filter(revision__encounter_id=encounter.pk).first())
+
+
+def signed_file(link, fmt) -> tuple:
+    """(the NoteFile, its bytes) of the signed note ``link`` names, as printed at signing, 'pdf' or 'docx': the practice's
+    record, for each of its members and its exports (D452). storage.OriginalCorrupted when the stored file is not the one
+    signed, OSError when it cannot be read."""
+    row = dictation_models.NoteFile.objects.get(signature_id=link.signature_id, fmt=fmt)
+    try:
+        return row, dictation_store.read_note_file(link.dictation, row.stored_name, row.sha256)
+    except (dictation_store.StoreRefused, file_crypto.FileCryptoError):
+        raise OriginalCorrupted('A signed note\'s stored file cannot be read as it was signed.') from None
+
+
 def _root_revision(encounter):
-    """The revision the document is (an earlier system's addendum revision stands on its parent's document)."""
+    """The revision the document is (an earlier system's addendum revision stands on its parent's document). One that is
+    not loaded yet is read with ``dictated``, whether a signed dictation made it: no statement of its own (D-F-23)."""
+    if encounter.current_revision_id and not models.Encounter.current_revision.is_cached(encounter):
+        encounter.current_revision = Revision.objects.annotate(dictated=Exists(
+            dictation_models.DictationLink.objects.filter(revision=OuterRef('pk')))).get(pk=encounter.current_revision_id)
     revision, steps = encounter.current_revision, 0
     while revision is not None and revision.kind == Revision.ADDENDUM and revision.parent_id and steps < 1000:
         revision, steps = revision.parent, steps + 1
@@ -1048,19 +1076,25 @@ class Download(NamedTuple):
     data: bytes
     content_type: str
     filename: str  # the member's file name (the operator's is encounter-<reference>.<extension>: studio.operator)
-    fmt: str  # ORIGINAL or CONVERTED
+    fmt: str  # ORIGINAL or CONVERTED; a dictated note's: signed_pdf or signed_docx
     sha256: str
     extension: str
 
 
 def download_content(encounter, *, original=False, recorded=False) -> Optional[Download]:
-    """The document's download (see above), or None for a paste, which has none. A stored file that no longer matches
+    """The document's download (see above), or None for a paste, which has none - but a dictated note's is its signed PDF,
+    and with ``original`` its signed Word file (D452; the doctor's pages only, never ``recorded``). A stored file that no longer matches
     its sha256 raises storage.OriginalCorrupted; a Word document with no converted PDF yet raises OriginalOnly unless
     ``original`` asks for the Word file - the doctor's, by shown_view (none once a later round refused the file); with
     ``recorded`` (the operator's console), the record's, by converted_view."""
     source = original_file(encounter)
     if source is None:
-        return None
+        link = None if recorded else signed_note(encounter)
+        if link is None:
+            return None
+        row, data = signed_file(link, 'docx' if original else 'pdf')
+        return Download(data, ALLOWED_SUFFIXES[f'.{row.fmt}'], safe_name(row.download_name, f'note.{row.fmt}'),
+                        f'signed_{row.fmt}', row.sha256, row.fmt)
     if source.media_type in WORD_TYPES and not original:
         view = converted_view(encounter) if recorded else shown_view(encounter)
         if view is None:
@@ -1100,8 +1134,12 @@ def document_json(encounter, page_facts=None) -> dict:
     if source is None:
         revision = _root_revision(encounter)
         text = revision.pasted_text if revision is not None and revision.kind == Revision.PASTE else None
-        return {'name': None, 'media_type': TEXT, 'size': len(text.encode('utf-8')) if text is not None else None,
-                'kind': Revision.PASTE, 'original_url': None, 'view_url': f'{base}?view=1' if text is not None else None,
+        # a dictated note: its text is shown and coded, and its download is the note as signed
+        dictated = getattr(revision, 'dictated', None)
+        dictated = signed_note(encounter) is not None if dictated is None else dictated
+        return {'name': DICTATED if dictated else None, 'media_type': TEXT,
+                'size': len(text.encode('utf-8')) if text is not None else None, 'kind': Revision.PASTE,
+                'original_url': base if dictated else None, 'view_url': f'{base}?view=1' if text is not None else None,
                 'view_media_type': TEXT if text is not None else None, 'converted': False, 'view_conversion': None,
                 'page_check': pagecheck.page_check(page_facts)}
     view_type, converted, conversion = None, False, None

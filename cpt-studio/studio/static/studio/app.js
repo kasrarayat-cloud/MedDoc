@@ -419,6 +419,8 @@ function downloadLinks(part) {
   const original = safeOriginalUrl(part?.original_url);
   if (!original) return '';
   const plain = label => `<a class="viewer-download" id="downloadOriginal" href="${escapeHtml(original)}" download>${icon('download')}${label}</a>`;
+  // a dictated note: the PDF and the Word file CPT Studio printed when it was signed, so the Word file needs no warning
+  if (part.kind === 'paste') return `${plain('Download PDF')}<a class="viewer-download" id="downloadSignedWord" href="${escapeHtml(`${original}?format=original`)}" download>${icon('download')}Download Word</a>`;
   const name = lookup(WORD_FILES, part.media_type, '');
   if (!name) return plain('Download original');
   const word = `<button type="button" class="viewer-download meta-link" id="downloadWord" data-word-original="${escapeHtml(`${original}?format=original`)}" data-word-name="${escapeHtml(name)}">${icon('download')}Download the ${escapeHtml(name)}</button>`;
@@ -1706,7 +1708,7 @@ function viewerPanel(doc) {
     + '<button type="button" class="zoom-button" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>'
     + '<button type="button" class="zoom-button zoom-fit" data-zoom="fit">Fit width</button></span>' : '';
   const note = kind === 'pdf' && part.converted === true ? `<p class="viewer-note">${icon('info')}<span>${escapeHtml(CONVERTED_NOTE.replace('Word file', lookup(WORD_FILES, part.media_type, 'photo or scan')))}</span></p>` : '';
-  const meta = [lookup(KIND_LABELS, part.kind, ''), Number.isInteger(part.size) && part.size > 0 ? formatSize(part.size) : ''].filter(Boolean).join(' · ');
+  const meta = [part.kind === 'paste' && part.name ? '' : lookup(KIND_LABELS, part.kind, ''), Number.isInteger(part.size) && part.size > 0 ? formatSize(part.size) : ''].filter(Boolean).join(' · ');
   const download = original ? downloadLinks(part) : '';
   return `<section class="viewer-panel${kind === 'none' ? ' no-view' : ''}" aria-labelledby="viewerTitle"><div class="viewer-toolbar">${icon('file')}<h2 id="viewerTitle">Original document</h2><span class="viewer-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>${page}${zoom}</div>${frame}${marked}${note}<div class="viewer-bottom"><span>${escapeHtml(meta || 'Original as received')}</span>${download}</div></section>`;
 }

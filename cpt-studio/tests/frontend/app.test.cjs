@@ -880,6 +880,25 @@ test('the viewer follows document.view_media_type, never media_type: a PDF or a 
   assert.equal(earlier.one('#downloadWord').attr('data-word-original'), `${fixture('encounter-earlier.json').document.original_url}?format=original`);
 });
 
+test('a dictated note is shown as the text that is coded, and downloads as the PDF and the Word file it was signed as', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  const original = `/api/encounters/${UUID}/original`;
+  Object.assign(doc.document, { name: 'Dictated note', kind: 'paste', media_type: 'text/plain', view_media_type: 'text/plain', converted: false,
+    size: 2048, original_url: original, view_url: `${original}?view=1`, view_conversion: null });
+  const panel = dom(app.viewerPanel(doc));
+  assert.deepEqual([panel.one('.viewer-name').text, panel.one('#documentViewer').tag], ['Dictated note', 'iframe']);
+  assert.deepEqual(panel.all('.viewer-bottom a').map(link => [link.attr('id'), link.attr('href'), link.attr('download'), link.text]), [
+    ['downloadOriginal', original, '', 'Download PDF'], ['downloadSignedWord', `${original}?format=original`, '', 'Download Word']]);
+  assert.equal(panel.one('#downloadWord'), null, 'CPT Studio made this Word file: no warning before it');
+  assert.equal(panel.one('.viewer-bottom span').text, '2 KB', 'never called a pasted text');
+  // a pasted text has nothing to download, and an address of another place is no link
+  Object.assign(doc.document, { name: null, original_url: null });
+  const pasted = dom(app.viewerPanel(doc));
+  assert.deepEqual([pasted.one('.viewer-name').text, pasted.all('.viewer-bottom a').length, pasted.one('.viewer-bottom span').text], ['Pasted text', 0, 'Pasted text · 2 KB']);
+  Object.assign(doc.document, { name: 'Dictated note', original_url: 'https://evil.test/x' });
+  assert.equal(dom(app.viewerPanel(doc)).all('.viewer-bottom a').length, 0);
+});
+
 test('a Word document is viewed as the PDF the coding review read, with the note saying so under the viewer', () => {
   const doc = fixture('encounter-word.json');
   assert.equal(app.CONVERTED_NOTE, 'Shown as the PDF the coding review read (converted from the Word file).');
