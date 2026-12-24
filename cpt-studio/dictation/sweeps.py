@@ -188,10 +188,12 @@ def sent_records(dictation_id) -> list:
 
 def _unlink_after_commit(action, workspace_id, dictation_id):
     """Unlink files once the deleting transaction has committed; a failure is logged by type and left to the orphan
-    sweep (never raised: the rows are gone)."""
+    sweep (never raised: the rows are gone), and so are the files of a practice under a legal hold set meanwhile."""
     def unlink():
         try:
-            action(workspace_id, dictation_id)
+            with legal_hold.deleting():  # the commit gave the lock back
+                if not legal_hold.is_held(workspace_id):
+                    action(workspace_id, dictation_id)
         except Exception as exc:  # noqa: BLE001 - the orphan sweep removes what is left
             log.error('a dictation file could not be unlinked after its rows were deleted (%s)', type(exc).__name__)
     transaction.on_commit(unlink)

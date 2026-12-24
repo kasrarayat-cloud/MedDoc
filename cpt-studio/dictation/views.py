@@ -449,7 +449,8 @@ def dictations(request):
         rows = [_list_row(item, held) for item in shown]
     except printzone.ZoneUnavailable:
         _refuse(503, 'zone_unavailable')
-    answer = {'dictations': rows, 'more': more, 'print_name': print_name_payload(membership, request.user)}
+    answer = {'dictations': rows, 'more': more, 'held': held,
+              'print_name': print_name_payload(membership, request.user)}
     ids = [row['id'] for row in rows]
     if not reads.list_seen_recently(request, membership.workspace_id, ids):
         _recorded(request, reads.LIST, membership.workspace_id, {'dictations': ids}, count=len(ids),

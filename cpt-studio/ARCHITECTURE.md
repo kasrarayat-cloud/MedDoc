@@ -1179,7 +1179,7 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs
   to make and leaves what was found before open, a correction not made leaves its findings open, a note asked for again
   stays the document until the new one is kept; only a note that was never written has failed. The page says why
-  (`failure_kind`, until the doctor's next act), and at the dictation's limit no longer offers what would send. A send
+  (`failure_kind`, until the doctor's next act), and offers a step the dictation's limit stopped no more. A send
   whose outcome is not known waits for an operator: until they settle it the page offers nothing that would send
   (`processing.waits`), and after it what it always does.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each

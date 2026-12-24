@@ -127,15 +127,16 @@ const NOTE_FAILURES = {
   failed: ['The document could not be written from this dictation. Try again.', true],
 };
 // Why the document was not checked or not changed, where the doctor can use the reason. The limit is judged for each step
-// by itself: only the one that reached it is spoken of, and only that one is not offered again.
+// by itself: only the last one that reached it is spoken of, and only that one is not offered again.
 const STOPPED = {
   busy: 'The service was busy.',
   hold: 'This is paused on this installation.',
   unavailable: 'This is not available right now.',
 };
 const LIMIT_REACHED = {
+  write_note: 'This dictation has reached its limit, so it cannot be written again for you. You can write it yourself.',
   check_note: 'This dictation has reached its limit, so it cannot be checked for you.',
-  fix_note: 'This dictation has reached its limit, so this change cannot be made for you. You can change the document yourself.',
+  fix_note: 'This dictation has reached its limit, so changes can no longer be made for you. You can change the document yourself.',
 };
 const STATE_LABELS = {
   recording: 'Recording, not finished', transcribing: 'Transcribing', transcribed: 'Words ready to check',
@@ -1667,6 +1668,9 @@ const lastStep = detail => detail.processing?.job?.kind;
 const atLimit = (detail, step) => lastStep(detail) === step && detail.failure_kind === 'ceiling';
 const whyStopped = (detail, step) => (atLimit(detail, step) ? LIMIT_REACHED[step] : lastStep(detail) === step && STOPPED[detail.failure_kind]) || '';
 
+// Why no new document can be asked for, or ''.
+const notAgain = detail => (sendWaits(detail) ? WAITS_TEXT : atLimit(detail, 'write_note') ? LIMIT_REACHED.write_note : '');
+
 // What the check against the doctor's words left for the doctor to decide, or that nothing is left.
 function checkView(detail) {
   const review = detail.review;
@@ -1690,16 +1694,16 @@ function checkView(detail) {
 }
 
 // The list of kinds and its button, to write the document anew: as another kind, or as the one it is (`again`).
-function rewriteView(shell, type, waits) {
+function rewriteView(shell, type, stop) {
   return '<div class="panel">' + `<p>${escapeHtml(AGAIN_TEXT)}</p>` + typeSelect(shell, 'newType', { chosen: page.typed.newType || '', also: type })
-    + (page.rewriting === 'again' ? `<p>${escapeHtml(waits ? WAITS_TEXT : BY_HAND_TEXT)}</p>` : '')
-    + '<div class="actions">' + (waits ? '' : button('write-as', 'Write it', { look: page.editing ? 'button' : 'button primary' }))
+    + (page.rewriting === 'again' ? `<p>${escapeHtml(stop || BY_HAND_TEXT)}</p>` : '')
+    + '<div class="actions">' + (stop ? '' : button('write-as', 'Write it', { look: page.editing ? 'button' : 'button primary' }))
     + (page.rewriting === 'again' ? button('by-hand', 'Write it yourself') : '')
     + button('rewrite', 'Keep this one', { data: { as: '' } }) + '</div></div>';
 }
 
-function typeView(shell, type, waits) {
-  const other = waits ? '' : page.rewriting === 'other' ? rewriteView(shell, type)
+function typeView(shell, type, stop) {
+  const other = stop ? '' : page.rewriting === 'other' ? rewriteView(shell, type)
     : button('rewrite', 'Write it as another kind', { look: 'link', data: { as: 'other' }, id: 'rewrite-other' });
   if (type.auto && type.sure === false) {
     return `<div class="notice"><p>We were not sure what kind of document this is. It was written as: <strong>${escapeHtml(text(type.name))}</strong>.</p>${other}</div>`;
@@ -1885,7 +1889,7 @@ function barView(shell, detail) {
   const review = detail.review;
   const open = openItems(review);
   const calm = !page.editing && !page.rewriting;  // one primary button in view: an open editor's or panel's own comes first
-  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review.type, sendWaits(detail)) : '')
+  return '<div class="bar">' + (page.rewriting === 'again' ? rewriteView(shell, review.type, notAgain(detail)) : '')
     + (open.length ? `<div class="still-open" id="stillOpen"><p>Before you can sign:</p><ul>${open.map(wayTo).join('')}</ul></div>` : '')
     + '<div class="actions">' + (detail.audio ? button('play-all', 'Play the whole recording') : '')
     + button('rewrite', 'Write it again', { data: { as: 'again' }, id: 'rewrite-again' }) + discardButton(detail)
@@ -1913,9 +1917,11 @@ function reviewView(detail, shell = page.shell) {
   const review = detail.review;
   const not = strings(review.not_said);
   const kept = keptWords(detail);
+  // changeView says of a change that came back that the limit was reached; the agents' own correction has no notice
+  const stopped = sendWaits(detail) ? WAITS_TEXT : atLimit(detail, 'fix_note') && !text(review.asked) ? LIMIT_REACHED.fix_note : '';
   return '<section class="screen document" aria-labelledby="noteTitle"><p class="form-error" id="noteError" role="alert" hidden></p>'
     + `<div class="screen-head"><h1 id="noteTitle" tabindex="-1">${escapeHtml(text(review.type?.name))}</h1>${button('list', 'Your dictations', { look: 'link' })}</div>`
-    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}, sendWaits(detail))
+    + (kept ? `<div class="notice"><p>${escapeHtml(kept)}</p></div>` : '') + typeView(shell, review.type || {}, notAgain(detail))
     + (review.by_hand ? '<div class="notice info"><p>You are writing this document yourself. It starts as the words you confirmed. Change any line, or add a heading above it.</p></div>' : '')
     + changeView(detail)
     + (review.open?.name ? `<div class="notice"><p>Your name is needed before you can sign.</p><div id="signerHolder">${signerView(page.typed.printName ?? page.printName, true)}</div></div>` : '')
@@ -1925,7 +1931,7 @@ function reviewView(detail, shell = page.shell) {
     + '<section class="ask" aria-labelledby="askTitle"><h2 id="askTitle">Ask for a change</h2><div class="field">'
     + '<label for="askText">Say what should change, for example “Move the plan to the top” or “Make the medicines a table”.</label>'
     + `<textarea id="askText" rows="2" maxlength="${MOST.line}" ${inputAttrs()}>${escapeHtml(askedFor(detail))}</textarea></div>`
-    + (sendWaits(detail) ? `<p>${escapeHtml(WAITS_TEXT)}</p>` : atLimit(detail, 'fix_note') ? '' : button('ask', 'Make the change')) + '</section>'
+    + (stopped ? `<p>${escapeHtml(stopped)}</p>` : atLimit(detail, 'fix_note') ? '' : button('ask', 'Make the change')) + '</section>'
     + barView(shell, detail) + '</section>';
 }
 
@@ -2290,12 +2296,18 @@ async function route() {
   return showList();
 }
 
+// Whether the practice must keep all its records: every read tells it, for a hold may be set while the page is open.
+function heldNow(answer) {
+  if (page.shell) page.shell.held = answer.held === true;
+  return answer;
+}
+
 async function showList() {
   const nav = page.nav;
   page.screen = 'list';
   page.dictationId = '';
   try {
-    const data = await api(API);
+    const data = heldNow(await api(API));
     if (page.screen !== 'list') return;
     draw(listView(data));
     if (page.notice) showError('listError', page.notice);
@@ -2313,7 +2325,7 @@ async function showList() {
 
 async function refreshList() {
   try {
-    const data = await api(API, { poll: true });
+    const data = heldNow(await api(API, { poll: true }));
     if (page.screen !== 'list') return;
     draw(listView(data));
     if (page.notice) showError('listError', page.notice);
@@ -2361,7 +2373,7 @@ async function openDictation(id, { poll = false } = {}) {
   if (poll && (page.screen === 'words' ? state === 'transcribed' : state === 'review' && page.screen === 'note' && page.editing && !page.editing.sent)) return;
   // what was said of the dictation is not said once it stands otherwise: an act whose answer was lost was carried out
   if (standing(detail) !== standing(page.dictation) || !STAYS_DRAWN.has(page.screen)) page.said = '';
-  page.dictation = detail;
+  page.dictation = heldNow(detail);
   keepTyped(detail);
   if (state === 'recording') return showDictate(detail);
   quietRecorder('left-screen');  // a screen of this dictation, never with a recorder armed (PAGE-3)
@@ -3243,7 +3255,10 @@ function wordsAt(review, { what, id, section, cells }) {
 }
 
 const plain = words => text(words).normalize('NFC').replace(/\s+/gu, ' ').trim();
-const askedOf = review => [review?.asked, review?.changed?.asked].map(plain);
+
+// Whether a change sent stands in the dictation: come back not made, or made, in a later document than it was asked of.
+const holdsAsked = (review, { words, draft }) => plain(review?.asked) === plain(words)
+  || (review?.draft !== draft && plain(review?.changed?.asked) === plain(words));
 
 // Whether the document holds what an editor's last Save sent (`now`: the words at its place, null when that is gone): it was
 // taken, though its answer was lost on the way.
@@ -3267,8 +3282,8 @@ function keepTyped(detail) {
   const { review, state } = detail;
   const confirmed = text(detail.transcript?.doctor?.text);
   const lost = [];
-  if (typed.asking && askedOf(review).includes(plain(typed.asking))) {
-    if (plain(typed.askText) === plain(typed.asking)) typed.askText = undefined;
+  if (typed.asking && holdsAsked(review, typed.asking)) {
+    if (plain(typed.askText) === plain(typed.asking.words)) typed.askText = undefined;
     typed.asking = undefined;
   }
   if (typed.fixText !== undefined && confirmed) {
@@ -3469,7 +3484,7 @@ function askChange() {
   if (editorHolds()) return;
   if (words) {
     typed.askText = words;
-    typed.asking = askedOf(page.dictation.review).includes(plain(words)) ? '' : words;  // what keepTyped may find made
+    typed.asking = { words, draft: page.dictation.review.draft };  // keepTyped looks for it
     act({ op: 'ask', text: words }, { done: () => { typed.askText = undefined; } });
   } else {
     say(ASK_EMPTY_TEXT);

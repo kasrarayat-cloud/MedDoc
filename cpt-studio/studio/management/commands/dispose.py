@@ -30,7 +30,7 @@ installer's --phase manage with a committed declaration (A6); never an HTTP rout
         as a person's decision, and the person who decides to destroy it plans the same scope again and carries the
         plan out - the later entry that run writes is the one a replay carries out, and it marks the first decided.
         Exit status: 0 when everything was carried out; 3 (DECISION_EXIT) when the only thing left is an entry that
-        needs a person's decision; any other non-zero status for a real failure.
+        needs a person's decision or waits for a legal hold's release; any other non-zero status for a real failure.
 
 The reason is read from a file, never argv, and printed only as its digest (studio.disposal.reason_digest: in each
 certificate and ledger line; the DisposalEvent rows keep its text). Every line printed holds ids, counts, digests, fixed

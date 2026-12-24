@@ -21,6 +21,7 @@ import ast
 import hashlib
 import io
 import json
+import os
 import sys
 import tarfile
 import unittest
@@ -416,12 +417,14 @@ class LegalHoldActTests(TemporaryDirectoryTest):
         """From a backup older than this revision's migrations: `app` would migrate it and start a worker at once, which
         would delete what the hold not yet set again keeps."""
         class Restored(ManageWorld):
-            def __init__(self, tmp, *, running=(), fails=0, **more):
+            def __init__(self, tmp, *, running=(), fails=0, ends=None, **more):
                 super().__init__(tmp, **more)
-                self.pending, self.running, self.fails = True, running, fails
+                self.pending, self.running, self.fails, self.ends = True, running, fails, ends
 
             def oneshot(self, image_id, command, env, **kwargs):
                 if command not in (['manage', 'migrate', '--check'], ['migrate']):
+                    if self.ends:
+                        raise self.ends
                     return super().oneshot(image_id, command, env, **kwargs)
                 self.oneshots.append((command, kwargs))
                 if command == ['migrate']:
@@ -439,12 +442,26 @@ class LegalHoldActTests(TemporaryDirectoryTest):
             for serving in (None, {}):  # the pair stopped, or none at all
                 with self.subTest(act=act, serving=serving):
                     world = Restored(self.tmp, serving=serving)
-                    self.assertEqual(world.run(*act)['migrate']['attempts'], 1)
+                    done = world.run(*act)
+                    self.assertEqual(done['migrate']['attempts'], 1)
+                    self.assertIn(": this revision's migrations were applied; " + (
+                        'dry run, nothing else was changed' if act == replay else 'done'
+                        if act[1] == 'legal-hold' else 'executed'), done['summary'])
                     self.assertEqual([command[0] for command in world.acts()], ['migrate', 'manage'])
+            for ends in (install.InstallError('no answer', details={'its': 'own'}), KeyboardInterrupt()):
+                with self.subTest(act=act, ends=ends), self.assertRaises(type(ends)) as caught:
+                    Restored(self.tmp, serving={}, ends=ends).run(*act)
+                self.assertEqual(caught.exception.details['migrate']['attempts'], 1)  # the receipt still says it
+                self.assertEqual(caught.exception.details.get('its'), 'own' if ends.args else None)
+            with self.subTest(act=act, ceiling=300), mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': '300'}):
+                world = Restored(self.tmp, serving={})
+                with self.assertRaisesRegex(install.InstallError, 'nothing was run. Raise RULED_ACT_MAX_SECS'):
+                    world.run(*act)
+                self.assertEqual(world.acts(), [])
             for name in (install.SERVICES['web'], install.SERVICES['worker'], install.INCOMING_WEB):
                 with self.subTest(act=act, runs=name):
                     world = Restored(self.tmp, running={name}, containers={install.INCOMING_WEB})
-                    with self.assertRaisesRegex(install.InstallError, 'stop the pair first.*Nothing was run'):
+                    with self.assertRaisesRegex(install.InstallError, f'stop what runs first: {name} .*Nothing was run'):
                         world.run(*act)
                     self.assertEqual(world.acts(), [])
             world = Restored(self.tmp, fails=1)

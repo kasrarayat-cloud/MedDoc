@@ -209,14 +209,40 @@ class DictationTests(SweepCase):
     def test_no_hold_is_answered_while_something_is_being_deleted(self):
         signed, unsigned, _ = self.due(self.ws)
         mine, cut = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED), NOW - 30 * DAY
+        with self.captureOnCommitCallbacks() as after_a_commit:
+            sweeps._unlink_after_commit(lambda *_: None, self.ws.pk, mine.pk)
         for name, act, reads in (
                 ('a recording', lambda: sweeps._delete_audio(signed.pk, NOW, cut), 'is_held'),
+                ('the files of what is gone', after_a_commit[0], 'is_held'),
                 ('an unsigned dictation', lambda: sweeps._expire(unsigned.pk, cut, NOW), 'is_held'),
                 ('what a doctor discards', lambda: sweeps.discard(mine, self.doctor), 'is_held'),
                 ('dictation files no row names', lambda: sweeps.sweep_orphans(NOW), 'practices'),
                 ('document files no row names', lambda: maintenance.remove_orphan_files([]), 'practices')):
             with self.subTest(deletes=name):
                 no_hold_meanwhile(self, act, reads)
+
+    def test_a_hold_answered_before_the_files_of_a_deletion_went_keeps_them(self):
+        """The rows go with the commit, which gives the lock back, and their files after it."""
+        signed, unsigned, _ = self.due(self.ws)
+        mine, cut = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED), NOW - 30 * DAY
+        self.with_audio(mine)
+        for name, act, dictation in (
+                ('a recording', lambda: sweeps._delete_audio(signed.pk, NOW, cut), signed),
+                ('an unsigned dictation', lambda: sweeps._expire(unsigned.pk, cut, NOW), unsigned),
+                ('what a doctor discards', lambda: sweeps.discard(mine, self.doctor), mine)):
+            with self.subTest(deletes=name):
+                files = self.files(dictation)
+                with self.captureOnCommitCallbacks() as after_the_commit:
+                    act()
+                hold(self.ws)
+                for unlink in after_the_commit:
+                    unlink()
+                hold(self.ws, on=False)
+                self.assertTrue(files)
+                self.assertEqual(self.files(dictation), files)
+                self.date_files(dictation, NOW - 40 * DAY)
+        self.sweep()  # released: files no row names go
+        self.assertEqual([self.files(dictation) for dictation in (signed, unsigned, mine)], [[], [], []])
 
     @override_settings(DICTATION='on')
     def test_a_doctor_cannot_discard_and_is_told_why_in_place_of_a_date(self):
@@ -226,7 +252,9 @@ class DictationTests(SweepCase):
         client = ds.doctor_client(self.doctor)
 
         def shown():
-            rows = {row['id']: row['times']['deletion'] for row in client.get('/api/dictations').json()['dictations']}
+            listed = client.get('/api/dictations').json()
+            self.assertIs(listed['held'], legal_hold.is_held(self.ws.pk))
+            rows = {row['id']: row['times']['deletion'] for row in listed['dictations']}
             for dictation in (mine, deleted):
                 self.assertEqual(client.get(f'/api/dictations/{dictation.pk}').json()['times']['deletion'],
                                  rows[str(dictation.pk)])

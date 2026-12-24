@@ -11589,11 +11589,12 @@ def phase_manage(ctx) -> dict:
     require_db()
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     pending = oneshot(image_id, ['manage', 'migrate', '--check'], env, timeout=120)
-    if pending.returncode and (not before_a_pair(args) or running_pair()):
+    running = running_pair() if pending.returncode and before_a_pair(args) else []
+    if pending.returncode and (not before_a_pair(args) or running):
         raise InstallError(f'This revision\'s migrations are not all applied (manage migrate --check exited '
                            f'{pending.returncode}): run --phase app first'
-                           + (', or, after a restore, stop the pair first (ops/INSTALL.md, Restoring the database)'
-                              if before_a_pair(args) else '') + '. Nothing was run.')
+                           + (f', or, after a restore, stop what runs first: {", ".join(running)} (ops/INSTALL.md, '
+                              'Restoring the database)' if running else '') + '. Nothing was run.')
     environment = None
     if args.command == 'grant-operator':
         record_grant = grant_problem(ctx, image_id, env)
@@ -11652,6 +11653,7 @@ def phase_manage(ctx) -> dict:
     record = {'command': args.command, 'by': args.by, 'username': args.username,
               'reason': ({'sha256': sha256(reason), 'bytes': len(reason)} if reason is not None else None)}
     if pending.returncode:
+        act_timeout(600)  # a ceiling too low for the act refuses before the migrations, not after them
         record['migrate'] = migrate_restored(ctx, image_id, env)
     if args.command == 'grant-operator':
         record['grant_check'] = record_grant
@@ -11701,6 +11703,9 @@ def phase_manage(ctx) -> dict:
         if result is None:  # an answer a signal reached in its one-shot's leftover check is the act's (round 3)
             result = oneshot_answer_of(error)
         if result is None:  # the act gave no answer, or never ran: there is no record of it to keep
+            kept = getattr(error, 'details', None) or {}
+            if 'migrate' in record and isinstance(kept, dict):  # but there is one of the migrations before it
+                error.details = {**kept, 'migrate': record['migrate']}
             raise
         after_act = error
     finally:
@@ -11771,14 +11776,16 @@ def phase_manage(ctx) -> dict:
                                        'verifies - print the ledger again once that is fixed (the database\'s own '
                                        'is unchanged)' if printed['redacted'] else ''))
     elif args.command == 'dispose' and record['mode'] == 'dry run':  # a dry run never reads as done
-        done = ('dry run, nothing was changed' + ('; to replay it, run again with --execute and --approved-by'
-                                                   if args.dispose_step == 'replay-ledger' else ''))
+        done = (f'dry run, nothing {"else " if "migrate" in record else ""}was changed'
+                + ('; to replay it, run again with --execute and --approved-by'
+                   if args.dispose_step == 'replay-ledger' else ''))
     elif args.command == 'dispose':
         done = record['mode']
     if record.get('stdout_cut'):
         done += f'; the receipt keeps the last {STDOUT_KEPT} of its {record["stdout_chars"]} characters of output'
     return {**record, 'summary': f'{args.command}' + (f' {args.dispose_step}' if args.command == 'dispose' else '')
-                                 + (f' {args.username}' if args.username else '') + f': {done}'
+                                 + (f' {args.username}' if args.username else '') + ': '
+                                 + ('this revision\'s migrations were applied; ' if 'migrate' in record else '') + done
                                  + (f'; the export is root-only in {EXPORTS_DIR}/{export}' if export else '')
                                  + redaction_summary(record.get('redacted'))}
 

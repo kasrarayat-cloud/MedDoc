@@ -248,7 +248,7 @@ Object.assign(D.env, {
 function reset() {
   Object.assign(D.idle, { deadline: 0, idleEnd: 0, capEnd: 0, warningMs: 120000, lastPing: 0, pinging: null, checking: null,
     timer: 0, channel: null, gone: false, started: false, session: TAG, capClosed: 0, held: 0, warned: false, closedAt: null });
-  Object.assign(D.page, { shell: SHELL, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
+  Object.assign(D.page, { shell: { ...SHELL }, screen: '', dictation: null, dictationId: '', recorder: null, player: null,
     leaving: false, outdated: false, poll: 0, startKey: '', starting: null, editingName: false,
     printName: SHELL.printName, chosen: '', plays: 0, words: [], resume: null, form: null, nav: 0, pauses: new Set(),
     late: [], discarding: null, drawnNav: 0, signing: null, notice: '', refused: new Map(), discardsOut: 0, reads: 0,
@@ -3843,7 +3843,7 @@ async function opened(detail = needsYou()) {
   respond = (url, init) => {
     if (url === D.ACTIVITY_URL) return { status: 200, body: { idle_seconds: 900, cap_seconds: 36000, warning_seconds: 120, session: TAG } };
     if (init.method === 'POST') return flow.answer(url, init.body ? JSON.parse(init.body) : null);
-    if (url === '/api/dictations') return { status: 200, body: { dictations: [] } };
+    if (url === '/api/dictations') return { status: 200, body: { dictations: [], held: flow.held === true } };
     if (/\/audio\?part=/.test(url)) return { status: 200, bytes: new Uint8Array(96044), html: false };
     return { status: 200, body: structuredClone(flow.detail) };
   };
@@ -4163,7 +4163,7 @@ test('a check or a change that was not made says why, where that helps, and the 
   for (const [kind, why, again, noChange = why] of [['busy', 'The service was busy.', true], ['hold', 'This is paused on this installation.', true],
     ['unavailable', 'This is not available right now.', true], ['declined', '', true],
     ['ceiling', 'This dictation has reached its limit, so it cannot be checked for you.', false,
-      'This dictation has reached its limit, so this change cannot be made for you. You can change the document yourself.']]) {
+      'This dictation has reached its limit, so changes can no longer be made for you. You can change the document yourself.']]) {
     const check = drawn(kind, 'check_note', unchecked);
     assert.equal(check.one('#checkBox p').text, ['The check of this document against your words was not made.', why,
       again ? 'Have it checked again, or compare it with your words yourself.' : 'Compare it with your words yourself.'].filter(Boolean).join(' '));
@@ -4179,9 +4179,65 @@ test('a check or a change that was not made says why, where that helps, and the 
     assert.deepEqual([...textsOf(drawn(kind, 'fix_note', unchecked).all('#checkBox p')), ...textsOf(drawn(kind, 'check_note', earlier).all('.notice p'))]
       .filter(each => why && (each.includes(why) || each.includes(noChange) || each.includes('its limit'))), []);
   }
+  // nobody asked for the agents' own correction, so no notice speaks of it: the box for a change says why it has no button
+  const own = drawn('ceiling', 'fix_note', { ...earlier, asked: '' });
+  assert.deepEqual([textsOf(own.all('.ask p')), textsOf(own.all('.ask button')), own.all('.notice').length],
+    [['This dictation has reached its limit, so changes can no longer be made for you. You can change the document yourself.'], [], 0]);
+  assert.deepEqual([textsOf(drawn('ceiling', 'fix_note', earlier).all('.ask p')), textsOf(drawn('busy', 'fix_note', { ...earlier, asked: '' }).all('.ask p'))], [[], []]);
   assert.deepEqual(textsOf(drawn('', 'fix_note', earlier).all('.notice p')).length, 1, 'no reason once the doctor went on');
   assert.equal(drawn('busy', 'fix_note', earlier, true).one(doing('goto', { to: 'askText' })), null, 'nor while a send waits');
   D.endAll('test');
+});
+
+test('a document that reached the limit when it was asked for anew is not offered to be written again, only by hand', async () => {
+  const done = { check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
+  for (const [failure_kind, offered, said] of [['busy', ['Write it as another kind', 'Write it again'],
+      'You can also write it yourself: the words you confirmed become the document, and you go on from there.'],
+    ['ceiling', ['Write it again'], 'This dictation has reached its limit, so it cannot be written again for you. You can write it yourself.']]) {
+    const flow = await opened({ ...signable(done), failure_kind, processing: { job: { kind: 'write_note', state: 'failed' }, waits: false, responding: true } });
+    assert.match(flow.one('.notice').text, /It could not be written again\..*This is the document you had\./);
+    assert.deepEqual(textsOf(flow.all('button')).filter(words => words.startsWith('Write it')), offered);
+    press(flow, '#rewrite-again');
+    assert.equal(flow.all('.panel p').at(-1).text, said);
+    assert.deepEqual(textsOf(flow.all('.panel button')), [...(failure_kind === 'busy' ? ['Write it'] : []), 'Write it yourself', 'Keep this one']);
+    assert.ok(textsOf(flow.all('button')).includes('Make the change'), 'a change is another step, and judged by itself');
+    D.endAll('test');
+  }
+});
+
+test('a change sent whose answer was lost leaves its box once a document was made with it, and only then', async () => {
+  const words = 'Take the omeprazole line out';
+  const made = { asked: words, title: false, lines: ['N6'], gone: [], moved: false };
+  const checked = { check: { state: 'done', compared: false, findings: [] }, open: {}, can_sign: true, shown_sha256: DIGEST };
+  // one that came back is sent again, and one that was made is asked for once more
+  for (const before of [{ asked: words, changed: null }, { asked: '', changed: made }]) {
+    for (const reads of ['while it is made', 'once it was made', 'though it never arrived']) {
+      const flow = await opened(signable({ ...checked, ...before }));
+      type(flow, 'askText', words);
+      const review = flow.detail.review;
+      const finish = () => { flow.detail.state = 'review'; Object.assign(review, { asked: '', changed: made, draft: review.draft + 1 }); };
+      flow.answer = () => {
+        if (reads === 'while it is made') { flow.detail.state = 'writing'; review.asked = words; }
+        if (reads === 'once it was made') finish();
+        return 'offline';
+      };
+      press(flow, doing('ask'));
+      await settle(30);
+      if (reads === 'while it is made') {
+        finish();
+        timers.advance(12000);
+        await settle(30);
+      }
+      const name = `${before.asked ? 'sent again' : 'asked for once more'}, read ${reads}`;
+      const left = reads === 'though it never arrived';
+      // one that came back is kept by the server, so leaving the page loses nothing of it
+      assert.deepEqual([flow.one('#askText').text, asksToStay()], [left ? words : '', left && !before.asked], name);
+      press(flow, '#signButton');
+      assert.deepEqual([flow.signDialog.open, flow.said()], left ? [false, D.ASK_OPEN_TEXT] : [true, ''], name);
+      assert.equal(sent().length, 1, name);
+      D.endAll('test');
+    }
+  }
 });
 
 test('a change asked for that could not be made stays in its box whatever the doctor does next, and Sign waits for it', async () => {
@@ -4646,6 +4702,23 @@ test('while the practice must keep all its records no screen offers Discard', ()
     }
   }
   for (const sentence of [D.CAP_TEXT, D.FULL_TEXT]) assert.doesNotMatch(sentence, /discard/i);
+});
+
+test('a hold set or released since the page was loaded is known by the next read, of the list or of a dictation', async () => {
+  const flow = await opened();
+  const offered = async () => {
+    await at('#new');
+    return ['discard', 'list'].map(action => flow.all(doing(action)).length);
+  };
+  assert.deepEqual(await offered(), [1, 0]);
+  for (const [place, tell] of [[`#d/${DICTATION_ID}`, held => { flow.detail.held = held; }], ['', held => { flow.held = held; }]]) {
+    for (const held of [true, false]) {
+      tell(held);
+      await at(place);
+      assert.deepEqual(await offered(), held ? [0, 1] : [1, 0], `${place || 'the list'}, ${held}`);
+    }
+  }
+  D.endAll('test');
 });
 
 test('a letter and a schedule are said not to go to coding, before they are signed and after', () => {
