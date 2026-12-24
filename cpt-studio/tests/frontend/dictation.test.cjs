@@ -4923,6 +4923,15 @@ test('the browser\'s question ends with its screen, and with the sign-out warnin
     await settle(20);
     assert.deepEqual([late.browser.length, late.said('passkeysError')], [0, D.NOT_SET_UP_TEXT]);
     D.endAll('test');
+    const gone = await atPasskeys(have);
+    gone.answer = () => ({ hold: true });
+    press(gone, doing('add-passkey'));
+    await settle(20);
+    await at('');  // before the server's answer
+    heldOut(url => url.endsWith('/options')).release(answer('/options', { passkey: null }));
+    await settle(20);
+    assert.deepEqual([gone.browser.length, D.page.screen, gone.said('listError')], [0, 'list', '']);
+    D.endAll('test');
   }
 });
 
@@ -4941,15 +4950,43 @@ test('the password leaves with the passkeys\' screen, which takes no Enter while
 });
 
 test('passkeys that cannot be read are said in the server\'s words, and an ended session draws nothing', async () => {
-  for (const [status, screen] of [[503, 'message'], [401, '']]) {
+  for (const [status, screen] of [[503, 'message'], [401, 'passkeys']]) {
     const flow = await opened(signable());
     const serve = respond;
     respond = (url, init) => (url === '/api/dictation-passkeys' ? { status, body: { error: 'Not just now.' } } : serve(url, init));
     await at('#passkeys');
-    assert.equal(/Not just now\./.test(flow.screen.main.innerHTML), status === 503);
-    if (screen) assert.equal(D.page.screen, screen);
+    const drawn = flow.screen.main.innerHTML;
+    assert.deepEqual([D.page.screen, /Not just now\./.test(drawn), drawn === ''], [screen, status === 503, status === 401]);
     D.endAll('test');
   }
+});
+
+test('an answer about passkeys that comes once the doctor is elsewhere draws nothing there', async () => {
+  const flow = await atPasskeys([PHONE]);
+  await at('');
+  const serve = respond;
+  respond = (url, init) => (url === '/api/dictation-passkeys' && init.method === 'GET' ? { hold: true } : serve(url, init));
+  hash.value = '#passkeys';
+  const opening = D.route();
+  await settle(20);
+  await at('');
+  heldOut(url => url === '/api/dictation-passkeys').release({ status: 200, body: flow.mine });
+  await opening;
+  await settle(20);
+  assert.deepEqual([D.page.screen, flow.all('#passkeysTitle').length], ['list', 0], 'the list of them');
+  D.endAll('test');
+  const made = await atPasskeys();
+  const { answer } = made;
+  made.answer = url => (url.endsWith('/options') ? answer(url, {}) : { hold: true });
+  press(made, doing('add-passkey'));
+  await settle(20);
+  made.browser[0].use();
+  await settle(20);
+  await at('');
+  heldOut(url => url === '/api/dictation-passkeys').release(answer('/api/dictation-passkeys', {}));
+  await settle(20);
+  assert.deepEqual([D.page.screen, made.all('#passkeysTitle').length], ['list', 0], 'the one just made');
+  D.endAll('test');
 });
 
 test('a signature that asks for a passkey is signed with the one used for that very drawing', async () => {
@@ -5050,7 +5087,10 @@ test('a document that waits for the first passkey leads to setting it up and bac
   D.endAll('test');
   // from the list it leads back to the list, whatever document was open before
   const again = await atPasskeys();
+  again.detail = signable({ can_sign: false, shown_sha256: '', passkey: 'set_up', open: { passkey: ['set_up'] } });
   await at(`#d/${DICTATION_ID}`);
+  press(again, doing('passkeys'));
+  await at(hash.value);
   await at('');
   press(again, doing('passkeys'));
   await at(hash.value);
