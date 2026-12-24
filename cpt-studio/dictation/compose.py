@@ -170,7 +170,7 @@ def apply(current, op) -> None:
             note = notes.corrected(current.note, found, number)
             if note is None:
                 raise notes.Refused('gone')
-            _changed(current, note, found['line'], used=found)
+            _changed(current, note, found['line'])
     elif act == 'compared':
         current.compared = True
     elif act == 'field':
@@ -195,26 +195,37 @@ def _deleted(section, item) -> str:
     return f"Deleted{f' under {section['title']}' if section['title'] else ''}: {notes.said(section, item)}"
 
 
+def _as_found(one, beside, note) -> None:
+    """The finding ``one`` without its correction, when that puts a line in and the lines there are no longer the ones it was
+    made for (``beside``, agents.note.beside). Which line then belongs beside which is not for code to say: another check
+    reads the note as it stands, and the doctor does."""
+    if notes.beside(one, note) != beside:
+        one.update({'earlier': True, 'do': '', 'fix': '', 'after': ''})
+
+
 def _parted(current, note) -> None:
     """``note`` in place of the present one, the doctor having put a heading in above a line: a decision of theirs. No line
-    changed, so every finding stays as it is, under the heading that what it is about, or what its correction goes behind,
-    now stands under. A part without a title that got its heading so is the new part."""
+    changed, so every finding stays as it is (_as_found), under the heading that what it is about, or what its correction
+    goes behind, now stands under. A part without a title that got its heading so is the new part."""
     here = {item['id']: section['id'] for section, item in notes.lines(note)}
     was, now = ({section['id'] for section in each['sections']} for each in (current.note, note))
     new = next(section for section in note['sections'] if section['id'] not in was)
     for one in current.findings:
-        one['section'] = here.get(notes.stands_at(one, current.note), one['section'])
-        one.update({key: new['id'] for key in ('line', 'section', 'after') if one[key] in was - now})
+        beside = notes.beside(one, current.note)
+        one['section'] = here.get(beside[0] if beside else one['line'], one['section'])
+        one.update({key: new['id'] for key in ('line', 'section') if one[key] in was - now})
+        _as_found(one, beside, note)
     current.decided.append(f"The heading: {new['title']} (put in above: {new['lines'][0]['text']})")
     current.note = note
 
 
-def _changed(current, note, line, *, used=None, answers='', columns=False) -> None:
+def _changed(current, note, line, *, answers='', columns=False) -> None:
     """``note`` in place of the present one, the doctor having changed what ``line`` names (a line, the section of a heading
     or, with ``columns``, of a table's column titles, or TITLE; '' for a line added). What they took out or named anew is a
     decision of theirs. A finding is answered when they opened it to make this change (``answers``) or when its line has
     gone. Every other one about it stays open, for they may have changed something else there: it was found before, and has
-    no correction any more but a line's move as it stands, for the correction was made of the words as they were."""
+    no correction any more but a line's move as it stands, for the correction was made of the words as they were. One that
+    puts a line in where the lines are others now has none either (_as_found)."""
     before, current.note = current.note, note
     left = {item['id'] for _section, item in notes.lines(note)}
     titles = {section['id']: section['title'] for section in note['sections']}
@@ -229,12 +240,10 @@ def _changed(current, note, line, *, used=None, answers='', columns=False) -> No
     current.decided += [f"The columns: {' ; '.join(named[section['id']])} (they were: {' ; '.join(section['columns'])})"
                         for section in before['sections']
                         if named.get(section['id'], section['columns']) != section['columns']]
-    after_used = used is None  # a line of the doctor's own stands before all that is still to be put in at its place
-    moved = used['line'] if used and used['do'] == notes.MOVE else ''
     for one in current.findings:
-        after_used = after_used or one is used
         if one['answered']:
             continue
+        _as_found(one, notes.beside(one, before), note)
         if line and one['line'] == line:
             if one['id'] == answers or not (line in left or line in titles or line == notes.TITLE):
                 one['answered'] = 'edited'
@@ -242,8 +251,6 @@ def _changed(current, note, line, *, used=None, answers='', columns=False) -> No
                 one.update({'earlier': True, **({} if one['do'] == notes.MOVE and not one['fix'] else {'do': '', 'fix': '', 'after': ''})})
         if columns and one['section'] == line and isinstance(one['fix'], list):
             one.update({'do': '', 'fix': '', 'after': ''})  # its cells were made for the titles as they were
-        if one['do'] in (notes.ADD, notes.MOVE):
-            one['after'] = notes.settled(one, before, note, later=after_used, moved=moved)
 
 
 # --- what keeps it from being signed --------------------------------------------------------------------------------------

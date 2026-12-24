@@ -4044,7 +4044,7 @@ test('a correction says what it does and where: the title, a heading, a line mov
     [findingOf('F1', 'missing', 'T2', '', 'n', [], 'add', ['Rectum', '4 mm', 'Forceps'], { after: 'N4' }),
       ['To add under “Polyps”, after “Ascending colon, 16 mm, Cold snare”:', 'Rectum', '4 mm', 'Forceps'], 'Use the correction', 'section-T2'],
     [findingOf('F1', 'missing', 'T3', '', 'n', [], 'add', 'Hold aspirin.', { after: 'T3' }),
-      ['To add under “Plan”, before the first line:', 'Hold aspirin.'], 'Use the correction', 'section-T3'],
+      ['To add under “Plan”, before “Repeat colonoscopy in three years.”:', 'Hold aspirin.'], 'Use the correction', 'section-T3'],
     [findingOf('F1', 'misplaced', 'T3', 'N2', 'n', [], 'move', ''), ['To move under “Plan”, at the end:', 'No symptoms.'], 'Use the correction', 'line-N2'],
     [findingOf('F1', 'misplaced', 'T1', 'N6', 'n', [], 'move', 'Repeat in three years.', { after: 'N1' }),
       ['To move under “Indication”, after “Average-risk screening.”:', 'Repeat in three years.'], 'Use the correction', 'line-N6'],
@@ -4082,11 +4082,19 @@ test('a correction says what it does and where: the title, a heading, a line mov
   // a table's last row too, for a line of text under it
   detail.review.note.sections[0] = sectionOf('T1', '', 'table', { columns: ['Site', 'Size'], rows: [rowOf('N1', ['Cecum', '4 mm'], ['S1']), rowOf('N2', ['Rectum', '6 mm'], ['S1'])] });
   assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To add after “Rectum, 6 mm”:');
-  // the last part, with a table and what may stand under it: a row's place is one of the table's, a line's is under it
+  // the line that moves names no place, not even the end or the beginning it stands at itself
+  detail.review.note.sections[0] = sectionOf('T1', '', 'text', { lines: [lineOf('N1', 'The gait is normal.', ['S1']), lineOf('N2', 'It has full range.', ['S1'])] });
+  detail.review.check.findings = [findingOf('F1', 'misplaced', 'T1', 'N2', 'n', [], 'move', 'The left knee has full range.')];
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To move after “The gait is normal.”:');
+  detail.review.check.findings = [findingOf('F1', 'misplaced', 'T1', 'N1', 'n', [], 'move', 'Her gait is normal.', { after: 'T1' })];
+  assert.equal(dom(D.reviewView(detail, SHELL)).one('.fix p').text, 'To move before “It has full range.”:');
+  // the last part, with a table and what may stand under it: a row's place is one of the table's, a line's is under it, and the
+  // beginning of either is named by the line that stands there, for the document's own first line is another
+  detail.review.note.sections[0] = sectionOf('T1', '', 'table', { columns: ['Site', 'Size'], rows: [rowOf('N1', ['Cecum', '4 mm'], ['S1']), rowOf('N2', ['Rectum', '6 mm'], ['S1'])] });
   const under = lines => ({ title: 'Letter', sections: [{ ...detail.review.note.sections[0], lines }] });
   for (const [lines, fix, after, words] of [
-    [[lineOf('N3', 'Both removed.', ['S1'])], ['Sigmoid', '3 mm'], '', 'at the end of the table'], [[], ['Sigmoid', '3 mm'], 'T1', 'before the first row'],
-    [[lineOf('N3', 'Both removed.', ['S1'])], 'No bleeding.', 'T1', 'before the first line'], [[], 'No bleeding.', 'T1', 'under the table'],
+    [[lineOf('N3', 'Both removed.', ['S1'])], ['Sigmoid', '3 mm'], '', 'at the end of the table'], [[], ['Sigmoid', '3 mm'], 'T1', 'before “Cecum, 4 mm”'],
+    [[lineOf('N3', 'Both removed.', ['S1'])], 'No bleeding.', 'T1', 'before “Both removed.”'], [[], 'No bleeding.', 'T1', 'under the table'],
     [[lineOf('N3', 'Both removed.', ['S1'])], 'No bleeding.', '', 'at the end']]) {
     detail.review.note = under(lines);
     detail.review.check.findings = [findingOf('F1', 'missing', 'T1', '', 'n', [], 'add', fix, { after })];
@@ -4103,6 +4111,25 @@ test('findings made before a correction that could not be checked again say so, 
   assert.deepEqual(textsOf(flow.all('.finding-note')), ['Another word was said. Found before the last change', 'Was that said?']);
   assert.deepEqual(textsOf(flow.all('#stillOpen li')), ['2 things to check', 'The check against your words']);
   assert.equal(flow.one('#checkDone'), null);
+  D.endAll('test');
+});
+
+test('what was found before the last change can be checked again, under the list: not while a send waits, and never offered twice', async () => {
+  const again = doing('check-again');
+  const drawn = (earlier, check = {}, waits = false) => dom(D.reviewView({ ...signable({ can_sign: false, open: { findings: ['F1', 'F2'] }, check: { state: 'done', compared: false, findings: [
+    findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier }), findingOf('F2', 'unclear', 'T1', 'N2', 'Was that said?', [], '', '')], ...check } }),
+  processing: { max_seconds: 900, tries: 1, waits } }, SHELL));
+  assert.match(drawn(true).one('.check-list').text, /Something here was found before the last change\. Check the document again$/);
+  assert.deepEqual([drawn(false), drawn(true, {}, true), drawn(true, { state: 'failed', compared: true })].map(root => root.one('.check-list').all(again).length), [0, 0, 0]);
+  assert.equal(drawn(true, { state: 'failed' }).all(again).length, 1, 'a check that was not made is asked for in its own box');
+  assert.equal(drawn(true, { findings: [findingOf('F1', 'missing', 'T3', '', 'n', [], '', '', { earlier: true, answered: 'kept' })] }).one(again), null, 'what is answered asks nothing');
+  const flow = await opened(signable({ can_sign: false, open: { findings: ['F1'] }, check: { state: 'done', compared: false,
+    findings: [findingOf('F1', 'missing', 'T3', '', 'It was said and is missing.', ['S3'], '', '', { earlier: true })] } }));
+  assert.equal(flow.one('.fix'), null, 'it is told in its own words, without a correction');
+  assert.deepEqual(textsOf(flow.all('.choices button')), ['Keep it as it is', 'Show it']);
+  press(flow, again);
+  await settle(20);
+  assert.deepEqual(sent(), [['check-again', { draft: 2 }]]);
   D.endAll('test');
 });
 

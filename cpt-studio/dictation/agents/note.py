@@ -304,37 +304,19 @@ def corrected(note, found, number=0):
     return after if told(after) != told(note) else None
 
 
-def _beside(found, note) -> list:
-    """The ids the correction ``found`` may put its line after, in print order: its section's, for the place before the
-    first, then those of the section's rows or of its lines; [] once ``note`` holds no such section."""
+def beside(found, note) -> tuple:
+    """The lines a correction that puts one in was made for: the id it goes behind (a section's own: its beginning) and the
+    one behind that, then what is printed right behind the line it moves; '' where nothing is. () for any other correction."""
+    if found['do'] not in (ADD, MOVE):
+        return ()
     row = isinstance(found['fix'], list) or (not found['fix'] and any(
         'cells' in item for _section, item in lines(note) if item['id'] == found['line']))
-    return next(([section['id'], *(item['id'] for item in section['rows' if row else 'lines'])]
+    into = next(([section['id'], *(item['id'] for item in section['rows' if row else 'lines'])]
                  for section in note['sections'] if section['id'] == found['section']), [])
-
-
-def stands_at(found, note) -> str:
-    """The id of what ``found`` is about in ``note`` or, of a correction with a place, of what it goes behind: for the end
-    of a section that is what stands last there."""
-    if found['do'] not in (ADD, MOVE):
-        return found['line']
-    return found['after'] or (_beside(found, note) or [''])[-1]
-
-
-def settled(found, before, after, *, later, moved='') -> str:
-    """The `after` of the waiting correction ``found`` once the note ``before`` has become ``after``: two lines put in at
-    one place keep the order they were found in (``later``: ``found`` is the second of them), and one whose place was
-    behind a line that has gone stands where that line stood. A line that moves is never its own place, and ``moved``, the
-    line a correction moved just now, was put in where it stands, wherever it stood."""
-    was, now = ([one for one in _beside(found, note) if one != found['line']] for note in (before, after))
-    put_in = [one for one in now if one not in was or one == moved]
-    line = found['after']
-    if not line:  # the end: before a line put in there that was found after it
-        return now[-2] if not later and now[1:] and now[-1] in put_in else ''
-    if line in now:
-        behind = now[now.index(line) + 1:][:1]
-        return behind[0] if later and behind and behind[0] in put_in else line
-    return next((one for one in reversed(was[:was.index(line)] if line in was else []) if one in now), '')
+    at = into.index(found['after']) if found['after'] in into else len(into) - 1  # '' names the end
+    order = [item['id'] for _section, item in lines(note)]
+    left = order[order.index(found['line']) + 1:] if found['line'] in order else []
+    return *[*into[at:at + 2], '', ''][:2], *[*left, ''][:1]
 
 
 def with_doubts(found, doubts) -> list:

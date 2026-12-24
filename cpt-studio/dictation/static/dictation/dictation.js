@@ -1594,16 +1594,19 @@ const gridView = (name, titles, body) => `<div class="wide" hidden>${WIDE_TEXT}<
 // A table's column titles; the first also holds what the doctor should know of them.
 const titleCells = (columns, tags = '') => columns.map((title, at) => `<th scope="col" data-cell="${at}">${escapeHtml(title)}${at ? '' : tags}</th>`).join('');
 
-// Where a correction puts a line or a `row`, in words; a long line it comes after is named by its beginning. The section's
-// own id is the place before its first line or row; the end of a part without a title is named by what stands last in it.
-function whereTo(review, { section: id, after }, row) {
+// Where a correction puts a line or a `row`, in words: after or before a line that stays, a long one named by its beginning.
+// The section's own id is the place before its first line or row; the end of a part without a title, where another follows
+// it, is named by what stands last in it.
+function whereTo(review, { section: id, line: moved, after }, row) {
   const section = sectionOf(review, id);
   const title = text(section?.title);
-  const last = after || title || section === sectionsOf(review).at(-1) ? null : (row ? items(section?.rows) : linesOf(section)).at(-1);
-  const line = wordsOf(lineOf(review, after)?.line || last);
+  const staying = lines => items(lines).filter(line => line.id !== moved);
+  const last = after || title || section === sectionsOf(review).at(-1) ? null : staying(row ? section?.rows : linesOf(section)).at(-1);
+  const behind = lineOf(review, after)?.line || last;
+  const first = after && !behind ? staying(row ? section?.rows : section?.lines)[0] : null;
+  const line = wordsOf(behind || first);
   const named = line.length > 70 ? `${line.slice(0, 60).replace(/\s+\S*$/, '')}…` : line;
-  const first = row ? ' before the first row' : items(section?.lines).length ? ' before the first line' : ' under the table';
-  return (title ? ` under “${title}”,` : '') + (line ? ` after “${named}”` : after ? first : ` at the end${row ? ' of the table' : ''}`);
+  return (title ? ` under “${title}”,` : '') + (line ? ` ${behind ? 'after' : 'before'} “${named}”` : after ? ' under the table' : ` at the end${row ? ' of the table' : ''}`);
 }
 
 // What a finding's correction does (`do`): it takes a line away, or it replaces, adds or moves one, drawn as it would
@@ -1651,7 +1654,8 @@ function checkView(detail) {
         : 'The check of this document against your words was not made. Have it checked again, or compare it with your words yourself.'}</p><div class="actions">`
       + (waits ? '' : button('check-again', first ? 'Check it' : 'Check again', { look: 'button strong' })) + button('compared', 'I compared it myself') + '</div></section>')
     + (open.length ? '<section class="check-list" aria-labelledby="checkTitle"><h2 id="checkTitle">Please check</h2>'
-        + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol></section>`
+        + `<ol class="findings">${open.map(finding => findingView(detail, finding)).join('')}</ol>`
+        + (made && !waits && open.some(finding => finding.earlier) ? `<p>Something here was found before the last change. ${button('check-again', 'Check the document again', { look: 'link' })}</p>` : '') + '</section>'
       : made ? '<p class="quiet" id="checkDone" tabindex="-1">Checked against your words.</p>'
       : review.check?.compared ? '<p class="quiet" id="checkDone" tabindex="-1">You compared it with your words yourself.</p>' : '');
 }

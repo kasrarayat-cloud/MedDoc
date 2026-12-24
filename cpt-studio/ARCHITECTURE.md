@@ -1167,9 +1167,12 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *The review* (`dictation/compose.py`, `dictation/views_note.py`): a draft never changes. Every act of the doctor's
   and every check is an appended `NoteEdit`, replayed over the draft each time it is read. A finding names a line, a
   heading or the title and what its correction does (another text, a line gone, a line added, a line under another
-  heading); one that does not fit its place offers none and changes nothing. The doctor answers it by the correction,
-  by an edit opened from it or by keeping the line; any other edit of that line leaves it open. What they decided is
-  told to every later check, and a doubt only they can settle goes with each new draft until they answer it. An act, a
+  heading); one that does not fit its place offers none and changes nothing. A correction that puts a line in is
+  offered only while the lines on both sides of its place, and the one behind the line it moves, are those the check
+  saw; otherwise the finding stays open without it and the page offers another check (three rules that worked out a
+  new place each put a statement behind the wrong line). The doctor answers a finding by the correction, by an edit
+  opened from it or by keeping the line; any other edit of that line leaves it open. What they decided is told to
+  every later check, and a doubt only they can settle goes with each new draft until they answer it. An act, a
   signature and "write it again" each name the draft and the revision the page drew; Sign also names the sha256 of the
   text, and the server signs only that.
 - *A step without an answer never loses the note*: a type not heard is the doctor's to choose, a check not made is theirs

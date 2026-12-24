@@ -364,10 +364,11 @@ class AHeadingPutInAboveALineTests(ReviewCase):
         after = self.act(dictation, {'op': 'part', 'id': 'N1', 'text': 'Findings'})
         new, = after['note']['sections']
         self.assertEqual([(one['do'], one['section'], one['line'], one['after']) for one in after['check']['findings']],
-                         [('add', new['id'], '', ''), ('add', new['id'], '', new['id']), ('replace', new['id'], new['id'], '')])
-        after = self.act(dictation, *({'op': 'finding', 'id': f'F{number}', 'as': 'used'} for number in (1, 2, 3)))
+                         [('add', new['id'], '', ''), ('', new['id'], '', ''), ('replace', new['id'], new['id'], '')],
+                         'its beginning is above the heading or under it: that is not for code to say')
+        after = self.act(dictation, *({'op': 'finding', 'id': f'F{number}', 'as': 'used'} for number in (1, 3)))
         self.assertEqual([(section['title'], [line['text'] for line in section['lines']]) for section in after['note']['sections']],
-                         [('Colon', ['At the beginning.', 'The cecum was normal.', 'There was a 6 mm polyp.', 'At the end.'])])
+                         [('Colon', ['The cecum was normal.', 'There was a 6 mm polyp.', 'At the end.'])])
 
     def test_a_line_whose_place_the_doctor_took_out_stays_where_it_stands(self):
         """The refutation's own case: used, the correction put a statement of the right knee behind the left one's."""
@@ -394,9 +395,10 @@ class AHeadingPutInAboveALineTests(ReviewCase):
         self.assertIn('The heading: Advice (put in above: High fiber diet.)', sender.read_by(a.CHECK)[0])
 
 
-class AHeadingBeforeOrAfterACorrectionTests(SimpleTestCase):
-    """Whether a heading is put in before a correction is used or after it, the same document comes of it: over every small
-    document of two parts, every correction that can be made in it and every line a heading can stand above."""
+class ACorrectionGoesWhereItWasFoundTests(SimpleTestCase):
+    """A correction that puts a line in is offered only while the lines there are the ones the check saw, so the document that
+    comes of it is the same whatever else is done before it or after it: over every small document of two parts, every
+    correction that can be made in it, and every heading put in, line typed or taken out, or other correction used beside it."""
 
     SHAPES = (('Findings', 0, 1), ('Findings', 0, 3), ('', 0, 2), ('Sizes', 2, 2), ('Sizes', 2, 0))  # title, rows, lines
 
@@ -408,117 +410,161 @@ class AHeadingBeforeOrAfterACorrectionTests(SimpleTestCase):
             'lines': [{'text': f'Line {next(number)}.', 'from': ['S1']} for _ in range(lines)],
         } for title, rows, lines in shapes]}, ['S1'])['note']
 
-    def corrections(self, note) -> list:
+    def corrections(self, note, moves=('',)) -> list:
         items = [item['id'] for _section, item in notes.lines(note)]
         parts = [section['id'] for section in note['sections']]
         places = [{'section': section['id'], 'after': after} for section in note['sections']
                   for after in ('', section['id'], *(item['id'] for item in (*section['rows'], *section['lines'])))]
         fixes = ('Put in.', ['Put in', '1 mm'])
         raw = [{'do': 'add', 'line': '', 'fix': fix, **place} for place in places for fix in fixes]
-        raw += [{'do': 'move', 'line': line, 'fix': '', **place} for line in items for place in places]
+        raw += [{'do': 'move', 'line': line, 'fix': fix, **place} for line in items for place in places for fix in moves]
         raw += [{'do': 'replace', 'line': line, 'fix': fix} for line in (*items, *parts, notes.TITLE) for fix in fixes]
         raw += [{'do': 'remove', 'line': line} for line in items]
         found = [notes.read_findings({'findings': [{'kind': 'changed', 'said': ['S1'], 'note': 'So.', **one}]}, note, ['S1'])[0]
                  for one in raw]
         return [one for one in found if one['do'] and notes.corrected(note, one) is not None]
 
-    def test_the_same_document_either_way(self):
-        compared = 0
-        for shapes in itertools.product(self.SHAPES, repeat=2):
-            note = self.document(shapes)
-            before = {line['id']: (section, at) for section in note['sections'] for at, line in enumerate(section['lines'])}
-            for found, line in itertools.product(self.corrections(note), before):
-                if found['line'] == line and found['do'] in ('remove', 'move'):
-                    continue  # the line it would stand above goes
-                heading, use = {'op': 'part', 'id': line, 'text': 'Put in above'}, {'op': 'finding', 'id': 'F1', 'as': 'used'}
-                made = []
-                for acts in ((heading, use), (use, heading)):
-                    current = compose.Current(draft=None, kind=None, note=note, not_said=[], heard={}, fields={})
-                    compose.apply(current, {'op': 'check', 'state': 'done', 'findings': [dict(found)], 'decided': []})
-                    for act in acts:
-                        try:
-                            compose.apply(current, act)
-                        except notes.Refused as refused:
-                            if act is heading:
-                                break  # a heading of its own stands above that line
-                            self.assertEqual(str(refused), 'gone')  # it stands there by now: compared below
-                    else:
-                        made.append(notes.told(current.note))
-                if len(made) < 2:
-                    continue
-                compared += 1
-                section, at = before[line]
-                if found['after'] == section['id'] and not at and not section['rows']:
-                    # to the beginning of a part without a title whose first line got the heading: the first under it
-                    printed = next(part for part in made[0][1:] if part[0] == 'Put in above')
-                    self.assertEqual(len([text for group in printed[4] for text in group]), len(section['lines']) + (found['line'] not in [
-                        each['id'] for each in section['lines']]))
-                else:
-                    self.assertEqual(*made, (shapes, found, line))
-        self.assertGreater(compared, 2_000)
+    def after(self, note, findings, *acts):
+        """``note``, in which the check found ``findings``, after ``acts``, a finding's number for the use of its correction; and
+        whether each could be made: one that is not offered any more changes nothing."""
+        current = compose.Current(draft=None, kind=None, note=note, not_said=[], heard={}, fields={})
+        compose.apply(current, {'op': 'check', 'state': 'done', 'decided': [], 'findings': [
+            dict(one, id=f'F{number}') for number, one in enumerate(findings, 1)]})
+        could = []
+        for act in acts:
+            try:
+                compose.apply(current, {'op': 'finding', 'id': f'F{act}', 'as': 'used'} if isinstance(act, int) else act)
+                could.append(True)
+            except notes.Refused:
+                could.append(False)
+        return current, could
 
-    def test_the_same_document_whether_a_line_is_taken_out_before_or_after(self):
-        """Any other line the doctor takes out: used after that, a correction makes the document it would have made before, or
-        there is nothing left to make: its part went with that line, or what it asks for stands there already."""
-        made = nothing = 0
-        for shapes in itertools.product(self.SHAPES, repeat=2):
-            note = self.document(shapes)
-            for found, (section, gone) in itertools.product(self.corrections(note), notes.lines(note)):
-                if found['line'] == gone['id']:
-                    continue
-                out, use = {'op': 'remove', 'id': gone['id']}, {'op': 'finding', 'id': 'F1', 'as': 'used'}
-                first, then = (self.after(note, [found], acts) for acts in ((out, use), (use, out)))
-                if first is not None:
-                    made += 1
-                    self.assertEqual(first, then, (shapes, found, gone['id']))
-                elif found['section'] != section['id'] or len(section['rows']) + len(section['lines']) > 1:
-                    nothing += 1
-                    self.assertEqual((found['do'], self.after(note, [found], (out,))), ('move', then), (shapes, found, gone['id']))
-        self.assertGreater(made, 6_000)
-        self.assertGreater(nothing, 200)
+    def lines_by(self, note) -> list:
+        """The lines and rows of ``note`` in their groups, None standing at each end."""
+        return [[None, *(item['id'] for item in section[part]), None] for section in note['sections'] for part in ('rows', 'lines')]
 
-    def test_two_lines_for_one_place_stand_in_the_order_they_were_found_whichever_is_put_in_first(self):
-        """Every two corrections that put a line in at one place: a new line, one of the same part or one of the other."""
+    def there(self, note, found) -> tuple:
+        """What ``found``'s correction puts between which two lines of ``note``, and what it leaves behind where it takes one."""
+        made = self.lines_by(notes.corrected(note, found, 98))
+        put = found['line'] or 'D98'
+        between = next((group[at - 1], group[at + 1]) for group in made for at, one in enumerate(group) if one == put)
+        return between, self.behind(note, put)
+
+    def behind(self, note, line):
+        """What is printed right behind ``line`` of ``note``, under the same heading or not."""
+        order = [*(item['id'] for _section, item in notes.lines(note)), None]
+        return order[order.index(line) + 1] if line in order else None
+
+    def held(self, note, found, act):
+        """After ``act`` the correction of ``found`` is offered just while its place is as it was, and goes there."""
+        current, could = self.after(note, [found], act)
+        if could != [True] or current.findings[0]['answered']:
+            return None
+        one, was = current.findings[0], self.there(note, found)
+        # as a reader of the two documents sees it: its two neighbours still follow one another, itself left out
+        stand = [[each for each in group if each is None or each != found['line']] for group in self.lines_by(current.note)]
+        beside = any(pair == was[0] for group in stand for pair in itertools.pairwise(group)) if was[0] != (None, None) else None
+        if one['do']:
+            self.assertEqual(self.there(current.note, one), was, (note, found, act))
+            return True
+        self.assertEqual((one['do'], one['fix'], one['after'], one['earlier'], one['answered']), ('', '', '', True, ''))
+        self.assertFalse(beside and self.behind(current.note, found['line']) == was[1] and None not in was[0],
+                         ('it was as found', note, found, act))
+        return False
+
+    def test_whatever_else_is_done_it_goes_there_or_is_not_offered(self):
+        """And where it is still offered after the other act, and the other can be done after it, both orders make one document."""
         kinds = Counter()
         for shapes in itertools.product(self.SHAPES, repeat=2):
-            note, spots = self.document(shapes), {}
-            for found in self.corrections(note):
-                if found['do'] in ('add', 'move'):
-                    row = not self.words(note, found).endswith('.')
-                    group = next([item['id'] for item in section['rows' if row else 'lines']] for section in note['sections']
-                                 if section['id'] == found['section'])
-                    at = 0 if found['after'] == found['section'] else group.index(found['after']) + 1 if found['after'] else len(group)
-                    spots.setdefault((found['section'], row, at), []).append(found)
-            for first, second in (two for spot in spots.values() for two in itertools.permutations(spot, 2)):
-                if first['line'] and first['line'] == second['line']:
+            note = self.document(shapes)
+            acts = [{'op': 'part', 'id': item['id'], 'text': 'Put in above'} for _section, item in notes.lines(note)]
+            acts += [{'op': 'remove', 'id': item['id']} for _section, item in notes.lines(note)]
+            acts += [{'op': 'add', 'section': section['id'], 'after': after, **typed} for section in note['sections']
+                     for part, typed in (('rows', {'cells': ['Typed', '1 mm']}), ('lines', {'text': 'Typed.'}))
+                     if part == 'lines' or section['rows'] for after in (section['id'], *(item['id'] for item in section[part]))]
+            stands = {one: (group[at - 1], group[at + 1]) for group in self.lines_by(note) for at, one in enumerate(group) if one}
+            found_there = [one for one in self.corrections(note, ('', 'Put in.', ['Put in', '1 mm'])) if one['do'] in ('add', 'move')
+                           and self.there(note, one)[0] != stands.get(one['line'])]  # else it changes the line's words where it stands
+            for found, act in itertools.product(found_there, acts):
+                offered = self.held(note, found, act)
+                if offered is None:
                     continue
-                other_fix = {'Put in.': 'Put in too.', '': ''}.get(str(second['fix']), ['Put in too', '2 mm'])
-                second = {**second, 'id': 'F2', 'fix': other_fix}
-                use = [{'op': 'finding', 'id': each, 'as': 'used'} for each in ('F1', 'F2')]
-                made, other = (self.after(note, [first, second], acts) for acts in (use, use[::-1]))
-                self.assertEqual(made, other, (shapes, first, second))
-                stand = [words for part in made[1:] for words in (*(cells[0] for cells in part[2]), *itertools.chain(*part[4]))]
-                self.assertEqual(stand[stand.index(self.words(note, first)) + 1], self.words(note, second), (shapes, first, second))
-                kinds[first['do'], second['do']] += 1
-        self.assertGreater(min(kinds[one] for one in itertools.product(('add', 'move'), repeat=2)), 100, kinds)
+                kinds[act['op'], offered] += 1
+                (one, first), (two, then) = self.after(note, [found], act, 1), self.after(note, [found], 1, act)
+                self.assertEqual(first, [True, offered])
+                if offered and then == [True, True] and act.get('id') != found['line']:  # a heading goes with the line it names
+                    self.assertEqual(notes.told(one.note), notes.told(two.note), (note, found, act))
+        self.assertGreater(min(kinds[one] for one in itertools.product(('part', 'remove', 'add'), (True, False))), 150, kinds)
 
-    def words(self, note, found) -> str:
-        """The first words of what ``found`` puts in: a line's end with a full stop, a row's do not."""
-        item = next((item for _section, item in notes.lines(note) if item['id'] == found['line']), {})
-        put_in = found['fix'] or item.get('cells') or item['text']
-        return put_in if isinstance(put_in, str) else put_in[0]
+    def test_two_corrections_make_one_document_in_either_order_or_one_of_them_is_not_offered_any_more(self):
+        """No order of use puts a line anywhere but where it was found to belong; of two for one place the second never is."""
+        kinds = Counter()
+        for shapes in itertools.product(self.SHAPES[1:4], repeat=2):
+            note = self.document(shapes)
+            for first, second in itertools.combinations(self.corrections(note), 2):
+                if first['line'] and first['line'] == second['line'] or not {'add', 'move'} & {first['do'], second['do']}:
+                    continue
+                other = {'Put in.': 'Put in too.', '': ''}.get(str(second['fix']), ['Put in too', '2 mm'])
+                pair = [first, {**second, 'fix': other}]
+                (one, in_turn), (two, turned) = self.after(note, pair, 1, 2), self.after(note, pair, 2, 1)
+                if in_turn == turned == [True, True]:
+                    self.assertEqual(notes.told(one.note), notes.told(two.note), (note, pair))
+                puts_in = {first['do'], second['do']} <= {'add', 'move'}
+                same = puts_in and self.there(note, first)[0] == self.there(note, second)[0] != (None, None)
+                if same:
+                    self.assertEqual((in_turn, turned), ([True, False], [True, False]), (note, pair))
+                kinds['one place' if same else 'two places', in_turn[1], turned[1]] += 1
+        self.assertGreater(kinds['one place', False, False], 500, kinds)
+        self.assertGreater(kinds['two places', True, True], 5_000, kinds)
 
-    def after(self, note, findings, acts):
-        """``note``, in which the check found ``findings``, after the doctor's ``acts``; None where one of them has nothing to do."""
-        current = compose.Current(draft=None, kind=None, note=note, not_said=[], heard={}, fields={})
-        compose.apply(current, {'op': 'check', 'state': 'done', 'findings': [dict(one) for one in findings], 'decided': []})
-        try:
-            for act in acts:
-                compose.apply(current, act)
-        except notes.Refused as refused:
-            self.assertEqual(str(refused), 'gone')
-            return None
-        return notes.told(current.note)
+
+class NoLineGoesBehindAnotherThanTheCheckSaidTests(ReviewCase):
+    """The refutations' own cases, each signed by following the cards under one of the three rules that worked out a new place."""
+
+    RIGHT, LEFT = 'Right knee: full range of motion.', 'Left knee: there is an effusion.'
+
+    def after_first(self, lines, *findings, acts=({'op': 'finding', 'id': 'F1', 'as': 'used'},)):
+        dictation = self.in_review(a.note(sections=[{'title': 'Examination', 'as': 'text', 'lines': [
+            {'text': text, 'from': ['S3']} for text in lines]}]))
+        with a.answering({a.CHECK: [{'findings': [{'kind': 'missing', 'said': ['S4'], 'line': '', 'section': 'T1', 'after': '',
+                                                   'fix': '', 'note': 'So it was said.', **one} for one in findings]}]}):
+            self.assertEqual(self.post(dictation, 'check-again', {'draft': self.review(dictation)['draft']}).status_code, 200)
+            a.loop()
+        shown = self.act(dictation, *acts)
+        return dictation, [(one['do'], one['earlier'], one['answered']) for one in shown['check']['findings']]
+
+    def test_a_line_to_add_and_a_line_to_move_to_one_place(self):
+        moved = {'kind': 'misplaced', 'line': 'N3', 'do': 'move', 'after': 'N1'}
+        for lines, added in (((self.RIGHT, 'The gait is normal.', self.LEFT), 'There is no warmth.'),       # it belongs to the first
+                             ((self.RIGHT, 'The gait is normal.', self.LEFT), 'It was aspirated today.')):  # to the one that moves
+            for order in ((moved, {'do': 'add', 'after': 'N1', 'fix': added}), ({'do': 'add', 'after': 'N1', 'fix': added}, moved)):
+                with self.subTest(added=added, first=order[0]['do']):
+                    dictation, found = self.after_first(lines, *order)
+                    self.assertEqual(found, [('', False, 'used'), ('', True, '')])
+                    self.assertEqual(self.one(dictation, {'op': 'finding', 'id': 'F2', 'as': 'used'}).status_code, 409)
+                    self.assertFalse(self.review(dictation)['can_sign'], 'it is still asked')
+
+    def test_a_move_with_nothing_left_to_do_never_comes_back(self):
+        lines = (self.RIGHT, 'Left knee: tender at the joint line.', 'There is no effusion.', 'The gait is normal.')
+        for typed in ((), ({'op': 'add', 'section': 'T1', 'text': 'Left knee: there is a scar.', 'after': 'N3'},)):
+            _dictation, found = self.after_first(lines, {'kind': 'misplaced', 'line': 'N3', 'do': 'move', 'after': 'N1'},
+                                                 acts=({'op': 'remove', 'id': 'N2'}, *typed))
+            self.assertEqual(found, [('', True, '')])
+
+    def test_a_line_that_left_takes_no_place_with_it(self):
+        """Its going made "the end" and "after the left knee's line" one place, and the order they were found in then decided."""
+        dictation, found = self.after_first(
+            (self.RIGHT, 'Left knee: tender at the joint line.', 'There is no limp.'),
+            {'kind': 'misplaced', 'line': 'N3', 'do': 'move', 'after': 'T1'}, {'do': 'add', 'fix': 'The right hip is tender.'},
+            {'do': 'add', 'after': 'N2', 'fix': 'There is an effusion.'})
+        self.assertEqual(found, [('', False, 'used'), ('', True, ''), ('', True, '')])
+
+    def test_a_line_is_not_moved_away_from_what_was_put_in_behind_it(self):
+        found = ({'do': 'add', 'after': 'N2', 'fix': 'It was aspirated today.'}, {'kind': 'misplaced', 'line': 'N2', 'do': 'move', 'after': 'T1'})
+        for order, second in ((found, 'move'), (found[::-1], 'add')):
+            with self.subTest(second=second):
+                _dictation, shown = self.after_first((self.RIGHT, self.LEFT, 'The gait is normal.'), *order)
+                self.assertEqual(shown, [('', False, 'used'), ('', True, '')])
 
 
 class ThePagesLimitsTests(SimpleTestCase):
