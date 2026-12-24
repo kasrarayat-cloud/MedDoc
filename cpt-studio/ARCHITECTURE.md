@@ -216,7 +216,8 @@ database and the files volume together open nothing without it, and its loss is 
   its files is left: the wrapped key is overwritten and its row says when. What a backup of the volume still holds of the
   practice then opens only with a backup of the database from before. One document's disposal leaves the key.
 - *No way leads back* to a release that reads only plain files while an original or a report is stored sealed, and while
-  anything is, no pair is started without the key that opens it: the installer asks first.
+  anything is, no pair is started without the key that opens it, nor one that seals with a file that holds no key: the
+  installer asks first.
 
 ### 5.2 Jobs and the worker
 

@@ -205,7 +205,7 @@ REAL_READS_SEALED_FILES = install.reads_sealed_files
 REAL_SEALED_FILES = install.sealed_files
 REAL_FILES_KEY_INSTALLED = install.files_key_installed
 PRE_SEALED_FILES_REVISIONS = set()
-SEALED_FILES_ANSWER = {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0}
+SEALED_FILES_ANSWER = {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0, 'usable': False}
 
 
 def _guarded_reads_sealed_files(revision):
@@ -216,7 +216,7 @@ def _guarded_sealed_files(image_id, env_bytes, *, files_key=False):
     return dict(SEALED_FILES_ANSWER)
 
 
-def _guarded_files_key_installed():
+def _guarded_files_key_installed(*, judged=True):
     return False
 
 

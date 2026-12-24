@@ -2035,8 +2035,10 @@ print(json.dumps(R, sort_keys=True))
 
 # The key of the stored files (FILES_KEY; phase_files_key), made once: one that is there, or a staged one an interrupted
 # run left, is never replaced or removed. It is staged beside its name, fsynced, read back and linked onto the name, so
-# the name holds a whole key or none. The key never leaves the helper; its fingerprint does - of one that is there
-# already too, read as the application reads it, which is how a safe copy put back by hand is checked.
+# the name holds a whole key or none. A run that ended between that link and its unlink left the key a second name:
+# that name is taken away here, no byte of the key touched, since a hand that wiped it would wipe the key. The key never
+# leaves the helper; its fingerprint does - of one that is there already too, read as the application reads it, which is
+# how a safe copy put back by hand is checked.
 H_FILES_KEY = '''
 T = '/target'
 path, staged = os.path.join(T, P['file']), os.path.join(T, '.' + P['file'] + '.new')
@@ -2059,9 +2061,12 @@ def fingerprint():
     return hashlib.sha256(P['prefix'].encode() + key).hexdigest()[:16]
 
 if os.path.lexists(path):
+    second = os.path.lexists(staged) and os.path.samestat(os.lstat(staged), os.lstat(path))
+    if second:
+        os.unlink(staged)
     found = facts()
     R = {'state': 'present', 'file': found, 'fingerprint': fingerprint() if found['regular'] else None,
-         'leftover': os.path.lexists(staged)}
+         'leftover': os.path.lexists(staged), 'second_name': second}
 elif os.path.lexists(staged):
     R = {'state': 'staged'}
 else:
@@ -3607,16 +3612,19 @@ def files_key_flags() -> list[str]:
             '-e', f'{FILES_KEY["file_env"]}={FILES_KEY["mounted"]}']
 
 
-def files_key_installed() -> bool:
+def files_key_installed(*, judged=True) -> bool:
     """Whether this host has the key of the stored files, as --phase files-key leaves it. One that is there with another
-    owner or mode is refused: the containers could not read it, or somebody else could."""
+    owner or mode is refused: the containers could not read it, or somebody else could. Not ``judged`` it is no key:
+    what a phase asks that may start a pair without one (phase_switch_back)."""
     found = helper_stat([FILES_KEY['target']])[FILES_KEY['target']]
     if not found['exists']:
         return False
-    if found != {'exists': True, 'kind': 'file', 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}:
-        raise InstallError(f'{FILES_KEY["target"]} is there, but not as a {APP_UID}:{APP_UID} 0400 file (ops/INSTALL.md, '
-                           'The key of the stored files); nothing was started.', details={'files_key': found})
-    return True
+    as_made = found == {'exists': True, 'kind': 'file', 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}
+    if judged and not as_made:
+        raise InstallError(f'{FILES_KEY["target"]} is there, but not as a {APP_UID}:{APP_UID} 0400 file: chown '
+                           f'{APP_UID}:{APP_UID} and chmod 0400 make it one (ops/INSTALL.md, The key of the stored '
+                           'files); nothing was started.', details={'files_key': found})
+    return as_made
 
 
 def worker_credential_mounts(participants: list[str] | tuple[str, ...], interpreter: bool,
@@ -6939,20 +6947,26 @@ def legal_hold_refusal(image_id, env_bytes, target_revision) -> str:
             'instead: a revision with studio/legal_hold.py (ops/INSTALL.md, The legal hold)')
 
 
-# The stored files' sealing (F1). Whether an original or a report stands sealed is told by the bytes themselves, and how many
-# practices' file keys this host's key does not open by trying each (studio/sealing.py: sealed_now, unopened_keys), in
-# this revision's image, on the files volume mounted read-only. A revision without studio/sealing.py reads only plain
-# originals and reports.
+# The stored files' sealing (F1). Whether an original or a report stands sealed is told by the bytes themselves, how
+# many practices' file keys this host's key does not open by trying each (studio/sealing.py: sealed_now, unopened_keys),
+# and whether that key is one at all by reading it as the application does - nothing else tells it while no practice has
+# a file key -, in this revision's image, on the files volume mounted read-only. A revision without studio/sealing.py
+# reads only plain originals and reports.
 SEALED_FILES_FILES = (f'{APP}/studio/sealing.py',)
 SEALED_FILES = '''
 from django.db import connection
-from studio import models, sealing
+from studio import file_crypto, models, sealing
+try:
+    usable = bool(file_crypto.key_encryption_key())
+except file_crypto.KeyUnavailable:
+    usable = False
 # before the first migrate, and in a database restored from a backup older than the keys, there is no table of them:
 # nothing here is sealed with one
 there = models.FileKey._meta.db_table in connection.introspection.table_names()
-print(ANSWER + json.dumps({**sealing.sealed_now(), 'keys': models.FileKey.objects.filter(destroyed_at=None).count(),
-                           'unopened': len(sealing.unopened_keys())} if there
-                          else {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0}))
+found = ({**sealing.sealed_now(), 'keys': models.FileKey.objects.filter(destroyed_at=None).count(),
+          'unopened': len(sealing.unopened_keys())} if there
+         else {'originals': False, 'reports': False, 'keys': 0, 'unopened': 0})
+print(ANSWER + json.dumps({**found, 'usable': usable}))
 '''
 SEALED_FILES_SECONDS = 600  # it reads the first bytes of every stored file when none is sealed
 
@@ -6962,22 +6976,30 @@ def reads_sealed_files(revision) -> bool:
     return tree_holds(revision, SEALED_FILES_FILES, 'reads sealed files')
 
 
+def revision_seals(revision) -> bool:
+    """Whether ``revision`` seals what it stores: seals_files of its own cptstudio/settings.py, read from git as
+    revision_billing_figures reads its price. One that reads no sealed file seals none."""
+    return reads_sealed_files(revision) and seals_files(
+        run(['git', '-C', str(ROOT), 'show', f'{revision}:{SETTINGS_PATH}'], quiet=True).stdout.decode('utf-8'))
+
+
 def sealed_files(image_id, env_bytes, *, files_key=False) -> dict:
     """SEALED_FILES in ``image_id`` (this revision's), with the host's key when it has one (``files_key``): {'originals',
     'reports'}, whether one of either stands sealed; 'keys', how many practices have a file key - none, and nothing at all
-    is sealed, Dictation's files neither -; and 'unopened', how many of those the host's key does not open (without one:
-    all). An answer it cannot judge raises, never read as none."""
+    is sealed, Dictation's files neither -; 'unopened', how many of those the host's key does not open (without one:
+    all); and 'usable', whether the host's file holds a key at all. An answer it cannot judge raises, never read as
+    none."""
     answer = app_script(image_id, env_bytes, SEALED_FILES, {}, what='Reading which stored files are sealed',
                         timeout=SEALED_FILES_SECONDS, mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'],
                         **({'files_key': True} if files_key else {}))
     found = answer if isinstance(answer, dict) else {}
-    kinds = {name: found.get(name) for name in ('originals', 'reports')}
+    told = {name: found.get(name) for name in ('originals', 'reports', 'usable')}
     keys, unopened = found.get('keys'), found.get('unopened')
-    if not all(isinstance(sealed, bool) for sealed in kinds.values()) \
+    if not all(isinstance(each, bool) for each in told.values()) \
             or not all(type(count) is int for count in (keys, unopened)) or not 0 <= unopened <= keys:
         raise InstallError('The read of which stored files are sealed gave no answer it could be judged by.',
                            details={'answer': answer})
-    return {**kinds, 'keys': keys, 'unopened': unopened}
+    return {**told, 'keys': keys, 'unopened': unopened}
 
 
 def sealed_files_refusal(image_id, env_bytes, target_revision) -> str:
@@ -6996,15 +7018,18 @@ def sealed_files_refusal(image_id, env_bytes, target_revision) -> str:
             'stored files)')
 
 
-def files_key_refusal(found, files_key) -> str:
+def files_key_refusal(found, files_key, seals) -> str:
     """Why no pair is started on this host: something stored is sealed (``found``: sealed_files), and its key
-    (``files_key``: whether the host has one) is not there, or is not the one the files were sealed with; '' when nothing
-    is sealed or the key opens it all."""
+    (``files_key``: whether the host has one) is not there, or is not the one the files were sealed with; or the host's
+    file holds no key at all, and the pair to be started ``seals`` or a practice has a file key. '' when nothing is
+    sealed or the key opens it all."""
     back = "Put the owner's safe copy back (ops/INSTALL.md, The key of the stored files)"
+    if files_key and not found['usable'] and (seals or found['keys']):
+        return f'{FILES_KEY["target"]} holds no key the application could read. {back}'
     if files_key and found['unopened']:
         return (f'{FILES_KEY["target"]} does not open the file keys of {found["unopened"]} practice(s): it is not the key '
                 f'their files were sealed with. {back}')
-    if not files_key and any(found.values()):
+    if not files_key and any(found[name] for name in ('originals', 'reports', 'keys')):
         return f'stored files are sealed, and the key that opens them is not on this host ({FILES_KEY["target"]}). {back}'
     return ''
 
@@ -8304,18 +8329,21 @@ def phase_files_key(ctx) -> dict:
                                     'uid': APP_UID}, mounts=[f'type=bind,src={ETC_DIR},dst=/target'], sensitive=True)
     staged = target.with_name(f'.{target.name}.new')
     if made['state'] == 'staged':
-        raise InstallError(f'An earlier run stopped before its key was in place, and left {staged}, which nothing was '
-                           'ever sealed with: remove it by hand, then run this phase again. Nothing was made.',
-                           details={'files_key': made})
+        raise InstallError(f'An earlier run stopped before its key had its name, and left {staged}, which nothing was '
+                           'ever sealed with: remove it by hand (shred -u), then run this phase again. Nothing was '
+                           'made.', details={'files_key': made})
     if made['state'] == 'present':
         holds = (f'the key with the fingerprint {made["fingerprint"]}' if made['fingerprint'] else
                  'no key the application could read')
         as_made = made['file'] == {'regular': True, 'uid': APP_UID, 'gid': APP_UID, 'mode': '0o400'}
         raise InstallError(f'{target} is there already and holds {holds}: a key is made once and never replaced, since '
-                           'every file sealed with it is read with it alone. Nothing was changed.'
-                           + ('' if as_made else f' It is not a {APP_UID}:{APP_UID} 0400 file, and --phase app refuses it.')
-                           + (f' {staged}, which an interrupted run left, can be removed by hand.' if made['leftover']
-                              else ''), details={'files_key': made})
+                           'every file sealed with it is read with it alone. The file was left as it is.'
+                           + ('' if as_made else f' It is not a {APP_UID}:{APP_UID} 0400 file, and no pair is given it '
+                              f'until chown {APP_UID}:{APP_UID} and chmod 0400 make it one.')
+                           + (f' {staged}, a second name an interrupted run had left it, was taken away.'
+                              if made['second_name'] else '')
+                           + (f' {staged}, which an interrupted run left, can be removed by hand: with rm, never with '
+                              'shred.' if made['leftover'] else ''), details={'files_key': made})
     read = app_script(image_id, env, FILES_KEY_READ, {'prefix': FILES_KEY['prefix']},
                       what='Reading the new key as the application does', files_key=True)
     if read != {'fingerprint': made['fingerprint']}:
@@ -9222,10 +9250,11 @@ def phase_app(ctx) -> dict:
                                                                             'unrunnable_stages': unrunnable})
     # Amendment 1, 9.5: the install counts, read-only, before the switch, printed into this receipt - never a refusal.
     counts = install_counts(image_id, env)
-    # F1: no pair without the key of the files it is to open; and none that seals new ones while the pair it replaces,
-    # which comes back when the replacement fails, could not open them
-    refusal = (files_key_refusal(sealed_files(image_id, env, files_key=files_key), files_key)
-               or (sealing_refusal(files_key) if seals_files() else ''))
+    # F1: no pair without the key of the files it is to open or to seal; and none that seals new ones while the pair it
+    # replaces, which comes back when the replacement fails, could not open them
+    seals = seals_files()
+    refusal = (files_key_refusal(sealed_files(image_id, env, files_key=files_key), files_key, seals)
+               or (sealing_refusal(files_key) if seals else ''))
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}. Nothing was started or stopped.',
                            details={'files_key': files_key, 'install_counts': counts, 'migrate_attempts': attempts})
@@ -9424,7 +9453,6 @@ def phase_switch_back(ctx) -> dict:
                            'nothing to switch back from; nothing was changed.', details={'plan': plan})
     preflight = require_receipt(ctx, 'preflight')
     check_credential_files(mode, live, interpreter, coding)
-    files_key = files_key_installed()
     env = read_protected_env(APP_ENV, APP_ENV_KEYS)
     check_credential_parsing(prev_image, env, mode, live, interpreter, coding)
     since = replaced_since(ctx, entry)  # D59, D82: the touched filter's since, read once for every check of this phase
@@ -9445,13 +9473,14 @@ def phase_switch_back(ctx) -> dict:
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.',
                            details={'disposal': disposed})
-    sealed = sealed_files(image_id, env, files_key=files_key)  # F1: nor is the earlier pair started without the key
-    refusal = files_key_refusal(sealed, files_key)
+    # F1: nor is the earlier pair started without the key it needs. A revision that reads no sealed file is given it
+    # only when it may need it: Dictation's own sealed files, which it does read. Otherwise its pair starts as its own
+    # installer starts it, whose verify takes no bind in a web, and the host's file is not judged: nothing is given it.
+    sealed = sealed_files(image_id, env, files_key=files_key_installed(judged=False))
+    files_key = (sealed['keys'] > 0 or reads_sealed_files(prev_revision)) and files_key_installed()
+    refusal = files_key_refusal(sealed, files_key, files_key and revision_seals(prev_revision))
     if refusal:
         raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}; nothing was started or stopped.')
-    # A revision that reads no sealed file is given the key only when it may need it: Dictation's own sealed files, which it
-    # does read. Otherwise its pair starts as its own installer starts it, whose verify takes no bind in a web.
-    files_key = files_key and (sealed['keys'] > 0 or reads_sealed_files(prev_revision))
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
                                     preflight=preflight, plan=plan, interpreter=interpreter, reads=reads,
                                     touched_since=since, **({'coding': coding} if coding != 'disabled' else {}),

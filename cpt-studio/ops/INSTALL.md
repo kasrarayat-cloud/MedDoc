@@ -390,9 +390,10 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   which never replaces a file: a run that dies anywhere leaves the whole key or
   none. Last, the application reads the file in a one-shot of this revision's
   image, as the containers will, and must come to the same fingerprint. Where the
-  file is there already the phase refuses, changes nothing and names its
-  fingerprint: that is how a safe copy put back by hand is checked (**The key of
-  the stored files**, below).
+  file is there already the phase refuses, leaves the key as it is and names its
+  fingerprint, that of a safe copy put back by hand too (**The key of the stored
+  files**, below). A run that died after the link left the key a second name: the
+  phase takes that name away, and touches no byte of the key.
 - **app** (live mode) first checks the coder's credentials
   (`--coding-mode live`) before anything changes: its copy in `/etc/cpt-studio/` must be
   the 10150:10150 0400 file the secrets phase writes (a missing source leaves
@@ -489,9 +490,12 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   recorded as not counted and the phase goes on.
   **The key of the stored files** (F1): a `/etc/cpt-studio/files-kek.env` that is
   not the 10150:10150 0400 file `files-key` makes is refused before anything
-  changes. After the counts, and before anything is started or stopped, `app`
-  reads in this revision's image what stands sealed, and refuses while something
-  does and the host has no key, or one that does not open every practice's own.
+  changes, with the two commands that make it one (`chown 10150:10150` and
+  `chmod 0400`). After the counts, and before anything is started or stopped,
+  `app` reads in this revision's image what stands sealed and whether the host's
+  file holds a key at all. It refuses while something stands sealed and the host
+  has no key, or one that does not open every practice's own, and while the
+  host's file holds none and a practice has a file key or this revision seals.
   A revision that seals what it stores (`FILES_ENCRYPTION` `'on'` in its
   `cptstudio/settings.py`) is also refused until the host has the key and the web
   and the worker it replaces read sealed files and were started with it: when a
@@ -1793,7 +1797,8 @@ The way on is a fix forward. A `switch-back` is refused too, as `app` is, while
 something is sealed and the host does not have the key that opens it. The earlier
 pair is given the host's key when its revision reads sealed files, or when any
 practice has a file key: an earlier revision with Dictation reads Dictation's own
-sealed files.
+sealed files. Only then is the host's file judged, its owner and mode as by
+`app`: whatever stands there, a pair that is given no key starts without it.
 
 **Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
 refutation round 1, rollback-1). Once the release after release 4, which ships
@@ -2155,7 +2160,7 @@ the earlier image only for what that pair reads of its own.
 | `CREDENTIALS_CHECK`, `PARTICIPANT_CREDENTIALS_CHECKS`, `INTERPRETER_CREDENTIALS_CHECK` | the previous pair's | `switch-back` with that mode live | kept: Corti, the participants and the interpreter exist only there; never run in this revision's image (`app` starts them disabled) |
 | `CODING_CREDENTIALS_CHECK` | this revision's | `app --coding-mode live` | kept |
 | `CONVERSION_GATE` | the image just built | `image` | new: the conversion gate |
-| `SEALED_FILES` | this revision's | `app`, before the switch; `switch-back`; a way back to a revision without `studio/sealing.py`; `files-key` on a host without a key | not of that build (F1): whether an original or a report is stored sealed, how many practices have a file key, and how many of those the host's key does not open |
+| `SEALED_FILES` | this revision's | `app`, before the switch; `switch-back`; a way back to a revision without `studio/sealing.py`; `files-key` on a host without a key | not of that build (F1): whether an original or a report is stored sealed, how many practices have a file key, how many of those the host's key does not open, and whether the host's file holds a key at all |
 | `FILES_KEY_READ` | this revision's | `files-key` | not of that build (F1): the fingerprint of the key the application reads |
 | `LICENSE_NOTE_FIX`, `OPERATOR_ACCOUNTS`, `OPERATOR_CHECK` | this revision's | `license-note`, `operators` | kept |
 | `INSTALLED_STATES`, `REAPPLY_REVERTED`, `UPDATE_PENDING` | - | - | removed: 057a7d39's derivation and design v2's update put-back need the earlier pipeline's modules, and this revision's close sets nothing back |
@@ -2392,8 +2397,13 @@ recomputes every state.
 ## Recovery notes
 
 - `/etc/cpt-studio/.files-kek.env.new` is what a `files-key` that was stopped
-  before its key had its name leaves. Nothing was ever sealed with it: remove it
-  as root (`shred -u`), then run `files-key` again.
+  leaves. Run `files-key` again: it says which of two it is. Stopped before its
+  key had its name, there is no `files-kek.env`, and nothing was ever sealed with
+  what is left: where the phase says so, remove it as root (`shred -u`), then run
+  the phase once more. Stopped after that, what is left is a second name of the
+  key itself, and the phase takes that name away. Never `shred` it while
+  `files-kek.env` stands: that would empty the key. What still stands beside the
+  key after the phase ran is removed with `rm`.
 - Both the `quillmd` vhost and `quillmd-cpt` name admin.quillmd.com
   (`preflight`, a phase or the root helper says the state is `both`): a
   two-file write stopped between its renames and was killed outright, so its
@@ -2615,15 +2625,19 @@ key.
 **What is lost without the key:** everything that was sealed, for good. With
 its file gone and no safe copy, no sealed original, converted PDF, report,
 recording or signed file opens again - not from the database, not from any
-backup, not by anybody. That is why the safe copy comes before the sealing.
+backup, not by anybody. Nor is any install or any way back possible from then on
+while a practice has a file key: `app`, `switch-back` and `files-key` all refuse.
+What was never sealed is served by the pair that runs, and by no other; a way on
+is a later release's, made for it. That is why the safe copy comes before the
+sealing.
 
 The steps, in this order:
 
 1. **Make the key:** `--phase files-key`, once, any time after `db`. The key is
    made on this host and never shown. What the phase shows, and its receipt
    keeps (`files_key.fingerprint`), is the key's fingerprint: 16 characters
-   that name the key and give nothing of it away. Run again, the phase changes
-   nothing and names the fingerprint of the key that is there.
+   that name the key and give nothing of it away. Run again, the phase leaves
+   the key that is there as it is and names its fingerprint.
 2. **The owner takes the safe copy**, as root, in a terminal of their own on
    this host: `cat /etc/cpt-studio/files-kek.env`. The one line it shows,
    `CPT_STUDIO_FILES_KEK=` and 44 characters, goes whole into two places that
@@ -2667,11 +2681,30 @@ The steps, in this order:
    open what was sealed since, not even with the right key. A disposal planned
    before step 6 is planned again: the files it lists have changed.
 
-**A restored database, or another server, needs the same key.** Put it back
-before any pair and any act of `manage` runs there, as root and from the safe
-copy: `install -o 10150 -g 10150 -m 0400 copy.env /etc/cpt-studio/files-kek.env`
-(`secrets` makes the folder). Then run `files-key`: it refuses, since a key is
-there, and names its fingerprint, which must be the one of step 1. Never make a
+**A restored database, or another server, needs the same key**, before any pair
+and any act of `manage` runs there. Where the host has a
+`/etc/cpt-studio/files-kek.env`, run `files-key`: it names the fingerprint of
+that key, and when it is the one of step 1 nothing is put back and nothing
+changed. Only where the host has none is the safe copy put back, as root and in
+this order:
+
+- first the copied line goes into a file `copy.env` that only root can read, and
+  the command of step 3 is run on it: it must print the fingerprint of step 1.
+  Anything else, or an error: the copy is not the key, and is taken again;
+- then the copy is put in its place (`secrets` makes the folder), over no key
+  that stands there:
+
+  ```bash
+  test -e /etc/cpt-studio/files-kek.env \
+    || install -o 10150 -g 10150 -m 0400 copy.env /etc/cpt-studio/files-kek.env
+  ```
+
+- then `files-key` is run: it refuses, since a key is there now, and names the
+  same fingerprint again;
+- last `shred -u copy.env`: no copy of the key stays on this server.
+
+A file there that holds another key, or none, opens none of these files: it is
+moved aside first (`mv`, never `shred`), and then the host has none. Never make a
 new key for files that are sealed already. `files-key` refuses to while the
 database holds a practice's key and the host has none, but it cannot know of a
 database that is restored after it; `app` and `switch-back` refuse a key that
