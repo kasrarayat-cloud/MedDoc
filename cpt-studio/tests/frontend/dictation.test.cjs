@@ -4995,6 +4995,18 @@ test('whatever stopped the writer, the doctor can write the document from the wo
   D.endAll('test');
 });
 
+test('a dictation to review whose document cannot be read here offers to write it again, never an empty page', async () => {
+  const flow = await opened({ ...needsYou(), failure_kind: '', review: null });
+  assert.equal(flow.detail.state, 'review');
+  assert.deepEqual([flow.one('h1').text, flow.one('.refusal').text], ['Colonoscopy', D.NOTE_FAILURES.failed[0]]);
+  assert.deepEqual(textsOf(flow.all('.actions button')), ['Try again', 'Write it yourself', 'Discard']);
+  assert.equal(flow.status.textContent, 'Needs your action', 'never "Ready to review"');
+  press(flow, doing('try-again'));
+  await settle(20);
+  assert.deepEqual(sent(), [['write-again', { template: flow.detail.template.id, draft: null, revision: null }]]);
+  D.endAll('test');
+});
+
 test('over a document there is, writing it yourself is offered where it is written again, after the same warning', async () => {
   const flow = await opened(signable());
   press(flow, '#rewrite-other');
@@ -5034,6 +5046,20 @@ test('a heading is put in above any line that has none over it: in its own box, 
   await settle(20);
   assert.equal(flow.one('.editor'), null);
   assert.ok(flow.said().includes(`${D.EDIT_LOST_TEXT} “Past history”`), flow.said());
+  // once it is taken the doctor goes on at the line it stands above; no row of a table ever takes one
+  const rows = needsYou();
+  const grid = rows.review.note.sections[1].rows;
+  grid.push({ ...structuredClone(grid[0]), id: 'N9' });
+  const saved = await opened(rows);
+  press(saved, '#line-N9');
+  assert.deepEqual([Boolean(saved.one('#edit2')), saved.one(doing('edit', { what: 'part' }))], [true, null]);
+  press(saved, doing('cancel-edit'));
+  press(saved, '#line-N2');
+  press(saved, doing('edit', { what: 'part', id: 'N2' }));
+  type(saved, 'edit0', 'Past history');
+  press(saved, doing('save-edit'));
+  await settle(20);
+  assert.deepEqual([sent().at(-1)[1].op, saved.one('.editor'), saved.focus()], [{ op: 'part', id: 'N2', text: 'Past history' }, null, 'line-N2']);
   // a letter's text prints without a heading: one can stand above its first line too
   const plain = await opened(letter());
   press(plain, `#line-${plain.detail.review.note.sections[0].lines[0].id}`);

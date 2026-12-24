@@ -1178,6 +1178,11 @@ Synthetic patients only, until `dictation/owed.py` is empty.
 - *The doctor can always write it themself* (`views_note.by_hand`): the words they confirmed become the document, each
   sentence a line and nothing left out (`note.own_words`), and they change lines and put headings in above them. Nothing
   is sent, so neither the dictation's limit nor a send whose outcome is not known keeps them from it.
+- *A signed note is the practice's, everything before it the doctor's* (D452): the document a signed note became offers
+  every member its signed PDF and Word file (`customer.signed_file`), recorded like any download and held by the
+  exports; the recording, the words, an unsigned document, a letter and a schedule stay with the doctor who dictated.
+- *What it costs* is on the operator's Spending page, apart from coding's figures (`console.dictation_spending`): the
+  speech and the agents over the range, one dictation, and each practice since the start.
 
 ## 6. Security
 

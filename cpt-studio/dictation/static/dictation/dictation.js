@@ -2301,7 +2301,7 @@ async function openDictation(id, { poll = false } = {}) {
   if (state === 'recording') return showDictate(detail);
   quietRecorder('left-screen');  // a screen of this dictation, never with a recorder armed (PAGE-3)
   page.form = null;
-  if (state === 'review') return showReview(detail);
+  if (state === 'review' && detail.review) return showReview(detail);
   if (state === 'transcribed') return showWords(detail);
   dropPlayer();
   if (state === 'transcribing' || state === 'writing') {
@@ -2319,9 +2319,10 @@ async function openDictation(id, { poll = false } = {}) {
     page.poll = env.setTimeout(() => { if (page.dictationId === id && page.screen === 'status') openDictation(id, { poll: true }); }, POLL_MS);
     return;
   }
+  // anything else needs the doctor: a failed dictation, or one in review whose document this release cannot read
   page.screen = { signed: 'signed', choosing: 'choose' }[state] || 'failed';
   draw({ signed: signedView, choosing: chooseView }[state]?.(detail) || failedView(detail));
-  announce(STATE_LABELS[state] || STATE_LABELS.failed);
+  announce(page.screen === 'failed' ? STATE_LABELS.failed : STATE_LABELS[state]);
 }
 
 // --- Dictate -----------------------------------------------------------------------------------------------------------

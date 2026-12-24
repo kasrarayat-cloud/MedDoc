@@ -76,6 +76,15 @@ class TheDoctorsOwnWordsTests(ReviewCase):
         self.assertEqual((event['template'], event['same_template'], event['replaced'], event['draft']),
                          (a.COLONOSCOPY, True, None, review['draft']))
 
+    def test_a_document_of_an_earlier_release_is_none_here_and_the_doctors_words_take_its_place(self):
+        dictation = self.in_review()
+        dm.NoteDraft.objects.filter(dictation=dictation).update(answer={'schema': 'note-json@2', 'sections': []})
+        detail = self.detail(dictation)
+        self.assertEqual((detail['state'], detail['review']), ('review', None))
+        self.assertEqual(self.by_hand(dictation, draft=None, revision=None).status_code, 200)
+        self.assertEqual(self.words(dictation), list(a.SAID))
+        self.assertEqual(dm.NoteDraft.objects.filter(dictation=dictation, replaced_at__isnull=True).count(), 1)
+
     def test_a_new_line_of_the_doctors_begins_a_paragraph(self):
         made = notes.own_words('Report', WORDS, segments(
             'Screening colonoscopy, average risk.', 'Two polyps were seen.',

@@ -73,6 +73,8 @@ HEADER = 'X-CPT-Studio-Client'
 # customer-2026-12-24 (Dictation by agents, the owner's D1304; ruling DA-1 to DA-6): Dictation's page draws the document
 # the agents wrote, line by line, and signs that; a Dictation page of releases 4.8 to 5.2 (the build of 2026-12-19) left
 # open across this install draws the older form, so it is told to reload before any act of it is taken.
+# The release after it (the doctor writes a document themself, a signed note's files for every member) keeps it: a page
+# left open across that install draws and signs the same document, and lacks only the new buttons.
 VERSION = 'customer-2026-12-24'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
